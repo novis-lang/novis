@@ -2435,7 +2435,7 @@ mod tests {
     /// the first byte, the last byte or the middle is caught alike, which is what distinguishes a
     /// whole-payload hash from a prefix check that would pass a doctored tail. That the `mprotect`
     /// on the far side of it is reached only through a [`Verified`] is
-    /// [`a_warm_hit_maps_private_writable_relocates_then_makes_the_pages_executable`]'s claim, and
+    /// the claim of `per_file`'s `a_placed_page_is_executable_and_never_writable`, and
     /// this case stops at the handle on purpose: its payload is bytes no loader could place.
     #[test]
     fn an_artifact_is_verified_whole_before_any_page_is_executable() {

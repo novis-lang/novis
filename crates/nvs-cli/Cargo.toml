@@ -189,7 +189,7 @@ nvs-fuzz-checks.workspace = true
 # with its two custom sections added by the packer.
 nvs-ext = { workspace = true, features = ["engine", "pack"] }
 wat.workspace = true
-# `cache.rs`'s test that a loaded payload's pages are executable and not
+# `cache/per_file.rs`'s test that a placed page is executable and not
 # writable, read back from the OS.
 region.workspace = true
 # `tests/openapi.rs`'s strict check of the generated document against the

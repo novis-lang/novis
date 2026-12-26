@@ -2,7 +2,8 @@
 //! a page Novis publishes as code is executable and not writable.
 //!
 //! The loaded arm, a cached payload placed and relocated by `nvs-cli`'s loader, is
-//! `crates/nvs-cli/src/cache.rs`'s test of the same name. Both arms end in
+//! `a_placed_page_is_executable_and_never_writable` in `crates/nvs-cli/src/cache/per_file.rs`.
+//! Both arms end in
 //! [`nvs_codegen::make_executable`]'s sequence, and the last test here holds that function to it
 //! on its own.
 

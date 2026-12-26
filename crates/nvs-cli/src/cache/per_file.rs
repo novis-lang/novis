@@ -1188,24 +1188,31 @@ fn map_code(
     literals: &[&LiteralPiece],
     symbol: &mut dyn FnMut(&str) -> Option<usize>,
 ) -> Result<(Mmap, Vec<usize>), Unloadable> {
-    fn reserve(len: &mut usize, size: usize, align: u64) -> usize {
-        let align = usize::try_from(align).unwrap_or(1).max(1);
-        let start = len.next_multiple_of(align);
-        *len = start + size;
-        start
+    /// The start of the next `size` bytes. A mapping starts at a page, so an alignment above the
+    /// smallest page of any platform is one it cannot give.
+    fn reserve(len: &mut usize, size: usize, align: u64) -> Result<usize, Unloadable> {
+        let align = usize::try_from(align)
+            .ok()
+            .filter(|align| align.is_power_of_two() && *align <= 4096)
+            .ok_or(Unloadable::Unreadable)?;
+        let start = len
+            .checked_next_multiple_of(align)
+            .ok_or(Unloadable::Unreadable)?;
+        *len = start.checked_add(size).ok_or(Unloadable::Unreadable)?;
+        Ok(start)
     }
     let mut len = 0;
     let mut by_name: FxHashMap<&str, usize> = FxHashMap::default();
     let mut starts = Vec::with_capacity(functions.len());
     for (name, piece) in functions {
-        let start = reserve(&mut len, piece.bytes.len(), piece.align);
+        let start = reserve(&mut len, piece.bytes.len(), piece.align)?;
         by_name.insert(name, start);
         starts.push(start);
     }
     let mut by_digest: FxHashMap<[u8; 32], usize> = FxHashMap::default();
     let mut literal_starts = Vec::with_capacity(literals.len());
     for literal in literals {
-        let start = reserve(&mut len, literal.bytes.len(), literal.align);
+        let start = reserve(&mut len, literal.bytes.len(), literal.align)?;
         by_digest.insert(literal.digest, start);
         literal_starts.push(start);
     }
@@ -1215,7 +1222,7 @@ fn map_code(
             if let Target::Symbol(name) = &reloc.target
                 && !stubs.contains_key(name.as_str())
             {
-                let start = reserve(&mut len, LANDING_LEN, LANDING_LEN as u64);
+                let start = reserve(&mut len, LANDING_LEN, LANDING_LEN as u64)?;
                 stubs.insert(name, start);
             }
         }
@@ -1286,6 +1293,7 @@ fn map_code(
                 .checked_add(reloc.addend)
                 .ok_or(Unloadable::Unreadable)?;
             let place = i64::try_from(base + at).map_err(|_| Unloadable::Unreadable)?;
+            let displacement = || target.checked_sub(place).ok_or(Unloadable::Unreadable);
             let width = match reloc.kind {
                 RelocKind::Abs8 => 8,
                 _ => 4,
@@ -1296,9 +1304,9 @@ fn map_code(
             match reloc.kind {
                 RelocKind::Abs8 | RelocKind::Abs4 => write_le(field, target)?,
                 RelocKind::X86PcRel4 | RelocKind::X86CallPcRel4 => {
-                    write_le(field, target - place)?;
+                    write_le(field, displacement()?)?;
                 }
-                RelocKind::Arm64Call => write_branch26(field, target - place)?,
+                RelocKind::Arm64Call => write_branch26(field, displacement()?)?,
                 RelocKind::Other => {
                     return Err(Unloadable::Unrepresentable(
                         "a relocation kind no loader places".to_owned(),
@@ -2598,6 +2606,86 @@ mod tests {
         )
         .expect("with nothing reusable, every file is lowered")
         .0
+    }
+
+    /// A function named `name` whose code is `bytes`, aligned to `align`.
+    fn piece(name: &str, align: u64, relocs: Vec<PieceReloc>) -> Piece {
+        Piece {
+            name: name.to_owned(),
+            key: [0; 32],
+            align,
+            bytes: vec![0; 16].into(),
+            relocs: relocs.into(),
+        }
+    }
+
+    /// `rule:http-server/a-jit-page-is-never-writable-and-executable-at-once` for placed code, read
+    /// back from the OS: every function's page is executable and not writable, in one mapping and
+    /// in one mapping per source file. `crates/nvs-codegen/tests/code_pages.rs` has the JIT's half.
+    #[test]
+    fn a_placed_page_is_executable_and_never_writable() {
+        use region::Protection;
+        let dir = nvs_repo::scratch_private("placed-page-protection");
+        for (name, text) in [("a.nvs", A), ("b.nvs", B), ("app.nvs", APP)] {
+            fs::write(dir.join(name), text).expect("a scratch directory of this test's own");
+        }
+        let program = lowered(&dir.join("app.nvs"));
+        for per_file in [false, true] {
+            let built = compile_and_store(&program, None, None, per_file)
+                .unwrap_or_else(|done| panic!("the program placed, after {done} compiled"));
+            for name in [nvs_ir::lower::ENTRY_SCRIPT_LABEL, "A::one", "B::two"] {
+                let code = built
+                    .unit
+                    .raw_function(name)
+                    .expect("the program defines the function");
+                let page = region::query(code as *const u8)
+                    .expect("the address is inside a mapping of this process");
+                let protection = page.protection();
+                assert!(
+                    protection.contains(Protection::EXECUTE)
+                        && !protection.contains(Protection::WRITE),
+                    "`{name}`, per file {per_file}: {protection:?}"
+                );
+            }
+        }
+    }
+
+    /// An alignment or an addend no compile writes is a miss, and never a panic:
+    /// `rule:packaging/a-bad-cache-entry-is-a-miss-never-an-error`.
+    #[test]
+    fn a_stored_number_the_placer_cannot_use_is_a_miss() {
+        let place = |second: Piece| {
+            let first = piece("first", 16, Vec::new());
+            map_code(&[("first", &first), ("second", &second)], &[], &mut |_| {
+                Some(usize::MAX / 2)
+            })
+            .map(|_| ())
+        };
+        place(piece("second", 16, Vec::new())).expect("a plain function is placed");
+        for align in [0, 3, 1 << 20, 1 << 63, u64::MAX] {
+            assert_eq!(
+                place(piece("second", align, Vec::new())),
+                Err(Unloadable::Unreadable),
+                "alignment {align}"
+            );
+        }
+        for (addend, target) in [
+            (i64::MIN, Target::Function("first".to_owned())),
+            (i64::MAX, Target::Function("first".to_owned())),
+            (i64::MIN, Target::Symbol("far".to_owned())),
+            (i64::MAX, Target::Symbol("far".to_owned())),
+        ] {
+            let reloc = PieceReloc {
+                offset: 0,
+                kind: RelocKind::X86PcRel4,
+                addend,
+                target,
+            };
+            assert!(
+                place(piece("second", 16, vec![reloc.clone()])).is_err(),
+                "{reloc:?}"
+            );
+        }
     }
 
     /// Two versions of a program placed under `incremental`, one file edited between them: the
