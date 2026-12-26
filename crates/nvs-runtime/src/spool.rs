@@ -818,13 +818,39 @@ pub struct Link {
 /// A request's input as the program saw it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Input {
-    /// The query string, without the `?`.
+    /// The query string, without the `?`, credentials replaced with [`REDACTED`]
+    /// ([`credentials::redacted_query`]).
     pub query: String,
     /// Each header as a name and a value, in the order they arrived, credentials replaced with
     /// [`REDACTED`].
     pub headers: Vec<(String, String)>,
     /// The body bytes the program read.
     pub body: Body,
+}
+
+/// The `secret` values of a query string that a door records, as byte ranges of it.
+///
+/// The door makes one on the request's head (`Head::record_query`) and keeps a handle.
+/// `Core\Request::queryParametersAs` adds the ranges a `secret` property takes, and the door reads
+/// them when it writes the line. So a request that was cancelled, and one whose answer streams,
+/// lose their `secret` values too.
+///
+/// **What it spends:** one small allocation per recorded request, and one range per `secret` value
+/// each call reads.
+#[derive(Debug, Default)]
+pub struct RecordedQuery(RefCell<Vec<std::ops::Range<usize>>>);
+
+impl RecordedQuery {
+    /// Replaces each of `spans`, byte ranges of the query string, when the line is written.
+    pub fn redact(&self, spans: Vec<std::ops::Range<usize>>) {
+        self.0.borrow_mut().extend(spans);
+    }
+
+    /// `query` as the line records it.
+    #[must_use]
+    pub fn written(&self, query: &str) -> String {
+        credentials::redacted_query(query, &self.0.borrow())
+    }
 }
 
 /// A request's response.

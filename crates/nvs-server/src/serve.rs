@@ -2141,7 +2141,7 @@ where
                        trace: Option<nvs_runtime::TraceContext>,
                        under: &Arc<nvs_config::Snapshot>,
                        ending: crate::spooled::Ending,
-                       input: Option<Box<nvs_runtime::spool::Input>>| {
+                       input: Option<Box<crate::spooled::Held>>| {
             let trace = trace.unwrap_or_else(nvs_runtime::TraceContext::started);
             crate::trace::respond(
                 response.headers_mut(),
@@ -2552,6 +2552,13 @@ where
                                     .answering_request()
                                     .and_then(crate::spooled::route_capture),
                             );
+                        }
+                        // The program can read a `secret` value out of the query,
+                        // which the line then leaves out.
+                        if let (Some(input), Some(request)) =
+                            (input.as_deref_mut(), isolate.answering_request())
+                        {
+                            input.follow(request);
                         }
                         // The body the program pulls, recorded under the gate
                         // of the snapshot it runs under, whose `[app.limits]`

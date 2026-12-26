@@ -2809,7 +2809,23 @@ nvs_runtime::nvs_helper! {
         unsafe {
             crate::json::check_codec(class, shape, "Core\\Request::queryParametersAs")?;
         }
-        let parsed = query_fields_of(ctx, "queryParametersAs")?;
+        let parsed = query_fields_of(ctx, "queryParametersAs");
+        // Before a failed read throws, so the recorded query of a request this call refused loses
+        // its `secret` values too. With no recording it costs one test.
+        if let Some(inbound) = ctx.inbound()
+            && let Some(recorded) = inbound.head().recorded_query()
+        {
+            let name = args[3].as_text().map(str::as_bytes);
+            #[expect(
+                unsafe_code,
+                reason = "the same descriptor, still owned by the compiled unit"
+            )]
+            let spans = unsafe {
+                crate::json::secret_form_spans(class, shape, Some(inbound.query()), name, list)
+            };
+            recorded.redact(spans.unwrap_or_default());
+        }
+        let parsed = parsed?;
         let subject = shaped_subject(parsed, &args[3]);
         #[expect(
             unsafe_code,

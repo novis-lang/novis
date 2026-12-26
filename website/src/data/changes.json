@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Request::queryParametersAs"
+      ],
+      "text": "With `[debug] store`, the record of a request now has `[redacted]` for each value that `Core\\Request::queryParametersAs` reads into a `secret` property. A parameter named `password` or `token`, for example, is replaced too. Before, these values were written to disk."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

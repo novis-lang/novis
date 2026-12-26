@@ -723,6 +723,97 @@ fn a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld() {
     }
 }
 
+/// A page for each way a request can end after `queryParametersAs` read a `secret` property. The
+/// property is `pin`, which is not a name the record replaces on its own.
+const QUERY_LOGIN: &str = r"<?nvs
+#[Core\Json\Derive]
+class Login
+{
+    public tainted string $user;
+
+    public secret tainted string $pin;
+
+    public function constructor(tainted string $user, secret tainted string $pin)
+    {
+        $this->user = $user;
+        $this->pin = $pin;
+    }
+}
+
+if (Core\Request::path() == '/streamed') {
+    var $body = Core\Response::startStream('text/plain');
+    $body->write('sign');
+    var $late = Core\Request::queryParametersAs<Login>();
+    $body->write('ed in');
+} elseif (Core\Request::path() == '/named') {
+    var $named = Core\Request::queryParametersAs<Login>({ name: 'login' });
+    echo 'signed in';
+} elseif (Core\Request::path() == '/plain') {
+    echo 'signed in';
+} else {
+    var $whole = Core\Request::queryParametersAs<Login>();
+    echo 'signed in';
+}
+";
+
+/// `rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`: a served
+/// `queryParametersAs<X>()`, where `X` has a `secret` property, under `[debug] store` in
+/// `development`. The recorded query string has `[redacted]` for that value: after a normal end,
+/// under a bracket name, where the decode throws, and where the head of the answer went out
+/// first. A parameter named as a credential is replaced with no such call.
+#[test]
+fn a_served_query_read_into_a_class_with_a_secret_is_recorded_without_it() {
+    let served = Served::serving(
+        "spool-query-login",
+        QUERY_LOGIN,
+        Some("[mode]\ndefault = \"development\"\n\n[debug]\nstore = true\n"),
+    );
+    let get = |target: &str| {
+        served.answer_to(
+            format!("GET {target} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+    };
+    let whole = get("/whole?user=ada&p%69n=query-secret-1&pin=query-secret-2");
+    assert!(whole.ends_with("signed in"), "{whole}");
+    let named = get("/named?login[user]=ada&login[pin]=query-secret-3&pin=other");
+    assert!(named.ends_with("signed in"), "{named}");
+    let thrown = get("/thrown?pin=query-secret-4");
+    assert!(thrown.starts_with("HTTP/1.1 500"), "{thrown}");
+    let streamed = get("/streamed?user=ada&pin=query-secret-5");
+    assert!(streamed.starts_with("HTTP/1.1 200"), "{streamed}");
+    let plain = get("/plain?tab=keys&Token=query-secret-6");
+    assert!(plain.ends_with("signed in"), "{plain}");
+
+    let (raw, requests) = served.spooled(5);
+    let query_of = |path: &str| {
+        requests
+            .iter()
+            .find(|request| request.path == path)
+            .and_then(|request| request.input.as_ref())
+            .map_or_else(
+                || panic!("no request line for {path}: {requests:?}"),
+                |input| input.query.as_str(),
+            )
+    };
+    assert_eq!(
+        query_of("/whole"),
+        "user=ada&p%69n=[redacted]&pin=[redacted]"
+    );
+    assert_eq!(
+        query_of("/named"),
+        "login[user]=ada&login[pin]=[redacted]&pin=other"
+    );
+    assert_eq!(query_of("/thrown"), "pin=[redacted]");
+    assert_eq!(query_of("/streamed"), "user=ada&pin=[redacted]");
+    assert_eq!(query_of("/plain"), "tab=keys&Token=[redacted]");
+    let sent = b"query-secret-";
+    assert!(
+        !raw.windows(sent.len()).any(|window| window == sent),
+        "a secret value of a query string reached a spool file"
+    );
+}
+
 /// A served program whose statements go out through `execute` on lines 3 and 4, `stream` on
 /// line 5 and `query` on line 8.
 const QUERIES: &str = "<?nvs

@@ -5,7 +5,8 @@
 //! [`super::REDACTED`] in a JSON body, a URL-encoded form and a multipart form. The scan reads
 //! the bytes as tokens and never parses them whole, so a body the cap cut in the middle of a value
 //! still has that value replaced, to the end of what was recorded. Every other body is kept as it
-//! arrived and is marked unchecked.
+//! arrived and is marked unchecked. A recorded query string is read as a URL-encoded form
+//! ([`redacted_query`]).
 //!
 //! **What it spends:** one pass over the recorded bytes, which the recorder already holds, and one
 //! range per field found. Nothing is held past [`super::Recorder::finish`].
@@ -167,6 +168,31 @@ fn value_end(body: &[u8], at: usize) -> usize {
             i
         }
     }
+}
+
+/// `query`, a query string, with the value of each credential field and each of `spans`, byte
+/// ranges of it, replaced with [`super::REDACTED`]. Ranges that overlap are replaced once.
+#[must_use]
+pub fn redacted_query(query: &str, spans: &[Range<usize>]) -> String {
+    let mut spans = spans.to_vec();
+    spans.extend(
+        urlencoded(query.as_bytes())
+            .into_iter()
+            .map(|(span, _)| span),
+    );
+    spans.sort_by_key(|span| span.start);
+    let mut out = String::with_capacity(query.len());
+    let mut at = 0;
+    for span in spans {
+        if span.start < at || span.is_empty() {
+            continue;
+        }
+        out.push_str(&query[at..span.start]);
+        out.push_str(super::REDACTED);
+        at = span.end;
+    }
+    out.push_str(&query[at..]);
+    out
 }
 
 fn urlencoded(body: &[u8]) -> Vec<(Range<usize>, String)> {

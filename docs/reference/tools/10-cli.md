@@ -634,7 +634,9 @@ the stored body has `[redacted]` for each `secret` property of `X`. Sometimes No
 those values in the body. Then the body is not stored. A form that uploads files (a multipart form)
 is an example. In a JSON or form body, the value of a field named `password`, `passwd`, `secret`,
 `token`, `api_key` or `apikey` is also replaced with `[redacted]`. Upper and lower case do not
-matter, and the record lists the fields it replaced. A body of any other type is stored as it was
+matter, and the record lists the fields it replaced. The query string is treated the same way: the
+record has `[redacted]` for each parameter with one of these names, and for each `secret` property
+that `Core\Request::queryParametersAs<X>()` reads. A body of any other type is stored as it was
 sent, and the record says that it was not checked. The record files are in a folder that only your
 account can open.
 

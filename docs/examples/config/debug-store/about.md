@@ -7,8 +7,9 @@ query. Jobs from `[[schedule]]` and the queue are recorded too, and so is each r
 
 In development mode, a record also has the request and the response. The `Authorization` and
 `Cookie` headers are replaced with `[redacted]`. So is the value of each form or JSON field named
-`password`, `passwd`, `secret`, `token`, `api_key` or `apikey`. A body of another type is saved as
-it was sent. The viewer marks it as not checked for passwords.
+`password`, `passwd`, `secret`, `token`, `api_key` or `apikey`. A parameter of the query string with
+one of these names is replaced too. A body of another type is saved as it was sent. The viewer marks
+it as not checked for passwords.
 
 In production mode, a record has no headers and no body. A dump record has the type and size of
 each value, but not the value.

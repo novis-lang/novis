@@ -3490,8 +3490,8 @@ With `[debug] store` on, a request served in `development` records its method, p
 the body bytes the program read, up to `[limits] request_body`, and its response's status, headers and
 body, up to the same `[limits] request_body`. Before the record is written, the values of `Authorization`,
 `Cookie`, `Set-Cookie` and `Proxy-Authorization` are replaced with `[redacted]` in the request and the
-response alike, and so is every body field the program decoded into a `secret` property, and every
-request body field named as a credential. In `production` the record holds the request's outcome and
+response alike, and so is every body field and query parameter the program decoded into a `secret` property, and every
+request body field and query parameter named as a credential. In `production` the record holds the request's outcome and
 its trace events as in development, but no header and no body of the request or the response, and no
 dumped value.
 
@@ -3546,14 +3546,17 @@ fields cannot be found, the record keeps no byte of the body and says `withheld`
 one JSON document or nests deeper than 128 levels, a multipart form, and a class that writes its own
 decoder, each where `X` can reach a `secret` property.
 
-A derived codec refuses a `secret` property ([`security/derived-codec-qualifiers`](security.md#security-derived-codec-qualifiers)), so a class
-`jsonAs` or `formFieldsAs` decodes reaches one only as a skipped property, which takes no value from the
-body. A whole JSON document read that way is therefore stored as it arrived, and the replacement runs
-on no field of it. A class that reaches a skipped `secret` property still withholds a body whose
-fields cannot be found. The credential names above still apply to such a body.
+**A query string loses its credentials the same two ways.** `Core\Request::queryParametersAs<X>()` gives
+the record the range of each parameter that lands in a `secret` property of `X`, also where the decode
+then throws. The names above are replaced in every recorded query. The door holds the query as it was
+sent and replaces the values when it writes the line, so a cancelled request and a streamed answer
+lose them too. The ranges are on the request's shared head
+(`nvs_runtime::spool::RecordedQuery`), which a `Core\Html::later` slot and a rerun read as well. A
+`secret` value under another name that the program reads with `queryParameter` is stored as it was sent.
 
 - **Memory:** per recorded request, the bytes the program read, up to `request_body`, held until the
-  request's record is written at its end, and one range per credential field found. The response
+  request's record is written at its end, one range per credential field found, and one small
+  allocation for the ranges of the query. The response
   body is written through to the spool, so it adds one write's bytes at a time. A request with the
   gate off holds nothing more. A production dump writes a few names and numbers in place of its tree.
 

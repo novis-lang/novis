@@ -215,7 +215,8 @@ and any other body as text. An HTML body is shown as text too, so it never runs 
 A request body can contain a password. So in a JSON or form body, the value of a field named
 `password`, `passwd`, `secret`, `token`, `api_key` or `apikey` is replaced with `[redacted]`. Upper
 and lower case do not matter. A note under the body lists the fields that were replaced. Any other
-body is saved as it was sent. Its note says **Not checked for passwords**.
+body is saved as it was sent. Its note says **Not checked for passwords**. In the query string, the
+value of a parameter with one of these names is replaced too.
 
 <Shot src="tools/debug-viewer/request-tabs.shot" alt="The Response tab of GET /api/notes with status 200. It lists the response headers, and the JSON body is a list of two notes." />
 

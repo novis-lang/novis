@@ -4633,7 +4633,7 @@ pub(crate) unsafe fn secret_spans(
 }
 
 /// The byte ranges of the urlencoded `form` whose values land in a `secret` property when
-/// `postAs` reads it as `class`, under the `{name}` option `name`. [`secret_spans`]'s twin for a
+/// `formFieldsAs` reads it as `class`, or `queryParametersAs` a query string, under the `{name}` option `name`. [`secret_spans`]'s twin for a
 /// form, and `None` for the same reason.
 ///
 /// A multipart body passes no `form`, and neither does a form that is not UTF-8 or was not read
@@ -4780,6 +4780,9 @@ fn lands_secret<'s>(
     mut steps: std::iter::Peekable<impl Iterator<Item = Option<&'s [u8]>>>,
 ) -> bool {
     loop {
+        if contract.writes_decoder() {
+            return reaches_secret(contract);
+        }
         let Some(Some(key)) = steps.next() else {
             return false;
         };
@@ -4793,9 +4796,6 @@ fn lands_secret<'s>(
         let Some(next) = nested(contract, index) else {
             return false;
         };
-        if next.writes_decoder() {
-            return reaches_secret(next);
-        }
         if fields[index].ty == CodecTy::List {
             skip_indexes(&mut steps);
         }

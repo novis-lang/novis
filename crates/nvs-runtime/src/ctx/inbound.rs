@@ -573,13 +573,16 @@ impl std::fmt::Debug for Inbound {
 /// name were copied whole from a `&str`, so each of those parts reads back as
 /// text.
 ///
-/// **What it spends:** the head's bytes once, three words for the request line
-/// and two per header line. Nothing of it outlives its request: a head is
+/// **What it spends:** the head's bytes once, three words for the request line,
+/// two per header line and one for the recorded query. Nothing of it outlives its request: a head is
 /// never kept for the next one (`rule:security/no-cross-request-state`).
 #[derive(Clone)]
 pub struct Head {
     bytes: Vec<u8>,
     ends: Vec<usize>,
+    /// The `secret` values of the query, where a door records this request
+    /// ([`Self::record_query`]), and empty for every other request.
+    recorded: std::cell::OnceCell<Rc<crate::spool::RecordedQuery>>,
 }
 
 /// The parts before the first header line: the method, the path and the query.
@@ -591,7 +594,21 @@ impl Head {
         Self {
             bytes: Vec::with_capacity(bytes),
             ends: Vec::with_capacity(REQUEST_LINE_PARTS + 2 * lines),
+            recorded: std::cell::OnceCell::new(),
         }
+    }
+    /// Says that a door records this request's query, and gives the handle both
+    /// sides share. It is on the head, so a `Core\Html::later` slot and a rerun,
+    /// which share the head, write to the same one.
+    #[must_use]
+    pub fn record_query(&self) -> Rc<crate::spool::RecordedQuery> {
+        Rc::clone(self.recorded.get_or_init(Rc::default))
+    }
+    /// The handle of [`Self::record_query`], or `None` where nobody records the
+    /// query.
+    #[must_use]
+    pub fn recorded_query(&self) -> Option<&crate::spool::RecordedQuery> {
+        self.recorded.get().map(Rc::as_ref)
     }
     fn push(&mut self, part: &[u8]) {
         self.bytes.extend_from_slice(part);

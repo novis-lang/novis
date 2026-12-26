@@ -20,6 +20,8 @@
 //! (`crate::body::Supply::record`), so a body the program never read is recorded as not read. The
 //! response is read off the answer the door counts ([`response`]): its headers and the bytes of a
 //! whole body. A file it sent is not read again. The four credential headers are replaced in both.
+//! The query string is held as it was sent and loses its credentials when the line is written
+//! ([`Held`]).
 //! A streamed body is recorded as `hyper` takes each chunk ([`Tail`]). The isolate can be joined
 //! before `hyper` has taken the last one, so the line is written by whichever of the join and the
 //! body's end comes second.
@@ -185,36 +187,61 @@ pub struct Answered<'a> {
     /// The response body bytes, where their length is known as the head goes out.
     pub bytes_out: Option<u64>,
     /// The request's input, copied where the store is on in `development`.
-    pub input: Option<spool::Input>,
+    pub input: Option<Held>,
     /// The response's headers and body, recorded where the store is on in `development`.
     pub response: Option<spool::Response>,
+}
+
+/// A request's input until its line is written. Its query string is still as the client sent it,
+/// because the program can read a `secret` value out of it until the request ends.
+#[derive(Debug)]
+pub struct Held {
+    input: spool::Input,
+    /// The `secret` values the program read out of the query, once a program runs.
+    query: Option<Rc<spool::RecordedQuery>>,
+}
+
+impl Held {
+    /// Follows `request`, whose program may read `secret` values out of the query.
+    pub fn follow(&mut self, request: &nvs_runtime::Inbound) {
+        self.query = Some(request.head().record_query());
+    }
+
+    /// The input as the line records it: the query string without its credentials.
+    fn written(mut self) -> spool::Input {
+        self.input.query = self.query.unwrap_or_default().written(&self.input.query);
+        self.input
+    }
 }
 
 /// The input of a request with `query` and `headers`, before its body is read: each header in the
 /// order the server read it, the values of one name together, with the credentials replaced.
 #[must_use]
-pub fn head(query: Option<&str>, headers: &HeaderMap) -> spool::Input {
+pub fn head(query: Option<&str>, headers: &HeaderMap) -> Held {
     let declared = headers
         .get(CONTENT_LENGTH)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.trim().parse::<u64>().ok());
-    spool::Input {
-        query: query.unwrap_or_default().to_owned(),
-        headers: headers
-            .iter()
-            .map(|(name, value)| spool::header(name.as_str(), value.as_bytes()))
-            .collect(),
-        body: spool::Body {
-            declared,
-            ..spool::Body::default()
+    Held {
+        input: spool::Input {
+            query: query.unwrap_or_default().to_owned(),
+            headers: headers
+                .iter()
+                .map(|(name, value)| spool::header(name.as_str(), value.as_bytes()))
+                .collect(),
+            body: spool::Body {
+                declared,
+                ..spool::Body::default()
+            },
         },
+        query: None,
     }
 }
 
 /// Puts the body `recorded` holds into `input`. A body nobody recorded stays not read.
 /// Its credential fields are replaced as its `Content-Type` says it is written.
-pub fn read_into(input: Option<&mut spool::Input>, recorded: Option<Recorder>) {
-    if let (Some(input), Some(mut recorded)) = (input, recorded) {
+pub fn read_into(input: Option<&mut Held>, recorded: Option<Recorder>) {
+    if let (Some(Held { input, .. }), Some(mut recorded)) = (input, recorded) {
         let content_type = input
             .headers
             .iter()
@@ -374,7 +401,7 @@ pub fn request(store: Option<Store>, trace: &nvs_runtime::TraceContext, answered
         bytes_in,
         bytes_out: answered.bytes_out,
         exception,
-        input: kept(answered.input, store, |input| {
+        input: kept(answered.input.map(Held::written), store, |input| {
             (&mut input.headers, &mut input.body)
         }),
         response: kept(answered.response, store, |response| {
@@ -399,7 +426,7 @@ pub struct Pending {
     began: Instant,
     trace: nvs_runtime::TraceContext,
     under: Store,
-    input: Option<spool::Input>,
+    input: Option<Held>,
     response: Option<spool::Response>,
     tail: Option<Rc<RefCell<Tailing>>>,
 }
