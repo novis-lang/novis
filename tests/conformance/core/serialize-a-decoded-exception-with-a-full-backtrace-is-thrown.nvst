@@ -1,0 +1,65 @@
+--TEST--
+An exception that `Core\Serialize::decode` built is thrown and caught, also where its `backtrace` has the largest integer key and there is no next key for a frame — `rule:classes/serialize-is-a-closed-format`
+--FILE--
+<?nvs
+class Fault extends RuntimeError
+{
+}
+
+// The properties of an exception in their order, in a class of the same length
+// of name. The bytes of one, renamed to `Fault`, are a payload of an exception.
+class Bogus
+{
+    public string $message = 'from the bytes';
+    public ?Throwable $previous = null;
+    public array<string> $backtrace = [];
+    public string $location = '';
+}
+
+class Forge
+{
+    // Returns the payload of a `Fault` whose `backtrace` is `$backtrace`.
+    public static function fault(array<string> $backtrace): bytes
+    {
+        Bogus $bogus = new Bogus();
+        $bogus->backtrace = $backtrace;
+        bytes $payload = Core\Taint::assertTrustedBytes(Core\Serialize::encode($bogus), 'this program wrote the bytes');
+        int $at = Core\Bytes::indexOf($payload, 'Bogus' as bytes) as int;
+        return Core\Bytes::join([
+            Core\Bytes::slice($payload, 0, $at),
+            'Fault' as bytes,
+            Core\Bytes::slice($payload, $at + 5),
+        ]);
+    }
+
+    public static function raise(array<string> $backtrace): void
+    {
+        mixed $decoded = Core\Serialize::decode(Forge::fault($backtrace));
+        if ($decoded is Fault) {
+            throw $decoded;
+        }
+        echo "no exception\n";
+    }
+}
+
+// A list has a next key, so the frames of the throw are added.
+try {
+    Forge::raise(['earlier']);
+} catch (Fault $e) {
+    echo $e->message, ' ', Core\Arr::count($e->backtrace) > 1 ? 'and more frames' : 'and no frame', "\n";
+}
+
+// The largest key is used, so there is no next key. The function that throws is
+// written at the key 0, which is free, and no other frame is added.
+array<string> $full = [];
+$full[9223372036854775807] = 'last';
+try {
+    Forge::raise($full);
+} catch (Fault $e) {
+    echo $e->message, ' ', Core\Arr::count($e->backtrace), "\n";
+}
+echo "still running\n";
+--EXPECT--
+from the bytes and more frames
+from the bytes 2
+still running

@@ -2452,6 +2452,12 @@ impl NvsArray {
         self.header().append(value)
     }
 
+    /// Whether [`Self::append`] has a key to write under: the next integer key is
+    /// not live. A caller whose array came from a program asks this first.
+    pub(crate) fn has_next_key(&self) -> bool {
+        !self.header().table.borrow().next_is_occupied()
+    }
+
     /// Appends `value` under the next integer key, for an array **this call is
     /// building** — every `Core` producer's `out.append(…)`.
     ///

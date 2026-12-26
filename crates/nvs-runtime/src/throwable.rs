@@ -1169,7 +1169,11 @@ impl Thrown {
     }
 
     /// Appends one frame label to the `backtrace` property, in place, and
-    /// answers whether it was recorded.
+    /// answers whether the property is an array.
+    ///
+    /// A `backtrace` that `Core\Serialize::decode` or the program built may have
+    /// the largest integer key, so it has no next key. The label is dropped
+    /// then. This runs inside a primitive, where a panic ends the process.
     #[deny(
         clippy::expect_used,
         clippy::unwrap_used,
@@ -1179,7 +1183,11 @@ impl Thrown {
         clippy::arithmetic_side_effects
     )]
     pub fn push_frame(&self, label: &str) -> bool {
-        self.with_backtrace(|frames| frames.append(Value::text(label)))
+        self.with_backtrace(|frames| {
+            if frames.has_next_key() {
+                frames.append(Value::text(label));
+            }
+        })
     }
 
     /// Overwrites the innermost frame with `label` — how the compiler's own

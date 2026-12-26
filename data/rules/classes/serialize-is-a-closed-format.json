@@ -8,6 +8,7 @@
   ],
   "guardedBy": [
     "tests/conformance/core/serialize-refuses-a-callable-and-foreign-bytes-by-name.nvst",
+    "tests/conformance/core/serialize-a-decoded-exception-with-a-full-backtrace-is-thrown.nvst",
     "tests/conformance/reject/serialize-decode-refuses-a-tainted-operand.nvst"
   ]
 }
