@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "A mail server that sends one reply too many no longer affects the next message. `Core\\Mail::send` now closes that connection and opens a new one. Before, the extra reply was read as the answer for the next message."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "tools:cli/the-compile-cache"
       ],
       "text": "With `NOVIS_CHECK_TYPES`, `nvs run` and `nvs test` now always test the types. Before, they skipped the tests for a program that had already run."
@@ -1484,10 +1491,6 @@
     },
     "Core\\Ldap\\Entry::uuid": {
       "hash": "67ea80daa94d0ac9",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Mail::send": {
-      "hash": "b2210b9e52093472",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Mail\\Attachment::fromBytes": {

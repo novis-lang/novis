@@ -341,6 +341,21 @@ impl<S: Read + Write> Session<S> {
         self.reply(what, member)
     }
 
+    /// Checks that every byte the server sent was part of a reply already read.
+    ///
+    /// # Errors
+    ///
+    /// A `SendError` when bytes are left over.
+    fn nothing_left(&self, member: &str) -> Result<(), Fault> {
+        if self.held.is_empty() {
+            return Ok(());
+        }
+        Err(self.lost(&format!(
+            "{member}: the server sent {} more byte(s) after its reply.",
+            self.held.len()
+        )))
+    }
+
     /// Writes `line` and its terminator.
     ///
     /// # Errors
@@ -775,14 +790,22 @@ pub(super) fn open(
 /// Ends the transaction a kept session may still have open with `RSET`, so the next message
 /// starts clean. Every wait ends at `until`.
 ///
+/// **No byte may be left over, before the `RSET` or after its reply.** If a server sent one reply
+/// too many, the extra one would be read as the answer to the next command, and each later answer
+/// would belong to the command before it. A message the server refused could then be reported as
+/// sent. So the session is given up, as [`Session::secure`] gives up one with bytes left before
+/// its handshake.
+///
 /// # Errors
 ///
-/// A `SendError` when the server closed the session or did not answer `250`. The caller
-/// then opens a new one.
+/// A `SendError` when the server closed the session, did not answer `250` or sent more than its
+/// replies. The caller then opens a new one.
 pub(super) fn reset(session: &mut Session, until: Instant, member: &str) -> Result<(), Fault> {
     session.set_deadline(until);
     session.after_dot = false;
-    session.command("RSET", 250, "the reset", member).map(drop)
+    session.nothing_left(member)?;
+    session.command("RSET", 250, "the reset", member)?;
+    session.nothing_left(member)
 }
 
 /// One message over an open session: the `SIZE` check, the envelope and `DATA`.

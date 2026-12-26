@@ -6759,7 +6759,12 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/mail/shared.rs",
       "path": "a pooled mail connection keeps nothing of its last request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/pool.rs::a_message_that_failed_half_way_leaves_no_connection",
+        "test:crates/nvs-stdlib/src/mail/pool.rs::a_pooled_connection_never_serves_another_block",
+        "test:crates/nvs-stdlib/src/mail/pool.rs::a_reply_too_many_is_never_read_for_the_next_message"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

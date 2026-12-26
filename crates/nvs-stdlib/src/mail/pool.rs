@@ -287,6 +287,54 @@ mod tests {
         );
     }
 
+    /// A server that sends one reply too many after a message has its connection replaced, so
+    /// the extra reply is never read as the answer to a command of the next message.
+    // covers: Core\Mail::send
+    #[test]
+    fn a_reply_too_many_is_never_read_for_the_next_message() {
+        drop(SendError::of(Kind::TryLater).fault("A first error, built before the sends."));
+        let server = serve_many(Fake {
+            after_message: Some("250 queued\r\n250 one reply too many"),
+            ..Fake::default()
+        });
+        let pool = ticket("too-many", nvs_config::mail::POOL_DEFAULTS);
+        send(&pool, server.address).expect("the first message");
+        send(&pool, server.address).expect("the message over a new connection");
+        close(&pool);
+        let sessions = server.stop();
+        assert_eq!(sessions.len(), 2, "{sessions:?}");
+        assert!(
+            sessions.iter().all(|session| messages(session) == 1),
+            "{sessions:?}"
+        );
+    }
+
+    /// A message the server refused at its recipient closes its connection, so the next message
+    /// starts on a new one.
+    // covers: Core\Mail::send
+    #[test]
+    fn a_message_that_failed_half_way_leaves_no_connection() {
+        let server = serve_many(Fake {
+            reject: &["ada@example.com"],
+            ..Fake::default()
+        });
+        let pool = ticket("half-way", nvs_config::mail::POOL_DEFAULTS);
+        for message in ["first", "second"] {
+            assert!(
+                send(&pool, server.address).is_err(),
+                "the recipient of the {message} message is refused"
+            );
+        }
+        let sessions = server.stop();
+        assert_eq!(sessions.len(), 2, "{sessions:?}");
+        assert!(
+            sessions
+                .iter()
+                .all(|session| session.last().map(String::as_str) == Some("QUIT")),
+            "{sessions:?}"
+        );
+    }
+
     /// A connection kept longer than [`IDLE_TIME`] is closed with `QUIT` when the next send
     /// starts, and the send opens a new one.
     // covers: Core\Mail::send

@@ -37,7 +37,8 @@ recipient.
 its sessions in `nvs_runtime::pool` under `mail:<name>`, with `[db.<name>.pool]`'s four keys:
 `max = 4` per core, `idle = 2`, `lifetime = "5m"` (under RFC 5321's server timeout) and `acquire =
 "5s"`. `pool = false` opens one connection per message. A send releases its session the moment its
-message is accepted. A kept session sends `RSET` first, one the server closed is replaced once, one
+message is accepted. A kept session sends `RSET` first, one the server closed or sent a reply too many on is
+replaced once, one
 unused for 30 seconds is closed with `QUIT`, and one that failed in any way is closed. A session
 belongs to one block. On top of `max` per core, an account keeps at most its `connections` limit,
 or 4 where none is written, per server process across all its cores, and its other limits and its
