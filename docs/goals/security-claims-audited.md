@@ -282,31 +282,26 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`, and so are the rows of a throw, the
-log, `secret.rs`, `taint.rs` and `test.rs`. No confirmed hole is open. The query string of `queryParametersAs` is a suspect
-and is the first item of `### Next`.
+log, `secret.rs`, `taint.rs` and `test.rs`. No confirmed hole is open.
 
-- Fixed: `Core\Test::double` and `partial` take only an anonymous object written in the call, and a plain `callable` in it is
-  E0828 (`check_double_answers`, `crates/nvs-types/src/conformance.rs`). Before, an `object`, a shape type that hides a field
-  and a plain `callable` gave a `string` to code that reads an `int`. An optional field reached an internal error.
-- Fixed: a write through `object` to a field of an anonymous object refuses a function, a generator, a class of
-  `GENERIC_CLASSES` and a class value of another class (`same_shape` and `hides_types`, `crates/nvs-runtime/src/object.rs`).
-  Before, each one except a plain function read a pointer as a number. The function needed an `extend` block.
-- Settled: `Core\Test::double<Iterator<int>>` is E0827, and an interface of a program takes no type arguments.
-- Checked: the build, clippy, the two new cases, the older case of `same_shape`, the 18 other cases that name a double or a
-  partial, the rules and the changes. No Rust test ran, and no example, attack or bench ran.
+- Fixed: the debug record had the query string as it was sent, so a `secret` property that `queryParametersAs` filled was on
+  disk under `[debug] store`. The record now has `[redacted]` for it and for each parameter with a credential name
+  (`Held`, `crates/nvs-server/src/spooled.rs`; `RecordedQuery`, `crates/nvs-runtime/src/spool.rs`). The new test
+  `a_served_query_read_into_a_class_with_a_secret_is_recorded_without_it` (`crates/nvs-cli/tests/request.rs`) was red before.
+- Settled: a route capture and a `#[Core\Query]` parameter refuse `secret` (E0752), and `jsonAs` and `formFieldsAs` already
+  replaced theirs. So no other decoder of `Core\Request` has this hole.
+- Changed with it: `lands_secret` (`crates/nvs-stdlib/src/json.rs`) tests for a class with its own decoder at the top level too.
+- Checked: clippy over all targets, and the five `a_served_` tests of `crates/nvs-cli/tests/request.rs`. No other test ran.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-stdlib/src/request.rs:2780`, `queryParametersAs`: a suspect, read twice and not run. The debug record
-  has the query string as it came (`crates/nvs-server/src/spooled.rs:202`), and only `formFieldsAs` (`:2947`) and `jsonAs`
-  (`:3482`) call `redact_recorded` (`:3557`). So `?password=x` read into a `secret` property may be on disk under
-  `[debug] store`. `crate::json::secret_form_spans` already finds the ranges in text of this form. `redact_recorded` reaches
-  the body alone, so the record of the query needs a way of its own, and `head` builds it in `crates/nvs-server/src/serve.rs:2260`.
-  The model for the test is `a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld`
-  (`crates/nvs-cli/tests/request.rs:643`).
+- [ ] `data/security-claims.json:4`, the row of `crates/nvs-cli/src/debug`: only `Core\Cache::putSecret` has no test that its
+  value is in no cache event. Write it on the model of `a_served_cache_get_is_recorded_as_a_miss_and_then_a_hit`
+  (`crates/nvs-cli/tests/request.rs`). The row then takes that test, the new query test and the five tests of the debug
+  viewer below, which are all read now.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -325,8 +320,8 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
     `a_spool_request_line_replaces_every_credential_header_in_development` (`crates/nvs-server/src/serve.rs:16090`),
     `a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld` (`crates/nvs-cli/tests/request.rs:643`),
     `a_query_span_contains_no_parameter_value_anywhere` (`crates/nvs-db/src/pg.rs:7261`) and
-    `an_http_target_is_the_host_and_path_alone` (`crates/nvs-stdlib/src/http/span.rs:340`). No test: `Core\Cache::putSecret`
-    and the query string above.
+    `an_http_target_is_the_host_and_path_alone` (`crates/nvs-stdlib/src/http/span.rs:340`), all read. No test:
+    `Core\Cache::putSecret`.
   - the compiler's rewrites: `crates/nvs-codegen/tests/qualifiers_at_run_time.rs` (read) and the plain-binds tests at
     `crates/nvs-ir/src/lower/tests.rs:5439`. No test: the bits after a round trip through the unit cache
     (`crates/nvs-ir/src/stored.rs:305`) and a shape a decoder builds (`crates/nvs-ir/src/lower/mod.rs:6912`).
@@ -358,6 +353,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- `secret_form_spans_names_each_value_a_secret_property_takes` (`crates/nvs-stdlib/src/json.rs`), the tests of
+  `crates/nvs-server/src/spooled.rs` and `a_spool_request_line_` in `serve.rs`, and a test that counts the size of `Head`.
+- The proofs and website stamps of `Core\Request::queryParametersAs`, the page of `[debug] store` and the page of the debug viewer.
 - A case, an example or a Rust test that writes a function, a generator or a `Core` collection to a field of an anonymous
   object through `object` or `mixed`, such as the unit tests of `write_erased_property` in `crates/nvs-runtime/src/object.rs`.
   No search for them was made.
@@ -409,6 +407,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- The `Referer` header of a debug record has the query string of the page before, with its credentials. Read in the code,
+  not run. `spool::header` (`crates/nvs-runtime/src/spool.rs`) could use `credentials::redacted_query` on it.
 - `nvs check` panicked at `crates/nvs-ir/src/copies.rs:246` for some programs when a script wrote many programs, one after
   another, to the same path. One of them ran alone with no panic. The cause is not known. A stored fact of the older text
   is a guess, and stage 3 reads the compile records.
