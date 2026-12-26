@@ -295,16 +295,17 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open, and **one confirmed hole is open**: the first item of `### Next`.
+Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
 
-The last session confirmed it and wrote no fix. It landed the test alone, which is `#[ignore]`d because it is red:
-`a_request_that_calls_first_after_a_reload_reaches_the_extension_it_was_compiled_against`
-(`crates/nvs-cli/tests/live_config.rs`). Run once on Windows without the `#[ignore]`, the held request printed
-`3.4584595208887E-323`, which is the new component's `int` 7 read as a `float`. The right answer is `0`.
+The last session fixed the hole of a first extension call after a reload. A unit keeps the extension set it was typed
+against, and `in_tree` (`crates/nvs-cli/src/extensions.rs`) has one `Calls` per set in a request's tree. Run once on Windows
+and green: the test of the fix and `a_reload_that_narrows_an_extension_grant_reaches_the_next_request`
+(`crates/nvs-cli/tests/live_config.rs`). An `Explore` search of the process-wide values that a reload replaces found no second
+one whose shape compiled code trusts. It did not open every static of `nvs-lsp`, `nvs-server` and `nvs-codegen`.
 
 Not run: `the_schema_is_read_once_per_pool` (`crates/nvs-stdlib/tests/ldap.rs`), which needs Samba.
 
-The table `shared-state` has 99 rows, of which 11 are `guarded`. The row of the artifact key names three tests and stays
+The table `shared-state` has 99 rows, of which 12 are `guarded`. The row of the artifact key names three tests and stays
 `unexamined`, because the rest of the key was not compared with everything a unit depends on.
 
 Not run from the sessions before: the queue's collation test on MariaDB, and the changed debug snapshot (`read`,
@@ -318,36 +319,29 @@ the local `main` and not pushed, so the sweep names these jobs until a push.
 
 Stage 3, in this order.
 
-- [ ] `crates/nvs-cli/src/extensions.rs:501`: **the open hole.** `in_tree` takes the live extension set at a request's first
-  call. After a reload that is the new set, and the unit was compiled against the old one. `load_value`
-  (`crates/nvs-codegen/src/emit.rs:6337`) reads the result by its compiled type and checks no tag. So a method whose
-  result type changed gives a value of the wrong type. The `float` and `int` case was run. With a `string` result the
-  number would be used as a pointer, which was read in the code and not run. Vector by the rule's table:
-  `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N`. The chosen way, of which nothing is written:
-  - `Compiled` (`crates/nvs-cli/src/script.rs:216`) keeps the `Arc<Set>` it was typed against, only where
-    `Unit::extension_classes` names a class of that set. `program_over` (`:5713`) puts it on the context.
-  - `Ctx` gets one field for it, of the type `ExtensionHost`. It is copied wherever `routes` is, because the same unit's code
-    runs there: `crates/nvs-runtime/src/ctx/isolate.rs:548`, `:807`, `:927` and `:1357`. A script by path gets its own.
-  - `in_tree` keeps one `Calls` per set in the tree, because a child script may be a unit of another set.
-  - A reload that changes only an entry's `grants` or `memory` keeps the units, because `env_hash` reads the pins alone. So
-    the first call takes the live set where it has each class of the unit's set at the same `sha256`, and the unit's own set
-    otherwise. `a_reload_that_narrows_an_extension_grant_reaches_the_next_request` guards that.
-  - A map by configuration generation is not enough. A request of the old configuration may run a unit that was compiled
-    after the reload. This way also needs no change to the order of publish and `install`.
-  - What it spends: the old set stays in memory while a unit or a request has it. Say so in the module doc, whose text
-    at `:46` describes the hole. Then remove the `#[ignore]`, and add the `changes.json` entry and the register's row.
-  - The pattern was not searched for elsewhere yet: a value the process replaces at a reload, which compiled code trusts.
-- [ ] `crates/nvs-cli/src/script.rs:4132`: a compile reads the live extension set at its start, and `self.env()` and `self.cache`
-  only later (`:4285`). If a reload installs a new set and calls `rekey_or_drop` (`:2569`) in between, the unit typed against the
-  old set may be stored under the new key, also on disk. A request's compile is never `outdated`. Read in the code, not run.
-  A way that fits, together with the item above:
-  - One lock has the environment, the backtracking policy, the set and a change count, and a compile copies all four at
-    its start. `rekey_to` moves them together. The compile keys its own copy of the cache with that environment.
-  - `rekey_or_drop` adds to the count before it clears the tables. `record`, `keep`, `kept_for`, `front_for` and `keep_front`
-    compare the count under the lock of the table they use, and a compile of an older count stores and takes nothing.
-    Its own caller still gets the unit. A changed policy needs this most, because it is in no in-memory key.
-  - `write_owed` (`:2238`) writes an owed manifest through `self.cache` where the unit owes nothing else, so `OwedManifest`
-    has to have the compile's own cache.
+- [ ] `crates/nvs-cli/src/script.rs:4138`: a compile reads the live extension set at its start, and `self.env()` and
+  `self.cache` only later (`:4280`, `:4294`). If a reload installs a new set and calls `rekey_or_drop` (`:2575`) in between, the
+  unit typed against the old set may be stored under the new key, also on disk. A new process with the new set would then run
+  it. In the same way `keep` (`:2171`) can put old function code back after the clear, and the next compile reuses it. A
+  request's compile is never `outdated`. Read in the code, not run, and nothing is written. The design, settled in the code:
+  - One `RwLock<Basis>` replaces the fields `env`, `backtracking` and `cache` (`:1519` to `:1579`). `Basis` is `Clone` and has a
+    change count, the environment, the backtracking policy, the `Option<Arc<Set>>` from `extensions::live()` and the cache.
+    An `AtomicU64` beside it has the count too, so a table's lock is never held while the basis is locked.
+  - `rekey_to` always takes the new live set, also where nothing else moved. Where the environment or the policy moved, it adds
+    to the count under the basis's lock, releases that lock, and only then clears the tables.
+  - `compile_claimed` (`:3174`) clones the basis once and gives it to `compile`, `whole_hit` and `back_end_settings`. The clone's
+    cache is keyed with the clone's environment, so the two `rekey` calls on the shared cache go.
+  - The published key is made with the basis's environment, and not with that of the claimed key, which may be older.
+  - `record`, `keep`, `kept_for`, `front_for` and `keep_front` compare the count under the lock of their own table. An older
+    compile stores and takes nothing. Its caller still gets the unit, its placeholder goes through `release`, and it moves no
+    pointer. A background compile that is older ends like an `outdated` one.
+  - An older compile gets a new lean session in `front_for`, also where it waited for the graph. Its `Lending` says whether it
+    took the graph. If it did, `keep_front` frees the graph and wakes the others. If not, it touches nothing.
+  - `OwedManifest` has the compile's own cache, which `write_owed` (`:2241`) uses where the unit owes nothing else.
+  - The test: hold a request's compile at `stop_point::Point::Lower`, call `rekey_to` with a changed `[regex] backtracking` and
+    in a second case with another `[[extension]]` pin, release it, and see that `held()` is 0, that the caller got its unit and
+    that the next request compiles again. The changed policy is the plainer case, because it is in no in-memory key.
+  - It needs a `changes.json` entry, and the row of the artifact key in the register gets the test.
 - [ ] `crates/nvs-runtime/src/metrics.rs:1146`: all applications of a server share the metric names, so one can change the
   series of another or use up `max_series`. The error for a wrong kind names the file and line of the other one. Read in the
   code, not run. No rule says that they are shared. Recommended: keep them shared, as the keys of a shared store are, and say
@@ -379,6 +373,10 @@ Stage 3, in this order.
 
 These may be red in the full gate:
 
+- A test that pins the size of `Ctx` or an offset in it, which has one more field, and one that reads the message of an
+  extension call that is not loaded. A test that counts instances or places of one request that calls a built-in component and
+  an `[[extension]]` class, because each has its own `Calls` now. The website stamps of
+  `tools:config/extension-grants-what-a-component-may-reach`.
 - A test that counts the allocations or the time of a start, because each start lists the processor features once. A test that
   reads a manifest under `NOVIS_CHECK_TYPES`, or that sends two mails to a fake server that writes more than its replies. The
   website stamps of `tools:cli/the-compile-cache`.
