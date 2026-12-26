@@ -373,19 +373,20 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 240 `unexamined` rows. Clippy was green at the last commit that changed code.
 
+- **A `spawn script` child frees its argument and its answer before their classes.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of release. The new test of the argument is
+  green, and it was red with `program` before `args`. Two more cases of the same cause are fixed and have no test, so the first item of `### Next` writes them.
+- The search for that cause read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
+  (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - **A second reader doubted each file of `nvs-host`, `nvs-config` and `nvs-cli`, and `sqlite/files.rs`.** What they reported is in `### Next`, and no session settled it yet.
   49 rows of `nvs-stdlib` are `guarded`: three readers traced a test to each block by reading it. Those tests did not run.
 - **The walks of `Core\Csv::rows`, `Core\Json::decodeEach`, `encodeEach` and `Core\Markdown::toHtmlEach` refuse an `advance()` from inside their own `advance()`** with a `LogicError`, before a slot
   is written. Its two cases ran and are green.
 - **A message of the engine writes no control character** (`Ctx::write_diagnostic_text`): a second child's error, the usage page and `Core\Command::help`. The old build wrote a raw
   `ESC` in the first two, and the new test is green.
-- `a_deadline_found_inside_the_tree_frees_the_open_elements` (`xml.rs`) is new and green. It was not shown red.
 - The rows of the other files that stage 6 names as done are `guarded`. Their guards were found by name and did not run.
-- No case covers `current()` in the walks `lines`, `decodeEach` and a map, `Core\Html::later` in a slotted page, or a list column on PostgreSQL.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
 - **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
-- Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
 - Not settled: whether a `class<T>` value may cross into an isolate of another unit.
 - `Elements::of`, `Entries::of`, `append_runs` and `borrow` of `identity_store.rs` stay safe, by the decision *A safe function may take a borrowed `Value`*: each pointer is the
   `array_ptr()` or `obj_ptr()` of a `Value`, as for `arr::borrowed`.
@@ -396,13 +397,21 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 240 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-host/src/isolate.rs:1259`: **an unstarted child drops its program before its argument.** The closure of `start_as_task` mentions `program` first, so its captures drop in that
-  order. The program has the `Arc` of the unit (`program_over`, `crates/nvs-cli/src/script.rs:5865`), and an object in the argument points at that unit's classes. If the cache has let go of
-  the unit by then, freeing the argument reads freed memory. It needs a child that is cancelled before its first turn and a cache that replaced the unit in between. Read in the code, not run.
-  - The fix that was planned: a struct with `args` before `program` and a method that takes `self`, because a closure captures the fields of a destructured value one by one.
-  - The test: beside `a_child_abandoned_before_its_first_turn_frees_its_argument`, a program with a guard whose `drop` reads `live_bytes()`. The argument must be free by then.
-  - The reason at line 786 must name the class table. Search for the same order where another closure or struct has a program and an argument, such as `crates/nvs-host/src/placed.rs:135`.
+- [ ] `crates/nvs-host/src/isolate.rs:1222`: tests for the two fixed cases with none. Both are read in the code and not run:
+  - The answer that nobody collected (`Parts::filed` before `receiving`): a child with after-response work outlives a parent that did not await it, and has the last handle of the parent's table.
+  - The answer of a placed child (`cross`, `crates/nvs-host/src/placed.rs:276`): `crossed` encodes it after `run_here` dropped its own handle of the parent's table.
+  - A way to see it without ASAN: give the parent's `ClassTable` a guard through `keep_code`, whose `drop` records `budget::live_bytes()`, and compare an answer of 64 KiB with `null`. The child's
+    program must install another table, because `Ctx::isolate` copies the parent's. `crates/nvs-host/tests/deferred.rs` has a hand-made callable for `Ctx::defer`, and
+    `tests/placed_path.rs` a resolver for a placed path.
+  - Then the row of `isolate.rs`, whose blocks at `copy_graph_to` and `discard_value` need their guards, and the row of `placed.rs`.
 - [ ] `crates/nvs-host/src/scheduler.rs:1087`: the false or incomplete reasons that the second readers named, and their rows. Each was read by a reader alone:
+  - The code of each was read this session, and nothing of it was changed. The fixes that were chosen:
+    - `data.rs`: refuse a path with a NUL with `InvalidInput`, and read `last_os_error()` before `drop(descriptor)`. The test calls `platform::create` with such a path.
+    - `trust.rs`: `walk`, `examine` and `readable_by_others` become `unsafe` functions with a `# Safety` section. They have five callers, one of them a test.
+    - `dispatch.rs`: the reader takes bytes to each line feed and converts them lossily, in a function with its own test. A line that is not UTF-8 ends the reader today, and the next print then panics.
+    - `serve.rs`: `bind_one` adds `0o177` to its mask, so no file of another thread gets a wider mode during the bind. For the descriptors, `nvs dap` can skip the `LISTEN_` names in `set_env`.
+    - `fuzz.rs`: `Owned::adopt` becomes `unsafe`, or takes an `OwnedValue`. `OwnedValue::bytes` is safe already. It has six uses.
+    - `dap/stdio.rs`: decide whether the pipes' write handles stay open on Windows, because a thread with the old handle could write to a file that got its number.
   - `crates/nvs-host/src/scheduler.rs:1087` and `:2170`: a forced unwind leaves the body and clears neither pointer. `ctx` drops with the stack, and `RUNNING` is empty because `yield_on` took it.
   - `crates/nvs-config/src/data.rs:1034`: `CreateDirectoryW` cuts a path at a NUL inside it, where `std` refuses it. `drop(descriptor)` also runs before `last_os_error()`. Fix both.
   - `crates/nvs-config/src/trust.rs:1127`: a failed call allocates nothing. `:1284`: the ACL must not be null, and `walk` is a safe function that takes a raw pointer.
@@ -446,6 +455,12 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the child's order of release may be red in these:
+
+- The other tests of `isolate.rs` and `placed.rs`, `crates/nvs-host/tests`, and the cases of `spawn`. They compile and did not run. A test that counts the bytes of a waiting request's stack,
+  because the child's body is a method with its parts in one struct.
+- `bun nv site --check changes` over the new entry, which did not run, and the proofs and website stamps of `lang:concurrency/isolates-spawn-script-and-await`. A doc link.
 
 The full gate of the refused inner `advance()` and of the replaced control characters may be red in these:
 
@@ -1057,6 +1072,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `a_deadline_found_inside_the_tree_frees_the_open_elements` (`xml.rs`) is new and green. It was not shown red.
+- No case covers `current()` in the walks `lines`, `decodeEach` and a map, `Core\Html::later` in a slotted page, or a list column on PostgreSQL.
+- Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
 - `nvs` itself prints a word of its command line raw in some errors: `nvs run` and `nvs check` for a file that cannot be read (`report_unreadable`, `crates/nvs-cli/src/main.rs:5349`) and
   `nvs agent show` for an unknown name. Run on Windows with an `ESC` in the name. The other `eprintln!` calls of `nvs-cli` were not read.
 - A failed read of the body's start loses bytes. `body_stream_hold` (`crates/nvs-stdlib/src/request.rs`) drops what it read when the wire fails, and keeps no failure as
