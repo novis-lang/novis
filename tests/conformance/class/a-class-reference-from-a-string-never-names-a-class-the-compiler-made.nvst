@@ -25,19 +25,19 @@ string $made = 'Counter::upTo' . '$gen';
 string $declared = 'Seq';
 
 try {
-    class<Iterator<int>> $bad = $made as class<Iterator<int>>;
+    class<Iterator<mixed>> $bad = $made as class<Iterator<mixed>>;
     echo "unreachable ", (new $bad())->current(), "\n";
 } catch (RuntimeError $e) {
     echo "checked throws\n";
 }
 
-?class<Iterator<int>> $a = $made as ?class<Iterator<int>>;
+?class<Iterator<mixed>> $a = $made as ?class<Iterator<mixed>>;
 echo "nullable ", $a == null ? "null" : "set", "\n";
 
 // The name of a declared class converts with both forms.
-?class<Iterator<int>> $b = $declared as ?class<Iterator<int>>;
+?class<Iterator<mixed>> $b = $declared as ?class<Iterator<mixed>>;
 echo "declared ", $b == null ? "null" : "set", "\n";
-class<Iterator<int>> $c = $declared as class<Iterator<int>>;
+class<Iterator<mixed>> $c = $declared as class<Iterator<mixed>>;
 echo "checked declared ", (new $c())->current(), "\n";
 --EXPECT--
 checked throws

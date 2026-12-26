@@ -30,7 +30,7 @@ abstract class Animal
 
 // 1. Converts the name of its own generator's class. The result should be `null`.
 string $made = 'Counter::upTo' . '$gen';
-?class<Iterator<int>> $gen = $made as ?class<Iterator<int>>;
+?class<Iterator<mixed>> $gen = $made as ?class<Iterator<mixed>>;
 echo 'generator: ', $gen == null ? 'null' : 'set', "\n";
 
 // 2. Creates an `abstract` class through a class reference and calls a method. This should throw.

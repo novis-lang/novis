@@ -32,7 +32,7 @@ var $j = {key: Vault::key()} as mixed;
 secret mixed $any = Vault::key;
 if ($any is callable) { echo "callable"; }
 if ($any is object) { echo "object"; }
-if ($any is Core\ObjectMap<Tag, string>) { echo "map"; }
+if ($any is KeyedIterable<mixed, mixed>) { echo "map"; }
 
 // The keys come from a function whose result is not known.
 callable $by = fn(string $x) => Vault::visitor();
@@ -76,7 +76,7 @@ error[E0894]: a `secret mixed` value cannot be tested for `callable`
 error[E0894]: a `secret mixed` value cannot be tested for `object`
    --> case.nvs:31:%d
 %A
-error[E0894]: a `secret mixed` value cannot be tested for `Core\ObjectMap<Tag, string>`
+error[E0894]: a `secret mixed` value cannot be tested for `KeyedIterable<mixed, mixed>`
    --> case.nvs:32:%d
 %A
 error[E0401]: expected a `string` key, found `tainted string`: `array<uint>` has no tainted keys

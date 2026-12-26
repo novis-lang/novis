@@ -116,6 +116,7 @@ pub(crate) fn infer_conversion(
         // `Markup as string` is precisely the keystroke that reopens the hole.
         reject_carrier_as_text(inner_ty, inner.span, env);
     }
+    let before = env.diags.len();
     check_class_target_conversion(ty, result, expr.span, env);
     // An operand or a target that did not resolve has reported already, and no
     // row below can be judged against it (`rule:types/one-mistake-reports-once`).
@@ -127,7 +128,6 @@ pub(crate) fn infer_conversion(
     // nothing to the table below — `rule:expressions/nullable-conversion-availability` is what judges it, over the
     // `T` inside the sugar, and it refuses one row the plain form has no
     // reason to look at.
-    let before = env.diags.len();
     if is_written_nullable(ty) {
         reject_unavailable_nullable_conversion(inner_ty, result, expr.span, env);
     } else {
@@ -137,8 +137,17 @@ pub(crate) fn infer_conversion(
     reject_secret_markup_conversion(inner_ty, result, expr.span, env);
     reject_computed_markup_conversion(inner, inner_ty, result, expr.span, env);
     reject_impossible_literal_conversion(inner, inner_ty, result, expr.span, env);
-    reject_impossible_class_reference_conversion(inner, result, expr.span, ctx, env);
+    let decided = reject_impossible_class_reference_conversion(inner, result, expr.span, ctx, env);
     check_property_key_conversion(inner, ty, result, expr.span, env);
+    if env.diags.len() == before && !decided {
+        super::type_arguments::reject_unproven_type_arguments(
+            inner_ty,
+            result,
+            expr.span,
+            super::type_arguments::Asked::Conversion,
+            env,
+        );
+    }
     if env.diags.len() == before {
         reject_secret_conversion_loss(
             inner_ty,
@@ -172,19 +181,22 @@ pub(crate) fn infer_conversion(
 /// The refusal of a class outside `T` is [`code::E_NO_CONVERSION`], the code
 /// [`reject_unrelated_class_conversion`] gives the same mistake written at an
 /// instance — two types that share no value.
+///
+/// Answers whether the operand is a written name that was compared with `T`,
+/// its type arguments included. The caller then has nothing left to ask.
 fn reject_impossible_class_reference_conversion(
     inner: &Expr,
     to: TypeId,
     span: Span,
     ctx: &Ctx<'_>,
     env: &mut Env<'_>,
-) {
+) -> bool {
     let operand = inner.unparenthesized();
     if !matches!(
         operand.kind,
         ExprKind::ClassNameConst { .. } | ExprKind::Str(_)
     ) {
-        return;
+        return false;
     }
     // Under `as ?class<T>` as well, and by the same sentence:
     // `rule:expressions/nullable-conversion-availability` makes the sugar answer
@@ -194,11 +206,11 @@ fn reject_impossible_class_reference_conversion(
     // into a `null` and is the same refusal. The target reaches here as
     // `Union([Null, ClassRef])`, which [`nullable_inner_target`] unwraps.
     let to = nullable_inner_target(to, env).unwrap_or(to);
-    let Ty::ClassRef(arg) = *env.interner.get(to) else {
-        return;
+    let Ty::ClassRef(target) = *env.interner.get(to) else {
+        return false;
     };
-    let Ty::Class(target_q, _) = env.interner.get(arg).clone() else {
-        return;
+    let Ty::Class(target_q, _) = env.interner.get(target).clone() else {
+        return false;
     };
     let from_q = match &operand.kind {
         // `None` is a class side already reported by `check_class_name_const`,
@@ -206,23 +218,26 @@ fn reject_impossible_class_reference_conversion(
         // would only say it vaguer.
         ExprKind::ClassNameConst { class } => {
             let Some(from_q) = super::members::resolve_class(class, ctx, env) else {
-                return;
+                return false;
             };
             from_q
         }
         ExprKind::Str(text) => {
             let Some(from_q) = written_class_name_text(*text, &target_q, env) else {
-                return;
+                return false;
             };
             from_q
         }
-        _ => return,
+        _ => return false,
     };
-    admit_class_reference(&from_q, &target_q, span, "converted here", env);
+    admit_class_reference(&from_q, target, span, "converted here", env);
+    true
 }
 
 /// Whether the class `from` is a `class<target>`, reporting
-/// [`code::E_NO_CONVERSION`] at `span` when it is not.
+/// [`code::E_NO_CONVERSION`] at `span` when it is not. `target` is a
+/// [`Ty::Class`] id, and its type arguments are compared too: a class that is
+/// an `Iterator<string>` is no `class<Iterator<int>>`.
 ///
 /// The one hierarchy test a class named while compiling takes, shared by the
 /// `as class<T>` path ([`reject_impossible_class_reference_conversion`]) and by
@@ -235,18 +250,16 @@ fn reject_impossible_class_reference_conversion(
 /// to carry (`rule:enums/no-class-machinery`).
 pub(crate) fn admit_class_reference(
     from: &QName,
-    target: &QName,
+    target: TypeId,
     span: Span,
     label: &str,
     env: &mut Env<'_>,
 ) -> bool {
     let is_enum = super::members::names_an_enum(from, env);
-    if !is_enum
-        && (from == target
-            || crate::above::implements_interface(from, target, env.signatures, env.graph))
-    {
+    if !is_enum && class_is_a(from, target, env) {
         return true;
     }
+    let target = env.interner.describe(target);
     let help = if is_enum {
         format!(
             "`{from}` is an enum, and an enum is never a class reference. Write a class that \
@@ -267,6 +280,20 @@ pub(crate) fn admit_class_reference(
         .with_help(help),
     );
     false
+}
+
+/// Whether an instance of the class `from` is a `target`, a [`Ty::Class`] id
+/// whose type arguments must be the ones `from` fixed.
+pub(crate) fn class_is_a(from: &QName, target: TypeId, env: &mut Env<'_>) -> bool {
+    let Ty::Class(target_q, args) = env.interner.get(target).clone() else {
+        return false;
+    };
+    if args.is_empty() {
+        return *from == target_q
+            || crate::above::implements_interface(from, &target_q, env.signatures, env.graph);
+    }
+    let from = env.interner.class(from.clone());
+    is_assignable(from, target, env.interner, env.graph, env.signatures)
 }
 
 /// The class a string literal under `as class<T>` names, or `None` after

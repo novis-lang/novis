@@ -89,6 +89,7 @@ use super::quals::{
     fields_unchecked, has_fields, reject_untainted_text_from_unchecked, secret_result,
     tainted_result,
 };
+use super::type_arguments::{Asked, reject_unproven_type_arguments};
 
 /// Checks `inner is against`, answering `bool` — or the literal `true`/`false`
 /// the two sides settle between them.
@@ -135,6 +136,7 @@ fn infer_against_type(
     let tested = lower_type(ty, ctx, env);
     let subject = check_expr(inner, None, live, scope, ctx, env);
     if reject_unanswerable_target(tested, subject, expr.span, env)
+        || reject_unproven_type_arguments(subject, tested, expr.span, Asked::Test, env)
         || reject_untainted_text_from_unchecked(subject, tested, expr.span, env)
     {
         return env.interner.bool_ty();

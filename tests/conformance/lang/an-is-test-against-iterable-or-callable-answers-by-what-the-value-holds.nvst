@@ -61,11 +61,10 @@ foreach ($values as tainted string $key => mixed $v) {
 // Agreement over the whole sweep, counted: `iterable` is its three members and
 // nothing more, so a row that grew a test of its own would still print a
 // plausible answer on any single line. Each interface is written with the
-// argument `rule:iteration/concrete-generic-implements` requires, and the walk
-// compares the label either way.
+// `mixed` argument `rule:types/type-test` requires over a `mixed` value.
 uint $agrees = 0;
 foreach ($values as tainted string $key => mixed $w) {
-    if (($w is iterable) == ($w is array || $w is Iterable<int> || $w is Iterator<int>)) {
+    if (($w is iterable) == ($w is array || $w is Iterable<mixed> || $w is Iterator<mixed>)) {
         $agrees = $agrees + 1;
     }
 }

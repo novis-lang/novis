@@ -74,6 +74,7 @@ pub(crate) mod members;
 pub(crate) mod operators;
 pub(crate) mod presence;
 pub mod quals;
+pub(crate) mod type_arguments;
 pub(crate) mod type_test;
 
 use self::{

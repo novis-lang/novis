@@ -2086,6 +2086,27 @@ A value on the right that is **not** a `class<T>` is `E0496`, the one report `ne
 local and converts it there; a call or a constant after `is` is read as a type and resolves or fails
 as one.
 
+## A generic class
+
+An object carries no type arguments at run time, so a test of a generic class is a test of the class
+alone. `is` and `as` therefore compile only where the declared type of the value proves each argument:
+
+- an assignment to the tested type would be accepted, with `tainted` and `secret` compared too
+- the value can never be of the tested class, so the answer is `false`
+- the tested type is one of the four iteration interfaces with `mixed` for each argument, such as
+  `Iterator<mixed>`. Its reader checks each value it gets
+- the subject is the other half of the pair at the same arguments, such as `Iterator<Row>` over an
+  `Iterable<Row>` ([`iteration/concrete-generic-implements`](iteration.md#iteration-concrete-generic-implements))
+
+Anything else is `E1034`. A `Core` collection has no `mixed` form here, because a write through such a
+view stores a value that the collection's other readers take for another type. The argument of
+`$s as class<Iterator<int>>` follows the same rule, and a written `Foo::class` is compared with its
+arguments (`E0708`)
+(`tests/conformance/reject/a-test-and-a-conversion-do-not-trust-a-type-argument.nvst`).
+
+**Declined:** type arguments kept on each object. They would cost a word per collection and per
+generator, and a comparison per test, for a check the declared type already gives.
+
 ## The one type whose answer depends on the frame
 
 `$o is static` and `$o is ?static` are the one written type whose answer depends on the frame: in a
@@ -2104,6 +2125,7 @@ name does.
 | `$x is property<T>`, `is propertyPath<T>`, `is string<K>`, alone, in a union, or inside an array element or a shape field | `E0867` | each is a plain string at run time, so there is no run-time row. A union with a class is told apart by testing the class, and `$s as ?property<T>` checks a string's text |
 | `$xs is array<static>`, `$o is static\|int`, in a class that is not `final` | `E1021` | the lowered type cannot tell a deeper `static` from the declaring class, so there is no run-time row for the called class there. `is static` on each element is the test |
 | any `is` that writes `static`, inside an anonymous function | `E0834` | an anonymous function's frame carries no called class |
+| `$m is Iterator<int>`, `$m is Core\ObjectMap<K, int>`, alone, in a union, or inside an array element or a shape field, where the subject's type does not prove the arguments | `E1034` | an object carries its class and no type arguments (§ *A generic class*) |
 | `$m is {name: string}` over a `mixed` or `object` subject, or an object whose `name` field is `mixed`, tainted or not declared | `E0851` | text out of `mixed` is `tainted` ([`security/taint-propagation`](security.md#security-taint-propagation)), and a written shape says so itself: `$m is tainted {name: string}` |
 
 Nothing else is refused. In particular a test whose answer the declaration already settles is **not**:

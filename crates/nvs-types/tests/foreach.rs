@@ -286,10 +286,10 @@ fn a_key_binding_over_an_iterable_without_keys_is_still_refused() {
     assert!(has(&diags, code::E_FOREACH_KEY_ON_CURSOR), "{diags:?}");
 }
 
-/// `Both`'s `KeyedIterable` gives `string` keys and its `KeyedIterator` gives
-/// `int` keys, so the key's type shows which one the loop drives.
+/// The two halves of a pair have one type, so `is` with one half over a value
+/// of the other answers right by the class alone.
 #[test]
-fn a_keyed_iterable_wins_over_a_keyed_iterator_when_a_class_reaches_both() {
+fn a_class_with_both_keyed_halves_at_two_types_is_refused() {
     let diags = check_src(&format!(
         "<?nvs\n{KEYED_FIXTURES}\
          class Both implements KeyedIterable<string, int>, KeyedIterator<int, int> {{\n\
@@ -304,7 +304,10 @@ fn a_keyed_iterable_wins_over_a_keyed_iterator_when_a_class_reaches_both() {
          \x20 }}\n\
          }}\n"
     ));
-    assert!(!diags.has_errors(), "{diags:?}");
+    assert!(
+        has(&diags, code::E_ITERATION_PAIR_AT_TWO_TYPES),
+        "{diags:?}"
+    );
 }
 
 /// A class with both pairs gives a value-only loop its `Iterable` element and

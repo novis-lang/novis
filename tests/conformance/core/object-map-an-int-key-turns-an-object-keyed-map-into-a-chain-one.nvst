@@ -1,5 +1,5 @@
 --TEST--
-A `Core\ObjectMap<Tag, int>` or `Core\ObjectSet<Tag>` reached as `<mixed, ...>` through `mixed` takes an `int` and a `string` key beside its objects, and every key keeps its value and its place — `rule:expressions/equality-semantics`
+A `Core\ObjectMap<mixed, int>` or `Core\ObjectSet<mixed>` whose first keys are objects takes an `int` and a `string` key beside its objects, and every key keeps its value and its place — `rule:expressions/equality-semantics`
 --FILE--
 <?nvs
 final class Tag {
@@ -9,11 +9,10 @@ final class Tag {
 Tag $red = new Tag("red");
 Tag $blue = new Tag("blue");
 
-Core\ObjectMap<Tag, int> $weights = new Core\ObjectMap<Tag, int>();
+Core\ObjectMap<mixed, int> $weights = new Core\ObjectMap<mixed, int>();
 $weights->set($red, 3);
 $weights->set($blue, 7);
-mixed $any = $weights;
-Core\ObjectMap<mixed, int> $view = $any as Core\ObjectMap<mixed, int>;
+Core\ObjectMap<mixed, int> $view = $weights;
 $view->set(5, 1);
 $view->set("5", 2);
 echo $weights->count(), "\n";
@@ -30,10 +29,9 @@ $view->remove(5);
 $weights->remove($red);
 echo $weights->count(), " ", $view->get(5) ?? -1, " ", $view->get("5") ?? -1, " ", $weights->get($red) ?? -1, " ", $weights->get($blue) ?? -1, "\n";
 
-Core\ObjectSet<Tag> $seen = new Core\ObjectSet<Tag>();
+Core\ObjectSet<mixed> $seen = new Core\ObjectSet<mixed>();
 $seen->add($red);
-mixed $anySet = $seen;
-Core\ObjectSet<mixed> $members = $anySet as Core\ObjectSet<mixed>;
+Core\ObjectSet<mixed> $members = $seen;
 $members->add(1);
 echo $seen->count(), " ", $seen->has($red) ? "yes" : "no", " ", $members->has(1) ? "yes" : "no", " ", $members->has("1") ? "yes" : "no", " ", $seen->has($blue) ? "yes" : "no", "\n";
 $seen->remove($red);

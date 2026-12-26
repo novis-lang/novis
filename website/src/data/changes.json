@@ -787,6 +787,19 @@
       "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:iteration/keys-and-values-from-a-map",
+        "lang:iteration/the-two-interfaces",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`is` and `as` with a type such as `Iterator<int>` or `Core\\ObjectMap<string, int>` compile only if the declared type of the value proves the types in `<...>`. Before, `$m is Iterator<int>` was `true` for an iterator of strings, and the loop read memory at a wrong address. A class can also no longer be an `Iterable` and an `Iterator` of different types.",
+      "instead": "Write `$m is Iterator<mixed>` and check each value in the loop. For a `Core` collection, declare the full type where you store it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/qualifiers-tainted-and-secret"
       ],
       "text": "`as` no longer changes the result type of a `callable`. Before, `$f as callable(): string` compiled for a function that returns an `int`, and the call read memory at a wrong address.",

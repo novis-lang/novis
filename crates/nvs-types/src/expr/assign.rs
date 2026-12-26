@@ -888,6 +888,7 @@ fn string_at_class_reference_help(
     let [target] = super::members::class_reference_targets(expected, env)?
         .try_into()
         .ok()?;
+    let target = env.interner.describe(target);
     Some(format!(
         "a `string` is a class name, not a class reference. Convert it with \
          `$name as class<{target}>`. The conversion throws an error when the name is not a \

@@ -600,6 +600,93 @@ pub(crate) fn check_member_conflicts(decl: &ClassDecl, qname: &QName, env: &mut 
     }
 }
 
+/// `E1035` where the class `qname` is both an `Iterable` and an
+/// `Iterator`, or both a `KeyedIterable` and a `KeyedIterator`, of different
+/// types (`rule:iteration/concrete-generic-implements`).
+///
+/// The type arguments of an object are not known at run time, so
+/// `$rows is Iterator<Row>` over an `Iterable<Row>` answers by the class alone
+/// ([`crate::expr::type_arguments`]). With one type for both halves, that
+/// answer is right for every class. A class whose own parent already has the
+/// conflict is not reported again.
+///
+/// An interface that extends one of the four can fix no type for it, so a
+/// class that reaches one half that way and the other at a type has a
+/// conflict too.
+pub(crate) fn check_iteration_pairs(at: Span, qname: &QName, env: &mut Env<'_>) {
+    use nvs_hir::interfaces::{ITERABLE, ITERATOR, KEYED_ITERABLE, KEYED_ITERATOR};
+    for (iterable, iterator) in [(ITERABLE, ITERATOR), (KEYED_ITERABLE, KEYED_ITERATOR)] {
+        let Some((made, own)) = iteration_pair_conflict(qname, iterable, iterator, env) else {
+            continue;
+        };
+        let inherited = env.graph.get(qname).is_some_and(|links| {
+            links
+                .extends
+                .iter()
+                .chain(links.implements.iter())
+                .any(|parent| iteration_pair_conflict(parent, iterable, iterator, env).is_some())
+        });
+        if inherited {
+            continue;
+        }
+        let written = |name: &str, args: &[TypeId]| {
+            if args.is_empty() {
+                return format!("{name}` with no type");
+            }
+            let args: Vec<String> = args.iter().map(|&a| env.interner.describe(a)).collect();
+            format!("{name}<{}>`", args.join(", "))
+        };
+        let (made, own) = (written(iterable, &made), written(iterator, &own));
+        env.diags.report(
+            Diagnostic::error(
+                code::E_ITERATION_PAIR_AT_TWO_TYPES,
+                format!("`{qname}` is both `{made} and `{own}"),
+            )
+            .with_primary(at, "the two interfaces have different types here")
+            .with_help(format!(
+                "write the same types for `{iterable}` and `{iterator}`, or implement only one \
+                 of them"
+            )),
+        );
+    }
+}
+
+/// The arguments of the first `iterable` and `iterator` that `qname` reaches
+/// at different types, or `None` where each pair it reaches agrees.
+fn iteration_pair_conflict(
+    qname: &QName,
+    iterable: &str,
+    iterator: &str,
+    env: &Env<'_>,
+) -> Option<(Vec<TypeId>, Vec<TypeId>)> {
+    let mut made: Vec<Vec<TypeId>> = Vec::new();
+    let mut own: Vec<Vec<TypeId>> = Vec::new();
+    let _: Option<()> =
+        crate::above::find_in_ancestors(qname, env.signatures, env.graph, |class| {
+            // An interface that declares no method has no signature.
+            let written = env.signatures.get(class).map(|sig| &sig.implements[..]);
+            let links = env.graph.get(class)?;
+            for parent in links.extends.iter().chain(&links.implements) {
+                if !parent.is_reserved_global_interface() {
+                    continue;
+                }
+                let half = match parent.short_name() {
+                    name if name == iterable => &mut made,
+                    name if name == iterator => &mut own,
+                    _ => continue,
+                };
+                let args = written
+                    .unwrap_or_default()
+                    .iter()
+                    .find(|(interface, _)| interface == parent);
+                half.push(args.map_or_else(Vec::new, |(_, args)| args.clone()));
+            }
+            None
+        });
+    made.iter()
+        .find_map(|a| own.iter().find(|b| *b != a).map(|b| (a.clone(), b.clone())))
+}
+
 /// Every method name `qname` and its ancestors declare, appended to `out`.
 fn reachable_method_names(
     qname: &QName,

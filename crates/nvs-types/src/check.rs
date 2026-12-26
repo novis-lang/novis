@@ -1225,6 +1225,7 @@ pub(crate) fn check_stmts(
                 crate::compared_names::check_compared_names(decl, &qname, env);
                 crate::conformance::check_class_conformance(decl, &qname, env);
                 crate::conformance::check_member_conflicts(decl, &qname, env);
+                crate::conformance::check_iteration_pairs(decl.name.span, &qname, env);
                 crate::conformance::check_constant_redeclarations(&decl.members, &qname, env);
                 crate::conformance::check_property_redeclarations(decl, &qname, env);
                 crate::conformance::check_class_finality(decl, &qname, env);

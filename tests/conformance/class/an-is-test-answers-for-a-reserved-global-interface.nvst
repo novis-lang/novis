@@ -54,7 +54,7 @@ echo ($p is Comparable) as string, "|\n";
 // makes mandatory is written here as it is in a declaration; the walk itself
 // compares descriptors and the argument is erased before it runs.
 echo ($it is Iterator<int>) as string, "|\n";
-echo ($m is Iterator<int>) as string, "|\n";
+echo ($m is Iterator<mixed>) as string, "|\n";
 --EXPECT--
 1|
 1|

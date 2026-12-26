@@ -62,9 +62,9 @@ class Attempt
 string $generatorClass = Core\Reflect::forObject(Counter::upTo(3))->name();
 Attempt::find($generatorClass);
 mixed $generator = Attempt::make(Core\Reflect::forObject(Counter::upTo(3)));
-if ($generator is Iterator<int>) {
-    foreach ($generator as int $value) {
-        echo 'iterated ', $value, "\n";
+if ($generator is Iterator<mixed>) {
+    foreach ($generator as mixed $value) {
+        echo 'iterated ', Core\Json::encode($value), "\n";
     }
 }
 

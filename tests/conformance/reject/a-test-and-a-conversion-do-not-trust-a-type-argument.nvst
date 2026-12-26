@@ -1,0 +1,136 @@
+--TEST--
+`is` and `as` with a generic class compile only where the type of the value proves the type arguments, and a class has one type for both halves of an iteration pair — `rule:types/type-test`, `rule:iteration/concrete-generic-implements`
+--FILE--
+<?nvs
+final class Tag {}
+final class G {
+    public static function texts(): Iterator<string> { yield "text"; }
+    public static function visitor(): Iterator<tainted string> { yield Core\Env::get("PATH") ?? ""; }
+}
+class Texts implements Iterator<string> {
+    private int $n = 0;
+    public function advance(): bool { $this->n = $this->n + 1; return $this->n < 3; }
+    public function current(): string { return "text"; }
+}
+class Holder { public function constructor(public Iterator<string> $it) {} }
+
+mixed $m = G::texts();
+object $o = G::texts();
+Iterator<tainted string> $marked = G::visitor();
+Iterable<array<mixed>>|Iterator<array<mixed>>|null $rows = null;
+string $name = "Texts";
+Holder $h = new Holder(G::texts());
+
+// Each of these compiles: the type of the value proves the type arguments, or each one is `mixed`.
+echo G::texts() is Iterator<string> ? "yes" : "no", "\n";
+echo $m is Iterator<mixed> ? "yes" : "no", "\n";
+echo $m is array<Iterator<mixed>> ? "yes" : "no", "\n";
+echo $rows is Iterator<array<mixed>> ? "yes" : "no", "\n";
+echo $rows is Iterable<array<mixed>> ? "yes" : "no", "\n";
+echo 5 is Iterator<int> ? "yes" : "no", "\n";
+echo $h is { it: Iterator<string> } ? "yes" : "no", "\n";
+var $a = Texts::class as class<Iterator<string>>;
+var $b = $name as class<Iterator<mixed>>;
+
+// `is` and `as` cannot check the type arguments of an object.
+if ($m is Iterator<int>) {}
+if ($o is KeyedIterable<string, int>) {}
+if ($m is Core\ObjectMap<Tag, int>) {}
+if ($m is Core\ObjectSet<mixed>) {}
+if ($m is array<Iterator<int>>) {}
+if ($m is { it: Iterator<int> }) {}
+if ($m is ?Iterator<int>) {}
+if ($marked is Iterator<string>) {}
+if ($h is { it: Iterator<int> }) {}
+if (new Texts() is Iterator<int>) {}
+var $c = $m as Iterator<int>;
+var $d = $m as Core\ObjectMap<Tag, int>;
+var $e = $o as { it: Iterator<int> };
+var $f = $name as class<Iterator<int>>;
+var $g = $name as ?class<Iterator<int>>;
+var $i = Texts::class as class<Iterator<int>>;
+var $j = 'Texts' as class<Iterator<int>>;
+final class Late {
+    public static function read(class<Iterator<int>> $c = Texts::class): void {}
+}
+
+// The two halves of a pair have one type, also where one half is inherited.
+class Both implements Iterable<string>, Iterator<int> {
+    public function iterate(): Iterator<string> { yield "a"; }
+    public function advance(): bool { return false; }
+    public function current(): int { return 1; }
+}
+abstract class Half implements KeyedIterable<string, int> {}
+abstract class Whole extends Half implements KeyedIterator<int, int> {}
+abstract class Child extends Whole {}
+// An interface cannot give a type to the interface it extends, so `Cursor` has none.
+interface Cursor extends Iterator {}
+abstract class Mixed implements Iterable<string>, Cursor {}
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:33:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `KeyedIterable<string, int>`
+   --> case.nvs:34:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Core\ObjectMap<Tag, int>`
+   --> case.nvs:35:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Core\ObjectSet<mixed>`
+   --> case.nvs:36:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:37:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:38:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:39:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<string>`
+   --> case.nvs:40:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:41:%d
+%A
+error[E1034]: `is` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:42:%d
+%A
+error[E1034]: `as` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:43:%d
+%A
+error[E1034]: `as` cannot check the type arguments of `Core\ObjectMap<Tag, int>`
+   --> case.nvs:44:%d
+%A
+error[E1034]: `as` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:45:%d
+%A
+error[E1034]: `as` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:46:%d
+%A
+error[E1034]: `as` cannot check the type arguments of `Iterator<int>`
+   --> case.nvs:47:%d
+%A
+error[E0708]: `Texts` is not a `Iterator<int>`, so this can never be a `class<Iterator<int>>`
+   --> case.nvs:48:%d
+%A
+error[E0708]: `Texts` is not a `Iterator<int>`, so this can never be a `class<Iterator<int>>`
+   --> case.nvs:49:%d
+%A
+error[E0708]: `Texts` is not a `Iterator<int>`, so this can never be a `class<Iterator<int>>`
+   --> case.nvs:51:%d
+%A
+error[E1035]: `Both` is both `Iterable<string>` and `Iterator<int>`
+   --> case.nvs:55:%d
+%A
+error[E1035]: `Whole` is both `KeyedIterable<string, int>` and `KeyedIterator<int, int>`
+   --> case.nvs:61:%d
+%A
+error[E1035]: `Mixed` is both `Iterable<string>` and `Iterator` with no type
+   --> case.nvs:65:%d
+%A
+error: aborting due to 21 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

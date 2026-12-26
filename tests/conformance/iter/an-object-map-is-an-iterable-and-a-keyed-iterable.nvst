@@ -15,12 +15,12 @@ Core\ObjectMap<Tag, int> $weights = new Core\ObjectMap<Tag, int>();
 $weights->set(new Tag("red"), 3);
 
 mixed $value = $weights;
-echo $value is KeyedIterable<Tag, int> ? "keyed" : "not keyed", "\n";
-echo $value is Iterable<Tag> ? "iterable" : "not iterable", "\n";
+echo $value is KeyedIterable<mixed, mixed> ? "keyed" : "not keyed", "\n";
+echo $value is Iterable<mixed> ? "iterable" : "not iterable", "\n";
 
 mixed $other = new Tag("blue");
-echo $other is KeyedIterable<Tag, int> ? "keyed" : "not keyed", "\n";
-echo $other is Iterable<Tag> ? "iterable" : "not iterable", "\n";
+echo $other is KeyedIterable<mixed, mixed> ? "keyed" : "not keyed", "\n";
+echo $other is Iterable<mixed> ? "iterable" : "not iterable", "\n";
 --EXPECT--
 keyed
 iterable

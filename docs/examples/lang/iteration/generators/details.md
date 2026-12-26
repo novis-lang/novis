@@ -46,5 +46,5 @@ The values yielded before it have already been given to the loop. A `try` and `c
 can catch the error, and the body can then go on yielding.
 
 A generator can read another generator with `foreach`, and a generator can call itself in the same
-way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<int>` is `true`. A
+way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<mixed>` is `true`. A
 `foreach` over the `mixed` variable is the error `E0443`.

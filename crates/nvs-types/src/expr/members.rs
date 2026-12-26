@@ -2061,13 +2061,14 @@ pub(crate) fn check_class_name_const(
 /// `class<T>` and `?class<T>` give one target. A union gives one target per
 /// `class<…>` member. A union with a `string` member, a `mixed` and every
 /// other type give `None`, so the expression keeps the type it has always had.
-pub(crate) fn class_reference_targets(expected: TypeId, env: &Env<'_>) -> Option<Vec<QName>> {
+/// Each target is a [`Ty::Class`] id, with its type arguments.
+pub(crate) fn class_reference_targets(expected: TypeId, env: &Env<'_>) -> Option<Vec<TypeId>> {
     let mut targets = Vec::new();
     for &member in env.interner.union_members(&expected) {
         match env.interner.get(member) {
             Ty::ClassRef(arg) => {
-                if let Ty::Class(target, _) = env.interner.get(*arg) {
-                    targets.push(target.clone());
+                if matches!(env.interner.get(*arg), Ty::Class(..)) {
+                    targets.push(*arg);
                 }
             }
             Ty::Null => {}
@@ -2085,9 +2086,14 @@ pub(crate) fn class_reference_targets(expected: TypeId, env: &Env<'_>) -> Option
 /// leave the choice to assignability, which reports the ordinary mismatch when
 /// no member fits. An enum is never `class<…>` (`rule:enums/no-class-machinery`),
 /// so among several targets it stays a `string` and mismatches.
-fn place_class_reference(from: &QName, targets: &[QName], span: Span, env: &mut Env<'_>) -> TypeId {
+fn place_class_reference(
+    from: &QName,
+    targets: &[TypeId],
+    span: Span,
+    env: &mut Env<'_>,
+) -> TypeId {
     match targets {
-        [target] => {
+        &[target] => {
             if !super::operators::admit_class_reference(
                 from,
                 target,
@@ -2145,7 +2151,7 @@ fn check_dynamic_class_name_const(
     class: &Expr,
     expr: &Expr,
     recv_ty: TypeId,
-    targets: Option<&[QName]>,
+    targets: Option<&[TypeId]>,
     env: &mut Env<'_>,
 ) -> TypeId {
     // A `?Foo` reaches the same refusal a `mixed` does, and deliberately: the

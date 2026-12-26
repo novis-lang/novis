@@ -274,17 +274,24 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **One leak of a mark is confirmed and
-not fixed, and it also breaks memory safety: a check of a generic class does not see its type arguments.** The first two
-items of `### Next` are its two halves. The last session changed no code. It ran the leak in more places and settled the
-design of the first half.
+half fixed, and it also breaks memory safety: a check of a generic class does not see its type arguments.** The
+compile-time half is fixed. The run-time half is open and is the first item of `### Next`.
 
-The leaks of a callable, of an `object` and of `secret mixed` are fixed in 8f6264bc64. Their case is
-`tests/conformance/reject/a-callable-or-a-collection-keeps-the-mark-of-what-it-gives.nvst`, a guard for `quals.rs`'s row.
-`secret_contents_lost` (`crates/nvs-types/src/expr/quals.rs`) is the one question that `as` and `is` ask.
+`is` and `as` with a generic class compile only where the type of the value proves the type arguments (`E1034`,
+`reject_unproven_type_arguments` in `crates/nvs-types/src/expr/type_arguments.rs`). A class has one type for both halves
+of an iteration pair (`E1035`, `check_iteration_pairs` in `crates/nvs-types/src/conformance.rs`), also where one half
+comes through an interface that extends `Iterator`. A written `Foo::class` at `class<Iterator<int>>` is compared with its
+type arguments, in `as` and in a default (`class_is_a` in `crates/nvs-types/src/expr/operators.rs`). The rules are
+`rule:types/type-test` and `rule:iteration/concrete-generic-implements`. The case is
+`tests/conformance/reject/a-test-and-a-conversion-do-not-trust-a-type-argument.nvst`, one more guard for `quals.rs`'s row.
 
-Checked for 8f6264bc64: the build, clippy, the new case, the new Rust test, the checks of the rules, the register and the changelog, and
-`nvs check` over the 374 published programs that name `secret`, `groupCounts` or `as callable`. Four report a mark error
-about a plain string, and they were not compared with a run before the change. No other conformance case or Rust test ran.
+Checked for this fix, on the debug build: the build, clippy, the 8 changed or new cases, the changed test in
+`crates/nvs-types/tests/foreach.rs`, and the checks of the rules and the register. The two changed attacks were compiled
+and not run. `Sheet.nvs`, `Workbook.nvs` and `Template.nvs` of the spreadsheet extension report none of the errors.
+No other case or Rust test ran. `bun nv try` uses `target/release/nvs.exe`, which is older than this fix.
+
+The leaks of a callable, of an `object` and of `secret mixed` are fixed in 8f6264bc64, whose case is a guard for the same row.
+Four published programs reported a mark error about a plain string then, and nobody compared them with a run before it.
 
 The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
 
@@ -293,41 +300,6 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 ### Next
 
-- [ ] `crates/nvs-types/src/expr/type_test.rs:467`, `reject_unanswerable_target`, and `crates/nvs-types/src/expr/operators.rs:131`,
-  `infer_conversion`: **the compile-time half: `is` and `as` with a generic class test the class alone.** A wrong type
-  argument then reads a value at the wrong type. Seen on the debug build, with an `Iterator<string>` or a map in a `mixed`:
-  - `is` and `as` with `Iterator<int>`, `Core\ObjectMap<K, int>` and `Core\ObjectSet<H>`, also in a `match`: a pointer is
-    read as a number, or the process stops with a misaligned pointer. `Iterator<string>` loses the mark of `tainted`.
-  - The same inside `array<Iterator<int>>` and `{ it: Iterator<int> }`, with `is`, and with `as` for the shape.
-  - `$c as class<Iterator<int>>` over a `mixed` that is a class implementing `Iterator<string>`, then `$m is $r`.
-  - A class that implements `Iterable<array<mixed>>` and `Iterator<int>`: `$b is Iterator<array<mixed>>` over a variable
-    of type `Iterable<array<mixed>>` stops the process.
-
-  Design, settled and not in the tree:
-  - One new error, `E1034`, from one function that both places call first. It walks the target: union, intersection,
-    array element, shape field and the argument of `class<T>`. Each part is compared with the same part of the subject, or
-    with `mixed` where the subject does not show it. Each member of a union subject is checked alone. `is_assignable` is
-    asked with the marks left on. A signature is not walked: `is callable(): Iterator<int>` gave the right answer.
-  - A part is accepted where an assignment accepts it, where `types_are_disjoint` holds, or where it is a reserved
-    interface with `mixed` for each argument. Every `Core` class with other arguments is refused, `mixed` ones included.
-  - A part is also accepted where the subject is the counterpart at the same arguments: `Iterable` and `Iterator`, and the
-    keyed pair. `extensions/spreadsheet/nvs/Sheet.nvs:57` and `Workbook.nvs:115` need that.
-  - This needs a second new error, `E1035`, beside `check_member_conflicts` (`crates/nvs-types/src/conformance.rs:495`, called
-    at `crates/nvs-types/src/check.rs:1227`): a class that has both halves of a pair at different types, written or
-    inherited. `resolve_interface_args` gives both. `crates/nvs-types/tests/foreach.rs:295` has such a class and must change.
-
-  `Iterator<mixed>`, `Iterable<mixed>` and `KeyedIterable<mixed, mixed>` read correctly: `foreach` over generators of `int`,
-  `float`, `bool` and `string`, over classes, a map and a set, and a direct `current()`. A `KeyedIterator<mixed, mixed>` was
-  not run. The highest code in use is `E1033`, and the cards are in `crates/nvs-diagnostics/src/code/types_e10.rs`.
-  These files use other arguments and must change:
-  `tests/conformance/class/an-is-test-answers-for-a-reserved-global-interface.nvst:57`,
-  `tests/conformance/core/object-map-a-key-of-another-type-through-an-erased-view-is-a-key-of-its-own.nvst:9`,
-  `tests/conformance/core/object-map-an-erased-view-turns-an-object-keyed-map-into-a-chain-one.nvst:16`,
-  `tests/conformance/iter/an-object-map-is-an-iterable-and-a-keyed-iterable.nvst:18`,
-  `tests/conformance/lang/an-is-test-against-iterable-or-callable-answers-by-what-the-value-holds.nvst:68` and
-  `tests/hostile/core/Reflect-ClassInfo/construct/03-classes-a-program-cannot-make.nvs:65`. Owed too: a reject case, the
-  refusals in `rule:types/type-test` and `rule:iteration/concrete-generic-implements`, and a `changes.json` entry with its
-  CVSS vector.
 - [ ] `crates/nvs-ir/src/lower/mod.rs:1180`, `slot_check`: **the run-time half of the same leak.** It turns
   `CheckedTy::Class(name, _)` into a check of the class and drops the arguments. Each of these printed a pointer as a number:
   - `object $o = $h; $o->it = G::texts();`, where the property is `Iterator<int>|null`.
@@ -385,6 +357,11 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A case, an example or a Rust test that uses `is` or `as` with `Iterator<T>`, `Iterable<T>`, their keyed pair or a `Core`
+  collection in a form the search by line did not match, such as a type on its own line. The changed test in
+  `crates/nvs-codegen/tests/objects.rs` compiled and did not run.
+- A page or stamp that reads the cards of E1034 and E1035, `docs/examples/lang/iteration/generators/details.md` or its copy in
+  `docs/reference/lang/60-iteration.md`, which was not written again.
 - A case or a Rust test that puts a function with a `secret` result into a `callable`, that gives `Core\Arr::groupCounts` a
   bare `callable`, that uses `as` with a written signature, or that tests a `secret mixed` for `object`, `iterable` or
   `callable`. `crates/nvs-types/tests/classes.rs:1462` and `:1499` read `E0711`. The text of the cards of E0711 and E0894

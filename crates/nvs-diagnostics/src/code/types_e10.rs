@@ -401,4 +401,26 @@ codes! {
          the same path again. Write the path the route had before, or delete the \
          `#[Core\\Route\\Moved]`.",
     );
+
+    /// `is` or `as` with a generic class whose type arguments the value's own
+    /// type does not prove (`rule:types/type-test`). An object carries its
+    /// class and no type arguments, so the test would answer for the class
+    /// alone and a wrong argument would read a value at a wrong type.
+    pub const E_TYPE_ARGUMENTS_NOT_CHECKED: Code = Code::new("E1034").card(
+        "An object does not keep its type arguments while the program runs. So `is` and `as` \
+         cannot check that a `mixed` value is an `Iterator<int>` and not an `Iterator<string>`. \
+         For an iterator, write `mixed` and check each value: \
+         `if ($m is Iterator<mixed>) { foreach ($m as mixed $v) { if ($v is int) { ... } } }`. \
+         For a `Core` collection such as `Core\\ObjectMap<string, int>`, declare the full type \
+         where the value is stored, and not `mixed` or `object`.",
+    );
+
+    /// A class or an interface that is both halves of an iteration pair at
+    /// different types (`rule:iteration/concrete-generic-implements`).
+    pub const E_ITERATION_PAIR_AT_TWO_TYPES: Code = Code::new("E1035").card(
+        "A class can be an `Iterable` and an `Iterator` at the same time, but only of the same \
+         type. `Iterable<string>` and `Iterator<int>` on one class is an error. The same is true \
+         for `KeyedIterable` and `KeyedIterator`. Write the same types for both, or implement \
+         only one of them.",
+    );
 }

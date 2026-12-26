@@ -1,0 +1,34 @@
+--TEST--
+A `Core\ObjectMap<int|string, int>` or `Core\ObjectSet<int|string>` takes `5` beside `"5"` as two keys, and every key keeps its type and its place
+--FILE--
+<?nvs
+Core\ObjectMap<int|string, int> $map = new Core\ObjectMap<int|string, int>();
+$map->set("a", 1);
+$map->set("5", 2);
+echo $map->has(5) ? "yes" : "no", " ", $map->get(5) ?? "missing", "\n";
+$map->set(5, 3);
+echo $map->count(), "\n";
+echo $map->get("5") ?? "missing", " ", $map->get(5) ?? "missing", " ", $map->get("a") ?? "missing", "\n";
+foreach ($map as mixed $k) {
+    echo $k is int ? "int " : "string ", $k, "\n";
+}
+$map->remove(5);
+echo $map->count(), " ", $map->get("5") ?? "missing", "\n";
+
+Core\ObjectSet<int|string> $set = new Core\ObjectSet<int|string>();
+$set->add("7");
+echo $set->has(7) ? "yes" : "no", "\n";
+$set->add(7);
+echo $set->count(), " ", $set->has("7") ? "yes" : "no", " ", $set->has(7) ? "yes" : "no", "\n";
+echo $set->union($set)->count(), "\n";
+--EXPECT--
+no missing
+3
+2 3 1
+string a
+string 5
+int 5
+2 2
+no
+2 yes yes
+2

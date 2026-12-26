@@ -447,8 +447,8 @@ final class Seq implements Iterator<int> {
 }
 string $made = 'Counter::upTo' . '$gen';
 string $declared = 'Seq';
-?class<Iterator<int>> $a = $made as ?class<Iterator<int>>;
-?class<Iterator<int>> $b = $declared as ?class<Iterator<int>>;
+?class<Iterator<mixed>> $a = $made as ?class<Iterator<mixed>>;
+?class<Iterator<mixed>> $b = $declared as ?class<Iterator<mixed>>;
 echo $a == null ? 'null' : 'set', ' ', $b == null ? 'null' : 'set';
 ";
     assert_eq!(output_of(source), "null set");

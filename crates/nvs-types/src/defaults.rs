@@ -452,7 +452,7 @@ fn class_reference_default(
         return None;
     }
     let admitted = match (targets.as_slice(), reported) {
-        ([target], Some(reported)) => {
+        (&[target], Some(reported)) => {
             let admitted = crate::expr::operators::admit_class_reference(
                 &qname,
                 target,
@@ -465,15 +465,9 @@ fn class_reference_default(
         }
         (targets, _) => {
             !crate::expr::members::names_an_enum(&qname, env)
-                && targets.iter().any(|target| {
-                    qname == *target
-                        || crate::above::implements_interface(
-                            &qname,
-                            target,
-                            env.signatures,
-                            env.graph,
-                        )
-                })
+                && targets
+                    .iter()
+                    .any(|&target| crate::expr::operators::class_is_a(&qname, target, env))
         }
     };
     admitted.then_some(ConstArg::ClassRef(qname))
