@@ -1,0 +1,98 @@
+--TEST--
+A `tainted` `message` with markup, a line break and a NUL is the plain start of each assertion's failure, and the assertion's own report follows it unchanged — `rule:security/sink-predicate`, `rule:testing/assertions-are-typed`
+--FILE--
+<?nvs
+// covers: Core\Test::assertTrue, Core\Test::assertMatchesInline, Core\Test::assertCalled, Core\Test::assertNeverCalled
+// Each assertion below fails with the same hostile text as its message. The
+// text tries to look like a report of its own, so the check is that the
+// member's real report is still there, directly after the text.
+use Core\Test;
+
+interface Mailer {
+    public function send(string $to): bool;
+}
+
+final class Order {
+    public function constructor(public int $id) {}
+}
+
+final class Outside {
+    public static function text(): tainted string {
+        return "\"><script>x</script>\r\nCore\\Test::assertTrue failed: `$` \x00 ../" as tainted string;
+    }
+
+    public static function check(string $member, callable(): void $body): void {
+        try {
+            $body();
+            echo $member, " held\n";
+        } catch (Core\Test\Failure $failure) {
+            string $report = ": Core\\Test::" . $member . " failed: ";
+            bool $first = Core\Str::startsWith($failure->message, self::text());
+            tainted string $rest = Core\Str::slice($failure->message, Core\Str::length(self::text()) as int);
+            echo $member, $first && Core\Str::startsWith($rest, $report) ? " ok\n" : " WRONG\n";
+        }
+    }
+}
+
+tainted string $bad = Outside::text();
+Mailer $mailer = Test::double<Mailer>({send: fn (string $to): bool => true});
+$mailer->send("ada@example.com");
+Order $order = new Order(1);
+
+// The whole message once, as JSON, so every character of it is visible.
+try {
+    Test::assertTrue(false, {message: $bad});
+} catch (Core\Test\Failure $whole) {
+    echo Core\Json::encode($whole->message), "\n";
+}
+
+Outside::check("assertCalled", fn (): void => { Test::assertCalled($mailer, Mailer::send, {times: 2, message: $bad}); });
+Outside::check("assertContains", fn (): void => { Test::assertContains([1], 2, {message: $bad}); });
+Outside::check("assertContainsText", fn (): void => { Test::assertContainsText("a", "b", {message: $bad}); });
+Outside::check("assertCount", fn (): void => { Test::assertCount([1], 2, {message: $bad}); });
+Outside::check("assertDoesNotThrow", fn (): void => { Test::assertDoesNotThrow(fn (): void => { throw new RuntimeError("no"); }, {message: $bad}); });
+Outside::check("assertEquals", fn (): void => { Test::assertEquals(1, 2, {message: $bad}); });
+Outside::check("assertEqualsDeep", fn (): void => { Test::assertEqualsDeep([1], [2], {message: $bad}); });
+Outside::check("assertFalse", fn (): void => { Test::assertFalse(true, {message: $bad}); });
+Outside::check("assertGreaterThan", fn (): void => { Test::assertGreaterThan(1, 2, {message: $bad}); });
+Outside::check("assertGreaterThanOrEqual", fn (): void => { Test::assertGreaterThanOrEqual(1, 2, {message: $bad}); });
+Outside::check("assertHasText", fn (): void => { Test::assertHasText("", {message: $bad}); });
+Outside::check("assertLessThan", fn (): void => { Test::assertLessThan(2, 1, {message: $bad}); });
+Outside::check("assertLessThanOrEqual", fn (): void => { Test::assertLessThanOrEqual(2, 1, {message: $bad}); });
+Outside::check("assertMatchesInline", fn (): void => { Test::assertMatchesInline(1, "int(2)", {message: $bad}); });
+Outside::check("assertNeverCalled", fn (): void => { Test::assertNeverCalled($mailer, Mailer::send, {message: $bad}); });
+Outside::check("assertNoText", fn (): void => { Test::assertNoText("a", {message: $bad}); });
+Outside::check("assertNotContainsText", fn (): void => { Test::assertNotContainsText("ab", "b", {message: $bad}); });
+Outside::check("assertNotEquals", fn (): void => { Test::assertNotEquals(1, 1, {message: $bad}); });
+Outside::check("assertNotNull", fn (): void => { Test::assertNotNull(null, {message: $bad}); });
+Outside::check("assertNotSame", fn (): void => { Test::assertNotSame($order, $order, {message: $bad}); });
+Outside::check("assertNull", fn (): void => { Test::assertNull(1, {message: $bad}); });
+Outside::check("assertSame", fn (): void => { Test::assertSame(1, 2, {message: $bad}); });
+Outside::check("assertThrows", fn (): void => { Test::assertThrows(fn (): void => {}, RuntimeError::class, {message: $bad}); });
+Outside::check("assertTrue", fn (): void => { Test::assertTrue(false, {message: $bad}); });
+--EXPECT--
+"\"\u003e\u003cscript\u003ex\u003c/script\u003e\r\nCore\\Test::assertTrue failed: `$` \u0000 ../: Core\\Test::assertTrue failed: `$actual` is false"
+assertCalled ok
+assertContains ok
+assertContainsText ok
+assertCount ok
+assertDoesNotThrow ok
+assertEquals ok
+assertEqualsDeep ok
+assertFalse ok
+assertGreaterThan ok
+assertGreaterThanOrEqual ok
+assertHasText ok
+assertLessThan ok
+assertLessThanOrEqual ok
+assertMatchesInline ok
+assertNeverCalled ok
+assertNoText ok
+assertNotContainsText ok
+assertNotEquals ok
+assertNotNull ok
+assertNotSame ok
+assertNull ok
+assertSame ok
+assertThrows ok
+assertTrue ok

@@ -1,0 +1,62 @@
+--TEST--
+A `tainted` payload of `Core\WebPush::send` is only in the encrypted body, a hostile `tainted` subject is one claim of the signed token or throws, and `subscription` reads no address and no key from hostile text — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\WebPush::send, Core\WebPush::subscription
+Core\Test::answerHttp("https://push.example.com/*", 201, {});
+Core\Crypto\KeyPair $vapid = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::P256);
+string $keys = "\"keys\":{\"p256dh\":\"BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4\",\"auth\":\"BTBZMqHH6r4Tts7J_aSIgg\"}}";
+tainted string $json = "{\"endpoint\":\"https://push.example.com/abc\"," . $keys;
+var $to = Core\WebPush::subscription($json);
+tainted bytes $payload = "order 7\r\n\r\n'\"</b>\u{0}../x" as tainted bytes;
+
+array<tainted string> $subjects = [
+    "mailto:a@example.com",
+    "mailto:a@example.com\",\"aud\":\"https://other.example",
+    "mailto:a@example.com\r\nX-Role: admin",
+    "https://example.com/\u{0}",
+    "javascript:alert(1)",
+    "",
+];
+foreach ($subjects as tainted string $subject) {
+    uint $before = Core\Arr::count(Core\Test::sentHttp());
+    try {
+        Core\WebPush::send($to, $payload, $vapid, $subject, 60);
+    } catch (Throwable $error) {
+        echo "throws, requests sent: ", Core\Arr::count(Core\Test::sentHttp()) - $before, "\n";
+        continue;
+    }
+    var $sent = Core\Test::sentHttp()[$before];
+    echo "body has the payload: ", Core\Bytes::contains($sent->body(), "order 7" as bytes) ? "yes" : "no";
+    // The second part of the token is the claims.
+    string $token = Core\Str::after($sent->header("authorization") ?? "", "t=") ?? "";
+    var $claims = Core\Json::decode(Core\Encoding::fromBase64Url(Core\Str::split($token, ".")[1]) as string) as array<mixed>;
+    echo ", claims ", Core\Arr::count($claims), ", aud ", $claims["aud"] as string,
+        ", sub is the subject: ", $claims["sub"] as string == $subject ? "yes" : "no", "\n";
+}
+
+array<tainted string> $texts = [
+    "https://push.example.com/abc",
+    "{\"endpoint\":\"javascript:alert(1)\"," . $keys,
+    "{\"endpoint\":\"https://push.example.com/a\\r\\nX-Role: admin\"," . $keys,
+    "{\"endpoint\":\"https://push.example.com/abc\"," . $keys . "\r\n<script>",
+    "../subscription.json\u{0}",
+];
+int $refused = 0;
+foreach ($texts as tainted string $text) {
+    try {
+        Core\WebPush::subscription($text);
+        echo "read: ", Core\Json::encode($text), "\n";
+    } catch (RuntimeError $wrong) {
+        $refused += 1;
+    }
+}
+echo "subscriptions refused: ", $refused, " of 5\n";
+--EXPECT--
+body has the payload: no, claims 3, aud https://push.example.com, sub is the subject: yes
+body has the payload: no, claims 3, aud https://push.example.com, sub is the subject: yes
+body has the payload: no, claims 3, aud https://push.example.com, sub is the subject: yes
+body has the payload: no, claims 3, aud https://push.example.com, sub is the subject: yes
+throws, requests sent: 0
+throws, requests sent: 0
+subscriptions refused: 5 of 5

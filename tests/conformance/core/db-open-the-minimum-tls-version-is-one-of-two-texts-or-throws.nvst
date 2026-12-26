@@ -1,0 +1,53 @@
+--TEST--
+The `tlsMinimumVersion` of `Core\Db::open` is `"1.2"` or `"1.3"`, and every other text throws a `LogicError` before a connection is made — `rule:security/sink-predicate`, `rule:security/tls-trust-is-relaxed-only-under-a-host-grant`
+--FILE--
+<?nvs
+// Port 1 has no server. A text that passes the check gives an `IOError` from the network.
+// Spaces and line breaks around the version are ignored.
+array<string> $versions = [
+    "1.2",
+    "1.3",
+    "1.1",
+    "1.2;sslmode=disable",
+    "1.2' or 1=1 --",
+    "1.3\r\n",
+    "1.2\0",
+    " 1.2",
+    "<b>1.2</b>",
+    "",
+];
+foreach ($versions as string $at => string $version) {
+    try {
+        Core\Db::open({
+            driver: Core\Db\Driver::Postgres,
+            host: "127.0.0.1",
+            port: 1,
+            database: "shop",
+            user: "app",
+            password: "x",
+            tlsMinimumVersion: $version,
+        });
+        echo $at, " opened\n";
+    } catch (LogicError $refused) {
+        echo $at, " refused\n";
+    } catch (IOError $network) {
+        echo $at, " passed the check\n";
+    }
+}
+--FILE nvs.toml--
+[capabilities.db]
+open = ["127.0.0.1"]
+
+[capabilities.net]
+internal = ["127.0.0.1"]
+--EXPECT--
+0 passed the check
+1 passed the check
+2 refused
+3 refused
+4 refused
+5 passed the check
+6 refused
+7 passed the check
+8 refused
+9 refused

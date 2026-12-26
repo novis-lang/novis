@@ -1,0 +1,43 @@
+--TEST--
+`Core\Ast::parse` reads a `tainted` source without running it, and neither a node nor the parse error has text of the source — `rule:security/sink-predicate`, `rule:core-classes/ast-is-inert`
+--FILE--
+<?nvs
+// covers: Core\Ast::parse
+// The source prints, writes a file, declares a class and ends the program. It
+// is only a tree: nothing is printed, no file exists and this program goes on.
+tainted string $source = "<?nvs\nclass Shop { public function constructor() { echo \"SHOP-RAN\"; } }\nnew Shop();\nCore\\IO::writeText(\"ran.txt\", \"SHOP-RAN\");\necho \"SHOP-RAN\";\nexit(3);\n" as tainted string;
+Core\Ast\Node $file = Core\Ast::parse($source);
+
+int $leaks = 0;
+foreach ($file->nodes() as Core\Ast\Node $node) {
+    // The kind is a plain string: the grammar's own name of the construct.
+    string $kind = $node->kind();
+    if (Core\Str::contains($kind, "SHOP") || Core\Str::contains($kind, "ran.txt")) {
+        $leaks = $leaks + 1;
+    }
+}
+echo $file->kind(), " ", Core\Arr::count($file->nodes()) > 5 ? "with nodes" : "empty", ", leaks ", $leaks, "\n";
+echo Core\IO::exists("ran.txt") ? "a file was written\n" : "no file\n";
+
+// The error names a place, and quotes nothing of a source that does not parse.
+array<tainted string> $broken = [
+    "<?nvs\necho \"SHOP-RAN\" ../\r\n<script>" as tainted string,
+    "<?nvs\nclass SHOP<b> {" as tainted string,
+];
+foreach ($broken as tainted string $text) {
+    try {
+        Core\Ast::parse($text);
+        echo "parsed\n";
+    } catch (ParseError $error) {
+        echo Core\Json::encode($error->message), "\n";
+    }
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+File with nodes, leaks 0
+no file
+"Core\\Ast::parse(): line 2, column 18: expected an expression"
+"Core\\Ast::parse(): line 2, column 11: expected `{`"

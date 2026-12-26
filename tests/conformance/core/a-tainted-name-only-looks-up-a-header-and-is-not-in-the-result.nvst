@@ -1,0 +1,26 @@
+--TEST--
+A `tainted` name given to `Core\Http\Stream::header`, `::headers` or `Core\Mail\Message::header` is only compared with the names of the headers: text with a line break, a colon or a pattern finds nothing and is not in the result — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Http\Stream::header, Core\Http\Stream::headers, Core\Mail\Message::header
+Core\Test::answerHttp("https://api.example.com/rows", 200, {body: "ok", headers: ["x-kind" => "list"]});
+var $reply = Core\Http\Client::openStream(Core\Http\Method::Get, "https://api.example.com/rows");
+var $mail = Core\Mail\Message::parse("Subject: Hello\r\nX-Kind: list\r\n\r\nHello.\r\n");
+
+tainted string $right = "X-KIND";
+echo $reply->header($right) ?? "null", " ", Core\Arr::count($reply->headers($right)), " ",
+    Core\Str::join($mail->header($right), ","), "\n";
+
+array<tainted string> $names = [
+    "", "*", "x-kind:", "x-kind: list", "x-kind\r\n", "x-kind\u{0}", "x-kind\r\nx-role: admin",
+    "'\"<b>", "../x-kind", ".*", "Subject: Hello\r\nX-Kind",
+];
+uint $found = 0;
+foreach ($names as tainted string $name) {
+    $found += $reply->header($name) == null ? 0 : 1;
+    $found += Core\Arr::count($reply->headers($name)) + Core\Arr::count($mail->header($name));
+}
+echo "found with ", Core\Arr::count($names), " other names: ", $found, "\n";
+--EXPECT--
+list 1 list
+found with 11 other names: 0

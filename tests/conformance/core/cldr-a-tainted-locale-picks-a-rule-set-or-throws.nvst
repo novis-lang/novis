@@ -1,0 +1,44 @@
+--TEST--
+A `tainted` locale of `Core\Cldr::pluralCategory` and `ordinalCategory` only picks one of the language rules Novis carries: a path, markup, SQL or a control byte throws a `LogicError`, and the result is always a case — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+// A locale from outside is accepted. The result is a case of an enum, so it has no text of the locale.
+tainted string $known = "EN-us";
+Core\Cldr::PluralCategory $form = Core\Cldr::ordinalCategory(2, $known);
+echo $form == Core\Cldr::PluralCategory::Two ? "Two" : "another", " ",
+    Core\Cldr::pluralCategory(1, $known) == Core\Cldr::PluralCategory::One ? "One" : "another", "\n";
+
+array<tainted string> $hostile = [
+    "../../etc/passwd",
+    "' or 1=1 --",
+    "<b>en</b>",
+    "\r\nen",
+    $esc . "[2J",
+    "\0en",
+    "",
+    "en\0",
+    "en'; drop table orders",
+    "en/../de",
+];
+int $plural = 0;
+int $ordinal = 0;
+foreach ($hostile as tainted string $locale) {
+    try {
+        Core\Cldr::pluralCategory(1, $locale);
+        echo "plural read: ", Core\Json::encode($locale), "\n";
+    } catch (LogicError $unknown) {
+        $plural = $plural + 1;
+    }
+    try {
+        Core\Cldr::ordinalCategory(1, $locale);
+    } catch (LogicError $unknown) {
+        $ordinal = $ordinal + 1;
+    }
+}
+echo "thrown ", $plural, " and ", $ordinal, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+Two One
+thrown 10 and 10 of 10

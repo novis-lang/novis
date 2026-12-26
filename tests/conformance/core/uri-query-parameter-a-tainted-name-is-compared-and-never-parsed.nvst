@@ -1,0 +1,36 @@
+--TEST--
+A `tainted` name of `$uri->queryParameter` is compared with the decoded names of the query as a whole: `&`, `=`, brackets, an escape or a line break in it reads no other parameter — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+Core\Uri $uri = Core\Uri::parse("https://example.com/search?q=shoes&token=t1&a%26b%3Dc=odd");
+array<tainted string> $found = ["q", "a&b=c"];
+foreach ($found as tainted string $name) {
+    echo $uri->queryParameter($name) as bytes as string, "\n";
+}
+
+array<tainted string> $hostile = [
+    "q&token",
+    "q=shoes&token",
+    "&token",
+    "tok%65n",
+    "a%26b%3Dc",
+    "q[]",
+    "token[0]",
+    "*",
+    "q\0",
+    "q\r\n",
+    "../token",
+    "' or 1=1 --",
+    "",
+];
+int $null = 0;
+foreach ($hostile as tainted string $name) {
+    if ($uri->queryParameter($name) == null) {
+        $null = $null + 1;
+    }
+}
+echo "null ", $null, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+shoes
+odd
+null 13 of 13

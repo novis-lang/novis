@@ -1,0 +1,48 @@
+--TEST--
+A `tainted` `at` of `Core\Json::decodeEach` is compared with whole keys of the document: it names one array, or the loop throws and gives no element — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+bytes $document = "{\"items\":[{\"n\":1},{\"n\":2}],\"private\":[{\"n\":9}],\"a/b\":[{\"n\":3}],\"x' or 1=1 --\":[{\"n\":4}]}" as bytes;
+
+// The last key looks like SQL, and it is one key.
+array<tainted string> $found = ["/items", "/a~1b", "/x' or 1=1 --"];
+foreach ($found as tainted string $at) {
+    foreach (Core\Json::decodeEach<{ n: int }>($document, $at) as var $one) {
+        echo $one->n, ";";
+    }
+}
+echo "\n";
+
+// No array has these names. The loop throws before its first element.
+array<tainted string> $hostile = [
+    "/items' or 1=1 --",
+    "/../private",
+    "/items/../private",
+    "/*",
+    "//private",
+    "/a/b",
+    "/items\0",
+    "/items\r\n",
+    "/<b>items</b>",
+    "/items/0",
+    "items",
+    "../private",
+    "/items~2",
+];
+int $thrown = 0;
+foreach ($hostile as tainted string $at) {
+    try {
+        foreach (Core\Json::decodeEach<{ n: int }>($document, $at) as var $one) {
+            echo "gave ", $one->n, "\n";
+        }
+        echo "ended\n";
+    } catch (ParseError $none) {
+        $thrown = $thrown + 1;
+    } catch (LogicError $bad) {
+        $thrown = $thrown + 1;
+    }
+}
+echo "thrown ", $thrown, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+1;2;3;4;
+thrown 13 of 13

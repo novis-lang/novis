@@ -1,0 +1,77 @@
+--TEST--
+The parsers of `Core\Time` read a `tainted` text as one date, time, duration or zone: SQL, markup, a path, a line break, an escape byte or a NUL beside a valid text throws, and the value writes only its own form — `rule:security/sink-predicate`, `rule:core-classes/a-time-class-builds-its-own-values`
+--FILE--
+<?nvs
+use Core\Time\Date;
+use Core\Time\DateTime;
+use Core\Time\Duration;
+use Core\Time\Instant;
+use Core\Time\TimeOfDay;
+use Core\Time\Zone;
+
+// Each parser gets a valid text from outside, and then the same text with something beside it.
+final class Reader {
+    public static function read(int $parser, tainted string $text): string {
+        Zone $zone = Zone::of("Europe/Vienna");
+        return match ($parser) {
+            0 => Date::fromIso($text)->toIso(),
+            1 => Date::parse($text, "dd.MM.yyyy")->toIso(),
+            2 => DateTime::fromIso($text)->toIso(),
+            3 => DateTime::parse($text, "dd.MM.yyyy HH:mm", $zone)->toIso(),
+            4 => Duration::fromClock($text)->toClock(),
+            5 => Duration::parse($text)->toSeconds() as string,
+            6 => Instant::fromIso($text)->toIso(),
+            7 => TimeOfDay::fromIso($text)->toIso(),
+            default => Instant::fromIso("2026-01-05T08:30:00Z")->in(Zone::of($text))->toIso(),
+        };
+    }
+}
+
+string $esc = Core\Str::fromCodePoints([27]);
+array<string> $valid = [
+    "2026-01-05",
+    "05.01.2026",
+    "2026-01-05T08:30:00+01:00[Europe/Vienna]",
+    "05.01.2026 08:30",
+    "1:30:15",
+    "1h30m",
+    "2026-01-05T08:30:00Z",
+    "09:30:15",
+    "europe/vienna",
+];
+array<string> $before = ["' or 1=1 --", "<b>", "../", "\r\n", "\0", $esc . "[2J", " "];
+array<string> $after = ["' or 1=1 --", "; drop table orders", "</b>", "/../x", "\r\nX-Shop: 1", "\n", "\0", $esc . "[2J", " "];
+int $parser = 0;
+foreach ($valid as string $text) {
+    int $thrown = 0;
+    foreach ($before as string $extra) {
+        tainted string $outside = $extra . $text;
+        try {
+            string $value = Reader::read($parser, $outside);
+            echo "read ", $value, "\n";
+        } catch (RuntimeError $bad) {
+            $thrown = $thrown + 1;
+        }
+    }
+    foreach ($after as string $extra) {
+        tainted string $longer = $text . $extra;
+        try {
+            string $also = Reader::read($parser, $longer);
+            echo "read ", $also, "\n";
+        } catch (RuntimeError $bad) {
+            $thrown = $thrown + 1;
+        }
+    }
+    echo Reader::read($parser, $text), " thrown ", $thrown, "\n";
+    $parser = $parser + 1;
+}
+--EXPECT--
+2026-01-05 thrown 16
+2026-01-05 thrown 16
+2026-01-05T08:30:00+01:00[Europe/Vienna] thrown 16
+2026-01-05T08:30:00+01:00[Europe/Vienna] thrown 16
+1:30 thrown 16
+5400 thrown 16
+2026-01-05T08:30:00Z thrown 16
+09:30:15 thrown 16
+2026-01-05T09:30:00+01:00[Europe/Vienna] thrown 16

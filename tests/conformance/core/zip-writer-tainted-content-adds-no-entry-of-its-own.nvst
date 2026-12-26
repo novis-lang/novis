@@ -1,0 +1,38 @@
+--TEST--
+`tainted` content of `Core\Zip\Writer::add` is the content of one file: a whole archive with its own file list as the content adds no name to the new archive, and the bytes read back unchanged — `rule:security/sink-predicate`, `rule:core-classes/zip-is-written-as-a-stream`
+--FILE--
+<?nvs
+// The content is an archive with the file `evil.txt`. Level 0 stores it as it is.
+Core\Zip\Writer $inner = Core\Zip::createForFile("inner.zip", 0);
+$inner->add("evil.txt", "evil" as bytes);
+$inner->finish();
+tainted bytes $hostile = Core\IO::readBytes("inner.zip");
+
+Core\Zip\Writer $outer = Core\Zip::createForFile("outer.zip", 0);
+$outer->add("whole.bin", $hostile);
+array<tainted bytes> $chunks = [$hostile, "\0\r\n../' or 1=1 --<script>" as bytes];
+$outer->add("chunks.bin", $chunks);
+$outer->finish();
+
+bytes $archive = Core\IO::readBytes("outer.zip");
+foreach (Core\Zip::entries($archive) as tainted string $name) {
+    echo $name, "\n";
+}
+echo Core\Hash::equals(Core\Zip::read($archive, "whole.bin"), $hostile) ? "same" : "changed", "\n";
+echo Core\Bytes::length(Core\Zip::read($archive, "chunks.bin")) - Core\Bytes::length($hostile), " more bytes\n";
+try {
+    Core\Zip::read($archive, "evil.txt");
+    echo "evil.txt was read\n";
+} catch (ParseError $none) {
+    echo "evil.txt is no entry\n";
+}
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+whole.bin
+chunks.bin
+same
+25 more bytes
+evil.txt is no entry

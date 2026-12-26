@@ -1,0 +1,97 @@
+--TEST--
+`Core\Passkey::verifyRegistration` and `verifySignIn` compare a `tainted` origin and domain exactly with the browser's answer, so a pattern, a prefix or text with a NUL matches none, and a hostile response throws — `rule:security/sink-predicate`
+--GET--
+under=a-request
+--FILE--
+<?nvs
+// covers: Core\Passkey::verifyRegistration, Core\Passkey::verifySignIn
+// This program plays the browser. No answer has a correct signature, so each one throws.
+// The text of the error shows how far the check came.
+final class Browser {
+    // The answer of a browser that is on `https://example.com`.
+    public static function answer(string $type, string $options): string {
+        var $read = Core\Json::decode($options) as array<mixed>;
+        string $challenge = Core\Taint::assertTrusted($read["challenge"] as string, "this program wrote the options");
+        string $client = Core\Encoding::toBase64Url(("{\"type\":\"" . $type . "\",\"challenge\":\"" . $challenge
+            . "\",\"origin\":\"https://example.com\"}") as bytes);
+        // The hash of the domain, the flags, the counter, and an empty credential.
+        bytes $head = Core\Bytes::join([
+            Core\Hash::of("example.com", Core\Hash::Digest::Sha256), Core\Encoding::fromHex("4500000000"), Core\Bytes::fill(18, 0),
+        ]);
+        bytes $object = Core\Bytes::join([
+            Core\Encoding::fromHex("a363666d74646e6f6e656761747453746d74a06861757468446174615837"), $head,
+        ]);
+        return "{\"type\":\"public-key\",\"id\":\"AAAA\",\"rawId\":\"AAAA\",\"response\":{\"clientDataJSON\":\"" . $client
+            . "\",\"attestationObject\":\"" . Core\Encoding::toBase64Url($object)
+            . "\",\"authenticatorData\":\"" . Core\Encoding::toBase64Url($head) . "\",\"signature\":\"AAAA\"}}";
+    }
+
+    public static function stage(tainted string $message): string {
+        if (Core\Str::contains($message, "the origin is not")) {
+            return "origin";
+        }
+        return Core\Str::contains($message, "for another domain") ? "domain" : "later";
+    }
+
+    public static function register(tainted string $domain, tainted string $origin): string {
+        string $options = Core\Passkey::registerOptions("example.com", "Shop", Core\Random::bytes(16), "ada");
+        try {
+            Core\Passkey::verifyRegistration(Browser::answer("webauthn.create", $options), $domain, $origin);
+            return "accepted";
+        } catch (RuntimeError $error) {
+            return Browser::stage($error->message);
+        }
+    }
+
+    public static function signIn(tainted string $domain, tainted string $origin): string {
+        string $options = Core\Passkey::signInOptions("example.com");
+        try {
+            Core\Passkey::verifySignIn(Browser::answer("webauthn.get", $options), Browser::stored(), $domain, $origin);
+            return "accepted";
+        } catch (RuntimeError $error) {
+            return Browser::stage($error->message);
+        }
+    }
+
+    public static function stored(): Core\Passkey\Credential {
+        Core\Crypto\KeyPair $key = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
+        bytes $x = Core\Taint::assertTrustedBytes($key->publicKey()->write(Core\Crypto\PublicKey::Format::Raw), "our own key");
+        bytes $cose = Core\Bytes::join([Core\Encoding::fromHex("a4010103272006215820"), $x]);
+        return Core\Passkey\Credential::of(Core\Encoding::fromBase64Url("AAAA"), $cose, Core\Passkey\Credential::Algorithm::Ed25519, 0);
+    }
+}
+
+tainted string $domain = "example.com";
+tainted string $origin = "https://example.com";
+echo "the right values: ", Browser::register($domain, $origin), " ", Browser::signIn($domain, $origin), "\n";
+
+array<tainted string> $ends = ["\u{0}", ".*", "/", "\r\n", "\",\"x\":\"", ".example", "*"];
+array<string> $origins = [];
+array<string> $domains = [];
+foreach ($ends as tainted string $end) {
+    $origins[] = Browser::register($domain, $origin . $end);
+    $origins[] = Browser::signIn($domain, $origin . $end);
+    $domains[] = Browser::register($domain . $end, $origin);
+    $domains[] = Browser::signIn($domain . $end, $origin);
+}
+echo "origins: ", Core\Str::join(Core\Arr::unique($origins), " "), "\n";
+echo "domains: ", Core\Str::join(Core\Arr::unique($domains), " "), "\n";
+
+// A response that is not a browser's answer throws.
+int $refused = 0;
+foreach (["", "{", "[]", "null", "{\"response\":\"\u{0}\"}", "<script>", "../a\r\n"] as var $written) {
+    tainted string $response = $written;
+    Core\Passkey::signInOptions("example.com");
+    try {
+        Core\Passkey::verifySignIn($response, Browser::stored(), $domain, $origin);
+        echo "accepted\n";
+    } catch (RuntimeError $error) {
+        $refused += 1;
+    }
+}
+echo "responses refused: ", $refused, " of 7\n";
+--EXPECT--
+the right values: later later
+origins: origin
+domains: domain
+responses refused: 7 of 7

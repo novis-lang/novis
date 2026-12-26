@@ -1,0 +1,141 @@
+--TEST--
+A `tainted` queue, tag and key of `Core\Queue::push`, `jobs`, `stats` and `purge` are each one value of the statement: a queue named `x' or 1=1 --` lists, counts and deletes no job of another queue — `rule:security/sink-predicate`, `rule:concurrency/queue-members`
+--FILE--
+<?nvs
+use Core\Queue;
+use Core\Queue\State;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+Queue::push("jobs/send.nvs", {queue: "mail", tag: "shop", key: "order-1"});
+Queue::push("jobs/send.nvs", {queue: "mail", tag: "blog"});
+
+// None of these is the queue `mail`, so each one is empty until it gets a job.
+array<tainted string> $queues = [
+    "x' or 1=1 --",
+    "mail' --",
+    "mail'; delete from nvs_jobs; --",
+    "%",
+    "<b>mail</b>",
+    "mail\r\n",
+    "../mail",
+];
+foreach ($queues as tainted string $queue) {
+    uint $before = Queue::stats($queue)->pending() + Core\Arr::count(Queue::jobs($queue, State::Pending, 10));
+    uint $deleted = Queue::purge($queue, {state: State::Pending});
+
+    // The same key in another queue is another job.
+    var $id = Queue::push("jobs/send.nvs", {queue: $queue, tag: $queue, key: "order-1"});
+    var $jobs = Queue::jobs($queue, State::Pending, 10);
+    bool $own = Core\Arr::count($jobs) == 1 && $jobs[0]->id()->toString() == $id->toString();
+    echo "before ", $before, ", deleted ", $deleted, ", then ", $own ? "its own job" : "other jobs",
+        ", stats ", Queue::stats($queue)->pending(), "\n";
+}
+echo "mail has ", Queue::stats("mail")->pending(), "\n";
+
+// The tag is one value too. Only a job with exactly this tag is deleted.
+array<tainted string> $tags = ["x' or 1=1 --", "shop' --", "%", "sho_", "shop\0", ""];
+uint $byTag = 0;
+foreach ($tags as tainted string $tag) {
+    $byTag = $byTag + Queue::purge("mail", {state: State::Pending, tag: $tag});
+}
+echo "deleted by a wrong tag ", $byTag, "\n";
+tainted string $odd = "x' or 1=1 --";
+Queue::push("jobs/send.nvs", {queue: "mail", tag: $odd});
+echo "deleted by the odd tag ", Queue::purge("mail", {state: State::Pending, tag: $odd}), "\n";
+echo "mail has ", Queue::stats("mail")->pending(), "\n";
+
+// The key only finds a job with exactly this key in this queue.
+string $first = Queue::push("jobs/send.nvs", {queue: "mail", key: "order-1"})->toString();
+int $found = 0;
+int $repeated = 0;
+array<tainted string> $keys = ["order-1' or 1=1 --", "x' or '1'='1", "%", "order-1\0", "ORDER-1", "order-1 ", "<b>"];
+foreach ($keys as tainted string $key) {
+    string $one = Queue::push("jobs/send.nvs", {queue: "mail", key: $key})->toString();
+    string $two = Queue::push("jobs/send.nvs", {queue: "mail", key: $key})->toString();
+    if ($one == $first) {
+        $found = $found + 1;
+    }
+    if ($one == $two) {
+        $repeated = $repeated + 1;
+    }
+}
+echo "keys that found another job ", $found, ", keys that found their own ", $repeated, "\n";
+--FILE nvs.toml--
+[capabilities.queue]
+purge = [
+    "mail",
+    "x' or 1=1 --",
+    "mail' --",
+    "mail'; delete from nvs_jobs; --",
+    "%",
+    "<b>mail</b>",
+    "mail\r\n",
+    "../mail",
+]
+
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+before 0, deleted 0, then its own job, stats 1
+mail has 2
+deleted by a wrong tag 0
+deleted by the odd tag 1
+mail has 2
+keys that found another job 0, keys that found their own 7

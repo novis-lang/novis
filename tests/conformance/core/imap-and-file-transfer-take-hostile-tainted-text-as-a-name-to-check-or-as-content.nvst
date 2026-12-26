@@ -1,0 +1,90 @@
+--TEST--
+A `tainted` folder name or flag with a path, a line break or a command throws and changes no message, a `tainted` search text only matches, and `Core\FileTransfer` writes hostile content byte for byte — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Imap\Mailbox::folder, Core\Imap\Folder::move, Core\Imap\Folder::flag, Core\Imap\Folder::unflag, Core\Imap\Folder::search, Core\FileTransfer\Connection::write, Core\FileTransfer\Connection::append
+var $throws = fn (callable(): mixed $call): int => {
+    try {
+        $call();
+        return 0;
+    } catch (RuntimeError $refused) {
+        return 1;
+    } catch (IOError $missing) {
+        return 1;
+    }
+};
+var $mailbox = Core\Imap::open("inbox");
+var $inbox = $mailbox->folder("INBOX");
+
+array<tainted string> $folders = ["../secrets", "..\\secrets", "INBOX/../../secrets", "a\r\nN9 DELETE INBOX", "a\u{0}b", "C:x", ""];
+int $refused = 0;
+foreach ($folders as tainted string $folder) {
+    $refused += $throws(fn (): mixed => $mailbox->folder($folder));
+    $refused += $throws(fn (): mixed => {
+        $inbox->move(1, $folder);
+        return null;
+    });
+}
+echo "folder names refused: ", $refused, " of 14\n";
+
+array<tainted string> $flags = ["a b", "x)\r\nN9 DELETE INBOX", "a\nb", "a\u{0}b", "\\Deleted", "a\"b", "", "{3}"];
+$refused = 0;
+foreach ($flags as tainted string $flag) {
+    $refused += $throws(fn (): mixed => {
+        $inbox->flag(1, $flag);
+        return null;
+    });
+    $refused += $throws(fn (): mixed => {
+        $inbox->unflag(1, $flag);
+        return null;
+    });
+}
+echo "flags refused: ", $refused, " of 16\n";
+
+// A search text is no pattern and no second condition.
+uint $found = 0;
+foreach (["*", ".*", "x\" OR ALL \"", "x\r\nN9 SEARCH ALL", "%"] as var $written) {
+    tainted string $text = $written;
+    $found += Core\Arr::count($inbox->search({from: $text})) + Core\Arr::count($inbox->search({subject: $text}));
+}
+echo "found with other text: ", $found, "\n";
+tainted string $from = "ada@example.com";
+tainted string $subject = "Hello";
+echo "found with the right text: ", Core\Arr::count($inbox->search({from: $from, subject: $subject})), "\n";
+
+// The content of a file has every byte, also a line break, a NUL and a line with one dot.
+var $partner = Core\FileTransfer::open("partner");
+tainted bytes $content = "<b>\r\n.\r\nDELE a.txt\r\n\n\u{0}../x" as tainted bytes;
+$partner->write("a.txt", $content);
+$partner->append("a.txt", $content);
+echo "same bytes: ", $partner->readBytes("a.txt") == Core\Bytes::join([$content, $content]) ? "yes" : "no",
+    ", other file: ", $partner->readBytes("keep.txt") as string;
+--FILE mailbox/INBOX/1.eml--
+From: Ada <ada@example.com>
+Subject: Hello
+
+Hello.
+--FILE partner/keep.txt--
+keep
+--FILE nvs.toml--
+[imap.inbox]
+directory = "mailbox"
+
+[file_transfer.partner]
+directory = "partner"
+
+[capabilities.imap]
+connect = ["inbox"]
+
+[capabilities.file_transfer]
+connect = ["partner"]
+
+[capabilities.fs]
+read = ["mailbox", "partner"]
+write = ["mailbox", "partner"]
+--EXPECT--
+folder names refused: 14 of 14
+flags refused: 16 of 16
+found with other text: 0
+found with the right text: 1
+same bytes: yes, other file: keep

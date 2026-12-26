@@ -1,0 +1,103 @@
+--TEST--
+A `tainted` login of `Core\Ldap\Connection::authenticate` is one length-prefixed value of the bind request, and a `tainted` name given to a reader of `Core\Ldap\Entry` is only compared with the attribute names — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Ldap\Connection::authenticate, Core\Ldap\Entry::string, Core\Ldap\Entry::strings, Core\Ldap\Entry::bytes, Core\Ldap\Entry::uuid, Core\Ldap\Entry::sid, Core\Ldap\Entry::sids, Core\Ldap\Entry::instant, Core\Ldap\Entry::duration
+// This program is also the directory server. Every message here is shorter than 128 bytes,
+// so one byte gives its length.
+final class Wire {
+    // One value: its tag, its length and its content, in hexadecimal.
+    public static function value(string $tag, string $content): string {
+        return $tag . Core\Encoding::toHex(Core\Bytes::fill(1, Core\Bytes::length(Core\Encoding::fromHex($content)))) . $content;
+    }
+
+    public static function text(string $text): string {
+        return Wire::value("04", Core\Encoding::toHex($text as bytes));
+    }
+
+    // Reads one message from the client, in hexadecimal.
+    public static function read(Core\Net\Stream $from): tainted string {
+        tainted bytes $all = $from->read(2, 5s);
+        uint $whole = Core\Bytes::at($all, 1) + 2;
+        while (Core\Bytes::length($all) < $whole) {
+            $all = Core\Bytes::join([$all, $from->read($whole - Core\Bytes::length($all), 5s)]);
+        }
+        return Core\Encoding::toHex($all);
+    }
+
+    // Answers with one operation under the number of the request.
+    public static function answer(Core\Net\Stream $to, tainted string $request, string $operation): void {
+        string $id = Core\Taint::assertTrusted(Core\Str::slice($request, 4, 6), "the client under test wrote the number");
+        $to->write(Core\Encoding::fromHex(Wire::value("30", $id . $operation)), 5s);
+    }
+}
+
+tainted string $login = "a)(cn=*)\r\n\u{0},\"<b>\\../";
+var $ports = new Core\Task\Channel<uint>(1);
+Core\Task::all({
+    server: fn (): int => {
+        var $door = Core\Net::listen("127.0.0.1", 0);
+        $ports->send($door->port());
+        $ports->close();
+        string $done = "0a010004000400";
+        var $first = $door->accept(5s);
+        tainted string $request = Wire::read($first);
+        // The operation 60 is a bind, and 63 is a search.
+        if (Core\Str::slice($request, 10, 2) == "60") {
+            Wire::answer($first, $request, Wire::value("61", $done));
+            $request = Wire::read($first);
+        }
+        string $attribute = Wire::value("30", Wire::text("cn") . Wire::value("31", Wire::text("Ada")));
+        Wire::answer($first, $request, Wire::value("64", Wire::text("CN=Ada") . Wire::value("30", $attribute)));
+        Wire::answer($first, $request, Wire::value("65", $done));
+
+        var $second = $door->accept(5s);
+        $request = Wire::read($second);
+        // Version 3, then the login, then the password with the tag 80. Nothing comes after it.
+        string $expected = Wire::value("60", "020103"
+            . Wire::text(Core\Taint::assertTrusted($login, "this program wrote the text")) . Wire::value("80", "7077"));
+        echo "bind is ", Core\Str::slice($request, 10) == $expected ? "the login as one value" : $request, "\n";
+        Wire::answer($second, $request, Wire::value("61", $done));
+        $second->close();
+        return 0;
+    },
+    client: fn (): int => {
+        foreach ($ports as uint $port) {
+            var $corp = Core\Ldap::open({url: "ldap://127.0.0.1:" . ($port as string), tls: Core\Ldap::Tls::None});
+            var $entry = $corp->read("CN=Ada");
+            if ($entry == null) {
+                throw new RuntimeError("the entry is missing");
+            }
+            tainted string $right = "CN";
+            echo "with the right name: ", $entry->string($right) ?? "null", "\n";
+            int $found = 0;
+            array<tainted string> $names = ["", "*", "c*", "cn)(x=*", "cn\r\n", "cn\u{0}", "cn;x", "cn,dn", "../cn", "'\"<b>"];
+            foreach ($names as tainted string $name) {
+                $found += $entry->string($name) == null ? 0 : 1;
+                $found += $entry->strings($name) == null ? 0 : 1;
+                $found += $entry->bytes($name) == null ? 0 : 1;
+                $found += $entry->uuid($name) == null ? 0 : 1;
+                $found += $entry->sid($name) == null ? 0 : 1;
+                $found += $entry->sids($name) == null ? 0 : 1;
+                $found += $entry->instant($name) == null ? 0 : 1;
+                $found += $entry->duration($name) == null ? 0 : 1;
+            }
+            echo "found with another name: ", $found, "\n";
+            $corp->authenticate($login, "pw");
+        }
+        return 0;
+    },
+});
+--FILE nvs.toml--
+[capabilities.ldap]
+open = ["127.0.0.1"]
+cleartext = ["127.0.0.1"]
+
+[capabilities.net]
+listen = true
+connect = ["127.0.0.1"]
+internal = ["127.0.0.1"]
+--EXPECT--
+with the right name: Ada
+found with another name: 0
+bind is the login as one value

@@ -1,0 +1,29 @@
+--TEST--
+`Core\Mime::detect` gives a case for `tainted` bytes, and the media type of that case is a fixed text: markup, a line break or a path after a real signature is not in it — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+array<tainted bytes> $uploads = [
+    ($esc . "[2J' or 1=1 --") as bytes,
+    "<script>alert(1)</script>" as bytes,
+    "../../etc/passwd" as bytes,
+    "GIF89a\r\nContent-Type: text/html\r\n\r\n<script>" as bytes,
+    "%PDF-1.7\0<script>" as bytes,
+    "image/png" as bytes,
+    "" as bytes,
+];
+foreach ($uploads as tainted bytes $upload) {
+    // The result is a plain `string`, because Novis chose every byte of it.
+    string $name = Core\Mime::mediaType(Core\Mime::detect($upload));
+    echo $name, "\n";
+}
+--EXPECT--
+application/octet-stream
+application/octet-stream
+application/octet-stream
+image/gif
+application/pdf
+application/octet-stream
+application/octet-stream

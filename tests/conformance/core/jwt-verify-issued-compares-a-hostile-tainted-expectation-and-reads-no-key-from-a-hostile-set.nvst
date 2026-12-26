@@ -1,0 +1,60 @@
+--TEST--
+`Core\Jwt::verifyIssued` compares a `tainted` issuer, audience, nonce and `typ` exactly, so text that adds JSON, a wildcard or a NUL matches no token, and `Core\Jwt\KeySet::read` takes no key from hostile text — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Jwt::verifyIssued, Core\Jwt\KeySet::read
+Core\Crypto\KeyPair $issuer = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
+tainted string $site = "https://example.com";
+tainted string $app = "shop";
+tainted string $typ = "at+jwt";
+tainted string $nonce = "n\"1\r\n\u{0}end";
+string $token = Core\Jwt::sign(["iss" => $site, "aud" => $app, "nonce" => $nonce], 15m, $issuer, {typ: $typ});
+
+var $check = fn (tainted string $iss, tainted string $aud, tainted string $kind, tainted string $once): string => {
+    try {
+        Core\Jwt::verifyIssued<tainted {iss: string}>(
+            $token, $issuer->publicKey(), $iss, $aud, {typ: $kind, nonce: $once}
+        );
+        return "accepted";
+    } catch (RuntimeError $error) {
+        return "refused";
+    }
+};
+echo "the four values: ", $check($site, $app, $typ, $nonce), "\n";
+
+// Each row changes one of the four values.
+array<tainted string> $changes = ["", "*", ".*", "shop\u{0}", "shop\",\"x\":\"", "https://example.com\r\n", "n\"1\r\n", "%"];
+int $accepted = 0;
+foreach ($changes as tainted string $change) {
+    foreach ([$check($change, $app, $typ, $nonce), $check($site, $change, $typ, $nonce),
+        $check($site, $app, $change, $nonce), $check($site, $app, $typ, $change)] as var $result) {
+        $accepted += $result == "accepted" ? 1 : 0;
+    }
+}
+echo "accepted with a changed value: ", $accepted, "\n";
+
+// A shared key and a key with `alg` set to `none` are no keys of a set, and text is no document.
+array<tainted string> $sets = [
+    "{\"keys\":[{\"kty\":\"oct\",\"kid\":\"a\",\"k\":\"AAAA\"}]}",
+    "{\"keys\":[{\"kty\":\"OKP\",\"kid\":\"a\",\"alg\":\"none\"}]}",
+    "{\"keys\":[]}\r\n<script>",
+    "../../keys.json\u{0}",
+    "https://example.com/keys",
+];
+foreach ($sets as tainted string $jwks) {
+    try {
+        Core\Jwt\KeySet $set = Core\Jwt\KeySet::read($jwks);
+        Core\Jwt::verifyIssued<tainted {iss: string}>($token, $set, $site, $app);
+        echo "a key of the set was used\n";
+    } catch (RuntimeError $error) {
+        echo Core\Str::contains($error->message, "not JSON") ? "not JSON" : "no key", "\n";
+    }
+}
+--EXPECT--
+the four values: accepted
+accepted with a changed value: 0
+no key
+no key
+not JSON
+not JSON
+not JSON

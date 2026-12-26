@@ -1,0 +1,74 @@
+--TEST--
+A `tainted` file name of a `Core\Http\Part` stays inside its quotes in the multipart body, and a name or a content type with a line break throws before the request is sent, so neither can add a header or a part — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Http\Part::bytes, Core\Http\Part::file
+Core\Test::answerHttp("https://api.example.com/*", 200, {body: "ok"});
+
+// Sends one part, and prints the headers of the part as the server receives them.
+var $show = fn (callable(): Core\Http\Part $make): void => {
+    uint $before = Core\Arr::count(Core\Test::sentHttp());
+    try {
+        Core\Http\Client::post("https://api.example.com/upload", {multipart: ["file" => $make()]});
+    } catch (Throwable $error) {
+        echo "throws, requests sent: ", Core\Arr::count(Core\Test::sentHttp()) - $before, "\n";
+        return;
+    }
+    string $body = Core\Test::sentHttp()[$before]->body() as string;
+    array<string> $halves = Core\Str::split($body, "\r\n\r\n");
+    echo Core\Arr::count($halves), " halves\n";
+    array<string> $lines = Core\Str::split($halves[0], "\r\n");
+    // The first line is the boundary, which is different for each call.
+    foreach (Core\Arr::slice($lines, 1) as string $line) {
+        echo "  ", $line, "\n";
+    }
+};
+
+// A path, a tag and a second parameter: the server receives one quoted file name.
+tainted string $name = "../a; name=role; x='<b>";
+$show(fn (): Core\Http\Part => Core\Http\Part::bytes("data", $name));
+$show(fn (): Core\Http\Part => Core\Http\Part::file("item.txt", {filename: $name}));
+
+// A double quote would end the file name.
+tainted string $quoted = "a\"; name=\"role";
+$show(fn (): Core\Http\Part => Core\Http\Part::bytes("data", $quoted));
+$show(fn (): Core\Http\Part => Core\Http\Part::file("item.txt", {filename: $quoted}));
+
+// A line break or a NUL would end the header.
+array<tainted string> $breaks = ["a\r\nX-Role: admin", "a\r\n\r\ninjected", "a\nb", "a\u{0}b"];
+foreach ($breaks as tainted string $break) {
+    $show(fn (): Core\Http\Part => Core\Http\Part::bytes("data", $break));
+    $show(fn (): Core\Http\Part => Core\Http\Part::file("item.txt", {filename: $break}));
+    $show(fn (): Core\Http\Part => Core\Http\Part::bytes("data", "a.txt", {contentType: "text/" . $break}));
+    $show(fn (): Core\Http\Part => Core\Http\Part::file("item.txt", {contentType: "text/" . $break}));
+}
+--FILE item.txt--
+data
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["item.txt"]
+--EXPECT--
+2 halves
+  Content-Disposition: form-data; name="file"; filename="../a; name=role; x='<b>"
+  Content-Type: application/octet-stream
+2 halves
+  Content-Disposition: form-data; name="file"; filename="../a; name=role; x='<b>"
+  Content-Type: application/octet-stream
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0
+throws, requests sent: 0

@@ -1,0 +1,107 @@
+--TEST--
+A `tainted` text given to `Core\Http\Socket::send`, `sendBytes` or `close` is the masked payload of exactly one WebSocket frame, also when the text is a frame itself or an HTTP request — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Http\Socket::send, Core\Http\Socket::sendBytes, Core\Http\Socket::close
+// This program is also the server. It reads the frames from the TCP stream.
+final class Peer {
+    public function constructor(private readonly Core\Net\Stream $wire, private tainted bytes $rest) {
+    }
+
+    // Reads exactly `$count` bytes.
+    private function take(int $count): tainted bytes {
+        while ((Core\Bytes::length($this->rest) as int) < $count) {
+            tainted bytes $more = $this->wire->read(4096, 5s);
+            if (Core\Bytes::length($more) == 0) {
+                throw new RuntimeError("the client closed early");
+            }
+            $this->rest = Core\Bytes::join([$this->rest, $more]);
+        }
+        tainted bytes $taken = Core\Bytes::slice($this->rest, 0, $count);
+        $this->rest = Core\Bytes::slice($this->rest, $count);
+        return $taken;
+    }
+
+    // Answers the opening request with status 101.
+    public function open(): void {
+        tainted string $head = "";
+        while (!Core\Str::endsWith($head, "\r\n\r\n")) {
+            $head .= $this->take(1) as string;
+        }
+        tainted string $key = "";
+        foreach (Core\Str::split($head, "\r\n") as tainted string $line) {
+            if (Core\Str::startsWith(Core\Str::lower($line), "sec-websocket-key:")) {
+                $key = Core\Str::trim(Core\Str::after($line, ":") ?? "");
+            }
+        }
+        bytes $accept = Core\Hash::of($key . "258EAFA5-E914-47DA-95CA-C5AB0DC85B11", Core\Hash::Digest::Sha1);
+        $this->wire->write(("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: "
+            . Core\Encoding::toBase64($accept) . "\r\n\r\n") as bytes, 5s);
+    }
+
+    // Reads one frame and prints its kind, whether it is masked and its payload.
+    public function frame(): void {
+        tainted bytes $head = $this->take(2);
+        int $length = (Core\Bytes::at($head, 1) as int) - 128;
+        tainted bytes $mask = $this->take(4);
+        tainted bytes $data = $this->take($length);
+        array<bytes> $plain = [];
+        for (int $i = 0; $i < $length; $i += 1) {
+            $plain[] = Core\Bytes::fill(1, Core\Bytes::at($data, $i) ^ Core\Bytes::at($mask, $i % 4));
+        }
+        bytes $payload = Core\Bytes::join($plain);
+        uint $kind = Core\Bytes::at($head, 0) - 128;
+        // A close frame has its two-byte code before the reason.
+        if ($kind == 8) {
+            echo "code ", (Core\Bytes::at($payload, 0) as int) * 256 + (Core\Bytes::at($payload, 1) as int), " ";
+            $payload = Core\Bytes::slice($payload, 2);
+        }
+        echo "kind ", $kind, " ", Core\Json::encode($payload as string), "\n";
+    }
+
+    // Shows that no byte came after the close frame, and answers it.
+    public function finish(): void {
+        echo "bytes after the close frame: ", Core\Bytes::length($this->rest), "\n";
+        $this->wire->write(Core\Encoding::fromHex("880203e8"), 5s);
+        $this->wire->close();
+    }
+}
+
+// The bytes 0x01 0x02 are the start of a frame, and the rest is a request and a tag.
+tainted string $text = "\u{1}\u{2}\u{0}\r\n\r\nGET /admin HTTP/1.1\r\n'\"</b>";
+// The task that listens opens the port and sends its number to the other task.
+var $ports = new Core\Task\Channel<uint>(1);
+
+Core\Task::all({
+    server: fn (): int => {
+        var $door = Core\Net::listen("127.0.0.1", 0);
+        $ports->send($door->port());
+        $ports->close();
+        var $peer = new Peer($door->accept(5s), "" as tainted bytes);
+        $peer->open();
+        $peer->frame();
+        $peer->frame();
+        $peer->frame();
+        $peer->finish();
+        return 0;
+    },
+    client: fn (): int => {
+        foreach ($ports as uint $port) {
+            var $socket = Core\Http\Client::openSocket("ws://127.0.0.1:" . ($port as string) . "/feed");
+            $socket->send($text);
+            $socket->sendBytes($text as bytes);
+            $socket->close(4001, $text);
+        }
+        return 0;
+    },
+});
+--FILE nvs.toml--
+[capabilities.net]
+listen = true
+connect = ["127.0.0.1"]
+internal = ["127.0.0.1"]
+--EXPECT--
+kind 1 "\u0001\u0002\u0000\r\n\r\nGET /admin HTTP/1.1\r\n\u0027\"\u003c/b\u003e"
+kind 2 "\u0001\u0002\u0000\r\n\r\nGET /admin HTTP/1.1\r\n\u0027\"\u003c/b\u003e"
+code 4001 kind 8 "\u0001\u0002\u0000\r\n\r\nGET /admin HTTP/1.1\r\n\u0027\"\u003c/b\u003e"
+bytes after the close frame: 0

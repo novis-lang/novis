@@ -1,0 +1,59 @@
+--TEST--
+A `tainted` `separator`, `quote` or `escape` of `Core\Csv::parse` and `Core\Csv::rows` is one ASCII character that splits the text, or it throws — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+string $document = "a<b;'c<d'\n";
+tainted string $separator = "<";
+tainted string $quote = "'";
+tainted string $escape = "\\";
+
+// Every field is a part of the document. The three characters only split it.
+array<array<string>> $parsed = Core\Csv::parse($document, {separator: $separator, quote: $quote, escape: $escape});
+echo Core\Json::encode($parsed), "\n";
+foreach (Core\Csv::rows($document as bytes, {separator: $separator, quote: $quote, escape: $escape}) as array<string> $row) {
+    echo Core\Json::encode($row), "\n";
+}
+
+// `\'` inside a quoted field is one quote, and `<` there does not split the field.
+echo Core\Json::encode(Core\Csv::parse("'x\\'<y'<z\n", {separator: $separator, quote: $quote, escape: $escape})), "\n";
+
+// Every other text throws, for each option and in both methods.
+array<tainted string> $hostile = ["' or 1=1 --", "<script>", "\r", "\n", "\r\n", "../", "\u{e9}", ",,"];
+int $parse = 0;
+int $rows = 0;
+foreach ($hostile as tainted string $text) {
+    foreach ([0, 1, 2] as var $option) {
+        try {
+            if ($option == 0) {
+                Core\Csv::parse("a,b\n", {separator: $text});
+            } else if ($option == 1) {
+                Core\Csv::parse("a,b\n", {quote: $text});
+            } else {
+                Core\Csv::parse("a,b\n", {escape: $text});
+            }
+        } catch (RuntimeError $bad) {
+            $parse = $parse + 1;
+        }
+        try {
+            var $walk = $option == 0
+                ? Core\Csv::rows("a,b\n" as bytes, {separator: $text})
+                : ($option == 1
+                    ? Core\Csv::rows("a,b\n" as bytes, {quote: $text})
+                    : Core\Csv::rows("a,b\n" as bytes, {escape: $text}));
+            foreach ($walk as array<string> $row) {
+                echo "a row\n";
+            }
+        } catch (RuntimeError $bad) {
+            $rows = $rows + 1;
+        }
+    }
+}
+echo "parse threw ", $parse, " and rows threw ", $rows, " of ", Core\Arr::count($hostile) * 3, "\n";
+--EXPECT--
+[["a","b;\u0027c","d\u0027"]]
+["a","b;\u0027c","d\u0027"]
+[["x\u0027\u003cy","z"]]
+parse threw 24 and rows threw 24 of 24

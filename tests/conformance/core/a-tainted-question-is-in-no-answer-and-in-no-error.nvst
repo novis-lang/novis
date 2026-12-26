@@ -1,0 +1,45 @@
+--TEST--
+A `tainted` question of a `Core\Cli` prompt is in no answer, in no error and in no output of the program, whether the prompt is answered or nobody can answer it — `rule:security/sink-predicate`, `rule:tooling/a-prompt-is-a-core-member`
+--FILE--
+<?nvs
+// covers: Core\Cli::ask, Core\Cli::askSecret, Core\Cli::confirm, Core\Cli::select, Core\Cli::selectMany
+// The question looks like an answer to each prompt, and it has a line break.
+tainted string $bad = "y\r\n1\n<b>\x00" as tainted string;
+array<string> $rooms = ["Blog", "Shop"];
+
+Core\Test::answerCli(["Ada", "k3y", "n", "2", "2"]);
+echo Core\Json::encode(Core\Cli::ask($bad)), "\n";
+echo Core\Json::encode(Core\Secret::reveal(Core\Cli::askSecret($bad), "this case typed it")), "\n";
+echo Core\Cli::confirm($bad) ? "yes" : "no", "\n";
+// The two members give a plain string, because it is one of `$rooms`.
+string $room = Core\Cli::select($bad, $rooms);
+array<string> $picked = Core\Cli::selectMany($bad, $rooms);
+echo $room, " ", Core\Str::join($picked, ","), "\n";
+
+final class Prompt {
+    public static function unanswered(callable(): void $ask): void {
+        try {
+            $ask();
+            echo "answered\n";
+        } catch (Core\Cli\NotInteractive $nobody) {
+            echo Core\Json::encode($nobody->message), "\n";
+        }
+    }
+}
+
+// Nothing is left to read, so no prompt can be answered.
+Prompt::unanswered(fn (): void => { Core\Cli::ask($bad); });
+Prompt::unanswered(fn (): void => { Core\Cli::askSecret($bad); });
+Prompt::unanswered(fn (): void => { Core\Cli::confirm($bad); });
+Prompt::unanswered(fn (): void => { Core\Cli::select($bad, $rooms); });
+Prompt::unanswered(fn (): void => { Core\Cli::selectMany($bad, $rooms); });
+--EXPECT--
+"Ada"
+"k3y"
+no
+Shop Shop
+"no answer for Core\\Cli::ask: there is no controlling terminal"
+"no answer for Core\\Cli::askSecret: there is no controlling terminal"
+"no answer for Core\\Cli::confirm: there is no controlling terminal"
+"no answer for Core\\Cli::select: there is no controlling terminal"
+"no answer for Core\\Cli::selectMany: there is no controlling terminal"

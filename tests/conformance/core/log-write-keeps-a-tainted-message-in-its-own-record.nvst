@@ -1,0 +1,27 @@
+--TEST--
+A `tainted` message that tries to add a record of its own stays inside its record: JSON escapes its quotes and line breaks, and its other control characters are replaced — `rule:security/sink-predicate`, `rule:errors/log-write`, `rule:errors/record-transformations`
+--FILE--
+<?nvs
+// covers: Core\Log::write
+// The log file is read as lines, so a message that could write a line break
+// could write a whole record. Each `write` below gives exactly one line.
+Core\Script::onExit(fn (): void => {
+    string $log = Core\IO::readText("shop.log");
+    echo $log;
+    echo Core\Str::countOf($log, "\n"), " lines, ", Core\Str::contains($log, Core\Str::fromCodePoint(27)) ? "an ESC" : "no ESC", "\n";
+});
+
+tainted string $end = "\"}\n{\"level\":\"critical\",\"msg\":\"forged\"}\r\n" as tainted string;
+tainted string $terminal = (Core\Str::fromCodePoint(27) . "[2J\x00<b>\\") as tainted string;
+Core\Log::write(Core\Log::Level::Warn, $end);
+Core\Log::write(Core\Log::Level::Warn, $terminal);
+--FILE nvs.toml--
+[log]
+target = "file:shop.log"
+
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+{"level":"warn","msg":"\"}\n{\"level\":\"critical\",\"msg\":\"forged\"}␍\n","source":{"file":"case.nvs","line":13}}
+{"level":"warn","msg":"␛[2J␀<b>\\","source":{"file":"case.nvs","line":14}}
+2 lines, no ESC

@@ -1,0 +1,31 @@
+--TEST--
+`Core\Http\Identity::read` parses `tainted` bytes as PEM certificates only: a path, markup, a broken block and a private key block each throw a `LogicError` that does not show the text — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Http\Identity::read
+Core\Crypto\KeyPair $pair = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::P256);
+array<tainted string> $chains = [
+    "",
+    "../../Shop.pem\u{0}",
+    "https://example.com/Shop.pem",
+    "'\"<b>Shop</b>\r\nX-Role: admin",
+    "-----BEGIN CERTIFICATE-----\nShop\u{0}\r\n-----END CERTIFICATE-----\n",
+    "-----BEGIN CERTIFICATE-----\nU2hvcA==\n-----END CERTIFICATE-----\n",
+    "-----BEGIN PRIVATE KEY-----\nU2hvcA==\n-----END PRIVATE KEY-----\n",
+];
+foreach ($chains as tainted string $chain) {
+    try {
+        Core\Http\Identity::read($chain as bytes, $pair);
+        echo "accepted\n";
+    } catch (LogicError $error) {
+        echo Core\Str::contains($error->message, "Shop") || Core\Str::contains($error->message, "U2hv") ? "shows the text" : "refused", "\n";
+    }
+}
+--EXPECT--
+refused
+refused
+refused
+refused
+refused
+refused
+refused

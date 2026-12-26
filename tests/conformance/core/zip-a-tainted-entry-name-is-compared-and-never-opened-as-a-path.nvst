@@ -1,0 +1,64 @@
+--TEST--
+A `tainted` name of `Core\Zip::read` and `stream` is compared with the entry names of the archive as a whole: a path to a real file, a wildcard or a control byte reads nothing and throws — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+Core\Zip\Writer $zip = Core\Zip::createForFile("names.zip");
+$zip->add("docs/a.txt", "inside" as bytes);
+$zip->add("x' or 1=1 --", "odd" as bytes);
+$zip->finish();
+bytes $archive = Core\IO::readBytes("names.zip");
+
+// The names match exactly, so these two are read.
+array<tainted string> $found = ["docs/a.txt", "x' or 1=1 --"];
+foreach ($found as tainted string $name) {
+    tainted string $streamed = "";
+    foreach (Core\Zip::stream($archive, $name) as tainted bytes $chunk) {
+        $streamed = $streamed . ($chunk as string);
+    }
+    echo Core\Zip::read($archive, $name) as string, " ", $streamed, "\n";
+}
+
+// `beside.txt` is a file in this folder. The names after it are other ways to write `docs/a.txt`.
+array<tainted string> $hostile = [
+    "beside.txt",
+    "./beside.txt",
+    "docs/../beside.txt",
+    "docs/./a.txt",
+    "/docs/a.txt",
+    "docs\\a.txt",
+    "DOCS/A.TXT",
+    "docs/*",
+    "docs/a.txt\0",
+    "docs/a.txt\r\n",
+    "docs/",
+    "",
+];
+int $read = 0;
+int $stream = 0;
+foreach ($hostile as tainted string $name) {
+    try {
+        Core\Zip::read($archive, $name);
+        echo "read\n";
+    } catch (ParseError $none) {
+        $read = $read + 1;
+    }
+    try {
+        foreach (Core\Zip::stream($archive, $name) as tainted bytes $chunk) {
+            echo "a chunk\n";
+        }
+        echo "streamed\n";
+    } catch (ParseError $none) {
+        $stream = $stream + 1;
+    }
+}
+echo "thrown ", $read, " and ", $stream, " of ", Core\Arr::count($hostile), "\n";
+--FILE beside.txt--
+beside
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+inside inside
+odd odd
+thrown 12 and 12 of 12

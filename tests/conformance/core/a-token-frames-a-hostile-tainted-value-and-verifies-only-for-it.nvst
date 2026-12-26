@@ -1,0 +1,67 @@
+--TEST--
+`Core\Csrf::issue`, `Core\Signature`, `Core\Jwe\Key::password` and `Core\Jwt` take a `tainted` value with quotes, a line break and a NUL as data: the token holds only its own alphabet, the claims stay one JSON object, and a near miss does not verify — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Csrf::issue, Core\Signature::sign, Core\Signature::verify, Core\Jwe\Key::password, Core\Jwt::sign, Core\Jwt::signObject, Core\Jwt::verify
+tainted string $text = "ada\",\"role\":\"admin\"}\r\n\u{0}.x|</b>";
+tainted string $near = "ada\",\"role\":\"admin\"}\r\n\u{0}.y|</b>";
+secret bytes $key = Core\Crypto::generateKey();
+array<secret bytes> $ring = [$key];
+
+// True when the token has only the characters of base64url and the dot.
+var $clean = fn (string $token): string =>
+    Core\Regex::matches($token, Core\Regex::compile("^[A-Za-z0-9_.-]+$")) ? "clean" : "not clean";
+
+// The session is part of what the token is for, past the NUL.
+string $csrf = Core\Csrf::issue($text, $key);
+echo "csrf ", $clean($csrf), ", own ", Core\Csrf::verify($csrf, $text, $key) ? "yes" : "no",
+    ", near ", Core\Csrf::verify($csrf, $near, $key) ? "yes" : "no", "\n";
+
+// The payload comes back as one entry, `tainted`, with every byte.
+string $signed = Core\Signature::sign(["who" => $text], {keys: $ring, until: null});
+array<tainted string> $payload = Core\Signature::verify($signed, $ring);
+echo "signature ", $clean($signed), ", entries ", Core\Arr::count($payload),
+    ", same ", $payload["who"] == $text ? "yes" : "no", "\n";
+try {
+    Core\Signature::verify($text, $ring);
+    echo "the text is a signature\n";
+} catch (RuntimeError $error) {
+    echo "signature text ", Core\Str::contains($error->message, "role") ? "shown" : "refused", "\n";
+}
+
+// The password opens the token only when every byte is the same.
+string $sealed = Core\Jwe::encrypt("order 7", Core\Jwe\Key::password($text));
+echo "jwe ", $clean($sealed), ", own ", Core\Jwe::decrypt($sealed, [Core\Jwe\Key::password($text)]), "\n";
+try {
+    Core\Jwe::decrypt($sealed, [Core\Jwe\Key::password($near)]);
+    echo "another password opened it\n";
+} catch (RuntimeError $error) {
+    echo "jwe near refused\n";
+}
+
+// The claim and the header's `typ` are each one escaped JSON string.
+string $token = Core\Jwt::sign(["sub" => $text], 15m, $key, {typ: $text});
+array<tainted string> $claims = Core\Jwt::verify($token, $key);
+echo "jwt ", $clean($token), ", claims ", Core\Str::join(Core\Arr::keys($claims), " "),
+    ", same ", $claims["sub"] == $text ? "yes" : "no", "\n";
+Core\Crypto\KeyPair $pair = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
+string $object = Core\Jwt::signObject({sub: "ada"}, 15m, $pair, {typ: $text});
+foreach ([$token, $object] as var $each) {
+    echo Core\Encoding::fromBase64Url(Core\Str::split($each, ".")[0]) as string, "\n";
+}
+try {
+    Core\Jwt::verify($text, $key);
+    echo "the text is a token\n";
+} catch (RuntimeError $error) {
+    echo "jwt text ", Core\Str::contains($error->message, "role") ? "shown" : "refused", "\n";
+}
+--EXPECT--
+csrf clean, own yes, near no
+signature clean, entries 1, same yes
+signature text refused
+jwe clean, own order 7
+jwe near refused
+jwt clean, claims exp iat sub, same yes
+{"alg":"HS256","typ":"ada\",\"role\":\"admin\"}\r\n\u0000.x|</b>"}
+{"alg":"EdDSA","typ":"ada\",\"role\":\"admin\"}\r\n\u0000.x|</b>"}
+jwt text refused

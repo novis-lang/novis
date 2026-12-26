@@ -1,0 +1,15 @@
+--TEST--
+`Core\Uuid::toBytes` gives `tainted bytes`, so sixteen bytes from outside read by `fromBytes` do not come back without `tainted` — `rule:security/sink-predicate`, `rule:security/tainted-sources`
+--FILE--
+<?nvs
+tainted string $outside = "<script>alert(1)";
+Core\Uuid $uuid = Core\Uuid::fromBytes($outside as bytes);
+bytes $back = $uuid->toBytes();
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `bytes`, found `tainted bytes`
+  --> case.nvs:4:15
+%A
+error: aborting due to 1 error
+To read what a code means and how to fix it, run `nvs agent show <code>`.

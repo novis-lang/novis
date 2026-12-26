@@ -1,0 +1,79 @@
+--TEST--
+Each `tainted` part of a `Core\Test::request` reaches the program as that one part: a line break, `&`, `;`, a quote or a NUL in it adds no header, field or part, and a `clientIp`, a `scheme` or a file name that cannot contain it throws — `rule:security/sink-predicate`, `rule:testing/in-process-request`
+--FILE--
+<?nvs
+// covers: Core\Test::request
+final class Show {
+    public static function answer(string $what, callable(): Core\Test\Response $send): void {
+        echo $what, "\n";
+        try {
+            var $answer = $send();
+            echo "  ", $answer->status(), " ", Core\Str::replace($answer->body(), "\n", "\n  "), "\n";
+        } catch (LogicError $refused) {
+            echo "  LogicError ", Core\Json::encode($refused->message), "\n";
+        } catch (RuntimeError $unsent) {
+            echo "  RuntimeError ", Core\Json::encode($unsent->message), "\n";
+        }
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The program shows what arrived. A part that broke out of its place would
+    // be a header more, a second field or an `evil` that is not `null`.
+    var $type = Core\Request::header("content-type") ?? "";
+    array<mixed> $seen = ["path" => Core\Request::path(), "query" => Core\Request::queryString(), "headers" => Core\Request::headers()];
+    if (Core\Str::startsWith($type, "multipart/")) {
+        $seen["headers"] = Core\Arr::count(Core\Request::headers());
+        array<mixed> $files = [];
+        foreach (Core\Request::files() as var $file) {
+            $files[] = [$file->name(), $file->filename(), $file->readAll() as string];
+        }
+        $seen["files"] = $files;
+        $seen["note"] = Core\Request::formField("note");
+        $seen["evil"] = Core\Request::formField("evil");
+    } else if (Core\Str::startsWith($type, "application/x-www-form-urlencoded")) {
+        $seen["note"] = Core\Request::formField("note");
+        $seen["evil"] = Core\Request::formField("evil");
+    } else {
+        $seen["body"] = Core\Request::body();
+    }
+    $seen["captures"] = Core\Request::mount()->captures();
+    Core\Response::sendText(Core\Json::encode($seen));
+} else {
+    var $get = Core\Http\Method::Get;
+    var $post = Core\Http\Method::Post;
+    tainted string $bad = "v\r\nX-Evil: 1\r\n\r\n&evil=1;\x00\"<b>../" as tainted string;
+    tainted string $part = "v\r\n--boundary\r\nContent-Disposition: form-data; name=\"evil\"\r\n\r\n1" as tainted string;
+
+    Show::answer("path", fn (): Core\Test\Response => Core\Test::request($get, "/blog/../" . $bad));
+    Show::answer("headers", fn (): Core\Test\Response => Core\Test::request($get, "/", {headers: ["X-Note" => $bad]}));
+    Show::answer("body", fn (): Core\Test\Response => Core\Test::request($post, "/", {body: $bad}));
+    Show::answer("contentType", fn (): Core\Test\Response => Core\Test::request($post, "/", {body: "x", contentType: $bad}));
+    Show::answer("form", fn (): Core\Test\Response => Core\Test::request($post, "/", {form: ["note" => $bad]}));
+    Show::answer("multipart", fn (): Core\Test\Response => Core\Test::request($post, "/", {multipart: ["note" => $part, "file" => Core\Http\Part::bytes($part, "shop.txt")]}));
+    Show::answer("a file name in multipart", fn (): Core\Test\Response => Core\Test::request($post, "/", {multipart: ["file" => Core\Http\Part::bytes("x", $bad)]}));
+    Show::answer("captures", fn (): Core\Test\Response => Core\Test::request($get, "/", {mount: "/shop", captures: [$bad]}));
+    Show::answer("clientIp", fn (): Core\Test\Response => Core\Test::request($get, "/", {clientIp: "203.0.113.9\r\n" . $bad}));
+    Show::answer("scheme", fn (): Core\Test\Response => Core\Test::request($get, "/", {scheme: "https\r\n" . $bad}));
+}
+--EXPECT--
+path
+  200 {"path":"/blog/../v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../","query":"","headers":[],"body":"","captures":[]}
+headers
+  200 {"path":"/","query":"","headers":{"x-note":["v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../"]},"body":"","captures":[]}
+body
+  200 {"path":"/","query":"","headers":{"content-length":["32"]},"body":"v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../","captures":[]}
+contentType
+  200 {"path":"/","query":"","headers":{"content-type":["v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../"],"content-length":["1"]},"body":"x","captures":[]}
+form
+  200 {"path":"/","query":"","headers":{"content-type":["application/x-www-form-urlencoded"],"content-length":["67"]},"note":"v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../","evil":null,"captures":[]}
+multipart
+  200 {"path":"/","query":"","headers":2,"files":[["file","shop.txt","v\r\n--boundary\r\nContent-Disposition: form-data; name=\"evil\"\r\n\r\n1"]],"note":"v\r\n--boundary\r\nContent-Disposition: form-data; name=\"evil\"\r\n\r\n1","evil":null,"captures":[]}
+a file name in multipart
+  RuntimeError "Core\\Test::request: `v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../` is not a filename this request can carry — a quote or a control byte in it would end the part\u0027s own header early, which is a second part the caller did not write"
+captures
+  200 {"path":"/","query":"","headers":[],"body":"","captures":["v\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../"]}
+clientIp
+  LogicError "Core\\Test::request(): `clientIp` must be one IPv4 or IPv6 address, and `203.0.113.9\r\nv\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../` is not one"
+scheme
+  LogicError "Core\\Test::request(): `scheme` must be \"http\" or \"https\", not `https\r\nv\r\nX-Evil: 1\r\n\r\n\u0026evil=1;\u0000\"\u003cb\u003e../`"

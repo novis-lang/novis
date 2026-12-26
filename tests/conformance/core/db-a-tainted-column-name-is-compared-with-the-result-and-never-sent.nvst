@@ -1,0 +1,76 @@
+--TEST--
+A `tainted` column name in `Core\Db\Row::date`, `decimal`, `instant`, `time`, `uuid` and `Core\Db\Rows::column` is compared as a whole with the labels of the result: SQL in it runs nothing and throws, and a label that looks like SQL is found — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+use Core\Db\Row;
+
+var $db = Core\Db::connect("main");
+$db->execute("create table orders (day date not null, price decimal(10,2) not null, seen datetime not null, opens time not null, id uuid not null)", []);
+$db->execute(
+    "insert into orders (day, price, seen, opens, id) values (?, ?, ?, ?, ?)",
+    ["2026-09-03", "9.50", "2026-09-03 14:05:00", "09:30:00", "3f2504e0-4f89-41d3-9a0c-0305e82c3301"]
+);
+var $rows = $db->query("select day, price, seen, opens, id from orders", []);
+array<Row> $all = $rows->all();
+Row $row = $all[0];
+
+// Each text begins with a real label. The name is one value, so none is found.
+array<tainted string> $labels = ["day", "price", "seen", "opens", "id"];
+array<string> $ends = ["' or 1=1 --", "; drop table orders; --", "\0", "\r\n", ", id", " ", "\"", "<b>"];
+int $thrown = 0;
+foreach ($labels as tainted string $at => tainted string $label) {
+    foreach ($ends as string $end) {
+        tainted string $name = $label . $end;
+        try {
+            if ($at == "0") {
+                $row->date($name);
+            } else if ($at == "1") {
+                $row->decimal($name);
+            } else if ($at == "2") {
+                $row->instant($name);
+            } else if ($at == "3") {
+                $row->time($name);
+            } else {
+                $row->uuid($name);
+            }
+            echo "answered\n";
+        } catch (LogicError $none) {
+            $thrown = $thrown + 1;
+        }
+        try {
+            $rows->column($name);
+            echo "answered\n";
+        } catch (LogicError $none) {
+            $thrown = $thrown + 1;
+        }
+    }
+}
+echo "thrown ", $thrown, " of 80\n";
+
+// The exact labels give the typed values, and the table is still there.
+echo $row->date($labels[0])?->toIso() ?? "null", "\n";
+echo $row->decimal($labels[1]) ?? "null", "\n";
+echo $row->instant($labels[2])?->toIso() ?? "null", "\n";
+echo $row->time($labels[3])?->toIso() ?? "null", "\n";
+echo $row->uuid($labels[4])?->toString() ?? "null", "\n";
+echo Core\Arr::count($db->query("select day from orders", [])->column($labels[0])), " row\n";
+
+// A label that looks like SQL is one label.
+tainted string $odd = "x' or 1=1 --";
+echo $db->query("select 7 as \"x' or 1=1 --\"", [])->column($odd)[0], " is under the odd label\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["main"]
+
+[db.main]
+driver = "sqlite"
+path = ":memory:"
+--EXPECT--
+thrown 80 of 80
+2026-09-03
+9.5
+2026-09-03T14:05:00Z
+09:30:00
+3f2504e0-4f89-41d3-9a0c-0305e82c3301
+1 row
+7 is under the odd label

@@ -1,0 +1,68 @@
+--TEST--
+A `tainted` name given to `Core\Cap::has`, `Core\Config::get` and `Core\Config::setting` is compared as a whole, so a hostile one is absent, a path in it opens no file, and a secret setting named by one throws — `rule:security/sink-predicate`, `rule:config/a-secret-is-a-file-whose-content-is-the-value`
+--FILE--
+<?nvs
+// covers: Core\Cap::has, Core\Config::get, Core\Config::setting
+final class Outside {
+    public static function show(mixed $value): tainted string {
+        return $value == null ? "null" : Core\Json::encode($value);
+    }
+}
+
+array<tainted string> $names = [
+    "\"><script>x</script>\r\nX-Evil: 1\x00" as tainted string,
+    "../nvs.toml" as tainted string,
+    "" as tainted string,
+    "." as tainted string,
+    "shop_name\x00" as tainted string,
+    "shop_name = 1\n[capabilities.fs]" as tainted string,
+];
+foreach ($names as tainted string $name) {
+    echo Core\Cap::has($name) ? "granted" : "not granted";
+    echo " ", Outside::show(Core\Config::get($name)), " ", Outside::show(Core\Config::setting($name)), "\n";
+}
+
+// A real name gives its own value, and no part of the name.
+echo Outside::show(Core\Config::setting("shop_name" as tainted string)), "\n";
+echo Outside::show(Core\Config::get("log.level" as tainted string)), "\n";
+echo Core\Cap::has("fs.read" as tainted string) ? "granted" : "not granted", "\n";
+
+// `setting` reads only `[settings]`, and neither member gives a secret as a
+// plain string.
+array<tainted string> $secrets = ["db.main.password" as tainted string, "http.csrf_key" as tainted string, "api_key" as tainted string, "secrets.api_key" as tainted string];
+foreach ($secrets as tainted string $name) {
+    echo Outside::show(Core\Config::setting($name)), " ";
+    try {
+        echo Outside::show(Core\Config::get($name)), "\n";
+    } catch (LogicError $refused) {
+        echo "LogicError\n";
+    }
+}
+--FILE nvs.toml--
+[settings]
+shop_name = "Shop"
+
+[secrets]
+api_key = "hunter2"
+
+[db.main]
+driver = "sqlite"
+path = "shop.sqlite"
+password = "hunter2"
+
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+not granted null null
+not granted null null
+not granted null null
+not granted null null
+not granted null null
+not granted null null
+"Shop"
+"Info"
+granted
+null LogicError
+null LogicError
+null null
+null null

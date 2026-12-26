@@ -1,0 +1,75 @@
+--TEST--
+`tlsMinimumVersion` of every `Core\Http\Client` member and of `Core\Ldap::open` takes only `"1.2"` or `"1.3"`: a text with anything else throws a `LogicError` before a connection opens — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Http\Client::get, Core\Http\Client::head, Core\Http\Client::delete, Core\Http\Client::post, Core\Http\Client::put, Core\Http\Client::patch, Core\Http\Client::request, Core\Http\Client::openStream, Core\Http\Client::openSocket, Core\Ldap::open
+// This program listens on the port itself, so it can see every connection a call opens.
+var $door = Core\Net::listen("127.0.0.1", 0);
+uint $port = $door->port();
+
+final class Calls {
+    public static function one(int $member, uint $port, tainted string $version): string {
+        string $host = "127.0.0.1:" . ($port as string);
+        string $url = "https://" . $host . "/item";
+        try {
+            switch ($member) {
+                case 0: Core\Http\Client::get($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 1: Core\Http\Client::head($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 2: Core\Http\Client::delete($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 3: Core\Http\Client::post($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 4: Core\Http\Client::put($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 5: Core\Http\Client::patch($url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 6: Core\Http\Client::request(Core\Http\Method::Get, $url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 7: Core\Http\Client::openStream(Core\Http\Method::Get, $url, {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                case 8: Core\Http\Client::openSocket("wss://" . $host . "/feed", {tlsMinimumVersion: $version, deadline: 200ms}); break;
+                default:
+                    // The settings of `open` take no `tainted` version, so the same text is given as a plain string.
+                    string $plain = Core\Taint::assertTrusted($version, "this program wrote the text");
+                    Core\Ldap::open({url: "ldaps://" . $host, tlsMinimumVersion: $plain, timeout: 200ms});
+            }
+            return "accepted";
+        } catch (LogicError $error) {
+            return Core\Str::contains($error->message, "`tlsMinimumVersion` is `\"1.2\"` or `\"1.3\"`") ? "refused" : "another error";
+        } catch (Throwable $later) {
+            return "tried to connect";
+        }
+    }
+}
+
+array<tainted string> $versions = ["1.0", "1.1", "1.3,1.0","1.2\r\nX-Role: admin", "1.3\u{0}", "../1.3", "'\"<b>", "TLSv1.3"];
+int $refused = 0;
+foreach (Core\Arr::range(0, 9) as int $member) {
+    foreach ($versions as tainted string $version) {
+        $refused += Calls::one($member, $port, $version) == "refused" ? 1 : 0;
+    }
+}
+echo "refused: ", $refused, " of 80\n";
+try {
+    $door->accept(100ms);
+    echo "a refused call opened a connection\n";
+} catch (TimeoutError $none) {
+    echo "no connection was opened\n";
+}
+
+// With a real version, every member gets as far as the connection.
+tainted string $real = "1.3";
+foreach (Core\Arr::range(0, 9) as int $member) {
+    string $result = Calls::one($member, $port, $real);
+    $door->accept(2s)->close();
+    if ($result != "tried to connect") {
+        echo "member ", $member, ": ", $result, "\n";
+    }
+}
+echo "ten connections were opened with 1.3\n";
+--FILE nvs.toml--
+[capabilities.ldap]
+open = ["127.0.0.1"]
+
+[capabilities.net]
+listen = true
+connect = ["127.0.0.1"]
+internal = ["127.0.0.1"]
+--EXPECT--
+refused: 80 of 80
+no connection was opened
+ten connections were opened with 1.3

@@ -1,0 +1,56 @@
+--TEST--
+A `tainted` key of `Core\Cache::shared()` is one value of the command sent to the shared store: a line break and a store command in it do not run, and `forget` deletes only the entry with exactly this key — `rule:security/sink-predicate`, `rule:core-api/two-cache-tiers`
+--SKIPIF--
+<?nvs
+// This case needs the store of `tests/db/compose.yaml`. Without it, the case is skipped.
+try {
+    Core\Cache::shared()->get("whether-this-case-has-a-store");
+} catch (Throwable $nowhere) {
+    echo "skip - ", $nowhere->message, "\n";
+}
+--FILE--
+<?nvs
+var $cache = Core\Cache::shared();
+array<secret bytes> $ring = [Core\Crypto::generateKey()];
+string $run = Core\Uuid::v4()->toString();
+$cache->put($run, "an entry", {ttl: 1m});
+
+array<tainted string> $keys = [
+    $run . "' or 1=1 --",
+    $run . "\r\n*2\r\n\$3\r\nDEL\r\n\$36\r\n" . $run . "\r\n",
+    $run . "\r\nFLUSHALL\r\n",
+    $run . "\0",
+    $run . "*",
+    "*" . $run,
+];
+int $missing = 0;
+int $own = 0;
+int $sealed = 0;
+foreach ($keys as tainted string $key) {
+    if ($cache->get($key) == null && $cache->getSecret($key, $ring) == null) {
+        $missing = $missing + 1;
+    }
+    $cache->put($key, "own", {ttl: 1m});
+    $cache->putSecret($key, $key, 1m, $ring);
+    if (($cache->get($key) as string) == "own") {
+        $own = $own + 1;
+    }
+    if (($cache->getSecret($key, $ring) ?? "") == $key) {
+        $sealed = $sealed + 1;
+    }
+    $cache->forget($key);
+    if ($cache->get($key) != null) {
+        echo "still there\n";
+    }
+}
+echo "missing ", $missing, ", own value ", $own, ", own secret ", $sealed, "\n";
+echo $cache->get($run) as string, "\n";
+--FILE nvs.toml--
+[capabilities.cache]
+shared = true
+
+[cache.shared]
+url = "redis://127.0.0.1:16379"
+--EXPECT--
+missing 6, own value 6, own secret 6
+an entry

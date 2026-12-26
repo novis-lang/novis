@@ -1,0 +1,56 @@
+--TEST--
+A `tainted` payload with commands, a NUL and line breaks arrives byte for byte through `Core\Net\Stream::write` and as one message through `Core\Net\Datagram::send`, and a child reads it as input and runs none of it — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Net\Stream::write, Core\Net\Datagram::send, Core\Process\Handle::writeStdin
+tainted bytes $payload = "'\"</b>\r\n.\r\n\u{0}../x\r\nQUIT\r\n" as tainted bytes;
+
+var $door = Core\Net::listen("127.0.0.1", 0);
+var $client = Core\Net::connect("127.0.0.1", $door->port(), 5s);
+var $served = $door->accept(5s);
+$client->write($payload, 5s);
+$client->close();
+array<tainted bytes> $parts = [];
+tainted bytes $part = $served->read(64, 5s);
+while (Core\Bytes::length($part) > 0) {
+    $parts[] = $part;
+    $part = $served->read(64, 5s);
+}
+echo "stream: ", Core\Bytes::join($parts) == $payload ? "the same bytes" : "other bytes", "\n";
+
+// Two messages stay two messages.
+var $from = Core\Net::bindDatagram("127.0.0.1", 0);
+var $to = Core\Net::bindDatagram("127.0.0.1", 0);
+$from->send("127.0.0.1", $to->port(), $payload, 5s);
+$from->send("127.0.0.1", $to->port(), "end" as bytes, 5s);
+echo "datagram: ", $to->receive(64, 5s)->payload() == $payload ? "the same bytes" : "other bytes", ", then ",
+    $to->receive(64, 5s)->payload() as string, "\n";
+
+// The child copies its input. A shell would replace or run each part of this text.
+tainted string $line = "$(echo ran) `echo ran` & echo ran | echo ran ; %OS% 'x' \"y\" ../z";
+array<array<string>> $copiers = [["/bin/cat"], ["C:\\Windows\\System32\\findstr.exe", "/r", ".*"]];
+foreach ($copiers as array<string> $copier) {
+    try {
+        var $child = Core\Process::spawn($copier[0], Core\Arr::slice($copier, 1));
+        $child->writeStdin(($line . "\n") as bytes);
+        var $result = $child->wait();
+        echo "child: ", $result->exitCode(), " ",
+            Core\Str::trim($result->stdout() as string) == $line ? "the same text" : "other text", "\n";
+    } catch (IOError $notHere) {
+        // This system has the other program.
+    } catch (RuntimeError $notAPath) {
+        // This system has the other program.
+    }
+}
+--FILE nvs.toml--
+[capabilities.net]
+listen = true
+connect = ["127.0.0.1"]
+internal = ["127.0.0.1"]
+
+[capabilities.process]
+exec = true
+--EXPECT--
+stream: the same bytes
+datagram: the same bytes, then end
+child: 0 the same text

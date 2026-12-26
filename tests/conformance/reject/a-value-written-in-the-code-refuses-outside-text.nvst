@@ -1,0 +1,52 @@
+--TEST--
+A parameter whose value must be written in the code does not compile with a `tainted` variable: the reason of `Core\Html::fromSource` and `toSource`, the placement of an upgrade, each filter of `Core\Program::classes` and the class of `Core\Test::assertThrows` — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+interface Plugin {}
+
+tainted string $bad = Core\Request::queryParameter("q") ?? "";
+
+// The reason of a call that skips a check.
+Core\Html\Markup $page = Core\Html::fromSource("<hr>", $bad);
+string $source = Core\Html::toSource($page, $bad);
+
+// The core a connection runs on.
+Core\Socket::upgrade("chat.nvs", on: $bad);
+Core\Sse::upgrade("feed.nvs", on: $bad);
+
+// The filters of a class query. The compiler answers it, so no run ever does.
+var $a = Core\Program::classes<Plugin>({hasMethod: $bad});
+var $b = Core\Program::classes<Plugin>({declares: $bad});
+var $c = Core\Program::classes<Plugin>({withAttribute: $bad});
+var $d = Core\Program::classes<Plugin>({inNamespace: $bad});
+var $e = Core\Program::classes<Plugin>({alsoIs: [$bad]});
+
+// The class an assertion expects.
+Core\Test::assertThrows(fn (): void => {}, $bad);
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0805]: `Core\Html::fromSource`'s reason must be a string written directly in the code
+%A
+error[E0805]: `Core\Html::toSource`'s reason must be a string written directly in the code
+%A
+error[E0818]: a placement is written at the spawn site
+%A
+error[E0818]: a placement is written at the spawn site
+%A
+error[E1027]: the filter `hasMethod` must be written directly in the call
+%A
+error[E1027]: the filter `declares` must be written directly in the call
+%A
+error[E1027]: the filter `withAttribute` must be written directly in the call
+%A
+error[E1027]: the filter `inNamespace` must be written directly in the call
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E1027]: the filter `alsoIs` must be written directly in the call
+%A
+error[E0865]: `Core\Test::assertThrows` needs the error class written as `C::class`
+%A
+error: aborting due to 11 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

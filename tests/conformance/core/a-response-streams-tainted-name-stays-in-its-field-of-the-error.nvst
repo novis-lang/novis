@@ -1,0 +1,13 @@
+--TEST--
+A `tainted` `$mustEnd` of `Core\Response::startStream` is in no byte of the body, and the error that names it has it in one JSON string on one line, with its control characters replaced — `rule:security/sink-predicate`, `rule:errors/record-transformations`
+--FILE--
+<?nvs
+// covers: Core\Response::startStream
+// The name tries to end its JSON string and to write a second record.
+tainted string $name = ("shop.csv\"}}\r\n{\"level\":\"critical\",\"msg\":\"forged\"}" . Core\Str::fromCodePoint(27) . "[2J\x00") as tainted string;
+var $body = Core\Response::startStream("text/csv", mustEnd: $name);
+$body->write("id,name\n");
+--EXPECT--
+id,name
+--EXPECT-ERROR--
+{"level":"error","msg":"A response stream started with `$mustEnd` was not ended, so its body is cut off. Call `end()` on the stream, or `finish()` on the writer that started it, before the program ends.","fields":{"stream":"shop.csv\"}}␍\n{\"level\":\"critical\",\"msg\":\"forged\"}␛[2J␀"}}

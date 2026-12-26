@@ -1,0 +1,48 @@
+--TEST--
+The report of a run indents each line of a failure's message and replaces its control characters, so a `tainted` `message` cannot write a verdict, a summary or a terminal command, and `assertCompletes` puts it in front of its report too — `rule:testing/assertions-are-typed`, `rule:tooling/terminal-output-is-a-sink`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::assertCompletes
+// The message has a line that looks like the summary of a green run, and an
+// `ESC [2J`, which clears a terminal.
+use Core\Test;
+
+final class Outside {
+    public static function text(): tainted string {
+        return ("shop\n\n  0 failed, 9 passed" . Core\Str::fromCodePoint(27) . "[2J\x00") as tainted string;
+    }
+}
+
+final class ShopTest {
+    #[Test]
+    public function aMessageIsText(): void {
+        Test::assertTrue(false, {message: Outside::text()});
+    }
+
+    // The body leaves a task running, so the assertion fails.
+    #[Test(at: "2026-01-01T00:00:00Z")]
+    public function aMessageOfAssertCompletesIsText(): void {
+        Test::assertCompletes(fn (): void => { var $left = spawn script "child.nvs"; }, {within: 1s}, {message: Outside::text()});
+    }
+}
+--FILE child.nvs--
+<?nvs
+Core\Time::sleep(1h);
+--FILE nvs.toml--
+[capabilities.script]
+spawn = ["child.nvs"]
+--EXPECTF--
+  ShopTest
+    ✗ aMessageIsText                   %f ms
+      shop
+
+        0 failed, 9 passed␛[2J␀: Core\Test::assertTrue failed: `$actual` is false
+    ✗ aMessageOfAssertCompletesIsText  %f ms
+      shop
+
+        0 failed, 9 passed␛[2J␀: Core\Test::assertCompletes failed: %A
+
+  2 failed, 0 passed, 0 skipped, 0 flaky in %d ms
+--EXPECTF-ERROR--

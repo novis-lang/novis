@@ -1,0 +1,99 @@
+--TEST--
+A `tainted` name given to `Core\Request::header`, `cookie`, `queryParametersAs` and `formFieldsAs` is compared as a whole, so a hostile one reads no other field, and what is read or thrown is `tainted` — `rule:security/sink-predicate`, `rule:security/tainted-sources`
+--FILE--
+<?nvs
+// covers: Core\Request::header, Core\Request::cookie, Core\Request::queryParametersAs, Core\Request::formFieldsAs
+final class Reader {
+    // The outcome of one read: the value as JSON, or the error as JSON.
+    public static function show(callable(): mixed $read): tainted string {
+        try {
+            return Core\Json::encode($read());
+        } catch (ParseError $error) {
+            return "ParseError " . Core\Json::encode($error->message);
+        }
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // The request sends each name as text, and the program reads with it.
+    var $list = Core\Json::decode(Core\Request::header("x-names") ?? "[]") as array<mixed>;
+    foreach ($list as var $each) {
+        tainted string $name = $each as string;
+        echo Reader::show(fn (): mixed => $name), "\n";
+        echo "  header ", Reader::show(fn (): mixed => Core\Request::header($name)), "\n";
+        echo "  cookie ", Reader::show(fn (): mixed => Core\Request::cookie($name)), "\n";
+        echo "  query ", Reader::show(fn (): mixed => Core\Request::queryParametersAs<tainted {from: ?string}>({name: $name})), "\n";
+        echo "  form ", Reader::show(fn (): mixed => Core\Request::formFieldsAs<tainted {from: ?string}>({name: $name})), "\n";
+    }
+} else {
+    array<string> $names = [
+        "filter",
+        "X-Shop",
+        "\"><b>\r\nX-Shop: 1",
+        "x-shop: 1\r\nfilter",
+        "shop; sid",
+        "sid=abc",
+        "filter[from]",
+        "filter\x00",
+        "../filter",
+        "",
+    ];
+    var $answer = Core\Test::request(Core\Http\Method::Post, "/?filter[from]=2&page=1", {
+        headers: ["X-Names" => Core\Json::encode($names), "X-Shop" => "Shop"],
+        cookies: ["shop" => "blog", "sid" => "abc", "filter" => "on"],
+        form: ["filter[from]" => "3", "page" => "1"],
+    });
+    echo $answer->status(), " ", $answer->error() ?? "no error", "\n", $answer->bytes() as string;
+}
+--EXPECT--
+200 no error
+&quot;filter&quot;
+  header null
+  cookie &quot;on&quot;
+  query {&quot;from&quot;:&quot;2&quot;}
+  form {&quot;from&quot;:&quot;3&quot;}
+&quot;X-Shop&quot;
+  header &quot;Shop&quot;
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;\&quot;\u003e\u003cb\u003e\r\nX-Shop: 1&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;x-shop: 1\r\nfilter&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;shop; sid&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;sid=abc&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;filter[from]&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;filter\u0000&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;../filter&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;
+&quot;&quot;
+  header null
+  cookie null
+  query ParseError &quot;Core\\Request::queryParametersAs(): a `$shape{from}` decodes from a JSON object&quot;
+  form ParseError &quot;Core\\Request::formFieldsAs(): a `$shape{from}` decodes from a JSON object&quot;

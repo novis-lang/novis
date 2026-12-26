@@ -1,0 +1,44 @@
+--TEST--
+`tainted` content of `Core\IO::write`, `append`, `writeStream` and `Core\IO\File::write` lands in the named file unchanged, whatever its bytes are, and creates no other file — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+// An escape byte, a NUL, a line break, a path, SQL and markup are all file content.
+tainted string $text = "../../evil.txt\r\n\0" . $esc . "[2J' or 1=1 --<script>\n<?nvs echo 1;";
+tainted bytes $data = $text as bytes;
+Core\IO::makeDirectory("out");
+
+Core\IO::write("out/write.txt", $text);
+Core\IO::write("out/bytes.txt", $data);
+Core\IO::append("out/append.txt", $text);
+Core\IO::append("out/append.txt", $data);
+array<tainted bytes> $chunks = [$data, $data];
+Core\IO::writeStream("out/stream.txt", $chunks);
+Core\IO\File $file = Core\IO::open("out/file.txt", Core\IO::FileMode::Write);
+$file->write($text);
+$file->write($data);
+$file->close();
+
+string $folder = Core\IO::canonicalize("out");
+array<uint> $times = ["write.txt" => 1, "bytes.txt" => 1, "append.txt" => 2, "stream.txt" => 2, "file.txt" => 2];
+foreach ($times as string $name => uint $count) {
+    bytes $held = Core\IO::readBytes(Core\Path::join($folder, $name));
+    tainted string $want = Core\Str::repeat($text, $count);
+    echo $name, " x", $count, " ", Core\Hash::equals($held, $want as bytes) ? "same" : "changed", "\n";
+}
+echo Core\Arr::count(Core\IO::list("out")), " files in the folder\n";
+echo Core\IO::exists("evil.txt") ? "another file was made\n" : "no other file was made\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+write.txt x1 same
+bytes.txt x1 same
+append.txt x2 same
+stream.txt x2 same
+file.txt x2 same
+5 files in the folder
+no other file was made

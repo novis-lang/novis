@@ -1,0 +1,22 @@
+--TEST--
+A `tainted` reason with markup, a line break and a NUL changes no byte of what `Core\Secret::reveal`, `revealBytes`, `Core\Taint::assertTrusted` and `assertTrustedBytes` return, and the result stays plain — `rule:security/sink-predicate`, `rule:security/assert-trusted`, `rule:core-classes/secret-reveal`
+--FILE--
+<?nvs
+// covers: Core\Secret::reveal, Core\Secret::revealBytes, Core\Taint::assertTrusted, Core\Taint::assertTrustedBytes
+// Each result goes into a plain variable, so a reason that got into it would
+// be outside text without its mark. The output shows the results as JSON, so
+// an extra character of any kind is visible.
+tainted string $reason = "\"><script>x</script>\r\nX-Evil: 1\x00 ../" as tainted string;
+secret string $token = "hunter2";
+secret bytes $key = "k3y" as bytes;
+tainted string $slug = "blog" as tainted string;
+tainted bytes $blob = "shop" as tainted bytes;
+
+string $a = Core\Secret::reveal($token, $reason);
+bytes $b = Core\Secret::revealBytes($key, $reason);
+string $c = Core\Taint::assertTrusted($slug, $reason);
+bytes $d = Core\Taint::assertTrustedBytes($blob, $reason);
+
+echo Core\Json::encode([$a, $b as string, $c, $d as string]), "\n";
+--EXPECT--
+["hunter2","k3y","blog","shop"]

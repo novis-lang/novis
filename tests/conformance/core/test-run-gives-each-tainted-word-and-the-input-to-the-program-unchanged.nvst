@@ -1,0 +1,50 @@
+--TEST--
+Each `tainted` word of `Core\Test::run` is one word of the program and no option of `nvs`, and a `tainted` `stdin` is only its input: no shell, line break or quote splits them — `rule:security/sink-predicate`, `rule:testing/a-test-runs-a-command`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Test::run
+use Core\Test;
+
+final class Outside {
+    public static function words(): array<tainted string> {
+        return [
+            "--config=../shop.toml" as tainted string,
+            "--" as tainted string,
+            "a b\r\nc" as tainted string,
+            "\"; echo evil; $(evil) | `evil` > ran.txt" as tainted string,
+            "" as tainted string,
+            "*.nvst" as tainted string,
+        ];
+    }
+
+    public static function input(): tainted string {
+        return "exit\r\n\x00\"<b>\x1a--help" as tainted string;
+    }
+}
+
+final class WordsTest {
+    #[Test]
+    public function eachWordArrivesAsOneWord(): void {
+        var $run = Test::run(Outside::words());
+        Test::assertSame($run->exitCode(), 0);
+        Test::assertSame($run->stderr(), "");
+        Test::assertSame(Core\Json::encode([Outside::words(), ""]), $run->stdout());
+    }
+
+    #[Test]
+    public function theInputArrivesWhole(): void {
+        var $run = Test::run([], {stdin: Outside::input()});
+        Test::assertSame($run->exitCode(), 0);
+        Test::assertSame(Core\Json::encode([[], Outside::input()]), $run->stdout());
+    }
+}
+
+echo Core\Json::encode([Core\Cli::arguments(), Core\IO::stdin()]);
+--EXPECTF--
+  WordsTest
+    ✓ eachWordArrivesAsOneWord         %f ms
+    ✓ theInputArrivesWhole             %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

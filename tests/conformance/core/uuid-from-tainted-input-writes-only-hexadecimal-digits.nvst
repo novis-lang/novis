@@ -1,0 +1,38 @@
+--TEST--
+`Core\Uuid::fromBytes` and `tryParse` take `tainted` input, and `toString` writes only hexadecimal digits and hyphens: sixteen bytes of SQL or markup are digits in the result, and a text that is not a UUID gives `null` — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// Each text has sixteen bytes, so each one is a UUID in binary form.
+array<tainted string> $sixteen = ["x' or '1'='1' --", "<script>alert(1)", "../../etc/passwd", "a\r\nX-Shop: 1\r\n\0\0"];
+foreach ($sixteen as tainted string $text) {
+    string $plain = Core\Uuid::fromBytes($text as bytes)->toString();
+    echo $plain, "\n";
+}
+
+tainted string $upper = "3F2504E0-4F89-41D3-9A0C-0305E82C3301";
+string $canonical = Core\Uuid::tryParse($upper)?->toString() ?? "null";
+echo $canonical, "\n";
+array<tainted string> $hostile = [
+    $upper . "' or 1=1 --",
+    $upper . "\r\n",
+    $upper . "\0",
+    "<b>" . $upper,
+    "../" . $upper,
+    "{" . $upper . "}",
+    "3F2504E0-4F89-41D3-9A0C-0305E82C330'",
+    "",
+];
+int $null = 0;
+foreach ($hostile as tainted string $text) {
+    if (Core\Uuid::tryParse($text) == null) {
+        $null = $null + 1;
+    }
+}
+echo "null ", $null, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+7827206f-7220-2731-273d-273127202d2d
+3c736372-6970-743e-616c-657274283129
+2e2e2f2e-2e2f-6574-632f-706173737764
+610d0a58-2d53-686f-703a-20310d0a0000
+3f2504e0-4f89-41d3-9a0c-0305e82c3301
+null 8 of 8

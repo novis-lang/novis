@@ -1,0 +1,74 @@
+--TEST--
+The `message` of an error and what a scripted answer gives back are `tainted`, so outside text given to an assertion, to `Core\Command::help`, `Core\Ast::parse`, `Core\Xml::writer`, `Core\Router::match` or an answer of `Core\Test` does not come back as a plain `string` — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+tainted string $bad = Core\Request::queryParameter("q") ?? "";
+
+try {
+    Core\Test::assertTrue(false, {message: $bad});
+} catch (Core\Test\Failure $failed) {
+    string $a = $failed->message;
+}
+try {
+    Core\Cli\Text $page = Core\Command::help($bad);
+} catch (LogicError $unknown) {
+    string $b = $unknown->message;
+}
+try {
+    Core\Ast::parse($bad);
+} catch (ParseError $syntax) {
+    string $c = $syntax->message;
+}
+try {
+    Core\Xml::writer({indent: $bad});
+} catch (LogicError $indent) {
+    string $d = $indent->message;
+}
+
+// The name that `tlsSession` gets comes back `tainted` too.
+string $e = Core\Test::tlsSession({subject: $bad})->subject();
+string $f = Core\Test::tlsSession({issuer: $bad})->issuer();
+
+// So does everything a scripted answer gives to the program.
+Core\Test::answerHttp("https://api.example.com/", 200, {body: $bad, headers: ["X-Note" => $bad]});
+var $reply = Core\Http\Client::get("https://api.example.com/");
+string $g = $reply->text();
+?string $h = $reply->header("x-note");
+Core\Test::answerProcess("tool", {stdout: $bad, stderr: $bad});
+var $result = Core\Process::run("tool", []);
+bytes $i = $result->stdout();
+bytes $j = $result->stderr();
+Core\Test::answerSocket("wss://api.example.com/", [], {protocol: $bad});
+?string $k = Core\Http\Client::openSocket("wss://api.example.com/", {protocols: ["chat"]})->protocol();
+
+// The captures of a path are the text of the path.
+array<string> $l = Core\Router::match(Core\Http\Method::Get, $bad)?->parameters() ?? [];
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string`, found `tainted string`
+%A
+error[E0401]: expected `string|null`, found `null|tainted string`
+%A
+error[E0401]: expected `bytes`, found `tainted bytes`
+%A
+error[E0401]: expected `bytes`, found `tainted bytes`
+%A
+error[E0401]: expected `string|null`, found `null|tainted string`
+%A
+error[E0401]: expected `array<string>`, found %S
+%A
+error: aborting due to 12 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

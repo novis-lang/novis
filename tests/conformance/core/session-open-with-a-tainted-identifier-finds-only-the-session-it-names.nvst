@@ -1,0 +1,51 @@
+--TEST--
+A `tainted` identifier of `Core\Session::openWithIdentifier` only finds the session with exactly this identifier: SQL, a wildcard, a path or a control byte opens a new, empty session, and an identifier the store did not issue is never used for it — `rule:security/sink-predicate`, `rule:http-server/a-session-store-answers-six-operations`
+--FILE--
+<?nvs
+if (Core\Env::context() == Core\Env::Context::Request) {
+    if (Core\Request::path() == "/login") {
+        Core\Session::setShortLived("user", 7);
+    } else {
+        Core\Session::openWithIdentifier(Core\Request::formField("id") ?? "");
+        echo Core\Session::get("user") == null ? "empty" : "user " . (Core\Session::get("user") as string);
+        Core\Session::setShortLived("user", 8);
+    }
+} else {
+    array<string> $cookies = Core\Test::request(Core\Http\Method::Get, "/login")->cookies();
+    string $id = "";
+    foreach ($cookies as string $name => string $value) {
+        if (!Core\Str::endsWith($name, "-short")) {
+            $id = $value;
+        }
+    }
+    array<string> $hostile = [
+        "x' or 1=1 --",
+        $id . "' or '1'='1",
+        "%",
+        "*",
+        "../" . $id,
+        $id . "\0",
+        $id . "\r\n",
+        " " . $id,
+        "<b>" . $id . "</b>",
+        "",
+        "made-up-by-the-visitor",
+    ];
+
+    // The second request with the same text is empty too, although the first one saved a value.
+    // The new session has an identifier of its own, and not the text from outside.
+    int $empty = 0;
+    foreach ($hostile as string $text) {
+        foreach ([1, 2] as var $time) {
+            var $answer = Core\Test::request(Core\Http\Method::Post, "/open", {form: ["id" => $text]});
+            if ($answer->body() == "empty" && !Core\Str::contains($text, $answer->cookies()["nvsid"])) {
+                $empty = $empty + 1;
+            }
+        }
+    }
+    echo "empty ", $empty, " of ", Core\Arr::count($hostile) * 2, "\n";
+    echo Core\Test::request(Core\Http\Method::Post, "/open", {form: ["id" => $id]})->body(), "\n";
+}
+--EXPECT--
+empty 22 of 22
+user 7

@@ -1,0 +1,58 @@
+--TEST--
+A `tainted` text that `assertContainsText`, `assertNotContainsText`, `assertHasText`, `assertNoText` or `assertMatchesInline` reads is compared character by character, and in a failure it stands behind the member's own report — `rule:security/sink-predicate`, `rule:testing/assertions-are-typed`
+--FILE--
+<?nvs
+// covers: Core\Test::assertContainsText, Core\Test::assertNotContainsText, Core\Test::assertHasText, Core\Test::assertNoText
+// covers: Core\Test::assertMatchesInline
+use Core\Test;
+
+final class Report {
+    public static function of(string $member, callable(): void $check): void {
+        try {
+            $check();
+            echo $member, " held\n";
+        } catch (Core\Test\Failure $failure) {
+            bool $own = Core\Str::startsWith($failure->message, "Core\\Test::" . $member . " failed: ");
+            echo $member, $own ? " failed\n" : " WRONG\n";
+        }
+    }
+}
+
+// The text has quotes, a line break, markup, a NUL and characters that are
+// special in a regular expression.
+tainted string $bad = "\", held\r\n\\\"<b>\x00.*[(../" as tainted string;
+tainted string $pattern = ".*" as tainted string;
+tainted string $blank = "\r\n\t " as tainted string;
+
+Report::of("assertContainsText", fn (): void => { Test::assertContainsText($bad, $bad); });
+Report::of("assertContainsText", fn (): void => { Test::assertContainsText("Shop", $pattern); });
+Report::of("assertContainsText", fn (): void => { Test::assertContainsText($bad, "Shop"); });
+Report::of("assertNotContainsText", fn (): void => { Test::assertNotContainsText("Shop", $pattern); });
+Report::of("assertNotContainsText", fn (): void => { Test::assertNotContainsText($bad, $pattern); });
+Report::of("assertNotContainsText", fn (): void => { Test::assertNotContainsText($bad, $bad); });
+Report::of("assertHasText", fn (): void => { Test::assertHasText($bad); });
+Report::of("assertHasText", fn (): void => { Test::assertHasText($blank); });
+Report::of("assertNoText", fn (): void => { Test::assertNoText($blank); });
+Report::of("assertNoText", fn (): void => { Test::assertNoText($bad); });
+
+// The expected rendering of `assertMatchesInline` is compared the same way,
+// and the failure shows it escaped on one line.
+Report::of("assertMatchesInline", fn (): void => { Test::assertMatchesInline(7, "int(7)" as tainted string); });
+try {
+    Test::assertMatchesInline(7, $bad);
+} catch (Core\Test\Failure $snapshot) {
+    echo $snapshot->message, "\n";
+}
+--EXPECT--
+assertContainsText held
+assertContainsText failed
+assertContainsText failed
+assertNotContainsText held
+assertNotContainsText failed
+assertNotContainsText failed
+assertHasText held
+assertHasText failed
+assertNoText held
+assertNoText failed
+assertMatchesInline held
+Core\Test::assertMatchesInline failed: the rendering is "int(7)", and the snapshot holds "\", held\r\n\\\"<b>\0.*[(../"

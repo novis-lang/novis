@@ -1,0 +1,95 @@
+--TEST--
+A `tainted` key of `Core\Cache\Store` names exactly one entry in `put`, `get`, `forget`, `putSecret` and `getSecret`, whatever text it has, and it cannot name an entry of the runtime — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+var $cache = Core\Cache::memory();
+array<secret bytes> $ring = [Core\Crypto::generateKey()];
+array<tainted string> $keys = [
+    "user:1' or 1=1 --",
+    "*",
+    "user:*",
+    "<b>user</b>",
+    "user\r\nDEL user:1\r\n",
+    "user" . $esc . "[2J",
+    "../user:1",
+    "user:1\0",
+];
+$cache->put("user:1", "the owner");
+$cache->putSecret("user:1", "the token", 1h, $ring);
+
+// None of the keys finds the entry of `user:1`, and each one has its own entry.
+int $missing = 0;
+int $own = 0;
+int $sealed = 0;
+foreach ($keys as tainted string $at => tainted string $key) {
+    if ($cache->get($key) == null && $cache->getSecret($key, $ring) == null) {
+        $missing = $missing + 1;
+    }
+    $cache->put($key, $at);
+    tainted string $token = "token " . $at;
+    $cache->putSecret($key, $token, 1h, $ring);
+}
+foreach ($keys as tainted string $at => tainted string $key) {
+    if (($cache->get($key) as string) == $at) {
+        $own = $own + 1;
+    }
+    if (($cache->getSecret($key, $ring) ?? "") == "token " . $at) {
+        $sealed = $sealed + 1;
+    }
+}
+echo "missing ", $missing, ", own value ", $own, ", own secret ", $sealed, "\n";
+
+// `*` deletes the entry named `*`, and no other entry.
+foreach ($keys as tainted string $at => tainted string $key) {
+    $cache->forget($key);
+    int $left = 0;
+    foreach ($keys as tainted string $other) {
+        if ($cache->get($other) != null) {
+            $left = $left + 1;
+        }
+    }
+    echo $left, $at == "7" ? "\n" : " ";
+}
+echo "user:1 is ", $cache->get("user:1") as string, "\n";
+echo "its secret is ", ($cache->getSecret("user:1", $ring) ?? "") == "the token" ? "there" : "gone", "\n";
+
+// The entries of the runtime start with `nvs:` or a NUL byte. Every method throws there.
+array<tainted string> $reserved = ["nvs:ratelimit:account:1", "\0user:1"];
+int $thrown = 0;
+foreach ($reserved as tainted string $key) {
+    try {
+        $cache->get($key);
+    } catch (LogicError $no) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        $cache->put($key, 1);
+    } catch (LogicError $no) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        $cache->forget($key);
+    } catch (LogicError $no) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        $cache->putSecret($key, "x", 1h, $ring);
+    } catch (LogicError $no) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        $cache->getSecret($key, $ring);
+    } catch (LogicError $no) {
+        $thrown = $thrown + 1;
+    }
+}
+echo "reserved ", $thrown, " of 10 thrown\n";
+--EXPECT--
+missing 8, own value 8, own secret 8
+7 6 5 4 3 2 1 0
+user:1 is the owner
+its secret is there
+reserved 10 of 10 thrown

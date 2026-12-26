@@ -1,0 +1,54 @@
+--TEST--
+`Core\Hash` and `Core\Crypto` read every byte of a `tainted` value with quotes, a tag, a line break, a NUL and a control byte, and give the published digest, key or verdict for exactly those bytes — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// covers: Core\Hash::of, Core\Hash::hmac, Core\Hash\Stream::update, Core\Crypto::deriveKey, Core\Crypto::expandKey, Core\Crypto::sign, Core\Crypto::verify
+// Another implementation computed the four long results below from the same bytes.
+// A member that stops at the NUL or changes a byte gives a different result.
+tainted string $text = "Shop'\"</b>\r\n\u{0}../../x\u{7}[31m$(id)";
+tainted bytes $raw = $text as bytes;
+bytes $key = Core\Str::repeat("k", 32) as bytes;
+
+// Each result fits a plain `bytes`, and it is a digest and not the text.
+bytes $digest = Core\Hash::of($text, Core\Hash::Digest::Sha256);
+echo Core\Encoding::toHex($digest), "\n";
+bytes $mac = Core\Hash::hmac($text, $key, Core\Hash::Digest::Sha256);
+echo Core\Encoding::toHex($mac), "\n";
+Core\Hash\Stream $stream = Core\Hash::stream(Core\Hash::Digest::Sha256);
+$stream->update($text);
+bytes $streamed = $stream->finish();
+echo Core\Hash::equals($streamed, $digest) ? "the stream agrees" : "the stream disagrees", "\n";
+
+// The same text is the password and the salt, and then the salt and the context.
+var $derived = Core\Crypto::deriveKey($text, $raw, 100000);
+echo Core\Encoding::toHex(Core\Secret::revealBytes($derived, "this test prints a key of its own")), "\n";
+var $expanded = Core\Crypto::expandKey($key, $raw, $text);
+echo Core\Encoding::toHex(Core\Secret::revealBytes($expanded, "this test prints a key of its own")), "\n";
+
+// A signature is for the whole message. One byte after the NUL makes `verify` throw.
+Core\Crypto\KeyPair $pair = Core\Crypto::generateKeyPair(Core\Crypto\KeyKind::Ed25519);
+bytes $signature = Core\Crypto::sign($raw, $pair);
+echo "signature of ", Core\Bytes::length($signature), " bytes\n";
+var $verdict = fn (tainted bytes $message, tainted bytes $claimed): string => {
+    try {
+        Core\Crypto::verify($message, $claimed, $pair->publicKey());
+        return "verified";
+    } catch (RuntimeError $error) {
+        return Core\Str::contains($error->message, "Shop") ? "shows the text" : "throws";
+    }
+};
+echo "same message: ", $verdict($raw, $signature), "\n";
+echo "changed message: ", $verdict(($text . "x") as bytes, $signature), "\n";
+echo "text as the signature: ", $verdict($raw, $raw), "\n";
+echo "signature with text after it: ", $verdict($raw, Core\Bytes::join([$signature, $raw])), "\n";
+--EXPECT--
+705cba9fe48e5df42d41f2aed2390b17425f05fe95d1904abcdc81764b54c9da
+905af9cb37b4ccb348ec4a871c87bd013daec154ad06a2f792a8360173993869
+the stream agrees
+83f38ccb996d72ea9fa1430cb206681cad5e56b462848e429afde0b6cca23617
+0bad5d5772e9a1ef67eee8087ec2983f87b927922de8f4b87570e41133d462a5
+signature of 64 bytes
+same message: verified
+changed message: throws
+text as the signature: throws
+signature with text after it: throws

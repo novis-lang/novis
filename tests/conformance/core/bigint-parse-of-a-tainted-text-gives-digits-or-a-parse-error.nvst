@@ -1,0 +1,38 @@
+--TEST--
+`Core\BigInt::parse` reads a `tainted` text as digits only: SQL, markup, a line break, an escape byte, a NUL and a path each throw a `ParseError` — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+// The ESC byte. A terminal reads what comes after it as a command.
+string $esc = Core\Str::fromCodePoints([27]);
+
+// A number from outside is accepted, and the result has only its digits.
+tainted string $number = "-00012345678901234567890123";
+string $plain = Core\BigInt::parse($number)->toString();
+echo $plain, "\n";
+
+// Each text below has digits in it. None of them is read in part.
+array<tainted string> $hostile = [
+    "1 or 1=1 --",
+    "1'; drop table orders; --",
+    "<b>1</b>",
+    "1\r\nX-Shop: 1",
+    "1\n",
+    "1" . $esc . "[2J",
+    "1\0",
+    "../1",
+    " 1",
+    "1_0",
+];
+int $thrown = 0;
+foreach ($hostile as tainted string $text) {
+    try {
+        string $read = Core\BigInt::parse($text)->toString();
+        echo "read: ", $read, "\n";
+    } catch (ParseError $wrong) {
+        $thrown = $thrown + 1;
+    }
+}
+echo "thrown ", $thrown, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+-12345678901234567890123
+thrown 10 of 10

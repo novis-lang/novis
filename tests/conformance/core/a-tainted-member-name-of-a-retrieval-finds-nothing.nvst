@@ -1,0 +1,33 @@
+--TEST--
+`Core\Attributes::all` and `get` read only a member name written in the code, so a `tainted` one gives the empty result, a real parameter's name included — `rule:security/sink-predicate`, `rule:attributes/a-retrieval-matches-the-declaration-it-names`
+--FILE--
+<?nvs
+// covers: Core\Attributes::all, Core\Attributes::get
+attribute Label on method, parameter { text: string }
+
+final class Blog {
+    #[Label(text: "of show")]
+    public static function show(#[Label(text: "of slug")] string $slug): string {
+        return $slug;
+    }
+}
+
+// The same name, written in the code, finds the parameter's attribute.
+echo Core\Attributes::get<Label>(Blog::show, "slug")?->text ?? "nothing", "\n";
+
+array<tainted string> $names = [
+    "slug" as tainted string,
+    "" as tainted string,
+    "\"><b>\r\n\x00" as tainted string,
+    "../slug" as tainted string,
+];
+foreach ($names as tainted string $name) {
+    echo Core\Arr::count(Core\Attributes::all<Label>(Blog::show, $name));
+    echo Core\Attributes::get<Label>(Blog::show, $name) == null ? " nothing\n" : " found\n";
+}
+--EXPECT--
+of slug
+0 nothing
+0 nothing
+0 nothing
+0 nothing

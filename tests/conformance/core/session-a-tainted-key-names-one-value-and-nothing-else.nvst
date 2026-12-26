@@ -1,0 +1,63 @@
+--TEST--
+A `tainted` key of `Core\Session` names exactly one value, whatever text it has, in `setShortLived`, `setLongLived`, `get`, `remove` and the secret methods, and the store gives the same values back in the next request — `rule:security/sink-predicate`, `rule:core-api/session-roster`
+--FILE--
+<?nvs
+if (Core\Env::context() == Core\Env::Context::Request) {
+    array<secret bytes> $ring = [Core\Encoding::fromHex("000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f")];
+    tainted string $key = Core\Request::formField("key") ?? "";
+    tainted string $secret = Core\Request::formField("secret") ?? "";
+    var $path = Core\Request::path();
+    try {
+        if ($path == "/first") {
+            Core\Session::setShortLived("user", 7);
+            Core\Session::setShortLivedSecret("user", "the token", $ring);
+            echo Core\Session::get($key) == null && Core\Session::getSecret($key, $ring) == null ? "new" : "found";
+            Core\Session::setShortLived($key, 1);
+            Core\Session::setShortLivedSecret($key, $secret, $ring);
+        } else if ($path == "/second") {
+            echo " short=", Core\Session::get($key) as string;
+            echo " secret=", (Core\Session::getSecret($key, $ring) ?? "") == $secret ? "same" : "changed";
+            Core\Session::setLongLived($key, 2);
+            Core\Session::setLongLivedSecret($key, $secret, $ring);
+        } else {
+            echo " long=", Core\Session::get($key) as string;
+            echo " secret=", (Core\Session::getSecret($key, $ring) ?? "") == $secret ? "same" : "changed";
+            Core\Session::remove($key);
+            echo " removed=", Core\Session::get($key) == null ? "yes" : "no";
+            echo " user=", Core\Session::get("user") as string;
+            echo " token=", (Core\Session::getSecret("user", $ring) ?? "") == "the token" ? "there" : "gone";
+        }
+    } catch (LogicError $refused) {
+        echo " refused";
+    }
+} else {
+    array<string> $keys = [
+        "user' or 1=1 --",
+        "%",
+        "*",
+        "user\r\nX-Shop: 1",
+        "<b>user</b>",
+        "../user",
+        "user\0",
+        "",
+        "\0user",
+    ];
+    foreach ($keys as string $name) {
+        array<string> $form = ["key" => $name, "secret" => "t' or 1=1 --\r\n<b>\0../"];
+        var $first = Core\Test::request(Core\Http\Method::Post, "/first", {form: $form});
+        array<string> $cookies = $first->cookies();
+        var $second = Core\Test::request(Core\Http\Method::Post, "/second", {form: $form, cookies: $cookies});
+        var $third = Core\Test::request(Core\Http\Method::Post, "/third", {form: $form, cookies: $cookies});
+        echo $first->body(), $second->body(), $third->body(), "\n";
+    }
+}
+--EXPECT--
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+new short=1 secret=same long=2 secret=same removed=yes user=7 token=there
+ refused short= refused long= refused

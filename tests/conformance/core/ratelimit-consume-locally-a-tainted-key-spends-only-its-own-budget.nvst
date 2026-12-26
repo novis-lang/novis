@@ -1,0 +1,36 @@
+--TEST--
+A `tainted` key of `Core\RateLimit::consumeLocally` is one name: whatever text it has, it spends no budget of another key, and it gets no second budget — `rule:security/sink-predicate`, `rule:core-classes/ratelimit-two-members`
+--FILE--
+<?nvs
+// `account:1` has one call left after this one.
+Core\RateLimit::consumeLocally("account:1", 2, 1h);
+
+array<tainted string> $keys = [
+    "account:1' or 1=1 --",
+    "*",
+    "account:1\r\nDEL account:1\r\n",
+    "account:1\0",
+    "nvs:ratelimit:account:1",
+    "../account:1",
+    "<b>account:1</b>",
+    "",
+];
+int $full = 0;
+int $shed = 0;
+foreach ($keys as tainted string $key) {
+    if (Core\RateLimit::consumeLocally($key, 2, 1h)->remaining() == 1) {
+        $full = $full + 1;
+    }
+    Core\RateLimit::consumeLocally($key, 2, 1h);
+    if (!Core\RateLimit::consumeLocally($key, 2, 1h)->isAllowed()) {
+        $shed = $shed + 1;
+    }
+}
+echo "own budget ", $full, ", then stopped ", $shed, " of ", Core\Arr::count($keys), "\n";
+
+var $second = Core\RateLimit::consumeLocally("account:1", 2, 1h);
+var $third = Core\RateLimit::consumeLocally("account:1", 2, 1h);
+echo "account:1 ", $second->isAllowed() ? "allowed" : "stopped", " then ", $third->isAllowed() ? "allowed" : "stopped", "\n";
+--EXPECT--
+own budget 8, then stopped 8 of 8
+account:1 allowed then stopped

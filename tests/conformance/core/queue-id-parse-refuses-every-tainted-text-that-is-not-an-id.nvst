@@ -1,0 +1,42 @@
+--TEST--
+`Core\Queue\Id::parse` and `tryParse` read a `tainted` text only in the form `toString` writes: SQL, markup, a line break, a NUL or a path beside or inside a real id gives an error and `null`, and the message has no part of the text — `rule:security/sink-predicate`, `rule:expressions/try-parse`
+--FILE--
+<?nvs
+tainted string $real = "12.ABEiM0RVZneImaq7zN3u_w.cmVjZWlwdHM";
+string $plain = Core\Queue\Id::parse($real)->toString();
+echo $plain == $real ? "the same id\n" : "another id\n";
+
+array<tainted string> $hostile = [
+    $real . "' or 1=1 --",
+    $real . "\r\nX-Shop: 1",
+    $real . "\0",
+    $real . "=",
+    " " . $real,
+    "../" . $real,
+    "12 or 1=1.ABEiM0RVZneImaq7zN3u_w.cmVjZWlwdHM",
+    "-12.ABEiM0RVZneImaq7zN3u_w.cmVjZWlwdHM",
+    "12.%.cmVjZWlwdHM",
+    "12.ABEiM0RVZneImaq7zN3u_w.<b>",
+    "<script>alert(1)</script>",
+    "",
+];
+int $thrown = 0;
+int $null = 0;
+int $quoted = 0;
+foreach ($hostile as tainted string $text) {
+    if (Core\Queue\Id::tryParse($text) == null) {
+        $null = $null + 1;
+    }
+    try {
+        Core\Queue\Id::parse($text);
+    } catch (RuntimeError $bad) {
+        $thrown = $thrown + 1;
+        if ($text != "" && Core\Str::contains($bad->message, $text)) {
+            $quoted = $quoted + 1;
+        }
+    }
+}
+echo "thrown ", $thrown, ", null ", $null, " of ", Core\Arr::count($hostile), ", quoted ", $quoted, "\n";
+--EXPECT--
+the same id
+thrown 12, null 12 of 12, quoted 0

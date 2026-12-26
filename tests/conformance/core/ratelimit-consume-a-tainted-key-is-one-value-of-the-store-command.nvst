@@ -1,0 +1,54 @@
+--TEST--
+A `tainted` key of `Core\RateLimit::consume` is one value of the command sent to the shared store: a line break and a store command in it do not run, and it spends only its own budget — `rule:security/sink-predicate`, `rule:core-classes/ratelimit-gcra`
+--SKIPIF--
+<?nvs
+// This case needs the store of `tests/db/compose.yaml`. Without it, the case is skipped.
+try {
+    Core\Cache::shared()->get("whether-this-case-has-a-store");
+} catch (Throwable $nowhere) {
+    echo "skip - ", $nowhere->message, "\n";
+}
+--FILE--
+<?nvs
+// The store keeps counts after the program ends, so every key has a new part.
+string $run = Core\Uuid::v4()->toString();
+string $account = "account:" . $run;
+Core\RateLimit::consume($account, 2, 1h);
+Core\Cache::shared()->put($run, "an entry", {ttl: 1m});
+
+array<tainted string> $keys = [
+    $account . "' or 1=1 --",
+    $account . "\r\n*2\r\n\$3\r\nDEL\r\n\$36\r\n" . $run . "\r\n",
+    $account . "\r\nFLUSHALL\r\n",
+    $account . "\0",
+    $account . "*",
+    "nvs:ratelimit:" . $account,
+];
+int $full = 0;
+int $shed = 0;
+foreach ($keys as tainted string $key) {
+    if (Core\RateLimit::consume($key, 2, 1h)->remaining() == 1) {
+        $full = $full + 1;
+    }
+    Core\RateLimit::consume($key, 2, 1h);
+    if (!Core\RateLimit::consume($key, 2, 1h)->isAllowed()) {
+        $shed = $shed + 1;
+    }
+}
+echo "own budget ", $full, ", then stopped ", $shed, " of ", Core\Arr::count($keys), "\n";
+
+// No command in a key ran: the entry is there, and the account still has one call left.
+echo Core\Cache::shared()->get($run) as string, "\n";
+var $second = Core\RateLimit::consume($account, 2, 1h);
+var $third = Core\RateLimit::consume($account, 2, 1h);
+echo $second->isAllowed() ? "allowed" : "stopped", " then ", $third->isAllowed() ? "allowed" : "stopped", "\n";
+--FILE nvs.toml--
+[capabilities.cache]
+shared = true
+
+[cache.shared]
+url = "redis://127.0.0.1:16379"
+--EXPECT--
+own budget 6, then stopped 6 of 6
+an entry
+allowed then stopped

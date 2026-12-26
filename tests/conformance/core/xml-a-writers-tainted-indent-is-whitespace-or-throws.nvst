@@ -1,0 +1,37 @@
+--TEST--
+A `tainted` `indent` of `Core\Xml::writer` can only be whitespace, so markup, text or a character reference in it throws and never reaches the document — `rule:security/sink-predicate`, `rule:core-classes/xml-tree-and-stream`
+--FILE--
+<?nvs
+// covers: Core\Xml::writer
+array<tainted string> $indents = [
+    "\t" as tainted string,
+    "\r\n " as tainted string,
+    "<evil/>" as tainted string,
+    " -->" as tainted string,
+    "&#10;" as tainted string,
+    " \x00" as tainted string,
+    "\u{A0}" as tainted string,
+    " x" as tainted string,
+];
+foreach ($indents as tainted string $indent) {
+    try {
+        var $writer = Core\Xml::writer({indent: $indent});
+        $writer->startDocument();
+        $writer->startElement("shop");
+        $writer->startElement("order");
+        $writer->endElement();
+        $writer->endElement();
+        echo Core\Json::encode($writer->endDocument()), "\n";
+    } catch (LogicError $refused) {
+        echo "LogicError ", Core\Json::encode($refused->message), "\n";
+    }
+}
+--EXPECT--
+"\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cshop\u003e\n\t\u003corder/\u003e\n\u003c/shop\u003e"
+"\u003c?xml version=\"1.0\" encoding=\"UTF-8\"?\u003e\n\u003cshop\u003e\n\r\n \u003corder/\u003e\n\u003c/shop\u003e"
+LogicError "Core\\Xml::writer(): an indent is whitespace, and `\u003cevil/\u003e` holds something a document would carry as content."
+LogicError "Core\\Xml::writer(): an indent is whitespace, and ` --\u003e` holds something a document would carry as content."
+LogicError "Core\\Xml::writer(): an indent is whitespace, and `\u0026#10;` holds something a document would carry as content."
+LogicError "Core\\Xml::writer(): an indent is whitespace, and ` \u0000` holds something a document would carry as content."
+LogicError "Core\\Xml::writer(): an indent is whitespace, and ` ` holds something a document would carry as content."
+LogicError "Core\\Xml::writer(): an indent is whitespace, and ` x` holds something a document would carry as content."

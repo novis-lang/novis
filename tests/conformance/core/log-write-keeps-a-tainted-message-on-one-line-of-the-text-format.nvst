@@ -1,0 +1,21 @@
+--TEST--
+With `[log] format = "text"`, a line break in a `tainted` message is written as its picture, so the message cannot start a line that looks like another record — `rule:security/sink-predicate`, `rule:errors/renderings`
+--FILE--
+<?nvs
+// covers: Core\Log::write
+Core\Script::onExit(fn (): void => {
+    echo Core\IO::readText("shop.log");
+});
+
+Core\Log::write(Core\Log::Level::Warn, "a\r\n[critical] forged at case.nvs:1\n  user => int(7)" . Core\Str::fromCodePoint(27) . "[2J\x00" as tainted string);
+Core\Log::write(Core\Log::Level::Warn, "the next record");
+--FILE nvs.toml--
+[log]
+target = "file:shop.log"
+format = "text"
+
+[capabilities.fs]
+read = ["."]
+--EXPECT--
+[warn] a␍␊[critical] forged at case.nvs:1␊  user => int(7)␛[2J␀ at case.nvs:7
+[warn] the next record at case.nvs:8

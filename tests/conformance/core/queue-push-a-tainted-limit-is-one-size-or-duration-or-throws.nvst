@@ -1,0 +1,114 @@
+--TEST--
+A `tainted` `memory`, `cpuTime`, `wallTime` or `maximumOutput` of `Core\Queue::push` is read as one size or one duration: every other text throws a `LogicError` and adds no job — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+use Core\Db\Row;
+use Core\Queue;
+
+// The two tables, as `nvs queue migrate --dry-run` prints them for SQLite.
+var $db = Core\Db::connect("jobs");
+$db->execute(<<<'SQL'
+create table nvs_jobs (
+    id integer primary key autoincrement,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    state smallint not null,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    dedupe_pending varchar(255),
+    created_at bigint not null,
+    claimed_at bigint,
+    errors text,
+    grants text,
+    limits text,
+    non_transactional smallint, token text,
+    constraint nvs_jobs_dedupe unique (dedupe_pending)
+)
+SQL, []);
+$db->execute(<<<'SQL'
+create table nvs_dead_jobs (
+    id bigint not null,
+    queue varchar(255) not null,
+    script text not null,
+    args text,
+    attempts integer not null,
+    max_attempts integer not null,
+    backoff_ms bigint not null,
+    run_at bigint not null,
+    tag varchar(255),
+    dedupe_key varchar(255),
+    created_at bigint not null,
+    failed_at bigint not null,
+    errors text not null, token text, grants text, limits text,
+    primary key (id)
+)
+SQL, []);
+
+// Four valid limits from outside are accepted. Only their numbers are stored.
+tainted string $size = "8M";
+tainted string $time = "2s";
+Queue::push("jobs/send.nvs", {memory: $size, cpuTime: $time, wallTime: $time, maximumOutput: $size});
+foreach ($db->query("select limits from nvs_jobs", []) as Row $row) {
+    echo $row->string("limits") ?? "null", "\n";
+}
+
+array<tainted string> $hostile = [
+    "8M\",\"wall_time\":\"1h",
+    "8M' or 1=1 --",
+    "2s; drop table nvs_jobs",
+    "2s\r\nmemory = 1G",
+    "2s\0",
+    "<b>2s</b>",
+    "../8M",
+    "unlimited",
+    "",
+];
+int $thrown = 0;
+foreach ($hostile as tainted string $limit) {
+    try {
+        Queue::push("jobs/send.nvs", {memory: $limit});
+        echo "memory\n";
+    } catch (LogicError $bad) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        Queue::push("jobs/send.nvs", {cpuTime: $limit});
+        echo "cpuTime\n";
+    } catch (LogicError $bad) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        Queue::push("jobs/send.nvs", {wallTime: $limit});
+        echo "wallTime\n";
+    } catch (LogicError $bad) {
+        $thrown = $thrown + 1;
+    }
+    try {
+        Queue::push("jobs/send.nvs", {maximumOutput: $limit});
+        echo "maximumOutput\n";
+    } catch (LogicError $bad) {
+        $thrown = $thrown + 1;
+    }
+}
+echo "thrown ", $thrown, " of ", Core\Arr::count($hostile) * 4, "\n";
+echo "jobs ", Queue::stats("default")->pending(), "\n";
+--FILE nvs.toml--
+[capabilities.db]
+connect = ["jobs"]
+
+[db.jobs]
+driver = "sqlite"
+path = "jobs.db"
+
+[queue]
+connection = "jobs"
+workers = 0
+--EXPECT--
+{"cpu_time":"2s","max_output":"8M","memory":"8M","wall_time":"2s"}
+thrown 36 of 36
+jobs 1

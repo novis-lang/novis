@@ -1,0 +1,73 @@
+--TEST--
+A `tainted` path given to `Core\Router::match` and `methodsFor` is compared with the routes and is never a route or a pattern itself, its captures come back `tainted`, and a `tainted` name given to `parameter` only picks a capture — `rule:security/sink-predicate`, `rule:routing/matched-once-before-the-handler`
+--FILE--
+<?nvs
+// covers: Core\Router::match, Core\Router::methodsFor, Core\Router\Match::parameter
+class Pages {
+    #[Core\Route(path: "/pages/{slug}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(string $slug): string {
+        return $slug;
+    }
+
+    #[Core\Route(path: "/admin", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function admin(): string {
+        return "admin";
+    }
+}
+
+array<tainted string> $paths = [
+    "/pages/intro" as tainted string,
+    "/pages/%3Cb%3E%0D%0AX-Evil:%201%00" as tainted string,
+    "/pages/%2e%2e%2fadmin" as tainted string,
+    "/pages/%7Bslug%7D" as tainted string,
+    "/pages/../admin" as tainted string,
+    "/pages/a\r\nX-Evil: 1/b" as tainted string,
+    "//example.com/admin" as tainted string,
+    "/admin?x=1" as tainted string,
+    "/{any}" as tainted string,
+    "/.*" as tainted string,
+    "/admin\x00" as tainted string,
+    "" as tainted string,
+];
+foreach ($paths as tainted string $path) {
+    ?Core\Router\Match $match = Core\Router::match(Core\Http\Method::Get, $path);
+    echo Core\Json::encode($path), " ", Core\Arr::count(Core\Router::methodsFor($path)), " ";
+    if ($match == null) {
+        echo "no route\n";
+    } else {
+        echo $match->is(Pages::show) ? "show " : "OTHER ", Core\Json::encode($match->parameters()), "\n";
+    }
+}
+
+// A name picks the capture of exactly that name.
+?Core\Router\Match $intro = Core\Router::match(Core\Http\Method::Get, "/pages/intro");
+array<tainted string> $names = [
+    "slug" as tainted string,
+    "{slug}" as tainted string,
+    "slug\x00" as tainted string,
+    "\"><b>\r\n" as tainted string,
+    "" as tainted string,
+];
+foreach ($names as tainted string $name) {
+    echo Core\Json::encode($name), " ", Core\Json::encode($intro?->parameter($name)), "\n";
+}
+--EXPECT--
+"/pages/intro" 1 show {"slug":"intro"}
+"/pages/%3Cb%3E%0D%0AX-Evil:%201%00" 1 show {"slug":"\u003cb\u003e\r\nX-Evil: 1\u0000"}
+"/pages/%2e%2e%2fadmin" 1 show {"slug":"../admin"}
+"/pages/%7Bslug%7D" 1 show {"slug":"{slug}"}
+"/pages/../admin" 0 no route
+"/pages/a\r\nX-Evil: 1/b" 0 no route
+"//example.com/admin" 0 no route
+"/admin?x=1" 0 no route
+"/{any}" 0 no route
+"/.*" 0 no route
+"/admin\u0000" 0 no route
+"" 0 no route
+"slug" "intro"
+"{slug}" null
+"slug\u0000" null
+"\"\u003e\u003cb\u003e\r\n" null
+"" null

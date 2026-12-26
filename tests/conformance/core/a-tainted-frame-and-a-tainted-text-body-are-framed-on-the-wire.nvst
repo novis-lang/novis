@@ -1,0 +1,70 @@
+--TEST--
+Over a real connection, a `tainted` text or binary message with bytes that look like frames arrives as one message with every byte, and a `tainted` `Core\Response::sendText` body arrives whole as `text/plain` with `nosniff` and adds no header — `rule:security/sink-predicate`, `rule:security/response-body-is-one-typed-member`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Socket::send, Core\Socket::sendBytes, Core\Response::sendText
+use Core\Http\Client;
+use Core\Test;
+
+final class Outside {
+    // Line breaks end an HTTP header. `\x81\x03` and `\x88\x00` are the start of
+    // a WebSocket text frame and a whole close frame.
+    public static function text(): tainted string {
+        return "a\r\n\r\nHTTP/1.1 200 OK\r\nX-Evil: 1\r\n\x00<script>x</script>" as tainted string;
+    }
+
+    public static function frames(): tainted bytes {
+        return Core\Encoding::fromHex("8103466f6f88000d0a00ff") as tainted bytes;
+    }
+}
+
+final class Echo {
+    public static function run(): void {
+        Core\Socket $socket = Core\Socket::current();
+        $socket->send(Outside::text());
+        $socket->sendBytes(Outside::frames());
+        $socket->send("last");
+    }
+}
+
+final class WireTest {
+    #[Test(server: true)]
+    public function eachMessageArrivesAsOneMessageWithEveryByte(): void {
+        string $base = Test::serverUrl() ?? "";
+        var $socket = Client::openSocket("ws" . Core\Str::slice($base, 4) . "/socket", {idle: 5s});
+        var $text = $socket->receive();
+        Test::assertSame($text?->text(), Outside::text());
+        Test::assertNull($text?->bytes());
+        var $binary = $socket->receive();
+        Test::assertSame($binary?->bytes(), Outside::frames());
+        Test::assertNull($binary?->text());
+        Test::assertSame($socket->receive()?->text(), "last");
+        $socket->close();
+    }
+
+    #[Test(server: true)]
+    public function aTextBodyIsPlainTextWithEveryByte(): void {
+        var $answer = Client::get((Test::serverUrl() ?? "") . "/text");
+        Test::assertEquals($answer->status(), 200);
+        Test::assertSame($answer->text(), Outside::text());
+        Test::assertSame($answer->header("content-type"), "text/plain; charset=utf-8");
+        Test::assertSame($answer->header("x-content-type-options"), "nosniff");
+        Test::assertNull($answer->header("x-evil"));
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    if (Core\Request::path() == "/socket") {
+        Core\Socket::upgrade(Echo::run);
+    } else {
+        Core\Response::sendText(Outside::text());
+    }
+}
+--EXPECTF--
+  WireTest
+    ✓ eachMessageArrivesAsOneMessageWithEveryByte %f ms
+    ✓ aTextBodyIsPlainTextWithEveryByte %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

@@ -1,0 +1,84 @@
+--TEST--
+`Core\Mail::send` throws for a `tainted` message id or unsubscribe URL that could end its header, `Core\Mail\Attachment` throws for such a name or type, and a hostile body, `text` and attachment content are kept as they are — `rule:security/sink-predicate`
+--RUN--
+test
+--FILE--
+<?nvs
+// covers: Core\Mail::send, Core\Mail\Attachment::fromBytes, Core\Mail\Attachment::fromFile, Core\Mail\Attachment::inlineBytes, Core\Mail\Attachment::inlineFile
+use Core\Test;
+
+final class HostileMailTest {
+    private static function throws(callable(): mixed $call): bool {
+        try {
+            $call();
+            return false;
+        } catch (RuntimeError $error) {
+            return true;
+        }
+    }
+
+    #[Test]
+    public function aLineThatCouldEndItsHeaderThrows(): void {
+        array<tainted string> $breaks = ["\r\nBcc: x@example.com", "\nBcc: x@example.com", "\u{0}", "> <b", " \"'"];
+        foreach ($breaks as tainted string $break) {
+            tainted string $id = "a@example.com" . $break;
+            tainted string $url = "https://example.com/u" . $break;
+            tainted string $type = "image/png" . $break;
+            array<string|Core\Mail\Address> $to = ["ada@example.com"];
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail::send("site", $to, "Hi", "Hi", {inReplyTo: $id})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail::send("site", $to, "Hi", "Hi", {references: [$id]})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail::send("site", $to, "Hi", "Hi", {unsubscribe: $url})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::fromBytes("a.png", "x", {type: $type})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::inlineBytes("a.png", "x", {type: $type})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::fromFile("files/a.txt", {type: $type})));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::inlineFile("files/a.txt", {type: $type})));
+        }
+        foreach (["a\r\nBcc: x@example.com", "a\nb", "a\u{0}b"] as var $written) {
+            tainted string $name = $written;
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::fromBytes($name, "x")));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::inlineBytes($name, "x")));
+            Test::assertTrue(self::throws(fn (): mixed => Core\Mail\Attachment::fromFile("files/a.txt", {name: $name})));
+        }
+        // No message was sent.
+        Test::assertCount(Core\Test::sentMail(), 0);
+    }
+
+    #[Test]
+    public function hostileTextStaysText(): void {
+        // A line with one dot ends a message in SMTP, and the other lines look like a command and a header.
+        tainted string $text = "<script>x</script>\r\n.\r\nMAIL FROM:<x@example.com>\r\n\r\nBcc: x@example.com";
+        Core\Mail::send("site", ["ada@example.com"], "Hi", $text);
+        Core\Mail::send("site", ["ada@example.com"], "Hi", html`<p>Hi</p>`, {
+            text: $text,
+            attachments: [Core\Mail\Attachment::fromBytes("a.txt", $text)],
+        });
+        array<Core\Test\SentMail> $sent = Core\Test::sentMail();
+        Test::assertCount($sent, 2);
+        Test::assertNull($sent[0]->html());
+        Test::assertSame($sent[1]->html(), "<p>Hi</p>");
+        foreach ($sent as Core\Test\SentMail $mail) {
+            Test::assertTrue($mail->text() == $text);
+            Test::assertEquals($mail->to(), ["ada@example.com"]);
+            Test::assertEquals($mail->bcc(), []);
+        }
+        Test::assertTrue($sent[1]->attachments()[0]->bytes() == $text as bytes);
+    }
+}
+--FILE files/a.txt--
+data
+--FILE nvs.toml--
+[mail.site]
+capture = true
+from = "hello@example.com"
+
+[capabilities.mail]
+send = ["site"]
+
+[capabilities.fs]
+read = ["files"]
+--EXPECTF--
+  HostileMailTest
+    ✓ aLineThatCouldEndItsHeaderThrows %f ms
+    ✓ hostileTextStaysText             %f ms
+
+  0 failed, 2 passed, 0 skipped, 0 flaky in %d ms

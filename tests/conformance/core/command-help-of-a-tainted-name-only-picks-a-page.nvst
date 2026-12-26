@@ -1,0 +1,36 @@
+--TEST--
+A `tainted` name given to `Core\Command::help` picks a page of exactly that name, a hostile one throws, and no page has text of the name — `rule:security/sink-predicate`, `rule:tooling/commands-are-compiled`
+--FILE--
+<?nvs
+// covers: Core\Command::help
+class Tools {
+    #[Core\Command(name: "build", about: "Build the Shop")]
+    public static function build(): uint {
+        return 0;
+    }
+}
+
+array<tainted string> $names = [
+    "build" as tainted string,
+    "build\x00" as tainted string,
+    "build\r\n  evil   a command that does not exist" as tainted string,
+    "b*" as tainted string,
+    "../build" as tainted string,
+    "" as tainted string,
+];
+foreach ($names as tainted string $name) {
+    try {
+        echo Core\Command::help($name);
+    } catch (LogicError $unknown) {
+        echo Core\Json::encode($unknown->message), "\n";
+    }
+}
+--EXPECT--
+usage: build
+
+Build the Shop
+"`Core\\Command::help` was asked for `build\u0000`, which this program declares no `#[Command]` for"
+"`Core\\Command::help` was asked for `build\r\n  evil   a command that does not exist`, which this program declares no `#[Command]` for"
+"`Core\\Command::help` was asked for `b*`, which this program declares no `#[Command]` for"
+"`Core\\Command::help` was asked for `../build`, which this program declares no `#[Command]` for"
+"`Core\\Command::help` was asked for ``, which this program declares no `#[Command]` for"

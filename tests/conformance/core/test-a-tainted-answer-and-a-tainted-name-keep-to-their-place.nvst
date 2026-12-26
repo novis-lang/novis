@@ -1,0 +1,78 @@
+--TEST--
+A `tainted` body, header, output or subprotocol of a scripted answer comes back whole and adds nothing beside itself, a `tlsSession` field that is not its own form throws, and a `tainted` header name picks one header or none — `rule:security/sink-predicate`, `rule:testing/an-outbound-call-is-answered-from-a-table`
+--FILE--
+<?nvs
+// covers: Core\Test::answerHttp, Core\Test::answerProcess, Core\Test::answerSocket, Core\Test::tlsSession
+// covers: Core\Test\Response::header, Core\Test\SentRequest::header
+final class Show {
+    public static function of(callable(): mixed $read): void {
+        try {
+            echo Core\Json::encode($read()), "\n";
+        } catch (LogicError $refused) {
+            echo "LogicError ", Core\Json::encode($refused->message), "\n";
+        } catch (RuntimeError $failed) {
+            echo "RuntimeError ", Core\Json::encode($failed->message), "\n";
+        }
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Response::setHeader("X-Shop", "open");
+    echo "ok";
+} else {
+    tainted string $bad = "v\r\nX-Evil: 1\r\n\r\n\"<b>\x00" as tainted string;
+    array<tainted string> $names = [
+        "x-shop" as tainted string,
+        "X-Shop: open\r\nX-Evil" as tainted string,
+        "x-shop\x00" as tainted string,
+        "x-*" as tainted string,
+        $bad,
+        "" as tainted string,
+    ];
+
+    // The answer of an outbound call.
+    Core\Test::answerHttp("https://api.example.com/*", 200, {body: $bad, headers: ["X-Note" => $bad]});
+    var $reply = Core\Http\Client::get("https://api.example.com/a", {headers: ["X-Shop" => "open"]});
+    Show::of(fn (): mixed => [$reply->status(), $reply->text(), $reply->header("x-note"), $reply->header("x-evil")]);
+
+    // The headers of the recorded call, and of an answer of this program.
+    var $sent = Core\Test::sentHttp()[0];
+    var $own = Core\Test::request(Core\Http\Method::Get, "/");
+    foreach ($names as tainted string $name) {
+        Show::of(fn (): mixed => [$name, $sent->header($name), $own->header($name)]);
+    }
+
+    // The output of a command.
+    Core\Test::answerProcess("tool", {stdout: $bad, stderr: "e" . $bad, exitCode: 2});
+    var $result = Core\Process::run("tool", []);
+    Show::of(fn (): mixed => [$result->exitCode(), $result->stdout() as string, $result->stderr() as string]);
+
+    // The subprotocol a peer chooses must be one the call offered.
+    Core\Test::answerSocket("wss://api.example.com/a", [], {protocol: "chat" as tainted string});
+    Core\Test::answerSocket("wss://api.example.com/b", [], {protocol: "chat\r\nX-Evil: 1" as tainted string});
+    Show::of(fn (): mixed => Core\Http\Client::openSocket("wss://api.example.com/a", {protocols: ["chat"]})->protocol());
+    Show::of(fn (): mixed => Core\Http\Client::openSocket("wss://api.example.com/b", {protocols: ["chat"]})->protocol());
+
+    // A version and a cipher are one of a list, and a name is escaped.
+    Show::of(fn (): mixed => Core\Test::tlsSession({version: "TLSv1.3\r\n" as tainted string})->version());
+    Show::of(fn (): mixed => Core\Test::tlsSession({cipher: "TLS_AES_128_GCM_SHA256\x00" as tainted string})->cipher());
+    Show::of(fn (): mixed => Core\Test::tlsSession({subject: $bad})->subject());
+    Show::of(fn (): mixed => Core\Test::tlsSession({subject: "CN=shop+O=evil\"<b>\x00" as tainted string})->subject());
+    Show::of(fn (): mixed => Core\Test::tlsSession({issuer: "CN=blog;O=evil\\" as tainted string})->issuer());
+}
+--EXPECT--
+[200,"v\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000","v\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000",null]
+["x-shop","open","open"]
+["X-Shop: open\r\nX-Evil",null,null]
+["x-shop\u0000",null,null]
+["x-*",null,null]
+["v\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000",null,null]
+["",null,null]
+[2,"v\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000","ev\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000"]
+"chat"
+RuntimeError "Core\\Http\\Client::openSocket: the peer chose the subprotocol `chat\r\nX-Evil: 1`, which this call never offered"
+LogicError "Core\\Test::tlsSession(): `version` is `TLSv1.3` or `TLSv1.2`, and this one is `TLSv1.3\r\n`"
+LogicError "Core\\Test::tlsSession(): `cipher` is a suite this build negotiates over TLSv1.3 — TLS_AES_256_GCM_SHA384, TLS_AES_128_GCM_SHA256, TLS_CHACHA20_POLY1305_SHA256 — and `TLS_AES_128_GCM_SHA256\u0000` is not one of them"
+LogicError "Core\\Test::tlsSession(): `subject` is written as `KEY=value` pairs such as `CN=api.example.com, O=Shop`, and `v\r\nX-Evil: 1\r\n\r\n\"\u003cb\u003e\u0000` has no `=`"
+"CN=shop\\+O=evil\\\"\\\u003cb\\\u003e\\00"
+"CN=blog\\;O=evil\\\\"

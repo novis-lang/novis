@@ -1,0 +1,36 @@
+--TEST--
+A `tainted` group name of `Core\Regex\Match::group` is compared with the names of the pattern as a whole: a pattern, a path or a control byte in it throws a `RuntimeError` and matches nothing — `rule:security/sink-predicate`
+--FILE--
+<?nvs
+Core\Regex\Match $match = Core\Regex::matchAll("order 4711", "(?<kind>[a-z]+) (?<number>\\d+)")[0];
+tainted string $name = "number";
+echo $match->group($name) ?? "null", "\n";
+
+array<tainted string> $hostile = [
+    "number|kind",
+    ".*",
+    "(?<x>.*)",
+    "number>",
+    "NUMBER",
+    "number\0",
+    "number\r\n",
+    " number",
+    "../number",
+    "' or 1=1 --",
+    "-1",
+    "99999999999999999999",
+    "",
+];
+int $thrown = 0;
+foreach ($hostile as tainted string $text) {
+    try {
+        ?string $group = $match->group($text);
+        echo "group: ", $group ?? "null", "\n";
+    } catch (RuntimeError $none) {
+        $thrown = $thrown + 1;
+    }
+}
+echo "thrown ", $thrown, " of ", Core\Arr::count($hostile), "\n";
+--EXPECT--
+4711
+thrown 13 of 13
