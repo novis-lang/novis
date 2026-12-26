@@ -1459,9 +1459,8 @@ fn descriptors() -> &'static Descriptors {
             if let Some(symbol) = registry::render_member(class) {
                 #[expect(
                     unsafe_code,
-                    reason = "each address is this crate's own helper for the member the \
-                              registry row declares, so it reads exactly the slots the call \
-                              passes"
+                    reason = "the address is this crate's own static helper for the member, \
+                              which borrows its one argument, an instance of the class"
                 )]
                 unsafe {
                     table.set_render(id, crate::address_of(symbol));
@@ -1476,9 +1475,8 @@ fn descriptors() -> &'static Descriptors {
             if let Some(symbol) = registry::compare_member(class) {
                 #[expect(
                     unsafe_code,
-                    reason = "each address is this crate's own helper for the member the \
-                              registry row declares, so it reads exactly the slots the call \
-                              passes"
+                    reason = "the address is this crate's own static helper for the member, \
+                              which borrows its two arguments, both instances of the class"
                 )]
                 unsafe {
                     table.set_compare(id, crate::address_of(symbol));
@@ -1492,9 +1490,8 @@ fn descriptors() -> &'static Descriptors {
             if let Some(symbol) = registry::format_member(class) {
                 #[expect(
                     unsafe_code,
-                    reason = "each address is this crate's own helper for the member the \
-                              registry row declares, so it reads exactly the slots the call \
-                              passes"
+                    reason = "the address is this crate's own static helper for the member, \
+                              which borrows its one argument, an instance of the class"
                 )]
                 unsafe {
                     table.set_format(id, crate::address_of(symbol));
@@ -1518,9 +1515,9 @@ fn descriptors() -> &'static Descriptors {
             for id in ids {
                 #[expect(
                     unsafe_code,
-                    reason = "each address is this crate's own helper for the member the \
-                              registry row declares, so it reads exactly the slots the call \
-                              passes"
+                    reason = "each row of `DISPATCH_ROSTER` is `native` and names this crate's \
+                              own static helper, which reads the receiver alone and returns \
+                              or releases its reference on every way out"
                 )]
                 unsafe {
                     found.table.set_methods(id, dispatch_table(name));
@@ -1815,8 +1812,8 @@ pub(crate) fn build<const N: usize>(class: &'static CoreClass, slots: [Value; N]
     #[expect(
         unsafe_code,
         reason = "the descriptor is owned by this crate's leaked table, so it \
-                  outlives every instance made from it — which is `NvsObj::new`'s \
-                  whole safety obligation"
+                  outlives every instance made from it, and `descriptors` kept \
+                  the contract of each setter that filled it"
     )]
     let object = unsafe { NvsObj::new(descriptor(class)) };
     for (index, value) in slots.into_iter().enumerate() {
@@ -1857,8 +1854,10 @@ pub(crate) fn immortal<const N: usize>(
     #[expect(
         unsafe_code,
         reason = "the descriptor is owned by this crate's leaked table, so it \
-                  outlives the arena; the count is checked above, and every slot \
-                  the one caller writes is a scalar or a value of the same arena"
+                  outlives the arena; the count is checked above, and both \
+                  callers, `crate::reflect` and `crate::program`, write only a \
+                  scalar or a value of the same arena, in a class no module \
+                  adds a slot to"
     )]
     unsafe {
         arena.object(descriptor(class), &slots)
@@ -1953,8 +1952,8 @@ pub(crate) fn shape<const N: usize>(name: &str, slots: [Value; N]) -> Value {
     #[expect(
         unsafe_code,
         reason = "the descriptor is owned by this crate's leaked table, so it \
-                  outlives every instance made from it — which is `NvsObj::new`'s \
-                  whole safety obligation"
+                  outlives every instance made from it, and no setter with a \
+                  contract fills a shape's descriptor"
     )]
     let object = unsafe { NvsObj::new(shape_descriptor(name)) };
     for (index, value) in slots.into_iter().enumerate() {
@@ -2127,8 +2126,8 @@ pub(crate) fn set_slot(receiver: *mut ObjHeader, index: usize, value: Value) {
         unsafe_code,
         reason = "the receiver argument owns a reference to a live allocation, so \
                   it is live for the length of the call, the index is one of this \
-                  crate's own slot constants, and the slot held a well-formed \
-                  `Value` this object owned"
+                  crate's own slot constants, and each caller gives up one \
+                  reference to a `value` of the slot's declared type"
     )]
     unsafe {
         nvs_runtime::nvs_object_field_set(receiver, index, value);

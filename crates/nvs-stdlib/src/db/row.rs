@@ -99,7 +99,8 @@ pub(super) fn row_object(
         unsafe_code,
         reason = "the descriptor came out of a `ClassDescConst` the compiled unit \
                   owns, written into this receiver's own slot by \
-                  `nvs_core_db_connection_query_as`, so it outlives this call"
+                  `nvs_core_db_connection_query_as`, so it outlives this call, and \
+                  the unit filled its method table before any code ran"
     )]
     unsafe {
         hydrate(ctx, class, &columns)
@@ -190,6 +191,7 @@ pub(super) unsafe fn hydrate(
                     filled[at] = true;
                 }
                 None => {
+                    release_all(&[value]);
                     release_all(&ctor_args);
                     // Unreachable from source with no diagnostic to name:
                     // `field.param` and `desc.ctor_arity()` are two readings of
@@ -239,8 +241,10 @@ pub(super) unsafe fn hydrate(
     }
     #[expect(
         unsafe_code,
-        reason = "the same live descriptor, and every argument is one this frame \
-                  owns and hands over"
+        reason = "the same live descriptor, and one argument per constructor \
+                  parameter, which this frame owns and hands over; `hydrated`, \
+                  `zone_less_instant` or the compiled default gave each the type \
+                  its property declares"
     )]
     unsafe {
         nvs_runtime::construct(ctx, class, &ctor_args)
@@ -277,8 +281,8 @@ fn hand_written(
     let written = crate::instance::build(&ROW, [Value::array(row.clone())]);
     #[expect(
         unsafe_code,
-        reason = "the caller of `hydrate` owes the liveness of the descriptor, \
-                  and the row object is this frame's own reference"
+        reason = "the caller of `hydrate` owes a live descriptor with its method \
+                  table, and the row object is this frame's own reference"
     )]
     let called =
         unsafe { nvs_runtime::call_static_on(ctx, std::ptr::from_ref(desc), FROM_ROW, &[written]) };
@@ -608,15 +612,16 @@ pub(super) fn lossy(want: &str, holds: &str) -> String {
     )
 }
 
-/// Releases every reference in `values` — [`nvs_runtime::construct`]'s "an
-/// argument is consumed whether or not the constructor ran", owed by every path
-/// out of [`hydrate`] that does not reach it.
+/// Releases every reference in `values`, which the caller owns:
+/// [`nvs_runtime::construct`]'s "an argument is consumed whether or not the
+/// constructor ran", owed by every path out of [`hydrate`] that does not reach
+/// it, and the row object of [`hand_written`].
 pub(super) fn release_all(values: &[Value]) {
     for value in values {
         #[expect(
             unsafe_code,
-            reason = "each entry is either `null` or a value this frame took a \
-                      reference to in `hydrate`"
+            reason = "each entry is a value the caller owns one reference to, or \
+                      a scalar, and the caller reads none of them again"
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(*value) });
     }

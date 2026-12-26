@@ -313,10 +313,13 @@ impl Host for SchedulerHost {
 
 /// A second reference to the argument of a spawn, for the start to consume.
 ///
-/// Both starts consume the reference they are handed on a refusal as well as on
-/// a crossing, because the graph walk releases what it was given either way. The
-/// seam leaves the caller's reference with the caller on an `Err`, so each start
-/// is handed one of its own. **What it spends:** a temporary argument is
+/// A start consumes the reference it is handed where the graph walk runs, also
+/// when the walk refuses the value. The seam leaves the caller's reference with
+/// the caller on an `Err`, so each start is handed one of its own. A start that
+/// a limit refuses before the walk returns `Ok` with the limit pending on the
+/// caller's context, and consumes nothing. [`given_up_once_started`] then
+/// releases one of the two references, and the fault edge of the caller's call
+/// releases the other. **What it spends:** a temporary argument is
 /// copied at the crossing where it could have been moved, because the walk sees
 /// two references rather than one — one extra transient copy of that graph per
 /// spawn, freed when the child's arena is.
@@ -333,8 +336,8 @@ fn own(args: Value) -> Value {
 }
 
 /// The seam's answer for a start that was handed [`own`]'s reference: the
-/// caller's own reference is released once the child has started, which is the
-/// transfer the success path promises, and left with the caller on a refusal.
+/// caller's own reference is released on every `Ok`, which is the transfer the
+/// success path promises, and left with the caller on an `Err`.
 fn given_up_once_started(
     args: Value,
     started: Result<Box<dyn Running>, nvs_runtime::graph::GraphError>,
@@ -342,11 +345,13 @@ fn given_up_once_started(
     let running = started.map_err(StartError::Argument)?;
     #[expect(
         unsafe_code,
-        reason = "the start consumed its own reference, so this one is the \
-                  caller's, which the success path transfers here"
+        reason = "two references exist until here, and this releases one of \
+                  them: a start that crossed consumed the other, and a start a \
+                  limit refused leaves it to the call's fault edge"
     )]
-    // SAFETY: the lowering emits no release on the success path, so this is
-    // the one release of the caller's reference.
+    // SAFETY: the lowering emits no release on the success path. Where a limit
+    // refused the start, the context has a pending error, so the call takes its
+    // fault edge, which releases the caller's reference once.
     drop(unsafe { OwnedValue::from_raw(args) });
     Ok(running)
 }
@@ -621,11 +626,14 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
             // `outstanding` is non-zero, and a parent torn down before that
             // cancels its children, which the scheduler unwinds without
             // resuming — the module doc's § *1. What a child gets for a `Ctx`* is
-            // the whole argument.
+            // the whole argument. The parent's statics stay in place, because the
+            // parent stands in this loop until each child has ended, and this
+            // loop has no reference into them.
             #[expect(
                 unsafe_code,
-                reason = "the parent-outlives-child obligation is discharged by \
-                          this function's own structure; see the module docs"
+                reason = "this function returns only after each child has ended, \
+                          and it neither replaces the parent's statics nor has a \
+                          reference into them"
             )]
             let child_ctx = unsafe { ctx.child() };
             // A `Core\Task` child is `rule:observability/spawn-is-its-own-event`'s
@@ -1350,7 +1358,11 @@ mod tests {
                         // The base pointer is the parent's storage, so this is
                         // the read-modify-write compiled code would emit.
                         let slot = child.statics_base();
-                        #[expect(unsafe_code, reason = "the alias this test exists to pin")]
+                        #[expect(
+                            unsafe_code,
+                            reason = "the parent installed one static, which lives until \
+                                      it ends, and no reference into it is live here"
+                        )]
                         unsafe {
                             let was = (*slot).as_int().unwrap_or(0);
                             *slot = Value::int(was + step);
@@ -1362,7 +1374,11 @@ mod tests {
                 .collect();
             assert_eq!(answers(&group(ctx, jobs, Bounds::default())), vec![1, 2, 3]);
             let slot = ctx.statics_base();
-            #[expect(unsafe_code, reason = "the alias this test exists to pin")]
+            #[expect(
+                unsafe_code,
+                reason = "the parent installed one static, which lives until \
+                                      it ends, and no reference into it is live here"
+            )]
             unsafe {
                 seen.set((*slot).as_int().unwrap_or(0));
             }

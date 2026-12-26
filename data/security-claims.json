@@ -12804,7 +12804,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/db/row.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/row.rs::a_row_list_field_gives_each_element_its_declared_type",
+        "test:crates/nvs-stdlib/src/db/row.rs::all_lends_every_row_its_own_columns_and_takes_the_references_back",
+        "test:crates/nvs-stdlib/src/db/row.rs::column_takes_one_reference_per_row_and_frees_what_it_collected_on_a_refusal"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12888,7 +12893,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/http.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::response_header_joins_repeats_answers_null_and_refuses_set_cookie",
+        "test:crates/nvs-stdlib/src/http.rs::response_headers_keeps_each_line_apart_and_answers_empty_for_none",
+        "test:crates/nvs-stdlib/src/http.rs::response_text_reads_a_utf8_body_twice_and_names_where_a_broken_one_stops",
+        "test:crates/nvs-stdlib/src/http.rs::response_tls_is_null_over_plain_http_and_the_held_session_otherwise"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12906,13 +12917,24 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/instance.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::markup_append_grows_a_sole_owner_in_place_and_copies_a_shared_one",
+        "test:crates/nvs-stdlib/src/instance.rs::a_built_instance_owns_one_reference_and_its_slots",
+        "test:crates/nvs-stdlib/src/instance.rs::a_receiver_of_another_class_is_refused_before_a_slot_is_read"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/io.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/io.rs::a_write_stream_that_fails_midway_removes_the_partial_file",
+        "test:crates/nvs-stdlib/tests/file_scan.rs::a_second_loop_goes_on_where_the_first_stopped",
+        "test:crates/nvs-stdlib/tests/file_scan.rs::lines_closes_the_file_when_the_loop_ends_or_breaks",
+        "test:crates/nvs-stdlib/tests/reference_steps.rs::every_listed_member_takes_its_baseline_reference_steps"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13056,7 +13078,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/process.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/process.rs::a_results_members_read_its_slots_and_each_capture_outlives_a_released_answer",
+        "test:crates/nvs-stdlib/src/process.rs::two_writes_reach_a_spawned_child_and_wait_closes_its_input"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13128,7 +13154,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/script.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/script.rs::args_answers_the_isolates_own_value_as_a_second_reference",
+        "test:crates/nvs-stdlib/src/script.rs::error_answers_the_thrown_object_itself_as_a_reference_of_its_own",
+        "test:crates/nvs-stdlib/src/script.rs::on_exit_hooks_run_in_registration_order_at_a_clean_end"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13182,7 +13213,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/task.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/task.rs::after_response_queues_one_reference_on_the_request_and_refuses_a_child",
+        "test:crates/nvs-stdlib/src/task.rs::all_answers_the_arguments_shape_in_slot_order_and_refuses_a_limit_of_zero",
+        "test:crates/nvs-stdlib/src/task.rs::map_keeps_the_subjects_keys_and_order_and_shows_the_key_only_when_asked"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13204,7 +13240,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/uri.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/uri.rs::a_nested_name_whose_write_is_refused_gives_no_freed_array",
+        "test:crates/nvs-stdlib/src/uri.rs::a_query_parameter_round_trips_an_array_value_through_the_bracket_convention",
+        "test:crates/nvs-stdlib/src/uri.rs::with_query_parameter_sets_one_pair_and_leaves_every_other_alone"
+      ]
     },
     {
       "claim": "Memory unsafety",

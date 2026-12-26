@@ -402,8 +402,9 @@ fn call_child(ctx: &mut Ctx, callback: Value, args: &[Value]) -> Value {
             #[expect(
                 unsafe_code,
                 reason = "the fault transferred these references, and \
-                          `raise_with_slots` transfers each on into the \
-                          exception object's slot or releases it"
+                          `raise_with_slots` takes each of them; whoever built \
+                          the fault gave each slot its declared type and named \
+                          every slot that needs a value"
             )]
             unsafe {
                 ctx.raise_with_slots(class, &message, &slots.into_vec());
@@ -821,8 +822,9 @@ mod tests {
         let id = table.define("{callable}", &["arity", "params"], &[]);
         #[expect(
             unsafe_code,
-            reason = "each row's address is a function of this test that reads the slots \
-                      the row declares, or one nothing here calls"
+            reason = "each `invoke` is a function of this test, which owns its arguments, and \
+                      reads as many as the `arity` slot of its callable names; a callable is \
+                      called by that slot, and nothing reads the row's own `arity`"
         )]
         unsafe {
             table.set_methods(
@@ -895,7 +897,8 @@ mod tests {
         {
             #[expect(
                 unsafe_code,
-                reason = "`request` outlives the child, which is dropped at the end of this block"
+                reason = "`request` outlives the child, which is dropped at the end of this block, \
+                          and nothing reads or replaces its statics"
             )]
             let mut child = unsafe { request.child() };
             let refused = nvs_runtime::call(

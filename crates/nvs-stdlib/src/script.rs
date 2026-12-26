@@ -614,11 +614,11 @@ pub fn run_exit_hooks(
     };
     #[expect(
         unsafe_code,
-        reason = "the report was built by this frame and handed to every hook \
-                  borrowed, so this frame still owns the only reference to it"
+        reason = "this frame built the report and owns one reference to it, and \
+                  each hook only borrows it"
     )]
-    // SAFETY: `Ctx::run_exit_hooks` borrows the report and releases nothing of
-    // it; dropping this handle releases the `Throwable` slot's reference with it.
+    // SAFETY: `Ctx::run_exit_hooks` borrows the report. A hook that stores it
+    // takes a reference of its own, so this handle releases this frame's alone.
     let report = unsafe { OwnedValue::from_raw(report) };
     ctx.run_exit_hooks(report.get());
     drop(report);
@@ -1775,7 +1775,7 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "the child is dropped inside this frame, so the parent \
-                      outlives it as `Ctx::child` requires"
+                      outlives it, and nothing reads or replaces its statics"
         )]
         // The child a `Core\Task` body runs on.
         let mut child = unsafe { ctx.child() };
@@ -1841,7 +1841,7 @@ mod tests {
         // `error` slot states that type.
         let throwable = classes.define("Throwable", &SLOTS, &[]);
         let root = classes.define("RuntimeError", &SLOTS, &[throwable]);
-        classes.define(super::FINISH_MARKER_NAME, &[] as &[&str], &[]);
+        classes.define(super::FINISH_MARKER_NAME, &SLOTS, &[throwable]);
         ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::new(classes), root));
         let desc = ctx
             .class_desc(super::FINISH_MARKER_NAME)
@@ -1849,8 +1849,8 @@ mod tests {
         #[expect(
             unsafe_code,
             reason = "the descriptor comes out of the table this context now \
-                      holds, so it outlives the object, whose one reference is \
-                      handed to the `Thrown`"
+                      holds, so it outlives the object, which has the slots of a \
+                      `Throwable` and whose one reference goes to the `Thrown`"
         )]
         unsafe {
             nvs_runtime::Thrown::from_raw(NvsObj::new(desc).into_raw())
@@ -2018,8 +2018,9 @@ mod tests {
         let id = table.define("{callable}", &["arity", "params"], &[]);
         #[expect(
             unsafe_code,
-            reason = "each row's address is a function of this test that reads the slots \
-                      the row declares, or one nothing here calls"
+            reason = "each `invoke` is a function of this test, which owns its arguments, and \
+                      reads as many as the `arity` slot of its callable names; a callable is \
+                      called by that slot, and nothing reads the row's own `arity`"
         )]
         unsafe {
             table.set_methods(

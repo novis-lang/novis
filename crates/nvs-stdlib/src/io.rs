@@ -5177,14 +5177,14 @@ mod tests {
         Value::array(array)
     }
 
-    /// Releases what [`source`] built, so a case leaves the counters where it
+    /// Releases a value a case built, so the case leaves the counters where it
     /// found them.
     fn discard(src: Value) {
         #[expect(
             unsafe_code,
-            reason = "the case owns the one reference `source` produced and \
-                      has handed it nowhere: `for_each` retains and releases \
-                      each element around the sink"
+            reason = "the case owns one reference to `src`: each member it was \
+                      passed to only borrowed it, and a reference that member \
+                      took of its own is not this one"
         )]
         drop(unsafe { OwnedValue::from_raw(src) });
     }
@@ -5580,7 +5580,10 @@ mod tests {
         let answered = nvs_runtime::call(member, ctx, &args);
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         for argument in args {
-            #[expect(unsafe_code, reason = "the list holds the one reference it built")]
+            #[expect(
+                unsafe_code,
+                reason = "the callers give up their reference to each value of the list, and `member` only borrowed them"
+            )]
             drop(unsafe { OwnedValue::from_raw(argument) });
         }
         answered.map_err(|_| refusal.expect("a non-zero status leaves its message in the context"))
@@ -7080,7 +7083,7 @@ mod tests {
             Ok(handle) => {
                 #[expect(
                     unsafe_code,
-                    reason = "the case owns the one reference `open` returned"
+                    reason = "a member returned `handle` with one reference, which the case owns"
                 )]
                 let handle = unsafe { OwnedValue::from_raw(handle) };
                 assert!(
@@ -7341,11 +7344,12 @@ mod tests {
             .map_err(|_| refusal.expect("a non-zero status leaves its message in the context"))
     }
 
-    /// Releases the handle a case opened with [`handle_on`].
+    /// Releases what a member returned to a case, such as the handle of
+    /// [`handle_on`].
     fn let_go(handle: Value) {
         #[expect(
             unsafe_code,
-            reason = "the case owns the one reference `open` returned"
+            reason = "a member returned `handle` with one reference, which the case owns"
         )]
         drop(unsafe { OwnedValue::from_raw(handle) });
     }
