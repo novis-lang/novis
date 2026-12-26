@@ -2520,8 +2520,9 @@ fn description_of(desc: &ClassDesc, member: &str) -> Result<Value, Fault> {
     if let Some(info) = desc.description() {
         #[expect(
             unsafe_code,
-            reason = "the description belongs to the unit's table, which outlives \
-                      this call, and it is handed to the caller"
+            reason = "the description is immortal in the arena of a table that this context \
+                      keeps, so the retain writes nothing. The value leaves the context only as \
+                      a copy"
         )]
         let info = unsafe { OwnedValue::retained(info) };
         return Ok(info.into_raw());
@@ -2822,7 +2823,8 @@ fn roster(rows: impl Iterator<Item = Value>) -> Value {
     for row in rows {
         #[expect(
             unsafe_code,
-            reason = "the row is live for this call, and the array takes the new reference"
+            reason = "the row is counted by `Rows::Core`, or immortal in the arena of the table \
+                      that this context keeps, and the array takes the new reference"
         )]
         let row = unsafe { OwnedValue::retained(row) };
         out.append(row.into_raw());
@@ -3058,9 +3060,9 @@ nvs_runtime::nvs_helper! {
         };
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's \
-                      class table, which outlives this context and is never \
-                      rewritten while a member of it is running"
+            reason = "`class_desc` gives a descriptor of the unit's table, which this context \
+                      keeps, or a `Core` one that the process keeps. Neither is written after \
+                      the table is shared"
         )]
         let desc = unsafe { &*desc };
         if matches!(
@@ -3134,9 +3136,9 @@ nvs_runtime::nvs_helper! {
             };
             #[expect(
                 unsafe_code,
-                reason = "`class_desc` answers with a pointer into the compiled unit's \
-                          class table, which outlives this context and is never \
-                          rewritten while a member of it is running"
+                reason = "`class_desc` gives a descriptor of the unit's table, which this \
+                          context keeps, or a `Core` one that the process keeps. Neither is \
+                          written after the table is shared"
             )]
             let desc = unsafe { &*desc };
             let Some((slot, name)) = (0..desc.field_count()).find_map(|slot| {
@@ -3319,9 +3321,9 @@ nvs_runtime::nvs_helper! {
         let inside = site.is_some_and(|site| described == Some(site));
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "`class_desc` gives a descriptor of the unit's table, which this context \
+                      keeps, or a `Core` one that the process keeps. Neither is written after \
+                      the table is shared"
         )]
         let desc = described
             .and_then(|name| ctx.class_desc(name))
@@ -3434,9 +3436,9 @@ nvs_runtime::nvs_helper! {
         let described = described.as_text().unwrap_or_default();
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "`class_desc` gives a descriptor of the unit's table, which this context \
+                      keeps, or a `Core` one that the process keeps. Neither is written after \
+                      the table is shared"
         )]
         let desc = ctx.class_desc(described).map(|desc| unsafe { &*desc });
         let Some(constant) = desc.and_then(|desc| desc.constant(name)) else {
@@ -3546,9 +3548,9 @@ nvs_runtime::nvs_helper! {
         };
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "`class_desc` gives a descriptor of the unit's table, which this context \
+                      keeps, or a `Core` one that the process keeps. Neither is written after \
+                      the table is shared"
         )]
         let parent = unsafe { &*desc }.parent();
         Ok(parent.map_or_else(Value::null, Value::text))
@@ -3927,8 +3929,9 @@ nvs_runtime::nvs_helper! {
             })?;
         #[expect(
             unsafe_code,
-            reason = "the description belongs to the unit's table, which outlives \
-                      this call, and it is handed to the caller"
+            reason = "the description is immortal in the arena of a table that this context \
+                      keeps, so the retain writes nothing. The value leaves the context only as \
+                      a copy"
         )]
         let info = unsafe { OwnedValue::retained(info) };
         Ok(info.into_raw())
@@ -4346,9 +4349,9 @@ nvs_runtime::nvs_helper! {
         };
         #[expect(
             unsafe_code,
-            reason = "`class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "`class_desc` gives a descriptor of the unit's table, which this context \
+                      keeps, or a `Core` one that the process keeps. Neither is written after \
+                      the table is shared"
         )]
         match unsafe { &*desc }.refusal(nvs_runtime::Door::Construct) {
             None => {}
@@ -4391,12 +4394,14 @@ nvs_runtime::nvs_helper! {
         // the constructor's own.
         #[expect(
             unsafe_code,
-            reason = "parameter 1 is an array this frame borrows for the whole call. The \
-                      caller keeps its reference and writes nothing through it until the \
-                      call returns, and nothing here reads an entry after the call. \
-                      `class_desc` answers with a pointer into the compiled unit's class table, \
-                      which outlives this context and is never rewritten while a member of it is \
-                      running"
+            reason = "parameter 1 is an array this frame borrows for the whole call. The caller \
+                      keeps its reference and writes nothing through it until the call returns, \
+                      nothing here reads an entry after the call, and the call retains each \
+                      entry before program code runs. `class_desc` gives a descriptor of the \
+                      unit's table, which this context keeps, or a `Core` one that the process \
+                      keeps. Neither is written after the table is shared, and its method table \
+                      was filled before that. A context that gets a copy of the instance has the \
+                      same descriptor"
         )]
         unsafe {
             nvs_runtime::with_array_entries(list, |passed| {

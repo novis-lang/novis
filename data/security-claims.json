@@ -12722,7 +12722,13 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/arr.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_arrays",
+        "case:tests/conformance/in-place/a-compare-to-that-replaces-the-property-does-not-free-a-lent-array.nvst",
+        "test:crates/nvs-stdlib/src/arr.rs::a_callback_that_writes_to_the_subject_walks_what_it_started_with",
+        "test:crates/nvs-stdlib/src/arr.rs::map_keys_stores_the_subject_value_with_a_reference_of_its_own"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12922,7 +12928,14 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/json.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:json",
+        "fuzz:json_reader",
+        "test:crates/nvs-stdlib/src/json.rs::a_failure_after_built_objects_frees_every_one_of_them",
+        "test:crates/nvs-stdlib/src/json.rs::a_failure_inside_a_list_frees_the_elements_built_before_it",
+        "test:crates/nvs-stdlib/src/json.rs::a_scalar_object_is_built_at_its_closing_brace_and_freed_by_a_later_failure"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -13077,7 +13090,12 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-stdlib/src/reflect.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/reflect.rs::a_copied_description_reads_its_own_unit",
+        "test:crates/nvs-stdlib/src/reflect.rs::a_copied_description_of_a_reloaded_unit_throws",
+        "test:crates/nvs-stdlib/src/reflect.rs::property_info_name_is_the_declared_name_and_survives_its_answer_being_released"
+      ]
     },
     {
       "claim": "Memory unsafety",
