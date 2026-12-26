@@ -21,8 +21,14 @@
     },
     {
       "file": "crates/nvs-cli/src/cache.rs",
-      "name": "REPORTED",
+      "name": "from_config::REPORTED",
       "has": "Latch so the refused `file_cache_dir` warning prints once per process.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/cache.rs",
+      "name": "shard_is_private::REPORTED",
+      "has": "Latch so the warning about a cache folder that others can write prints once per process.",
       "life": "process"
     },
     {

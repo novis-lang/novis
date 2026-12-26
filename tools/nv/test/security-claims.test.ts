@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { ROOT } from "../lib/paths.ts";
-import { claimsOf, compare, defaultsOf, guardProblem, importsOf, REGISTRY_TABLES, unsafeFiles, updated, type Row, type World } from "../cmd/security-claims.ts";
+import { claimsOf, compare, defaultsOf, guardProblem, importsOf, REGISTRY_TABLES, sharedPaths, unsafeFiles, updated, type Row, type World } from "../cmd/security-claims.ts";
 
 describe("nv security-claims tables", () => {
   test("the claims are the bold titles of the one section's bullets", () => {
@@ -43,6 +43,14 @@ describe("nv security-claims tables", () => {
       'mod tests { fn f() { linker.func_new("in-a-test", z); } }',
     ].join("\n");
     expect(importsOf(new Map([["src/a.rs", text]]))).toEqual(["a:b/types value", "a:b/types [method]value.size", "wasi:io/poll"]);
+  });
+
+  test("a shared value is a path from the change on that lets it have more than a number", () => {
+    const row = (name: string, life: "process" | "core" | "request") => ({ file: "a.rs", name, has: "x", life });
+    const site = (name: string, type: string) => ({ file: "a.rs", name, line: 1, kind: "static" as const, type });
+    const rows = [row("COUNT", "process"), row("LIST", "core"), row("MINE", "request")];
+    expect(sharedPaths(rows, [site("COUNT", "AtomicU64"), site("LIST", "Mutex<Vec<String>>"), site("MINE", "RefCell<String>")])).toEqual(["a.rs LIST"]);
+    expect(sharedPaths(rows, [site("COUNT", "Mutex<String>")])).toEqual(["a.rs COUNT", "a.rs LIST"]);
   });
 
   test("a file is on the table of unsafe code for its shipped code alone", () => {

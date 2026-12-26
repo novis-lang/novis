@@ -73,6 +73,17 @@ export const PLAIN: ReadonlySet<string> = new Set([
   "ValueText",
 ]);
 
+/** The words a type may have and still contain nothing but numbers, flags and empty locks. `AtomicPtr` is
+ * not one, because what it points at can be anything. */
+const NUMBER = /^(?:Atomic(?:Bool|[IU](?:8|16|32|64|size))|Mutex|Once|OnceLock|Cell|Condvar|bool|[iu](?:8|16|32|64|128|size)|[A-Z][A-Z0-9_]*)$/;
+
+/** Whether a value of `type` is only numbers, flags and empty locks, so it can contain no text and no value
+ * of a request. A list that grows, a reference and a name nobody listed are each a no. */
+export function onlyNumbers(type: string): boolean {
+  const words = type.match(/\b[A-Za-z_]\w*\b(?!\s*::)/g) ?? [];
+  return words.length > 0 && !/[&*]/.test(type) && words.every((w) => NUMBER.test(w));
+}
+
 /** One value the register owes a row for. */
 export interface Site {
   file: string;

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blank, compare, sites, type Row, type Site } from "../cmd/shared-state.ts";
+import { blank, compare, onlyNumbers, sites, type Row, type Site } from "../cmd/shared-state.ts";
 
 const scan = (files: Record<string, string>) => sites(new Map(Object.entries(files)), new Set(["Wrapped"]), new Set(["Plain"]));
 const names = (files: Record<string, string>) => scan(files).sites.map((s) => `${s.file}:${s.line} ${s.name}`);
@@ -97,6 +97,20 @@ describe("nv shared-state sites", () => {
       "fn three() { static ALONE: AtomicU8 = AtomicU8::new(0); }",
     ].join("\n");
     expect(names({ "a.rs": text })).toEqual(["a.rs:1 one::NEXT", "a.rs:2 two::NEXT", "a.rs:3 inner::NEXT", "a.rs:4 ALONE"]);
+  });
+});
+
+describe("nv shared-state onlyNumbers", () => {
+  test("a number, a flag and an empty lock are numbers alone", () => {
+    for (const type of ["AtomicU64", "std::sync::Once", "std::cell::Cell<u64>", "(Mutex<()>, Condvar)", "Cell<[i64; COUNT]>", "OnceLock<bool>", "Mutex<(u64, usize)>"]) {
+      expect([type, onlyNumbers(type)]).toEqual([type, true]);
+    }
+  });
+
+  test("a type that can have a text, a list, a pointer or an unknown value is not", () => {
+    for (const type of ["Mutex<String>", "Mutex<Vec<u8>>", "OnceLock<PathBuf>", "Cell<&'static u8>", "Cell<*const u8>", "AtomicPtr<u8>", "Cell<Option<Step>>", "Chunk", "LazyLock<u8>", ""]) {
+      expect([type, onlyNumbers(type)]).toEqual([type, false]);
+    }
   });
 });
 

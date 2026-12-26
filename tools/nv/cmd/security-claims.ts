@@ -30,7 +30,7 @@ import { ArgError, parseArgs } from "../lib/py.ts";
 import type { Infer } from "../lib/schema.ts";
 import { load, write } from "../lib/store.ts";
 import { securityClaims } from "../schema/security-claims.ts";
-import { readSources, REGISTER as SHARED_STATE, shipped, type Row as SharedRow } from "./shared-state.ts";
+import { onlyNumbers, readSources, REGISTER as SHARED_STATE, shipped, sites, type Row as SharedRow, type Site } from "./shared-state.ts";
 
 export const summary = "hold the register of every path that could break a security claim to the sources (--check)";
 
@@ -109,6 +109,16 @@ export function unsafeFiles(sources: ReadonlyMap<string, string>): string[] {
     .map(([file]) => file);
 }
 
+/** Each `core` and `process` value of `rows` that can contain more than a number. The type in `found` says
+ * it, so a counter that becomes a list is a path from then on. A value with no site is a path too. */
+export function sharedPaths(rows: readonly SharedRow[], found: readonly Site[]): string[] {
+  const numbers = new Set(found.filter((s) => onlyNumbers(s.type)).map((s) => `${s.file} ${s.name}`));
+  return rows
+    .filter((r) => r.life === "core" || r.life === "process")
+    .map((r) => `${r.file} ${r.name}`)
+    .filter((path) => !numbers.has(path));
+}
+
 /** Every table read from the text of the tree at `root`. */
 export function textTables(root: string): Record<string, Table> {
   const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -119,7 +129,7 @@ export function textTables(root: string): Record<string, Table> {
   return {
     "shared-state": {
       claim: "Request or isolate boundary escape",
-      paths: shared.filter((r) => r.life === "core" || r.life === "process").map((r) => `${r.file} ${r.name}`),
+      paths: sharedPaths(shared, sites(readSources(root)).sites),
     },
     "extension-imports": { claim: "Extension sandbox or capability escape", paths: importsOf(readSources(root, ["nvs-ext"])) },
     // `nvs-fuzz-checks` is in no shipped binary.
