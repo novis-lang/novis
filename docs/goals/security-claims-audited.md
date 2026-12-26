@@ -195,6 +195,10 @@ names a shape's class would have to agree on the types, and a literal in an `ext
 writes after a test, such as a string over `null`. Security wins over that, and `clone` gives an object with no flag. It costs one bit of
 the count word. `rule:types/shape-type` has the reason and the declined ways.
 
+**A panic after an owning member took its subject ends the process.** The unwind may have freed the subject, and the caller frees it on every
+status but `OK`. A second free reaches another request's memory, so isolation wins over the other requests of the process. No such panic is known.
+`rule:errors/helper-abi` has the declined ways. It costs nothing where nothing panics.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -330,15 +334,15 @@ The session keeps the judgment, the tests and the register.
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The
 build and clippy are green, and `bun nv security-claims --check` counted 352 `unexamined` rows before this session. No row changed.
 
-- **The hole of the calls by name is closed.** `call_method` and `call_static_on` (`crates/nvs-runtime/src/dispatch.rs`) compare a compiled
-  method with the call through `call_row`. `call_typed_method` has no check. It is for `Core\Router\Gate`, `Parses::format`, the test runner and
-  a partial, and its other callers would need the same proof. The rule is `classes/a-member-called-by-name-is-compared`.
-- Two more holes came up there and have the same fix. `fromJson(string $v)` gave the member a visitor's text as plain, so its parameter must be `mixed`.
-  `fromJson` and `fromRow` could return a value of another type, which the program then read as an object (`built_as`, `crates/nvs-stdlib/src/instance.rs`).
-- Three tests ran for it and are green, and the new case's program gave its `--EXPECT--` on the debug build. No other test or case ran.
-- A search of the tree found no other unchecked call of a fixed name. It did not read `crates/nvs-ir/src/lower/mod.rs:3170` (`onPropertySet`).
-- A context that ends has no current context on its thread now (`Ctx::drop`, 9f5a2dd753). Its test was red before. Only a host with no
-  scheduler dropped a child under its parent, and no shipped command is one. So it is no hole and has no `changes.json` entry.
+- **An owning member that is cancelled freed its subject twice. It is fixed.** The caller of an owning entry releases the subject on every
+  status but `OK`. `run_owned` (`crates/nvs-runtime/src/owned.rs`) asks for the cancellation before the take now, and `run_owning_helper`
+  (`crates/nvs-runtime/src/abi.rs`) returns `OK` for a finished `apply`. A panic after the take ends the process (`Taken`). The Rust test was red
+  before. That a program reaches it through `Core\Session::getSecret` was read in the code and not run, and its entry says `security`.
+- **A thrown decoded exception ended the process. It is fixed** (`push_frame`, `crates/nvs-runtime/src/throwable.rs`). The new case was red before.
+  It has no CVSS vector, because the payload must be plain `bytes`, which the program trusts.
+- The result of a `runAfterResponse` callable is released now. Its test was red before.
+- The two last fixes have no `changes.json` entry: `site --check changes` refuses one for a feature whose own tests did not move.
+- The four new tests are green, and no other test or case ran.
 - One reader each read every non-test `unsafe` use of the crate outside the five guarded files. No second reader looked yet. The
   reports are in `### Next`. `alloc.rs` had no suspect. `spool.rs`, `routes.rs`, `peer.rs` and `csrf.rs` have the word in comments only, and
   `floor.rs` and `stream.rs` have it in tests only. Not read: `throwable.rs` before line 570, and parts of `identity.rs`, `record.rs`,
@@ -350,18 +354,11 @@ build and clippy are green, and `bun nv security-claims --check` counted 352 `un
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The first two items may be holes, so each gets its test first.
+Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-- [ ] **Read, not run: a thrown decoded exception may end the process.** `Thrown::push_frame` (`crates/nvs-runtime/src/throwable.rs:1182`) calls
-  `NvsArray::append`, which panics where the key 9223372036854775807 is taken, inside `extern "C"`. `Core\Serialize::decode` stores such a `backtrace`.
-  To test it, encode a class `Bogus` with the four properties of an exception in their order, rename it in the bytes to a
-  `Fault extends RuntimeError`, and throw what the decode returns. The payload must be plain `bytes`, and `assertTrusted` takes only text. The fix is
-  `try_append`, which gives the value back. A partial search found no other such `append`.
-- [ ] **Read, not run: an owning helper that is cancelled may release its subject twice** (`crates/nvs-runtime/src/abi.rs:1041`, `:1429` and
-  `crates/nvs-runtime/src/owned.rs:234`). `run_owned` takes the subject, then `run_helper` returns a status other than OK, and the caller releases it
-  again. A panic inside `apply` does the same. It needs a member with `owns` whose `check` waits and returns OK after a cancel, such as
-  `getSecret` (`crates/nvs-stdlib/src/session.rs:2516`).
-- [ ] Read, not run: the result of a `runAfterResponse` callable is never released (`crates/nvs-runtime/src/deferred.rs:417`). It is a leak per request.
+- [ ] `crates/nvs-runtime/src/array.rs:4354`, `nvs_array_spread_owned`: the causes of the last fixes were not searched for once more. Look for another call
+  that takes a reference and may then return a status other than `OK`. The caller of this one also keeps the subject on an error. Then look for a
+  result that a `match` on `Outcome` ignores, and read `crates/nvs-ir/src/lower/mod.rs:3170` (`onPropertySet`) for an unchecked call by name.
 - [ ] `crates/nvs-runtime/src/script.rs:341` and others: safe functions that need more than they say. No caller in the tree breaks one, by a narrow search:
   - `scoped` (`crates/nvs-runtime/src/script.rs:341`, `inproc.rs:342`) may leave a dead reference where `run` returns an `Installed` guard.
   - Two contexts dropped out of order on one stack arm a freed word (`crates/nvs-runtime/src/budget.rs:1372`). `linked`
@@ -372,6 +369,15 @@ Stage 5, the runtime's `unsafe` code. No confirmed hole is open. The first two i
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the rest: a second reader gets each path without the first one's reasons. Then the rows get their guards. Not settled: `nvs_copy_count`
   (`ctx/trace.rs:1157`), whether a `finally` runs while `release_statics` has no statics (`ctx/isolate.rs:1163`), and on macOS more than 256 exits in
   one turn of `child_watch.rs:874`.
+
+The full gate of the owning entry, the exception and the after-response result may be red in these:
+
+- A test that wants a contained `FATAL` from a panic in an `apply`, or from the debug build's memory backstop in an owning member. Both end the
+  process now. A fuzz target that calls an owning entry over its memory ceiling is one place to look.
+- A test that reads the item list of `abi.rs` or counts `run_helper`, such as `crates/nvs-runtime/tests/primitives_never_panic.rs`.
+  A test that counts the allocations of after-response work.
+- The unsafe register and the numbers page, because `abi.rs` and `deferred.rs` have new `unsafe` blocks. The proofs and website stamps of
+  `Core\Session::getSecret`, `Core\Serialize::decode` and `Core\Task::runAfterResponse`, and `docs/ground-rules.md` for the changed rule.
 
 The full gate of the calls by name may be red in these:
 
