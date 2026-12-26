@@ -704,9 +704,9 @@ pub(crate) struct Env<'a> {
     ///
     /// One rule reads it: `rule:security/secret-qualifier`'s container refusal
     /// (`crate::expr::quals::reject_secret_into_container`), which steps aside
-    /// for an argument because `rule:security/secret-sinks-refuse` names three
+    /// for an argument because `rule:security/secret-sinks-refuse` names two
     /// positions a credential legitimately reaches — a bound database
-    /// parameter, a process argv, an outbound request — and all three are
+    /// parameter and an outbound request — and both are
     /// written as an `array<mixed>` argument. What decides an argument is the
     /// call's own rules, which are the sink refusals in that module.
     ///

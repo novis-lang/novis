@@ -2074,7 +2074,9 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "One `Core\\Test\\SentRequest` for each request, in the order the program sent them. \
           The list is empty when the program sent nothing. Nothing in a request is `tainted`, \
-          because the program wrote all of it.",
+          because the program wrote all of it. A `secret` value is a value the program must keep \
+          hidden, such as a password. If the program sent one, it is plain text here, so a test \
+          can compare it.",
     errors: &[],
 };
 

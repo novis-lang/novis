@@ -7,5 +7,8 @@ A `SentRequest` has four methods. `method()` returns the HTTP method, such as `C
 request did not have it. The name can use upper or lower case letters. `body()` returns the body as
 `bytes`. Reading the list does not clear it. Before your program sends anything, the list is empty.
 
+A `secret` value is a value your program must keep hidden, such as a password. If your program sent
+one, it is plain text in the `SentRequest`. A test can then compare it with the value it expects.
+
 **The examples below** show how to read one request, how the list grows with each request, and a
 test of an API client that must send a token.

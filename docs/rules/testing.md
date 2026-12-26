@@ -1207,6 +1207,12 @@ everything below the table — the pool, the framing, a content coding, a redire
 is proved against a loopback origin instead. A described session is what a handshake *reports*, not a
 handshake: nothing verifies its chain and no anchor trusts its CA.
 
+**A `secret` the program sent reads back from a `SentRequest` as plain text.** A request is recorded as
+the text of its URL, headers and body, and nothing in that text says which part was `secret`. The
+record exists only after the program itself called `answerHttp`, which throws in work a server runs, so
+no served request reaches it. A test compares the token its client sent, and that is what the record is
+for.
+
 `tlsSession` is what puts the seven `Core\Http\TlsInfo` members within a Novis program's reach without
 a network, so each has its example, bench and attack ([`testing/feature-proofs`](testing.md#testing-feature-proofs)), and a test of a
 program that audits its outbound sessions can be written. Every option has a default: `TLSv1.3` over
@@ -1249,6 +1255,8 @@ two outputs once, for the life of the task that holds the handle. A program outs
   beyond one check of an empty list per `Core\Process` call.
 
 **Declined:**
+- **`header()` and `body()` that return `secret` text.** `Core\Test::assertSame` refuses a `secret`, so
+  every test of a header or a body would need `Core\Secret::reveal()`, also where nothing was secret.
 - **One switch for HTTP rows and process rows.** A test that answers one HTTP call would then fail
   every real command it runs, such as a `git` its fixture needs. Each switch takes the test off the
   one outside world its rows describe.

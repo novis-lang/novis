@@ -5165,6 +5165,11 @@ apart and two ways for one token to be described.
 A range is answered when it is a string, heredoc or `bytes` literal token whose static type carries
 `secret`, or an interpolation slot inside one whose interpolated expression does. Nothing else.
 
+A literal's static type is the type of the place it is written in: a variable, an argument, a `return`,
+an array element, a field, a constant, or a default of a parameter or a property. The value is followed
+through parentheses, `.`, `??`, a ternary, a `match` arm, a `catch` arm and `as`. An array's key and a
+plain field beside a `secret` one stay readable (`crates/nvs-types/src/redaction.rs`).
+
 **Never an identifier** — a variable or property name is a name, not a secret, and concealing it hides
 no bytes while making the file unreadable for the developer whose editor it is. **Never a type
 annotation** — `secret string` is the declaration doing its job, and it is how a reader knows the

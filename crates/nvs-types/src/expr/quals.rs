@@ -2229,9 +2229,9 @@ pub(crate) fn reject_qualified_untyped_value(
 /// `secret`.
 ///
 /// **An argument list steps aside**, through [`Env::in_call_argument`].
-/// `rule:security/secret-sinks-refuse` names three positions a credential
-/// legitimately reaches — a bound database parameter, a process argv, an
-/// outbound request — and every one of them is written as an `array<mixed>`
+/// `rule:security/secret-sinks-refuse` names two positions a credential
+/// legitimately reaches — a bound database parameter and an outbound
+/// request — and each of them is written as an `array<mixed>`
 /// argument, so refusing there would make the qualifier unusable for its own
 /// purpose. What an argument owes is that rule's sinks, above. The value is
 /// noted on [`Env::secret_in_arguments`] instead, because a statement call

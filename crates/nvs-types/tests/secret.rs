@@ -382,9 +382,9 @@ fn a_secret_stored_into_a_shape_field_is_refused_where_the_field_is_declared_wid
 
 #[test]
 fn a_secret_bound_as_a_database_parameter_is_still_accepted() {
-    // `rule:security/secret-sinks-refuse` leaves three positions open — a
-    // bound database parameter, a process argv, an outbound request — and all
-    // three are written as an `array<mixed>` argument, so the container
+    // `rule:security/secret-sinks-refuse` leaves two positions open — a
+    // bound database parameter and an outbound request — and both
+    // are written as an `array<mixed>` argument, so the container
     // refusal steps aside for the whole of an argument list. Refusing here
     // would make the qualifier unusable for its own purpose.
     let diags = check_in_method(

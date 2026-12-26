@@ -3108,10 +3108,13 @@ the value as a type it does not have. The checker cannot decide it alone, becaus
 class. **What it spends:** one helper call per such test, and nothing for any other test
 (`tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`).
 
-**Three positions are deliberately not on the list**: bound database parameters, a process argv, and
-an outbound request's headers and body. A credential legitimately needs to reach a driver, a
-subprocess or an outbound call, and refusing there would make the qualifier unusable for its own
-purpose. This closes *accidental* exposure, not *intentional, narrow* use. An attribute payload is the
+**Two positions are deliberately not on the list**: bound database parameters, and an outbound
+request's headers and body. A credential legitimately needs to reach a driver or an outbound call, and
+refusing there would make the qualifier unusable for its own purpose. This closes *accidental*
+exposure, not *intentional, narrow* use. The path, the arguments and the `env` of `Core\Process::run`
+and `Core\Process::spawn` do refuse one, because the system can show a process's arguments to every
+user of the machine. A program that needs it there writes `Core\Secret::reveal()` with its reason
+(`tests/conformance/reject/process-run-and-spawn-refuse-a-secret.nvst`). An attribute payload is the
 one sink with no way out at all, being folded into the program's own metadata; the fix is to carry the
 name of where to read the secret from.
 
@@ -3257,9 +3260,18 @@ inherit it. A suggestion whose edit touches a concealed literal is left out of t
 its replacement could quote it; `nvs check --fix` still applies it. A file that does not parse has
 no checker answer, so a snippet under a syntax error is printed as written.
 
+`nvs meta --json <entry>` masks the same literals in a default, a signature and a constant's value, and
+so do the completion row of a constant and the hover that lists a value's path. Each reads the source
+through `SourceFile::shown_text` or `SourceFile::masked`.
+
 A debugger shows the value a function returned redacted when its resolved return type contains a
 `secret` at any depth: behind an alias, in an array or in a field of a shape
 (`may_return_secret` in `crates/nvs-ir/src/lower/mod.rs`).
+
+**The compile cache has a `secret` literal as it is written.** A compiled program needs its constants,
+and the source file beside it has the same text. So the cache is guarded as a file and not masked: each
+folder it creates is private to the account that runs `nvs` (`publish` in `crates/nvs-cli/src/cache.rs`,
+`create_private_root` in `crates/nvs-config/src/data.rs`). No command prints an entry.
 
 The mask keeps the literal's length visible. That is the trade an editor's decoration already makes
 ([`ide/redaction-covers-bytes-only`](ide.md#ide-redaction-covers-bytes-only)), and it buys a caret that stays under the code it names.
@@ -3271,6 +3283,8 @@ dump holds no literal with no editor running, and no decoration anywhere puts a 
 rendering this rule has already redacted.
 
 **Declined:**
+- **Encrypting the compile cache.** The key would be a file of the same account, so whoever reads the
+  cache reads the key too, and every warm start would pay for the decryption.
 - **`[redacted]` in place of the literal.** It hides the length, and it moves every character after
   it on the line, so a caret drawn from the record's columns lands under the wrong code.
 

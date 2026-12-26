@@ -438,9 +438,9 @@ codes! {
     /// row reads a *declared* type, so a secret that reaches a record through a
     /// container has nothing left to be redacted off.
     ///
-    /// `rule:security/secret-sinks-refuse` names three positions a credential
-    /// legitimately reaches — a bound database parameter, a process argv, an
-    /// outbound request — and each is written as an argument, so an argument
+    /// `rule:security/secret-sinks-refuse` names two positions a credential
+    /// legitimately reaches — a bound database parameter and an outbound
+    /// request — and each is written as an argument, so an argument
     /// list is where this steps aside and the call's own rules decide.
     pub const E_SECRET_INTO_CONTAINER: Code = Code::new("E0824").card(
         "A `secret` value cannot be stored in an array element or a field whose type is not \

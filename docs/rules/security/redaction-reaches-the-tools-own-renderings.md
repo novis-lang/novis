@@ -27,6 +27,11 @@ A debugger shows the value a function returned redacted when its resolved return
 `secret` at any depth: behind an alias, in an array or in a field of a shape
 (`may_return_secret` in `crates/nvs-ir/src/lower/mod.rs`).
 
+**The compile cache has a `secret` literal as it is written.** A compiled program needs its constants,
+and the source file beside it has the same text. So the cache is guarded as a file and not masked: each
+folder it creates is private to the account that runs `nvs` (`publish` in `crates/nvs-cli/src/cache.rs`,
+`create_private_root` in `crates/nvs-config/src/data.rs`). No command prints an entry.
+
 The mask keeps the literal's length visible. That is the trade an editor's decoration already makes
 (`rule:ide/redaction-covers-bytes-only`), and it buys a caret that stays under the code it names.
 
@@ -37,5 +42,7 @@ dump holds no literal with no editor running, and no decoration anywhere puts a 
 rendering this rule has already redacted.
 
 **Declined:**
+- **Encrypting the compile cache.** The key would be a file of the same account, so whoever reads the
+  cache reads the key too, and every warm start would pay for the decryption.
 - **`[redacted]` in place of the literal.** It hides the length, and it moves every character after
   it on the line, so a caret drawn from the record's columns lands under the wrong code.

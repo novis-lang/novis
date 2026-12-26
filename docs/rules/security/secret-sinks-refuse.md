@@ -79,10 +79,13 @@ the value as a type it does not have. The checker cannot decide it alone, becaus
 class. **What it spends:** one helper call per such test, and nothing for any other test
 (`tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst`).
 
-**Three positions are deliberately not on the list**: bound database parameters, a process argv, and
-an outbound request's headers and body. A credential legitimately needs to reach a driver, a
-subprocess or an outbound call, and refusing there would make the qualifier unusable for its own
-purpose. This closes *accidental* exposure, not *intentional, narrow* use. An attribute payload is the
+**Two positions are deliberately not on the list**: bound database parameters, and an outbound
+request's headers and body. A credential legitimately needs to reach a driver or an outbound call, and
+refusing there would make the qualifier unusable for its own purpose. This closes *accidental*
+exposure, not *intentional, narrow* use. The path, the arguments and the `env` of `Core\Process::run`
+and `Core\Process::spawn` do refuse one, because the system can show a process's arguments to every
+user of the machine. A program that needs it there writes `Core\Secret::reveal()` with its reason
+(`tests/conformance/reject/process-run-and-spawn-refuse-a-secret.nvst`). An attribute payload is the
 one sink with no way out at all, being folded into the program's own metadata; the fix is to carry the
 name of where to read the secret from.
 
