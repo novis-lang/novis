@@ -403,15 +403,27 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
   - A way to see it without ASAN: give the parent's `ClassTable` a guard through `keep_code`, whose `drop` records `budget::live_bytes()`, and compare an answer of 64 KiB with `null`. The child's
     program must install another table, because `Ctx::isolate` copies the parent's. `crates/nvs-host/tests/deferred.rs` has a hand-made callable for `Ctx::defer`, and
     `tests/placed_path.rs` a resolver for a placed path.
+  - The shape of the first test, designed and not written. It goes beside `a_child_abandoned_before_its_first_turn_frees_its_argument_before_its_program`. The parent starts the child, calls
+    `suspend_current(Waiting::Yielded)` once, then `abandon()`, and returns. The child installs its own table, defers a callable and returns the bytes. The guard is `Send + Sync`, so it writes to an `AtomicIsize`.
+  - The shape of the second, designed and not written. A unit test in `placed.rs` calls `cross` itself, under `nvs_runtime::script::scoped`, with a path entry and a parent context that is dropped first.
+    The encoded answer is alive at the drop of the table, so compare `live_bytes()` after `cross` with the reading at the drop, for `null` and for a long array of `int`. The two differences must be equal.
+    Bytes do not show the wrong order well, because their encoded size is near their size in memory.
   - Then the row of `isolate.rs`, whose blocks at `copy_graph_to` and `discard_value` need their guards, and the row of `placed.rs`.
 - [ ] `crates/nvs-host/src/scheduler.rs:1087`: the false or incomplete reasons that the second readers named, and their rows. Each was read by a reader alone:
-  - The code of each was read this session, and nothing of it was changed. The fixes that were chosen:
+  - The code of each was read twice, and nothing of it was changed. No fix below is written or compiled. The fixes that were chosen:
     - `data.rs`: refuse a path with a NUL with `InvalidInput`, and read `last_os_error()` before `drop(descriptor)`. The test calls `platform::create` with such a path.
-    - `trust.rs`: `walk`, `examine` and `readable_by_others` become `unsafe` functions with a `# Safety` section. They have five callers, one of them a test.
+    - `trust.rs`: `walk`, `examine`, `readable_by_others` and `copy_sid` become `unsafe` functions with a `# Safety` section. The other functions with a `PSID` (`trusted`, `sid_text`, `account_name`,
+      `in_administrators`) take a `&Sid` and stay safe, and `trusted` takes an `Option<Sid>`. `equal` goes away: a SID is a whole number of words, so `==` on two `Sid` gives the same result.
     - `dispatch.rs`: the reader takes bytes to each line feed and converts them lossily, in a function with its own test. A line that is not UTF-8 ends the reader today, and the next print then panics.
-    - `serve.rs`: `bind_one` adds `0o177` to its mask, so no file of another thread gets a wider mode during the bind. For the descriptors, `nvs dap` can skip the `LISTEN_` names in `set_env`.
-    - `fuzz.rs`: `Owned::adopt` becomes `unsafe`, or takes an `OwnedValue`. `OwnedValue::bytes` is safe already. It has six uses.
-    - `dap/stdio.rs`: decide whether the pipes' write handles stay open on Windows, because a thread with the old handle could write to a file that got its number.
+    - `serve.rs`: the mask of `bind_one` is `0o077 | (0o777 & !mode)`, so no file of another thread is open to another account during the bind, and `set_permissions` then gives the socket its mode.
+      `set_env` of `nvs dap` skips `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`. Run the test of the bind with `bun nv linux-test`.
+    - `fuzz.rs`: `Owned::adopt` becomes `unsafe`. `OwnedValue::bytes` replaces its use for the key, and one helper that returns `Result<Owned, i32>` serves `call` and `jwt_verified`. The uses in
+      `fuzz/event_stream.rs` and `fuzz/socket_client.rs` need a block, so check whether the register then wants a row for each file.
+    - `dap/stdio.rs`: the pipes still close, because their readers wait for the end. `Drop for Pipes` keeps `io::stdout().lock()` and `io::stderr().lock()` while it moves the streams, so a write of `std`
+      ends before the move or uses the new handle. A child process that starts at that moment is not covered.
+    - `scheduler.rs`: the reason says that a forced unwind starts in `yield_on`, which took `RUNNING` off, and that `ctx` drops with the stack while the yielder is still there.
+    - `sqlite/files.rs`: SQLite's bundled source reads only `pAppData`, `mxPathname`, `zName` and `xOpen` of the record in the platform's methods, by a search for `pVfs->`. All four are set here.
+    - `elevate.rs`: `FreeConsole` fails only where there is no console, which is a belief about Windows and was not looked up. The reason must not say that its result is checked.
   - `crates/nvs-host/src/scheduler.rs:1087` and `:2170`: a forced unwind leaves the body and clears neither pointer. `ctx` drops with the stack, and `RUNNING` is empty because `yield_on` took it.
   - `crates/nvs-config/src/data.rs:1034`: `CreateDirectoryW` cuts a path at a NUL inside it, where `std` refuses it. `drop(descriptor)` also runs before `last_os_error()`. Fix both.
   - `crates/nvs-config/src/trust.rs:1127`: a failed call allocates nothing. `:1284`: the ACL must not be null, and `walk` is a safe function that takes a raw pointer.
