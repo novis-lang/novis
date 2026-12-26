@@ -1480,6 +1480,19 @@ fn rendered(refusal: &Diagnostic, sources: &SourceMap) -> String {
 mod tests {
     use super::*;
 
+    /// The place of a refusal is read once, so the next reload on this thread never reports it.
+    #[test]
+    fn the_place_of_a_refusal_is_gone_once_it_is_read() {
+        let refusal = Diagnostic::error(
+            nvs_diagnostics::code::E_BAD_DIRECTIVE,
+            "`[server] workers` is not a number",
+        );
+        rendered(&refusal, &SourceMap::new());
+        let at = take_refused_at().expect("the refusal just rendered");
+        assert_eq!(at.message, refusal.message);
+        assert!(take_refused_at().is_none(), "the place is still there");
+    }
+
     /// A stopped compile's record is at the `debug` level, so a server's default log level does
     /// not print it, and it names every count of its work.
     #[test]

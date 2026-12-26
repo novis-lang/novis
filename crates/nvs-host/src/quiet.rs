@@ -330,6 +330,19 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_dropped_watch_leaves_no_wake_behind() {
+        let listed = |id: u64| lock_watchers().iter().any(|(of, _)| *of == id);
+        let (ended, waiting) = (on_collect(|| {}), on_collect(|| {}));
+        let (first, second) = (ended.0, waiting.0);
+        assert!(listed(first) && listed(second));
+        drop(ended);
+        assert!(!listed(first), "the wake outlived its watch");
+        assert!(listed(second), "the drop removed another thread's wake");
+        drop(waiting);
+        assert!(!listed(second));
+    }
+
+    #[test]
     fn a_core_rests_once_after_the_short_idle_and_again_only_after_work() {
         let _clock = IDLE_CLOCK.lock();
         let mut quiet = Quiet::default();

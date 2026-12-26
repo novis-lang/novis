@@ -15,6 +15,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
 use std::ops::Deref;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::Duration;
 
@@ -372,6 +373,96 @@ fn a_pooled_connection_is_always_bound_as_its_block() {
             .expect("open")
             .is_poolable(),
         "a search left paging keeps the connection out of the pool"
+    );
+}
+
+/// A directory on loopback that serves any number of connections and binds every login. It answers
+/// `whoami` with the one of `users` that its connection sent, and counts the connections.
+fn whoami_peer(users: [&'static str; 2]) -> (u16, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
+    let port = listener.local_addr().expect("its address").port();
+    let accepted = Arc::new(AtomicUsize::new(0));
+    let counting = Arc::clone(&accepted);
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(stream) = stream else { return };
+            counting.fetch_add(1, Ordering::SeqCst);
+            thread::spawn(move || whoami_serve(stream, users));
+        }
+    });
+    (port, accepted)
+}
+
+/// One connection of [`whoami_peer`]. The first message is the bind, and each later one is
+/// `whoami`.
+fn whoami_serve(mut stream: TcpStream, users: [&str; 2]) {
+    let mut received = Vec::new();
+    let (mut at, mut id) = (0, 0);
+    let mut chunk = [0u8; 4096];
+    while let Ok(count @ 1..) = stream.read(&mut chunk) {
+        received.extend_from_slice(&chunk[..count]);
+        while let Ok(Some((head, length))) = ber::header(&received[at..])
+            && received.len() >= at + head + length
+        {
+            at += head + length;
+            id += 1;
+            let bound = users.iter().find(|user| {
+                received
+                    .windows(user.len())
+                    .any(|part| part == user.as_bytes())
+            });
+            let mut answer = Writer::new();
+            answer.constructed(tag::SEQUENCE, |msg| {
+                msg.integer(tag::INTEGER, id);
+                msg.constructed(if id == 1 { 0x61 } else { 0x78 }, |done| {
+                    done.integer(tag::ENUMERATED, 0);
+                    done.octets(tag::OCTET_STRING, b"");
+                    done.octets(tag::OCTET_STRING, b"");
+                    if id > 1 {
+                        done.octets(0x8b, bound.expect("a bound user").as_bytes());
+                    }
+                });
+            });
+            stream.write_all(&answer.into_bytes()).ok();
+        }
+    }
+}
+
+/// Two blocks name one server and two users. A request of one block never gets the pooled
+/// connection that is bound as the other block's user.
+// covers: Core\Ldap::connect
+#[test]
+fn two_blocks_on_one_server_never_share_a_pooled_connection() {
+    const USERS: [(&str, &str); 2] = [("shop", "cn=shop-reader"), ("blog", "cn=blog-reader")];
+    let (port, accepted) = whoami_peer(USERS.map(|(_, user)| user));
+    let block = |user: &str| LdapDirectory {
+        tls: Some("none".to_owned()),
+        user: Some(user.to_owned()),
+        ..block_at(&format!("ldap://127.0.0.1:{port}"), None)
+    };
+    let config = snapshot(
+        USERS.map(|(name, user)| (name, block(user))).into(),
+        CapLdap {
+            connect: list(&["shop", "blog"]),
+            cleartext: list(&["127.0.0.1"]),
+            ..CapLdap::default()
+        },
+    );
+    for _ in 0..2 {
+        for (name, user) in USERS {
+            let mut ctx = ctx_over(&config);
+            let key = ldap::connect(&mut ctx, name).expect("the block opens");
+            assert_eq!(
+                ldap::who_am_i(&mut ctx, key).expect("whoami answers"),
+                user,
+                "the block `{name}` has a connection of another user"
+            );
+        }
+    }
+    assert_eq!(
+        accepted.load(Ordering::SeqCst),
+        2,
+        "the second request of each block reuses that block's connection"
     );
 }
 

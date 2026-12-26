@@ -211,6 +211,14 @@ mod tests {
         let again = resource("Shop\\Thing0", 9).expect("a class already made");
         assert_eq!(resource_of(again), Some(("Shop\\Thing0".to_owned(), 9)));
         released(again);
+        // A resource means something in its own request only, so no copy takes it to another one.
+        let held = resource("Shop\\Thing0", 9).expect("a class already made");
+        let refused = nvs_runtime::copy_graph_to(held, &nvs_runtime::Receiving::nothing())
+            .expect_err("a resource is not copied");
+        assert!(refused.to_string().contains("Shop\\Thing0"), "{refused}");
+        let held = resource("Shop\\Thing0", 9).expect("a class already made");
+        let refused = nvs_runtime::encode(held).expect_err("a resource is not written as bytes");
+        assert!(refused.to_string().contains("Shop\\Thing0"), "{refused}");
         let count = RESOURCES.lock().len();
         assert_eq!(count, RESOURCES_MAX);
     }

@@ -669,6 +669,38 @@ mod tests {
         assert_eq!(tokens.join().expect("the token server").len(), 3);
     }
 
+    /// A second application, or a reload, can have a block of the same name with another client. It
+    /// gets a token of its own and never the one kept for the first grant.
+    // covers: Core\Mail::send
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn two_grants_under_one_block_name_never_share_a_token() {
+        let (certificate, _dir, ca) = localhost();
+        trust(&ca);
+        let (port, tokens) = token_server(
+            certificate,
+            vec![
+                (200, r#"{"access_token":"tok-shop","expires_in":3600}"#),
+                (200, r#"{"access_token":"tok-blog","expires_in":3600}"#),
+            ],
+        );
+        let cache = Cache::default();
+        let shop = grant(port, None);
+        let mut blog = grant(port, None);
+        blog.client_id = "blog".to_owned();
+        let now = Instant::now();
+        let token = |grant: &Grant| {
+            token_at(&cache, grant, "office", now, soon(), "Core\\Mail::send").expect("a token")
+        };
+        assert_eq!(token(&shop), "tok-shop");
+        assert_eq!(token(&blog), "tok-blog");
+        assert_eq!(token(&blog), "tok-blog", "the kept token of the same grant");
+        assert_eq!(tokens.join().expect("the token server").len(), 2);
+    }
+
     /// A block with a refresh token sends it with the refresh-token grant.
     // covers: Core\Mail::send
     #[cfg_attr(

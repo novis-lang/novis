@@ -2046,14 +2046,19 @@ mod tests {
 
     /// The `TICKETS` component as an extension of `host`.
     fn tickets(host: &Host) -> Loaded {
-        let bytes = wat::parse_str(TICKETS).expect("the test component compiles");
         let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Tickets", "interface": "shop:tickets/api",
   "resources": [{"name": "Ticket"}],
   "methods": [
     {"name": "open", "params": [{"name": "spins", "type": "int"}], "returns": "Ticket"},
     {"name": "spin", "params": [], "returns": "int"}]}"#;
+        component(host, TICKETS, manifest)
+    }
+
+    /// The component `text` with `manifest`, as an extension of `host`.
+    fn component(host: &Host, text: &str, manifest: &str) -> Loaded {
+        let bytes = wat::parse_str(text).expect("the test component compiles");
         Loaded {
-            path: "tickets.nvsx".into(),
+            path: "test.nvsx".into(),
             sha256: String::new(),
             memory: None,
             grants: nvs_config::extension::Granted::default(),
@@ -2139,6 +2144,39 @@ mod tests {
         let end = ended(request.end(), &spent, Instant::now());
         assert!(end.is_none(), "the end drive ran past its bound: {end:?}");
         assert_eq!(host.live_instances(), 0, "the instance place is free again");
+    }
+
+    /// Two requests that call one extension of the process each have an instance of their own, so
+    /// a number one of them left in the guest is not in the other one.
+    #[test]
+    fn two_requests_never_share_the_globals_of_an_extension() {
+        const COUNTER: &str = r#"(component
+  (core module $m
+    (global $n (mut i64) (i64.const 0))
+    (func (export "bump") (result i64)
+      (global.set $n (i64.add (global.get $n) (i64.const 1)))
+      (global.get $n)))
+  (core instance $i (instantiate $m))
+  (func $bump (result s64) (canon lift (core func $i "bump")))
+  (instance $api (export "bump" (func $bump)))
+  (export "shop:counter/api" (instance $api)))"#;
+        let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Counter",
+  "interface": "shop:counter/api",
+  "methods": [{"name": "bump", "params": [], "returns": "int"}]}"#;
+        let process = super::host().expect("the process's host starts");
+        let mut set = Set::default();
+        set.insert(component(process, COUNTER, manifest))
+            .expect("the set takes the extension");
+        let served = Tested(Arc::new(set));
+        let bump = |ctx: &mut Ctx| {
+            nvs_runtime::extension::Extensions::call(&served, ctx, "Shop\\Counter", "bump", &[])
+                .expect("the guest counts")
+                .as_int()
+        };
+        let (mut first, mut second) = (Ctx::buffered(), Ctx::buffered());
+        assert_eq!(bump(&mut first), Some(1));
+        assert_eq!(bump(&mut first), Some(2), "one request keeps its instance");
+        assert_eq!(bump(&mut second), Some(1), "the global of another request");
     }
 
     /// `rule:errors/on-limit`: a guest call that waits past the request's wall deadline is dropped

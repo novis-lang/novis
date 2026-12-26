@@ -5453,6 +5453,99 @@ pub(crate) mod tests {
         assert_eq!(*reply.borrow(), "own");
     }
 
+    /// A shared store that keeps what `SET` writes, for as many connections as come.
+    fn keeping() -> String {
+        let (listener, url) = listening();
+        let entries = Arc::new(Mutex::new(std::collections::HashMap::new()));
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else { return };
+                let entries = Arc::clone(&entries);
+                std::thread::spawn(move || {
+                    let mut reading = BufReader::new(stream.try_clone().expect("a second handle"));
+                    while let Some(command) = command_of(&mut reading) {
+                        let reply = if command[0] == b"SET" {
+                            entries
+                                .lock()
+                                .insert(command[1].clone(), command[2].clone());
+                            b"+OK\r\n".to_vec()
+                        } else if let Some(entry) = entries.lock().get(&command[1]) {
+                            let head = format!("${}\r\n", entry.len());
+                            [head.as_bytes(), entry, b"\r\n"].concat()
+                        } else {
+                            b"$-1\r\n".to_vec()
+                        };
+                        if stream.write_all(&reply).is_err() {
+                            return;
+                        }
+                    }
+                });
+            }
+        });
+        url
+    }
+
+    /// The parts of the next command a client sent, or `None` at the end of its input.
+    fn command_of(reading: &mut impl BufRead) -> Option<Vec<Vec<u8>>> {
+        fn count(reading: &mut impl BufRead, mark: char) -> Option<usize> {
+            let mut line = String::new();
+            reading.read_line(&mut line).ok()?;
+            line.trim_end().strip_prefix(mark)?.parse().ok()
+        }
+        (0..count(reading, '*')?)
+            .map(|_| {
+                let length = count(reading, '$')?;
+                let mut part = vec![0; length + 2];
+                reading.read_exact(&mut part).ok()?;
+                part.truncate(length);
+                Some(part)
+            })
+            .collect()
+    }
+
+    /// Two applications with one key ring share a store and its keys. A secret one of them wrote
+    /// is a miss in the other, because the entry is sealed for the application that wrote it.
+    // covers: Core\Cache\Store::getSecret
+    #[test]
+    fn a_shared_secret_of_another_application_is_a_miss() {
+        let written = format!(
+            "[capabilities]\ncache.shared = true\n\n[cache.shared]\nurl = \"{}\"\n",
+            keeping()
+        );
+        let under = |app: &str| {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(Arc::new(nvs_config::Snapshot {
+                blocks: vec![std::path::PathBuf::from(app)],
+                ..(*granting(&written)).clone()
+            }));
+            ctx.set_random_state(23);
+            open_configured(&ctx, MEMBER, "").expect("the store is there");
+            ctx
+        };
+        let ring = crate::keyring::tests::ring_of(&[&[7_u8; 32]]);
+        let keys = crate::keyring::tests::borrowed(&ring);
+        let at = Sealing {
+            tier: Tier::Shared,
+            key: b"token",
+            ring: &keys,
+            member: "getSecret",
+            who: "test",
+        };
+        let (mut shop, blog) = (under("/srv/shop"), under("/srv/blog"));
+        seal_and_store(&mut shop, &at, b"hunter2", 3_600_000_000_000).expect("the store answers");
+        let own = opened(&shop, &at)
+            .expect("the store answers")
+            .expect("its own application opens the entry");
+        assert_eq!(own.value.as_text(), Some("hunter2"));
+        discard(own.value);
+        assert!(
+            opened(&blog, &at).expect("the store answers").is_none(),
+            "another application read the secret"
+        );
+        close_shared();
+        discard(ring);
+    }
+
     /// During a reload two configurations run side by side, and each request reaches the store of
     /// its own one, also after a request of the other one opened its store.
     #[test]

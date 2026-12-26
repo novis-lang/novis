@@ -356,6 +356,35 @@ fn a_reload_entry_runs_after_a_saved_configuration() {
     );
 }
 
+/// A static that one run changes has its first value again in the next run, because each run is an
+/// isolate of its own.
+#[test]
+fn a_scheduled_run_does_not_see_the_statics_of_the_run_before() {
+    let counting = r#"<?nvs
+class Kept { public static int $runs = 0; }
+Kept::$runs += 1;
+Core\IO::write('counted.json', Core\Json::encode([
+    "runs" => Kept::$runs,
+    "given" => Core\Script::arguments(),
+]));
+"#;
+    let entry = on("count", "reload");
+    let served = Served::start("statics", &entry, &[("jobs/count.nvs", counting)]);
+    for (config, outcome) in [
+        (
+            "[http.headers]\nreferrer_policy = \"same-origin\"\n",
+            "applied",
+        ),
+        ("[not_a_block]\nkey = 1\n", "refused"),
+    ] {
+        served.save(&format!("{entry}{config}"));
+        let map = served.recorded("counted.json", "a run of the entry", BOUND, |map| {
+            map["given"]["outcome"] == outcome
+        });
+        assert_eq!(map["runs"], 1, "the {outcome} run: {map}");
+    }
+}
+
 /// A `* * * * *` entry that throws runs the failed entry, and the failed
 /// script receives the thrower's name. The cron entry runs at the next whole
 /// minute, so this case waits up to a minute more than the others.

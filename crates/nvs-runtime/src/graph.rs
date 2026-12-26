@@ -2242,6 +2242,44 @@ mod tests {
         }
     }
 
+    /// A property whose type is an enum takes only the enum's own case values, so bytes that
+    /// somebody else wrote never become a case the program does not have.
+    #[test]
+    fn a_number_outside_the_enum_of_a_property_is_refused() {
+        let ticket = |typed: bool| {
+            let mut table = ClassTable::new();
+            let id = table.define("Ticket", &["state"], &[]);
+            if typed {
+                table.set_field_tags(id, vec![Some(Tag::EnumUint)]);
+                table.set_field_types(id, vec!["State".into()]);
+                table.set_field_classes(id, vec![None]);
+                table
+                    .set_field_checks(id, vec![Some(SlotCheck::Values(Tag::EnumUint, vec![0, 1]))]);
+            }
+            (table, id)
+        };
+        let ((untyped, id), (typed, _)) = (ticket(false), ticket(true));
+        let payload = |state: Value| {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let held = Value::object(unsafe { NvsObj::new(untyped.desc(id)) });
+            borrow_object(held).set_field(0, state);
+            encode(held).expect("a class with no declared types encodes any value")
+        };
+
+        let back = decode(&payload(Value::enum_uint(1)), &resolver(&typed)).expect("a case");
+        release(back);
+        for (what, state) in [
+            ("a number no case has", Value::enum_uint(2)),
+            ("a plain number", Value::uint(1)),
+        ] {
+            let why = decode(&payload(state), &resolver(&typed)).expect_err(what);
+            assert!(
+                why.message().contains("`state`"),
+                "{what} was refused as: {why}"
+            );
+        }
+    }
+
     /// A `string` node and a string array key must be UTF-8, because a typed
     /// read takes them as text. A `bytes` node with the same bytes decodes.
     #[test]

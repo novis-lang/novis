@@ -1165,6 +1165,16 @@ mod tests {
         );
     }
 
+    /// The start's text of the configuration file is gone after the first read, also where that
+    /// read was for another file.
+    #[test]
+    fn the_kept_configuration_text_is_empty_after_the_first_read() {
+        let kept = Path::new("kept-by-this-test/nvs.toml");
+        *super::READ.lock() = Some((kept.to_owned(), "[mode]".to_owned()));
+        assert_eq!(super::take_read(Path::new("another/nvs.toml")), None);
+        assert_eq!(super::take_read(kept), None, "the first read left the text");
+    }
+
     #[test]
     fn the_paths_are_inside_the_folder() {
         let folder = Folder::new(PathBuf::from("data"));

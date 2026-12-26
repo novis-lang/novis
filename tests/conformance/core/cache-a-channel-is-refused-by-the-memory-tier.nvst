@@ -1,0 +1,23 @@
+--TEST--
+`Core\Cache\Store::put` throws for a `Core\Task\Channel`, also inside an array, so no other request can reach the tasks of this one through the memory tier — `rule:concurrency/a-cached-value-is-copied-across-the-boundary`
+--FILE--
+<?nvs
+// covers: Core\Cache\Store::put
+// A channel belongs to the tasks of one request.
+var $cache = Core\Cache::memory();
+var $channel = new Core\Task\Channel<int>(1);
+array<mixed> $values = [$channel, [$channel]];
+foreach ($values as mixed $value) {
+    try {
+        $cache->put("jobs", $value);
+        echo "stored\n";
+    } catch (LogicError $e) {
+        echo $e->message, "\n";
+    }
+    echo $cache->get("jobs") == null ? "nothing is stored\n" : "an entry is there\n";
+}
+--EXPECT--
+Core\Cache\Store::put(): `Core\Task\Channel` cannot be written to bytes or read from bytes. It contains the state of something that is still running, and bytes cannot rebuild that.
+nothing is stored
+Core\Cache\Store::put(): `Core\Task\Channel` cannot be written to bytes or read from bytes. It contains the state of something that is still running, and bytes cannot rebuild that.
+nothing is stored
