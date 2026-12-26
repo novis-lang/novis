@@ -317,21 +317,19 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 781 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 779 `unexamined` rows.
 
-This session settled three suspects of the first readers and ran two owed tests:
+This session settled three suspects of the first readers and closed most gaps of the source scans:
 
-- `Core\Db::open` checked the grant on the resolved path, and SQLite resolved the written one again. A test replaced the folder
-  with a link in between, and the database behind it opened. SQLite gets the resolved path now, and its file system refuses a
-  link (`SqliteTarget::no_links`, `crates/nvs-db/src/sqlite/files.rs`). The tests are `crates/nvs-db/tests/sqlite_links.rs`, green on
-  Windows and Linux. On this Windows account the case with a link at a journal's name ends early, because it may not make a link to
-  a file. On Linux that case and the swap after the open were already green before the fix, by SQLite's own checks. The bound that
-  is left is in `rule:security/writes-open-beneath-a-handle`.
-- `script.spawn` is safe: whoever can replace a folder of a granted tree can also put any script there. The rule's Declined list
-  has it. That was read, not run.
-- The budget of an extension overrides every file operation with the walk (`crates/nvs-cli/src/extensions.rs:999` to `:1057`).
-  That was read. No test was opened, so its rows stay `unexamined`.
-- `send_file_link` is green on Linux, and so is `no_trace_or_profile_is_created_through_a_link`.
+- `Core\Net::connectLocal` and `listenLocal` checked `net.local` on the resolved path and then used the written one. A test planted a
+  link in between, and the connect reached the socket behind it. Both go through `connect_local` and `bind_local`
+  (`crates/nvs-runtime/src/beneath.rs`) now: `/proc/self/fd` on Linux, and a look before and after the call on macOS. The test was
+  red before the fix and is green after it on Linux. The macOS way ran on Linux through its own test and never on macOS.
+- A `require` that leaves the folder `script.spawn` grants is allowed on purpose. `rule:security/script-spawn-capability` has the reason.
+- `crates/nvs-stdlib/tests/capability.rs` has a new test, `every_reach_past_std_is_in_a_file_this_list_names`. It lists each file that
+  opens a socket, a database or a file through another crate, and refuses the two imports that hid a name from the scans.
+- `every_door_names_the_capability_its_member_declares` did not know `resolve_for` and `file_to_send`, which earlier sessions
+  added. It knows both now, and reads the capability of a `resolve_for` call.
 
 Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
@@ -348,25 +346,20 @@ pushed, so the sweep names these jobs until a push. Their logs were not read aga
 Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `needs-none`, 45 of `extension-imports`, 1 of
 `constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
 
-- [ ] `crates/nvs-stdlib/src/net.rs:1522`: `connectLocal` checks `net.local` on a socket's path and then connects by name (`:1582`), and
-  `listenLocal` binds by name (`:1606`). A link planted in between may reach another socket, such as a container engine's.
-  - [ ] A Unix test in `crates/nvs-stdlib/src/net.rs:1581` gives `local_connection` and `local_listener` a resolved path whose folder is a link now. Run it in WSL first.
-  - [ ] Both members take the path from `capability::resolve_for(ctx, Cap::NetLocal, ...)` (`crates/nvs-runtime/src/capability.rs:964`).
-  - [ ] On Linux, connect to `/proc/self/fd/<n>` of the socket opened with `ENTRY_FLAGS` (`crates/nvs-runtime/src/beneath.rs:624`), and
-    bind `/proc/self/fd/<folder>/<name>`. It needs `/proc`, and it is not tried yet.
-  - [ ] macOS has no such path. Walk (`crates/nvs-runtime/src/beneath.rs:387`) before and after the call there, and state the bound
-    in the rule.
-- [ ] `crates/nvs-hir/src/requires.rs:695`: is a `require` that leaves the folder `script.spawn` grants allowed on purpose?
 - [ ] `crates/nvs-server/src/mount.rs:845`: a static mount resolves a path, checks it is under its root, and
-  `crates/nvs-server/src/statics.rs:189` opens it by name. No grant is involved. Decide whether the walk is worth one open per
-  folder on the request path.
+  `crates/nvs-server/src/statics.rs:189` opens it by name. No grant is involved, and only another account that may write in the
+  root can plant the link. Security is not traded for latency, so close it with the cheapest way that holds.
+  - [ ] A test in `crates/nvs-server/src/statics.rs:189` swaps a folder of the root between the lookup and the open, and reads the file behind the link.
+  - [ ] In `crates/nvs-runtime/src/beneath.rs:184`, look at one call that refuses every link of a path first: `openat2` with `RESOLVE_NO_SYMLINKS` on Linux and
+    `O_NOFOLLOW_ANY` on macOS. Neither is tried yet. The walk (`crates/nvs-runtime/src/beneath.rs:184`) is the way elsewhere.
+  - [ ] `Prefetch` in `crates/nvs-server/src/statics.rs:329` opens the file too, and takes the same way.
 - [ ] `crates/nvs-cli/src/extensions.rs:999`: find or write the test that plants a link under a guest's folder and calls each file
   operation through this budget. Then its rows of `extension-imports` name it.
-- [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..` may
-  tell whether a folder outside it exists. Run it in WSL.
-- [ ] `crates/nvs-stdlib/tests/capability.rs:437`: the scan does not see `NvsTcp::connect_timeout`, `NvsUnix`, `to_socket_addrs`,
-  `nvs_db::*::connect`, `key_file_bytes`, `prepare_private_file`, a braced import such as
-  `use std::{fs, env}`, or a door imported by its bare name. `require` with a variable capability is skipped at `:722`.
+- [ ] `crates/nvs-config/src/capability.rs:1818`: on Linux and macOS, a path that leaves the grant and comes back with `..`
+  resolves only where the folder outside exists, so the answer may tell whether it does. `Core\IO::within` takes a visitor's
+  path, so start there. Run it in WSL.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:824`: a `require` or `resolve_for` whose capability is a variable is still skipped.
+  `crates/nvs-stdlib/src/debug.rs:598` is one.
 - [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
   `Config::get` and `secret`, `Process::spawn`, `Net::bindDatagram`, `WebPush::send`, `Cache::shared`, `RateLimit::consume`,
   `Mail::send`, `Mail\Attachment::inlineFile`, `Queue::push`, `delete` and `purge`, `Socket::upgrade`, `Sse::upgrade`, the
@@ -382,6 +375,10 @@ Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `
 
 These may be red in the full gate:
 
+- The proofs and website stamps of `Core\Net::connectLocal` and `listenLocal`, whose `about.md` pages do not name the refusal of a
+  link. The other tests and cases of both members, such as `a_granted_socket_path_reaches_the_transport_at_both_ends` on macOS
+  and the two attacks under `tests/hostile/core/Net/`. A path that ends with a separator throws another text of the `IOError` now.
+- The unsafe register and the numbers page, because `crates/nvs-runtime/src/beneath.rs` has one `unsafe` block fewer.
 - A test that reads the path in SQLite's own error, because SQLite is given the resolved path, and one that opens a database through
   a path with a separator at its end or a Windows device name, which throws another error now. The case with a link at a journal's
   name in `crates/nvs-db/tests/sqlite_links.rs`, on a Windows runner that may make links to files, where it never ran.
@@ -537,6 +534,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- On macOS a socket cannot be opened as a file, so `stat_at` (`crates/nvs-runtime/src/beneath.rs`) may fail for one, and
+  `Core\IO::exists` with it. It fails closed. A guess from the code, not run.
 - `Core\Process::run` takes any `env`, so a program with `process.exec` for one path and a writable folder may load its own code
   with `LD_PRELOAD`. It is a question of what the grant promises. Reported by a reader, not run.
 - **For the full gate:** not run from the sessions before:
