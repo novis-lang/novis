@@ -248,7 +248,7 @@ The session keeps the judgment, the tests and the register.
   use (`crates/nvs-runtime/src/beneath.rs:1`).
 - [ ] Network: the checked address is the one that is connected, over redirects, proxies and every client
   (`rule:http-server/allow-url-pins-the-address`).
-- [ ] Each import an extension gets, and its limits (`crates/nvs-ext/tests/load.rs:1`).
+- [x] Each import an extension gets, and its limits (`crates/nvs-ext/tests/load.rs:1`).
 - [ ] Each of the closed doors has a test that tries it (`crates/nvs-stdlib/tests/capability.rs:507`).
 
 ### 5. every unsafe block of the runtime states what it needs, and each caller gives it
@@ -317,9 +317,13 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 367 `unexamined` rows.
-All rows of `capabilities`, `needs-none` and `extension-imports` are guarded, and 5 rows with an `at` are left of this stage.
+Stages 1 to 3 are done, and stage 4 is under way. The register has 366 `unexamined` rows. All rows of `capabilities`,
+`needs-none` and `extension-imports` are guarded, and 4 rows with an `at` and the 4 closed doors are left of this stage.
+**One hole was found by reading and is not fixed**: the pooled connection of `Core\Db::open`, first in `### Next`.
 
+- An extension that declares more than one memory, two tables or four core instances does not load now. Before, it took the
+  pool places of other requests. No other total of the pool is without a maximum for one component.
+- Two `reader`s traced every network client and the closed doors. Their lists are in `### Next`. No second reader doubted them.
 - A `reader` listed what `nvs-stdlib` reaches through another crate with no door. It found no path, host or address that a
   program picks with no check. Those it listed are in `REACHES`, except the log, the spool and the facts of `Core\Os`, whose
   target no program picks, and the time zone lookup, which only selects from the names `jiff` listed itself. Both source scans
@@ -329,30 +333,63 @@ All rows of `capabilities`, `needs-none` and `extension-imports` are guarded, an
   A census in `crates/nvs-config/tests/secret.rs` already holds each key named like a credential to a row of `SECRETS`.
 - The text of a guest's stream error has no path and no backtrace, because `wasmtime` is built without `backtrace`.
 
-The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. dc97f8bab8 fixes the two Linux jobs and db6e557a43 the
-cancelled Miri shard. Both are on the local `main` and not pushed, so the sweep names these jobs until a push.
+The nightly run 51927159047 is of 7d05d59a4c, the last push. Its one red test is
+`every_malformed_wire_request_kind_grows_nothing` (`crates/nvs-cli/tests/zero_growth.rs:670`), and **it is not fixed**. The kind
+"a chunk extension past its limit" read 2054640 four times and then 2057247, 2607 bytes more, where 1536 are allowed. Four equal
+readings and one step look like an offset and no leak. The cause is not known. The local `main` was green once alone and 48
+times in WSL, 24 copies at once. An earlier nightly's red jobs have their fixes in dc97f8bab8 and db6e557a43, not pushed.
 
 ### Next
 
-Stage 4, the rows with an `at`, then its other items.
+Stage 4: the hole, the red nightly test, the rows with an `at`, then its other items.
 
-- [ ] `crates/nvs-ext/src/call.rs:1`: the row "a guest ends at its limits of memory, time and calls". The tests of memory and
-  time were read and are right: `an_infinite_guest_loop_stops_at_the_request_cpu_limit`,
-  `a_guest_growing_past_the_request_memory_limit_is_stopped` and
-  `the_guest_memory_limit_is_the_least_of_the_request_remainder_the_entry_and_the_manifest` (`crates/nvs-ext/tests/call.rs`), and
-  the two tests at `crates/nvs-ext/src/call.rs:1862`. Find what limits the calls and the instances, and its test.
-- [ ] `crates/nvs-runtime/src/beneath.rs:1` and `crates/nvs-runtime/src/capability.rs:1`: name the tests of links, `..`, case, short
-  names, device names and of a file changed between its check and its use. Earlier sessions of this stage wrote many of them.
-- [ ] `crates/nvs-stdlib/src/net.rs:1`: the checked address is the connected one, over redirects, proxies and every client. The
-  calls to read are the files of `pinned_address(`, `resolve_host(` and `resolve_addresses(` in `REACHES`
-  (`crates/nvs-stdlib/tests/capability.rs:566`). `resolve_host` asks no grant, and the reader did not trace each caller's `require`.
+- [ ] `crates/nvs-stdlib/src/db/open.rs:880`: a pooled connection of `Core\Db::open` leads to the address an earlier call approved, and
+  not to `pinned` (`:842`), because the pool's key has no address. After a reload that takes an address out of `net.internal`,
+  and a DNS name that has another address by then, the old connection is used. Read in the code, not run.
+  - Give `Ticket::for_settings` (`crates/nvs-runtime/src/pool.rs:195`) the address, and put it into the key. The other callers are
+    `db/open.rs:1151`, `file_transfer/pool.rs:61`, `mail/mod.rs:1910` and some tests, and they have none.
+  - Keep `memo` as it is: `settings_bounds` finds the block by it, and one request keeps its connection.
+  - The test is beside `a_settings_key_is_its_own_pool_and_survives_a_reload` (`pool.rs:844`): a connection released under one
+    address is not taken under another. It costs a pool, and its `max`, per address of a name with several.
+  - Then the doc of `for_settings`, `docs/rules/security/db-pool-reset-is-a-boundary.md`, and a `changes.json` entry with its vector.
+- [ ] `crates/nvs-cli/tests/zero_growth.rs:670`: the red nightly test. A `blocks` build in WSL names the site that grew
+  (`bun nv linux-test --test zero_growth --features nvs-cli/blocks`). Under load it needs many copies of the test's binary.
+- [ ] `crates/nvs-runtime/src/beneath.rs:1` and `crates/nvs-runtime/src/capability.rs:1`: these tests were opened and test what they say.
+  - For the path row, in `capability.rs`: `a_climb_after_a_link_never_leaves_the_grant`,
+    `a_device_name_is_refused_by_every_file_door_however_wide_the_grant_is` and `a_path_ending_with_a_separator_is_refused_by_every_file_door`.
+    In `crates/nvs-config/tests/capability.rs`: `every_spelling_of_a_device_name_is_one` and `a_windows_alias_is_found_by_its_text`.
+  - For the changed file, in `beneath.rs`: `a_planted_link_is_never_followed`, `the_one_call_of_a_read_refuses_a_link_itself` and
+    `a_removal_a_stat_and_a_listing_never_follow_a_planted_link`.
+  - Missing: a test that a door refuses a network path, `\\?\`, a stream and a short name (`alias_refusal`), and the test of case.
+- [ ] `crates/nvs-stdlib/src/net.rs:1`: a `reader` found each other client safe. FTP uses no address of a passive reply, LDAP and TDS
+  follow no referral, and a proxy gets the approved address. Its guards, not opened by the session, are in
+  `crates/nvs-stdlib/src/http/transport.rs`: `a_retry_reuses_the_approved_set_and_never_re_resolves`,
+  `pooled_connection_is_reused_for_one_pinned_address_and_never_across_two`,
+  `connect_tunnel_is_opened_to_the_pinned_address_and_tls_names_the_host`. Also `a_pasv_address_is_never_connected_to`
+  (`file_transfer/ftp/tests.rs`) and `a_tcp_connect_walks_the_denied_range_table_through_pin_host` (`net.rs`).
+  - Missing: a real redirect to a denied host (`http.rs:3477`; the test in `transport.rs` has a fake check), a datagram to a denied
+    address (`net.rs:1877`), and `connectTo` without `net.connect_to` alone (`http.rs:3434`).
 - [ ] `crates/nvs-stdlib/src/io.rs:1`: the row "a member with no row reaches no file, network, process or environment". The three source scans
   guard it. Read first `Core\IO\File::lock`, which takes an exclusive lock through a handle that needs `fs.read` alone, and
   `Core\Config::all` against the other settings that are plain text.
-- [ ] `data/security-claims.json:1`: the four rows of "A closed door found open", each with a test that tries the door
-  (`crates/nvs-stdlib/tests/capability.rs:507`).
+- [ ] `data/security-claims.json:1`: the four rows of "A closed door found open" (`crates/nvs-stdlib/tests/capability.rs:507`). A `reader`
+  named these tests, and the session opened none of them:
+  - No native code: `a_file_that_is_not_a_valid_component_is_refused` (`crates/nvs-ext/tests/load.rs`),
+    `local_infile_is_refused_and_no_file_is_sent` (`crates/nvs-db/src/mysql.rs`) and
+    `an_attach_detach_or_vacuum_into_is_refused_and_a_plain_vacuum_runs` (`crates/nvs-db/src/sqlite.rs`). Missing: SQL's
+    `load_extension()`, which only SQLite's default closes, and a check that no crate loads libraries at run time.
+  - No scheme: `no_member_dispatches_on_a_uri_scheme` and
+    `tests/conformance/core/net-no-door-reads-a-transport-out-of-its-argument.nvst`. Missing: `http://` at a file door and at `require`.
+  - No shared state: `a_static_set_by_one_request_is_not_seen_by_the_next` (`crates/nvs-cli/tests/serve_isolation.rs`).
+  - No `eval`: `tests/conformance/reject/eval-is-refused.nvst` and `a-call-on-a-string-variable-does-not-compile.nvst`. Read whether a
+    program that may write into its app folder may then `spawn script` what it wrote
+    (`docs/rules/security/script-spawn-capability.md:6`).
 
 These may be red in the full gate:
+
+- A test that loads an extension with more than one memory, two tables or four core instances. The built-in components and the
+  fixtures of `crates/nvs-ext/tests/fixtures.rs` load. The proofs and website stamps of `tools:cli/nvs-ext-new-and-nvs-ext-build`,
+  whose `about.md` changed.
 
 - A test, an example or a page with a URL that has a user name or a password in a configuration, which is `E0669` now. A search
   by line found none. The other tests of `crates/nvs-config`, a list of the diagnostic codes, the proofs and website stamps of
