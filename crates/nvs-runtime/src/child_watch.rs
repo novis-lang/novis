@@ -678,7 +678,7 @@ mod macos {
     use std::os::unix::net::UnixStream;
     use std::time::Duration;
 
-    use super::unix::checked;
+    use super::unix::{EVENTS, checked};
 
     /// What this process sends for one child: its process id.
     pub(crate) type Note = libc::pid_t;
@@ -782,7 +782,17 @@ mod macos {
         /// Waits up to `timeout`, or with no limit for `None`, and handles what
         /// arrived. Returns `false` once `nvs` is gone.
         pub(crate) fn turn(&mut self, timeout: Option<Duration>) -> io::Result<bool> {
-            let mut events = [event(0, 0, 0, 0); super::unix::EVENTS];
+            match self.batch(timeout) {
+                Ok((open, _)) => Ok(open),
+                Err(err) if err.kind() == io::ErrorKind::Interrupted => Ok(true),
+                Err(err) => Err(err),
+            }
+        }
+
+        /// One `kevent` call: what [`turn`](Self::turn) returns, and how many
+        /// events it took. [`EVENTS`] of them mean that more may be queued.
+        fn batch(&mut self, timeout: Option<Duration>) -> io::Result<(bool, usize)> {
+            let mut events = [event(0, 0, 0, 0); EVENTS];
             let limit = timeout.map(|timeout| libc::timespec {
                 tv_sec: libc::time_t::try_from(timeout.as_secs()).unwrap_or(libc::time_t::MAX),
                 tv_nsec: libc::c_long::from(timeout.subsec_nanos()),
@@ -803,11 +813,7 @@ mod macos {
                     limit_ptr,
                 )
             };
-            let ready = match checked(ready) {
-                Ok(ready) => usize::try_from(ready).unwrap_or(0),
-                Err(err) if err.kind() == io::ErrorKind::Interrupted => return Ok(true),
-                Err(err) => return Err(err),
-            };
+            let ready = usize::try_from(checked(ready)?).unwrap_or(0);
             let mut open = true;
             for event in &events[..ready] {
                 if event.flags & libc::EV_ERROR != 0 {
@@ -826,7 +832,7 @@ mod macos {
                     }
                 }
             }
-            Ok(open)
+            Ok((open, ready))
         }
 
         /// Takes every process id waiting on the socket. Returns `false` at
@@ -869,14 +875,29 @@ mod macos {
             self.live.len()
         }
 
+        /// Drops every child whose exit is already queued. An exit is queued
+        /// once, so each full batch leaves fewer, and the loop ends.
+        pub(crate) fn settle(&mut self) {
+            loop {
+                match self.batch(Some(Duration::ZERO)) {
+                    Ok((_, EVENTS)) => {}
+                    Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+                    Ok(_) | Err(_) => return,
+                }
+            }
+        }
+
         /// Drops every child whose exit is already queued, then sends
         /// `SIGKILL` to each one left.
         pub(crate) fn end(mut self) {
-            let _ = self.turn(Some(Duration::ZERO));
+            self.settle();
             for &pid in &self.live {
                 #[expect(
                     unsafe_code,
-                    reason = "`kill` takes a process id and a signal number by value."
+                    reason = "`kill` reads no memory of this process. `pid` still names the \
+                              child: its exit was not queued a moment ago, and an id is not \
+                              given again while its process runs. The module doc names the \
+                              window that remains."
                 )]
                 unsafe {
                     libc::kill(pid, libc::SIGKILL);
@@ -977,6 +998,39 @@ mod tests {
         watch.end();
         let status = child.wait().expect("the child is reaped");
         assert_eq!(status.signal(), Some(libc::SIGKILL), "{status:?}");
+    }
+
+    /// More children can exit at once than one `kevent` call returns. The end
+    /// of the watch takes every queued exit first, because it would otherwise
+    /// send `SIGKILL` to an id whose process is gone. The children share one
+    /// pipe, because a process on macOS may open only 256 files by default.
+    #[cfg(target_os = "macos")]
+    #[cfg_attr(miri, ignore = "starts a process, which Miri cannot do")]
+    #[test]
+    fn the_end_of_the_watch_takes_more_exits_than_one_batch() {
+        let count = super::unix::EVENTS + 20;
+        let (ours, mut watch) = watched();
+        let (reader, writer) = std::io::pipe().expect("a pipe opens");
+        let mut children: Vec<Child> = (0..count)
+            .map(|_| {
+                nvs_repo::spawn("/bin/sh", &[])
+                    .args(["-c", "read line; exit 0"])
+                    .stdin(reader.try_clone().expect("the pipe's end is copied"))
+                    .stdout(Stdio::null())
+                    .spawn()
+                    .expect("`/bin/sh` starts")
+            })
+            .collect();
+        for child in &children {
+            register(&ours, child);
+        }
+        turn_until(&mut watch, |watch| watch.tracked() == count);
+        drop(writer);
+        for child in &mut children {
+            child.wait().expect("the child is reaped");
+        }
+        watch.settle();
+        assert_eq!(watch.tracked(), 0);
     }
 
     /// The watcher is only started by a binary whose `main` asked for it.
