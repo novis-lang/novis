@@ -9,7 +9,8 @@
 //!   picks what the value is: under `x-init` or `@click` a framework runs it as
 //!   code. So a name is a sink (`rule:security/sink-predicate`), and only the
 //!   value is laundered. An array's type records no qualifier on its keys, so
-//!   the keys are read where they are written, and a map in a variable is not
+//!   the keys are read where they are written, a `mixed` one is refused as a
+//!   `tainted` one is, and a map in a variable is not
 //!   refused. The rule states that bound.
 //! * **A literal entry that would throw does not compile (`E1023`).** Each
 //!   entry of a map written as an array literal, whose key is a literal, is
@@ -32,7 +33,7 @@ use nvs_syntax::ast::{Arg, ArrayItem, CallArgs, Expr, ExprKind};
 
 use crate::defaults::{ConstArg, literal_default};
 use crate::expr::args::literal_entries_carry_taint;
-use crate::expr::quals::carries_tainted;
+use crate::expr::quals::{carries_tainted, carries_unchecked};
 use crate::expr_table::ArgSlot;
 use crate::ty::{Ty, TypeId};
 use crate::{Env, span_text};
@@ -120,8 +121,9 @@ pub(crate) fn check_call(
 }
 
 /// `E0401` for each `tainted` key of a map written as a literal, and of a
-/// literal spread into it. `value` is any argument of the call: one that is no
-/// array literal has no key to read.
+/// literal spread into it. Text out of `mixed` is `tainted`, so a `mixed` key
+/// is refused too. `value` is any argument of the call: one that is no array
+/// literal has no key to read.
 fn refuse_tainted_names(value: &Expr, env: &mut Env<'_>) {
     let ExprKind::ArrayLiteral(items) = &value.unparenthesized().kind else {
         return;
@@ -132,17 +134,28 @@ fn refuse_tainted_names(value: &Expr, env: &mut Env<'_>) {
             refuse_tainted_names(&item.value, env);
             continue;
         };
-        let tainted = env
+        let found = env
             .argument_element_types
             .get(&key.span)
-            .is_some_and(|&ty| carries_tainted(ty, env.interner));
-        if tainted {
+            .and_then(|&ty| {
+                if carries_tainted(ty, env.interner) {
+                    Some(("tainted string".to_owned(), "this name is `tainted`"))
+                } else if carries_unchecked(ty, env.interner) {
+                    Some((
+                        env.interner.describe(ty),
+                        "this name can be text from outside the program",
+                    ))
+                } else {
+                    None
+                }
+            });
+        if let Some((found, label)) = found {
             env.diags.report(
                 Diagnostic::error(
                     code::E_TYPE_MISMATCH,
-                    "expected a `string` attribute name, found `tainted string`",
+                    format!("expected a `string` attribute name, found `{found}`"),
                 )
-                .with_primary(key.span, "this name is `tainted`")
+                .with_primary(key.span, label)
                 .with_help(
                     "the name decides what the browser or a framework does with the value. Under \
                      a name such as `x-init`, the value runs as code. Compare the name with your \

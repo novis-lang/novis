@@ -929,7 +929,9 @@ between two kinds.
   `$a[$k] = $v`. A spread therefore throws exactly where an append throws.
 - A `float`, `bool` or `null` subscript is **rejected**: none of them is a key, and nothing converts
   one into a key. Truncating `1.7` to `"1"` or reading `null` as `""` would be a silent conversion at
-  the one place where a mistake becomes a missing row.
+  the one place where a mistake becomes a missing row. So is every other type whose values are never a key: `decimal`,
+  `bytes`, an array, an object, a function and a class reference (`E0434`). A `mixed` or a union is checked when the
+  program runs, by the value it has.
 - Iteration order is insertion order, always; only the sort members reorder, and they say so in their
   names. Binary `+` and `+=` over two arrays are a diagnostic naming `Core\Arr::underlay`
   ([`types/array-combination`](types.md#types-array-combination)).

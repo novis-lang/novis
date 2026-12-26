@@ -100,7 +100,10 @@ neither `tainted` nor `mixed` is `E0401` at the key. So are `??=`, every compoun
 level such as `$m[$key]["n"] = …`, and a literal's `[$key => …]` against its declared or inferred type.
 A literal written as an argument is checked against the type it takes there, whatever the parameter
 expects: at a `mixed` parameter it is an `array<mixed>`, whose keys read back tainted, so the key is
-taken. One function in the checker asks the question at every one of these positions, and it asks
+taken. **A `mixed` key is refused in the same places**, and so is one of a type variable, because text out of either is
+`tainted`. The program converts it, as in `$m[$key as int]`, or gives the array tainted keys
+(`tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`).
+One function in the checker asks the question at every one of these positions, and it asks
 `rule:security/secret-qualifier`'s key question first.
 
 **A `Core` member that turns values into keys says so on the position they come from.** The member
@@ -112,8 +115,8 @@ nothing. The array the keys enter is the call's answer, after the call binds its
 any contagious argument marks it. So a `tainted` value enters only an answer whose keys read back
 tainted, the rule every other key position follows. `column` with `indexBy` over
 `array<array<tainted string>>` compiles, since it gives `array<tainted string>`. `groupCounts` over
-`array<tainted string>` does not, since it gives `array<uint>`, and the program checks its values first
-or writes `Core\Taint::assertTrusted`. `mapKeys`' and `groupBy`'s callback types already refuse a
+`array<tainted string>` or `array<mixed>` does not, since it gives `array<uint>`, and the program checks its values first
+or writes `Core\Taint::assertTrusted`. With `by`, the function's result is the key and the elements are not. `mapKeys`' and `groupBy`'s callback types already refuse a
 `tainted` result. `flip`, `fillKeys` and `fromKeysAndValues` refuse a `tainted` key by their plain
 `int|uint|string` element type. `column` without `indexBy` keys by
 position and takes `secret` cells. `crates/nvs-stdlib/tests/taint_signatures.rs` reads every member

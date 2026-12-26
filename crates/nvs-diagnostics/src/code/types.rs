@@ -283,8 +283,9 @@ codes! {
     /// fine — an `int`/`uint` key normalizes to its own decimal string, which
     /// needs no `as` and is not a value conversion.
     pub const E_ARRAY_KEY_INVALID_TYPE: Code = Code::new("E0434").card(
-        "An array key must be an `int`, a `uint` or a `string`. A `float`, a `bool`, `null` or an \
-         enum case is not allowed as a key. Convert the key with `as`, for example `$case as int`.",
+        "An array key must be an `int`, a `uint` or a `string`. Any other value is not allowed as \
+         a key, such as a `float`, a `bool`, `null`, `bytes`, an array, an object or an enum case. \
+         Convert the key with `as`, for example `$case as int`.",
     );
     /// A `private` interface method (`rule:classes/interface-private-methods`) called from anywhere other
     /// than its own declaring interface's method bodies — it is an internal

@@ -1,0 +1,47 @@
+--TEST--
+a `decimal`, `bytes`, an array, an object, a function and a class reference are not array keys, in a write, a read, a literal and a destructuring — `rule:types/arrays`
+--FILE--
+<?nvs
+final class Tag { public int $id = 1; }
+
+array<int> $xs = ["a" => 1];
+decimal $price = 1.5;
+bytes $raw = "ab" as bytes;
+object $any = new Tag();
+callable $f = fn(): int => 1;
+class<Tag> $class = Tag::class;
+
+$xs[$price] = 1;
+$xs[$raw] = 1;
+echo $xs[$xs], "\n";
+echo $xs[new Tag()] ?? 0, "\n";
+array<int> $literal = [$any => 1];
+[$f => int $one] = $xs;
+unset($xs[$class]);
+// covers: lang:types/array-t
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0434]: a value of the type `decimal` is not an array key
+   --> case.nvs:11:5
+%A
+error[E0434]: a value of the type `bytes` is not an array key
+   --> case.nvs:12:5
+%A
+error[E0434]: a value of the type `array<int>` is not an array key
+   --> case.nvs:13:10
+%A
+error[E0434]: a value of the type `Tag` is not an array key
+   --> case.nvs:14:10
+%A
+error[E0434]: a value of the type `object` is not an array key
+   --> case.nvs:15:24
+%A
+error[E0434]: a value of the type `callable` is not an array key
+   --> case.nvs:16:2
+%A
+error[E0434]: a value of the type `class<Tag>` is not an array key
+   --> case.nvs:17:11
+%A
+error: aborting due to 7 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

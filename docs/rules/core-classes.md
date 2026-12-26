@@ -1299,7 +1299,7 @@ never a list of known names, so a framework's own attributes — `x-data`, `@cli
 - **A `tainted` name** is refused where the compiler sees it. A name picks what its value is, code or
   data, so it is a sink ([`security/sink-predicate`](security.md#security-sink-predicate)) and only the value is laundered. A `tainted`
   key of a map written as an array literal at a call to `attributes` or `mergeAttributes`, or of a
-  literal spread into one, is `E0401`. **The bound:** a map in a variable is not refused. Its type,
+  literal spread into one, is `E0401`. So is a `mixed` key there, because text out of `mixed` is `tainted`. **The bound:** a map in a variable is not refused. Its type,
   `array<tainted string>`, does not say whether its keys or its values are `tainted`
   ([`security/taint-propagation`](security.md#security-taint-propagation)), and the common map with a visitor's `href` has that same type.
   So a program that passes a map filled from outside, such as `Core\Request::queryParameters()`, lets

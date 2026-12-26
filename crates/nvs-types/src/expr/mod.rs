@@ -866,7 +866,11 @@ fn infer_kind(
             match index {
                 Some(index) => {
                     let index_ty = check_expr(index, None, live, scope, ctx, env);
-                    check_array_key_type(index_ty, key_expected, index.span, env);
+                    // `$map[$k]` on an object is one mistake, which
+                    // `report_unsubscriptable` names below.
+                    if !matches!(env.interner.get(unwrapped), Ty::Class(..)) {
+                        check_array_key_type(index_ty, key_expected, index.span, env);
+                    }
                     if env.write_target_levels.contains_key(&expr.span) && !env.unset_target {
                         written_key = Some((index.span, index_ty));
                     }

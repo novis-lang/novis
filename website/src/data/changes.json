@@ -785,6 +785,28 @@
       "kind": "fixed",
       "security": true,
       "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Arr::groupCounts",
+        "Core\\Html::attributes",
+        "Core\\Html::mergeAttributes",
+        "lang:types/mixed",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "A `mixed` value can no longer be a key of an array such as `array<int>`, or the name of an HTML attribute. Before, a visitor's text could become a plain `string` key.",
+      "instead": "Declare the array as `array<tainted string, int>`, or convert the key, as in `$counts[$key as int]`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:types/array-t"
+      ],
+      "text": "A `decimal`, `bytes`, an array, an object, a function or a class reference as an array key gives error E0434. Before, the compiler stopped with an internal error."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:iteration/keys-and-values-from-a-map",

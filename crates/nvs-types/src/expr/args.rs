@@ -401,13 +401,20 @@ fn check_key_marks(
         true => super::quals::contagious_result(Some(sig), sig.return_ty, env.interner),
         false => sig.return_ty,
     };
+    let options = std::mem::take(&mut env.key_options);
     for (index, (arg, slot)) in list.iter().zip(slots).enumerate() {
         let ArgSlot::Param(param) = *slot else {
             continue;
         };
         if sig.text_at(param) == ParamText::Keys(KeyOrigin::Values)
-            && let Some(keys) = key_values(types[index], env.interner)
+            && let Some(keys) = literal_values(&arg.value, env)
+                .or_else(|| key_values(types[index], env.interner))
         {
+            // The `by` option gives the keys, so an element out of `mixed` is
+            // only what the function reads.
+            if !options.is_empty() && !super::quals::contains_secret(keys, env.interner) {
+                continue;
+            }
             super::quals::check_key_qualifier(
                 arg.value.span,
                 keys,
@@ -417,7 +424,7 @@ fn check_key_marks(
             );
         }
     }
-    for (span, keys) in std::mem::take(&mut env.key_options) {
+    for (span, keys) in options {
         super::quals::check_key_qualifier(
             span,
             keys,
@@ -469,6 +476,28 @@ fn check_key_marks(
             );
         }
     }
+}
+
+/// The type of the entries of an array literal written as an argument, from
+/// [`Env::argument_element_types`]. The literal's own type can be
+/// `array<mixed>` where each entry is the program's own text. `None` for any
+/// other value and for a literal with a spread, whose type is read instead. An
+/// empty literal has no value, which is `never`.
+fn literal_values(value: &Expr, env: &mut Env<'_>) -> Option<TypeId> {
+    let ExprKind::ArrayLiteral(items) = &value.unparenthesized().kind else {
+        return None;
+    };
+    let types = items
+        .iter()
+        .map(|item| match item.spread {
+            true => None,
+            false => env.argument_element_types.get(&item.value.span).copied(),
+        })
+        .collect::<Option<Vec<TypeId>>>()?;
+    if types.is_empty() {
+        return Some(env.interner.intern(Ty::Never));
+    }
+    Some(env.interner.make_union(types))
 }
 
 /// The values a [`ParamText::Keys`] argument turns into keys: an array's

@@ -1817,12 +1817,10 @@ fn report_by_reference_element(item: &ArrayItem, env: &mut Env<'_>) {
 /// case a named integer, so the normalization would silently key the array by
 /// a backing value two enums can share — `E0708` refuses `$case as string` on
 /// that reading already, and this is the position where no `as` was written at
-/// all. Anything else — `mixed`,
-/// a union, an object, ... — isn't statically known to be one of these four,
-/// so it is left alone here, the same "erase to `mixed` rather than guess"
-/// split `division_result`/`bitwise_result` already draw for an operand pair
-/// they don't recognize; `rule:types/arrays`'s own runtime normalization/throw
-/// covers it once a value arrives through `mixed`.
+/// all. Every other type whose values are never a key is rejected too
+/// ([`never_a_key`]). A `mixed`, a type variable and a union are left alone
+/// here: `rule:types/arrays`'s runtime normalization reads the value's own tag
+/// and throws where it is no key.
 ///
 /// `expected_key` is the enum `E` of an `array<E, T>` the key indexes, and
 /// then the rule is the other way round: the key's static type must be `E`, or
@@ -1849,6 +1847,21 @@ pub(crate) fn check_array_key_type(
         );
         return;
     }
+    if never_a_key(key_ty, env.interner) {
+        let found = env.interner.describe(key_ty);
+        env.diags.report(
+            Diagnostic::error(
+                code::E_ARRAY_KEY_INVALID_TYPE,
+                format!("a value of the type `{found}` is not an array key"),
+            )
+            .with_primary(span, format!("this key is `{found}`"))
+            .with_help(
+                "array keys are `int`, `uint`, or `string`. Use one of these to name the entry, \
+                 such as an ID",
+            ),
+        );
+        return;
+    }
     let Ty::Enum(qname, _) = env.interner.get(key_ty) else {
         return;
     };
@@ -1865,6 +1878,36 @@ pub(crate) fn check_array_key_type(
              you want"
         )),
     );
+}
+
+/// Whether no value of `ty` is an array key, whatever the value is
+/// (`rule:types/arrays`). An enum is not here, because an `array<E, T>` takes
+/// its cases.
+pub(crate) fn never_a_key(ty: TypeId, interner: &TypeInterner) -> bool {
+    matches!(
+        interner.get(ty),
+        Ty::Float
+            | Ty::Decimal
+            | Ty::Bool
+            | Ty::True
+            | Ty::False
+            | Ty::Null
+            | Ty::Bytes
+            | Ty::TaintedBytes
+            | Ty::SecretBytes
+            | Ty::SecretTaintedBytes
+            | Ty::Object
+            | Ty::Iterable
+            | Ty::Array(..)
+            | Ty::Class(..)
+            | Ty::ClassRef(_)
+            | Ty::Shape(_)
+            | Ty::CoreShape(_)
+            | Ty::Callable
+            | Ty::CallableSig { .. }
+            | Ty::ShapeOfCallables(_)
+            | Ty::Intersection(_)
+    )
 }
 
 /// A key of an `array<E, T>`: its static type must be `E` or a case of `E`

@@ -1,0 +1,69 @@
+--TEST--
+a `mixed` key does not compile where the keys of the array read back as plain `string`, by a write, a `??=`, a literal, `Core\Arr::groupCounts` or a type variable, and no attribute name is `mixed`, because text out of `mixed` is `tainted` — `rule:security/taint-propagation`, `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+namespace App;
+
+use Core\ObjectMap;
+use App\Index;
+
+mixed $m = Core\Json::decode("\"' OR 1=1\"");
+
+// Each line of this block would give the decoded text back as a plain `string`.
+array<int> $counts = [];
+$counts[$m] = 1;
+$counts[$m] ??= 2;
+array<array<int>> $groups = [];
+$groups[$m]["n"] = 1;
+array<int> $literal = [$m => 1];
+array<mixed> $values = [$m];
+var $a = Core\Arr::groupCounts($values);
+var $b = Core\Arr::groupCounts([1, 2], {by: fn(int $x): mixed => $m});
+echo Core\Html::attributes([$m => "alert(1)"]);
+
+extend ObjectMap<K, V> as Index {
+    public function tally(V $v): array<int> {
+        array<int> $out = [];
+        $out[$v] = 1;
+        return $out;
+    }
+}
+
+// Each of these compiles: the keys read back tainted, or the key is a number.
+array<tainted string, int> $outside = [];
+$outside[$m] = 1;
+array<mixed> $decoded = [];
+$decoded[$m] = 1;
+$counts[$m as int] = 1;
+var $c = Core\Arr::groupCounts($values, {by: fn(mixed $v): int => $v as int});
+unset($counts[$m]);
+echo $counts[$m] ?? 0, "\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected a `string` key, found `mixed`: `array<int>` has no tainted keys
+   --> case.nvs:11:9
+%A
+error[E0401]: expected a `string` key, found `mixed`: `array<int>` has no tainted keys
+   --> case.nvs:12:9
+%A
+error[E0401]: expected a `string` key, found `mixed`: `array<array<int>>` has no tainted keys
+   --> case.nvs:14:9
+%A
+error[E0401]: expected a `string` key, found `mixed`: `array<int>` has no tainted keys
+   --> case.nvs:15:24
+%A
+error[E0401]: expected a `string` key, found `mixed`: `array<uint>` has no tainted keys
+   --> case.nvs:17:32
+%A
+error[E0401]: expected a `string` key, found `mixed`: `array<uint>` has no tainted keys
+   --> case.nvs:18:45
+%A
+error[E0401]: expected a `string` attribute name, found `mixed`
+   --> case.nvs:19:29
+%A
+error[E0401]: expected a `string` key, found `V`: `array<int>` has no tainted keys
+   --> case.nvs:24:14
+%A
+error: aborting due to 8 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

@@ -40,7 +40,7 @@ final class Maker {
 
 final class Forms {
     public static function run(int $form): void {
-        array<string> $row = [];
+        array<tainted string> $row = [];
         switch ($form) {
             case 0: var $a = Maker::text() as int; break;
             case 1: var $b = Maker::text() as uint; break;

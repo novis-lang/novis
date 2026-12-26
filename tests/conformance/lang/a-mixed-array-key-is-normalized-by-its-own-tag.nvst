@@ -45,12 +45,12 @@ echo Key::read($t, $table), "\n";
 
 // Every key site takes that one normalization: a write, an `unset`, an array
 // literal's explicit key, and a subscript whose base is itself a `mixed`.
-array<string> $w = ["kept" => "yes"];
+array<tainted string> $w = ["kept" => "yes"];
 $w[$text] = "written";
 echo Core\Arr::count($w), "\n";
 unset($w[$text]);
 echo Core\Arr::count($w), "\n";
-array<string> $lit = [$text => "in a literal", $whole => "and a number"];
+array<tainted string> $lit = [$text => "in a literal", $whole => "and a number"];
 echo $lit["k"], " / ", $lit["8"], "\n";
 mixed $base = $t;
 echo $base[$text], " ", $base[$whole], "\n";

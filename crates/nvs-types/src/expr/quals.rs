@@ -594,6 +594,13 @@ pub(crate) fn with_plain_keys_as(ty: TypeId, key: TypeId, interner: &mut TypeInt
 ///   the element type, or checks the key, as
 ///   [`reject_untainted_text_from_unchecked`] asks of a shape. At a member
 ///   that makes keys, `base` is the call's answer.
+/// - **A `mixed` key is refused there too**, because text out of `mixed` is
+///   `tainted` ([`key_text_unchecked`]).
+///
+/// A type that is never a key has its own error where the key is written
+/// ([`super::literals::check_array_key_type`]), so nothing is added there. An
+/// `array<E, T>` takes only cases of `E`, and that check has reported every
+/// other key.
 ///
 /// Returns whether it reported, so a caller judging an element can report
 /// one mistake once.
@@ -608,6 +615,12 @@ pub(crate) fn check_key_qualifier(
         position,
         ErasingPosition::Key | ErasingPosition::KeyMakingMember
     ));
+    if position == ErasingPosition::Key
+        && (super::literals::never_a_key(key_ty, env.interner)
+            || env.interner.array_enum_key(base).is_some())
+    {
+        return false;
+    }
     if contains_secret(key_ty, env.interner) {
         let found = env.interner.describe(key_ty);
         env.diags.report(
@@ -624,21 +637,28 @@ pub(crate) fn check_key_qualifier(
         );
         return true;
     }
-    if !carries_tainted(key_ty, env.interner)
+    let tainted = carries_tainted(key_ty, env.interner);
+    if !(tainted || key_text_unchecked(key_ty, env.interner))
         || !matches!(env.interner.get(base), Ty::Array(..))
         || keys_from_outside(base, env.interner)
     {
         return false;
     }
     let array = env.interner.describe(base);
+    let (found, label) = if tainted {
+        ("tainted string".to_owned(), "this key is `tainted`")
+    } else {
+        (
+            env.interner.describe(key_ty),
+            "this key can be text from outside the program",
+        )
+    };
     env.diags.report(
         Diagnostic::error(
             code::E_TYPE_MISMATCH,
-            format!(
-                "expected a `string` key, found `tainted string`: `{array}` has no tainted keys"
-            ),
+            format!("expected a `string` key, found `{found}`: `{array}` has no tainted keys"),
         )
-        .with_primary(key, "this key is `tainted`")
+        .with_primary(key, label)
         .with_help(
             "the keys of this array are read back as plain `string`, so a key from outside cannot \
              be added. Give the array a type whose keys are tainted, such as \
@@ -648,6 +668,19 @@ pub(crate) fn check_key_qualifier(
         ),
     );
     true
+}
+
+/// Whether a key of type `ty` can be text out of `mixed`: `mixed` itself, a
+/// type variable, or a union with one of them. An `object`, an `iterable` and
+/// an array are never a key, so [`carries_unchecked`] would refuse too much.
+fn key_text_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
+    match interner.get(ty) {
+        Ty::Mixed | Ty::SecretMixed | Ty::TypeVar(_) => true,
+        Ty::Union(members) => members
+            .iter()
+            .any(|&member| key_text_unchecked(member, interner)),
+        _ => false,
+    }
 }
 
 /// Whether `ty` names a shape with a text field written without `tainted` —
