@@ -327,14 +327,19 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The second
-readers found seven holes, each reproduced by a small program and **none fixed**. They are the first items of `### Next`, with the
-program and the planned fix of each. No fix is started. The rows stay `unexamined`.
+Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The seven
+holes the second readers found are **fixed**, each with a conformance case. The rows stay `unexamined`, because their reasons are not
+written.
 
+- Six cases were red on the old code. The map's case was red in the release build alone. All are green on the new debug build. None
+  ran on a new release build.
+- `remove` of a `Core\ObjectMap` with an equal date had the same cause as `set`, and has the same fix. Its case,
+  `revocable-an-object-map-forgets-a-value-removed-by-an-equal-key`, was green on the old code too, so that hole is read, not reproduced.
+- `revoke` retains each object key for its walk. No test covers a `finally` that removes a later entry during the walk.
+- One reader searched for the pattern of the key and of the map, and read the code alone. The patterns of the four fixes in `nvs-ir` were
+  not searched for with a subagent.
 - An LDAP `add` leaked the text of each attribute name. It is fixed, and `add_keeps_no_attribute_name`
   (`crates/nvs-stdlib/src/ldap/write.rs`) is green. The test was not run on the old code.
-- The case of the lent property has a nested write, a nested `unset` and `Core\Arr::withoutLast` now. It is green. It was not run with
-  the arm of `may_free_an_element` for a helper and a member removed, so it is not shown that the three need that arm.
 - The search for a borrow that a release frees gave no suspect in the regions read of `router.rs`, `request.rs`, `uri.rs`,
   `process.rs`, `mail/`, `imap/`, `ldap/` and `net.rs`. The dispatch of `router.rs` is safe: `call_at` retains each argument, and no
   program can write the slot of the captures. Read by name or in part only: `router.rs` 1338-1418, 2005-2090, 2205-2315, 2477-2541 and
@@ -343,46 +348,18 @@ program and the planned fix of each. No fix is started. The rows stay `unexamine
 - The red test of the nightly run 51927159047 is fixed by 8f5b2cbd63, which is on the local `main` and is not pushed. Nor are
   dc97f8bab8 and db6e557a43.
 - `ArrayNew` releases nothing, because its keys all differ (`constant_keys`, `crates/nvs-ir/src/forms.rs`).
-- No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
-  after a `set` hook.
-- `an_added_exe_suffix_never_leaves_the_grant` needs a Windows account that may make a link to a file. Here it returns early.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. **The seven holes come first.** Each needs a conformance case that is red on the old code, the
-search for its pattern, the fix, and a `changes.json` entry with its vector. Run each program on `target/debug/nvs.exe` and on
-`target/release/nvs.exe`, because some show only in one.
+Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-ir/src/ownership/lent.rs:100`: a lent body releases its parameter and then reads the slot. Release: "heap
-  corruption". The callee is `public static function f(array<int> $p, Obj $o): array<int> { $p = []; return $o->rows; }`. A method sets
-  `$this->rows` from `Core\Arr::map` and then runs `$this->rows = Obj::f($this->rows, $this);`. Fix: in the loop over `releases`, no
-  lent body where `!reached.fails && reached.reads`.
-- [ ] `crates/nvs-ir/src/lower/operand.rs:756`: an element read through an alias. `$b = $a;` gives both names one `ValueId`, and
-  `later_can_free` looks for `$b` alone. `array<string> $a = ["k" => Core\Str::repeat("old ", 20)]; array<string> $b = $a;
-  echo $b["k"] . T::take($a), "\n";`, where `take` has one `array<string>` parameter. Debug: the borrow verifier panics. Release: the
-  output is right by luck. The same with `$b[0] . (Core\Arr::first(Core\Arr::withoutFirst($a)) ?? "none")`. Two ways: the lowering
-  records which names were bound to one `ValueId` and asks for each, or the pass refuses a move where a borrow of the value is read
-  after the call, as `ownership/borrows.rs` checks it. `later_can_free` has no `Env`, and `index_base_held` must agree with
-  `hold_borrowed`.
-- [ ] `crates/nvs-ir/src/ownership.rs:1958`: a callback shares the container of a lent element, and the process aborts at
-  `crates/nvs-runtime/src/array.rs:2394`, in both builds. `Lib::$rows["a"] = Core\Arr::map(Lib::$rows["a"], fn(int $x): int => {
-  Lib::$keep = Lib::$rows; return $x + 1; });` on two static `array<array<int>>`. `callbacks_are_quiet` asks only what the callback
-  writes. Fix: for `of_element` it also refuses a callback that reads the chain. The assert stays. The same with a whole property in
-  place of the element ran and is right.
-- [ ] `crates/nvs-ir/src/lower/stmt.rs:670`: `.=` on a property that has no value yet reads a null pointer. A constructor runs
-  `$this->m = 1;` before `$this->p = "";`, and the `set` hook of `$m` runs `$this->p .= "x";`. Release: segmentation fault. Fix:
-  `read_may_find_unset` in place of `is_lateinit_property`, so the target takes the rewrite.
-- [ ] `crates/nvs-runtime/src/object.rs:7644`: a keyed write whose key a hook frees. `$h->key = Core\Str::replace("fxrst", "x", "i") as
-  property<Row>; $r->{$h->key} = "v";`. The `set` hook of `$first` writes another key to `$this->holder->key` and
-  `Core\Str::repeat("Z", 5)` to another property. `onPropertySet` then gets the name `ZZZZZ`, in both builds. Fix: `nvs_object_key_set`
-  and `nvs_object_key_get` retain the key for the call. It costs one count up and down per keyed access.
-- [ ] `crates/nvs-runtime/src/object.rs:7593`: the same for a keyed read of a `lateinit` property whose `initProperty` replaces the key
-  and sets nothing. The `LogicError` names `$ZZZZZ` in the release build. The same fix and commit.
-- [ ] `crates/nvs-stdlib/src/objmap.rs:567`: a map's membership has a key the map does not keep. On an `ObjectMap<Core\Time\Date, Res>`
-  with a revocable `Res`, a method sets `Date::at(2026, 12, 25)` to `$p`, and again, with a new equal date, to `$o`. Then the program
-  makes three other dates and revokes `$o`. Release: `get` still returns the revoked `$o`. Debug: right by luck. Fix: after
-  `write_pair`, `set` links the key that `KEYS` has. In the same commit `revoke` (`crates/nvs-runtime/src/revoke.rs:421`) retains each
-  object key for its walk, because a `finally` may remove a later entry. That second part is read, not run.
+- [ ] `crates/nvs-ir/src/ownership/lent.rs:95` and `crates/nvs-ir/src/ownership.rs:1953`: search for the patterns of the four fixes in
+  `nvs-ir`, and see that `docs/rules/types/a-replaced-value-is-changed-in-place.md` and
+  `rule:expressions/an-operand-keeps-its-value-while-later-operands-run` state the new conditions: a kept release before a read of the
+  slot, a callback that reads an element's array, and two names of one value.
+- [ ] `crates/nvs-runtime/src/callable.rs:1`: a suspect, not run. `invoke_label(callable)` is read after the body ran
+  (`exit_runtime_call`), and the lowering holds the callable against later arguments alone (`crates/nvs-ir/src/lower/call.rs:1029`).
+  It matters only while a trace runs.
 - [ ] `crates/nvs-runtime/src/object.rs:4840`: a suspect, not run. While a lent body runs, the slot still names an array the body may have
   freed, and the cycle collector reads each slot's count. It needs a generator whose `finally` allocates near the memory limit.
 - [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows:
@@ -393,6 +370,15 @@ search for its pattern, the fix, and a `changes.json` entry with its vector. Run
     `emit_array_append`, `emit_array_new` and the inline retain.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees, over the files that `### State`
   names.
+
+The full gate of the seven fixes may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/in_place_writes.rs` that counts the retains, copies or lends of
+  a program with `$b = $a`, a callback that reads the array of a lent element, or a method that replaces its parameter.
+- The other cases of `tests/conformance`, which did not run. The unsafe register and the numbers page, because the number of `unsafe`
+  blocks in `object.rs` changed.
+- The proofs and website stamps of `lang:types/array-t`, `lang:classes/property-hooks`, `lang:classes/propertyobserver`,
+  `lang:classes/lateinit` and `lang:classes/revocable-objects`, and `bun nv site --check changes` over the six new entries.
 
 The full gate of the LDAP fix may be red in the proofs and website stamps of `Core\Ldap::connect`, and in the unsafe register, because
 `ldap/write.rs` has a new `unsafe` block in a test.
@@ -678,6 +664,11 @@ These may be red in the full gate:
 
 ### Backlog
 
+- The case of the lent property has a nested write, a nested `unset` and `Core\Arr::withoutLast` now. It is green. It was not run with
+  the arm of `may_free_an_element` for a helper and a member removed, so it is not shown that the three need that arm.
+- No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
+  after a `set` hook.
+- `an_added_exe_suffix_never_leaves_the_grant` needs a Windows account that may make a link to a file. Here it returns early.
 - A `Core\Xml\Reader` whose source calls `read()` of the same reader may give a truncated document or a wrong depth
   (`crates/nvs-stdlib/src/xml.rs:3098`). It is no memory error. Reported by a reader, not run.
 - `nvs_debug_return` (`crates/nvs-runtime/src/ctx/frames.rs:503`) has no `contain_panic`, as the two other entry points have. A panic there
