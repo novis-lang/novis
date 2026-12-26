@@ -122,6 +122,42 @@ use crate::value::Value;
 /// failed.
 #[must_use]
 pub fn uncaught(thrown: &Thrown) -> Record {
+    let properties = thrown.properties();
+    let properties = (!properties.is_empty()).then(|| {
+        (
+            "properties",
+            Node::Map(
+                properties
+                    .into_iter()
+                    .map(|(name, node)| (Rendered::new(&name), node))
+                    .collect(),
+            ),
+        )
+    });
+    uncaught_with(thrown, properties)
+}
+
+/// [`uncaught`] for a throw that left the `finally` of an abandoned generator,
+/// which a release runs. It reads no property that the exception's class adds.
+/// Such a property may lead to an object whose slot names an array the release
+/// has freed ([`Ctx::unwinding`]). `Throwable`'s own four are `readonly`, so no
+/// slot of theirs is ever lent, and the message and the frames are read.
+///
+/// Where the class adds a property, a `properties_omitted` field says why the
+/// record has none.
+#[must_use]
+pub fn uncaught_in_a_release(thrown: &Thrown) -> Record {
+    let omitted = thrown.adds_properties().then(|| {
+        (
+            "properties_omitted",
+            text("the error left a `finally` block of a generator that was freed"),
+        )
+    });
+    uncaught_with(thrown, omitted)
+}
+
+/// The record of `thrown` with `properties` as the field after its class.
+fn uncaught_with(thrown: &Thrown, properties: Option<(&str, Node)>) -> Record {
     let mut message = thrown.message();
     if let Some(sentence) = thrown.queue_note() {
         if !message.ends_with(['.', '!', '?']) {
@@ -135,17 +171,8 @@ pub fn uncaught(thrown: &Thrown) -> Record {
         .envelope
         .fields
         .push(("class".to_owned(), text(&thrown.class_name())));
-    let properties = thrown.properties();
-    if !properties.is_empty() {
-        record.envelope.fields.push((
-            "properties".to_owned(),
-            Node::Map(
-                properties
-                    .into_iter()
-                    .map(|(name, node)| (Rendered::new(&name), node))
-                    .collect(),
-            ),
-        ));
+    if let Some((name, node)) = properties {
+        record.envelope.fields.push((name.to_owned(), node));
     }
     record.nodes = thrown
         .frames()

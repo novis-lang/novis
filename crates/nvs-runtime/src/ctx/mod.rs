@@ -432,12 +432,19 @@ pub struct Ctx {
     /// so no hold is ever inside another.
     pub(crate) release_hold: u64,
     /// How many `finally` blocks of abandoned generators are running, one
-    /// inside another ([`Ctx::while_unwinding`]). While it is not zero, no
-    /// collection runs: a release runs such a block, and a slot may then still
-    /// name the array that release has freed. A lent body frees its parameter
-    /// before the caller's store gives the slot its new value
-    /// (`rule:types/a-replaced-value-is-changed-in-place`), and
-    /// [`crate::object::collect`] reads every slot.
+    /// inside another ([`Ctx::while_unwinding`]). A release runs such a block,
+    /// and a slot may then still name the array that release has freed: a lent
+    /// body frees its parameter before the caller's store gives the slot its new
+    /// value (`rule:types/a-replaced-value-is-changed-in-place`). The compiler
+    /// refuses the lend where the block itself reaches the slot. So while this is
+    /// not zero, nothing else may read a slot:
+    ///
+    /// - no collection runs, because [`crate::object::collect`] reads every slot;
+    /// - no handler of `Core\Fatal::onLimit` or `Core\Signal` runs;
+    /// - the task does not yield its core to another task of the request, and
+    ///   `nvs run` does not wait for the `[log] handler` script;
+    /// - the report of a throw that leaves the block reads no property that the
+    ///   exception's class adds ([`crate::floor::uncaught_in_a_release`]).
     ///
     /// **What it spends:** one word per context, and one add and one subtract
     /// per abandoned generator.

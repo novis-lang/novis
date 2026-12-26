@@ -42,6 +42,10 @@
 //! the request writes its output to the diagnostic stream, because no
 //! response is waiting for it. A CLI program still joins its handler: the
 //! process ends with the program, and a report started after it would be lost.
+//! It does not join one for a throw that leaves the `finally` of an abandoned
+//! generator: a release runs that block, and no other task may run before the
+//! release ends ([`nvs_runtime::Ctx::runs_an_abandoned_finally`]). The floor
+//! writes that record.
 //!
 //! # Recursion is stopped by a thread-local, not by a flag on the context
 //!
@@ -126,6 +130,11 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     };
     if ctx.config().is_some_and(|config| config.serves()) {
         return off_the_request(ctx, &path, record);
+    }
+    // The join below parks this task, and another task of the program could then
+    // read a slot that names freed memory. So the floor writes this record.
+    if ctx.runs_an_abandoned_finally() {
+        return false;
     }
     // `rule:security/capability-check-at-the-door`'s spawn door is inside this call, so a handler outside the
     // `script.spawn` grant is refused here exactly as an ordinary `spawn

@@ -528,9 +528,13 @@ impl Ctx {
     /// to prevent. PHP reports such a throw as uncaught, so the message, the
     /// class and the backtrace are the same and the *tier* is not.
     ///
-    /// **What it spends:** one [`crate::floor::uncaught`] record — a node per
-    /// frame, bounded by [`nvs_render::Caps`] — per throw that escapes, and
-    /// nothing at all when none does.
+    /// The record has no property that the exception's class adds, because one
+    /// may lead to a slot that names freed memory here
+    /// ([`crate::floor::uncaught_in_a_release`]).
+    ///
+    /// **What it spends:** one [`crate::floor::uncaught_in_a_release`] record —
+    /// a node per frame, bounded by [`nvs_render::Caps`] — per throw that
+    /// escapes, and nothing at all when none does.
     pub(crate) fn with_pending_set_aside<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
         let saved = self.pending.take();
         // The mark travels with the failure it describes, or the throw put back
@@ -544,7 +548,7 @@ impl Ctx {
             // the escaped throw is an object whose reference is released as
             // `escaped` drops at the end of the block.
             let escaped = self.take_thrown();
-            let record = crate::floor::uncaught(&escaped);
+            let record = crate::floor::uncaught_in_a_release(&escaped);
             if !crate::floor::escalate(self, &record) {
                 crate::floor::report(self, &record);
             }

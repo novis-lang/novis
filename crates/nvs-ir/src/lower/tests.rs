@@ -2566,6 +2566,27 @@ fn a_finally_that_reaches_the_slot_refuses_the_lend_to_a_callee() {
     ));
 }
 
+/// A debugger may read any slot at a stop, and a lent body may stop after it
+/// has freed the value the caller's slot still names. So a program lowered with
+/// the debug switch lends no slot to a Novis callee.
+#[test]
+fn a_debugged_function_is_lent_no_slot() {
+    let src = "<?nvs\nfinal class T {\n  public array<int> $rows = [];\n  \
+               private function made(array<int> $old, array<int> $new): array<int> {\n    \
+               return $new;\n  }\n  \
+               public function own(): void { $this->rows = $this->made($this->rows, [1]); }\n}\n";
+    let lends = |program: &crate::ir::Program| {
+        program
+            .functions
+            .iter()
+            .any(|f| f.name.starts_with("T::made#lent"))
+    };
+    let (plain, _, _) = lower_whole_file_with_src(src);
+    assert!(lends(&plain));
+    let (debugged, _, _) = super::with_debug_slots(|| lower_whole_file_with_src(src));
+    assert!(!lends(&debugged));
+}
+
 /// A nested write and a `.=` on a `string` element are one helper call that
 /// consumes the root, and a failure leaves the root with the caller. So a
 /// plain property or static property is lent to that call as it is to a

@@ -1,0 +1,105 @@
+--TEST--
+while a release runs the `finally` of a generator, no limit handler and no other task runs, and the report of its error reads no property — `rule:types/a-replaced-value-is-changed-in-place`
+--FILE--
+<?nvs
+final class ReportError extends RuntimeError {
+    public Box $box;
+
+    public function constructor(string $message, Box $box) {
+        $this->box = $box;
+        parent::constructor($message);
+    }
+}
+
+final class Box {
+    public array<mixed> $items = [];
+
+    // `taken` frees the array that `$this->items` still names.
+    public function swap(): void {
+        $this->items = $this->taken($this->items, [1, 2, 3]);
+    }
+
+    private function taken(array<mixed> $items, array<mixed> $new): array<mixed> {
+        return $new;
+    }
+}
+
+final class Steps {
+    public static bool $inside = false;
+    public static bool $done = false;
+
+    public static function throwing(Box $box): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            throw new ReportError("left the finally", $box);
+        }
+    }
+
+    // The loop is longer than one time slice.
+    public static function counting(int $rounds): Iterator<int> {
+        try {
+            yield 1;
+        } finally {
+            Steps::$inside = true;
+            int $n = 0;
+            for (int $i = 0; $i < $rounds; $i++) {
+                $n = ($n + 1) % 1000;
+            }
+            Steps::$inside = false;
+        }
+    }
+
+    // The array has the only reference to a generator that waits inside its `try`.
+    public static function started(Iterator<int> $steps): array<mixed> {
+        $steps->advance();
+        return [$steps, "kept"];
+    }
+}
+
+// The report of the error does not show `$box`.
+Box $first = new Box();
+$first->items = Steps::started(Steps::throwing($first));
+$first->swap();
+echo "report: ", Core\Arr::count($first->items), "\n";
+
+// The second task runs until the first one has ended, and never inside the `finally`.
+Box $second = new Box();
+$second->items = Steps::started(Steps::counting(20000000));
+Core\Task::all({
+    swap: fn(): int => {
+        $second->swap();
+        Steps::$done = true;
+        return 1;
+    },
+    read: fn(): int => {
+        int $seen = 0;
+        while (!Steps::$done) {
+            if (Steps::$inside) {
+                $seen = 1;
+            }
+        }
+        echo "task: ", $seen, " ", Core\Arr::count($second->items), "\n";
+        return 2;
+    },
+});
+
+// The handler runs after the `finally`, and sees the new array.
+Box $third = new Box();
+$third->items = Steps::started(Steps::counting(9000000000));
+Core\Fatal::onLimit(fn(array<string> $report): void => {
+    echo $report["limit"], ": ", Core\Arr::count($third->items), "\n";
+});
+$third->swap();
+for (int $i = 0; $i < 9000000000; $i++) {}
+--FILE nvs.toml--
+[limits]
+cpu_time = "4s"
+--EXPECT--
+report: 3
+task: 0 3
+cpu_time: 3
+--EXPECTF-ERROR--
+{"level":"error","msg":"left the finally","fields":{"class":"ReportError","properties_omitted":"the error left a `finally` block of a generator that was freed"},%s
+{"level":"error","msg":"the request exceeded its CPU-time limit: %s
+FATAL: the request exceeded its CPU-time limit: %s

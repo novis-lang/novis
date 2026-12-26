@@ -32,6 +32,17 @@
 //! a `finally` may not even read it. A program with no such generator has an
 //! empty join, and loses no lend.
 //!
+//! Other code could run while such a `finally` does: a handler of the program,
+//! another task, or the collector. The runtime puts each of them off until the
+//! block has ended (`nvs_runtime::Ctx::runs_an_abandoned_finally`), so no summary
+//! has to name them.
+//!
+//! # A debugged function
+//!
+//! A debugger may stop at any statement and read or write any slot there. So a
+//! function lowered with debug slots may touch anything ([`Own::of`]), and no
+//! slot is lent to one.
+//!
 //! # The fixed point
 //!
 //! Every summary starts as its function's own instructions. A call with a
@@ -636,7 +647,10 @@ impl Own {
         CALLEE_SCRATCH.with(|scratch| {
             let mut names = scratch.take();
             names.clear();
-            let own = Self::walk(f, &mut names);
+            let mut own = Self::walk(f, &mut names);
+            if f.debug_slots.is_some() {
+                own = Summary::ANYTHING;
+            }
             let parts = Self {
                 own,
                 callees: Callees(Box::from(names.as_str())),

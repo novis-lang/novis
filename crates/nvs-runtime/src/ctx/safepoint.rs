@@ -625,8 +625,17 @@ impl Ctx {
         freed > 0
     }
 
+    /// Whether the `finally` of an abandoned generator is running
+    /// ([`Self::unwinding`]). A slot of the program may name freed memory
+    /// then, so no code but that `finally` may run on this request.
+    #[must_use]
+    pub fn runs_an_abandoned_finally(&self) -> bool {
+        self.unwinding != 0
+    }
+
     /// Runs `body`, the `finally` of an abandoned generator, with every
-    /// collection put off until it has ended ([`Self::unwinding`]).
+    /// collection, every handler of the program and every yield to another
+    /// task put off until it has ended ([`Self::unwinding`]).
     pub(crate) fn while_unwinding<R>(&mut self, body: impl FnOnce(&mut Self) -> R) -> R {
         self.unwinding = self.unwinding.saturating_add(1);
         let result = body(self);
@@ -1530,7 +1539,10 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
         ctx.set_pending(message);
         return crate::FATAL;
     }
-    if ctx.safepoint_flags().contains(SafepointFlags::YIELD) {
+    // Not inside an abandoned generator's `finally`: another task of this request
+    // could read a slot that names freed memory then ([`Ctx::unwinding`]). The
+    // flag stays raised, so the first poll after that block gives the core back.
+    if !ctx.runs_an_abandoned_finally() && ctx.safepoint_flags().contains(SafepointFlags::YIELD) {
         // The slice clock raised this: the task has held its core for a slice
         // without waiting, so it gives the core back here and its neighbours
         // run. Below the limit branches, because a request that is stopping
@@ -1581,7 +1593,10 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
         ctx.set_pending("the request was cancelled");
         return crate::FATAL;
     }
-    if ctx.safepoint_flags().contains(SafepointFlags::SHUTDOWN) {
+    // Not inside an abandoned generator's `finally`, for the yield's reason. The
+    // flag stays raised, so the handler runs at the first poll after that block.
+    if !ctx.runs_an_abandoned_finally() && ctx.safepoint_flags().contains(SafepointFlags::SHUTDOWN)
+    {
         // The one branch here that does not stop the request, and the reason
         // `Core\Signal`'s handler is Novis code rather than a signal handler:
         // the delivery raised this bit and returned, and *this* frame — between
@@ -1611,7 +1626,7 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
     // is no longer over.
     // A collection that `Ctx::unwinding` put off is still owed, so its flag stays
     // raised.
-    let collect = if ctx.unwinding == 0 {
+    let collect = if !ctx.runs_an_abandoned_finally() {
         SafepointFlags::COLLECT
     } else {
         SafepointFlags::empty()

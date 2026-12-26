@@ -533,6 +533,12 @@ impl Ctx {
     /// handler declaring no parameter still runs — [`crate::call_callable`] trims
     /// the call to the arity the callable recorded — so the report costs nothing
     /// to a program that does not read it beyond the allocations building it.
+    ///
+    /// **Inside an abandoned generator's `finally` it runs nothing and keeps the
+    /// registration.** The handler may read any slot, and one may name freed
+    /// memory then ([`Ctx::unwinding`]). The breach ends that `finally` alone.
+    /// A request still over its limit is stopped at its next poll, and the
+    /// handler runs there.
     #[expect(
         unsafe_code,
         reason = "this context owned the reference it just took out of the \
@@ -541,7 +547,7 @@ impl Ctx {
     )]
     pub fn run_limit_handler(&mut self, limit: Limit) {
         self.limit_reached.get_or_insert(limit);
-        if !self.has_limit_handler() {
+        if !self.has_limit_handler() || self.runs_an_abandoned_finally() {
             return;
         }
         // `Value::default()` is the null this leaves behind, which is the

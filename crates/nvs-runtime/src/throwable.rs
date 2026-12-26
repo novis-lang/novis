@@ -988,6 +988,14 @@ impl Thrown {
         crate::record::properties_past(self.as_value(), SLOT_COUNT)
     }
 
+    /// Whether the exception's class adds a property past the [`SLOT_COUNT`]
+    /// every `Throwable` has. It reads no slot.
+    #[must_use]
+    pub fn adds_properties(&self) -> bool {
+        self.borrow()
+            .is_some_and(|obj| obj.field_count() > SLOT_COUNT)
+    }
+
     /// Every backtrace frame, innermost first, taken apart from the label it
     /// was pushed as.
     #[must_use]

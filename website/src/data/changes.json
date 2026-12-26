@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/array-t",
+        "lang:iteration/generators"
+      ],
+      "text": "Limit handlers, signal handlers and other tasks now wait while Novis frees a waiting generator and runs its `finally` block. If an error leaves the block, its log record no longer has the properties that your error class adds. Before, both could read memory that was already free."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/revocable-objects"
       ],
       "text": "A `finally` block that runs while `pop`, `peek` or `clear` frees an old entry can now change the same `Core\\Heap` or `Core\\ObjectMap`. Before, the program could read memory that was already free. A loop over `pop` could also run without end, and `clear` could lose a new entry."

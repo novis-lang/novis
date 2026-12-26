@@ -116,6 +116,24 @@ time, and the collector of cycles reads every slot. So a collection that such a 
 memory limit ends the request with no collection first. Declined: `null` in the slot during the call, because a
 callback and a lent body may read the old value there.
 
+**No other code of the program runs inside that `finally` either.** The summaries name what the `finally` does,
+and not what else could run at one of its polls. So the runtime puts the rest off while `Ctx::unwinding` is not zero:
+
+- a handler of `Core\Fatal::onLimit` does not run, and stays registered. The breach ends the `finally` alone, and a
+  request still over its limit runs the handler at its next poll;
+- a handler of `Core\Signal` and a yield at the end of a time slice wait for the first poll after the `finally`;
+- `nvs run` does not wait for its `[log] handler` script, because the wait lets another task run. The floor writes
+  that record;
+- the record of a throw that leaves the `finally` has no property that the exception's class adds. It has
+  `properties_omitted`, and the message, the class and the frames. `Throwable`'s own four are `readonly`, so never lent.
+
+**What it spends:** one load at each slow poll. Such a `finally` keeps its core until it ends or `cpu_time` stops it.
+Declined: counting each such `finally` as touching any slot, because every one polls, and an element write of any
+program with such a generator would copy its array.
+
+**A function compiled with the debug switch is lent no slot.** A debugger reads and writes any slot at a stop, so the
+summary of such a function is "anything". **What it spends:** one copy per such call, in a debugged program only.
+
 **Four forms the pass covers beyond a call.**
 
 - A literal that opens with a spread of its own target, `$list = [...$list, $x]`, takes that source as
