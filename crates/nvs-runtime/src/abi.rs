@@ -1618,9 +1618,10 @@ macro_rules! nvs_helper {
             ///
             /// `ctx`, `args` and `out` must each be non-null, aligned and valid for
             /// the duration of the call; `args` must point at as many values as
-            /// this helper's arity; and `out` must be writable. Compiled Novis code
-            /// satisfies this by construction. A hand caller passes the module's
-            /// `HELPER` to [`call`](crate::call), which checks the count.
+            /// this helper's arity; and `out` must be writable. Each value must be
+            /// live for the call, and the caller keeps every reference. Compiled
+            /// Novis code satisfies this by construction. A hand caller passes the
+            /// module's `HELPER` to [`call`](crate::call), which checks the count.
             fn $name($ctx, $args) $body
         }
 

@@ -1,0 +1,85 @@
+--TEST--
+A method call through a `mixed` receiver refuses an argument whose tag fits and whose type does not: a shape, a class value, a written signature, a union, a `Core` class, a nested array, a single value, a generator method and a delegated method each throw a `LogicError`, and a parameter of type `A&B` gives its body no class that nobody tested — `rule:types/erased-member-access`
+--FILE--
+<?nvs
+// Every wrong argument below is an object, an array or a number, as the
+// parameter's own type is. So the check has to look past that.
+interface Named { public function name(): string; }
+interface Weighs { public function weigh(Spot $s): int; }
+
+class Spot implements Named {
+    public int $x = 5;
+    public function name(): string { return "spot"; }
+}
+class Stranger { public string $text = "stranger"; }
+
+class Scale implements Weighs {
+    public function weigh(Spot $s): int { return $s->x; }
+}
+
+class Crate implements Weighs by $scale {
+    private Weighs $scale;
+
+    public function constructor() { $this->scale = new Scale(); }
+
+    public function shape({x: int} $s): int { return $s->x; }
+    public function made(class<Spot> $c): int { return new $c()->x; }
+    public function called((callable(int): int) $f): int { return $f(1); }
+    public function either(Spot|array<int> $s): string { return $s is Spot ? "spot" : "array"; }
+    public function wait(Core\Time\Duration $d): string { return "waited"; }
+    public function nested(array<array<Spot>> $s): int { return $s[0][0]->x; }
+    public function one(1|2 $n): int { return $n; }
+    public function each(Spot $s): Iterator<int> { yield $s->x; }
+    public function both(Spot&Named $s): string { return $s is Spot ? "spot" : "other"; }
+}
+
+class Tried {
+    public static function run(string $what, callable(): mixed $call): void {
+        try {
+            $call();
+            echo $what, ": no error\n";
+        } catch (LogicError $e) {
+            echo $what, ": LogicError\n";
+        }
+    }
+}
+
+mixed $m = new Crate();
+Stranger $wrong = new Stranger();
+array<array<Stranger>> $deep = [[$wrong]];
+array<string> $texts = ["a"];
+class<Spot> $spotClass = Spot::class;
+class<Stranger> $strangerClass = Stranger::class;
+
+echo $m->shape(new Spot()), "\n";
+echo $m->made($spotClass), "\n";
+echo $m->weigh(new Spot()), "\n";
+
+Tried::run("shape", fn(): mixed => $m->shape($wrong));
+Tried::run("class value", fn(): mixed => $m->made($strangerClass));
+Tried::run("signature", fn(): mixed => $m->called($wrong));
+Tried::run("union with an object", fn(): mixed => $m->either($wrong));
+Tried::run("union with an array", fn(): mixed => $m->either($texts));
+Tried::run("Core class", fn(): mixed => $m->wait($wrong));
+Tried::run("nested array", fn(): mixed => $m->nested($deep));
+Tried::run("single value", fn(): mixed => $m->one(3));
+Tried::run("generator method", fn(): mixed => $m->each($wrong));
+Tried::run("delegated method", fn(): mixed => $m->weigh($wrong));
+
+// No code can use an `A&B` value as either type before a test of its class.
+echo $m->both($wrong), "\n";
+--EXPECT--
+5
+5
+5
+shape: LogicError
+class value: LogicError
+signature: LogicError
+union with an object: LogicError
+union with an array: LogicError
+Core class: LogicError
+nested array: LogicError
+single value: LogicError
+generator method: LogicError
+delegated method: LogicError
+other
