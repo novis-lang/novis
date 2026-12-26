@@ -8873,13 +8873,26 @@
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:filesystem/preopens",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/files.rs::a_guest_read_outside_the_callers_roots_fails",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_read_outside_the_entrys_roots_fails",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_read_the_manifest_did_not_request_fails",
+        "test:crates/nvs-ext/tests/files.rs::the_preopens_come_from_the_creating_contexts_snapshot"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "extension-imports",
       "path": "wasi:filesystem/types",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::no_file_call_of_a_guest_follows_a_link_planted_after_its_check",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_opens_every_file_through_the_hosts_walk",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_walking_up_with_dot_dot_out_of_a_root_fails",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_write_to_a_read_only_root_fails",
+        "test:crates/nvs-ext/tests/files.rs::a_symlink_planted_under_a_root_does_not_carry_the_grant_to_its_target"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

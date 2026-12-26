@@ -1682,6 +1682,71 @@ mod tests {
         assert!(!path.exists(), "a corrupt entry is deleted");
     }
 
+    /// The WASI layer checks a path and then gives it to one of these calls. A folder that became a
+    /// link in between is followed by none of them, and nothing behind it is read or changed.
+    #[test]
+    fn no_file_call_of_a_guest_follows_a_link_planted_after_its_check() {
+        let dir = nvs_repo::scratch("ext-guest-links");
+        let base = nvs_config::trust::canonical(dir.path()).expect("the scratch folder");
+        let (granted, outside) = (base.join("granted"), base.join("outside"));
+        fs::create_dir(&granted).expect("a folder");
+        fs::create_dir_all(outside.join("empty")).expect("a folder");
+        fs::write(outside.join("secret.txt"), b"secret").expect("a file");
+        fs::write(granted.join("own.txt"), b"own").expect("a file");
+        let swapped = granted.join("docs");
+        nvs_repo::link_dir(&outside, &swapped);
+
+        let ctx = Ctx::buffered();
+        let spent = Spent::of(&ctx);
+        let secret = swapped.join("secret.txt");
+        let read = FileOpen {
+            read: true,
+            ..FileOpen::default()
+        };
+        let create = FileOpen {
+            write: true,
+            create: true,
+            truncate: true,
+            ..FileOpen::default()
+        };
+        let calls = [
+            ("read", spent.open_file(&secret, read).map(drop)),
+            ("empty", spent.open_file(&secret, create).map(drop)),
+            (
+                "create",
+                spent.open_file(&swapped.join("new"), create).map(drop),
+            ),
+            ("create_dir", spent.create_dir(&swapped.join("made"))),
+            (
+                "rename in",
+                spent.rename(&granted.join("own.txt"), &swapped.join("own.txt")),
+            ),
+            ("rename out", spent.rename(&secret, &granted.join("taken"))),
+            ("remove_file", spent.remove_file(&secret)),
+            ("remove_dir", spent.remove_dir(&swapped.join("empty"))),
+            ("metadata", spent.metadata(&secret, true).map(drop)),
+            ("entry", spent.metadata(&secret, false).map(drop)),
+            ("read_dir", spent.read_dir(&swapped).map(drop)),
+        ];
+        nvs_repo::unlink_dir(&swapped);
+
+        for (call, answer) in calls {
+            let refused = answer.expect_err(call).to_string();
+            assert!(refused.contains("replaced by a link"), "{call}: {refused}");
+        }
+        let mut left: Vec<_> = fs::read_dir(&outside)
+            .expect("the folder outside")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, ["empty", "secret.txt"]);
+        assert_eq!(
+            fs::read(outside.join("secret.txt")).expect("the file outside"),
+            b"secret"
+        );
+        assert!(granted.join("own.txt").exists());
+    }
+
     /// A request's budget takes its context's fixed clock, seed, log and snapshot: a guest's
     /// draws continue the seeded sequence and advance it in the context, its wall clock is the
     /// fixed one, its log line is a record of the request with the extension as its channel, and
