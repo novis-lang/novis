@@ -1,0 +1,116 @@
+--TEST--
+A source or a function that calls `advance()` of the walk it feeds gets a `LogicError`, and the walk then goes on with every element: `Core\Csv::rows`, `Core\Json::decodeEach`, `Core\Markdown::toHtmlEach` and `Core\Json::encodeEach` — `rule:iteration/cursor-out-of-range`
+--FILE--
+<?nvs
+// covers: Core\Csv::rows
+// covers: Core\Json::decodeEach
+// covers: Core\Json::encodeEach
+// covers: Core\Markdown::toHtmlEach
+final class Again {
+    // Calls `advance()` of the walk under test. It is set once that walk exists.
+    public ?(callable(): bool) $step = null;
+
+    public function call(string $from): void {
+        var $step = $this->step;
+        if ($step == null) {
+            return;
+        }
+        try {
+            $step();
+            echo "not refused\n";
+        } catch (LogicError $e) {
+            echo $from, ": ", $e->message, "\n";
+        }
+    }
+}
+
+// Reads the walk it feeds, once before each piece.
+final class Source implements Iterator<bytes> {
+    private Again $again;
+    private array<string> $texts;
+    private int $at = -1;
+
+    public function constructor(Again $again, array<string> $texts) {
+        $this->again = $again;
+        $this->texts = $texts;
+    }
+
+    public function advance(): bool {
+        $this->at++;
+        if ($this->at == 1) {
+            $this->again->call("source");
+        }
+        return $this->at < Core\Arr::count($this->texts);
+    }
+
+    public function current(): bytes {
+        return $this->texts[$this->at] as bytes;
+    }
+}
+
+final class Item {
+    public Again $again;
+
+    public function constructor(Again $again) {
+        $this->again = $again;
+    }
+
+    public function toJson(): mixed {
+        $this->again->call("toJson");
+        return "item";
+    }
+}
+
+Again $a = new Again();
+Iterable<array<string>> $rows = Core\Csv::rows(new Source($a, ["a,b\n", "c,d\n", "e,f\n"]));
+var $rowWalk = $rows->iterate();
+$a->step = fn (): bool => $rowWalk->advance();
+while ($rowWalk->advance()) {
+    echo Core\Str::join($rowWalk->current(), "|"), "\n";
+}
+
+Again $b = new Again();
+Iterable<{ n: int }> $numbers = Core\Json::decodeEach<{ n: int }>(new Source($b, ["[{\"n\":1},", "{\"n\":2},", "{\"n\":3}]"]));
+var $numberWalk = $numbers->iterate();
+$b->step = fn (): bool => $numberWalk->advance();
+while ($numberWalk->advance()) {
+    echo $numberWalk->current()->n, "\n";
+}
+
+Again $c = new Again();
+Iterable<Core\Html\Markup> $groups = Core\Markdown::toHtmlEach(
+    new Source($c, ["# One\n\n", "Two\n\n", "Three\n"]),
+    heading: fn (int $level, string $text): ?string => {
+        $c->call("heading");
+        return "h";
+    },
+);
+var $groupWalk = $groups->iterate();
+$c->step = fn (): bool => $groupWalk->advance();
+while ($groupWalk->advance()) {
+    echo Core\Html::toSource($groupWalk->current(), "the case prints each group");
+}
+
+Again $d = new Again();
+Iterable<tainted bytes> $pieces = Core\Json::encodeEach([1, new Item($d), 3]);
+var $pieceWalk = $pieces->iterate();
+$d->step = fn (): bool => $pieceWalk->advance();
+while ($pieceWalk->advance()) {
+    echo Core\Bytes::length($pieceWalk->current()), " bytes\n";
+}
+--EXPECT--
+a|b
+source: Core\Csv\Rows::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk
+c|d
+e|f
+1
+source: Core\Json\Elements::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk
+2
+3
+source: Core\Markdown\Groups::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk
+heading: Core\Markdown\Groups::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk
+<h1 id="md-h">One</h1>
+<p>Two</p>
+<p>Three</p>
+toJson: Core\Json\Pieces::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk
+12 bytes

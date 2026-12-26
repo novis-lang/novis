@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Csv::rows",
+        "Core\\Json::decodeEach",
+        "Core\\Json::encodeEach",
+        "Core\\Markdown::toHtmlEach"
+      ],
+      "text": "If the source of a loop calls `advance()` of the same loop, the call now throws a `LogicError` that you can catch. Before, the program stopped with a fatal error."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

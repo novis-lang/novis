@@ -1486,9 +1486,8 @@ fn next_record(
             Step::Stopped => return deadline.finish(ctx, ROWS_MEMBER).map(|()| None),
             Step::NeedInput => {}
         }
-        // Unreachable from source, with no diagnostic to name: the walk takes
-        // its source out for one read below and puts it back before it
-        // returns, so no program can see a walk without one.
+        // Unreachable from source, with no diagnostic to name: [`rows_step`]
+        // refuses a walk whose source is out for the read below.
         let mut source = reader.source.take().ok_or_else(|| {
             Fault::fatal(format!(
                 "internal error: a `{ROWS_NAME}` walk lost its source"
@@ -1528,7 +1527,9 @@ fn next_record(
 ///
 /// # Errors
 ///
-/// [`next_record`]'s, and a [`Fault::fatal`] for a receiver whose slots hold
+/// [`next_record`]'s, a `LogicError` where the walk's own source calls this
+/// ([`crate::instance::inside_its_own_step`]), and a [`Fault::fatal`] for a
+/// receiver whose slots hold
 /// the wrong shape — this crate's paste error rather than a program's.
 fn rows_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::ADVANCE;
@@ -1542,6 +1543,13 @@ fn rows_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
                 ROWS.slots[ROWS_READER_AT]
             ))
         })?;
+    // The source is out of the parse state only while a read of it runs.
+    // The refusal comes before any slot is written, so nothing the running
+    // `advance()` borrowed from the receiver's slots is freed under it.
+    let reader = reader_at(ctx, key)?;
+    if reader.source.is_none() && !reader.done {
+        return Err(crate::instance::inside_its_own_step(&ROWS));
+    }
     let holder = crate::instance::slot(receiver, ROWS_SOURCE_AT);
     // `set_slot` releases what it displaces, so the record the previous
     // `advance()` parked is freed right here unless the loop body is still

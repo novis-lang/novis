@@ -55,6 +55,9 @@ struct Writer {
     ended: bool,
     /// Whether the text is JSON Lines.
     lines: bool,
+    /// Whether an `advance()` of this walk runs, so that one the source or an
+    /// item's `toJson` calls is refused.
+    advancing: bool,
     /// Whether an item is written, so the next one needs a `,` before it.
     wrote_any: bool,
     /// The text written and not yet given.
@@ -170,8 +173,7 @@ fn next_piece(
             continue;
         }
         let mut from = writer.from;
-        // Owned before the writer is looked for: the source may have ended
-        // this walk, and the item is released then too.
+        // Owned before the writer is looked for, so an early return releases it.
         #[expect(
             unsafe_code,
             reason = "`pull` gives this frame a reference of its own to the item"
@@ -198,7 +200,8 @@ fn next_piece(
 ///
 /// # Errors
 ///
-/// [`next_piece`]'s.
+/// [`next_piece`]'s, and a `LogicError` where the walk's own source or an
+/// item's `toJson` calls this ([`crate::instance::inside_its_own_step`]).
 fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::ADVANCE;
     let receiver = crate::instance::receiver(value, &PIECES, member)?;
@@ -215,9 +218,16 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
         crate::instance::set_slot(receiver, PIECE_AT, Value::null());
         return Ok(Value::bool(false));
     }
+    // The items' code and an item's `toJson` run inside `next_piece`.
+    // The refusal comes before any slot is written, so nothing the running
+    // `advance()` borrowed from the receiver's slots is freed under it.
+    if std::mem::replace(&mut writer_at(ctx, key)?.advancing, true) {
+        return Err(crate::instance::inside_its_own_step(&PIECES));
+    }
     let items = crate::instance::slot(receiver, ITEMS_AT);
     match next_piece(ctx, key, items) {
         Ok(Some(piece)) => {
+            writer_at(ctx, key)?.advancing = false;
             crate::instance::set_slot(receiver, PIECE_AT, Value::bytes(NvsStr::new(&piece)));
             Ok(Value::bool(true))
         }
@@ -245,6 +255,7 @@ nvs_runtime::nvs_helper! {
             opened: false,
             ended: false,
             lines,
+            advancing: false,
             wrote_any: false,
             pending: Vec::new(),
             given: 0,

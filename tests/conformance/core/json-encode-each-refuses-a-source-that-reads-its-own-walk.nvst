@@ -1,5 +1,5 @@
 --TEST--
-`Core\Json::encodeEach` keeps its source while the source's `advance` ends the same walk, and the walk then stops with a FATAL — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+A source of `Core\Json::encodeEach` that reads the same walk in a loop gets a `LogicError`, which leaves the outer `foreach` too — `rule:iteration/cursor-out-of-range`
 --FILE--
 <?nvs
 // covers: Core\Json::encodeEach
@@ -18,7 +18,7 @@ final class Source implements Iterator<string> {
         $this->text = Core\Str::repeat("s", 30);
     }
 
-    // The first call reads the same walk to its end, so the walk lets go of this object.
+    // The first call tries to read the same walk to its end.
     public function advance(): bool {
         $this->calls++;
         if ($this->calls > 1) {
@@ -46,8 +46,12 @@ final class Main {
         $holder->pieces = Core\Json::encodeEach(new Source($holder));
         var $pieces = $holder->pieces;
         if ($pieces != null) {
-            foreach ($pieces as bytes $piece) {
-                echo "outer: ", Core\Bytes::length($piece), "\n";
+            try {
+                foreach ($pieces as bytes $piece) {
+                    echo "outer: ", Core\Bytes::length($piece), "\n";
+                }
+            } catch (LogicError $e) {
+                echo "caught: ", $e->message, "\n";
             }
         }
     }
@@ -55,7 +59,4 @@ final class Main {
 
 Main::run();
 --EXPECT--
-inner: 2
-current: ssssssssssssssssssssssssssssss
---EXPECT-ERROR--
-FATAL: A `Core\Json\Pieces` walk was read in a task other than the one that called `Core\Json::encodeEach`. A walk works only in that task.
+caught: Core\Json\Pieces::advance() was called while the same walk was already advancing. The source of a walk, and a function the walk calls, must not read that walk

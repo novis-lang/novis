@@ -318,7 +318,8 @@ fn next_group(
 ///
 /// # Errors
 ///
-/// [`next_group`]'s.
+/// [`next_group`]'s, and a `LogicError` where the walk's own source or one of
+/// its callbacks calls this ([`crate::instance::inside_its_own_step`]).
 fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::ADVANCE;
     let receiver = crate::instance::receiver(value, &GROUPS, member)?;
@@ -334,6 +335,12 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     if key == 0 {
         crate::instance::set_slot(receiver, GROUP_AT, Value::null());
         return Ok(Value::bool(false));
+    }
+    // The state is taken out only while an `advance()` runs.
+    // The refusal comes before any slot is written, so nothing the running
+    // `advance()` borrowed from the receiver's slots is freed under it.
+    if walk_at(ctx, key)?.pass.is_none() {
+        return Err(crate::instance::inside_its_own_step(&GROUPS));
     }
     let holder = crate::instance::slot(receiver, SOURCE_AT);
     let callbacks = std::array::from_fn(|at| crate::instance::slot(receiver, CALLBACKS_AT + at));

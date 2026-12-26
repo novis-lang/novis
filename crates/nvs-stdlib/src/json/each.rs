@@ -521,7 +521,8 @@ fn next_element(
 ///
 /// # Errors
 ///
-/// [`next_element`]'s.
+/// [`next_element`]'s, and a `LogicError` where the walk's own source calls
+/// this ([`crate::instance::inside_its_own_step`]).
 fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::ADVANCE;
     let receiver = crate::instance::receiver(value, &ELEMENTS, member)?;
@@ -537,6 +538,12 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
     if key == 0 {
         crate::instance::set_slot(receiver, ELEMENT_AT, Value::unset());
         return Ok(Value::bool(false));
+    }
+    // The parse is out of the filed state only while an `advance()` runs.
+    // The refusal comes before any slot is written, so nothing the running
+    // `advance()` borrowed from the receiver's slots is freed under it.
+    if walk_at(ctx, key)?.parse.is_none() {
+        return Err(crate::instance::inside_its_own_step(&ELEMENTS));
     }
     let holder = crate::instance::slot(receiver, SOURCE_AT);
     match next_element(ctx, key, holder) {

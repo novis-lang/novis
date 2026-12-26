@@ -2324,6 +2324,25 @@ pub(crate) fn outside_the_walk(member: &str) -> Fault {
     )
 }
 
+/// The fault of `advance()` on a walk of `class` whose own `advance()` is
+/// still running: the walk's source, or a function the walk calls, read the
+/// walk it feeds.
+///
+/// The caller throws it before it writes a slot. So the running `advance()`
+/// keeps its source, its callbacks and its state, and a program that catches
+/// the error goes on.
+pub(crate) fn inside_its_own_step(class: &CoreClass) -> Fault {
+    Fault::thrown_as(
+        nvs_runtime::ThrownClass::Logic,
+        format!(
+            "{}::{}() was called while the same walk was already advancing. The source of a \
+             walk, and a function the walk calls, must not read that walk",
+            class.name,
+            sequence::ADVANCE
+        ),
+    )
+}
+
 /// `current()` of a walk that keeps its element in slot `index`, with a
 /// reference of its own.
 ///
