@@ -288,51 +288,24 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Its items were compared with the register:
+Stage 1 is done. Stage 2 is open. Its items 1, 2 and 4 are ticked. Item 3 is open, and its rest is under `### Next`.
 
-- Items 1 and 4: each neutral, sink, launder and reveal parameter has a guarded row, and a Rust test holds the list. Nothing is
-  missing, so both are ticked.
-- Item 2: the row `crates/nvs-types/src/expr/quals.rs` names `taint_every_form.rs`, which has a row for each expression kind.
-  The other parts have their own rows. It is ticked.
-- Item 3 is open. Its comparisons are done. The literals that the tools print are next, under `### Next`.
+Fixed in this session: the tools print no `secret` literal of the source, wherever it is written.
 
-Fixed in this session, in bfea39ae00:
+- `note_secret_text` (`crates/nvs-types/src/redaction.rs`) notes text by the type of its place. `infer` calls it, and so do
+  the defaults and constants (`crates/nvs-types/src/defaults.rs`). `ExprTypeTable::concealed` is the one answer that snippets,
+  the editor, `nvs meta`, the hover of a path and the completion of a constant read.
+- The completion of a constant printed its value. An earlier handoff called completion safe, which was wrong.
+- `property_default_types` is gone from the expression table, and the record format is 25.
 
-- `Core\Arr::contains`, `keyOf`, `difference` and `intersection` are `E1036` for `secret` entries.
-- `==` of a `?secret string` with a `mixed`, and of two arrays with `secret` elements, takes constant time.
-  `secret_identical` (`crates/nvs-runtime/src/identity.rs`) gives the answer of the ordinary equality for every pair.
-
-The build, clippy, the two new cases and the new Rust tests are green. Nothing else ran.
-
-A `reader` traced four outputs in the code. Nothing of it was run, except where it says so:
-
-- The profile is safe: it has names, times and counts. There is no heap report writer.
-- The OpenAPI output is safe: it has no default, and `E0727` refuses a `secret` constant in an attribute.
-- Completion, inlay hints and signature help are safe: they have names and types.
-- The compile cache and the output of `nvs build` have the literal in plain text. No rule says so for the cache.
-
-The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. The log names one failed test on both Linux jobs, the one
-dc97f8bab8 fixes, and db6e557a43 splits the Miri shard. Both are on `main` and not pushed, so the sweep names these jobs
-until a push.
+Green: the build, the new Rust tests by name, clippy, and `nvs lsp-test` over `hover`, `redactions` and `completion`.
+Nothing else ran. The three red jobs of the nightly run 51765271013 are of 7d05d59a4c. Their fixes dc97f8bab8 and
+db6e557a43 are on `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/redaction.rs:190`, `Concealing::node`: a snippet of a diagnostic prints these `secret` literals. Run
-  once with `nvs check`, each on a line with another error: a class constant, a parameter's default, a returned literal, an
-  element of an `array<secret string>`, a `secret` field of a shape, the arms of a `match`, `"x" as bytes`, and an argument to a
-  `secret` parameter. The editor uses the same walk. Suggested, and not started:
-  - `infer` (`crates/nvs-types/src/expr/mod.rs:326`) records the span of a literal, a `.`, a `??`, a ternary or a conversion
-    whose `expected` type carries `secret`. The set goes into `ExprTypeTable` as `secret_equalities` does, and
-    `record.rs` `FORMAT` moves to 25. The walk conceals a node when it is in that set.
-  - A constant's value (`crates/nvs-types/src/signatures.rs:2500`) and a parameter's default (`:2871`) join
-    `property_default_types` (`:2288`), and `node` asks for every node, so `property()` is not needed.
-  - `carrier` takes `Conversion` and `ArrayLiteral`. The early return of `secret_literals_of_file` reads the new set too.
-  - Then change the module's documentation, `rule:ide/redaction-covers-bytes-only`, and add the test beside
-    `crates/nvs-cli/tests/check.rs:172` and `crates/nvs-lsp/tests/redactions.rs:38`.
-- [ ] `crates/nvs-cli/src/meta.rs:1430`, `:1549` and `:1614`: `nvs meta --json <entry>` prints the default of a `secret` parameter.
-  That was run once. A constant's `value` was read in the code only. Mask both with the ranges of the item above.
-- [ ] `crates/nvs-lsp/src/taint.rs:57`: the path in a hover quotes the source, so it seems to show a literal that the editor
-  conceals, such as the `"sk-"` of `secret string $k = "sk-" . $rest;`. Not run. Mask it with the same ranges.
+- [ ] `website/src/data/changes.json:1`: `bun nv site --check changes` is red for `lang:programs/doc-comments`, whose tests
+  moved. The likely cause is the new test in `crates/nvs-cli/tests/meta.rs`. That was not checked. Add an `unseen` record.
 - [ ] Decide whether a rule states that the compile cache has a `secret` literal (`crates/nvs-cli/src/cache.rs:851`). Suggested: state
   it in `rule:security/redaction-reaches-the-tools-own-renderings`. The source beside it has the same text, and the cache's
   folders and files are private to their owner.
@@ -341,7 +314,6 @@ until a push.
 - [ ] `data/security-claims.json:1`: rows for the ways out of item 3 that have a test and no row. Read each path, then name its guard:
   - The debugger: `crates/nvs-host/src/debug.rs:994`, `crates/nvs-cli/tests/dap.rs:827` and `:1128`.
   - A printed configuration: `no_printer_shows_a_secret_directive` (`crates/nvs-config/tests/secret.rs:738`).
-  - A diagnostic's snippet: `crates/nvs-cli/tests/check.rs:172` and `crates/nvs-lsp/tests/redactions.rs:38`.
   - The copy to a task or an isolate: `reject/a-secret-value-does-not-cross-a-boundary.nvst`.
   - A database error: `crates/nvs-stdlib/src/db/bind.rs:1083`. A redirect: `crates/nvs-stdlib/src/http/transport.rs:6875`.
   - An HTML hole: `crates/nvs-types/tests/html_template.rs:63`. A queue job: `core/queue-a-secret-payload-value-does-not-compile.nvst`.
@@ -360,6 +332,8 @@ until a push.
 
 These may be red in the full gate:
 
+- A Rust test that reads `property_default_ty` or the dumped section `property_default_types`, a test of the record's size,
+  and a `.lspt` case outside the three folders that ran. The website stamps of `lang:types/qualifiers-tainted-and-secret`.
 - The proofs and website stamps of `Core\Arr::contains`, `keyOf`, `difference` and `intersection`, whose `about.md` pages do not
   name `E1036`, and a list of the diagnostic codes. A test that reads `helper.identical` for a nullable `secret`, such as one in
   `crates/nvs-codegen/tests/property_changes.rs`. No test runs `contains` as a method reference over `secret` entries.
