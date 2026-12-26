@@ -279,7 +279,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] The incomplete reasons are written, and the two rows are `guarded`.
 - [x] `crates/nvs-runtime/src/string.rs:1`, `crates/nvs-runtime/src/array.rs:1` and
   `crates/nvs-runtime/src/value.rs:1`.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
+- [x] `crates/nvs-runtime/src/alloc.rs:1`, `crates/nvs-runtime/src/throwable.rs:1`,
   `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
 - [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
 - [ ] Each `Send` and `Sync` written by hand has a reason that holds for every field.
@@ -340,25 +340,24 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy were green at the last commit. No confirmed hole is open.
+Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs`, `array.rs`, `alloc.rs`, `throwable.rs`,
+`helpers.rs` and `dispatch.rs` are `guarded`, and so are five of `nvs-stdlib`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and
+`queue.rs`. The register has 349 `unexamined` rows. Clippy was green at the last commit. No test ran in the last session.
 
+- **One suspect is open and not reproduced:** the slots of `Core\Html::later` that a context left are freed after its parent is current again. It is
+  the first item of `### Next`. No fix was started.
+- **The search for a read after a release found no hole.** Three readers read the rest of the lowering and of `emit.rs`: property access, index, method
+  calls, `new`, `lower_call_args`, the static, `Core`, callable and erased calls, `inout`, the constructors, `try`, `checked.rs`, `emit_refcount` and the
+  closure calls. The session read the store of `crates/nvs-ir/src/lower/mod.rs:5850` with `emit_after_write` itself, and it is safe.
+- **Readers judged each `unsafe` use of the other files of `nvs-runtime`, with the callers they found.** Only `later.rs` has a suspect. For `ctx/current.rs`,
+  `ctx/deprecated.rs`, `ctx/error.rs`, `ctx/trace.rs`, `host.rs`, `script.rs` and `crash.rs` the missing reasons are written now. The rows stay
+  `unexamined`, because their guards are not chosen.
+- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were read, and none gives a value of the wrong type.
+- The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
+  an isolate of another unit.
 - The macOS test `the_end_of_the_watch_takes_more_exits_than_one_batch` (`crates/nvs-runtime/src/child_watch.rs`) never ran, so CI must run it.
-- **The search for a read after a release is done in part, and it found no hole.** Readers read `ownership.rs`, `lent.rs`, `debug_ends.rs` and the stores, joins,
-  loops and generators of `crates/nvs-ir/src/lower/`. The one suspect, a store into an object of an array that the call empties, is safe by
-  `hold_store_receiver`. Two new cases in `tests/conformance/in-place` pin it and a destructuring in a loop. Both are green on the debug build.
-- **The reasons of `alloc.rs`, `dispatch.rs`, `helpers.rs`, `throwable.rs`, `ctx/current.rs` and `budget/registry.rs` are written.** `Fault::thrown_with_slots` is
-  `unsafe` now. A `ParseError` with issues comes from the two safe functions of `crates/nvs-stdlib/src/issue.rs`.
-- A key that is no case of `E` in an `array<E, T>` breaks no claim of `SECURITY.md`. A `match` with no fitting arm throws. It is in `### Backlog`.
-- Two readers read `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` with their callers. They found no caller that breaks a contract.
-- **An earlier session read these files once and found no fault:** `arith.rs`, `array/constants.rs`, `sweep.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, and the
-  `unsafe` blocks of `capability.rs`, `ctx/held.rs`, `ctx/inbound.rs`, `ctx/visibility.rs`, `extension.rs`, `inproc.rs`, `script.rs`, `later.rs`, `host.rs`,
-  `stream.rs`, `blocks.rs` and `budget/registry.rs`. Their callers were not read, and no second reader looked. Their rows stay `unexamined`.
 - **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
   `SharedString`. A reader found the types of the other fields safe to share too.
-- Not settled: whether a `class<T>` value may cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
-- No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
-  freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main` and is not in `origin/main`, checked again, so a nightly run there stays red until a push.
 
@@ -366,22 +365,39 @@ clippy were green at the last commit. No confirmed hole is open.
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-ir/src/lower/expr.rs:7104`: finish the search for a read after a release. The pattern is an instruction after a call that reads an argument
-  of the call, or an old slot value, whose last reference the call may have released. Not read: `lower_property_access`, `lower_index`, the nullsafe forms,
-  method calls and `new` in `expr.rs`, `lower_call_args` and the static and `Core` call paths in `call.rs`, `by_file.rs`, `reuse.rs`, `checked.rs`, the
-  constructors and parameter checks of `mod.rs`, and `try` in `exception.rs`. In `crates/nvs-codegen/src/emit.rs`, the closure calls, `emit_refcount` and the
-  landings. Also `crates/nvs-ir/src/ownership/borrows.rs:200`, and whether `takes` of `debug_ends.rs` names each helper that consumes an argument.
-- [ ] `crates/nvs-runtime/src/alloc.rs:1`: in `data/security-claims.json`, the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. Their reasons are written and their
-  callers were read. Then examine the five new rows of `crates/nvs-stdlib/src/`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and
-  `queue.rs`. The `unsafe` code of each is the calls of `Fault::thrown_with_slots` and what its tests have.
-- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1` and the other files. Of `ctx/trace.rs`, the two reads of `nvs_copy_count` are done, and the other blocks were not read.
-  No second reader finished these files with their callers. One was started over the list in `### State` and stopped with no result.
-- For stage 6: codegen does not compare the number of arguments of a helper call with the helper's `ARITY` (`crates/nvs-codegen/src/emit.rs:3903`). A shorter list makes
-  the helper read past its slots. A reader compared some helpers, and not those of conversion, truth, arithmetic, decimal, comparison, echo and index.
+- [ ] `crates/nvs-runtime/src/ctx/mod.rs:1885`: `Drop for Ctx` takes the current context off the thread, releases its values, sweeps and calls
+  `current.restore()`. It does not take `self.later`, so `Slots::drop` (`crates/nvs-runtime/src/later.rs:147`) releases each unrun callable in the field
+  drop after that. A suspended generator the callable has would then run its `finally` on the parent.
+  - Write the test first: copy `a_generator_a_child_context_left_runs_no_finally_on_its_parent` (`crates/nvs-runtime/src/object.rs:10767`), and give the
+    generator to `register_later` where the original calls `set_isolate_argument`. It is a hole only if the test is red.
+  - The likely fix is `drop(self.later.take())` in the body, before `crate::object::sweep`.
+  - Search for the same cause: `started_scripts` can have a `Completion` with a value (`Collected`, `crates/nvs-host/src/isolate.rs:1069`). A search by type
+    of the other fields found values only in `inbound`, which the body takes. It did not find the types of `HeldReader` and `ExitDrain`.
+  - Whether a program reaches it is not known. A host with no scheduler runs a child on its parent's stack (`crates/nvs-host/src/isolate.rs:1403`).
+- [ ] `crates/nvs-runtime/src/sequence.rs:259` and the places below: the reasons a reader found wrong or short, none of them changed yet.
+  - `sequence.rs:259`: the caller keeps the array until the walk ends, and `sink` runs no code that can free it.
+  - `crates/nvs-runtime/src/descriptions.rs:180` and `:208`: the value of `ImmortalArena::string` must not outlive the arena, and the function is safe.
+    The slots of `object` must live as long as the arena.
+  - `crates/nvs-runtime/src/graph.rs:665`: the neighbours on the source list are live, and no other thread uses that list. The isolate crossing in
+    `nvs-host` was not checked for it.
+  - `crates/nvs-runtime/src/callable.rs:306`, `:513` and `:1191`: the table also has `invoke_native`, `nvs_call_callable_proven` needs arguments of the
+    parameter types, and the third reason is a copy of a test's.
+  - `crates/nvs-runtime/src/abi.rs:905` and `:933`: the caller transferred the subject's reference, and releases it only on a status other than `OK`.
+  - `crates/nvs-runtime/src/record.rs:316` and `identity.rs:786`: the pointer comes from a live array value that the caller has.
+  - `crates/nvs-codegen/src/lib.rs:1297`: `call_unchecked` also needs the type of each value and the transferred references.
+- [ ] `data/security-claims.json:12127`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
+- Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
+  `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
+  (`PLAIN_MEMBERS`) can free a value whose `finally` runs while the member still reads another argument.
+- Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
+- For stage 6: `emit_helper` (`crates/nvs-codegen/src/emit.rs:3903`) does not compare the number of arguments with the helper's `ARITY`. A shorter list makes
+  the helper read past its slots. A reader compared conversion, truth, arithmetic, decimal, comparison, echo and index, and found no mismatch.
+  `symbols()` (`crates/nvs-runtime/src/helpers.rs:4060`) has names and addresses alone. With the arity in it, one check could cover every helper.
 - For stage 6: `build_fixture` compares no count of `needs`, so a short list makes the callee read past the slots. The test runner's lists come from the checker.
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
-- The callers of `budget::affords` in `beneath.rs`, `ctx/`, `html.rs`, `math.rs` and `xml.rs` were only searched by grep.
+
+The full gate of the last session's reasons may be red in a doc link of the new comments, because `verify --doc` did not run.
 
 The full gate of the `unsafe` fault constructor may be red in these:
 
@@ -843,6 +859,18 @@ These may be red in the full gate:
 
 ### Backlog
 
+- No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
+  freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
+- `takes` of `debug_ends.rs` does not name argument 1 of `SingleValueMismatch`, `PropertyPathMismatch` and `StringHolesMismatch`, which the runtime
+  releases. It is a constant string, so a reader calls that harmless.
+- A hidden prompt of `Core\Cli` that times out may leave the terminal without echo, because the asking thread ends before `show_echo`
+  (`crates/nvs-runtime/src/terminal.rs:640`). Reported by a reader, not run.
+- The child watcher on Linux does not check `MSG_CTRUNC` (`crates/nvs-runtime/src/child_watch.rs:624`). At its limit of open files it would lose the
+  descriptor of a child, and that child is not ended with the program. Reported by a reader, not run.
+- The crash report may run on the small signal stack that Rust's std gives a thread, and not on its own of 64 KiB (`give_alt_stack`,
+  `crates/nvs-runtime/src/crash.rs`). A reader's belief about std, not checked.
+- `this_thread` (`crates/nvs-runtime/src/blocks.rs:169`) and `budget/registry.rs:220` may leave the record of a thread whose first allocation comes after its
+  thread-local destructors. A reader was not sure.
 - A write by name puts any key into an `array<E, T>`, because `slot_check` (`crates/nvs-ir/src/lower/mod.rs:1247`) drops the key's type. `foreach` then gives a
   case that `E` does not have. `rule:enums/representation` says that such a value is refused. Run by an earlier session. A fix gives
   `SlotCheck::Array` the case values of the key.
