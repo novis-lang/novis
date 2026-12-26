@@ -305,7 +305,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
   - [x] A first reader lists the suspects of `request.rs`, `test.rs` and `router.rs`.
   - [x] A clone of a test double has its own call record, and a route method that returns a `secret` is not called.
-  - [ ] The arguments that a double's shorter function does not take are settled, and a leak gets its fix.
+  - [x] The arguments that a double's shorter function does not take are settled, and a leak gets its fix.
   - [ ] A second reader doubts each of the three files, and the pattern of the cloned double is searched for.
   - [ ] The false or incomplete reasons of the three files are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
@@ -368,6 +368,9 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined`
   search for the causes were stopped at the context budget and gave no report. The first reader found no memory fault in `request.rs` and `router.rs`.
 - **Two holes are fixed, each with a CVSS vector and a case that was red before.** A clone of a test double freed its call record twice (`record`, `test.rs`).
   `Core\Router::dispatch` gave the `secret` result of a `static` route method to `respond` as plain text (`call_handler`, `router.rs`).
+- **A double frees and records every argument of a call now.** It was a leak inside one test and no hole, so its entry has no vector. The checker gives the call the
+  parameter count of each method (`ANSWERED_COUNT_MEMBERS`, `registry.rs`), and a method that two parents declare with different counts is `E0828`. A function cannot declare
+  more parameters than its written type (`E0828`, `E0877`). The two new cases, the changed unit test and clippy are green.
 - The rows of `json.rs`, `reflect.rs`, `arr.rs`, the code pages, the stored guests, and of `lib.rs`, `pool.rs`, `load.rs`, `cache.rs`, `extensions.rs` and `runner.rs` are `guarded`.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
@@ -381,11 +384,6 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/test.rs:6602` (`rows_of`): a double's function with fewer parameters than the method may leak the other arguments. The row has the function's count,
-  a virtual call transfers the interface's count (`emit_call_virtual`, `crates/nvs-codegen/src/emit.rs:4105`), and `answer` releases the row's count. Read, not run. The test: an
-  interface method takes a `string` and an object that has a started generator, whose `finally` prints. The double's function takes the `string` alone. Give the object a
-  class with no type arguments, because a `callable` refuses an `Iterator<int>`. If the `finally` does not print, the row needs the method's count, and `answered` passes
-  the function what it takes. `assertCalled` with `with` would then see every argument. Also settle whether a function can declare more parameters than its written type.
 - [ ] `crates/nvs-stdlib/src/arr.rs:3070`: search the crates for the two causes. The first is a write (`set`, `append`, any `&mut self`) through a `ManuallyDrop` handle of a borrowed array, such as
   `let mut x = crate::arr::borrowed(..)`, whose new pointer is not stored back. The second is a caller of `call_static_bound`, `call_at` or a callable that gives a result to a
   `mixed` and does not ask `method_returns_secret`, such as `crates/nvs-runtime/src/script.rs:536`.
@@ -397,7 +395,7 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
     which reads through `part_pull`.
   - `router.rs`: `match_slot` says that the argument slot has a reference. `dispatch_matched`, `respond`, `fail` and `refuse` do not name who keeps the gate. The reason at
     `construct_erased_from` does not name the instances, and the one at `raise_with_slots` does not name the slots' types. `release` also frees values this frame built.
-  - `test.rs`: `trampoline` and `answer` say that the call passes the row's count. `define_conforming`'s reason says that the parents live as long as the request, and its
+  - `test.rs`: the reasons of `trampoline` and `answer` are true since the count is the method's. Read them once more. `define_conforming`'s reason says that the parents live as long as the request, and its
     contract wants longer than the table. `descriptor_for` calls `$real`'s class the receiver's. `object_of` returns a `&'static` that is a unit's. The `desc` of the
     deep comparison may be of `DOUBLES`. `jsonAs` does not name `shape`, and `delegated` does not name the receiver.
 - [ ] `crates/nvs-stdlib/src/io.rs:1` (45), `db/row.rs` (44), `instance.rs` (38), `http.rs` (31), `uri.rs` (30), `process.rs` (29), `task.rs` (28) and `script.rs` (28).
@@ -413,6 +411,14 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the double's parameter count may be red in these:
+
+- The other cases `tests/conformance/core/a-double-*`, `a-partial-*` and `the-call-record-*`, and the other unit tests of `test.rs`. They compile and did not run.
+- A test that lists the arguments or the arity of `nvs_core_test_double` (5) or `nvs_core_test_partial` (6), or the text of a recorded call whose function is shorter. A test that
+  reads the parameter count of a double's method through `Core\Reflect`. The format of the compile records is 33.
+- The proofs and website stamps of `Core\Test::double`, `Core\Test::partial` and `Core\Test::assertCalled`, whose pages do not name the new behaviour.
+  `bun nv site --check changes` over the new entry, which was not read to its end, and a doc link, because `verify --doc` did not run.
 
 The full gate of the cloned double and of the refused route may be red in these:
 
