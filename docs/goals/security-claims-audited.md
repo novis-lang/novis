@@ -332,18 +332,18 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The last session
-fixed the hole of `Core\Test::partial` (1f851df67a) and read the code for the next item, without an edit. The build and clippy are green.
+closed a hole of `Core\Command::run` and made the entries into compiled code `unsafe`. The build and clippy are green.
 
-- **The hole of `Core\Test::partial` is closed.** A delegated row has the real row's facts (`Delegated`, `crates/nvs-stdlib/src/test.rs`). The new case
-  `a-partial-called-through-mixed-keeps-the-checks-of-the-real-method` crashed the old binary and is green now. Only that case ran.
+- **A `#[Core\Command]` method with an `inout` parameter is E0789** (55a02f3a24). It compiled before, and `count 4096` read 4096 as an address and crashed the process.
+  A search for the same pattern found no other one: every other handler is refused by the compiler or compared at the call.
+- **`call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` are `unsafe`** (1baa83b2b1), and each caller has its reason. `call_static` compares with
+  `row_fits`. `call_typed_method` compares the count and `static`, and allows `inout` for a partial. `call_hook` goes through `call_method`. `sequence.rs` calls a `Member`
+  that `member_of` compared. `method_address` and the `native` arms are gone.
+- Ran green: 68 cases of `tests/conformance` over commands, `dispatch`, partials and `AfterEachTest`, and the two changed Rust tests.
 - Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
   through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
   because the call had too few arguments. A plain `iterable` does not compile as such an argument.
 - Settled by running it: a method with one more optional parameter than its interface declares is `E0404`, so a call through `Iterator` or `Parses` has every slot.
-- **No guard of a resolver or of a unit under test can leave its call now.** `Installed` and `install` of `crates/nvs-runtime/src/script.rs` and
-  `inproc.rs` are private. A guard that left a `scoped` call published a dead reference as it dropped. No code in the tree did that.
-- `Fixtures::build` (`dispatch.rs`), `ClassDescription::new` (`descriptions.rs`) and `linked` (`budget/registry.rs`) are `unsafe` and say what the
-  caller gives. Each caller has its reason.
 - Settled by reading: a description that two units share has no dead class address, because its key has the address and `class_links`
   (`crates/nvs-codegen/src/lib.rs`) covers every class a payload names. No `finally` runs in `release_statics` as a context drops, because
   `Drop for Ctx` takes the current context off the thread first.
@@ -357,24 +357,10 @@ fixed the hole of `Core\Test::partial` (1f851df67a) and read the code for the ne
 
 Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-
-- [ ] `crates/nvs-runtime/src/dispatch.rs:251`, `call_static`, and the other safe functions there that call compiled code. Every caller was read, and no other hole was found.
-  The design, not written:
-  - `call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` become `unsafe`. `call_static` also compares with `row_fits`. It does not go
-    through `call_row`, because that refuses a command with more than 16 parameters.
-  - `call_typed_method` compares only the count and `is_static`, and not `by_reference`. A written call of an `inout` method on a partial reaches it through
-    `delegated` (`crates/nvs-stdlib/src/test.rs:7067`), and `rule:testing/doubles` allows that call.
-  - The callers that need an `unsafe` block with a reason: `command.rs:359` and `:750`, `router.rs:2707`, `:3375`, `:3438`, `:3451` and `:3470`, `uri.rs:2594` and
-    `test.rs:7067` in `crates/nvs-stdlib/src`. In `crates/nvs-runtime/src`: `object.rs:6140`, `:7930` and `:8327`, and the tests `ctx/isolate.rs:1606`, `:1620` and `:1633`.
-  - `call_hook` goes through `call_method`, because `nvs-cli` may have no `unsafe`. `construct_and_call` names the types in its `# Safety`. Its safe caller
-    `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is for stage 6.
-  - The `native` arms of `call_method` and `call_static_on` can go. A native row has `arity: 0`, so `row_fits` admits a call with no argument and refuses another.
-  - `required_member` and `iterate_of` (`crates/nvs-runtime/src/sequence.rs:470`, `:494`) take the row and compare it with `row_fits(row, 0, false)`. They can return a
-    private struct with the receiver and the address, so that `call_member` stays safe. `method_address` then has no caller, and its doc links go with it.
-  - The fixtures of `command.rs`, `router.rs` and `ctx/isolate.rs` that `call_static` reaches have the right `arity` and `is_static`. The cursor fixtures were not read.
-  - `DRIVERS` of `crates/nvs-stdlib/tests/erased_entries.rs:29` lists each function that enters compiled code, so it changes with them.
-  - Reasons there: the table's addresses also come from `nvs-stdlib` and the floors, a descriptor must outlive every instance, `CrossedFixtures` also gets
-    its copies from `decode`, and `instance.rs:63` and `:1280` differ on who releases slot 0 of a native row.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:42`, `descriptor_of`, and the last reasons before its row is `guarded`: `descriptor_of` and its callers must say that a descriptor outlives every
+  instance, and `CrossedFixtures` also gets its copies from `decode`. The doc of `dispatch_table` (`crates/nvs-stdlib/src/instance.rs:1280`) says that a native row
+  borrows slot 0, and `:63` says that it releases it. The second is right (`crates/nvs-stdlib/src/cursor.rs:70`). `MethodRow::native` (`object.rs:1046`) may have the same error.
+  `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is safe and takes any arguments. It is for stage 6.
 - [ ] `crates/nvs-runtime/src/helpers.rs:3597`, `:3873` and `:3976` release `args[1]`, and the safe `call` (`abi.rs`, `pub fn call`) says nothing of it. A second call with
   the same value frees it twice. `Value::class_desc` (`value.rs:887`) and `Value::source_const` (`:980`) are safe and take any pointer, which
   `helpers.rs:155`, `:183` and `:275` read.
@@ -386,6 +372,16 @@ Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
   for a call by name with no check (`crates/nvs-ir/src/lower/mod.rs:3170`). `nvs_array_spread` and `nvs_array_spread_owned` keep the reference right.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the entries into compiled code may be red in these:
+
+- The other tests of `command.rs`, `router.rs`, `uri.rs`, `cursor.rs`, `test.rs`, `sequence.rs` and `object.rs`, because `call_static`, `call_typed_method` and each walk
+  compare the row now. A fixture with a wrong `arity` or `is_static` ends with an "internal error". They compile and did not run.
+- A test of a hook whose parameter is not a `Core\Test\Outcome`, because `call_hook` compares the argument now.
+- The proofs and website stamps of `lang:attributes/core-command-and-core-option-the-command-table`, whose `about.md` changed, and `docs/reference/lang/90-attributes.md`,
+  which was not written again. A list of the diagnostic codes, because the card of E0789 changed. A doc link, because `verify --doc` did not run.
+- The unsafe register and the numbers page, because the number of `unsafe` uses changed in `dispatch.rs`, `object.rs`, `sequence.rs`, `ctx/isolate.rs`, `command.rs`,
+  `router.rs`, `uri.rs` and `test.rs`.
 
 The full gate of the partial's fix may be red in these:
 
@@ -758,6 +754,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A `#[Core\Route]` handler with an `inout` parameter compiles, and each of its requests then fails with a `LogicError`. The calls are checked at run time
+  (`crates/nvs-stdlib/src/router.rs`), so it is no hole. `crates/nvs-types/src/routes.rs` should refuse it. Read in the code, not run.
 - Not run, from the older fixes of stage 5: the last six of them on a new release build, `Ctx::runs_an_abandoned_finally` with a
   `Core\Signal` handler or the `[log] handler` wait of `nvs run`, the stop in `nvs dap` with `Summary::ANYTHING`, and a `finally` that
   removes a later entry during the walk of `revoke`. Not checked: whether the compile cache's key covers an older debug record.
