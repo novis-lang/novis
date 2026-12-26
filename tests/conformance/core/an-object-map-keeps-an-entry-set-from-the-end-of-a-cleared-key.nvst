@@ -1,0 +1,55 @@
+--TEST--
+A `finally` that sets an entry of a `Core\ObjectMap` while `clear` frees the old keys keeps that entry
+--FILE--
+<?nvs
+// `clear` frees a key that has the only reference to a generator, so the generator's `finally`
+// runs. That code sets a new entry, and `clear` leaves it in the map.
+class Holder {
+    public ?Iterator<int> $work = null;
+}
+
+class Token implements Revocable {
+    public function constructor(public string $name) {}
+}
+
+class Run {
+    public static function onEnd(callable(): void $end): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $end();
+        }
+    }
+
+    public static function fill(Core\ObjectMap<Holder, Token> $map, callable(): void $end): void {
+        var $holder = new Holder();
+        var $steps = Run::onEnd($end);
+        $steps->advance();
+        $holder->work = $steps;
+        $map->set($holder, new Token("old"));
+    }
+
+    public static function run(Token $token, Holder $key): void {
+        var $map = new Core\ObjectMap<Holder, Token>();
+        Run::fill($map, fn(): void => {
+            $map->set($key, $token);
+        });
+        $map->clear();
+        echo $map->count(), " ", Core\Arr::count($map->keys()), "\n";
+        echo $map->get($key)?->name ?? "nothing", "\n";
+    }
+}
+
+var $token = new Token("new");
+var $key = new Holder();
+Run::run($token, $key);
+
+// The map is freed now. The token is in no map, so this changes no map.
+$token->revoke();
+echo "revoked\n";
+// covers: lang:classes/revocable-objects
+--EXPECT--
+1 1
+new
+revoked

@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/revocable-objects"
+      ],
+      "text": "A `finally` block that runs while `pop`, `peek` or `clear` frees an old entry can now change the same `Core\\Heap` or `Core\\ObjectMap`. Before, the program could read memory that was already free. A loop over `pop` could also run without end, and `clear` could lose a new entry."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/array-t"
       ],
       "text": "A program near its memory limit no longer reads memory that is already free when a method replaces an array that has a waiting generator. Before, the `finally` block of the generator could stop early, or the program could crash."

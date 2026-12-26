@@ -1,0 +1,66 @@
+--TEST--
+A `finally` that changes a `Core\Heap` while `pop` frees a revoked entry changes the whole heap
+--FILE--
+<?nvs
+// A revoked job at the top of the heap has the only reference to a generator. `pop` frees the
+// job, so the generator's `finally` runs. That code copies the heap and adds jobs to it.
+class Job implements Revocable, Comparable {
+    public ?Iterator<int> $work = null;
+
+    public function constructor(public string $name, public int $cost) {}
+
+    public function compareTo(Job $other): int {
+        return $this->cost - $other->cost;
+    }
+}
+
+class Run {
+    public static function onEnd(callable(): void $end): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $end();
+        }
+    }
+
+    public static function fill(Core\Heap<Job> $jobs, callable(): void $end): void {
+        var $first = new Job("first", 1);
+        var $steps = Run::onEnd($end);
+        $steps->advance();
+        $first->work = $steps;
+        $jobs->push($first);
+        $jobs->push(new Job("b", 20));
+        $jobs->push(new Job("c", 30));
+        $jobs->push(new Job("d", 40));
+        $first->revoke();
+    }
+
+    public static function drain(Core\Heap<Job> $jobs): void {
+        while (!$jobs->isEmpty()) {
+            echo $jobs->pop()->name, " ";
+        }
+        echo $jobs->count(), "\n";
+    }
+}
+
+var $pushed = new Core\Heap<Job>();
+Run::fill($pushed, fn(): void => {
+    $pushed->push(new Job("a", 10));
+    $pushed->push(new Job("e", 50));
+});
+Run::drain($pushed);
+
+var $copied = new Core\Heap<Job>();
+Run::fill($copied, fn(): void => {
+    var $copy = clone $copied;
+    $copied->push(new Job("a", 10));
+    $copied->push(new Job("e", 50));
+    echo $copy->count(), " in the copy\n";
+});
+Run::drain($copied);
+// covers: lang:classes/revocable-objects
+--EXPECT--
+a b c d e 0
+3 in the copy
+a b c d e 0

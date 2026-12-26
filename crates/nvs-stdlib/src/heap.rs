@@ -715,6 +715,9 @@ fn copy_precedes(
 
 /// Takes the root out: the last entry takes its place and sifts down.
 ///
+/// The caller holds a reference to the root, so the edit frees nothing and runs
+/// no program code while it has the store borrowed.
+///
 /// # Errors
 ///
 /// [`store::edit`]'s, and whatever a comparison throws.
@@ -743,13 +746,25 @@ fn take_root(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<()
 /// Drops each revoked entry that is at the root, so the root is an element
 /// that is not revoked, or the heap is empty. `pop` and `peek` run it first.
 ///
+/// This frame holds the entry until the removal is over. The heap may have the
+/// last reference to it, and its release may then run a `finally` that pushes to
+/// this heap or clones it. Inside [`take_root`]'s edit that would leave a hole in
+/// the store, or free the array the edit has borrowed.
+///
 /// # Errors
 ///
 /// [`take_root`]'s, unchanged.
 fn settle(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<(), Fault> {
     while revoked_count(receiver) > 0 && revoked_at(receiver, member, 0) {
+        #[expect(
+            unsafe_code,
+            reason = "`root` retained the value for this frame, which owns \
+                      that one reference"
+        )]
+        let gone = unsafe { OwnedValue::from_raw(root(receiver, member)?) };
         set_revoked_count(receiver, revoked_count(receiver) - 1);
         take_root(ctx, receiver, member)?;
+        drop(gone);
     }
     Ok(())
 }

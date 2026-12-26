@@ -257,11 +257,24 @@ pub(crate) fn vacate(store: &mut NvsArray, key: &[u8]) {
     while store.get(&chain_key(hash, last + 1)).is_some() {
         last += 1;
     }
-    store.unset(key);
-    if last != n {
-        let renamed = store.rename(&chain_key(hash, last), NvsStr::new(key));
-        debug_assert!(renamed, "the chain's last key is live and the hole is free");
+    if last == n {
+        store.unset(key);
+        return;
     }
+    // The removed value lives until the rename is over, because its release may
+    // run a `finally` that writes to this collection or frees the store.
+    #[expect(
+        unsafe_code,
+        reason = "the store owns a reference to the value, and this frame takes \
+                  one of its own"
+    )]
+    let gone = store
+        .get(key)
+        .map(|value| unsafe { OwnedValue::retained(value) });
+    store.unset(key);
+    let renamed = store.rename(&chain_key(hash, last), NvsStr::new(key));
+    debug_assert!(renamed, "the chain's last key is live and the hole is free");
+    drop(gone);
 }
 
 /// A chain key back as `(hash, ordinal)`, or `None` if it is not one this

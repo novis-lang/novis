@@ -1037,8 +1037,20 @@ nvs_runtime::nvs_helper! {
         if revoke::in_use() {
             (HOOKS.unlink_all)(args[0]);
         }
+        // Both old stores live until both slots are empty. Freeing a key may run a
+        // `finally` that sets an entry, and that entry must land in both new
+        // stores: one that only the key store had would leave a membership that
+        // names this map after the map is freed.
+        #[expect(
+            unsafe_code,
+            reason = "each slot owns a reference to its live store, and this frame \
+                      takes one of its own"
+        )]
+        let old = [KEYS, VALUES]
+            .map(|slot| unsafe { OwnedValue::retained(crate::instance::slot(receiver, slot)) });
         store::replace(receiver, KEYS);
         store::replace(receiver, VALUES);
+        drop(old);
         Ok(Value::null())
     }
 }
