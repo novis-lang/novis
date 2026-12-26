@@ -62,24 +62,29 @@ pub(super) fn bind(path: &Path, staged: &Path) -> io::Result<Listener> {
 pub(super) fn accept(listener: &Listener) -> io::Result<Stream> {
     let own = current_euid();
     loop {
-        let stream = match listener.0.accept() {
-            Ok((stream, _)) => stream,
-            Err(err)
-                if matches!(
-                    err.kind(),
-                    io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted
-                ) =>
-            {
-                continue;
-            }
-            Err(err) => return Err(err),
-        };
-        let allowed = peer_uid(&stream).is_ok_and(|uid| uid == own || uid == 0);
-        if !allowed {
-            continue;
+        if let Some(stream) = accept_one(listener, own)? {
+            return Ok(stream);
         }
-        return Ok(Stream(stream));
     }
+}
+
+/// Waits for one peer. `None` when it was closed, because its uid is neither `own` nor `0` or
+/// cannot be read, or when it left before it was accepted.
+fn accept_one(listener: &Listener, own: libc::uid_t) -> io::Result<Option<Stream>> {
+    let stream = match listener.0.accept() {
+        Ok((stream, _)) => stream,
+        Err(err)
+            if matches!(
+                err.kind(),
+                io::ErrorKind::Interrupted | io::ErrorKind::ConnectionAborted
+            ) =>
+        {
+            return Ok(None);
+        }
+        Err(err) => return Err(err),
+    };
+    let allowed = peer_uid(&stream).is_ok_and(|uid| uid == own || uid == 0);
+    Ok(allowed.then_some(Stream(stream)))
 }
 
 /// Connects to the socket at `path`, with no timeout: the reply waits for the compiles.
@@ -180,7 +185,7 @@ fn peer_uid(stream: &UnixStream) -> io::Result<libc::uid_t> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
 
     #[test]
     fn a_line_goes_both_ways_through_the_socket() {
@@ -205,6 +210,27 @@ mod tests {
         reader.read_line(&mut line).unwrap();
         assert_eq!(line, "pong\n");
         server.join().unwrap();
+    }
+
+    /// The listener is told it runs as another account, so this process is the stranger. Root is
+    /// admitted by every listener, so a run as root checks that instead.
+    #[test]
+    fn a_peer_of_another_account_is_closed_with_nothing_read() {
+        let (dir, path) = nvs_repo::socket("s");
+        let listener = bind(&path, &dir.join("s.new")).unwrap();
+        let me = current_euid();
+        let mut client = connect(&path).unwrap();
+        let admitted = accept_one(&listener, me + 1).unwrap();
+        assert_eq!(admitted.is_some(), me == 0);
+        drop(admitted);
+        assert_eq!(
+            client.read(&mut [0_u8; 1]).unwrap(),
+            0,
+            "the socket is closed"
+        );
+
+        let _own = connect(&path).unwrap();
+        assert!(accept_one(&listener, me).unwrap().is_some());
     }
 
     #[test]

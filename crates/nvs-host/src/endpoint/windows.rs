@@ -511,6 +511,24 @@ mod tests {
         server.join().unwrap();
     }
 
+    /// The pipe's name with a host in it goes through the file sharing service, so the pipe sees a
+    /// remote client. The DACL admits this account, so only the pipe's own flag refuses it.
+    #[test]
+    fn a_client_from_the_network_is_refused() {
+        let dir = nvs_repo::scratch("endpoint-pipe-remote");
+        let path = dir.join(super::super::name(std::process::id(), 3));
+        let _listener = bind(&path, &dir.join("remote.new")).unwrap();
+        let name = std::fs::read_to_string(&path).unwrap();
+        let remote = name.replacen(r"\\.\", r"\\127.0.0.1\", 1);
+        assert_ne!(remote, name);
+        let opened = std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(&remote);
+        assert!(opened.is_err(), "a remote client opened the pipe");
+        connect(&path).expect("a local client still opens it");
+    }
+
     /// A name file whose pipe another process serves is refused, and is not stale.
     #[test]
     fn a_pipe_served_by_another_process_is_refused() {

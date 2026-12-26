@@ -6664,7 +6664,12 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-cli/src/reload_endpoint.rs",
       "path": "who connects to the reload endpoint, and what a client asks",
-      "state": "unexamined"
+      "state": "unexamined",
+      "guards": [
+        "test:crates/nvs-host/src/endpoint/unix.rs::a_peer_of_another_account_is_closed_with_nothing_read",
+        "test:crates/nvs-host/src/endpoint/windows.rs::the_pipe_admits_only_this_account_administrators_and_system",
+        "test:crates/nvs-host/src/endpoint/windows.rs::a_client_from_the_network_is_refused"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6778,7 +6783,11 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/topic.rs",
       "path": "who receives a message of a topic, and what a client chooses of its name",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/topic.rs::two_applications_with_one_topic_name_do_not_reach_each_other",
+        "test:crates/nvs-stdlib/src/topic.rs::a_value_published_on_another_core_reaches_only_its_application"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7006,13 +7015,19 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/array.rs EMPTY",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/array.rs::writing_into_an_empty_array_allocates"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/array/constants.rs CORE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/array/constants.rs::a_changed_copy_leaves_the_constant"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7222,7 +7237,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/string.rs ASCII_IMMORTAL",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "fuzz:runtime_strings"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7234,7 +7252,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/string.rs EMPTY_IMMORTAL",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/string.rs::the_refused_empty_string_is_immortal_and_costs_no_allocation"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7258,19 +7279,28 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/bus.rs CORES",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/topic.rs::a_value_published_on_another_core_reaches_only_its_application"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/bus.rs MINE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/topic.rs::a_value_published_on_another_core_reaches_only_its_application"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/cache.rs MEMORY",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cache.rs::memory_tier_keys_are_scoped_per_app_and_per_generation"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7348,7 +7378,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/regex.rs CACHE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/regex.rs::a_linear_hit_reads_no_budget_and_a_backtracking_one_is_keyed_by_it"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7372,7 +7405,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/topic.rs SUBSCRIBERS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/topic.rs::two_applications_with_one_topic_name_do_not_reach_each_other"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
