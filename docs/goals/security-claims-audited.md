@@ -332,8 +332,10 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The last session
-read the callers of `dispatch.rs`, confirmed one hole and changed no code. The build and clippy were green before it, and it ran neither.
+fixed the hole of `Core\Test::partial` (1f851df67a) and read the code for the next item, without an edit. The build and clippy are green.
 
+- **The hole of `Core\Test::partial` is closed.** A delegated row has the real row's facts (`Delegated`, `crates/nvs-stdlib/src/test.rs`). The new case
+  `a-partial-called-through-mixed-keeps-the-checks-of-the-real-method` crashed the old binary and is green now. Only that case ran.
 - Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
   through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
   because the call had too few arguments. A plain `iterable` does not compile as such an argument.
@@ -347,34 +349,29 @@ read the callers of `dispatch.rs`, confirmed one hole and changed no code. The b
   `Drop for Ctx` takes the current context off the thread first.
 - A second reader read `dispatch.rs`, `alloc.rs`, `throwable.rs` and `helpers.rs`. Its list is in `### Next`, and
   only the part about `dispatch.rs` is checked. It did not read `throwable.rs:1-330` and `:365-560`, and the parts of `helpers.rs` with no `unsafe`.
-- The same guard as the heap's in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs`, where the old error
-  is freed last.
+- The heap's guard in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs` (the old error is freed last).
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main`, which is not pushed (over 430 commits ahead), so a nightly run on `origin/main` stays red.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code. **One confirmed hole is open, and it is the first item.**
+Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-- [ ] **The hole:** `crates/nvs-stdlib/src/test.rs:6084`, `descriptor_for`. A `Core\Test::partial` has a row for each method of the real class, and the row says
-  `public`, not `static`, and has no parameter checks. A call through `mixed` compares with that row, and `delegated` (`:6994`) then calls the real method with no check.
-  Run once on the debug build, with `mixed $m = Core\Test::partial<Sender>(new Mailer(), {});` and methods that `Sender` does not declare:
-  - `$m->read(new Number(1))`, where `read` takes a `Letter`, reads the `int` as a string pointer. The debug build stops at `string.rs:679`.
-  - `$m->hidden()` (`private`), `$m->make()` (`static`, with an object where it reads its class) and `$m->key()` (`secret string`, now plain) each run.
-  - The fix, not written: an `Answer` of a delegated method has the real row's `param_names`, `param_types`, `param_classes`, `param_checks`, `public`, `protected`,
-    `is_static` and `by_reference`, and whether the real class's `method_returns_secret`. `descriptor_for` writes them into the row, with `declaring: None`, and calls
-    `set_secret_returns`. `call_erased_unchecked` then refuses all four. `Key::shapes` (`:6793`) needs the same facts, because another unit can reuse an address.
-  - A row with a function of the shape needs none of it: `call_callable` compares the arguments, and a shape with a `secret` result is `E0401`.
-  - Tests to change: `Answer { delegated: false }` at `:7917`, `:7982`, `:8016` and `:9633`, and the asserts at `:8141` and `:8147`. Search for the pattern once more:
-    another `MethodRow` built by hand. Then a conformance case, the `changes.json` entry with its CVSS vector, and the register's row.
+
 - [ ] `crates/nvs-runtime/src/dispatch.rs:251`, `call_static`, and the other safe functions there that call compiled code. Every caller was read, and no other hole was found.
   The design, not written:
-  - `call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` become `unsafe`. The last two also compare with `row_fits`. `call_static` does not go
+  - `call_at`, `call_slots`, `call_unwind`, `call_typed_method` and `call_static` become `unsafe`. `call_static` also compares with `row_fits`. It does not go
     through `call_row`, because that refuses a command with more than 16 parameters.
+  - `call_typed_method` compares only the count and `is_static`, and not `by_reference`. A written call of an `inout` method on a partial reaches it through
+    `delegated` (`crates/nvs-stdlib/src/test.rs:7067`), and `rule:testing/doubles` allows that call.
+  - The callers that need an `unsafe` block with a reason: `command.rs:359` and `:750`, `router.rs:2707`, `:3375`, `:3438`, `:3451` and `:3470`, `uri.rs:2594` and
+    `test.rs:7067` in `crates/nvs-stdlib/src`. In `crates/nvs-runtime/src`: `object.rs:6140`, `:7930` and `:8327`, and the tests `ctx/isolate.rs:1606`, `:1620` and `:1633`.
   - `call_hook` goes through `call_method`, because `nvs-cli` may have no `unsafe`. `construct_and_call` names the types in its `# Safety`. Its safe caller
     `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is for stage 6.
   - The `native` arms of `call_method` and `call_static_on` can go. A native row has `arity: 0`, so `row_fits` admits a call with no argument and refuses another.
-  - `required_member` and `iterate_of` (`crates/nvs-runtime/src/sequence.rs:470`, `:494`) take the row and compare it with `row_fits(row, 0, false)`.
+  - `required_member` and `iterate_of` (`crates/nvs-runtime/src/sequence.rs:470`, `:494`) take the row and compare it with `row_fits(row, 0, false)`. They can return a
+    private struct with the receiver and the address, so that `call_member` stays safe. `method_address` then has no caller, and its doc links go with it.
+  - The fixtures of `command.rs`, `router.rs` and `ctx/isolate.rs` that `call_static` reaches have the right `arity` and `is_static`. The cursor fixtures were not read.
   - `DRIVERS` of `crates/nvs-stdlib/tests/erased_entries.rs:29` lists each function that enters compiled code, so it changes with them.
   - Reasons there: the table's addresses also come from `nvs-stdlib` and the floors, a descriptor must outlive every instance, `CrossedFixtures` also gets
     its copies from `decode`, and `instance.rs:63` and `:1280` differ on who releases slot 0 of a native row.
@@ -389,6 +386,13 @@ Stage 5, the runtime's `unsafe` code. **One confirmed hole is open, and it is th
   for a call by name with no check (`crates/nvs-ir/src/lower/mod.rs:3170`). `nvs_array_spread` and `nvs_array_spread_owned` keep the reference right.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the partial's fix may be red in these:
+
+- The unit tests of `crates/nvs-stdlib/src/test.rs` that build an `Answer`, which compile and did not run, and the other cases, examples and attacks of
+  `Core\Test::partial`. A test that reads the parameter names or the visibility of a partial's methods through `Core\Reflect`.
+- The proofs and website stamps of `Core\Test::partial`, whose `about.md` does not name the new behaviour.
+- `bun nv site --check changes`, which named 26 failures. One is `Core\Test::expectFailure`, whose tests moved with no entry. The others were not read.
 
 The full gate of the private guards and the new `unsafe` functions may be red in these:
 
