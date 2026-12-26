@@ -328,18 +328,20 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the first readers read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`, and their
-reasons are written. No second reader has. The register has 358 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open.
+reasons are written. No second reader has. The register has 357 `unexamined` rows, all of stages 5 to 9. No reproduced hole is open.
 
-- The debugger's variables are fixed, for a variable that a call took and for one that a loop's body released. Both were reproduced first.
-  `crates/nvs-ir/src/debug_ends.rs` unsets a slot before the frame's last reference goes. Build, clippy, fmt and the eight tests of
-  `crates/nvs-cli/tests/debugger.rs` are green. A lent property is safe at a stop, and one of the tests holds that.
-- The search for the same pattern in the rest of the tree was stopped at the hand-off and gave no result.
-- `Core\Json::encode`, `encodeEach`, `Core\Task::all`, a spread and a guarded store are fixed, each reproduced first and with a case.
-  `Core\Task::map` and a destructuring are safe, and a program for each ran.
-- Two more readers searched for these patterns. Not read, or searched by name alone: `mail/`, `imap/`, `ldap/`, `request.rs`, `process.rs`,
-  `net.rs`, `xml.rs` and `uri.rs` of `nvs-stdlib`, where nobody judged a release that may run a `finally`; in the lowering,
-  `exception.rs:385-828`, `generator.rs:668-830` and the second half of `anon_fn.rs`; `run_function`, `Lend` and `lent.rs` of the ownership pass;
-  most of `nvs-codegen`; `serve.rs`, `schedule.rs` and `route.rs`. `decode` in `graph.rs` gave no suspect.
+- A lent property is fixed. `$r = $this->rows; $t["k"] = 1; $this->rows = Core\Arr::append($r, 8);` used freed memory where the write
+  ended a generator whose `finally` sets `rows`. The old release build crashed. `Lend::quiet` (`crates/nvs-ir/src/ownership.rs`) now
+  refuses such a lend, only where a `finally` reaches the slot. The case is red without the fix in a debug build. An `unset` and a static
+  property were wrong too. The case also has a spread, a Novis call and an element, which were right before the fix.
+- `ArrayNew` releases nothing, because its keys all differ (`constant_keys`, `crates/nvs-ir/src/forms.rs`).
+- The arms of `may_free_an_element` for a helper and a `Core` member have no case of their own.
+- The search for the pattern of the debugger's fix gave no suspect, and the row of `frames.rs` is `guarded`.
+- The search over the I/O files of `nvs-stdlib` and over the lowering gave no other suspect. Read by name alone: most of `mail/`, `imap/` and
+  `ldap/`, the member bodies of `net.rs`, most of `request.rs`, `process.rs` and `uri.rs`, the handler dispatch of `router.rs`, `serve.rs`,
+  `schedule.rs`, `deferred.rs`, `Walk` and `excess_releases` of the ownership pass, and most of `nvs-codegen`.
+- The conformance tree ran once on the fix. Five cases are red, each with a message of the checker, which runs before the changed pass. Whether
+  they were red before was not run. `### Next` names them.
 - No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
   after a `set` hook.
 - The one red test of the nightly run 51927159047 is fixed by 8f5b2cbd63. It is not pushed, nor are dc97f8bab8 and db6e557a43.
@@ -350,17 +352,25 @@ reasons are written. No second reader has. The register has 358 `unexamined` row
 Stage 5, the runtime's `unsafe` code. A row is one file, and the claim is `Memory unsafety` in `data/security-claims.json`. The
 decision "`unsafe` is read by function and not by block" says when a row is `guarded`.
 
-- [ ] `crates/nvs-runtime/src/ctx/frames.rs:137`: search once more for the pattern of the debugger's fix. A `Value` or a raw pointer is
-  stored with no reference and read after program code ran. Look at the fields of `Ctx`, at thread locals, at
-  `crates/nvs-host/src/debug.rs`, and at the record, trace and profile code.
-  - Then the row of `frames.rs` in `data/security-claims.json` may become `guarded`. Its three entry points were read and gave no suspect.
-    The callers in `emit.rs:2370-2420` were not. The new tests of `debugger.rs` are its guards.
-- [ ] `crates/nvs-ir/src/ownership.rs:2126`: `quiet` does not judge `ArraySpread`, which may run a `finally` inside the window of a lent
-  property. The program `$this->rows = Core\Arr::append($this->rows, [...$t, ...["k" => 1]])`, where `$t["k"]` is a started generator whose
-  `finally` sets `rows`, printed the right rows. Whether the lend happened there was not checked: read the IR first. `may_release`
-  (`crates/nvs-ir/src/effects.rs:257`) also has no `ArrayNew`, and a literal with one key twice releases the first value.
-- [ ] `crates/nvs-runtime/src/release.rs:176`: the same search over the files that `### State` names as not read.
-- [ ] `crates/nvs-runtime/src/object.rs:1`: then the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths.
+- [ ] `crates/nvs-runtime/src/object.rs:1`: the second reader per part, as **The split in stages 2 to 9** says. It gets only the paths. The
+  parts are `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`.
+- [ ] `crates/nvs-runtime/src/release.rs:176`: the search for a borrow that a release frees, over the files that `### State` names as
+  read by name alone. Start with the handler dispatch in `crates/nvs-stdlib/src/router.rs`.
+- [ ] `crates/nvs-ir/src/ownership.rs:2100`: a case for a helper and one for a `Core` member that frees a generator between the read of a
+  property and its store, such as a nested `$t["a"]["k"] = 1`.
+
+These cases of `tests/conformance` are red now, and the full gate will name them:
+
+- `core/a-tainted-entry-in-an-array-literal-reaches-a-contagious-parameter`, `core/html-attributes-a-tainted-name-does-not-compile`,
+  `core/jwt-sign-object-takes-an-object-and-a-pair-and-refuses-the-rest-at-the-call`,
+  `lang/the-conversion-table-answers-on-every-row-that-is-not-a-plain-number` and
+  `reject/a-nullable-or-union-operand-with-no-array-member-does-not-convert-to-an-array`.
+
+The full gate of the lend's fix may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/in_place_writes.rs` that counts the copies or lends of a program with
+  a `finally` in a generator. A test that a function reads no effect summary (`Surveyed::of`, `crates/nvs-ir/src/lower/by_file.rs`).
+- The proofs and website stamps of `lang:iteration/generators`, and a check of `docs/ground-rules.md` or the rule's length.
 
 The full gate of the debugger's fix may be red in these:
 
@@ -630,6 +640,14 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A `Core\Xml\Reader` whose source calls `read()` of the same reader may give a truncated document or a wrong depth
+  (`crates/nvs-stdlib/src/xml.rs:3098`). It is no memory error. Reported by a reader, not run.
+- `nvs_debug_return` (`crates/nvs-runtime/src/ctx/frames.rs:503`) has no `contain_panic`, as the two other entry points have. A panic there
+  would end the process. No way to a panic is known.
+- `finally { throw $e; }` with `$e` already in flight seems to set `$e->previous` to `$e` (`crates/nvs-ir/src/lower/exception.rs:779`).
+  Reported by a reader, not run.
+- `quiet` of `crates/nvs-ir/src/forms.rs:2113` calls an element write quiet, although it may run a `finally` that prints. A callback that a
+  faster form runs fewer times may then print less. Read in the code, not run.
 - `Core\Json::encodeEach` ends with a `FATAL` that names another task where its source reads the same walk to its end
   (`crates/nvs-stdlib/src/json/pieces.rs:110`). The case `json-encode-each-keeps-a-source-that-ends-its-own-walk` has that text. It should be a
   catchable error with the real cause, with the next item.
