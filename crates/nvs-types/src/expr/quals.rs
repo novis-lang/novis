@@ -2485,8 +2485,8 @@ pub(crate) fn reject_secret_searched_argument(
                     _ => None,
                 })
             };
-            let by_plain = option("by")
-                .is_some_and(|field| !env.secret_options.contains(&field.value.span));
+            let by_plain =
+                option("by").is_some_and(|field| !env.secret_options.contains(&field.value.span));
             if by_plain || option("comparator").is_some() {
                 return;
             }
