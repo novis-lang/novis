@@ -3006,17 +3006,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<string>::current(): string` — the line the last `advance()`
     /// gave, with a reference of its own.
     unsafe fn nvs_core_io_lines_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &LINES, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, LINES_LINE_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so the \
-                              value handed back needs one of its own"
-                )]
-                let held = unsafe { OwnedValue::retained(held) };
-                held.into_raw()
-            })
+        crate::instance::current_element(args[0], &LINES, LINES_LINE_AT, Tag::Null)
     }
 }
 
@@ -3226,22 +3216,13 @@ fn stdin_stream_step(value: Value, input: &mut impl std::io::Read) -> Result<Val
 }
 
 /// [`STDIN_STREAM_CURRENT_SYMBOL`]'s body: the slot [`stdin_stream_step`] last
-/// wrote, retained, because the receiver keeps it until the next pull.
+/// wrote.
 ///
 /// # Errors
 ///
-/// A [`Fault::fatal`] for a receiver that is not a stream, which only a bug in
-/// this crate can produce.
+/// [`crate::instance::current_element`]'s.
 fn stdin_stream_chunk(value: Value) -> Result<Value, Fault> {
-    let receiver = crate::instance::receiver(value, &STDIN_STREAM, nvs_runtime::sequence::CURRENT)?;
-    let held = crate::instance::slot(receiver, STDIN_STREAM_CHUNK);
-    #[expect(
-        unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
-    )]
-    let held = unsafe { OwnedValue::retained(held) }.into_raw();
-    Ok(held)
+    crate::instance::current_element(value, &STDIN_STREAM, STDIN_STREAM_CHUNK, Tag::Null)
 }
 
 nvs_runtime::nvs_helper! {
@@ -4899,17 +4880,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Core\IO\Entry>::current(): Core\IO\Entry` — the entry the
     /// last `advance()` gave, with a reference of its own.
     unsafe fn nvs_core_io_walk_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &WALK, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, WALK_ENTRY_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so the \
-                              value handed back needs one of its own"
-                )]
-                let held = unsafe { OwnedValue::retained(held) };
-                held.into_raw()
-            })
+        crate::instance::current_element(args[0], &WALK, WALK_ENTRY_AT, Tag::Null)
     }
 }
 
@@ -7288,15 +7259,18 @@ mod tests {
         let mut chunks: Vec<Vec<u8>> = Vec::new();
         loop {
             let more = stdin_stream_step(stream.get(), &mut source).expect("the read");
-            let chunk = stdin_stream_chunk(stream.get()).expect("the slot");
+            let chunk = stdin_stream_chunk(stream.get());
             if more.as_bool() != Some(true) {
-                assert_eq!(
-                    chunk.tag(),
-                    Some(Tag::Null),
-                    "the slot is cleared at the end of input"
+                assert!(
+                    matches!(
+                        chunk,
+                        Err(Fault::Thrown(nvs_runtime::ThrownClass::Logic, _))
+                    ),
+                    "the slot is cleared at the end of input, and `current` throws there"
                 );
                 break;
             }
+            let chunk = chunk.expect("the slot");
             #[expect(unsafe_code, reason = "`current` handed back a reference of its own")]
             let chunk = unsafe { OwnedValue::from_raw(chunk) };
             chunks.push(chunk.get().as_bytes().expect("a chunk is bytes").to_vec());

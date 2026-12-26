@@ -4004,24 +4004,13 @@ pub(crate) fn part_current(ctx: &mut Ctx, part: Value, who: &'static str) -> Res
 }
 
 /// [`BODY_STREAM_CURRENT_SYMBOL`]'s body: the slot [`body_stream_step`] last
-/// wrote, retained, because the receiver keeps it until the next pull.
+/// wrote.
 ///
 /// # Errors
 ///
-/// A [`Fault::fatal`] for a receiver that is not a stream — only a bug in this
-/// crate can produce one, the receiver having been checked at compile time.
+/// [`crate::instance::current_element`]'s.
 fn body_stream_chunk(value: Value) -> Result<Value, Fault> {
-    let member = nvs_runtime::sequence::CURRENT;
-    let receiver = crate::instance::receiver(value, &BODY_STREAM, member)?;
-    let held = crate::instance::slot(receiver, BODY_STREAM_CHUNK);
-    #[expect(
-        unsafe_code,
-        reason = "the call owns the receiver until this body has returned, the slot keeps \
-                  the value until the next `advance`, and nothing runs between the read \
-                  and this retain"
-    )]
-    let held = unsafe { OwnedValue::retained(held) };
-    Ok(held.into_raw())
+    crate::instance::current_element(value, &BODY_STREAM, BODY_STREAM_CHUNK, Tag::Null)
 }
 
 nvs_runtime::nvs_helper! {
@@ -4206,20 +4195,9 @@ fn files_step(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
 ///
 /// # Errors
 ///
-/// A [`Fault::fatal`] for a receiver that is not a walk — only a bug in this
-/// crate can produce one, the receiver having been checked at compile time.
+/// [`crate::instance::current_element`]'s.
 fn files_part(value: Value) -> Result<Value, Fault> {
-    let member = nvs_runtime::sequence::CURRENT;
-    let receiver = crate::instance::receiver(value, &FILES, member)?;
-    let held = crate::instance::slot(receiver, FILES_PART);
-    #[expect(
-        unsafe_code,
-        reason = "the call owns the receiver until this body has returned, the slot keeps \
-                  the value until the next `advance`, and nothing runs between the read \
-                  and this retain"
-    )]
-    let held = unsafe { OwnedValue::retained(held) };
-    Ok(held.into_raw())
+    crate::instance::current_element(value, &FILES, FILES_PART, Tag::Null)
 }
 
 /// One [`PART`] instance, built out of the header block the parse read, or the
@@ -4505,20 +4483,9 @@ fn part_content_step(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
 ///
 /// # Errors
 ///
-/// A [`Fault::fatal`] for a receiver that is not a content walk — only a bug in
-/// this crate can produce one, the receiver having been checked at compile time.
+/// [`crate::instance::current_element`]'s.
 fn part_content_chunk(value: Value) -> Result<Value, Fault> {
-    let member = nvs_runtime::sequence::CURRENT;
-    let receiver = crate::instance::receiver(value, &PART_CONTENT, member)?;
-    let held = crate::instance::slot(receiver, PART_CONTENT_CHUNK);
-    #[expect(
-        unsafe_code,
-        reason = "the call owns the receiver until this body has returned, the slot keeps \
-                  the value until the next `advance`, and nothing runs between the read \
-                  and this retain"
-    )]
-    let held = unsafe { OwnedValue::retained(held) };
-    Ok(held.into_raw())
+    crate::instance::current_element(value, &PART_CONTENT, PART_CONTENT_CHUNK, Tag::Null)
 }
 
 nvs_runtime::nvs_helper! {

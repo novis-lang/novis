@@ -2292,6 +2292,54 @@ pub(crate) fn read_slot(
     Ok(held)
 }
 
+/// The fault of `member` on a cursor that stands on no element: before the
+/// first `advance()`, and after one that returned `false`
+/// (`rule:iteration/cursor-out-of-range`).
+pub(crate) fn outside_the_walk(member: &str) -> Fault {
+    Fault::thrown_as(
+        nvs_runtime::ThrownClass::Logic,
+        format!(
+            "{member}() outside the iteration protocol: it answers only after advance() returned \
+             true"
+        ),
+    )
+}
+
+/// `current()` of a walk that keeps its element in slot `index`, with a
+/// reference of its own.
+///
+/// `empty` is the tag the slot has while the walk stands on no element.
+/// Compiled code reads the result by the element's type and tests no tag, so
+/// an empty slot must never reach it. The tag is [`Tag::Null`], or
+/// [`Tag::Unset`] where `null` can be an element.
+///
+/// # Errors
+///
+/// [`outside_the_walk`] for an empty slot, and the [`receiver`] fault for a
+/// receiver that is not an object of `class`, which compiled code cannot
+/// produce.
+pub(crate) fn current_element(
+    value: Value,
+    class: &'static CoreClass,
+    index: usize,
+    empty: Tag,
+) -> Result<Value, Fault> {
+    let member = sequence::CURRENT;
+    let held = slot(receiver(value, class, member)?, index);
+    if held.tag() == Some(empty) {
+        return Err(outside_the_walk(member));
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the caller's receiver is live for the length of the call and keeps the slot's \
+                  value until the next `advance`, and nothing runs between the read and this \
+                  retain"
+    )]
+    // SAFETY: as above.
+    let held = unsafe { OwnedValue::retained(held) };
+    Ok(held.into_raw())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

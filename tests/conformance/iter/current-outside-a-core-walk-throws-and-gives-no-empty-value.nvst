@@ -1,0 +1,56 @@
+--TEST--
+`current()` of a `Core` walk throws `LogicError` before the first `advance()` and after the last one, and a `null` element is still an element — `rule:iteration/cursor-out-of-range`
+--FILE--
+<?nvs
+class Probe {
+    public static function text(string $name, Iterable<string> $walk): void {
+        Iterator<string> $it = $walk->iterate();
+        try {
+            echo Core\Str::length($it->current()), "\n";
+        } catch (LogicError $e) {
+            echo $name, " before: ", $e->message, "\n";
+        }
+        while ($it->advance()) {
+            echo $name, ": ", $it->current(), "\n";
+        }
+        try {
+            echo Core\Str::length($it->current()), "\n";
+        } catch (LogicError $e) {
+            echo $name, " after: ", $e->message, "\n";
+        }
+    }
+
+    public static function nullable(string $name, Iterable<?string> $walk): void {
+        Iterator<?string> $it = $walk->iterate();
+        try {
+            echo $it->current() ?? "null", "\n";
+        } catch (LogicError $e) {
+            echo $name, " before: LogicError\n";
+        }
+        while ($it->advance()) {
+            echo $name, ": ", $it->current() ?? "null", "\n";
+        }
+        try {
+            echo $it->current() ?? "null", "\n";
+        } catch (LogicError $e) {
+            echo $name, " after: LogicError\n";
+        }
+    }
+}
+
+var $plain = new Core\Task\Channel<string>(2);
+$plain->send("a");
+$plain->close();
+Probe::text("channel", $plain);
+
+var $holes = new Core\Task\Channel<?string>(2);
+$holes->send(null);
+$holes->close();
+Probe::nullable("nullable channel", $holes);
+--EXPECT--
+channel before: current() outside the iteration protocol: it answers only after advance() returned true
+channel: a
+channel after: current() outside the iteration protocol: it answers only after advance() returned true
+nullable channel before: LogicError
+nullable channel: null
+nullable channel after: LogicError

@@ -605,11 +605,11 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::current(): Ldap\Entry` on an `Ldap\Changes` —
     /// the entry the last `advance()` read.
     unsafe fn nvs_core_ldap_changes_current(_ctx, args: [1]), releases receiver {
-        crate::instance::read_slot(
-            args,
+        crate::instance::current_element(
+            args[0],
             &CHANGES_SET,
             ENTRIES_ENTRY_AT,
-            nvs_runtime::sequence::CURRENT,
+            nvs_runtime::Tag::Null,
         )
     }
 }
@@ -632,11 +632,11 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Ldap\Entry>::current(): Ldap\Entry` — the entry the last
     /// `advance()` read.
     unsafe fn nvs_core_ldap_entries_current(_ctx, args: [1]), releases receiver {
-        crate::instance::read_slot(
-            args,
+        crate::instance::current_element(
+            args[0],
             &ENTRIES,
             ENTRIES_ENTRY_AT,
-            nvs_runtime::sequence::CURRENT,
+            nvs_runtime::Tag::Null,
         )
     }
 }

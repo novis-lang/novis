@@ -2194,17 +2194,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<tainted bytes>::current(): tainted bytes` — the chunk the last
     /// `advance()` gave, with a reference of its own.
     unsafe fn nvs_core_zip_chunks_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &CHUNKS, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, CHUNKS_CHUNK_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so the \
-                              value handed back needs one of its own"
-                )]
-                let held = unsafe { OwnedValue::retained(held) }.into_raw();
-                held
-            })
+        crate::instance::current_element(args[0], &CHUNKS, CHUNKS_CHUNK_AT, nvs_runtime::Tag::Null)
     }
 }
 

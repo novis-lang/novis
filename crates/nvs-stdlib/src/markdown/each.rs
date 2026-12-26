@@ -412,17 +412,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Core\Html\Markup>::current()` on a `Core\Markdown\Groups`:
     /// the group the last `advance()` wrote, and the only one the walk holds.
     unsafe fn nvs_core_markdown_groups_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &GROUPS, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, GROUP_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so \
-                              the value returned needs one of its own"
-                )]
-                let owned = unsafe { OwnedValue::retained(held) };
-                owned.into_raw()
-            })
+        crate::instance::current_element(args[0], &GROUPS, GROUP_AT, nvs_runtime::Tag::Null)
     }
 }
 

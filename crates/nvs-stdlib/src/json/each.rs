@@ -535,7 +535,7 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
             ))
         })?;
     if key == 0 {
-        crate::instance::set_slot(receiver, ELEMENT_AT, Value::null());
+        crate::instance::set_slot(receiver, ELEMENT_AT, Value::unset());
         return Ok(Value::bool(false));
     }
     let holder = crate::instance::slot(receiver, SOURCE_AT);
@@ -549,7 +549,7 @@ fn step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
             // unwinds its stack here.
             drop(ctx.take_open_reader(key));
             crate::instance::set_slot(receiver, READER_AT, Value::uint(0));
-            crate::instance::set_slot(receiver, ELEMENT_AT, Value::null());
+            crate::instance::set_slot(receiver, ELEMENT_AT, Value::unset());
             crate::instance::set_slot(receiver, SOURCE_AT, Value::null());
             ended.map(|_| Value::bool(false))
         }
@@ -623,7 +623,7 @@ nvs_runtime::nvs_helper! {
         }));
         Ok(crate::instance::build(
             &ELEMENTS,
-            [Value::uint(key), Value::null(), holder],
+            [Value::uint(key), Value::unset(), holder],
         ))
     }
 }
@@ -649,17 +649,8 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<T>::current()` on a `Core\Json\Elements`: the element the
     /// last `advance()` built, and the only one the walk holds.
     unsafe fn nvs_core_json_elements_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &ELEMENTS, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, ELEMENT_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so \
-                              the value handed back needs one of its own"
-                )]
-                let owned = unsafe { OwnedValue::retained(held) };
-                owned.into_raw()
-            })
+        // An element may be `null`, so the empty slot has a tag no element has.
+        crate::instance::current_element(args[0], &ELEMENTS, ELEMENT_AT, Tag::Unset)
     }
 }
 

@@ -157,7 +157,7 @@ pub(crate) const CLASS: CoreClass = CoreClass {
             doc: Some(&CLOSE_DOC),
         },
     ],
-    slots: &["items", "capacity", "closed", "next", "current"],
+    slots: &["items", "capacity", "closed", "next", "current", "standing"],
     constants: &[],
 };
 
@@ -211,8 +211,12 @@ const CLOSED: usize = 2;
 /// freed at the front is never handed out again while the entry behind it is
 /// still live …
 const NEXT: usize = 3;
-/// … and the value the last `advance()` took out, which `current()` answers.
+/// … the value the last `advance()` took out, which `current()` answers …
 const CURRENT: usize = 4;
+/// … and whether that `advance()` returned `true`. A `bool` of its own, because
+/// a channel may carry `null`, and a channel crosses a copy boundary, where an
+/// unset slot is refused. It costs one slot, 16 bytes, per channel.
+const STANDING: usize = 5;
 
 /// The address of one of *this* module's symbols, or `None` for a symbol that
 /// belongs to another domain. See [`crate::address_of`].
@@ -429,6 +433,7 @@ nvs_runtime::nvs_helper! {
                 Value::bool(false),
                 Value::int(0),
                 Value::null(),
+                Value::bool(false),
             ],
         ))
     }
@@ -554,11 +559,14 @@ fn advance(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
         })?;
         if let Some(held) = taken {
             crate::instance::set_slot(receiver, CURRENT, held);
+            crate::instance::set_slot(receiver, STANDING, Value::bool(true));
             // A producer parked on a full channel now has room.
             notify(receiver);
             return Ok(Value::bool(true));
         }
         if is_closed(receiver) {
+            crate::instance::set_slot(receiver, CURRENT, Value::null());
+            crate::instance::set_slot(receiver, STANDING, Value::bool(false));
             return Ok(Value::bool(false));
         }
         wait(ctx, receiver, member)?;
@@ -570,10 +578,14 @@ fn advance(ctx: &mut Ctx, value: Value) -> Result<Value, Fault> {
 ///
 /// # Errors
 ///
-/// A [`Fault::fatal`] for a receiver that is not a channel.
+/// [`crate::instance::outside_the_walk`] where the last `advance()` took
+/// nothing out, and a [`Fault::fatal`] for a receiver that is not a channel.
 fn current(value: Value) -> Result<Value, Fault> {
     let member = nvs_runtime::sequence::CURRENT;
     let receiver = channel_of(value, member)?;
+    if crate::instance::slot(receiver, STANDING).as_bool() != Some(true) {
+        return Err(crate::instance::outside_the_walk(member));
+    }
     let held = crate::instance::slot(receiver, CURRENT);
     #[expect(
         unsafe_code,

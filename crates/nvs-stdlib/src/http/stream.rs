@@ -779,15 +779,7 @@ fn reader_at<'a>(
 /// its own until the next step, so a loop body that keeps an element keeps a
 /// value nothing can invalidate.
 fn current(value: Value, class: &'static CoreClass) -> Result<Value, Fault> {
-    let receiver = crate::instance::receiver(value, class, nvs_runtime::sequence::CURRENT)?;
-    let held = crate::instance::slot(receiver, READER_CURRENT_AT);
-    #[expect(
-        unsafe_code,
-        reason = "the slot keeps its reference until the next step, so the value \
-                  handed back needs one of its own"
-    )]
-    let held = unsafe { OwnedValue::retained(held) }.into_raw();
-    Ok(held)
+    crate::instance::current_element(value, class, READER_CURRENT_AT, nvs_runtime::Tag::Null)
 }
 
 /// One line off the front of `octets`, and how many of them it took — or

@@ -1637,15 +1637,7 @@ fn advance(
 
 /// The value the last `advance()` of `value` gave, with a reference of its own.
 fn current(value: Value, class: &'static CoreClass) -> Result<Value, Fault> {
-    let receiver = crate::instance::receiver(value, class, nvs_runtime::sequence::CURRENT)?;
-    let held = crate::instance::slot(receiver, CURRENT);
-    #[expect(
-        unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the value handed \
-                  back needs one of its own"
-    )]
-    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
-    Ok(held)
+    crate::instance::current_element(value, class, CURRENT, nvs_runtime::Tag::Null)
 }
 
 /// The `free` hook of [`LISTING`], [`WALK_CLASS`] and [`CHUNKS`] (`crate::instance`'s

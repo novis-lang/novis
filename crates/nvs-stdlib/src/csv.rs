@@ -1570,16 +1570,8 @@ fn rows_step(ctx: &mut nvs_runtime::Ctx, value: Value) -> Result<Value, Fault> {
 ///
 /// A [`Fault::fatal`] for a receiver that is not one of this class's
 /// instances, which compiled code cannot produce.
-fn rows_record(value: Value, member: &str) -> Result<Value, Fault> {
-    let receiver = crate::instance::receiver(value, &ROWS, member)?;
-    let held = crate::instance::slot(receiver, ROWS_RECORD_AT);
-    #[expect(
-        unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
-    )]
-    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
-    Ok(held)
+fn rows_record(value: Value) -> Result<Value, Fault> {
+    crate::instance::current_element(value, &ROWS, ROWS_RECORD_AT, Tag::Null)
 }
 
 nvs_runtime::nvs_helper! {
@@ -1675,7 +1667,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<array<string>>::current(): array<string>` — the record the
     /// last `advance()` read, and the only one this walk is holding.
     unsafe fn nvs_core_csv_rows_current(_ctx, args: [1]), releases receiver {
-        rows_record(args[0], nvs_runtime::sequence::CURRENT)
+        rows_record(args[0])
     }
 }
 
@@ -2064,8 +2056,7 @@ mod tests {
     /// The record a walk is standing on, with the reference `current()` hands
     /// its caller.
     fn standing(rows: Value) -> Value {
-        super::rows_record(rows, nvs_runtime::sequence::CURRENT)
-            .expect("a walk answers the record it is standing on")
+        super::rows_record(rows).expect("a walk answers the record it is standing on")
     }
 
     /// Drops the one reference this frame owns, exactly as a member's caller

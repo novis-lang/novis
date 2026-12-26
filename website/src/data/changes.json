@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:iteration/the-two-interfaces",
+        "lang:iteration/core-collections-are-iterable"
+      ],
+      "text": "`current()` on an iterator from a `Core` class now throws a `LogicError` before the first `advance()` and after the last one. Before, it could return an empty value, and using that value stopped the whole process."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "lang:concurrency/isolates-spawn-script-and-await"

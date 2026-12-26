@@ -106,16 +106,8 @@ pub(crate) const STREAM: CoreClass = CoreClass {
 
 /// The row the last `advance()` read, or `null` before the first one and after
 /// the last — a [`Fault::fatal`] for a receiver that is not a stream.
-fn stream_row(value: Value, member: &str) -> Result<Value, Fault> {
-    let receiver = crate::instance::receiver(value, &STREAM, member)?;
-    let held = crate::instance::slot(receiver, STREAM_ROW_AT);
-    #[expect(
-        unsafe_code,
-        reason = "the slot keeps its reference until the next `advance`, so the \
-                  value handed back needs one of its own"
-    )]
-    let held = unsafe { nvs_runtime::OwnedValue::retained(held) }.into_raw();
-    Ok(held)
+fn stream_row(value: Value) -> Result<Value, Fault> {
+    crate::instance::current_element(value, &STREAM, STREAM_ROW_AT, nvs_runtime::Tag::Null)
 }
 
 /// Parks `row` as the one row this walk is holding — a [`ROW`], or an instance
@@ -770,7 +762,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<Db\Row>::current(): Core\Db\Row` — the row the last
     /// `advance()` read, and the only one this walk is holding.
     unsafe fn nvs_core_db_stream_current(_ctx, args: [1]), releases receiver {
-        stream_row(args[0], nvs_runtime::sequence::CURRENT)
+        stream_row(args[0])
     }
 }
 
@@ -875,8 +867,7 @@ mod tests {
 
         // `current()` hands back a reference of its own, which is what lets a
         // loop body outlive the `advance()` that parked what it is reading.
-        let read = stream_row(stream, nvs_runtime::sequence::CURRENT)
-            .expect("the walk is standing on its last row");
+        let read = stream_row(stream).expect("the walk is standing on its last row");
         assert_eq!(
             owners(read),
             3,
@@ -919,12 +910,12 @@ mod tests {
             "the last row is cleared at the end of the walk rather than held for as long as \
              the program holds the stream"
         );
-        let after = stream_row(stream, nvs_runtime::sequence::CURRENT)
-            .expect("`current` past the end of the walk is answerable");
-        assert_eq!(
-            after.tag(),
-            Some(Tag::Null),
-            "and what it answers is `null`, which is what the slot was cleared to"
+        assert!(
+            matches!(
+                stream_row(stream),
+                Err(Fault::Thrown(nvs_runtime::ThrownClass::Logic, _))
+            ),
+            "`current` past the end of the walk throws, because its type has no `null`"
         );
 
         for row in rows {

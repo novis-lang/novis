@@ -235,6 +235,9 @@ fn stepped(value: Value) -> Result<Value, Fault> {
     let mut from = usize::try_from(index + 1).unwrap_or(0);
     let slot = loop {
         let Some(slot) = items.next_slot(from) else {
+            // Past the last entry, where `current` finds nothing and a later
+            // `advance` finds the end again.
+            crate::instance::set_slot(receiver, INDEX, past_the_end(from));
             return Ok(Value::bool(false));
         };
         from = slot + 1;
@@ -266,17 +269,24 @@ fn holds_revoked(receiver: *mut ObjHeader, items: &NvsArray, slot: usize) -> boo
             .is_some_and(is_revoked_value)
 }
 
+/// The index of a cursor whose walk ended at `from`, the first slot after the
+/// last live entry.
+fn past_the_end(from: usize) -> Value {
+    Value::int(i64::try_from(from).unwrap_or(i64::MAX - 1))
+}
+
 /// [`CURRENT`]'s body: what the slot [`ADVANCE`] last moved to yields, as a
 /// value the caller owns. A value is retained, because the array outlives this
 /// call. A key is read as the [`Yield`] says, with no allocation for an `int`
 /// key while the array is a list.
+///
+/// # Errors
+///
+/// [`crate::instance::outside_the_walk`] before the first entry and after the
+/// last one.
 fn read(value: Value) -> Result<Value, Fault> {
     let (receiver, items, index) = state(value, CURRENT)?;
-    let slot = usize::try_from(index).map_err(|_| {
-        Fault::fatal(format!(
-            "{NAME}::{CURRENT} was asked for an element before the first `{ADVANCE}`"
-        ))
-    })?;
+    let slot = usize::try_from(index).map_err(|_| crate::instance::outside_the_walk(CURRENT))?;
     let yields = Yield::of(crate::instance::slot(receiver, YIELDS));
     #[expect(
         unsafe_code,
@@ -290,12 +300,7 @@ fn read(value: Value) -> Result<Value, Fault> {
         Yield::StrKey => store::key_value(&items, slot, store::Keying::Str),
         Yield::IntKey => store::key_value(&items, slot, store::Keying::Int),
     };
-    found.ok_or_else(|| {
-        Fault::fatal(format!(
-            "{NAME}::{CURRENT} found no element at slot {slot} of an array holding {}",
-            items.count()
-        ))
-    })
+    found.ok_or_else(|| crate::instance::outside_the_walk(CURRENT))
 }
 
 nvs_runtime::nvs_helper! {
@@ -407,12 +412,13 @@ fn keyed_index(receiver: *mut ObjHeader, index: usize, member: &str) -> Result<i
 }
 
 /// The slot `index` names, once [`ADVANCE`] has moved there.
+///
+/// # Errors
+///
+/// [`crate::instance::outside_the_walk`] where it has not.
 fn keyed_slot(receiver: *mut ObjHeader, index: usize, member: &str) -> Result<usize, Fault> {
-    usize::try_from(keyed_index(receiver, index, member)?).map_err(|_| {
-        Fault::fatal(format!(
-            "{KEYED_NAME}::{member} was asked for an entry before the first `{ADVANCE}`"
-        ))
-    })
+    usize::try_from(keyed_index(receiver, index, member)?)
+        .map_err(|_| crate::instance::outside_the_walk(member))
 }
 
 /// The keyed cursor's [`ADVANCE`]: moves to the next entry whose key and value
@@ -449,6 +455,11 @@ fn keyed_step(receiver: *mut ObjHeader) -> Result<bool, Fault> {
     let values = store::borrow(receiver, KEYED_VALUES, &KEYED_CLASS, ADVANCE)?;
     let from = usize::try_from(keyed_index(receiver, KEYED_INDEX, ADVANCE)? + 1).unwrap_or(0);
     let Some(slot) = values.next_slot(from) else {
+        // Neither index names an entry after the end, so `key` and `current`
+        // both throw there. The key index is not read again: the next step
+        // finds the end of the values first.
+        crate::instance::set_slot(receiver, KEYED_INDEX, past_the_end(from));
+        crate::instance::set_slot(receiver, KEYED_KEY_INDEX, Value::int(-1));
         return Ok(false);
     };
     let as_int = |slot: usize| {
@@ -503,7 +514,7 @@ fn keyed_key(value: Value) -> Result<Value, Fault> {
             store::key_value(&values, slot, keying)
         }
     };
-    found.ok_or_else(|| Fault::fatal(format!("{KEYED_NAME}::{member} found no key")))
+    found.ok_or_else(|| crate::instance::outside_the_walk(member))
 }
 
 /// The keyed cursor's [`CURRENT`]: the value of the entry [`ADVANCE`] last
@@ -512,11 +523,10 @@ fn keyed_value(value: Value) -> Result<Value, Fault> {
     let receiver = crate::instance::receiver(value, &KEYED_CLASS, CURRENT)?;
     let slot = keyed_slot(receiver, KEYED_INDEX, CURRENT)?;
     let values = store::borrow(receiver, KEYED_VALUES, &KEYED_CLASS, CURRENT)?;
-    values.value_at(slot).map(owned).ok_or_else(|| {
-        Fault::fatal(format!(
-            "{KEYED_NAME}::{CURRENT} found no value at slot {slot}"
-        ))
-    })
+    values
+        .value_at(slot)
+        .map(owned)
+        .ok_or_else(|| crate::instance::outside_the_walk(CURRENT))
 }
 
 nvs_runtime::nvs_helper! {

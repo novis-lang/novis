@@ -274,17 +274,7 @@ nvs_runtime::nvs_helper! {
     /// `Iterator<bytes>::current()` on a `Core\Json\Pieces`: the piece the last
     /// `advance()` wrote, and the only one the walk holds.
     unsafe fn nvs_core_json_pieces_current(_ctx, args: [1]), releases receiver {
-        crate::instance::receiver(args[0], &PIECES, nvs_runtime::sequence::CURRENT)
-            .map(|receiver| {
-                let held = crate::instance::slot(receiver, PIECE_AT);
-                #[expect(
-                    unsafe_code,
-                    reason = "the slot keeps its reference until the next `advance`, so \
-                              the value handed back needs one of its own"
-                )]
-                let owned = unsafe { OwnedValue::retained(held) };
-                owned.into_raw()
-            })
+        crate::instance::current_element(args[0], &PIECES, PIECE_AT, nvs_runtime::Tag::Null)
     }
 }
 
