@@ -528,7 +528,10 @@ pub(crate) fn check_class_commands(
 }
 
 /// `rule:tooling/commands-are-compiled`'s facts about the *declaration* a `#[Command]` sits on: it
-/// is `static`, and it returns `void` or `uint`.
+/// is `static`, it returns `void` or `uint`, and it declares no `inout` parameter.
+///
+/// The parameter half keeps the call sound: `Core\Command::run` passes each converted
+/// word as a value, and a compiled method reads an `inout` parameter as an address.
 ///
 /// The return half is `rule:tooling/commands-are-compiled` in prose — `Core\Command::run(): uint` is the entry
 /// point and a handler answers with the process status or with nothing, which
@@ -558,6 +561,16 @@ fn check_command_shape(m: &MethodMember, class: &QName, env: &mut Env<'_>) {
         return;
     };
     let (is_static, return_ty) = (sig.is_static, sig.return_ty);
+    if sig.inout.iter().any(|is_inout| *is_inout) {
+        report_command_shape(
+            m,
+            &method,
+            "declares an `inout` parameter",
+            "an argument comes from the command line, which has no variable to write back to, so \
+             remove the `inout`",
+            env,
+        );
+    }
     if !is_static {
         report_command_shape(
             m,

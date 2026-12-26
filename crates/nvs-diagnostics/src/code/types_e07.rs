@@ -1504,7 +1504,8 @@ codes! {
     /// author fixing either is editing the same line.
     pub const E_COMMAND_METHOD_SHAPE: Code = Code::new("E0789").card(
         "A `#[Command]` method must be `static` and must return `void` or `uint`. A `uint` \
-         return value is the exit code of the command.",
+         return value is the exit code of the command. The method cannot have an `inout` \
+         parameter.",
     );
 
     /// A `secret`-qualified value written by `echo` or `print`.

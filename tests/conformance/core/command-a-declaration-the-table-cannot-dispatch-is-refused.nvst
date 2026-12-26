@@ -38,6 +38,10 @@ class Deploy {
         #[Core\Option(short: "v")] bool $verbose,
         #[Core\Option(short: "v")] bool $version,
     ): void {}
+
+    // 6. An `inout` parameter, which has no variable of a caller to write to.
+    #[Core\Command(name: "count", about: "Count it")]
+    public static function count(inout int $n): void {}
 }
 
 echo "unreachable", "\n";
@@ -53,5 +57,7 @@ error[E0766]: `#[Option] $flag` is on a method that declares no command
 %A
 error[E0745]: two options of `sync` are spelled `-v`
 %A
-error: aborting due to 5 errors
+error[E0789]: the `#[Command]` method `count` declares an `inout` parameter
+%A
+error: aborting due to 6 errors
 To read what a code means and how to fix it, run `nvs agent show <code>`.

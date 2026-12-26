@@ -13,7 +13,8 @@ public static function deploy(
 worst moment are **compile errors** here: a duplicate command name, two options of one command sharing
 a short or long spelling, and a parameter whose declared type has no conversion from `string`. That
 last one holds for an `#[Option]` and a positional parameter alike (`E0746`). A `#[Command]` method is
-static and returns `void` (exit status 0) or `uint`.
+static and returns `void` (exit status 0) or `uint`. It declares no `inout` parameter (`E0789`),
+because the table passes values and a compiled method reads an `inout` parameter as an address.
 
 The types an argument converts to are the route conversions
 (`rule:security/route-capture-is-laundered-by-its-type`), one list the route table reads too, plus a
