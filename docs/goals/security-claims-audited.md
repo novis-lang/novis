@@ -337,7 +337,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] No sibling and no `Core\Signal` handler runs at a poll inside a lent call, and a case is red without the fix.
   - [x] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
   - [x] Two readers compare each list with the bodies of the helpers.
-  - [ ] The suspect of `TaggedWidenToFloat` and the callees that neither reader opened are settled, in `### Next`.
+  - [x] The suspect of `TaggedWidenToFloat` is settled, and the debugger's slot gets its fix.
+  - [ ] The callees that neither reader opened are settled, in `### Next`.
   - [ ] What a helper takes is in one list, `Helper::takes`, and both passes read it.
   - [ ] A test compares a list with a run, and the reasons that are false are written again.
 
@@ -397,6 +398,8 @@ Stages 1 to 5 are done. Stage 6 has one item left. The hole of the lent slot is 
   an element and an element's `map`, each under `limits.cpu_time` and `limits.memory`, and an append that meets the memory limit. Each ended with its `FATAL`. Under the CPU limit the handler replaced the slots and
   stopped before its last line. By reading: each member of `arr.rs` that calls back holds its subject (`Held`), but `difference`, `intersection`, `from` and `shapeAs` were not traced. `nvs_array_append` and
   `nvs_array_spread` give their reference back before the handler runs. Not run: the wall-time and output limits, and any of this under ASAN. The probes are not in the tree.
+- **The suspect of `TaggedWidenToFloat` was a real gap, and it is fixed** with `Helper::returns_its_argument`. After `T::take($c ? $x : $x)` the debug slot of `$x` named the value after its last release. Its test was red before the fix.
+  Not done: a run under `nvs dap`, and a search for another such helper, which the next item's test finds. The entry in `changes.json` of a4756692a8, which is in no remote branch, covers this fix too.
 - **The search for the same cause is done, by one reader.** It found the suspect of `is array<T>`, which was a hole. By reading, it found these safe: `drop_loop_reference`, the late-init wait, hooked and observed properties, `foreach`, `await`, `DeprecationCheck` and `EchoStr`. It did not read `reuse.rs`, `mutate.rs`, `by_file.rs`, most of `generator.rs`, `exception.rs` and `anon_fn.rs` of the lowering, the element write and `unset` paths of `stmt.rs`, the rewrites of `forms.rs`, or `callable_call_body`.
 
 - The search for a value freed after its classes read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
@@ -417,11 +420,6 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - [ ] `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
   poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
   container. `window_is_quiet` starts at the first container's read.
-- [ ] `crates/nvs-ir/src/debug_ends.rs:188`: a suspect, read and not reproduced. `nvs_tagged_widen_to_float` (`crates/nvs-runtime/src/helpers.rs:2160`) returns the operand's own reference, and `view_of` does not link the
-  result to the operand. A call that takes the result may then leave the operand's debug slot with a count that is one too high, so the slot could name a freed value under `nvs dap`. One reader reported it, and
-  the other one listed the helper as a match. A plain `T::take($a)` seemed right by reading. The shape to try is a phi: `T::take($c ? $x : $b)` with `string|int` variables in an inner block and a `string|float` parameter.
-  - Lower it inside `with_debug_slots` in `crates/nvs-ir/src/lower/tests.rs` (see `a_debugged_function_is_lent_no_slot`, line 2586), and print it with `crate::print::print_function`. No such test was written or run.
-  - The likely fix: `Values::of` also links the result of a `HelperCall` of `TaggedWidenToFloat` to its argument. The header's list of what names an operand's object then has it too.
 - [ ] `crates/nvs-ir/src/ir.rs:3595`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
   - Two readers compared the lists with the bodies, and neither found a use after free that a program reaches. The first one opened the entry body of every variant. The second one did not open the scalar
     conversions and truth tests, the decimal comparisons and conversions, and `PropertyPathValid`, `StringHolesValid`, `TaggedToBytes` and `ToBytesOrNull`.
@@ -429,10 +427,16 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
     writes to the sink at once, and a text search of `logfile.rs` found no wait.
   - What a helper takes is in three lists that differ. `takes` (`debug_ends.rs:350`) is right but for argument 1 of `SingleValueMismatch`, `PropertyPathMismatch` and `StringHolesMismatch`, a constant string.
     `use_of` (`ownership/lent.rs:207`) calls each argument of a `false` row a borrow, also argument 3 of `ArrayWriteThrough`, arguments 0 and 3 of `ArrayInoutWrite` and argument 0 of `CloneOperandNotAnObject`.
-    By reading, no lent parameter reaches those. For `$x[0][1] = $p;` with a lent `$p`, nobody read the line that retains `$p`, so print its IR.
-  - The plan: one `Helper::takes` in `ir.rs` that returns the argument indexes. `takes` of `debug_ends.rs` reads it, and `use_of` gives `None` for an argument it names.
-  - The test: `crates/nvs-codegen` sees both `Helper` and the bodies (`helper_symbol`, `emit.rs:6643`). Call each helper with counted values, and compare the counts and a `toString` that prints a marker with
-    `takes` and `may_run_user_code`. A helper that is a safe `fn` in `nvs_helper!` takes any live values. The eight `unsafe fn` ones that a variant names need arguments of the right type.
+    No lent parameter reaches those. The IR of `$x[0][] = $p;` was printed: the write always retains `$p`, and `use_of` gives no lent body for a retain. So this is a wrong list and no hole.
+  - The plan: one `Helper::takes` in `ir.rs`, beside `returns_its_argument`, that returns the argument indexes: `[0, 3]` for `ArrayWriteThrough` and `ArrayInoutWrite`, `[0]` for `ArrayStrAppendThrough`,
+    `ArrayUnsetThrough` and `CloneOperandNotAnObject`, `[1]` for the three mismatch helpers, and none for the others. `takes` of `debug_ends.rs` reads it, and `use_of` gives `None` for an argument it names.
+  - `Helper::ALL`, so that a new variant cannot miss the test. A small macro around the enum can write it.
+  - The test is a new file `crates/nvs-codegen/tests/helper_takes.rs`, because `cargo test --test helper_takes` builds one test program and `--lib` builds all of them. `helper_symbol` (`emit.rs:6643`) is private, so
+    export it with `#[doc(hidden)]`. `nvs_runtime::helper_entries()` gives each address and arity, and `nvs_runtime::call_unchecked` calls it. `nvs_call_callable` and `nvs_call_callable_proven` have no row there.
+    Make the values with a compiled program and `Unit::call_static`, as `tests/calls.rs:72` does: a string, `bytes`, an array, a callable, and an object whose `toString` echoes a marker.
+  - The measure: give each argument one more reference (`OwnedValue::retained`), call the helper, release the result, and read `Value::refcount`. An argument that is one lower is taken, or it is the result's own
+    reference (`returns_its_argument`). A stored value hides in its container, so free the other arguments before the last read. A helper that is a safe `fn` in `nvs_helper!` takes any live values. The eight
+    `unsafe fn` ones that a variant names need arguments of the right type.
   - Documentation to write again: `Identical`, `NumericEq`, `NumericLt`, `ValueTruthy`, `SecretEq`, `ValueIndexOptionalGet` and `ToIntOrNull` say "no error edge", and `emit_status_check`
     (`crates/nvs-codegen/src/emit.rs:6024`) refuses a helper call without one. `may_run_user_code` must say that a `false` row does not cover the limit handler, which `run_member` runs before each body.
     `ArrayInoutWrite` says that the value is consumed on every path, and a stop before the body leaves it.
@@ -450,6 +454,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 The full gate of the tests of a `secret` through a reference may be red in the proofs and website stamps of `lang:types/qualifiers-tainted-and-secret`, which has a new case.
+
+The full gate of the widened value's debug slot may be red in these. None of them ran:
+
+- `crates/nvs-codegen/tests/probes.rs`, `crates/nvs-cli/tests/debugger.rs` and `dap.rs`, where a test lists the `debug.unset` of a function with a widened value. A test that wants a lent body for a function that widens
+  its parameter. The proofs and website stamps of `tools:editor/nvs-dap`, and a doc link.
 
 The full gate of the held array of `is array<T>` may be red in these:
 
