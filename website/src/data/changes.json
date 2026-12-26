@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "features": [
+        "Core\\Http\\Client::get"
+      ],
+      "text": "The DNS lookup of the server in `[http.client.proxy]` now also stops at `[limits] wall_time`. Before, only `connect_timeout` limited it."
+    },
+    {
       "kind": "changed",
       "features": [
         "Core\\Db::connect",

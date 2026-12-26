@@ -5273,6 +5273,7 @@ fn proxy_of(ctx: &Ctx) -> Option<transport::Proxy> {
         url: url.to_owned(),
         host: host.to_owned(),
         port,
+        lookup_by: ctx.off_core_deadline(),
         by_name: written.resolve.as_deref() == Some(nvs_config::http::RESOLVE_AT_THE_PROXY),
         bypass: written.bypass.clone().unwrap_or_default(),
         authorization: written.username.as_deref().map(|user| {
@@ -8949,6 +8950,53 @@ mod tests {
         assert_eq!(served.join().expect("the origin thread"), 1);
         assert!(given(began, 1), "the lookup of a redirect hop");
         drop(headers);
+    }
+
+    /// `rule:http-server/time-is-bounded-inside-a-helper`: the lookup of the
+    /// proxy's own host ends at the request's `wall_time` where that is earlier
+    /// than the connect budget, and at the budget where it is not.
+    // covers: Core\Http\Client::get
+    #[test]
+    fn the_lookup_of_the_proxy_ends_at_the_wall_deadline_or_the_connect_budget() {
+        use std::time::{Duration, Instant};
+
+        thread_local! {
+            static GIVEN: RefCell<Vec<(String, Option<Instant>)>> =
+                const { RefCell::new(Vec::new()) };
+        }
+        fn recording(host: &str, until: Option<Instant>) -> std::io::Result<Vec<IpAddr>> {
+            GIVEN.with_borrow_mut(|given| given.push((host.to_owned(), until)));
+            Err(ErrorKind::NotFound.into())
+        }
+        /// The limit of the one lookup a call through the proxy makes, and the
+        /// context it ran in.
+        fn looked_up_under(limits: &str) -> (Instant, Ctx) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(granting(&format!(
+                "{limits}[http.client]\ndeadline = \"7200s\"\nconnect_timeout = \"3600s\"\n\
+                 [http.client.proxy]\nurl = \"http://proxy.test:3128\"\nresolve = \"proxy\"\n\
+                 [capabilities.net]\nconnect = [\"names.test\"]\n"
+            )));
+            let named = OwnedValue::text("http://names.test/ok");
+            let (headers, args) = asking(named.get());
+            super::request(&mut ctx, &args, "get", "GET", 0).expect_err("the proxy has no address");
+            drop(headers);
+            let given = GIVEN.with_borrow_mut(std::mem::take);
+            let [(host, Some(until))] = &given[..] else {
+                panic!("one lookup with a limit was expected: {given:?}");
+            };
+            assert_eq!(host, "proxy.test");
+            (*until, ctx)
+        }
+
+        nvs_runtime::capability::install_resolver(recording);
+        let (until, ctx) = looked_up_under("[limits]\nwall_time = \"1000s\"\n");
+        assert_eq!(Some(until), ctx.off_core_deadline());
+
+        let began = Instant::now();
+        let (until, _ctx) = looked_up_under("[limits]\nwall_time = \"9000s\"\n");
+        let budget = Duration::from_secs(3600);
+        assert!(until >= began + budget && until <= Instant::now() + budget);
     }
 
     /// A `Core\Http\Target` carries the address its laundering approved, so a

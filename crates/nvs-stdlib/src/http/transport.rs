@@ -281,6 +281,11 @@ pub(crate) struct Proxy {
     pub(crate) host: String,
     /// The port [`Proxy::url`] names, or `nvs_config::http::DEFAULT_PROXY_PORT`.
     pub(crate) port: u16,
+    /// The request's wall deadline, or `None` for a request with none. The
+    /// lookup of [`Proxy::host`] runs off the core, where the scheduler cannot
+    /// end it, so [`tunnel`] ends it here or at the connect budget, whichever
+    /// is earlier.
+    pub(crate) lookup_by: Option<Instant>,
     /// Whether `[http.client.proxy] resolve` says the **proxy** resolves the
     /// destination: `CONNECT` then carries the URL's own `host:port`, because
     /// the door approved the host and never learned an address for it, and
@@ -2273,8 +2278,9 @@ fn tunnel(
     // `rule:security/net-address-policy` states. It is also the one lookup a
     // tunnelled call makes that a direct call does not, and it is paid per
     // connection opened rather than per request.
+    let lookup_by = proxy.lookup_by.map_or(until, |wall| wall.min(until));
     let endpoint =
-        match nvs_runtime::capability::resolve_host(&proxy.host, call.member, Some(until)) {
+        match nvs_runtime::capability::resolve_host(&proxy.host, call.member, Some(lookup_by)) {
             Ok(address) => SocketAddr::new(address, proxy.port),
             Err(_) => {
                 return Ok(Tunnel::Unreachable(format!(
@@ -3879,6 +3885,7 @@ pub(crate) mod tests {
             url: format!("http://{at}"),
             host: at.ip().to_string(),
             port: at.port(),
+            lookup_by: None,
             by_name: false,
             bypass: Vec::new(),
             authorization: None,
