@@ -328,48 +328,51 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The seven
-holes the second readers found are **fixed**, each with a conformance case. The rows stay `unexamined`, because their reasons are not
-written.
+holes the second readers found are fixed, and so are **three more**, each with a conformance case that was red on the old debug build and
+is green on the new one. None of the three ran on a new release build. The rows stay `unexamined`, because their reasons are not written.
 
-- Six cases were red on the old code. The map's case was red in the release build alone. All are green on the new debug build. None
-  ran on a new release build.
-- `remove` of a `Core\ObjectMap` with an equal date had the same cause as `set`, and has the same fix. Its case,
-  `revocable-an-object-map-forgets-a-value-removed-by-an-equal-key`, was green on the old code too, so that hole is read, not reproduced.
+- A traced call read the class of a callable that its body had freed (`crates/nvs-runtime/src/callable.rs`). The old release build was red too.
+- The collector read a slot that names a freed array, from a `finally` that a release ran (`Ctx::unwinding`). The old release build
+  passed the case, so only the debug assertion showed it.
+- An `inout` argument read a property with no value as a null pointer, and the process aborted (`crates/nvs-ir/src/lower/call.rs`).
+- One reader searched `nvs-ir` for the patterns of the four earlier fixes. It gave the `inout` hole alone. It did not read
+  `rereads.rs`, `stored.rs` and `hand_cuts.rs`. The two rules state the new conditions.
+- The search over the tree for the patterns of the callable and of the collector was started and stopped with no result.
+- The search for a borrow that a release frees gave no memory error in `task.rs`, `heap.rs`, `deferred.rs`, `ordering.rs` and
+  `release.rs`, nor in the regions read of `router.rs`, `request.rs`, `uri.rs`, `process.rs`, `session.rs`, `db/`, `callable.rs`,
+  `sequence.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs`. One reader read each, and nobody read them a second time.
+- Each use of `from_raw`, `field` and `set_field` in `nvs-stdlib` was read by one reader, and the class and the index hold at each.
 - `revoke` retains each object key for its walk. No test covers a `finally` that removes a later entry during the walk.
-- One reader searched for the pattern of the key and of the map, and read the code alone. The patterns of the four fixes in `nvs-ir` were
-  not searched for with a subagent.
-- An LDAP `add` leaked the text of each attribute name. It is fixed, and `add_keeps_no_attribute_name`
-  (`crates/nvs-stdlib/src/ldap/write.rs`) is green. The test was not run on the old code.
-- The search for a borrow that a release frees gave no suspect in the regions read of `router.rs`, `request.rs`, `uri.rs`,
-  `process.rs`, `mail/`, `imap/`, `ldap/` and `net.rs`. The dispatch of `router.rs` is safe: `call_at` retains each argument, and no
-  program can write the slot of the captures. Read by name or in part only: `router.rs` 1338-1418, 2005-2090, 2205-2315, 2477-2541 and
-  2765-3097, most of `request.rs`, `uri.rs` and `process.rs`, `serve.rs`, `schedule.rs`, `deferred.rs`, `heap.rs`, `ordering.rs`,
-  `task.rs`, `session.rs` and `db/`.
 - The red test of the nightly run 51927159047 is fixed by 8f5b2cbd63, which is on the local `main` and is not pushed. Nor are
   dc97f8bab8 and db6e557a43.
-- `ArrayNew` releases nothing, because its keys all differ (`constant_keys`, `crates/nvs-ir/src/forms.rs`).
 
 ### Next
 
 Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-ir/src/ownership/lent.rs:95` and `crates/nvs-ir/src/ownership.rs:1953`: search for the patterns of the four fixes in
-  `nvs-ir`, and see that `docs/rules/types/a-replaced-value-is-changed-in-place.md` and
-  `rule:expressions/an-operand-keeps-its-value-while-later-operands-run` state the new conditions: a kept release before a read of the
-  slot, a callback that reads an element's array, and two names of one value.
-- [ ] `crates/nvs-runtime/src/callable.rs:1`: a suspect, not run. `invoke_label(callable)` is read after the body ran
-  (`exit_runtime_call`), and the lowering holds the callable against later arguments alone (`crates/nvs-ir/src/lower/call.rs:1029`).
-  It matters only while a trace runs.
-- [ ] `crates/nvs-runtime/src/object.rs:4840`: a suspect, not run. While a lent body runs, the slot still names an array the body may have
-  freed, and the cycle collector reads each slot's count. It needs a generator whose `finally` allocates near the memory limit.
-- [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows:
+- [ ] `crates/nvs-runtime/src/callable.rs:285` and `crates/nvs-runtime/src/object.rs:4776`: search the tree for the two patterns. One is
+  native code that reads a receiver or an argument after the call that may have freed it. The other is code that walks the slots of live
+  objects while a slot may name a freed array: the debugger's readers (`record::node`, a lead not checked), a heap snapshot, `revoke` and the sweep.
+- [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows. The line
+  numbers after 6130 of `object.rs` moved by two:
   - `object.rs`: 5087, 5141, 5153, 5508, 6095, 6552, 6907, 7577, 7629, 8447, 8871. `array.rs`: 2378, 3390, 4225, 4474, 4521.
   - `revoke.rs`: 123, 210, 265, 408, 421, and the contract of `link` and `unlink`. `value.rs`: 902, and the readers at 599 to 846.
   - `string.rs`: 339, 428, 884, 911, 1398, 1940, 1948, 2929.
-  - Callers nobody read: the uses of `from_raw`, `field` and `set_field` in `nvs-stdlib`, and in `nvs-codegen` `emit_new`,
-    `emit_array_append`, `emit_array_new` and the inline retain.
-- [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees, over the files that `### State`
-  names.
+  - Callers nobody read: in `nvs-codegen` `emit_new`, `emit_array_append`, `emit_array_new` and the inline retain.
+- [ ] `crates/nvs-stdlib/src/heap.rs:1`: a suspect, not run, and no memory error. `take_root` releases the old root inside `store::edit`, and
+  a `finally` that pushes to the same heap then makes `last` stale. The other callers of `identity_store::edit` were not read for it.
+- [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees: `db/` (`bind.rs`, `open.rs`,
+  `schema.rs`, `pool.rs`, `plan.rs`), the load and the write-back of `session.rs`, `serve.rs`, the rest of `helpers.rs`, and the files of
+  `crates/nvs-runtime/src/ctx/`.
+
+The full gate of the three newest fixes may be red in these:
+
+- A test in `crates/nvs-ir/src/lower/tests.rs` or `crates/nvs-codegen/tests/` that counts the blocks of an `inout` property argument.
+- A test of `crates/nvs-runtime` that wants a collection inside the `finally` of a released generator, that pins the size of `Ctx`, or that
+  counts slow polls near the memory limit. None of them ran.
+- The unsafe register and the numbers page, because `callable.rs` has two `unsafe` blocks fewer.
+- The proofs and website stamps of `lang:classes/lateinit`, `Core\Debug::startTrace` and `lang:types/array-t`, and
+  `bun nv site --check changes` over the three new entries.
 
 The full gate of the seven fixes may be red in these:
 
@@ -664,6 +667,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- `part_content_step`, `files_step` and `body_stream_pull` (`crates/nvs-stdlib/src/request.rs`) hold a `&mut` to the request's body across a
+  read that may park. Whether a child of `Core\Task` reaches the same body then was not checked. Reported by a reader.
 - The case of the lent property has a nested write, a nested `unset` and `Core\Arr::withoutLast` now. It is green. It was not run with
   the arm of `may_free_an_element` for a helper and a member removed, so it is not shown that the three need that arm.
 - No test covers the `WIDENED` flag that a graph copy, `SlotCheck::admits_at` and `same_shape` set, or the hold of the stored value
