@@ -384,8 +384,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done. Stage 6 has one item left, and **one confirmed hole is open**, the first item of `### Next`. The last two sessions changed no code, so they built nothing. The last one read the code of the planned
-fix and settled its details, which are under it. All of them were read and none was run.
+Stages 1 to 5 are done. Stage 6 has one item left, and **one confirmed hole is open**, the first item of `### Next`. The last three sessions changed no code, so they built nothing. The last one read every
+place the fix touches, settled where each part goes, and wrote its case. The case was not run, and neither was anything else. **Write the fix at once: the code needs no third reading.**
 The register has 211 `unexamined` rows. The new one is the hole's, "a value lent to a call stays alive while another task of the request runs at a poll inside that call". It gets its guard with the fix.
 
 - **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
@@ -426,14 +426,26 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
     restores it. A hold that no call takes must be an internal error of the compile. The matches to extend are in `ir.rs`, `effects.rs`, `debug_ends.rs`, `print.rs` and `emit.rs`.
   - At a poll with the word not zero, `nvs_safepoint` puts off the yield where `Ctx::task_child` is set, and the handler of `Core\Signal` always. The `SHUTDOWN` flag stays raised. The `YIELD` flag is
     lowered: the slice clock raises it again at every tick until the turn ends (`crates/nvs-host/src/slice.rs:18`), and a raised flag would send every back edge of the lent call into the slow path.
-  - Settled for the emitter: `rebuild` (`ownership.rs:979`) puts `before` and then `released_before` in front of a call, so `LendHold` goes in last. The `LendHold` arm of `emit_inst` sets a field that
-    `emit_invoke_at` (`emit.rs:4356`) and `emit_helper` take just before their call instruction. The loop in `emit_blocks` (`emit.rs:1175`) checks that the next instruction took it.
+  - Settled for the emitter: `rebuild` (`ownership.rs:979`) puts `before` and then `released_before` in front of a call, so `LendHold` goes in last. Give `rebuild` a set of the held calls (`FxHashSet<At>`), and
+    let it push the hold just before the call. The `LendHold` arm of `emit_inst` sets a field that `emit_invoke_at` (`emit.rs:4356`) and `emit_helper` take just before their call instruction. The loop in
+    `emit_blocks` (`emit.rs:1175`) checks that the next instruction took it. Storing the constant 1 is enough, because the old word is stored back, so the add is not needed.
+  - Settled for the pass: `Lent` (`ownership.rs:1253`) gets a `polls: bool`. It is true in `of_subject` for a Novis callee, and for a `CoreCall` where `object_operands` (`effects.rs:526`) names an argument other
+    than the subject. An element has it only for `Container::Slot`. `lend_local` sets `false`. An instruction of `consumes()` runs no callback, so it needs none.
+  - Settled for the matches: `LendHold` has no operand. The arms go beside `ReleaseHold` in `ir.rs:5068` and `ir.rs:5422`, `debug_ends.rs:423`, `print.rs:141` and `print.rs:509`, and `emit.rs:1521`.
+    `effects.rs:278` needs none, because the hold releases nothing.
+  - Settled for the runtime: one method beside `runs_an_abandoned_finally` (`safepoint.rs:638`) says whether the task must keep its core: `unwinding` is not zero, or `task_child` is set and the new word is not zero.
+    `nvs_host::ladder::escalate` (`crates/nvs-host/src/ladder.rs:136`) must ask it too: under `nvs run` it waits for the `[log] handler` script, so a throw that leaves a `finally` inside a lent call lets a
+    sibling run. The floor writes that record then. This was read, not run. The word starts at zero in `ctx/wiring.rs:319`, and its offset is exported in `crates/nvs-runtime/src/lib.rs:327`.
   - Two more places to close with it. `quiet` lets a `Safepoint` and a `DeprecationCheck` stand between the slot's read and its store, and refusing both costs one match arm. The `DEBUG_BREAK` branch of the
-    poll (`safepoint.rs:1579`) parks a task too. A function with debug slots is lent nothing, so that branch looks safe, but whether every function of such a program has them was not checked.
-  - Owed with it: a case in `tests/conformance/in-place/` with both forms and a static property, `rule:types/a-replaced-value-is-changed-in-place`, the module docs of `effects.rs` and `ownership.rs`, and a security
+    poll (`safepoint.rs:1579`) parks a task too. Whether every function of a debugged program has debug slots was not checked, so put that stop off as well while the word is not zero, with its flag raised.
+  - **The case is written: `.agent-tmp/lent-task.nvst`**, which git ignores, so it is on this machine alone. It has a Novis callee, a callback of `Core\Arr::map`, an element and a static property. Its `--EXPECT--` is empty.
+    From the program, it should be `[0,1,2,100]`, `[10,11,12]`, `[[20,21,22]]` and `[0,1,2,100]`. Check that with `--no-in-place`, and see the case fail on the old binary first (`bun nv try`). Then move it to
+    `tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-a-lent-array.nvst`. If the file is gone, write it from *The proof*.
+  - Owed with it: that case, `rule:types/a-replaced-value-is-changed-in-place`, the module docs of `effects.rs`, `ownership.rs` and `ladder.rs`, and a security
     entry in `website/src/data/changes.json`. Its vector is not chosen. The rule's answers for memory unsafety and for a program pattern (`AT:P`) apply.
-  - **The search for the same cause was started twice and stopped with no result.** The second reader was stopped at the hand-off. Ask it again, before the code is read: a read of a property with no retain in the lowering that crosses a call or a poll, `drop_loop_reference`
-    (`ownership.rs:1133`) on anything but a local, the wait of `late_init.rs`, and any wait outside a `CoreCall`, such as the log write of `DeprecationCheck`.
+  - **The search for the same cause was started three times and stopped with no result.** The third reader was stopped at the hand-off. Ask it again, and write the fix while it runs: a read of a property with no retain in the lowering that crosses a call or a poll, `drop_loop_reference`
+    (`ownership.rs:1133`) on anything but a local, and any wait outside a `CoreCall`, such as `emit_log_record` under `DeprecationCheck`. The wait of `late_init.rs` has one caller, `crates/nvs-runtime/src/object.rs:8138`.
+    Whether the helper that reaches it counts as writing anything was not checked.
 - [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
   - **The limit handler.** `run_member` (`crates/nvs-runtime/src/abi.rs:1006`) runs the handler of `Core\Fatal::onLimit` before the body of any helper, also one whose row in `may_run_user_code` is
     `false`. The breach then always ends the call with `FATAL`. By reading, compiled code looks safe: `lent::body` separates before a change after which a poll is reachable, and the pass removes the releases of
