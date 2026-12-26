@@ -339,8 +339,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] Two readers compare each list with the bodies of the helpers.
   - [x] The suspect of `TaggedWidenToFloat` is settled, and the debugger's slot gets its fix.
   - [ ] The callees that neither reader opened are settled, in `### Next`.
-  - [ ] What a helper takes is in one list, `Helper::takes`, and both passes read it.
-  - [ ] A test compares a list with a run, and the reasons that are false are written again.
+  - [x] What a helper takes is in one list, `Helper::takes`, and both passes read it.
+  - [x] A test compares a list with a run, and the reasons that are false are written again.
 
 ### 7. no request takes down the process or passes its limits
 
@@ -420,26 +420,15 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - [ ] `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
   poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
   container. `window_is_quiet` starts at the first container's read.
-- [ ] `crates/nvs-ir/src/ir.rs:3595`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
-  - Two readers compared the lists with the bodies, and neither found a use after free that a program reaches. The first one opened the entry body of every variant. The second one did not open the scalar
-    conversions and truth tests, the decimal comparisons and conversions, and `PropertyPathValid`, `StringHolesValid`, `TaggedToBytes` and `ToBytesOrNull`.
-  - Both say that no `false` row of `may_run_user_code` runs code other than by a release, and that no `Yes` row of `quiet` is false. `echo` does not wait: `write_to` (`crates/nvs-runtime/src/ctx/output.rs:1583`)
-    writes to the sink at once, and a text search of `logfile.rs` found no wait.
-  - What a helper takes is in three lists that differ. `takes` (`debug_ends.rs:350`) is right but for argument 1 of `SingleValueMismatch`, `PropertyPathMismatch` and `StringHolesMismatch`, a constant string.
-    `use_of` (`ownership/lent.rs:207`) calls each argument of a `false` row a borrow, also argument 3 of `ArrayWriteThrough`, arguments 0 and 3 of `ArrayInoutWrite` and argument 0 of `CloneOperandNotAnObject`.
-    No lent parameter reaches those. The IR of `$x[0][] = $p;` was printed: the write always retains `$p`, and `use_of` gives no lent body for a retain. So this is a wrong list and no hole.
-  - The plan: one `Helper::takes` in `ir.rs`, beside `returns_its_argument`, that returns the argument indexes: `[0, 3]` for `ArrayWriteThrough` and `ArrayInoutWrite`, `[0]` for `ArrayStrAppendThrough`,
-    `ArrayUnsetThrough` and `CloneOperandNotAnObject`, `[1]` for the three mismatch helpers, and none for the others. `takes` of `debug_ends.rs` reads it, and `use_of` gives `None` for an argument it names.
-  - `Helper::ALL`, so that a new variant cannot miss the test. A small macro around the enum can write it.
-  - The test is a new file `crates/nvs-codegen/tests/helper_takes.rs`, because `cargo test --test helper_takes` builds one test program and `--lib` builds all of them. `helper_symbol` (`emit.rs:6643`) is private, so
-    export it with `#[doc(hidden)]`. `nvs_runtime::helper_entries()` gives each address and arity, and `nvs_runtime::call_unchecked` calls it. `nvs_call_callable` and `nvs_call_callable_proven` have no row there.
-    Make the values with a compiled program and `Unit::call_static`, as `tests/calls.rs:72` does: a string, `bytes`, an array, a callable, and an object whose `toString` echoes a marker.
-  - The measure: give each argument one more reference (`OwnedValue::retained`), call the helper, release the result, and read `Value::refcount`. An argument that is one lower is taken, or it is the result's own
-    reference (`returns_its_argument`). A stored value hides in its container, so free the other arguments before the last read. A helper that is a safe `fn` in `nvs_helper!` takes any live values. The eight
-    `unsafe fn` ones that a variant names need arguments of the right type.
-  - Documentation to write again: `Identical`, `NumericEq`, `NumericLt`, `ValueTruthy`, `SecretEq`, `ValueIndexOptionalGet` and `ToIntOrNull` say "no error edge", and `emit_status_check`
-    (`crates/nvs-codegen/src/emit.rs:6024`) refuses a helper call without one. `may_run_user_code` must say that a `false` row does not cover the limit handler, which `run_member` runs before each body.
-    `ArrayInoutWrite` says that the value is consumed on every path, and a stop before the body leaves it.
+- [ ] `crates/nvs-ir/src/ir.rs:3594`: one checkpoint is left of the stage's last item, the callees that neither reader opened. The lists agree with a run now: `Helper::takes` (`ir.rs:5609`) is the one
+  list, and `crates/nvs-codegen/tests/helper_takes.rs` calls each helper of `Helper::ALL`. It runs in under a second.
+  - First: `nvs_finish_replaces` (`crates/nvs-runtime/src/throwable.rs:1663`) is a safe `fn`, and its reason says that its object is a `Throwable`. Nothing checks that. The lowering passes thrown objects alone
+    (`crates/nvs-ir/src/lower/exception.rs:861`), read by its documentation only. Given a `Post` with one `int` property, it logged a record with an empty message. Whether a slot is read out of its type was
+    not settled. Either make it an `unsafe fn`, or test the class. The test gives it no object now.
+  - The test does not reach the `Ok` path of the eleven helpers in its list `not_measured`: `ClassConstant`, `FloatToInt`, `FloatToUint`, `StrToInt`, `StrToUint`, `StrToFloat`, `ToArrayOf`, `ToEnumKeyed` and the
+    three `Added*`. The last three matter most, because `AddedSet` stores its value. They need an object of a class with an `extend` property, a numeric string, a whole `float`, and a list of cases or element types.
+  - The results of `ValueIndexGet` and `ValueIndexOptionalGet` are borrowed from the array, and the variant's documentation does not say so. Add the sentence at `ir.rs:4486`.
+  - No call showed that `Exit` runs a program's code, and it is listed so. The row is on the safe side.
   - Read by neither reader to the end: `check_declared`, `property_path_miss`, the holes parsers, `source::restricted`, the class branch of `describe_value`, `revoked_message`, the walk of `value_identical`,
     `write_checked_path`, `lower_uint_array_key`, and the calls of the `true` rows.
 
@@ -452,6 +441,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of `Helper::takes` may be red in these. Clippy and the new test are green, and nothing else ran:
+
+- `helper_takes` on Linux, macOS and under Miri or ASAN, where it never ran. The unsafe register and the numbers page, because it has new `unsafe` blocks. A doc link of the new comments, and a script that reads `pub enum Helper`
+  as text, because the macro `with_every_variant!` wraps it now.
 
 The full gate of the tests of a `secret` through a reference may be red in the proofs and website stamps of `lang:types/qualifiers-tainted-and-secret`, which has a new case.
 
