@@ -295,13 +295,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] `emit_helper` compares the two counts, and a unit whose counts differ does not compile.
   - [x] A test compiles a runtime helper call and a `Core` call with one argument fewer and one more. It ran once by name.
   - [x] The conformance corpus runs once, because the comparison could refuse a correct program.
-- [ ] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
+- [x] `crates/nvs-stdlib/src/json.rs:1`, `crates/nvs-stdlib/src/reflect.rs:1` and `crates/nvs-stdlib/src/arr.rs:1`.
   - [x] A first reader lists the suspects of each file.
   - [x] A test settles the constructor with an `inout` or variadic parameter, and a hole gets its fix.
   - [x] A property that a `compareTo` of a returned key replaces is not lent.
   - [x] A second reader doubts each file, but for the functions that `### Next` names.
-  - [ ] The suspect of a key that a graph copy shares with another unit is settled, and a hole gets its fix.
-  - [ ] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
+  - [x] The suspect of a key that a graph copy shares with another unit is settled, and a hole gets its fix.
+  - [x] The reasons that the readers call false or incomplete are written again, and the three rows are `guarded`.
 - [ ] The other files of `nvs-stdlib`. An `Explore` subagent lists them with their counts first.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
@@ -357,16 +357,16 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 302 `unexamined` rows. Clippy was green at the last commit that changed code.
 
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, and a large
   alignment or addend in a cache entry. Each was read and not run.
-- The arguments of the test runner's calls have their declared types. `literal_default`, which compares a data row, was not read.
 - **The entries from Rust into compiled code are `unsafe`, and so are the traits `Placed` and `ModuleCache`.** The auto traits are on `Functions` and not
   on `Unit`. The rows of the code pages, the stored guests, and the files `lib.rs` and `pool.rs` of `nvs-codegen`, `load.rs`, `cache.rs`, `extensions.rs` and
   `runner.rs` are `guarded`. Clippy is green over all targets. No test ran.
-- **The reasons of `json.rs` and `arr.rs` that the readers named are written again**, and so are four of `reflect.rs`. The other reasons of `reflect.rs`
-  are in `### Next` with their text. No reader found a way to break a block of the three files. They read the code and ran nothing.
+- **A graph copy keeps no key of the sending unit.** That was a hole, and it is fixed with a CVSS vector. Two tests ran by name, and one was red before the fix. No
+  test runs the whole way with a server and two reloads. An `Explore` search found no second place, and `### Backlog` names the files it did not read.
+- **The rows of `json.rs`, `reflect.rs` and `arr.rs` are `guarded`.** The functions of `json.rs` that no second reader read were read by the session alone.
 - **The lowering keeps each borrowed argument of a `Core` call that runs a program's code.** A member outside `PLAIN_MEMBERS` counts as one. A property
   or static read is retained across the call, and a local stays in its own slot. Read by both readers, not run.
 - **The tests of the earlier sessions that count references were not run against broken code**, and the older tests that the `guarded` rows name were
@@ -383,36 +383,28 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-runtime/src/graph.rs:730`: **first, a suspect that may be a hole.** A copied array keeps a key of another unit. Read, not run.
-  - `Live::close_entry` (`crates/nvs-runtime/src/graph.rs:730`) puts `name.clone()` into the copy. A clone of an immortal string is the same pointer. An
-    adopted array (`adopt`, `:652`) also keeps its own keys. A string value is safe, because `adopt` takes only a count of 1.
-  - The answer of a `spawn` by path crosses this way (`finish`, `crates/nvs-host/src/isolate.rs:1486`), and so do the arguments (`:784`). A literal key is in the
-    data section of the child's unit, and `Core\Reflect` gives strings from its description arena. If that unit is freed first, the parent reads freed memory.
-  - Not known: whether a write such as `$a["x"] = 1` or a constant array stores the unit's own header as the key (`set`, `crates/nvs-runtime/src/array.rs:702`),
-    and whether the unit can be freed while the parent runs, such as after a reload (`Compiled`, `crates/nvs-cli/src/script.rs`). Settle both first.
-  - A unit test in `graph.rs` can copy an array with an immortal key and compare the key's pointer with `immortal_unit`'s, as in `string.rs:4211`.
-  - The fix would copy an immortal key's bytes in `close_entry`, and not adopt an array that has one. Search the other copies of a key for the same cause.
-- [ ] `crates/nvs-stdlib/src/reflect.rs:2526`: write these reasons again. The right text of each is here, so no reader is needed first:
-  - `:2526` and `:3933`: the description is immortal in the arena of a table that this context keeps, so the retain writes nothing. The value leaves the
-    context only as a copy.
-  - `:2827`: the row is counted by `Rows::Core`, or immortal in the arena of the table that this context keeps.
-  - `:3065`, `:3141`, `:3328`, `:3441`, `:3553` and `:4353`: `class_desc` gives a descriptor of the unit's table, which this context keeps, or a `Core` one that the
-    process keeps. Neither is written after the table is shared.
-  - `:4401`: also that the method table was filled before the table was shared (`bind`, `crates/nvs-codegen/src/lib.rs:2448`, before the `Arc` at `:2462`), that a
-    context which gets a copy of the instance has the same descriptor, and that the call retains each entry before program code runs. A reader followed
-    each way out of a context, and found no instance that outlives its descriptor.
-- [ ] Then set the three rows to `guarded`, with a guard for each. Not read by a second reader: `build_object` (`json.rs:4053`), `read_against` (`:4108`), `Builder` (`:3936`),
-  `fill` (`:3662`), the first lines of `secret_values` (`:4735`), and `json.rs:2356`. Say so in the row's commit or read them first.
-- [ ] After that, `crates/nvs-stdlib/src/request.rs:2822` and the other files of `nvs-stdlib`, with an `Explore` list of their counts first.
+- [ ] `crates/nvs-stdlib/src/request.rs:2822`: the blocks of `request.rs` (65), `test.rs` (63) and `router.rs` (61). Two readers per file, as in the split. The count is of the lines with
+  `unsafe {`, `unsafe fn` or `unsafe impl`, tests included. In `request.rs`, also look for a string or a key that is kept past the request by its address.
+- [ ] `crates/nvs-stdlib/src/io.rs:1` (45), `db/row.rs` (44), `instance.rs` (38), `http.rs` (31), `uri.rs` (30), `process.rs` (29), `task.rs` (28) and `script.rs` (28).
+- [ ] `crates/nvs-stdlib/src/ast.rs:1` and the other files with 10 to 22: `objmap.rs`, `cli.rs`, `str.rs`, `debug.rs`, `heap.rs`, `regex.rs`, `http/stream.rs`, `command.rs`, `xml.rs`, `out.rs`, `fatal.rs`, `socket.rs`,
+  `json/each.rs`, `file_transfer/mod.rs`, `cursor.rs` and `csv.rs`. The others have fewer than 10 each, so one reader can take many of them.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
   (`PLAIN_MEMBERS`) can free a value whose `finally` runs while the member still reads another argument.
+- `literal_default`, which compares a data row of the test runner, was not read.
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the copied key may be red in these:
+
+- A test that counts the allocations of a `spawn`, an upgrade or a fixture whose array has literal keys, or that wants such an array to move. The other tests of
+  `graph.rs`, `dispatch.rs` and `isolate.rs`, and the cases of `spawn`, did not run. The numbers page, because `arrays.rs` of `nvs-codegen` has two new `unsafe` blocks.
+- The proofs and website stamps of `lang:concurrency/isolates-spawn-script-and-await`, `Core\Socket::upgrade` and `Core\Sse::upgrade`, `docs/ground-rules.md` for the two
+  changed rules, and a doc link, because `verify --doc` did not run.
 
 The full gate of the rewritten reasons may be red in a doc link of the new comments, because `verify --doc` did not run, in the unsafe register and the numbers
 page, and in the perf records and stamps of the members in `arr.rs`, `json.rs`, `reflect.rs`, `request.rs` and `cli.rs`, whose files changed. The cases
@@ -945,6 +937,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Not read by the search for a string of a unit that is kept by its address: `quiet.rs`, `scheduler.rs` and `blocking.rs` of `nvs-host`, `reload.rs` and
+  `service.rs` of `nvs-cli`, and `log.rs`, `heap.rs`, `identity_store.rs` and `request.rs` of `nvs-stdlib`.
 - Under `Reading::Values`, a `null` element of an `array<string>` seems to become `""` in `Core\Arr::shapeAs`, and not an issue (`crates/nvs-stdlib/src/json.rs`, the
   walk of positions, before `scalar`). Reported by a reader, not run. An object's field is not affected.
 - The encoder checks that an object is revoked only when it enters it. If a child's `toJson` revokes it, its other fields are still written
