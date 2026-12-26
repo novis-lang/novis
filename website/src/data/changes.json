@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "A `spawn script` now frees its arguments and its result before the classes they use. Before, the server could read freed memory when a reload replaced a script that nobody waited for."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:N/SI:L/SA:N",
       "features": [
         "Core\\Task::all",

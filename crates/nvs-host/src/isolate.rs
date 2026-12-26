@@ -786,7 +786,9 @@ impl Isolate {
             unsafe_code,
             reason = "the walk returned one reference, which nothing else has. Owned \
                       here, it is released where the child is cancelled before its \
-                      first turn and its program never takes it"
+                      first turn and its program never takes it. Its classes are of the \
+                      table `into` names, which the program or this context keeps, and \
+                      `Parts` releases it before both"
         )]
         // SAFETY: as the reason says.
         let crossed = unsafe { OwnedValue::from_raw(crossed) };
@@ -1210,6 +1212,170 @@ impl Drop for Ended {
     }
 }
 
+/// What a child's task owns until its body ends.
+///
+/// **The order of the fields is the order they are released in, and each value
+/// comes before the owner of its classes.** Releasing an object reads its class
+/// descriptor. The task may have the last handle of the class table, because a
+/// reload lets go of the unit it replaces. A struct states the order, where a
+/// closure drops its captures in the order its body names them.
+struct Parts {
+    /// The argument that crossed, whose classes are `program`'s. Still here
+    /// where the child is cancelled before its first turn.
+    args: OwnedValue,
+    /// Where the answer is filed, whose classes are `receiving`'s. An answer
+    /// nobody collected is freed with this handle, where the after-response
+    /// work outlived the parent.
+    filed: Rc<RefCell<Option<Completion>>>,
+    /// The parent's class table, which the answer is copied out against.
+    receiving: Option<ErrorClass>,
+    /// The child's code, which owns its unit and with it the class table.
+    program: Program,
+    /// The registration a request's isolate publishes itself on.
+    watch: Option<Rc<Registration>>,
+    /// Whether this is an upgraded connection's isolate.
+    connection: bool,
+    /// The child's half of the event's split, as a flag rather than a flags read
+    /// on the other side: a request nobody is observing must not read a clock,
+    /// and the parent asked that question once at the spawn. `group::Child` says
+    /// the same thing about a `Core\Task` child.
+    timed: bool,
+    /// Where a joiner that waits for the after-response work reads its failure.
+    awaited: Option<Rc<RefCell<Option<String>>>>,
+    /// Dropped with the rest, including when the body is torn down half-way
+    /// through by a forced unwind.
+    ended: Ended,
+}
+
+impl Parts {
+    /// The child's body, on its own stack.
+    fn run(self, child: &mut Ctx) {
+        // Published here, where the body starts on this core, and not at the
+        // spawn: [`Published`] owns why. Withdrawn by the same guard, held past
+        // `self.ended` below: the answer is filed there, while
+        // `rule:concurrency/after-response-outlives-the-connection`'s work runs
+        // on this stack afterwards and is this request's CPU as much as its body
+        // was.
+        let _published = self.watch.map(|watch| Published::new(watch, child));
+        // A connection's isolate is published on the core it runs on, which
+        // holds no `Registration` of its own here. `None` on a core that
+        // registered with no watchdog.
+        let _connection = self
+            .connection
+            .then(|| crate::watchdog::publish_here(child.safepoint_view()))
+            .flatten();
+        let began = self.timed.then(Instant::now);
+        let answer = (self.program)(child, self.args.into_raw());
+        // `rule:core-classes/html-later`: the page is the body with every slot
+        // filled, so the pass runs before the answer is copied out.
+        nvs_runtime::later::run_later(child);
+        // Stopped where the body stops and before the crossing below, so the
+        // copy-out lands on the parent's side of the split rather than inside
+        // the child's own compute.
+        let wall = began.map(|at| at.elapsed());
+        let mut completion = finish(child, answer, self.receiving.as_ref());
+        completion.wall = wall;
+        // `rule:concurrency/a-connection-is-a-root-isolate`: a connection isolate's end **is** the connection's end,
+        // and `rule:concurrency/a-drain-closes-a-connection-cleanly` asks for a
+        // defined code rather than the reset a dropped
+        // descriptor gives. This is the one place that holds both halves — the
+        // socket is a field of this child's context and the answer it ended
+        // with is in hand — so a close written anywhere else would be reading
+        // one of the two through something that outlived it.
+        //
+        // Every isolate but a connection's has no peer and takes this branch
+        // never, which is why it is asked of the context rather than of a flag
+        // this builder would have to carry.
+        //
+        // **A panic does not reach this line, and that is the answer rather
+        // than an omission.** `nvs_runtime::run_task` contains one — the core
+        // survives it and [`Started::join`] hands the waiter a cancelled
+        // completion — but the unwind runs [`Ended`]'s `Drop` and leaves,
+        // closing the descriptor with the child's context and giving the peer
+        // the reset that rule asks this branch to replace. Moving the close into that
+        // guard is the only way to answer otherwise and it is refused twice
+        // over: the guard holds no context to reach a peer through, and a close
+        // is a *write*, which parks — where a stack being unwound may not
+        // (`crate::scheduler`'s module doc, `nvs_runtime::HelperFrame`). Nor is
+        // it the case `rule:concurrency/a-connection-is-a-root-isolate` is about:
+        // a panic is `rule:errors/escalation-ladder`'s engine floor rather
+        // than one of the `[limits]` a connection has a budget of, and every
+        // one of *those* arrives here as a fault because
+        // `nvs_runtime::run_helper` caught it a frame earlier.
+        if let Some(peer) = child.peer() {
+            peer.close(if completion.ok {
+                nvs_runtime::Closing::Done
+            } else {
+                // Including a `[limits]` budget the connection ran past, which
+                // is what makes this the answer to the root-isolate rule's
+                // defined close code: the limit machinery has already torn the isolate down
+                // by here, so the peer is told why instead of reading a reset.
+                nvs_runtime::Closing::Faulted
+            });
+        }
+        // `rule:concurrency/after-response-outlives-the-connection`'s condition, read off the answer this isolate just
+        // produced: a program that threw, exited or was torn down runs none of
+        // its after-response work, and `nvs_runtime::deferred`'s module doc
+        // owns why those registrations are released unrun instead.
+        //
+        // **Two questions, because an `exit` is not a failure.** Its answer
+        // crosses and `Completion::ok` is true, so the flag alone cannot tell it
+        // from the last top-level statement having run; the status the program
+        // recorded (`Ctx::ending`) is what does. A finish records none, which is
+        // the whole of why the fourth ending comes out on this side of the gate.
+        let deferred = completion.ok && child.ending().is_ok() && child.has_deferred();
+        // A joiner that waits for the work ([`Isolate::awaiting_after_response`])
+        // has it run here, before the answer is filed, on a tree nobody has let
+        // go of. Nothing is detached and nothing yields to a connection.
+        if deferred && let Some(awaited) = &self.awaited {
+            // The joiner is `Core\Test::request`, so this isolate answers a
+            // request, and its response is the same as on a server: the
+            // work's output is logged and never reaches the body
+            // (`rule:tooling/echo-always-has-a-sink`'s last row).
+            *awaited.borrow_mut() = nvs_runtime::deferred::run_deferred_logged(child);
+            *self.filed.borrow_mut() = Some(completion);
+            drop(self.ended);
+            return;
+        }
+        *self.filed.borrow_mut() = Some(completion);
+        // The answer is filed and the guard publishes it, so from here whoever
+        // was waiting may take it and go. Everything below therefore runs on a
+        // tree its joiner has already let go of, which is what that rule means by the
+        // connection ending while the request tree does not.
+        drop(self.ended);
+        if deferred {
+            // Before a line of the work, and in this order for a reason a
+            // comment is the only place to keep: a task's death cancels what it
+            // left running (`crate::scheduler`), and the task that joined this
+            // one is a connection about to return. Nothing has yielded between
+            // the wake above and this call, so the connection cannot have
+            // reached its own end in between — this is the last moment the link
+            // can be cut, and the first at which cutting it costs nothing.
+            crate::scheduler::detach_current();
+            // Then the core, to whoever was waiting. After-response work runs *after
+            // the response is written*, and on one core that is a scheduling
+            // fact rather than a turn of phrase: this task is runnable and the
+            // joiner has only just been woken, so a drain started here would
+            // put the whole of a request's after-response work in front of the
+            // bytes the client is still waiting for. One slice is enough — the
+            // joiner resumes inside the poll that was waiting for this answer,
+            // and what it does with it either finishes or parks on the socket.
+            let resumed = suspend_current(Waiting::Yielded);
+            if resumed.cancelled() {
+                // `rule:concurrency/cancellation-runs-no-user-code`: no user code runs on the way out of a
+                // cancellation, and the registrations are released with the
+                // context a few lines from here.
+                return;
+            }
+            // Nobody reads this isolate's output any more, so the work's
+            // output is logged, one record per registration. The sink
+            // becomes a plain buffer only here, so a request that defers
+            // nothing keeps its body sink and pays nothing.
+            nvs_runtime::deferred::run_deferred_logged(child);
+        }
+    }
+}
+
 /// The child onto a stack of its own, runnable before this returns.
 ///
 /// A single-child sibling of `group::run_as_children`'s loop rather than a call
@@ -1238,16 +1404,20 @@ fn start_as_task(
     let slot: Rc<RefCell<Option<Completion>>> = Rc::new(RefCell::new(None));
     let done = Rc::new(Cell::new(false));
 
-    let filed = Rc::clone(&slot);
-    let ended = Ended {
-        done: Rc::clone(&done),
-        wake,
+    let parts = Parts {
+        args,
+        filed: Rc::clone(&slot),
+        receiving,
+        program,
+        watch,
+        connection,
+        timed: open.is_some(),
+        awaited,
+        ended: Ended {
+            done: Rc::clone(&done),
+            wake,
+        },
     };
-    // The child's half of the event's split, as a flag rather than a flags read
-    // on the other side: a request nobody is observing must not read a clock,
-    // and the parent asked that question once at the spawn. `group::Child` says
-    // the same thing about a `Core\Task` child.
-    let timed = open.is_some();
     // A served request runs before the next ready connection is admitted, so
     // what it allocates is counted first (`crate::scheduler::spawn_child_next`).
     let next = isolate_ctx.inbound().is_some();
@@ -1258,133 +1428,7 @@ fn start_as_task(
         TaskRoot::Request,
         next,
         Role::Program,
-        move |child| {
-            // Moved in so the guard is dropped with the body — including when the
-            // body is torn down half-way through by a forced unwind.
-            let ended = ended;
-            // Published here, where the body starts on this core, and not at the
-            // spawn: [`Published`] owns why. Withdrawn by the same guard, held past
-            // `ended` below: the answer is filed there, while
-            // `rule:concurrency/after-response-outlives-the-connection`'s work runs
-            // on this stack afterwards and is this request's CPU as much as its body
-            // was.
-            let _published = watch.map(|watch| Published::new(watch, child));
-            // A connection's isolate is published on the core it runs on, which
-            // holds no `Registration` of its own here. `None` on a core that
-            // registered with no watchdog.
-            let _connection = connection
-                .then(|| crate::watchdog::publish_here(child.safepoint_view()))
-                .flatten();
-            let began = timed.then(Instant::now);
-            let answer = program(child, args.into_raw());
-            // `rule:core-classes/html-later`: the page is the body with every slot
-            // filled, so the pass runs before the answer is copied out.
-            nvs_runtime::later::run_later(child);
-            // Stopped where the body stops and before the crossing below, so the
-            // copy-out lands on the parent's side of the split rather than inside
-            // the child's own compute.
-            let wall = began.map(|at| at.elapsed());
-            let mut completion = finish(child, answer, receiving.as_ref());
-            completion.wall = wall;
-            // `rule:concurrency/a-connection-is-a-root-isolate`: a connection isolate's end **is** the connection's end,
-            // and `rule:concurrency/a-drain-closes-a-connection-cleanly` asks for a
-            // defined code rather than the reset a dropped
-            // descriptor gives. This is the one place that holds both halves — the
-            // socket is a field of this child's context and the answer it ended
-            // with is in hand — so a close written anywhere else would be reading
-            // one of the two through something that outlived it.
-            //
-            // Every isolate but a connection's has no peer and takes this branch
-            // never, which is why it is asked of the context rather than of a flag
-            // this builder would have to carry.
-            //
-            // **A panic does not reach this line, and that is the answer rather
-            // than an omission.** `nvs_runtime::run_task` contains one — the core
-            // survives it and [`Started::join`] hands the waiter a cancelled
-            // completion — but the unwind runs [`Ended`]'s `Drop` and leaves,
-            // closing the descriptor with the child's context and giving the peer
-            // the reset that rule asks this branch to replace. Moving the close into that
-            // guard is the only way to answer otherwise and it is refused twice
-            // over: the guard holds no context to reach a peer through, and a close
-            // is a *write*, which parks — where a stack being unwound may not
-            // (`crate::scheduler`'s module doc, `nvs_runtime::HelperFrame`). Nor is
-            // it the case `rule:concurrency/a-connection-is-a-root-isolate` is about:
-            // a panic is `rule:errors/escalation-ladder`'s engine floor rather
-            // than one of the `[limits]` a connection has a budget of, and every
-            // one of *those* arrives here as a fault because
-            // `nvs_runtime::run_helper` caught it a frame earlier.
-            if let Some(peer) = child.peer() {
-                peer.close(if completion.ok {
-                    nvs_runtime::Closing::Done
-                } else {
-                    // Including a `[limits]` budget the connection ran past, which
-                    // is what makes this the answer to the root-isolate rule's
-                    // defined close code: the limit machinery has already torn the isolate down
-                    // by here, so the peer is told why instead of reading a reset.
-                    nvs_runtime::Closing::Faulted
-                });
-            }
-            // `rule:concurrency/after-response-outlives-the-connection`'s condition, read off the answer this isolate just
-            // produced: a program that threw, exited or was torn down runs none of
-            // its after-response work, and `nvs_runtime::deferred`'s module doc
-            // owns why those registrations are released unrun instead.
-            //
-            // **Two questions, because an `exit` is not a failure.** Its answer
-            // crosses and `Completion::ok` is true, so the flag alone cannot tell it
-            // from the last top-level statement having run; the status the program
-            // recorded (`Ctx::ending`) is what does. A finish records none, which is
-            // the whole of why the fourth ending comes out on this side of the gate.
-            let deferred = completion.ok && child.ending().is_ok() && child.has_deferred();
-            // A joiner that waits for the work ([`Isolate::awaiting_after_response`])
-            // has it run here, before the answer is filed, on a tree nobody has let
-            // go of. Nothing is detached and nothing yields to a connection.
-            if deferred && let Some(awaited) = &awaited {
-                // The joiner is `Core\Test::request`, so this isolate answers a
-                // request, and its response is the same as on a server: the
-                // work's output is logged and never reaches the body
-                // (`rule:tooling/echo-always-has-a-sink`'s last row).
-                *awaited.borrow_mut() = nvs_runtime::deferred::run_deferred_logged(child);
-                *filed.borrow_mut() = Some(completion);
-                drop(ended);
-                return;
-            }
-            *filed.borrow_mut() = Some(completion);
-            // The answer is filed and the guard publishes it, so from here whoever
-            // was waiting may take it and go. Everything below therefore runs on a
-            // tree its joiner has already let go of, which is what that rule means by the
-            // connection ending while the request tree does not.
-            drop(ended);
-            if deferred {
-                // Before a line of the work, and in this order for a reason a
-                // comment is the only place to keep: a task's death cancels what it
-                // left running (`crate::scheduler`), and the task that joined this
-                // one is a connection about to return. Nothing has yielded between
-                // the wake above and this call, so the connection cannot have
-                // reached its own end in between — this is the last moment the link
-                // can be cut, and the first at which cutting it costs nothing.
-                crate::scheduler::detach_current();
-                // Then the core, to whoever was waiting. After-response work runs *after
-                // the response is written*, and on one core that is a scheduling
-                // fact rather than a turn of phrase: this task is runnable and the
-                // joiner has only just been woken, so a drain started here would
-                // put the whole of a request's after-response work in front of the
-                // bytes the client is still waiting for. One slice is enough — the
-                // joiner resumes inside the poll that was waiting for this answer,
-                // and what it does with it either finishes or parks on the socket.
-                let resumed = suspend_current(Waiting::Yielded);
-                if resumed.cancelled() {
-                    // `rule:concurrency/cancellation-runs-no-user-code`: no user code runs on the way out of a
-                    // cancellation, and the registrations are released with the
-                    // context a few lines from here.
-                    return;
-                }
-                // Nobody reads this isolate's output any more, so the work's
-                // output is logged, one record per registration. The sink
-                // becomes a plain buffer only here, so a request that defers
-                // nothing keeps its body sink and pays nothing.
-                nvs_runtime::deferred::run_deferred_logged(child);
-            }
-        },
+        move |child| parts.run(child),
     );
 
     let Some(id) = spawned else {
@@ -3603,6 +3647,46 @@ pub(crate) mod tests {
         let nothing = abandoned(Value::null);
         let bytes = abandoned(|| Value::bytes(nvs_runtime::NvsStr::new(&[b'x'; LENGTH])));
         assert_eq!(bytes, nothing, "the argument of a child that never ran");
+    }
+
+    /// A child that never runs frees its argument before its program. The
+    /// program owns the unit, and the unit owns the class of an object in the
+    /// argument, so the other order reads a freed class where a reload let go
+    /// of the unit first.
+    #[test]
+    fn a_child_abandoned_before_its_first_turn_frees_its_argument_before_its_program() {
+        const LENGTH: usize = 64 * 1024;
+        /// Records the thread's live bytes as the program is dropped.
+        struct Dropped(Rc<Cell<isize>>);
+        impl Drop for Dropped {
+            fn drop(&mut self) {
+                self.0.set(nvs_runtime::budget::live_bytes());
+            }
+        }
+        fn at_the_drop(argument: fn() -> Value) -> isize {
+            let live = Rc::new(Cell::new(isize::MIN));
+            let guard = Dropped(Rc::clone(&live));
+            let before = nvs_runtime::budget::live_bytes();
+            let mut sched = Scheduler::new();
+            sched.spawn(parent(), TaskRoot::Request, move |parent_ctx| {
+                let program: Program = Box::new(move |_: &mut Ctx, _| {
+                    let _guard = &guard;
+                    unreachable!("the child was abandoned before its first turn")
+                });
+                Isolate::new(program, argument(), Output::Capture)
+                    .start(parent_ctx)
+                    .expect("bytes cross")
+                    .abandon();
+            });
+            sched.run();
+            assert_ne!(live.get(), isize::MIN, "the program was not dropped");
+            live.get() - before
+        }
+        // The first run pays what a cold thread allocates once.
+        at_the_drop(Value::null);
+        let nothing = at_the_drop(Value::null);
+        let bytes = at_the_drop(|| Value::bytes(nvs_runtime::NvsStr::new(&[b'x'; LENGTH])));
+        assert_eq!(bytes, nothing, "the argument outlived the program");
     }
 
     /// A one-field class for [`build_a_cycle`] to allocate from. Leaked for

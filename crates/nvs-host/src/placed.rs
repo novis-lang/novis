@@ -277,7 +277,10 @@ fn cross(crossing: Crossing) -> Crossed {
         child,
         prepared.program,
         value,
-        receiving,
+        // A second handle, because `crossed` reads the class of each object in
+        // the answer after the run has dropped its own. The parent may be gone
+        // by then, and a reload may have let go of its unit.
+        receiving.clone(),
         timed,
         None,
     ))
