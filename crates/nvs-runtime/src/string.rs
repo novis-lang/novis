@@ -1417,6 +1417,13 @@ impl NvsStr {
         self.refcount() == 1
     }
 
+    /// Whether no reference keeps this string alive, because its owner is a
+    /// compiled unit, an arena or the process (module docs § *An immortal
+    /// string*). A clone of one is valid only while that owner lives.
+    pub(crate) fn is_immortal(&self) -> bool {
+        self.refcount() == IMMORTAL_REFCOUNT
+    }
+
     /// The cached grapheme count, or `None` while nobody has asked.
     fn known_count(&self) -> Option<usize> {
         #[expect(unsafe_code, reason = "the pointee is live for `&self`'s borrow")]

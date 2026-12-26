@@ -29,7 +29,8 @@ root, and neither crossing makes them reachable.
 
 The out crossing runs before the child's root is released. Both contexts allocate from the same place
 (`rule:security/arena-is-an-ownership-root`), so a move at refcount 1 is a pointer handoff with no copy
-and no bookkeeping, and a child returning a large array costs the walk and not the array.
+and no bookkeeping, and a child returning a large array costs the walk and not the array. An array
+with a literal key is the exception, and it is built again (`rule:classes/graph-copy`).
 
 There is one walk and one set of refusals, which is why it is the audited surface. Two boundaries
 with different value rules would be two sets of rules for a developer to learn and two implementations

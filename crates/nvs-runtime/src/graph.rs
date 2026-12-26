@@ -45,7 +45,9 @@
 //! else reaches cannot be observed to be shared after the crossing. It is
 //! decided **per node** rather than at the root, because a uniquely-owned root
 //! can hold a child something else still holds — copying the root and adopting
-//! that child is the bug this rule's shape avoids.
+//! that child is the bug this rule's shape avoids. An array with an immortal
+//! key is never adopted, because no reference to that key keeps it alive
+//! ([`Live::key`]).
 //!
 //! [`Encode`] never adopts: bytes are always built.
 //!
@@ -570,6 +572,46 @@ pub(crate) fn refusable(class: &ClassDesc, door: Door) -> Result<(), GraphError>
 /// module's tests of the walk's own refusals build one.
 struct Live<'a> {
     receiving: Option<&'a Receiving<'a>>,
+    /// The copy of each immortal key met so far, by the address of its bytes
+    /// ([`Live::key`]).
+    keys: HashMap<*const u8, NvsStr>,
+}
+
+impl<'a> Live<'a> {
+    /// A carrier into `receiving`, with no key copied yet.
+    fn into_side(receiving: Option<&'a Receiving<'a>>) -> Self {
+        Self {
+            receiving,
+            keys: HashMap::new(),
+        }
+    }
+
+    /// `name` as a key of the copy, or `None` where the request's memory
+    /// ceiling refused it.
+    ///
+    /// An immortal key has no count that keeps it alive. A literal's is in the
+    /// data section of the unit that wrote it, and that unit may be freed while
+    /// the receiving side still has the copy. So its bytes are copied. A key
+    /// with a count is shared, because the count keeps it alive.
+    ///
+    /// **What it spends:** one string per distinct immortal key of the graph,
+    /// and one entry in [`Live::keys`] until the copy ends. A thousand rows
+    /// with the same literal keys copy each key once.
+    fn key(&mut self, name: &NvsStr) -> Option<NvsStr> {
+        if !name.is_immortal() {
+            return Some(name.clone());
+        }
+        let bytes = name.as_bytes();
+        if let Some(copied) = self.keys.get(&bytes.as_ptr()) {
+            return Some(copied.clone());
+        }
+        if !crate::budget::affords(bytes.len()) {
+            return None;
+        }
+        let copied = NvsStr::new(bytes);
+        self.keys.insert(bytes.as_ptr(), copied.clone());
+        Some(copied)
+    }
 }
 
 impl Carrier for Live<'_> {
@@ -656,7 +698,12 @@ impl Carrier for Live<'_> {
             Some(Tag::Str | Tag::Bytes) => {
                 borrow_str(value).is_some_and(|held| held.refcount() == 1)
             }
-            Some(Tag::Array) => borrow_array(value).refcount() == 1,
+            // The entries of an adopted array keep their keys, so an array
+            // with a key of the sending unit is built again ([`Live::key`]).
+            Some(Tag::Array) => {
+                let array = borrow_array(value);
+                array.refcount() == 1 && !array.has_immortal_key()
+            }
             Some(Tag::Object) => {
                 if borrow_object(value).refcount() != 1 {
                     return false;
@@ -733,7 +780,11 @@ impl Carrier for Live<'_> {
             // adopted at refcount 1 — so an array write never separates the
             // handle from the value registered beside it.
             Some(SlotKey::Index(at)) => borrow_array(*holder).set_index(*at, child),
-            Some(SlotKey::Str(name)) => borrow_array(*holder).set(name.clone(), child),
+            Some(SlotKey::Str(name)) => match self.key(name) {
+                Some(name) => borrow_array(*holder).set(name, child),
+                // The refusal is recorded, so the walk stops after this entry.
+                None => release(child),
+            },
             None => borrow_object(*holder).set_field(index, child),
         }
     }
@@ -793,14 +844,7 @@ fn declared(receiving: &Receiving<'_>, name: &str) -> Result<*const ClassDesc, G
 /// unresolvable class, which [`Live::admit`] owns the reading of.
 pub fn copy_graph_to(value: Value, receiving: &Receiving<'_>) -> Result<Value, GraphError> {
     let mut seen = Seen::new();
-    walk(
-        &mut Live {
-            receiving: Some(receiving),
-        },
-        value,
-        &mut seen,
-        0,
-    )
+    walk(&mut Live::into_side(Some(receiving)), value, &mut seen, 0)
 }
 
 // ============================================================================
@@ -1413,7 +1457,7 @@ mod tests {
     /// the walk's refusals and not about the receiving side.
     fn copy_graph(value: Value) -> Result<Value, GraphError> {
         let mut seen = Seen::new();
-        walk(&mut Live { receiving: None }, value, &mut seen, 0)
+        walk(&mut Live::into_side(None), value, &mut seen, 0)
     }
 
     /// A payload naming `class` with `fields` recorded and each one `null`,
@@ -1924,6 +1968,59 @@ mod tests {
         assert_ne!(copied.obj_ptr(), before, "a shared node was reused");
         assert_eq!(borrow_object(copied).field(0).as_int(), Some(1));
         release(copied);
+        release(moved);
+    }
+
+    /// An array key that a compiled unit owns is copied, whether the array has
+    /// one holder or two. A unit's string has no count, so a kept pointer would
+    /// name freed memory once the sending unit is gone. A key with a count of
+    /// its own keeps the move.
+    #[test]
+    fn a_key_of_the_sending_unit_never_crosses_by_its_address() {
+        let mut unit = crate::descriptions::ImmortalArena::new();
+        let literal = |unit: &mut crate::descriptions::ImmortalArena| {
+            let held = borrow_str(unit.string("name")).expect("the arena answers a string");
+            NvsStr::clone(&held)
+        };
+        let key_of = |array: Value| match borrow_array(array).slot_key(0) {
+            Some(SlotKey::Str(key)) => key,
+            other => panic!("the entry has a string key, not {other:?}"),
+        };
+        for shared in [false, true] {
+            let mut array = NvsArray::new();
+            array.set(literal(&mut unit), Value::int(1));
+            let array = Value::array(array);
+            assert_eq!(key_of(array).refcount(), crate::string::IMMORTAL_REFCOUNT);
+            if shared {
+                retain(array);
+            }
+            let copied = copy_graph(array).expect("an array of an `int` crosses");
+            let key = key_of(copied);
+            assert_ne!(
+                key.refcount(),
+                crate::string::IMMORTAL_REFCOUNT,
+                "the copy names the sender's own key (shared: {shared})"
+            );
+            assert_eq!(key.as_bytes(), b"name");
+            assert_eq!(
+                borrow_array(copied)
+                    .get(b"name")
+                    .and_then(|held| held.as_int()),
+                Some(1)
+            );
+            drop(key);
+            release(copied);
+            if shared {
+                release(array);
+            }
+        }
+
+        let mut array = NvsArray::new();
+        array.set(NvsStr::new(b"name"), Value::int(1));
+        let array = Value::array(array);
+        let before = array.array_ptr();
+        let moved = copy_graph(array).expect("an array of an `int` crosses");
+        assert_eq!(moved.array_ptr(), before, "a sole array was rebuilt");
         release(moved);
     }
 

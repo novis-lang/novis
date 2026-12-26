@@ -2989,6 +2989,20 @@ impl NvsArray {
         self.header().table.borrow().slot_key(slot)
     }
 
+    /// Whether an entry's key is an immortal string, which may be in the data
+    /// section of the unit that wrote it. `false` for a list, which stores no
+    /// key. **Cost:** one read of a key's header per entry of a map.
+    pub(crate) fn has_immortal_key(&self) -> bool {
+        match &self.header().table.borrow().shape {
+            Shape::Packed(_) => false,
+            Shape::Hashed(hashed) => hashed
+                .entries
+                .iter()
+                .flatten()
+                .any(|entry| entry.key.is_immortal()),
+        }
+    }
+
     /// The value at `slot`, borrowed rather than retained.
     #[must_use]
     pub fn value_at(&self, slot: usize) -> Option<Value> {

@@ -12524,7 +12524,9 @@
       "guards": [
         "fuzz:serialize",
         "test:crates/nvs-runtime/src/graph.rs::a_refcount_one_value_moves_rather_than_copying",
-        "test:crates/nvs-runtime/src/graph.rs::a_payload_refused_partway_frees_every_object_it_built"
+        "test:crates/nvs-runtime/src/graph.rs::a_payload_refused_partway_frees_every_object_it_built",
+        "test:crates/nvs-runtime/src/graph.rs::a_key_of_the_sending_unit_never_crosses_by_its_address",
+        "test:crates/nvs-codegen/tests/arrays.rs::an_answer_outlives_the_unit_that_wrote_its_keys"
       ]
     },
     {

@@ -56,6 +56,64 @@ fn a_copy_written_after_aliasing_leaves_the_original_alone() {
 }
 
 #[test]
+fn an_answer_outlives_the_unit_that_wrote_its_keys() {
+    // A literal key is in the data section of the unit that wrote it. The
+    // answer of a script crosses to a parent of another unit, and that parent
+    // may still have it when a reload has freed the script's unit. The keys
+    // are compared before the unit ends, so a kept key fails here and is
+    // never read after its memory is gone.
+    let source = "<?nvs
+array<mixed> $built = [];
+$built[\"written\"] = 1;
+$built[\"nested\"] = [\"constant\" => 2];
+return $built;
+";
+    let unit = compile(source).expect("the fixture compiles");
+    let copied = {
+        let mut ctx = Ctx::buffered();
+        unit.install_in(&mut ctx);
+        let entry = unit.script().expect("the script frame was compiled");
+        let answer = entry.call(&mut ctx).expect("the script ran to completion");
+        nvs_runtime::copy_graph_to(answer, &nvs_runtime::Receiving::nothing())
+            .expect("an array crosses")
+    };
+    #[expect(
+        unsafe_code,
+        reason = "the copy answers one reference to an array, and nothing else has it"
+    )]
+    // SAFETY: `copy_graph_to` returns one reference to its caller, and this is
+    // the only handle made of it.
+    let copied = unsafe {
+        nvs_runtime::NvsArray::from_raw(copied.array_ptr().expect("the script returns an array"))
+    };
+    let key_of = |array: &nvs_runtime::NvsArray, slot| {
+        let key = array.key_at(slot).expect("a live entry has a key");
+        assert_ne!(
+            key.refcount(),
+            nvs_runtime::IMMORTAL_REFCOUNT,
+            "the answer names a key inside the unit"
+        );
+        key
+    };
+    let nested = copied.get(b"nested").expect("the entry crossed");
+    #[expect(
+        unsafe_code,
+        reason = "the outer array keeps the nested one alive, and the handle is never dropped"
+    )]
+    // SAFETY: `copied` has the entry's reference for as long as this handle is
+    // read, and `ManuallyDrop` never releases it.
+    let nested = std::mem::ManuallyDrop::new(unsafe {
+        nvs_runtime::NvsArray::from_raw(nested.array_ptr().expect("the entry is an array"))
+    });
+    let keys = [key_of(&copied, 0), key_of(&copied, 1), key_of(&nested, 0)];
+    drop(unit);
+    assert_eq!(
+        keys.each_ref().map(nvs_runtime::NvsStr::as_bytes),
+        [&b"written"[..], b"nested", b"constant"]
+    );
+}
+
+#[test]
 fn an_array_is_truthy_unless_it_is_empty() {
     // `Helper::ArrayTruthy`, which is where an array's truthiness is decided.
     assert_eq!(

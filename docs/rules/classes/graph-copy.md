@@ -51,6 +51,13 @@ makes per object. A name the receiving side does not declare is refused as an ob
 class is. A class value carries no layout, so a same-named class of another unit is the answer, where
 an object of that class is refused. A spawned script's answer comes back through the same door.
 
+An immortal string has no count, so no reference to one keeps it alive: a literal's is in the data
+section of the unit that wrote it, and a reload may free that unit while the receiving side still has the
+copy. So the live door copies the bytes of an immortal string, whether it is a value or an array key, and
+it never moves an array that has such a key. A key with a count is shared. **What it spends:** one string
+per distinct immortal key of one copy, and a map written with literal keys is rebuilt where one with
+counted keys moves.
+
 Every bytes door refuses a class value at any depth, in an array or in a property, with "cannot store
 a class. Convert it with `as string`": a payload outlives the unit, so the address could not be read
 back. A store that writes its own format refuses it the same way inside its own walk.
@@ -83,6 +90,9 @@ every door and compares each answer with its row. `Core\Queue::push` is not a cr
 `$args` as JSON, which names no class, and it refuses a class value as a store does.
 
 **Declined:**
+- **Keeping the sending unit alive for as long as the receiving side.** It saves the copy of a key. A
+  connection that lives for hours would then keep the code of the request that opened it, and a loop
+  that spawns many scripts would keep one unit for each.
 - **A list of the suffixes the compiler gives the classes it makes.** A new lowering would have to
   remember to add its own. The `$` no declared class can hold already says it, and a `$shape{…}` is
   the one such class that is data.
