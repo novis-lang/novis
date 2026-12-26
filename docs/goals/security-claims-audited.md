@@ -312,6 +312,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A first reader lists the suspects of `io.rs`, `process.rs`, `db/row.rs`, `instance.rs`, `http.rs`, `uri.rs`, `task.rs` and `script.rs`.
   - [x] A program settles `current()` outside the protocol and `exit` in a task, and a hole gets its fix.
   - [x] A second reader doubts each of the eight files, their reasons are written again, and their rows are `guarded`.
+  - [x] A first reader lists the suspects of each file that is left.
+  - [x] A method reference to an upgrade does not compile.
+  - [ ] The two leaks get their fix, a second reader doubts the files, their reasons are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
   - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
@@ -366,39 +369,54 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 291 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 5 are done, and stage 6 has begun. The register has 290 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **`current()` outside the protocol and `exit` in a child task were holes, and both are fixed** with a CVSS vector. Four cases cover them: the two `iter/current-*`,
-  `task/an-exit-in-a-child-task-ends-the-program` and `core/command-run-an-exit-in-a-parse-ends-the-program`. The walks other than a channel, `lines`, `decodeEach` and a map have no case.
-  The Rust test `a_child_s_exit_is_the_group_s_exit_and_never_an_answer` and the changed `deferred.rs` compile and did not run.
-- **A failed `Core\Html::later` part left what it echoed at the end of the page.** The case
-  `core/html-later-a-part-that-calls-exit-shows-its-error` showed it for a throw, an `exit` and a deadline. `render` (`later.rs`) drops it now.
-  It is text of the same page, so it is no hole. A slotted page takes the same `render` and has no test for it.
-- **A list column gives each element its declared type.** `hydrated` (`db/row.rs`) returns an owned value and builds a new array only where an element converts. The two Rust tests with
-  `a_row_list_field` in their name ran. No test runs it against PostgreSQL.
-- **The rows of `request.rs`, `test.rs` and `router.rs` are `guarded`.** `ClassTable::define_conforming` asks now that a parent is live whenever the class is used, and not longer than the table.
-- **The rows of `http.rs`, `uri.rs`, `io.rs`, `process.rs`, `db/row.rs`, `instance.rs`, `task.rs` and `script.rs` are `guarded`.** The second readers found no hole and no reachable leak.
-  Their false or incomplete reasons are written again, those of `crates/nvs-host/src/group.rs` too, whose row is still `unexamined`. The guards were found by name and did not run.
-- The rows of `json.rs`, `reflect.rs`, `arr.rs`, the code pages, the stored guests, and of `lib.rs`, `pool.rs`, `load.rs`, `cache.rs`, `extensions.rs` and `runner.rs` are `guarded`.
+- **A method reference to `Core\Socket::upgrade` or `Core\Sse::upgrade` was a hole, and it is E0793 now.** A method with its object could enter the connection's isolate without a copy.
+  The old checker accepted such a program. The effect was read in `method_program` (`socket.rs`) and not run on a server, so the vector (9.2) is the rule's worst case.
+- **A task group owns the answers of its children**, and the row of `crates/nvs-host/src/group.rs` is `guarded`. The reported `RefCell` panic is not reachable: both members give `null`
+  on each failing path. Two new tests count the references of a spawn and of a group, and they ran.
+- **First readers read each remaining file of `nvs-stdlib`** and found no use of freed memory. Two leaks and the wrong reasons are in `### Next`. No second reader doubted them yet.
+- The rows of the other files that stage 6 names as done are `guarded`. Their guards were found by name and did not run.
+- No case covers `current()` in the walks `lines`, `decodeEach` and a map, `Core\Html::later` in a slotted page, or a list column on PostgreSQL.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
 - **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
 - Four ways of the fixed answer leak have no test: a stopped `await`, a client's disconnect, a connection's end and the error handler script.
 - Not settled: whether a `class<T>` value may cross into an isolate of another unit.
-- The nightly run 51927159047 is red in `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes the test on the local `main` and is not in `origin/main`, checked
-  again, so a nightly run there stays red until a push.
+- The nightly run 51927159047 is red on `7d05d59a4c`. 8f5b2cbd63 fixes that test on the local `main` and is not in `origin/main`, so a nightly run stays red until a push.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-stdlib/src/ast.rs:1` and the other files with 10 to 22: `objmap.rs`, `cli.rs`, `str.rs`, `debug.rs`, `heap.rs`, `regex.rs`, `http/stream.rs`, `command.rs`, `xml.rs`, `out.rs`, `fatal.rs`, `socket.rs`,
-  `json/each.rs`, `file_transfer/mod.rs`, `cursor.rs` and `csv.rs`. The others have fewer than 10 each, so one reader can take many of them.
-  `channel.rs` is one of those. Its guard is the case `iter/current-outside-a-core-walk-throws-and-gives-no-empty-value`.
-- [ ] `crates/nvs-host/src/group.rs:314`: no test counts the references of a spawn or of a group. Two are missing: a heap argument through `start_isolate`, for a start, a refused `max_tasks`
-  and a refused graph, and a group that throws after a sibling returned a heap value.
-- [ ] `crates/nvs-host/src/group.rs:476`: `Child::run` and `collect` release an answer while the group is borrowed. If that runs a `finally` that parks, the `RefCell` could panic. Reported by a
-  reader, not run. A `Group` dropped without `collect` would also leak its answers, and whether that can happen was not settled.
+- [ ] `crates/nvs-stdlib/src/command.rs:509` and `crates/nvs-stdlib/src/xml.rs:2593`: two leaks, each read by the session in the code and not run. Each needs a test and its fix.
+  - `crates/nvs-stdlib/src/command.rs:509`: `--name a --name b` overwrites the slot and loses the first string. Release the old value there. `:502` writes a `bool` and is fine.
+  - `crates/nvs-stdlib/src/xml.rs:2593` (`instance_polled`): the built tree is lost when `deadline.finish` fails. Keep it in an `OwnedValue` first.
+- [ ] `crates/nvs-stdlib/src/ast.rs:553` and the places below: write these reasons again. All are in `crates/nvs-stdlib/src/`, and the code at each is sound by the reader's account:
+  - `ast.rs:553`: below the first level a node is owned by a descendant's array. `heap.rs:597`: a comparison may change the store, so say what the retain is for.
+  - `cli.rs:1607`: two callers pass an element of `$choices`, and not an argument. `objmap.rs:585`: the map may keep an equal older key.
+  - `str.rs:2159` and `:2203`: `Elements::of` and `Entries::of` are safe and take a raw pointer, and so do `append_runs` (`cli.rs:2400`) and `borrow` (`identity_store.rs:298`).
+    Decide whether they become `unsafe` or take a borrowed `Value`.
+  - `db/transaction.rs:627` (`discard`), `db/schema.rs:394` (`read_rows`) and `ordering.rs:155` (`sign_of`) are safe and release a `Value` they are given. Let them take an `OwnedValue`.
+  - `db/transaction.rs:640`: some callers pass an argument or a slot. `db/stream.rs:626`: the slot lives as long as the object, and not the connection.
+    `db/stream.rs:156` and `jwt.rs:2189` do not name the filled method table that `hydrate` and `decode_as` need.
+  - `ldap/search.rs:73`: `ldap/write.rs:365` passes an argument with no receiver. `fuzz.rs:352`: `jwt_verified` calls it too. `http/stream.rs:688`: `settle` writes the slot too.
+    `fatal.rs:166` and `:201`: the ladder also releases the handler when it runs.
+- [ ] `crates/nvs-stdlib/src/heap.rs:597` and the other files of the crate: a second reader doubts these files, and their rows get their guards. The first readers named one for most files, found by name alone. Those of `tests/conformance/core/` are:
+  - `core-ast-node-walk-is-a-whole-tree-asserted-by-counting`, `object-map-pairs-its-two-lists-through-every-write`, `object-set-algebra-builds-a-new-set`,
+    `heap-pop-that-throws-frees-the-element-it-took`, `test-answer-cli-answers-drain-into-every-prompt`, `str-join-and-split-round-trip`,
+    `regex-replace-with-hands-each-match-to-a-callback`, `http-stream-reads-sse-events-across-every-line-ending`, `out-capture-through-rewrites-the-captured-text`,
+    `fatal-on-limit-registered-many-times-holds-one-handler-and-leaks-none`, `signal-on-shutdown-holds-a-callable-the-program-still-owns`,
+    `program-classes-create-builds-each-class-with-the-arguments-you-pass`, `json-decode-each-is-walked-once`, `csv-rows-streams-a-file-and-keys-each-record-by-its-header`,
+    `zip-stream-gives-one-entry-as-chunks`, `db-a-roll-back-survives-a-catch-of-throwable`, `db-query-each-as-answers-the-class-it-was-written-with`,
+    `cache-get-secret-fill-supplies-a-miss-once` and `html-later-a-slot-reads-the-request-it-belongs-to`.
+  - The walks of `json/each.rs`, `json/pieces.rs`, `csv.rs` and `markdown/each.rs` read a borrowed slot after a program's code. Only an uncatchable `FATAL` makes that safe
+    where the source calls `advance()` of the same walk. The Backlog wants a catchable error there, so each walk must first take its own reference.
+- [ ] `crates/nvs-config/src/trust.rs:1`: `nvs-host` without `group.rs`, `nvs-cli`, `nvs-config` and `crates/nvs-db/src/sqlite/files.rs`. Two readers were stopped before they reported. The largest are
+  `crates/nvs-config/src/trust.rs`, `crates/nvs-cli/src/service.rs` and `crates/nvs-host/src/endpoint/windows.rs`. The session read the blocks of `stack.rs`, `watchdog.rs`,
+  `tsan.rs`, `placed.rs` and `fs_events.rs` of `nvs-host` and saw nothing wrong. It read part of `cpuclock.rs`.
+- [ ] Search for the cause of the upgrade's hole once more: a check in `infer_static_call` (`crates/nvs-types/src/expr/calls.rs:954`) that reads the written argument, which a
+  method reference skips. `Core\Test::double` and `partial` do not compile as a reference, and a settings object does not pass through one. The other checks there were not compared.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -415,6 +433,12 @@ The full gate of the dropped output, the list column and the eight files' reason
 - The other cases `core/html-later-*` and `core/db-*`, the unit tests of `later.rs` and `db/row.rs`, and a test that counts the allocations of a `queryAs` with a list. They compile and did not run.
 - The proofs and website stamps of `Core\Html::later` and `Core\Db\Connection::queryAs`, `bun nv site --check changes` over the two new entries, which did not run, `docs/ground-rules.md`,
   the unsafe register and the numbers page. A doc link, because `verify --doc` did not run.
+
+The full gate of the refused upgrade reference and of the group's owned answers may be red in these:
+
+- The other cases that read the card of `E0793`, whose text changed, a list of the diagnostic codes, `docs/ground-rules.md` for the changed rule, and `bun nv site --check changes`
+  over the new entry, which did not run. The proofs and website stamps of `Core\Socket::upgrade` and `Core\Sse::upgrade`, whose pages do not name the new error.
+- The other tests of `group.rs` and `isolate.rs` of `nvs-host`, which compile and did not run, and the unsafe register and the numbers page, because `group.rs` has fewer `unsafe` blocks.
 
 The full gate of `current()` and of `exit` in a child may be red in these:
 
@@ -1026,7 +1050,6 @@ These may be red in the full gate:
 - A subclass of a class with a forward is `E0449`, also where nothing is wrong (`class G extends F {}`). It fails closed, and it refuses a correct program.
 - The OpenAPI document lists a set of `int` values as texts, `enum: ["1", "2"]` with no type (`schema`, `crates/nvs-cli/src/openapi.rs:854`). Read in the
   code, not run.
-- A repeated string option (`crates/nvs-stdlib/src/command.rs:502`, `:509`) overwrites its slot and leaks the old string. Reported by a reader, not run.
 - `Core\ObjectMap::set` (`crates/nvs-stdlib/src/objmap.rs:564`) could link a key that the map does not keep, if the write of the key were refused and the write
   of the value were not. The reader found no way to reach that.
 - A `#[Core\Route]` handler with an `inout` parameter compiles, and each of its requests then fails with a `LogicError`. The calls are checked at run time
