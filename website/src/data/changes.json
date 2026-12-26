@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Request::queryParameters",
+        "Core\\Uri::parseQuery"
+      ],
+      "text": "A query string or a form with nested names such as `a[b][c]` no longer writes to freed memory when the request reaches its memory limit at a new nested array. The request now stops with the memory error."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:types/array-t",
         "lang:types/the-conversion-operator-as"
       ],

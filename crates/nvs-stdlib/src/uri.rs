@@ -2323,9 +2323,11 @@ impl<'a> Iterator for Path<'a> {
 /// # Errors
 ///
 /// [`OverMemory`] where the request cannot afford the fresh array or the
-/// write that places it in `parent`. Each is asked before it is made, and a
-/// refused write frees the fresh array, so a refusal leaves `parent` as it
-/// was.
+/// write that places it in `parent`. The write asks again once the key is
+/// allocated, and it releases the fresh array where that ask is refused. So
+/// this function holds a reference of its own across the write, and its count
+/// says whether `parent` took the array. That costs one count up and one down
+/// per new array.
 fn branch(
     parent: &mut NvsArray,
     key: Option<&[u8]>,
@@ -2339,6 +2341,7 @@ fn branch(
     if !parent.affords_write() {
         return Err(OverMemory);
     }
+    let held = fresh.clone();
     let fresh = Value::array(fresh);
     let address = fresh.array_ptr().expect("just built from an array");
     match key {
@@ -2350,6 +2353,11 @@ fn branch(
             }
         }
     }
+    if held.refcount() == 1 {
+        // The write was refused and released its reference, so `held` is the last one.
+        return Err(OverMemory);
+    }
+    drop(held);
     let child = crate::arr::borrowed(address);
     debug_assert_eq!(
         child.refcount(),
@@ -4059,6 +4067,55 @@ mod tests {
             ctx.memory_peak() <= limit + message,
             "the parse held no more than the limit and its report: peak {} against {limit}",
             ctx.memory_peak()
+        );
+    }
+
+    /// The key of a new array is allocated between the two asks of its write, so
+    /// the memory limit can refuse the write after `branch` found room for it.
+    /// The refused write frees the new array, and `branch` must never return it.
+    ///
+    /// Each limit is tried on a full parent, so the one between the two asks is
+    /// among them whatever a growth costs.
+    // covers: Core\Uri::parseQuery, Core\Request::queryParameters
+    #[test]
+    fn a_nested_name_whose_write_is_refused_gives_no_freed_array() {
+        let key = [b'k'; 4096];
+        let mut refused_after_the_key = 0;
+        for room in (0..16 << 10).step_by(64) {
+            let mut ctx = Ctx::buffered();
+            let mut parent = nvs_runtime::NvsArray::new();
+            for n in 0..56 {
+                parent.set(
+                    nvs_runtime::NvsStr::new(format!("n{n}").as_bytes()),
+                    Value::int(n),
+                );
+            }
+            ctx.set_memory_limit(ctx.memory_used() + room);
+            let answer = super::branch(&mut parent, Some(&key));
+            match answer {
+                Ok(Some(child)) => {
+                    let placed = parent
+                        .get(&key)
+                        .or_else(|| parent.get(b""))
+                        .and_then(Value::array_ptr);
+                    assert_eq!(
+                        placed,
+                        Some(std::mem::ManuallyDrop::into_inner(child).into_raw()),
+                        "`branch` returned an array its parent does not have, with {room} bytes free"
+                    );
+                }
+                Ok(None) => panic!("a named key is never refused"),
+                Err(super::OverMemory) => {
+                    assert!(ctx.over_memory_limit(), "the refusal is recorded");
+                    if room > key.len() + 64 {
+                        refused_after_the_key += 1;
+                    }
+                }
+            }
+        }
+        assert!(
+            refused_after_the_key > 0,
+            "no limit refused the write after the key, so nothing above tested it"
         );
     }
 
