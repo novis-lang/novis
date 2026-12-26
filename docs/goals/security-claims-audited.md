@@ -318,16 +318,10 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 3 are done, and stage 4 is under way. **No confirmed hole is open.** The register has 696 `unexamined` rows.
-This session fixed the hole of the outside calls (de73d8c5b4). Outside `nvs test`, the eight members of `APPLICATION_MEMBERS`
-(`crates/nvs-stdlib/src/test.rs`) throw for a call without the application's word. `takes_application`
-(`crates/nvs-stdlib/src/cap.rs`) and `record_application_call` (`crates/nvs-types/src/capability.rs`) give a call that word. The case
-`tests/conformance/cap/grants-a-package-replaces-no-outside-call-of-the-application.nvst` failed on the old release binary and is
-green now, and so are the nine unit tests of `crates/nvs-stdlib/src/test.rs` and `test/commands.rs` that ran by name.
-
-- `.agent-tmp/stage4/forwarding.patch` has the unfinished scan of forwarded door calls for `crates/nvs-stdlib/tests/capability.rs`.
-  It compiles, and its test `probe_forwarded` only prints. Whoever finishes it deletes the folder.
-- Five readers went over the classes nobody had checked, the 110 rows of a member that needs none, and the rest of `needs-none`, the
-  first two by two readers each. Their reports are pointers. What they found and nobody ran is in the backlog.
+This session finished the scan of forwarded door calls (`crates/nvs-stdlib/tests/capability.rs`).
+`every_door_names_the_capability_its_member_declares` follows a member to each call that writes it. Its exceptions are the
+entries of `ASKED_ELSEWHERE` and `UNREAD`, and one that no call needs fails. All 17 tests of the file are green. The reasons
+in `NEEDS_NONE` that were not true are corrected. No row of the register changed.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. Both Linux jobs fail in
 `a_watched_edit_stats_each_loaded_file_and_listed_directory_once` alone, which dc97f8bab8 fixes. The Miri shard ended `cancelled`,
@@ -338,22 +332,32 @@ and db6e557a43 makes the shards smaller. Both are on the local `main` and not pu
 Stage 4, its first item. The unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
 `extension-imports` and 7 with an `at`.
 
-- [ ] `crates/nvs-stdlib/tests/capability.rs:1093` and `:948`: apply the patch, which still applies cleanly, and finish the scan of the patch. It follows a forwarded member to the calls
-  that write it, and found the option hole. What is left: replace `probe_forwarded` with a test, and hold each member it finds to
-  its rows and to `NEEDS_NONE`. It needs four named exceptions, each with its reason: a `directory` block of `[imap]` and
-  `[file_transfer]`, the shared store of `[session]`, `Core\Cache\Store` (its opener asked), and `Core\Http\Part::file` sent by a client or
-  by `Core\Test::request`. Forms it does not read yet: `whole(member)` (`passkey.rs:815`), a const from another file (`LINES_MEMBER`,
-  `WRITE_STREAM`), `walk_next`, a closure's parameter (`cache.rs:1885`), a const declared `r"..."` over two lines, and a method name such as
-  `next` or `list` that another module has too.
-- [ ] `NEEDS_NONE` (`crates/nvs-stdlib/src/registry.rs:2983`): correct the reasons that are not true. `Core\IO\Walk` lists each subfolder as it goes, and
-  `Core\IO\Lines` reads the file as it goes. `Core\Imap\Mailbox` and `Folder` read and write files for a `directory` block. Smaller:
-  `Core\Server` (`traceId`), `Core\Router` (the configured origin), `Core\Cli` (`arguments`), `Core\Test` (`serverUrl`, `advance`, the
-  snapshot), `Core\Session` (its store). Open each place first.
-- [ ] `data/security-claims.json:1`: then give the rows their guards. The scans may guard a row that needs none once its reason was read and the scan of the patch is a
-  test. Both readers of a part left bodies unread, among them most of `Core\Response`, `Socket`, `Sse`, `Net` and `test.rs`.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:565` (`REACHES`): find what `nvs-stdlib` reaches through another crate with no door and
+  with no entry there. A `reader` lists each such function of `nvs_runtime`, `nvs_host` and the other crates: the terminal, the log
+  files, the spool, the profile and the time zone data are likely. A second `reader` reads the bodies nobody read: the members with
+  no capability of `Core\Response`, `Socket`, `Sse`, `Net`, `IO\File`, `Debug`, `Log`, `Config` and `Env`. Both were started and
+  stopped with no report.
+- [ ] `data/security-claims.json:1`: then give the 110 and the 174 rows their guards. For a member that reaches nothing they are
+  `every_door_names_the_capability_its_member_declares` and `nvs_stdlib_reaches_the_os_only_through_the_gate`, both of
+  `crates/nvs-stdlib/tests/capability.rs`, once the item above found no gap in the second one.
+- [ ] `crates/nvs-ext/src/wasi.rs:221`: the 43 rows of `extension-imports`. The host side of each `wasi:cli`, clock and random import was
+  read and reaches nothing of the machine but the request's own log, clock and random bytes. Guards in
+  `crates/nvs-ext/tests/wasi.rs`, whose asserts were read:
+  - environment: `a_guest_sees_no_environment_no_arguments_and_no_directories`. stdin: `a_guest_reading_stdin_reads_nothing`.
+  - stdout and stderr: `a_guest_writing_to_stdout_and_stderr_reaches_the_request_log_at_debug`.
+  - exit: `a_guest_calling_exit_throws_extension_error_and_the_next_call_succeeds`.
+  - wall-clock: `a_guest_reading_the_wall_clock_under_a_fixed_clock_reads_the_fixed_time`.
+  - random: `a_guest_drawing_random_bytes_under_a_seed_draws_the_seeded_bytes` and the test of the memory limit below it.
+  - `nvs:ext/log` and `settings`: the two tests from line 694 on.
+  - Not checked: whether `a_libc_shaped_guest_loads_and_runs_with_no_authority` calls the five terminal imports, and which test
+    draws from `insecure`, `insecure-seed` and `monotonic-clock`. `GUEST_CORE` does not.
+  - Not read: `crates/nvs-ext/src/handle.rs:291` (the `value` and `bytes` handles), `wasi/http.rs`, and `wasi:io`, whose host side is
+    wasmtime's.
 
 These may be red in the full gate:
 
+- A test or a page that reads the reasons of `Core\IO\Lines`, `Core\IO\Walk`, `Core\Imap\Mailbox`, `Core\Imap\Folder`, `Core\Router`,
+  `Core\Cli`, `Core\Server` or `Core\Test` from `nvs meta`, such as `website/src/data/core.json`, which was not written again.
 - A program in a namespace with a `[grants]` line, or a method reference, that calls one of the eight members of
   `APPLICATION_MEMBERS` outside `nvs test`. A search of the published `.nvs` and `.nvst` files found none. A test that reads
   `prepared config.application` in printed IR, which is `prepared application` now, or that lists `PREPARED_MEMBERS`. The format of
@@ -541,20 +545,15 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Four suspects of the last readers are settled by reading the code, and none was run: `Core\Http\Target` in a child, `Core\IO::stdin`,
+  `Core\Queue::stats` and the handlers of `Core\Fatal`. `rule:http-server/allow-url-pins-the-address` and
+  `rule:security/capability-declaration-is-one-table` say why each is safe.
 - The compiler panics at `crates/nvs-ir/src/lower/expr.rs:571` where a settings field has a case of an enum that does not exist:
   `Core\Db::open({driver: Core\Db::Driver::Sqlite, path: ":memory:"})`. The enum is `Core\Db\Driver`. The checker reports
   nothing. The release binary does it too. Reproduced, not fixed. No such program runs.
 - Suspects of the last readers, each read in the code and not run:
-  - `Core\Http\Target` crosses into a child with its addresses. `approved` (`crates/nvs-stdlib/src/http.rs:3525`) asks the child's
-    `net.connect` for the host and does not judge the addresses again. A child without the parent's `net.internal` may so reach an
-    internal address.
-  - `Core\IO::stdin` in a served request reads the standard input of the server (`crates/nvs-stdlib/src/io.rs:3089`).
   - `Core\Cli::showLive` and `showProgress` draw on the operator's terminal from a served request or a test
     (`crates/nvs-runtime/src/terminal.rs:844`).
-  - `Core\Queue::stats` needs no grant and no token, so any package reads the counts of any queue (`crates/nvs-stdlib/src/queue.rs:7905`).
-    `Core\Config::all` shows a package every setting that is not secret.
-  - A package can replace the application's handler with `Core\Fatal::onUncaughtThrow` or `onLimit`, and gets the application's
-    error (`crates/nvs-runtime/src/ctx/hooks.rs:45`).
   - `Core\Xml\Reader` over `bytes` is not in `HOST_HANDLE_CLASSES` (`crates/nvs-stdlib/src/instance.rs:164`). It seems to fail closed.
 - `require 'link/../x.nvs'` still goes to the parent of the link's target on Linux (`crates/nvs-hir/src/requires.rs`), and a file
   door removes the link's name. Whether a package can leave its folder that way was not checked.
