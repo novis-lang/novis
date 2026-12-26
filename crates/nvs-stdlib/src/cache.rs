@@ -3368,7 +3368,7 @@ pub(crate) mod tests {
     use crossbeam_channel::{Receiver, Sender, unbounded};
     use parking_lot::Mutex;
     use std::cell::RefCell;
-    use std::io::{BufRead, BufReader, Write};
+    use std::io::{BufRead, BufReader, Read, Write};
     use std::net::{SocketAddr, TcpListener, TcpStream};
     use std::rc::Rc;
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
@@ -3392,9 +3392,10 @@ pub(crate) mod tests {
     use super::{
         CLASS, Ctx, DEFAULT_FILL_WAIT, DEFAULT_MAX_SIZE, ENTRY_OVERHEAD, Entries, FILL_WAIT,
         GET_DOC, Lifetime, MAX_SIZE, MEMORY, MEMORY_DOC, SEAL_DOMAIN, SECRET_ENTRY, SHARDS,
-        SHARED_DOC, Value, bound, charged, dial_of, elected, endpoint, memory_cap, memory_forget,
-        memory_get, memory_put, memory_update, nvs_core_cache_secret_entry_of, open_configured,
-        scoped, sealed_key, sealed_plaintext, sealed_value, shard_cap, shard_of, wait_of, waited,
+        SHARED_DOC, Sealing, Tier, Value, bound, charged, dial_of, elected, endpoint, memory_cap,
+        memory_forget, memory_get, memory_put, memory_update, nvs_core_cache_secret_entry_of,
+        open_configured, opened, scoped, seal_and_store, sealed_key, sealed_plaintext,
+        sealed_value, shard_cap, shard_of, wait_of, waited,
     };
 
     /// Closes this thread's connections to the shared store, so a test's fake store sees the end
@@ -4982,6 +4983,91 @@ pub(crate) mod tests {
                 .is_none(),
             "and a construction that bound nothing at all does not open it either"
         );
+    }
+
+    /// The writer of `putSecret` and of a `fill` gives each tier ciphertext: the bytes the memory
+    /// tier holds, and every byte the shared store receives, have the secret nowhere in the clear.
+    ///
+    /// The entry opens again in the memory tier, so the bytes read here are the entry itself and
+    /// not another one, and the name `get` reads is empty.
+    // covers: Core\Cache\Store::putSecret
+    #[test]
+    fn a_secret_reaches_each_tier_as_ciphertext_alone() {
+        const TOKEN: &[u8] = b"sk-live-7";
+        const KEY: &[u8] = b"stored-as-ciphertext";
+        const HOUR: i64 = 3_600_000_000_000;
+        let has_token = |bytes: &[u8]| bytes.windows(TOKEN.len()).any(|part| part == TOKEN);
+
+        let ring = crate::keyring::tests::ring_of(&[&[7_u8; 32]]);
+        let keys = crate::keyring::tests::borrowed(&ring);
+        let sealing_in = |tier| Sealing {
+            tier,
+            key: KEY,
+            ring: &keys,
+            member: "putSecret",
+            who: "test",
+        };
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_random_state(23);
+        {
+            let _serial = TIER.lock();
+            let at = sealing_in(Tier::Memory);
+            seal_and_store(&mut ctx, &at, TOKEN, HOUR).expect("a short value seals");
+            let name = scoped(&ctx, &sealed_key(KEY));
+            let entry = memory_held(&name).expect("the entry is under the sealed name");
+            assert!(!has_token(&entry), "the memory tier holds the secret");
+            assert!(memory_held(&scoped(&ctx, KEY)).is_none());
+            let read = opened(&ctx, &at)
+                .expect("the ring is right")
+                .expect("its own ring opens the entry");
+            assert_eq!(read.value.as_text(), Some("sk-live-7"));
+            discard(read.value);
+            memory_forget(&name);
+        }
+
+        let (listener, url) = listening();
+        let store = std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("a connection");
+            let mut received = Vec::new();
+            let mut chunk = [0_u8; 1024];
+            loop {
+                // A close the platform reports as an error ends the input too.
+                let read = stream.read(&mut chunk).unwrap_or(0);
+                if read == 0 {
+                    return received;
+                }
+                received.extend_from_slice(&chunk[..read]);
+                // `PX` and the lifetime end the one command, so the reply goes out once.
+                if received.ends_with(b"$2\r\nPX\r\n$7\r\n3600000\r\n") {
+                    stream.write_all(b"+OK\r\n").expect("the reply");
+                }
+            }
+        });
+        let mut ctx = deployed(&format!(
+            "[capabilities]\ncache.shared = true\n\n[cache.shared]\nurl = \"{url}\"\n"
+        ));
+        ctx.set_random_state(23);
+        open_configured(&ctx, MEMBER, "").expect("the store is there");
+        let written = seal_and_store(&mut ctx, &sealing_in(Tier::Shared), TOKEN, HOUR);
+        close_shared();
+        let received = store.join().expect("the store's thread");
+        written.expect("the store accepts the entry");
+        assert!(
+            received.windows(KEY.len()).any(|part| part == KEY),
+            "the store received the entry"
+        );
+        assert!(!has_token(&received), "the store received the secret");
+        discard(ring);
+    }
+
+    /// Releases a value this module's case owns.
+    fn discard(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "a test frame owns exactly the reference it built"
+        )]
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
     }
 
     /// The expiry sealed into an entry is what decides whether it is readable,

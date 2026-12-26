@@ -17,6 +17,38 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-config/src/secret.rs",
+      "path": "a printed configuration has no secret directive",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/config_audit.rs::dump_prints_no_inline_secret_directive",
+        "test:crates/nvs-cli/tests/config_settings.rs::config_get_and_all_never_return_a_setting_or_a_secret",
+        "test:crates/nvs-config/tests/secret.rs::no_printer_shows_a_secret_directive"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-host/src/debug.rs",
+      "path": "the debugger shows no secret of a frame, a returned value, a condition or a logpoint",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/dap.rs::a_step_out_of_a_secret_method_shows_its_returned_value_redacted",
+        "test:crates/nvs-cli/tests/dap.rs::each_condition_form_stops_where_it_holds_and_a_logpoint_redacts_a_secret",
+        "test:crates/nvs-cli/tests/debugger.rs::a_secret_local_shows_redacted_and_a_plain_local_beside_it_shows_its_value",
+        "test:crates/nvs-host/src/debug.rs::a_secret_variable_renders_redacted_and_an_unset_one_is_left_out"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-host/src/isolate.rs",
+      "path": "the arguments of a spawned script have no secret",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-secret-value-does-not-cross-a-boundary.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "at": "crates/nvs-ir/src",
       "path": "a rewrite of the compiler keeps the mark the checker gave",
       "state": "guarded",
@@ -36,7 +68,30 @@
       "path": "a message, a backtrace and an error page have no secret",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-runtime/src/floor.rs::a_secret_property_on_an_object_in_a_frame_is_redacted_in_the_uncaught_record"
+        "test:crates/nvs-runtime/src/floor.rs::a_secret_property_on_an_object_in_a_frame_is_redacted_in_the_uncaught_record",
+        "test:crates/nvs-types/tests/secret.rs::a_secret_value_passed_directly_to_a_throwable_is_diagnosed",
+        "test:crates/nvs-types/tests/secret.rs::a_secret_value_passed_to_a_subclass_of_throwable_is_diagnosed"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/cache.rs",
+      "path": "a cache tier has a secret only as ciphertext, and only the sealed members read it",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/cache-put-refuses-a-secret-and-names-put-secret.nvst",
+        "test:crates/nvs-stdlib/src/cache.rs::a_secret_reaches_each_tier_as_ciphertext_alone",
+        "test:crates/nvs-stdlib/src/cache.rs::sealed_entry_moved_to_another_key_or_app_is_a_miss"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/db/bind.rs",
+      "path": "a database error has no server text where a bound value may be secret",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_secret_bound_value_leaves_the_servers_text_out_of_the_error",
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_statement_reached_through_a_callable_leaves_the_servers_text_out"
       ]
     },
     {
@@ -49,6 +104,28 @@
         "case:tests/conformance/core/a-secret-typed-property-is-redacted-wherever-it-is-dumped.nvst",
         "case:tests/conformance/reject/a-secret-field-is-not-lost-in-an-object-a-narrower-shape-or-a-collection.nvst",
         "case:tests/conformance/reject/a-secret-value-cannot-be-dumped.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "an HTML template has no secret in a hole",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-secret-value-in-an-html-template-hole-is-refused.nvst",
+        "case:tests/conformance/reject/a-secret-value-in-an-html-template-tag-hole-is-refused.nvst",
+        "test:crates/nvs-types/tests/html_template.rs::a_secret_hole_is_refused_where_it_is_written"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/http/transport.rs",
+      "path": "a redirect to another origin gets no header and no body of the caller, and no message has a header's value",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_redirect_rewrites_the_method_only_where_rfc_9110_says_so",
+        "test:crates/nvs-stdlib/src/http/transport.rs::cross_origin_redirect_drops_authorization_cookie_and_every_secret_header",
+        "test:crates/nvs-stdlib/src/http/transport.rs::no_trace_span_or_error_message_carries_a_header_value"
       ]
     },
     {
@@ -93,6 +170,24 @@
       "state": "guarded",
       "guards": [
         "case:tests/conformance/core/passkey-a-session-value-of-the-program-is-no-challenge.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/process.rs",
+      "path": "the path, the arguments and the variables of a started program have no secret",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/process-run-and-spawn-refuse-a-secret.nvst"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "the stored payload of a job has no secret",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-secret-payload-value-does-not-compile.nvst"
       ]
     },
     {
