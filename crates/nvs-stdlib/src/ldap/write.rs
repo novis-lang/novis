@@ -28,7 +28,7 @@
 //! 32 bits, and an `Entry::AccountType` case as its number. A list is one value
 //! per element. Anything else is the program's own mistake, a `LogicError`.
 
-use nvs_runtime::{Ctx, Fault, NvsStr, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 
 use super::search::retained;
 use super::{
@@ -469,8 +469,8 @@ nvs_runtime::nvs_helper! {
                 clippy::disallowed_methods,
                 reason = "an array key is a `string`, so it is UTF-8"
             )]
-            let label = Value::str(NvsStr::new(&name));
-            let name = attribute_name(label, ADD)?;
+            let label = OwnedValue::str(NvsStr::new(&name));
+            let name = attribute_name(label.get(), ADD)?;
             let values = encoded(ctx, key, &name, value, ADD)?;
             if values.is_empty() {
                 return Err(not_writable(ADD, &name, "`null` or an empty list"));
@@ -609,4 +609,47 @@ pub(super) fn address(symbol: &str) -> Option<*const u8> {
         }
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use nvs_runtime::NvsArray;
+
+    use super::*;
+
+    /// `add` frees the text it makes of each attribute name, also where the
+    /// name is refused. A refused name needs no server.
+    #[test]
+    fn add_keeps_no_attribute_name() {
+        const ROUNDS: usize = 20;
+        // A name with spaces is never one, and a long one makes a kept copy visible.
+        let name = "not a name ".repeat(400);
+        #[expect(
+            unsafe_code,
+            reason = "`build` returns a fresh object, and nothing else has its reference"
+        )]
+        let connection =
+            unsafe { OwnedValue::from_raw(crate::instance::build(&CONNECTION, [Value::uint(1)])) };
+        let dn = OwnedValue::text("CN=a,DC=example,DC=test");
+        let mut attributes = NvsArray::new();
+        attributes.set(NvsStr::new(name.as_bytes()), Value::int(1));
+        let attributes = OwnedValue::from(attributes);
+        let refuse = || {
+            let mut ctx = Ctx::buffered();
+            let args = [connection.get(), dn.get(), attributes.get()];
+            nvs_runtime::call(nvs_core_ldap_connection_add::HELPER, &mut ctx, &args)
+                .expect_err("the name is refused");
+        };
+        // The first call makes what the thread keeps for every later one.
+        refuse();
+        let before = nvs_runtime::budget::thread_live_bytes();
+        for _ in 0..ROUNDS {
+            refuse();
+        }
+        let kept = nvs_runtime::budget::thread_live_bytes() - before;
+        assert!(
+            kept < isize::try_from(name.len()).expect("a short name"),
+            "{ROUNDS} refused calls keep {kept} bytes"
+        );
+    }
 }

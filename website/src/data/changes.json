@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Ldap::connect"
+      ],
+      "text": "The `add` method of an LDAP connection now frees the memory of each attribute name. Before, every call kept a copy of each name, so a server that adds many entries used more and more memory."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
