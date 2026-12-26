@@ -321,7 +321,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   file is verified, and no page is writable and executable at once.
   - [x] The entries from Rust into a unit compare the armed context, the script label and the fixture's count.
   - [x] A second reader doubts the page and cache paths, and the rows of `lib.rs`, `pool.rs` and `load.rs` are `guarded`.
-- [ ] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
+- [x] `crates/nvs-host/src/stack.rs:1`, `crates/nvs-host/src/scheduler.rs:1`, `nvs-config` and `nvs-cli`.
 - [ ] `crates/nvs-ir/src/ir.rs:3535`: what each `Helper` is listed to do is what it does: whether it runs a program's
   code, throws, waits or keeps an argument. A test compares the list with a run where that is possible.
 
@@ -371,13 +371,18 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 5 are done, and stage 6 has begun. The register has 214 `unexamined` rows, and 4 of them are `unsafe` rows of stage 6, all in `nvs-cli`. Clippy is green on Windows.
+Stages 1 to 5 are done, and stage 6 has two items left. The register has 210 `unexamined` rows, and none is an `unsafe` row. Clippy is green on Windows.
 
-- **A `spawn script` child frees its argument and its answer before their classes, and each of the three cases has a test.** `Parts` (`crates/nvs-host/src/isolate.rs`) states the order of
-  release. The two new tests, of the answer nobody collected and of a placed child's answer, are green. Both were red with the wrong order.
+- **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
+  - `a_service_is_registered_started_stopped_and_removed` (`service.rs`) returned at once here. It runs only where `GITHUB_ACTIONS` is set and the process is elevated. It never ran in full, and whether
+    the Windows runner is elevated was not checked. The registration, the start and the whole of `dispatch.rs` have no other guard.
+  - A record of the event log is read only up to its own end now (`first_record`), because any account may write one. No record was shown to break the old reader.
+  - A grant on a path with a NUL is an error. `shell_open` shows no Windows dialog for a failure.
+  - `capture` (`dispatch.rs`) starts the reader thread before it changes the handle. Before, a thread that did not start closed the pipe, and the next `println!` would panic. Read in the code, not run.
+  - On Linux, in WSL, the three new Unix tests are green: the notify socket's reload message, the password database, and `elevated()` against `id -u`.
 - The rows of `isolate.rs`, `placed.rs`, `endpoint/windows.rs`, `dap/mod.rs`, `fuzz.rs` and `zip.rs` are `guarded`. Their new or changed tests ran by name and are green. The fuzz targets `jwt` and
   `mail_parse`, the case of `zip.rs`, the test over the mail seeds and the test of `tests/placed_path.rs` did not run.
-- The search for that cause read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
+- The search for a value freed after its classes read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
@@ -386,33 +391,25 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 214 `unexamined`
 
 - The nightly run 51927159047 is red on `7d05d59a4c` in `every_malformed_wire_request_kind_grows_nothing` alone, 2607 bytes above the first reading. 8f5b2cbd63 fixes that on the local
   `main` and is not in `origin/main`, so a nightly run stays red until a push.
-- **The reasons that the second readers of `nvs-host`, `nvs-config`, `nvs-cli` and `sqlite/files.rs` called false are right now**, with the fixes they needed. Clippy is green on Windows. The four
-  new tests ran and are green: a folder path with a NUL, an account's SID by its name, a launch variable that passes a descriptor, and a service's line that is not UTF-8.
+
 - 17 more rows are `guarded` by the tests that the readers traced. Those older tests did not run after the change. `tsan.rs` is reached only by the CI job `tsan`, which runs the scheduler's tests.
-- **Every `unsafe` row of `nvs-stdlib` is `guarded`.** The walk of a `Core\Heap` and the refresh of `getSecret` hold an `OwnedValue`, so three blocks that no test reached are gone. The block of
-  `decodeEach` that frees its source runs on each call now, and the way out for a refused stack has no `unsafe` code. That way out still has no test. Three new cases and one unit test ran by name and are
-  green. They were not run on the older code, so none is shown red. The other guards of the stage's rows were found by reading and did not run.
+- The way out of `decodeEach` for a refused stack has no test. The other guards of the rows of `nvs-stdlib` were found by reading and did not run.
 
 ### Next
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `crates/nvs-cli/src/service.rs:3777`: the last four `unsafe` rows of the stage. The tests are designed and none is written:
-  - `service.rs`, any Windows account, through `Scm` as a `Manager` (`:3688`): `stored` and `Status` of an unused name fail, `Deregister` and `Stop` of one return `None`, `last_run` of an unused name is
-    empty, and `stored("EventLog", …)` and its `Status` give a program and `running`. `Grant` then `Revoke` for `NT SERVICE\EventLog` on a file and on a missing folder below `nvs_repo::scratch`, read
-    back with `icacls`. The `expect(dead_code)` of `mod scm` (`:3599`) and its text "no case can reach this module" go then. On Unix, `told(State::Reloading)`.
-  - `elevate.rs`: `platform::elevated()` (`:254`) against `S-1-16-12288` in `System32\whoami.exe /groups`, and against `id -u` on Unix. `attach` (`:362`) in a child process of the test binary, because it
-    frees the console: one holder process with `CREATE_NO_WINDOW`, after which standard output is a terminal, and one with `DETACHED_PROCESS`, after which it is not.
-  - `debug/open.rs:281`: `shell_open` of a missing file returns an error. It needs `SEE_MASK_FLAG_NO_UI` first, because Windows may show a dialog that waits. The caller prints the error (`:119`).
-  - `dispatch.rs` and the blocks that need administrator rights: one test that returns at once unless `GITHUB_ACTIONS` is set and `elevated()` is true, since a session may not write a service into the
-    user's Windows. It registers the test binary itself as `LocalSystem`, with `--exact` and a second test whose body calls `dispatch::serving` with a closure. The closure reports `State::Ready`, writes one
-    line to standard error and waits for `nvs_server::Draining::process().is_draining()`. On a console `serving` gives the closure back, so that second test passes there. The first test then runs
-    `Preshutdown`, `Failure`, `EventSource`, `Start`, `Status`, `last_run` and `Stop`, and a guard with `Drop` deletes the service and the source. Whether the Windows runner is elevated was not checked.
-    No local run can show this test green.
 
 - [ ] Search for the cause of the upgrade's hole once more: a check in `infer_static_call` (`crates/nvs-types/src/expr/calls.rs:954`) that reads the written argument, which a
   method reference skips. `Core\Test::double` and `partial` do not compile as a reference, and a settings object does not pass through one. The other checks there were not compared.
-  A `reader` was started on this and stopped before it answered. Its question: for each hook from `:952` on, and in `infer_method_call`, is a reference refused, covered by its type, or skipped.
+  The question: for each hook from `:952` on, and in `infer_method_call`, is a reference refused, covered by its type, or skipped. Nothing is settled yet. Read so far:
+  - `reasons::refuse_method_ref` refuses `Core\Html::toSource` and `fromSource`, whose own `check_call` skips a reference. `body_type.rs` says that the type of the reference refuses a `tainted` body.
+  - `html_attributes::check_call` returns at once for a reference, so `refuse_tainted_names` does not run there. This is the first one to test, with an array literal given to
+    `Core\Html::attributes(...)` and `mergeAttributes(...)`.
+  - The `reject_secret_*` hooks at `:970` to `:1094` read the written arguments. Test each with a small program: `$f = Core\Json::encode(...); $f($secret);`, and the same for `Core\Debug`,
+    `Core\Serialize::encode`, the log, `Core\Session::setShortLived`, `Core\Topic`, `Core\Queue::push`, `Core\Arr::contains` and an assertion of `Core\Test`. Also an extension method (`:1103`).
+
+- [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. No part of it was read this session.
 
 - The rows of the stage are those with `"table": "unsafe"` and the state `unexamined` in `data/security-claims.json`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
@@ -423,6 +420,13 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the last four rows may be red in these:
+
+- `a_service_is_registered_started_stopped_and_removed` on the Windows runner, where it runs in full for the first time.
+- The other tests of `service.rs`, `dispatch.rs`, `elevate.rs` and `debug/open.rs`, which compile and did not run. The unsafe register and the numbers page, because the number of `unsafe` blocks changed.
+- The proofs and website stamps of `tools:server/nvs-service` and `tools:cli/nvs-debug-open`, and a doc link.
+- The two Unix tests of `service.rs` and the one of `elevate.rs` on macOS, where they never ran.
 
 The full gate of the owned heap walk and of the owned secret may be red in these:
 
