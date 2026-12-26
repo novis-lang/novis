@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:H/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:editor/nvs-dap"
+      ],
+      "text": "The debugger now shows `[redacted]` for every returned value whose type contains a `secret`. That includes a `secret` behind a `type` name, in an array or in a field. Before, it showed the secret after a step out of the method."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "breaking": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

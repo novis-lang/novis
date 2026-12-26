@@ -856,6 +856,41 @@ fn a_step_out_of_a_secret_method_shows_its_returned_value_redacted() {
     );
 }
 
+/// A `stepOut` from a method whose return type is an alias of `secret string` shows the value it
+/// returned redacted, as one that writes `secret` itself does.
+#[test]
+fn a_step_out_of_a_method_that_returns_an_alias_of_a_secret_shows_it_redacted() {
+    const KEY: &str = "dap-alias-key-51be";
+    let dir = nvs_repo::scratch_private("dap-step-secret-alias");
+    fs::write(
+        dir.join("main.nvs"),
+        "<?nvs\ntype Key = secret string; class Vault {\n    public static function key(): Key {\n        secret string $key = Core\\Env::secret('DAP_KEY') ?? '';\n        return $key;\n    }\n}\nsecret string $got = Vault::key();\necho \"done\\n\";\n",
+    )
+    .unwrap();
+
+    let mut client = stopped_at(&dir, "main.nvs", 8, json!({ "env": { "DAP_KEY": KEY } }));
+    step(&mut client, "stepIn");
+    let (frame, _) = top_frame(&mut client);
+    assert_eq!(frame["line"], 4, "{frame:#?}");
+
+    step(&mut client, "stepOut");
+    let (frame, variables) = top_frame(&mut client);
+    assert_eq!(frame["line"], 9, "{frame:#?}");
+    let returned = variables["Vault::key() returned"]
+        .as_str()
+        .unwrap_or_else(|| panic!("no returned value: {variables:#?}"))
+        .to_owned();
+    assert!(!returned.contains(KEY), "{variables:#?}");
+
+    let transcript = Arc::clone(&client.transcript);
+    assert_eq!(run_to_the_end(client), "done\n");
+    let written = transcript.lock();
+    assert!(
+        written.iter().all(|frame| !frame.contains(KEY)),
+        "a frame carries the secret: {written:#?}"
+    );
+}
+
 /// A condition stops a loop only where it holds, a logpoint writes each time and never stops,
 /// and a condition that calls a method leaves its breakpoint unverified with the message.
 #[test]

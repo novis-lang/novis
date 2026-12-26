@@ -19,7 +19,16 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-ir/src",
       "path": "a rewrite of the compiler keeps the mark the checker gave",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-bare-callable-gives-a-parameter-only-a-function-of-its-written-signature.nvst",
+        "case:tests/conformance/core/a-decoded-shape-with-a-secret-field-stays-secret-in-its-class.nvst",
+        "test:crates/nvs-cli/tests/dap.rs::a_step_out_of_a_method_that_returns_an_alias_of_a_secret_shows_it_redacted",
+        "test:crates/nvs-codegen/tests/load_view.rs::a_load_view_round_trips_and_builds_the_same_descriptors",
+        "test:crates/nvs-codegen/tests/qualifiers_at_run_time.rs::an_erased_read_of_a_secret_property_throws",
+        "test:crates/nvs-ir/src/lower/tests.rs::a_secret_anywhere_in_the_bound_values_clears_the_plain_binds_bit",
+        "test:crates/nvs-ir/src/lower/tests.rs::a_statement_call_with_no_secret_bind_sets_the_plain_binds_bit"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -141,7 +150,18 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-types/src/expr/quals.rs",
       "path": "a result keeps the mark of each argument, through arrays, objects, callbacks, generators, match and exceptions",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-delegated-method-that-returns-a-secret-throws-through-mixed.nvst",
+        "case:tests/conformance/core/an-iteration-that-gives-secret-values-is-no-iterable-of-mixed.nvst",
+        "case:tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst",
+        "case:tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst",
+        "case:tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst",
+        "case:tests/conformance/reject/an-extend-block-on-iterator-cannot-be-used-with-a-class-of-secret-values.nvst",
+        "case:tests/conformance/reject/an-inout-parameter-of-an-override-keeps-its-type.nvst",
+        "test:crates/nvs-types/tests/taint_every_form.rs::a_tainted_operand_gives_a_tainted_result_in_every_form",
+        "test:crates/nvs-types/tests/taint_every_form.rs::a_throwable_message_is_tainted_and_a_new_error_takes_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",

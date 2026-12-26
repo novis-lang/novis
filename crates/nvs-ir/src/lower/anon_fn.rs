@@ -320,7 +320,11 @@ pub(crate) fn lower_anon_fn(
                 pending: declared,
                 ..crate::ir::ParamChecks::default()
             },
-            debug_returns_secret: super::may_return_secret(fn_expr.return_type.as_ref()),
+            debug_returns_secret: super::may_return_secret(
+                fn_expr.return_type.as_ref(),
+                exprs,
+                checked_types,
+            ),
         },
         std::iter::once(crate::ir::Class {
             label: class.clone(),

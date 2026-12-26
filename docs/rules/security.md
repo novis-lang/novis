@@ -3241,6 +3241,10 @@ inherit it. A suggestion whose edit touches a concealed literal is left out of t
 its replacement could quote it; `nvs check --fix` still applies it. A file that does not parse has
 no checker answer, so a snippet under a syntax error is printed as written.
 
+A debugger shows the value a function returned redacted when its resolved return type contains a
+`secret` at any depth: behind an alias, in an array or in a field of a shape
+(`may_return_secret` in `crates/nvs-ir/src/lower/mod.rs`).
+
 The mask keeps the literal's length visible. That is the trade an editor's decoration already makes
 ([`ide/redaction-covers-bytes-only`](ide.md#ide-redaction-covers-bytes-only)), and it buys a caret that stays under the code it names.
 

@@ -1618,29 +1618,17 @@ impl DebugSlots {
     }
 }
 
-/// Whether a function whose written return type is `ret` may return a
-/// `secret` value: the type names `secret`, or no type is written and the
-/// checker infers it. A debugger shows such a function's returned value
-/// redacted (`rule:security/redaction-reaches-the-tools-own-renderings`).
-pub(crate) fn may_return_secret(ret: Option<&nvs_syntax::ast::Type>) -> bool {
-    fn names_secret(ty: &nvs_syntax::ast::Type) -> bool {
-        use nvs_syntax::ast::{TypeAtom, TypeKind};
-        match &ty.kind {
-            TypeKind::Nullable(inner) | TypeKind::Paren(inner) => names_secret(inner),
-            TypeKind::Union(arms) | TypeKind::Intersection(arms) => arms.iter().any(names_secret),
-            TypeKind::Atom(atom) => matches!(
-                atom,
-                TypeAtom::SecretString
-                    | TypeAtom::SecretBytes
-                    | TypeAtom::SecretTaintedString
-                    | TypeAtom::SecretTaintedBytes
-                    | TypeAtom::SecretMixed
-            ),
-            // A kind added later is redacted until this match names it.
-            _ => true,
-        }
-    }
-    ret.is_none_or(names_secret)
+/// Whether a function whose written return type is `ret` may return a value
+/// that contains a `secret`: the resolved type has one at any depth, or the
+/// checker recorded no type for it. A debugger shows such a function's returned
+/// value redacted (`rule:security/redaction-reaches-the-tools-own-renderings`).
+pub(crate) fn may_return_secret(
+    ret: Option<&nvs_syntax::ast::Type>,
+    exprs: &ExprTypeTable,
+    checked_types: &TypeInterner,
+) -> bool {
+    ret.and_then(|ty| exprs.declared_ty(ty.span))
+        .is_none_or(|id| nvs_types::expr::type_contains_secret(id, checked_types))
 }
 
 fn lower_program_as(
@@ -2897,7 +2885,7 @@ pub(crate) fn lower_method_of(
         "lower_method requires a method with a body — nothing to lower for an abstract one",
     );
     if let Some(debug) = &mut low.debug {
-        debug.plain_return = !may_return_secret(m.return_type.as_ref());
+        debug.plain_return = !may_return_secret(m.return_type.as_ref(), exprs, checked_types);
     }
     low.lower_stmts(&body.stmts, &mut cur, &mut env);
     // No explicit final `return` — the fallback seals whatever block is still
