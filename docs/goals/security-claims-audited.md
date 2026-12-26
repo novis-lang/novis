@@ -332,23 +332,15 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The build and
-clippy are green. The three suspects of calls by name were real, and a fourth hole was beside them. All four are fixed, and their four new cases are green.
+clippy are green. The first two suspects of the last handoff were real. Both are fixed, and their two new cases are green.
 
-- **The forward of `implements I by $field` checks what a written method checks.** A call through `mixed` compares each argument with the declared type, and
-  a `covariant` argument passes on with its tag. Before, `Wide $w = new Wrap(...); $w->take("text")` read the text's address as an `int`.
-- **`implements Comparable by $field` is E0721**, also through an interface that extends `Comparable`. An interface or an abstract class that declares
-  `compareTo(self)` again is no way round it: each implementing class is E0404.
-- **A method reference that resolved to `Comparable::compareTo` compares the two classes at each call.** The format of the compile records is 29.
-- A second reader read all of `throwable.rs` and each `unsafe` block of `helpers.rs` and found no hole, only the reasons that are corrected now. It did
-  not settle: whether a `class<T>` value may cross into an isolate of another unit, and whether the children of a task group share the parent's class table.
-- Settled by running it: an object that is no `Iterator` does not reach a walk. `Core\Arr::from`, `Core\Json::encodeEach`, `Core\Csv::rows` and `Core\Mime::detect` refuse it
-  through a bare `callable`, and so do a parameter `Iterable<int>` or `int|Iterator<int>` and `as Iterable<mixed>`. `Core\Markdown::toHtmlEach` was not reached,
-  because the call had too few arguments. A plain `iterable` does not compile as such an argument.
-
-- Settled by reading: a description that two units share has no dead class address, because its key has the address and `class_links`
-  (`crates/nvs-codegen/src/lib.rs`) covers every class a payload names. No `finally` runs in `release_statics` as a context drops, because
-  `Drop for Ctx` takes the current context off the thread first.
-
+- **`nvs_helper!` has two new forms** (`crates/nvs-runtime/src/abi.rs`). `unsafe fn name(ctx, args: [n]) { … }` has no safe `HELPER`, and nothing uses it yet.
+  `…, takes on OK { … }` also returns `OK` for a finished body of a cancelled request. The four `nvs_array_*` helpers that take the root use it.
+- **`create#…` is not reachable by name**, because every call by name on an object refuses a static row. Read, not run.
+- **A borrowed key that is the replaced value is safe.** The three nested walks release the old value last and read no key after it. Read, not run.
+- A second reader found no hole in `throwable.rs` and the `unsafe` blocks of `helpers.rs`. Not settled: whether a `class<T>` value may cross into an
+  isolate of another unit, and whether the children of a task group share the parent's class table.
+- An object that is no `Iterator` does not reach a walk. `Core\Markdown::toHtmlEach` alone was not run with one.
 - The heap's guard in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs` (the old error is freed last).
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
   `main`, which is not pushed (over 430 commits ahead), so a nightly run on `origin/main` stays red.
@@ -357,31 +349,27 @@ clippy are green. The three suspects of calls by name were real, and a fourth ho
 
 Stage 5, the runtime's `unsafe` code. No confirmed hole is open.
 
-- [ ] `crates/nvs-ir/src/lower/exception.rs:1504`: the same cause as the last fixes, in the constructor the compiler makes for each exception class. It has no
-  `param_checks`, and its `previous` is read with its tag alone. Run `mixed $e = new Exception("a"); $e->constructor("b", new Plant());` and then read
-  `$e->previous->message`, also through `Core\Reflect`. Read, not run. The other generated functions were read: a generator's factory gets its checks at
-  `crates/nvs-ir/src/lower/mod.rs:1855`, and its other functions take the receiver alone. Not settled: whether `create#…` can be called by name.
-- [ ] `crates/nvs-runtime/src/abi.rs:1098`: a cancellation after an `Ok` body drops the result. `nvs_array_write_through` and `nvs_array_unset_through`
-  (`crates/nvs-runtime/src/helpers.rs:463`, `:599`) take the root over on `Ok`, so the caller may free it a second time. It needs a `finally`, run by the
-  release of the replaced element, that waits and is cancelled. Read, not run. Also run `$m["k"][$m["k"]["x"]] = v` with a key that is the replaced
-  value itself, because `LentKey::of` (`helpers.rs:393`) borrows the key for the whole write.
-  Two things to settle first. Compiled code may put a `ReleaseHold` before each such write, and then no `finally` runs inside the helper
-  (`crates/nvs-ir/src/ownership.rs:900`, `crates/nvs-ir/src/lower/stmt.rs:2695`). If one can, `run_owning_helper` (`abi.rs:935`) has the right contract: it
-  returns `OK` for a finished body also in a cancelled request. `nvs_array_str_append_through` has the same form, and a panic after the take needs `Taken::run`.
-
-- [ ] `crates/nvs-runtime/src/abi.rs:1612`: the safe `call` takes the `HELPER` of a helper that releases an argument, so a second call with the same value
-  frees it twice. No program reaches that. About 70 helpers do it: each `advance`, `current` and `iterate` of a `Core` walk (`cursor::consume`), the
-  three `_mismatch` helpers, `nvs_clone_not_an_object`, the two floors of `dispatch.rs` and four `nvs_array_*` helpers with `inout` or `_through` in the name.
-  Suggested: a form of `nvs_helper!` for them that has no safe `HELPER`, and tests that call them through `call_unchecked`. The tests
-  in `cursor.rs`, `channel.rs`, `io.rs`, `request.rs`, `file_scan.rs` and `reference_steps.rs` use the constant.
+- [ ] `crates/nvs-stdlib/src/cursor.rs:210`: the safe `call` takes the `HELPER` of a helper that releases an argument, so a second call with the same value
+  frees it twice. No program reaches that. Write `unsafe fn` in place of `fn` in the `nvs_helper!` of each one: every `advance`, `current` and `iterate` of a
+  `Core` walk that calls `cursor::consume` (about 60, `rg 'cursor::consume|^ +consume\(args'`), the three `_mismatch` helpers (`crates/nvs-runtime/src/helpers.rs:3579`, `:3848`,
+  `:3940`), `nvs_clone_not_an_object` (`crates/nvs-runtime/src/object.rs:6375`) and the two floors of `dispatch.rs` (`:1064`, `:1078`). Their tests in `cursor.rs`,
+  `channel.rs`, `io.rs`, `request.rs`, `file_scan.rs` and `reference_steps.rs` then call through `call_unchecked`.
   Then the rows of `alloc.rs`, `throwable.rs`, `helpers.rs` and `dispatch.rs` get their guards. The erased call's text for a native row
   (`dispatch.rs`, `if row.native`) says that such a member borrows its receiver, which is false.
   `Unit::call_on_new_instance` (`crates/nvs-codegen/src/lib.rs:1181`) is safe and takes any arguments. It is for stage 6.
-- [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for the causes of the last fixes found the suspects above, and none in a `match` on `Outcome`.
-  Not read: enum conformance, `Core\Test` doubles, router gates, `fromRow`, JSON decode, `parse` and the generated `create`
-  (`crates/nvs-ir/src/lower/anon_fn.rs:1264`, which has no `param_checks` either).
+- [ ] `crates/nvs-runtime/src/array.rs:4354`: the search for a value read as a type nobody compared did not read enum conformance, `Core\Test` doubles,
+  router gates, `fromRow`, JSON decode and `parse`.
 - [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the other files: a second reader gets each path without the first one's reasons. Then the rows get their guards.
   Not settled: `nvs_copy_count` (`ctx/trace.rs:1157`), and on macOS more than 256 exits in one turn of `child_watch.rs:874`.
+
+The full gate of the exception's constructor and of the consuming helpers may be red in these:
+
+- A test or a snapshot that lists the IR of a synthesized constructor, a check that reads the text of `nvs_helper!` or finds a helper by `fn nvs_` at the start
+  of a line, and a test that wants a contained `FATAL` from a panic, or from the debug build's memory backstop, in one of the four array helpers.
+- The other array tests and the cases `tests/conformance/in-place`, which did not run. The unsafe register and the numbers page, because `abi.rs` has a new
+  `unsafe` function. A doc link in the new comments, because `verify --doc` did not run.
+- The proofs and website stamps of `lang:errors/constructing-and-subclassing`, `Core\Reflect\ClassInfo::construct` and `lang:types/array-t`, and
+  `bun nv site --check changes` over the two new entries. `docs/ground-rules.md`, because `rule:errors/helper-abi` changed.
 
 The full gate of the forwards and of `compareTo` may be red in these:
 
