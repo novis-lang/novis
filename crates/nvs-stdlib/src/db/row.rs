@@ -166,7 +166,7 @@ pub(super) unsafe fn hydrate(
         let outcome = match row.get(field.key.as_bytes()) {
             Some(held) => match zone_less_instant(field, held) {
                 Some(instant) => Ok(instant),
-                None => hydrated(field, held).map(owned),
+                None => hydrated(field, held),
             },
             // A column the result does not carry is this door's absent key, and
             // `rule:core-api/required-optional-and-nullable` answers it here as
@@ -302,9 +302,7 @@ fn hand_written(
 ///
 /// A zone-less column gives a `Core\Time\DateTime` in the zone the connection
 /// declared, and the property takes its moment, as `Row::instant` does
-/// (`rule:core-classes/db-column-types`). It is apart from [`hydrated`]
-/// because that path borrows and this one builds an object, so [`hydrate`]
-/// takes no second reference to it. A list's element is not converted.
+/// (`rule:core-classes/db-column-types`). A list's element is not converted.
 fn zone_less_instant(field: &nvs_runtime::CodecField, held: Value) -> Option<Value> {
     use nvs_runtime::CodecTy;
 
@@ -316,18 +314,20 @@ fn zone_less_instant(field: &nvs_runtime::CodecField, held: Value) -> Option<Val
     crate::time::instant_of_datetime(held)
 }
 
-/// One column as the value one [`nvs_runtime::CodecField`] takes, borrowed from
-/// the row — or the message of the issue
+/// One column as the value one [`nvs_runtime::CodecField`] takes, with a
+/// reference the caller owns — or the message of the issue
 /// `rule:core-classes/derive-reports-every-field` records for why it is not
 /// that value.
 ///
-/// The reference is *not* taken here: [`hydrate`] does that with [`owned`] on
-/// the one value it keeps, so a list's element checks below cost nothing and
-/// leak nothing.
+/// A list whose elements all have the declared type is the row's own array with
+/// one more reference. Where [`converted`] gives an element another tag, such as
+/// an `INT` element of an `array<bool>`, the property gets a new array of the
+/// converted elements, because the row keeps the column as the driver sent it.
+/// That array is the only memory this allocates.
 pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<Value, String> {
     if held.tag() == Some(Tag::Null) {
         return if field.nullable || matches!(field.ty, nvs_runtime::CodecTy::Mixed) {
-            Ok(held)
+            Ok(owned(held))
         } else {
             Err(
                 "the column is SQL NULL and the property is not declared `?T`. A NULL column \
@@ -338,7 +338,8 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
     }
     let nvs_runtime::CodecTy::List = field.ty else {
         return converted(field.ty, field.cases.as_ref(), field.class.as_deref(), held)
-            .and_then(|value| admitted(field, value));
+            .and_then(|value| admitted(field, value))
+            .map(owned);
     };
     let Some(element) = field.element.as_ref() else {
         return Err(
@@ -357,6 +358,8 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
         .array_ptr()
         .ok_or_else(|| wanted("an `array<T>` column", held))?;
     let elements = crate::arr::borrowed(held_ptr);
+    // `None` while every element so far is the one the column holds.
+    let mut rebuilt: Option<NvsArray> = None;
     let mut from = 0usize;
     while let Some(slot) = elements.next_slot(from) {
         let one = elements
@@ -365,7 +368,7 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
         // A NULL element is `null` in an `array<?T>` property, and one issue
         // in an `array<T>` one: PostgreSQL's array types all admit a NULL, so
         // the declared element type is what decides.
-        if one.tag() == Some(Tag::Null) {
+        let value = if one.tag() == Some(Tag::Null) {
             if !element.nullable {
                 return Err(format!(
                     "element {slot}: the element is SQL NULL and the element type is not \
@@ -373,6 +376,7 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
                      as `null`"
                 ));
             }
+            one
         } else {
             converted(
                 element.ty,
@@ -381,11 +385,31 @@ pub(super) fn hydrated(field: &nvs_runtime::CodecField, held: Value) -> Result<V
                 one,
             )
             .and_then(|value| admitted(field, value))
-            .map_err(|why| format!("element {slot}: {why}"))?;
+            .map_err(|why| format!("element {slot}: {why}"))?
+        };
+        if rebuilt.is_none() && value.tag() != one.tag() {
+            rebuilt = Some(first_elements(&elements, slot));
+        }
+        if let Some(list) = &mut rebuilt {
+            list.append(owned(value));
         }
         from = slot + 1;
     }
-    Ok(held)
+    Ok(rebuilt.map_or_else(|| owned(held), Value::array))
+}
+
+/// The elements of `list` before `end`, in a new array with a reference to each.
+fn first_elements(list: &NvsArray, end: usize) -> NvsArray {
+    let mut copy = NvsArray::new();
+    let mut from = 0usize;
+    while let Some(slot) = list.next_slot(from).filter(|slot| *slot < end) {
+        let value = list
+            .value_at(slot)
+            .expect("next_slot only names live entries");
+        copy.append(owned(value));
+        from = slot + 1;
+    }
+    copy
 }
 
 /// `value` where `field` carries no set of allowed values or `value` is one of
@@ -2113,10 +2137,7 @@ mod tests {
             zone_less_instant(&other, seen).is_none(),
             "a `DateTime` property takes the column as it is"
         );
-        assert!(
-            hydrated(&other, seen).is_ok(),
-            "a `DateTime` property still hydrates"
-        );
+        released(hydrated(&other, seen).expect("a `DateTime` property still hydrates"));
         released(seen);
     }
 
@@ -2826,10 +2847,7 @@ mod tests {
         ]));
 
         let live = Value::text("live");
-        assert!(
-            hydrated(&status, live).is_ok(),
-            "a value in the set hydrates"
-        );
+        released(hydrated(&status, live).expect("a value in the set hydrates"));
         released(live);
 
         let gone = Value::text("gone");
@@ -2896,6 +2914,46 @@ mod tests {
             refused.starts_with("element 1: the element is SQL NULL"),
             "{refused}"
         );
+        released(read);
+        released(held);
+    }
+
+    /// `rule:core-classes/db-column-types`: each element of a list property has
+    /// the declared element type, also where the column's element has another
+    /// one. The row's own column does not change.
+    #[test]
+    fn a_row_list_field_gives_each_element_its_declared_type() {
+        use nvs_runtime::{CodecElement, CodecTy};
+
+        let tags = |list: Value| -> Vec<Option<Tag>> {
+            let elements = crate::arr::borrowed(list.array_ptr().expect("a list"));
+            (0..3)
+                .map(|slot| elements.value_at(slot).and_then(Value::tag))
+                .collect()
+        };
+        let mut list = NvsArray::new();
+        list.append(Value::null());
+        list.append(Value::int(1));
+        list.append(Value::int(0));
+        let held = Value::array(list);
+
+        let mut field = codec_field("flags", 0, CodecTy::List);
+        for (ty, tag) in [(CodecTy::Bool, Tag::Bool), (CodecTy::Uint, Tag::Uint)] {
+            field.element = Some(CodecElement::nullable_leaf(ty));
+            let read = hydrated(&field, held).expect("each element converts");
+            assert_eq!(tags(read), [Some(Tag::Null), Some(tag), Some(tag)]);
+            released(read);
+        }
+        assert_eq!(
+            tags(held),
+            [Some(Tag::Null), Some(Tag::Int), Some(Tag::Int)],
+            "the row keeps the column"
+        );
+
+        field.element = Some(CodecElement::nullable_leaf(CodecTy::Int));
+        let same = hydrated(&field, held).expect("each element is an `int`");
+        assert_eq!(same.array_ptr(), held.array_ptr(), "no copy is made");
+        released(same);
         released(held);
     }
 
