@@ -331,10 +331,10 @@ Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.r
 holes found are fixed, each with a conformance case, and no confirmed one is open. The last six fixes did not run on a new release build.
 The rows stay `unexamined`, because their reasons are not written.
 
-- The newest: other code could read a freed array while a release runs the `finally` of a generator. It was the report of a throw, a
-  `Core\Fatal::onLimit` handler, and another task after a yield. Each was reproduced, and the case is red on the old release binary. The
-  `Core\Signal` handler and the wait of `nvs run` for its `[log] handler` have the same guard (`Ctx::runs_an_abandoned_finally`), and
-  neither was run. Tier 3 is a script that shares nothing with the program, so it was never the danger that an older handoff named.
+- The newest fix, of `nvs_added_set`, is a lost write and no hole. Its case is green on the debug binary.
+- The anchors of `### Next` were read once more, and no hole was found. None of the reasons is written.
+- The guard `Ctx::runs_an_abandoned_finally` was not run for the `Core\Signal` handler, or for the wait of `nvs run` for its
+  `[log] handler`.
 - A function with debug slots has `Summary::ANYTHING` now, so a debugger reads no freed slot. A unit test pins that no lent body is
   built. The stop itself was not run in `nvs dap`. The format number of the compile records did not change, so a debug record that an
   older build of this tree stored may still have the old summary. Whether the cache's key covers that was not checked.
@@ -351,23 +351,43 @@ The rows stay `unexamined`, because their reasons are not written.
 
 Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows. The line
-  numbers after 6130 of `object.rs` moved by two:
-  - `object.rs`: 5087, 5141, 5153, 5508, 6095, 6552, 6907, 7577, 7629, 8447, 8871. `array.rs`: 2378, 3390, 4225, 4474, 4521.
-  - `revoke.rs`: 123, 210, 265, 408, 421, and the contract of `link` and `unlink`. `value.rs`: 902, and the readers at 599 to 846.
-  - `string.rs`: 339, 428, 884, 911, 1398, 1940, 1948, 2929.
+- [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows. The reports
+  of those readers are gone, so this is what the last session read in the code. The line numbers after 6630 of `object.rs` moved by
+  about 26. One `bun nv splice` patch can write them all:
+  - `string.rs:911`, `:884`, and the reasons at 1595 and 1667: a `bytes` literal that is UTF-8 has a cached count, and so may a `bytes`
+    that shares a string. The true statement is at `string.rs:2321`: a count is stored only for a payload that is UTF-8, and every
+    change of the payload clears it.
+  - `string.rs:1940` and `:1948`: a refused writer still writes a later piece that fits, and `nvs_str_append_parts` gives it an
+    allocation that is not fresh. No part reads that allocation, because `reads_target` was checked. `string.rs:2929` should say so too.
+  - `string.rs:428`: the header has six words and not five, because the digest is one. `string.rs:339`: nobody may change the payload
+    for `'a` either. `string.rs:1398`: `bytes` may point into the target's own payload, and `append_onto` handles that.
+  - `value.rs:599` to `:846`: a `Value` may be a copy, so use the words of `as_str_bytes` at 580. `value.rs:902` was not judged.
+  - `object.rs:5508`: a slot is written by `new` and by every later write. `object.rs:8447`: the caller holds the value, and not the
+    slot. `object.rs:8871`: a failed arm may flag a part of the value, which only refuses more. No false reason was found at 5087,
+    5141, 5153, 6095, 6552, 6907, 7577 and 7629. `added_entry` returns a borrow that ends at the next write of the object.
+  - `revoke.rs:123` to `:421`: `link` and `unlink` are safe functions that take a raw `collection`, so each needs a contract: it is
+    live, and it calls `unlink` before it is freed. A key that `link` retains should be `null`, whose release runs no code. The callers
+    in `objmap.rs`, `objset.rs` and `heap.rs` give `null` or a map's key.
+  - `array.rs:4474` and `:4521`: the ownership pass may remove the loop's reference (`crates/nvs-ir/src/ownership.rs:51` and `:1118`),
+    so "both shapes retain the array" is not always true. Read that pass before the new reason is written.
+  - `array.rs:2378`, `:3390` and `:4225` were read and not judged. `set_lent` says that nothing ran between, and the member may call back.
   - Callers nobody read: in `nvs-codegen` `emit_new`, `emit_array_append`, `emit_array_new` and the inline retain.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees: `db/` (`bind.rs`, `open.rs`,
   `schema.rs`, `pool.rs`, `plan.rs`), the load and the write-back of `session.rs`, `serve.rs`, the rest of `helpers.rs`, and the files of
   `crates/nvs-runtime/src/ctx/`.
 
-The full gate of the newest fix may be red in these:
+The full gate of the fix of the added slot may be red in these:
+
+- A test that counts the retains of a write to an added property, and the new case itself. The unsafe register and the numbers page,
+  because `object.rs` has two `unsafe` blocks more. The proofs and website stamps of `lang:classes/extend-blocks`.
+
+The full gate of the fix of the abandoned `finally` may be red in these:
 
 - A test of a debugged program that counts copies or lists `#lent` bodies, such as `crates/nvs-codegen/tests/probes.rs` and
   `crates/nvs-cli/tests/debugger.rs`. A test of `floor.rs`, `hooks.rs`, `safepoint.rs` or `crates/nvs-host/tests/limits.rs` that wants the
   properties of an error that left such a `finally`, or a handler or a yield inside one. None of them ran.
 - The proofs and website stamps of `lang:types/array-t` and `lang:iteration/generators`, and the docs of `Core\Fatal::onLimit`, which do
-  not name the new behaviour. `bun nv site --check changes` names entries 8, 9 and 13, each with a sentence over 25 words.
+  not name the new behaviour. `bun nv site --check changes` names entries 9, 10 and 14, each with a sentence over 25 words.
 
 The full gate of the fixes of the heap and the map may be red in these:
 
