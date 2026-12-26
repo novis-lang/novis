@@ -2846,8 +2846,9 @@ the list of classes that need nothing, the class has one row with a reason that 
 none of its members reaches a door. A class whose members differ is never on the second list: each
 member gets its own row on the first.
 
-A second test holds every door to its member's rows: each call to a door whose member is written on
-the call, as a literal or a constant, asks only capabilities that member's rows name. The checker
+A second test holds every door to its member's rows: each call to a door asks only capabilities that
+the member's rows name. Where a helper takes the member from its caller, the scan follows it to every
+call that writes it. So a door behind three helpers is held like one with the member on its line. The checker
 reads the rows to hold a call to its namespace's grants
 ([`security/authority-is-the-enclosing-namespace`](security.md#security-authority-is-the-enclosing-namespace)), so a door asking more than its rows would
 compile in a namespace never granted it. The same scan holds the second list: a door call naming a
@@ -2858,6 +2859,13 @@ such as `spawn script`, and it fails unless the construct table names every capa
 Each capability of the roster is on some table: a member's, a construct's or an option's. One on no
 table is one the checker never asks of a namespace, so a package would use the application's grant of it.
 A test fails on such a capability, and on an option's row that no member has.
+
+**A door may ask what the rows do not name in two cases, and each is a named entry of the test.** In
+the first, another member opened the value, and the scan checks that this member's row names the
+capability. A `Core\Zip\Writer` renames the part file that `Core\Zip::createForFile` made. In the
+second, the operator's configuration names what is reached: a `directory` block of `[imap]` or
+`[file_transfer]`, and the `shared` store of `[session]`. An entry names its file and its class, and one that no
+call needs fails. So does a member the scan cannot read, unless its function has an entry with a reason.
 
 There is no allowlist, and that is the point. A class or member that is hard to classify is one
 whose capability has not been thought about, and the answer is to think about it, not to exempt it.

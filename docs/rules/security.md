@@ -841,6 +841,11 @@ widens what the operator granted. A row that understated its door would widen wh
 compiles, which is why [`testing/capability-completeness-test`](testing.md#testing-capability-completeness-test) holds every door to its rows and
 every class on the second list to no door.
 
+**What a member does to its own request is no capability.** A package may read the request, its
+session and its settings, and may replace a handler of `Core\Fatal`, which dies with the request. A
+capability names what is outside the request: a file, a host, a process, a store. `Core\Queue::stats`
+gives numbers of a queue and no job, and the standard input is what the operator connected.
+
 A field on each member row was the obvious shape and is rejected for two reasons, in this order.
 **"What can this runtime do to my machine" should be one screen of one file**; spread across dozens of
 class definitions in dozens of modules it is dozens of greps and a judgement about whether you found them
