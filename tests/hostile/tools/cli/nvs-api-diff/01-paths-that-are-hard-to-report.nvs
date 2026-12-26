@@ -23,7 +23,7 @@ class Odd
     // 3. A path with eight captures, and a query parameter with a default.
     #[Core\Route(path: '/a/{a}/b/{b}/c/{c}/d/{d}/e/{e}/f/{f}/g/{g}/h/{h}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function captures(uint $a, uint $b, uint $c, uint $d, uint $e, uint $f, uint $g, uint $h, #[Core\Query] string $sort = 'a'): string
+    public function captures(uint $a, uint $b, uint $c, uint $d, uint $e, uint $f, uint $g, uint $h, #[Core\Query] tainted string $sort = 'a'): tainted string
     {
         return $sort;
     }

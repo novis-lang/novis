@@ -5,7 +5,7 @@ class Blog
 {
     #[Core\Route(path: '/blog/{year}/{slug}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function post(uint $year, string $slug): string
+    public function post(uint $year, tainted string $slug): string
     {
         return 'one post';
     }

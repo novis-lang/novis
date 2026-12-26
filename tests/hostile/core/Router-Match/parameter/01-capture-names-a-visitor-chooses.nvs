@@ -6,7 +6,7 @@ class Users
 {
     #[Core\Route(path: '/users/{id}/{tab?}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, string $tab = 'profile'): string
+    public function show(uint $id, tainted string $tab = 'profile'): string
     {
         return 'one user';
     }

@@ -12,7 +12,7 @@ class Articles
 
     #[Core\Route(path: '/tags/{tag}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function tag(string $tag): string
+    public function tag(tainted string $tag): string
     {
         return 'articles with one tag';
     }

@@ -3979,7 +3979,7 @@ tainted.
 
 A route capture or a `#[Core\Query]` parameter can have these types:
 
-- `string`, `int`, `uint` or `decimal`,
+- `tainted string`, `int`, `uint` or `decimal`,
 - `Core\Uuid`, `Date`, `TimeOfDay` or `Instant`,
 - an enum, or a set of allowed values such as `'a'|'b'`,
 - a class that implements `Parses`.
@@ -4235,7 +4235,7 @@ error[E0752]: `Tag` is not a type `{tag}` can arrive at
 ...
 15 |     public function show(Tag $tag): string
    |                          ^^^^^^^^ no conversion from a path segment
-   = help: a segment is converted to the parameter's declared type, so a capture binds `string`, `int`, `uint`, `decimal`, `Date`, `TimeOfDay`, `Instant`, an enum, a set of allowed values like `'a'|'b'`, or a class implementing `Parses`. It is never a regex
+   = help: a segment is converted to the parameter's declared type, so a capture binds `tainted string`, `int`, `uint`, `decimal`, `Date`, `TimeOfDay`, `Instant`, an enum, a set of allowed values like `'a'|'b'`, or a class implementing `Parses`. It is never a regex
 
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.

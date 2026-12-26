@@ -6,7 +6,7 @@
 class Tool
 {
     #[Core\Command(name: 'deploy', about: 'Push the current build')]
-    public static function deploy(string $target): uint
+    public static function deploy(tainted string $target): uint
     {
         return 0;
     }

@@ -8,11 +8,11 @@
 class Docs {
     #[Core\Route(path: "/docs/{rest...}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function page(string $rest): string { return "page"; }
+    public function page(tainted string $rest): string { return "page"; }
 
     #[Core\Route(path: "/files/{name}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $name): string { return "file"; }
+    public function file(tainted string $name): string { return "file"; }
 }
 
 array<string> $rests = ["../admin", "a/./b", "a/..", ".."];

@@ -8,7 +8,7 @@ class People
     #[Core\Route\Moved(from: '/users/{id}')]
     #[Core\Route(path: '/people/{id}', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, #[Core\Query] string $tab = 'profile'): void
+    public function show(uint $id, #[Core\Query] tainted string $tab = 'profile'): void
     {
         echo 'person ', $id, ', tab ', $tab;
     }

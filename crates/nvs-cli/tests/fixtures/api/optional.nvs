@@ -8,7 +8,7 @@ class Items
 {
     #[Core\Route(path: '/items', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function index(#[Core\Query] string $sort = 'name'): string
+    public function index(#[Core\Query] tainted string $sort = 'name'): tainted string
     {
         return 'every item by ' . $sort;
     }

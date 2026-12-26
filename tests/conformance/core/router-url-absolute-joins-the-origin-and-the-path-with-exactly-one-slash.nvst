@@ -26,7 +26,7 @@ class Docs {
 
     #[Core\Route(path: "/files/{rest...}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $rest): string { return $rest; }
+    public function file(tainted string $rest): tainted string { return $rest; }
 }
 
 class Posts {
@@ -36,7 +36,7 @@ class Posts {
 
     #[Core\Route(path: "/posts/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, #[Core\Query] string $sort = ""): string { return "post " . $id; }
+    public function show(uint $id, #[Core\Query] tainted string $sort = ""): string { return "post " . $id; }
 }
 
 // The origin as the file spells it, and the same origin as it has to reach a

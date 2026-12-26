@@ -5,7 +5,7 @@ a `#[Core\Router\Params]` argument may name a capture or a `#[Query]` parameter 
 class Shop {
     #[Core\Route(path: "/shop/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public static function show(uint $id, #[Core\Query] string $sort): string { return "show"; }
+    public static function show(uint $id, #[Core\Query] tainted string $sort): string { return "show"; }
 }
 
 class Links {

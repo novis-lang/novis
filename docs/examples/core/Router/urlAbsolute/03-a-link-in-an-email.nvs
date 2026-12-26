@@ -5,7 +5,7 @@ class Orders
 {
     #[Core\Route(path: '/orders/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, #[Core\Query] string $from = ''): string
+    public function show(uint $id, #[Core\Query] tainted string $from = ''): string
     {
         return 'one order';
     }

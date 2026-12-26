@@ -12,7 +12,7 @@ class Pages
 
     #[Core\Route(path: '/help/{topic}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function help(string $topic): string
+    public function help(tainted string $topic): string
     {
         return 'one help page';
     }

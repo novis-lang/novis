@@ -6,7 +6,7 @@ A `tainted` path given to `Core\Router::match` and `methodsFor` is compared with
 class Pages {
     #[Core\Route(path: "/pages/{slug}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $slug): string {
+    public function show(tainted string $slug): tainted string {
         return $slug;
     }
 

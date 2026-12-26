@@ -1,0 +1,27 @@
+--TEST--
+An argument, an option and the trailing words of a command are `tainted string`, and a plain `string` parameter is refused — `rule:tooling/a-parameter-is-an-argument-unless-it-is-an-option`
+--FILE--
+<?nvs
+// Nothing checks the words of a command line, so a plain `string` would let them
+// into a path or a query as if the program wrote them.
+class Files {
+    #[Core\Command(name: "show")]
+    public static function show(string $path): void { echo Core\IO::readText($path); }
+
+    #[Core\Command(name: "copy")]
+    public static function copy(#[Core\Option] string $target, array<string> $files): void {}
+
+    // The marked types compile.
+    #[Core\Command(name: "move")]
+    public static function move(#[Core\Option] tainted string $target, array<tainted string> $files): void {}
+}
+
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+%Aerror[E0746]: an argument of `show` is text from outside, so its type is `tainted string`, not `string`
+%Aerror[E0746]: an option of `copy` is text from outside, so its type is `tainted string`, not `string`
+%Aerror[E0746]: an argument of `copy` is text from outside, so its type is `array<tainted string>`, not `array<string>`
+%Aerror: aborting due to 3 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

@@ -7,14 +7,14 @@ class Files
 {
     #[Core\Route(path: '/files/{path}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function one(string $path): string
+    public function one(tainted string $path): tainted string
     {
         return 'one ' . $path;
     }
 
     #[Core\Route(path: '/files/{path...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function all(string $path): string
+    public function all(tainted string $path): tainted string
     {
         return 'all ' . $path;
     }

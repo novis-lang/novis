@@ -27,9 +27,9 @@
 class Greeter
 {
     #[Core\Command(name: 'greet', about: 'Greet somebody by name')]
-    public static function greet(string $name, #[Core\Option] bool $loud = false): uint
+    public static function greet(tainted string $name, #[Core\Option] bool $loud = false): uint
     {
-        string $greeting = 'Hello, ' . $name . '!';
+        tainted string $greeting = 'Hello, ' . $name . '!';
         if ($loud) {
             $greeting = Core\Str::upper($greeting);
         }

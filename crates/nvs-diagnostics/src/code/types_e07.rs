@@ -908,11 +908,12 @@ codes! {
     /// answer it.
     pub const E_OPTION_TYPE_HAS_NO_CONVERSION: Code = Code::new("E0746").card(
         "A command line argument arrives as text, so each parameter of a `#[Command]` method needs \
-         a type that text can be converted to. Use `string`, `int`, `uint`, `decimal`, `bool`, an \
+         a type that text can be converted to. Use `tainted string`, `int`, `uint`, `decimal`, `bool`, an \
          enum, a set of allowed values like `\"asc\"|\"desc\"`, or a class that implements \
          `Parses`, like `Core\\Uuid`. A `Core\\Time\\Date`, `TimeOfDay`, `Instant` or \
          `DateTime` also works. The last parameter without `#[Option]` can also be \
-         `array<string>`. It gets all the remaining words.",
+         `array<tainted string>`. It gets all the remaining words. The text comes from outside \
+         your program, so a plain `string` is not allowed.",
     );
 
     /// A `#[Route]` gives no `path`, no `method`, or neither.
@@ -988,15 +989,16 @@ codes! {
     /// `rule:tooling/commands-are-compiled`'s `#[Option]` — one list, read twice. A `{name...}` is
     /// the one capture that roster does not answer for: `rule:routing/path-grammar` hands a catch-all
     /// over as the single `tainted string` it was read as, nothing about it
-    /// having been checked, so it binds a `string` and no other type.
+    /// having been checked, so it binds a `tainted string` and no other type.
     ///
     /// The primary span is the parameter, as with
     /// [`E_OPTION_TYPE_HAS_NO_CONVERSION`]: the path is written correctly and
     /// it is the declared type that cannot answer it.
     pub const E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION: Code = Code::new("E0752").card(
         "A route capture or a `#[Query]` value arrives as text, so its parameter needs a type \
-         that text can be converted to. Use a type like `string`, `int`, an enum or `Core\\Uuid`. \
-         A `{name...}` capture must be a `string`. A path capture cannot be a `bool`. A \
+         that text can be converted to. Use a type like `tainted string`, `int`, an enum or `Core\\Uuid`. \
+         The text comes from outside your program, so a plain `string` is not allowed. \
+         A `{name...}` capture must be a `tainted string`. A path capture cannot be a `bool`. A \
          `#[Query]` value can be a `bool`, and the URL writes it as `1` or `0`. A query string cannot contain `null`, so a \
          `#[Query]` value of a `?` type like `?int` needs the default `null`: write \
          `?int $page = null`. Then the value is `null` when the key is missing.",

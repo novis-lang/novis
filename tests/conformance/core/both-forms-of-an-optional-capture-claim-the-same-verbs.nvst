@@ -18,7 +18,7 @@ class Posts {
 class Files {
     #[Core\Route(path: "/files/{rest...}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function send(string $rest): string { return "file " . $rest; }
+    public function send(tainted string $rest): tainted string { return "file " . $rest; }
 }
 
 array<Core\Http\Method> $short = Core\Router::methodsFor("/posts");

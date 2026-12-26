@@ -15,7 +15,7 @@ class Shop {
         uint $id,
         Core\Time\Date $day,
         #[Core\Query] decimal $price = 0.0,
-        #[Core\Query] string $note = "",
+        #[Core\Query] tainted string $note = "",
         #[Core\Query] ?Size $size = null,
     ): string {
         return "";

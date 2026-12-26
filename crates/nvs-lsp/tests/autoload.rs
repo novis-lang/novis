@@ -660,7 +660,7 @@ fn a_file_that_declares_one_type_is_listed_with_its_kind() {
          public static function list(): void {}\n\n    \
          #[Route(path: '/posts/{id}', method: Method::Post)]\n    \
          #[Access(allow: Audience::Public)]\n    \
-         public static function save(string $id): void {}\n}\n",
+         public static function save(tainted string $id): void {}\n}\n",
     );
     dir.write(
         "app/bin/serve.nvs",

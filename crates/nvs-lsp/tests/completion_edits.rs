@@ -157,7 +157,7 @@ fn routed(link: &str) -> String {
          public function list(): string {{ return \"list\"; }}\n\
          #[Core\\Route(path: \"/posts/{{id}}\", method: Core\\Http\\Method::Get)]\n\
          #[Core\\Access(allow: Core\\Audience::Public)]\n\
-         public function show(uint $id, #[Core\\Query] string $sort = \"new\"): string {{ return \"post\"; }}\n\
+         public function show(uint $id, #[Core\\Query] tainted string $sort = \"new\"): string {{ return \"post\"; }}\n\
          #[Core\\Route(path: \"/about\", method: Core\\Http\\Method::Get)]\n\
          #[Core\\Access(allow: Core\\Audience::Public)]\n\
          public function about(): string {{ return \"about\"; }}\n\
@@ -203,7 +203,7 @@ fn a_link_params_key_is_offered_the_routes_parameters() {
         assert_eq!(named(&items, "id").detail.as_deref(), Some("uint (path)"));
         assert_eq!(
             named(&items, "sort").detail.as_deref(),
-            Some("string (query, optional)")
+            Some("tainted string (query, optional)")
         );
     }
     let items = offered_with_routes(&routed(
@@ -262,7 +262,7 @@ fn targeted(call: &str) -> String {
          public static function list(): string {{ return \"list\"; }}\n\
          #[Core\\Route(path: \"/posts/{{id}}\", method: Core\\Http\\Method::Get)]\n\
          #[Core\\Access(allow: Core\\Audience::Public)]\n\
-         public static function show(uint $id, #[Core\\Query] string $sort = \"new\"): string {{ return \"post\"; }}\n\
+         public static function show(uint $id, #[Core\\Query] tainted string $sort = \"new\"): string {{ return \"post\"; }}\n\
          }}\n\
          class Menu {{\n\
          public static function entry(string $label, #[Core\\Router\\Target] callable $route, \

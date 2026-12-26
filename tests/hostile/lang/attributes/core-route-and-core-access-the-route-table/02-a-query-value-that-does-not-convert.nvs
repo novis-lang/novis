@@ -16,7 +16,7 @@ class Pages
 
     #[Core\Route(path: '/search', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function search(#[Core\Query] string $q = ''): void
+    public function search(#[Core\Query] tainted string $q = ''): void
     {
         echo 'the method ran';
     }

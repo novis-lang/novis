@@ -10,7 +10,7 @@
 class Shop {
     #[Core\Route(path: "/shop/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(int $id, #[Core\Query] string $q = "", #[Core\Query] string $page = ""): string {
+    public function show(int $id, #[Core\Query] tainted string $q = "", #[Core\Query] tainted string $page = ""): tainted string {
         return $q;
     }
 }

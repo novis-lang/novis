@@ -1,0 +1,42 @@
+--TEST--
+A capture and a query value of a route are `tainted string`, and a plain `string` parameter is refused — `rule:security/route-capture-is-laundered-by-its-type`
+--FILE--
+<?nvs
+// Nothing checks the text of these four values, so a plain `string` would let a
+// visitor's text into a path, a query and a page as if the program wrote it.
+type Slug = string;
+
+class Pages {
+    #[Core\Route(path: "/pages/{slug}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function show(string $slug): void { echo Core\IO::readText($slug); }
+
+    #[Core\Route(path: "/files/{rest...}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function file(string $rest): void {}
+
+    #[Core\Route(path: "/search", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function search(#[Core\Query] ?string $word = null): void {}
+
+    // An alias of `string` is a plain `string` too.
+    #[Core\Route(path: "/tags/{slug}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function tag(Slug $slug): void {}
+
+    // The marked type and a type that checks the text both compile.
+    #[Core\Route(path: "/shops/{slug}/{id}", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public function shop(tainted string $slug, uint $id, #[Core\Query] ?tainted string $word = null): void {}
+}
+
+echo "unreachable\n";
+--EXPECT--
+
+--EXPECTF-ERROR--
+%Aerror[E0752]: `{slug}` is text from outside, so its type is `tainted string`, not `string`
+%Aerror[E0752]: `{rest...}` is text from outside, so its type is `tainted string`, not `string`
+%Aerror[E0752]: `#[Query] $word` is text from outside, so its type is `tainted string`, not `string`
+%Aerror[E0752]: `{slug}` is text from outside, so its type is `tainted string`, not `string`
+%Aerror: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

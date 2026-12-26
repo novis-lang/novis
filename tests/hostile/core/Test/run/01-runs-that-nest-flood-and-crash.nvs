@@ -25,7 +25,7 @@ class Tool
     }
 
     #[Core\Command(name: 'word', about: 'Print the length of one word')]
-    public static function word(string $word): uint
+    public static function word(tainted string $word): uint
     {
         echo Core\Str::length($word), "\n";
         return 0;

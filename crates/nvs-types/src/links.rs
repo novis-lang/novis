@@ -1663,7 +1663,7 @@ mod tests {
         class Index\n\
         {\n\
             #[Route(path: '/item/{id}', method: Method::Get)]\n\
-            public static function show(int $id, #[Query] ?string $q = null): void {}\n\
+            public static function show(int $id, #[Query] ?tainted string $q = null): void {}\n\
         \n\
             public static function plain(): void {}\n\
         }\n";

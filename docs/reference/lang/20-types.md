@@ -5106,6 +5106,9 @@ A string built from such a value with `.` or interpolation is tainted or secret 
 `Core` method returns is tainted, unless the method's documentation says where the text comes from.
 The compiler checks both words, so they do not make the program slower.
 
+The keys of an array can come from outside too. `array<tainted string, int>` is an array of numbers
+with such keys, and a loop over it gives each key as a `tainted string`.
+
 A tainted string cannot be a regular expression, a format template or a plain `string`. The error
 names the method that makes the value safe there, such as `Core\IO::within` for a path. A secret
 value does not compile with `echo`, in an error message, in a debug dump or in `Core\Json::encode`.

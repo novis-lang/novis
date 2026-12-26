@@ -991,7 +991,7 @@ try {
 } catch (ParseError $bad) {
     // Each issue names the key it is about. A key inside `address` is written
     // with the path that reaches it, as `address.city`.
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -1036,7 +1036,7 @@ echo $row->name, ' ', $row->rank ?? 'unranked', "\n";
 try {
     Core\Json::decodeAs<Row>("{\"rank\":\"first\",\"is_live\":null}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -1117,7 +1117,7 @@ echo $alert->level == Level::High ? 'true' : 'false', ' ', $alert->tags[1], "\n"
 try {
     Core\Json::decodeAs<Alert>("{\"level\":7,\"tags\":[\"disk\",2]}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -1241,7 +1241,7 @@ echo $post->state, ' ', $post->level, "\n";
 try {
     Json::decodeAs<Post>("{\"state\":\"gone\",\"level\":7}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -1401,7 +1401,7 @@ echo Core\Arr::count($week->steps), ' ', $week->steps[1] == null ? 'null' : 'num
 try {
     Core\Json::decodeAs<Game>("{\"scores\":[10,null,30]}");
 } catch (ParseError $bad) {
-    foreach ($bad->issues as { path: string, message: string } $issue) {
+    foreach ($bad->issues as { path: string, message: tainted string } $issue) {
         echo $issue->path, ': ', $issue->message, "\n";
     }
 }
@@ -1517,11 +1517,12 @@ classes, and when their captures only have different names, such as `/users/{id}
 `/users/{key}`. One method may have several `#[Core\Route]` lines, one for each HTTP method. They
 must all have the same path. Two different paths on one method are `E0891`.
 
-A capture parameter may be a `string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or a class that implements `Parses`.
+A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
+allowed values such as `"en"|"de"`, or a class that implements `Parses`. The text comes from the
+visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
-`{name...}` parameter that is not a `string`. A `{name?}` parameter with no default value is `E0753`.
+`{name...}` parameter that is not a `tainted string`. A `{name?}` parameter with no default value is `E0753`.
 A `#[Core\Query]` parameter takes the same types as a capture. It may also be `?T $x = null` for
 any of those types `T`. A `?T` with no default, or with a default that is not `null`, is `E0752`.
 A `bool` path capture does not compile, but a `bool` query value does. `#[Core\Query]` on a method
@@ -1540,9 +1541,9 @@ are a `400`, and the route method does not run:
 For each `400`, `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
 does not convert is a `404`, because then no route matches the request.
 
-Sometimes a wrong link should still show a page. For this, declare the parameter as a `string` with
-a default, such as `string $page = ''`. Any valid UTF-8 text converts to a `string`, so the request
-is not a `400`. Then convert the value in the route method, such as `($page as ?uint) ?? 1`. A bad
+Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
+with a default, such as `tainted string $page = ''`. Any valid UTF-8 text is allowed there, so the
+request is not a `400`. Then convert the value in the route method, such as `($page as ?uint) ?? 1`. A bad
 value gives `1`. A typed parameter is the better choice in most cases, because it checks the value
 for you.
 
@@ -1575,7 +1576,7 @@ inside `Core\Router::match`, before it returns. If `parse` throws an error, `Cor
 throws the same error.
 
 `$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
-it with `as`. A `string` capture gives a `tainted string`. A name that is not a capture gives `null`.
+it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
@@ -1680,7 +1681,7 @@ class Docs
     // `#[Core\Query]` fills `$q` from the query string instead of the path.
     #[Core\Route(path: '/{lang}/docs/{page?}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function page(Lang $lang, uint $page = 1, #[Core\Query] string $q = ''): string
+    public function page(Lang $lang, uint $page = 1, #[Core\Query] tainted string $q = ''): string
     {
         return 'docs';
     }
@@ -1688,7 +1689,7 @@ class Docs
     // `{path...}` matches everything that is left, the `/` characters included.
     #[Core\Route(path: '/files/{path...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $path): string
+    public function file(tainted string $path): string
     {
         return 'file';
     }
@@ -1754,14 +1755,14 @@ class Products
 {
     #[Core\Route(path: '/products', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Role::Customer)]
-    public function list(#[Core\Query] uint $page = 1, #[Core\Query] string $sort = 'name'): string
+    public function list(#[Core\Query] uint $page = 1, #[Core\Query] tainted string $sort = 'name'): string
     {
         return 'products';
     }
 
     #[Core\Route(path: '/products/{sku}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Role::Customer)]
-    public function show(string $sku): string
+    public function show(tainted string $sku): tainted string
     {
         return $sku;
     }
@@ -1770,7 +1771,7 @@ class Products
     // Novis records the decision and does not read what it means.
     #[Core\Route(path: '/products/{sku}', method: Core\Http\Method::Delete)]
     #[Core\Access(allow: Role::Staff)]
-    public function delete(string $sku): string
+    public function delete(tainted string $sku): tainted string
     {
         return $sku;
     }
@@ -1986,11 +1987,11 @@ class Shop
         echo 'page ', $page, ' sorted by ', $sort;
     }
 
-    // `$page` is a `string`, so every value is allowed.
+    // `$page` is a `tainted string`, so every value is allowed.
     // `as ?uint` gives `null` for text that is not a whole number, and `?? 1` then gives `1`.
     #[Core\Route(path: '/search', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function search(#[Core\Query] string $page = ''): void
+    public function search(#[Core\Query] tainted string $page = ''): void
     {
         uint $number = ($page as ?uint) ?? 1;
         echo 'search page ', $number;
@@ -2375,7 +2376,7 @@ class People
     #[Core\Route\Moved(from: '/users/{id}')]
     #[Core\Route(path: '/people/{id}', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, #[Core\Query] string $tab = 'profile'): void
+    public function show(uint $id, #[Core\Query] tainted string $tab = 'profile'): void
     {
         echo 'person ', $id, ', tab ', $tab;
     }
@@ -3049,7 +3050,7 @@ one of its parameters an option. The compiler collects every command into one ta
 
 A command needs a `name:`, the word that selects it, and the name is unique in the program. A
 parameter is a positional argument unless it has `#[Core\Option]`, and a `bool` option is a flag.
-Each parameter needs a type that text converts to: `string`, `int`, `uint`, `decimal`, `bool`, an
+Each parameter needs a type that text converts to: `tainted string`, `int`, `uint`, `decimal`, `bool`, an
 enum, a time value, or a class that implements `Parses`. A time value is written as ISO text, such as
 `2026-03-14`. A word that does not convert is a usage error. The method returns `void` or the exit
 status as a `uint`.
@@ -3080,9 +3081,9 @@ that are written the same way are `E0745`. For example, one parameter has `long:
 parameter is called `$name`. Both options are `--name`, so this is `E0745`. Case matters, so
 `short: "v"` and `short: "V"` can be used in one command.
 
-An option of a type that text does not convert to is `E0746`. A `?string` option is `E0746` too. A
-positional parameter is not checked this way. A positional `float` compiles, and `Core\Command::run`
-throws `LogicError` when it reaches that command.
+A parameter of a type that text does not convert to is `E0746`, with or without `#[Core\Option]`. A
+`?tainted string` parameter is `E0746` too. The words come from outside your program, so a plain
+`string` or `array<string>` is also `E0746`. `nvs check --fix` adds the word `tainted` for you.
 
 `Core\Command::run` fills the parameters from the words after the command's name. An option may come
 before, between or after the positional words. An option with a value is written `--retries 7`. The
@@ -3264,7 +3265,7 @@ error[E0746]: `float` is not a type an option of `deploy` can be given at
   |
 9 |     public static function deploy(#[Core\Option] float $ratio): void
   |                                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^ no conversion from an argument's text
-  = help: an argument arrives as text and its type comes from the parameter, so an option declares `string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed values like `'a'|'b'`, or a class implementing `Parses`
+  = help: an argument arrives as text and its type comes from the parameter, so an option declares `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed values like `'a'|'b'`, or a class implementing `Parses`
 
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.

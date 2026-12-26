@@ -974,6 +974,19 @@
         "Core\\Debug::render"
       ],
       "text": "A dump of a generator no longer shows its parameters and local variables. Before, a `secret` parameter of the generator was printed."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:attributes/core-route-and-core-access-the-route-table",
+        "lang:attributes/core-command-and-core-option-the-command-table",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
+      "instead": "Write `tainted string $slug`, or `array<tainted string>` for the last words of a command. `nvs check --fix` adds the word for you."
     }
   ],
   "unseen": {
@@ -988,6 +1001,10 @@
     "Core\\Attributes::get": {
       "hash": "78640d5f1bd986bc",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Audience": {
+      "hash": "c1edc28118c5d4dc",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Cap::has": {
       "hash": "22b9bf3c5ed85622",
@@ -1112,6 +1129,10 @@
     "Core\\Http\\Identity::read": {
       "hash": "6aa9e679d88adc81",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Method": {
+      "hash": "a7af245f599e6ffb",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Http\\Part::bytes": {
       "hash": "4deb15fa78b8cc5a",
@@ -1306,16 +1327,24 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Router::match": {
-      "hash": "5e7fa84d2c37a258",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "aa7a34a3abec993f",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Router::methodsFor": {
-      "hash": "315137d29e32f687",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "518750a4d8fec5a4",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
+    },
+    "Core\\Router::url": {
+      "hash": "1422c84e45a7de78",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Router\\Match::parameter": {
-      "hash": "d0b1771fc6e565b5",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "a794225c58758277",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
+    },
+    "Core\\Router\\Match::parameters": {
+      "hash": "aec775c72c8f06d8",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Secret::reveal": {
       "hash": "05f74674442e5990",
@@ -1425,9 +1454,17 @@
       "hash": "19a64cf3357bd582",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
+    "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": {
+      "hash": "725cf0331040c46c",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
+    },
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
       "hash": "a31279df805ada78",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "lang:attributes/core-router-target-and-core-router-params-a-method-that-takes-a-route": {
+      "hash": "56fe88c57df9d63e",
+      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "tools:cli/the-compile-cache": {
       "hash": "45800185138f44ed",

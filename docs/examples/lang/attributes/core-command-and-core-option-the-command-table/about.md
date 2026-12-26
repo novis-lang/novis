@@ -3,7 +3,7 @@ one of its parameters an option. The compiler collects every command into one ta
 
 A command needs a `name:`, the word that selects it, and the name is unique in the program. A
 parameter is a positional argument unless it has `#[Core\Option]`, and a `bool` option is a flag.
-Each parameter needs a type that text converts to: `string`, `int`, `uint`, `decimal`, `bool`, an
+Each parameter needs a type that text converts to: `tainted string`, `int`, `uint`, `decimal`, `bool`, an
 enum, a time value, or a class that implements `Parses`. A time value is written as ISO text, such as
 `2026-03-14`. A word that does not convert is a usage error. The method returns `void` or the exit
 status as a `uint`.

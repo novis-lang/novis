@@ -8,8 +8,8 @@ class Search
     #[Core\Access(allow: Core\Audience::Public)]
     public function results(
         uint $page = 1,
-        #[Core\Query] string $q = '',
-        #[Core\Query] string $sort = '',
+        #[Core\Query] tainted string $q = '',
+        #[Core\Query] tainted string $sort = '',
     ): string
     {
         return 'results';

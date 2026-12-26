@@ -11,7 +11,7 @@ class Catalog
         return $items;
     }
 
-    public static function find(string $code): ?Item
+    public static function find(tainted string $code): ?Item
     {
         foreach (self::items() as Item $item) {
             if ($item->sku()->code == $code) {

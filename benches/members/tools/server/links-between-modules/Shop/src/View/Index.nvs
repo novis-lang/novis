@@ -14,7 +14,7 @@ class Index
 
     #[Core\Route(path: '/page/{slug}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public static function page(string $slug): void
+    public static function page(tainted string $slug): void
     {
         echo 'one page';
     }

@@ -41,7 +41,7 @@ tainted.
 
 A route capture or a `#[Core\Query]` parameter can have these types:
 
-- `string`, `int`, `uint` or `decimal`,
+- `tainted string`, `int`, `uint` or `decimal`,
 - `Core\Uuid`, `Date`, `TimeOfDay` or `Instant`,
 - an enum, or a set of allowed values such as `'a'|'b'`,
 - a class that implements `Parses`.

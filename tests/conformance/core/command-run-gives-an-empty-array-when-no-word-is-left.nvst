@@ -4,7 +4,7 @@ A trailing `array<string>` parameter of a `#[Command]` method is an empty array 
 <?nvs
 class Copier {
     #[Core\Command(name: "copy")]
-    public static function copy(string $target, array<string> $files): uint {
+    public static function copy(tainted string $target, array<tainted string> $files): uint {
         echo $target, ": ", Core\Arr::count($files), " file(s)\n";
         return 0;
     }

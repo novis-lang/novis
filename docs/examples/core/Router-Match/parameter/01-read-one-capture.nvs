@@ -5,7 +5,7 @@ class Profiles
 {
     #[Core\Route(path: '/users/{username}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $username): string
+    public function show(tainted string $username): string
     {
         return 'one profile';
     }

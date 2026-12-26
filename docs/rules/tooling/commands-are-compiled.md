@@ -1,7 +1,7 @@
 ```nvs
 #[Command(name: "deploy", about: "Push the current build")]
 public static function deploy(
-    string $target,
+    tainted string $target,
     #[Option(short: "n", about: "Print what would happen")] bool $dryRun,
     #[Option] uint $retries = 3,
 ): uint

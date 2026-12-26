@@ -6,7 +6,7 @@ use Core\Test;
 class Tool
 {
     #[Core\Command(name: 'import', about: 'Import orders from a CSV file')]
-    public static function import(string $file): uint
+    public static function import(tainted string $file): uint
     {
         if (!Core\Str::endsWith($file, '.csv')) {
             throw new RuntimeError('only CSV files can be imported');

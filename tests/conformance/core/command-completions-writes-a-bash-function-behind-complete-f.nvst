@@ -9,7 +9,7 @@
 class Deployer {
     #[Core\Command(name: "deploy", about: "Push the current build")]
     public static function deploy(
-        string $target,
+        tainted string $target,
         #[Core\Option(short: "n", about: "Print what would happen")] bool $dryRun = false,
     ): uint {
         return 0;

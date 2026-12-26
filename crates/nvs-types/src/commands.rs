@@ -968,6 +968,17 @@ fn check_positional(
         check_convertible(param, method, ty, true, env);
         return;
     }
+    if let Ty::Array(elem, _) = env.interner.get(ty)
+        && is_plain_text(*elem, env)
+    {
+        report_plain_text(
+            code::E_OPTION_TYPE_HAS_NO_CONVERSION,
+            &format!("an argument of `{method}`"),
+            param,
+            ty,
+            env,
+        );
+    }
     let name = span_text(env.src, param.name).to_owned();
     if !last {
         env.diags.report(
@@ -997,20 +1008,35 @@ fn check_convertible(param: &Param, method: &str, ty: TypeId, positional: bool, 
     if converts_from_string(ty, env) {
         return;
     }
+    if is_plain_text(ty, env) {
+        let kind = if positional {
+            "an argument"
+        } else {
+            "an option"
+        };
+        report_plain_text(
+            code::E_OPTION_TYPE_HAS_NO_CONVERSION,
+            &format!("{kind} of `{method}`"),
+            param,
+            ty,
+            env,
+        );
+        return;
+    }
     let described = env.interner.describe(ty);
     let (kind, help) = if positional {
         (
             "an argument",
             "an argument arrives as text and its type comes from the parameter, so it declares \
-             `string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed values like \
-             `'a'|'b'`, or a class implementing `Parses`. The last argument can also be \
-             `array<string>`",
+             `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed values \
+             like `'a'|'b'`, or a class implementing `Parses`. The last argument can also be \
+             `array<tainted string>`",
         )
     } else {
         (
             "an option",
             "an argument arrives as text and its type comes from the parameter, so an option \
-             declares `string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed \
+             declares `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum, a set of allowed \
              values like `'a'|'b'`, or a class implementing `Parses`",
         )
     };
@@ -1024,6 +1050,57 @@ fn check_convertible(param: &Param, method: &str, ty: TypeId, positional: bool, 
     );
 }
 
+/// Whether `ty` is a `string` with no mark. Text from outside is a
+/// `tainted string`, so no capture, query value or argument arrives at one
+/// (`rule:security/route-capture-is-laundered-by-its-type`).
+pub(crate) fn is_plain_text(ty: TypeId, env: &Env<'_>) -> bool {
+    matches!(env.interner.get(ty), Ty::String)
+}
+
+/// The refusal of a parameter declared plain `string`, or `array<string>` for
+/// the trailing words of a command, with the one-word edit that makes it
+/// right. `what` names the value that arrives. The edit is offered only where
+/// the parameter wrote the type itself, because an alias is declared elsewhere.
+pub(crate) fn report_plain_text(
+    code: nvs_diagnostics::Code,
+    what: &str,
+    param: &Param,
+    ty: TypeId,
+    env: &mut Env<'_>,
+) {
+    let described = env.interner.describe(ty);
+    let right = if matches!(env.interner.get(ty), Ty::Array(..)) {
+        "array<tainted string>"
+    } else {
+        "tainted string"
+    };
+    let mut diag = Diagnostic::error(
+        code,
+        format!("{what} is text from outside, so its type is `{right}`, not `{described}`"),
+    )
+    .with_primary(param.span, format!("this must be `{right}`"))
+    .with_help(format!(
+        "write `{right}`. Where the code needs a plain `string`, check or escape the value \
+         first, or declare a type that checks it, such as an enum or a class implementing \
+         `Parses`"
+    ));
+    if let Some(written) = &param.ty {
+        let before = match span_text(env.src, written.span) {
+            "string" => Some(0),
+            "?string" => Some(1),
+            "array<string>" => Some(6),
+            _ => None,
+        };
+        if let Some(before) = before {
+            let mut at = written.span.shrink_to_start();
+            at.start += before;
+            at.end = at.start;
+            diag = diag.with_fix(at, "tainted ", "add `tainted`");
+        }
+    }
+    env.diags.report(diag);
+}
+
 /// `rule:security/route-capture-is-laundered-by-its-type`'s conversion roster,
 /// which `rule:tooling/commands-are-compiled` takes unchanged, plus the one row
 /// `rule:tooling/commands-are-compiled` adds: a `bool` `#[Option]` is a flag, so
@@ -1035,11 +1112,11 @@ fn check_convertible(param: &Param, method: &str, ty: TypeId, positional: bool, 
 ///
 /// A `float` is deliberately absent where `decimal` is not: the roster names one
 /// and not the other, and an argument that quietly rounds is the class of bug
-/// `rule:types/decimal` exists to make unwritable.
+/// `rule:types/decimal` exists to make unwritable. A plain `string` is absent
+/// too, because nothing checked the text ([`report_plain_text`]).
 pub(crate) fn converts_from_string(ty: TypeId, env: &Env<'_>) -> bool {
     match env.interner.get(ty) {
-        Ty::String
-        | Ty::TaintedString
+        Ty::TaintedString
         | Ty::Int
         | Ty::Uint
         | Ty::Decimal

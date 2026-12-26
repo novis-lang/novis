@@ -7,7 +7,7 @@ class Search
 {
     #[Core\Route(path: '/s/{a}/{b}/{c}/{d}/{e}/{f}/{g}/{h}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function deep(string $a, string $b, string $c, string $d, string $e, string $f, string $g, string $h): string
+    public function deep(tainted string $a, tainted string $b, tainted string $c, tainted string $d, tainted string $e, tainted string $f, tainted string $g, tainted string $h): string
     {
         return 'results';
     }

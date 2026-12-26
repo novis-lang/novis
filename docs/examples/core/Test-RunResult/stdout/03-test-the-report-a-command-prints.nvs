@@ -6,7 +6,7 @@ use Core\Test;
 class Tool
 {
     #[Core\Command(name: 'report', about: 'Print the orders of one day')]
-    public static function report(string $day): uint
+    public static function report(tainted string $day): uint
     {
         // A real tool would read the orders from a database here.
         echo 'orders on ', $day, ": 3\n";

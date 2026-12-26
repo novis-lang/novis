@@ -7,7 +7,7 @@ class Products
 {
     #[Core\Route(path: '/products/{sku}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $sku): string
+    public function show(tainted string $sku): tainted string
     {
         return $sku;
     }

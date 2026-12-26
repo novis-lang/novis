@@ -8,7 +8,7 @@ class Deploy
 {
     #[Core\Command(name: 'deploy', about: 'Deploy the site to a server')]
     public static function deploy(
-        string $target,
+        tainted string $target,
         #[Core\Option(long: 'dry-run', about: 'Print the plan and change nothing')] bool $dryRun = false,
     ): uint
     {

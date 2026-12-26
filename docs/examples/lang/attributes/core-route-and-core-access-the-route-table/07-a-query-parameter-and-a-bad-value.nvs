@@ -13,11 +13,11 @@ class Shop
         echo 'page ', $page, ' sorted by ', $sort;
     }
 
-    // `$page` is a `string`, so every value is allowed.
+    // `$page` is a `tainted string`, so every value is allowed.
     // `as ?uint` gives `null` for text that is not a whole number, and `?? 1` then gives `1`.
     #[Core\Route(path: '/search', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function search(#[Core\Query] string $page = ''): void
+    public function search(#[Core\Query] tainted string $page = ''): void
     {
         uint $number = ($page as ?uint) ?? 1;
         echo 'search page ', $number;

@@ -7,6 +7,8 @@ usage error — the usage line and a non-zero status — not a crash.
 `Core\Command::help(?string $name): Cli\Text` and `Core\Command::completions(Command::Shell $shell): string`
 are generated from the same table, for `bash`, `zsh`, `fish` and `pwsh` — the four cases of
 `Command::Shell`, and nothing else. Two artefacts read one table, so neither can disagree with the program.
+The help page shows a `tainted string` parameter as `string`, because its reader types the text and has
+no use for the mark.
 
 This is the **one deliberate divergence** from the route table, whose match is data and whose handler
 runs only when the program calls `Core\Router::dispatch` with a gate

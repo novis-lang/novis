@@ -5,7 +5,7 @@ key. It is one of the compiler-recognised attributes and is matched nominally
 on a method that declares no route is refused rather than ignored.
 
 The parameter takes the type list of a path capture and launders the same way
-(`rule:security/route-capture-is-laundered-by-its-type`): `string`, `int`, `uint`, `decimal`,
+(`rule:security/route-capture-is-laundered-by-its-type`): `tainted string`, `int`, `uint`, `decimal`,
 `Core\Uuid`, `Core\Time`'s `Date`, `TimeOfDay`, `Instant` and `DateTime` (each written as its ISO
 text, and `DateTime` only here, never in a path), `bool` (written `1` or `0`, which a path capture
 may not declare), an enum, a closed set (`rule:routing/a-capture-narrows-to-a-closed-set`), or a class

@@ -3207,16 +3207,23 @@ fn check_captures(
             // The one row the shared roster does not answer for: nothing about
             // a catch-all is checked, so there is no conversion to choose and
             // it arrives as the `tainted string` it was read as.
-            Capture::Rest(_) => matches!(
-                env.interner.get(ty),
-                crate::ty::Ty::String | crate::ty::Ty::TaintedString
-            ),
+            Capture::Rest(_) => matches!(env.interner.get(ty), crate::ty::Ty::TaintedString),
             _ => converts_from_segment(ty, env),
         };
         if admitted {
             continue;
         }
         let written = capture.written();
+        if crate::commands::is_plain_text(ty, env) {
+            crate::commands::report_plain_text(
+                code::E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION,
+                &format!("`{written}`"),
+                param,
+                ty,
+                env,
+            );
+            continue;
+        }
         env.diags.report(
             Diagnostic::error(
                 code::E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION,
@@ -3227,7 +3234,7 @@ fn check_captures(
             .with_help(match capture {
                 Capture::Rest(_) => {
                     "a `{name...}` is every remaining segment as one value and nothing about it \
-                     was checked, so it arrives as a `string` and at no other type"
+                     was checked, so it arrives as a `tainted string` and at no other type"
                 }
                 _ if crate::commands::is_datetime(ty, env) => {
                     "a `DateTime` text has its zone name, such as `Europe/Vienna`, and a path \
@@ -3236,7 +3243,7 @@ fn check_captures(
                 }
                 _ => {
                     "a segment is converted to the parameter's declared type, so a capture \
-                     binds `string`, `int`, `uint`, `decimal`, `Date`, `TimeOfDay`, \
+                     binds `tainted string`, `int`, `uint`, `decimal`, `Date`, `TimeOfDay`, \
                      `Instant`, an enum, a set of allowed values like `'a'|'b'`, or a class \
                      implementing `Parses`. It is never a regex"
                 }
@@ -3266,7 +3273,9 @@ fn derived_path(m: &MethodMember, class: &QName, ctx: &Ctx<'_>, env: &mut Env<'_
         let Some(ty) = sig.and_then(|sig| sig.params.get(index).copied()) else {
             continue;
         };
-        if !converts_from_segment(ty, env)
+        // A plain `string` is an error of its own (`E0752`) whose fix keeps the
+        // capture, so the path has it.
+        if !(converts_from_segment(ty, env) || crate::commands::is_plain_text(ty, env))
             || crate::testing::attribute_named(&param.attributes, crate::derive::QUERY, ctx, env)
                 .is_some()
         {
@@ -3341,7 +3350,7 @@ fn converts_from_query(ty: crate::ty::TypeId, env: &Env<'_>) -> bool {
 /// query value that arrives at it — or `None` where `ty` is not a closed set.
 ///
 /// The narrower question than [`crate::commands::converts_from_string`], which
-/// asks whether a segment converts *at all*: `string`, `int` and every class
+/// asks whether a segment converts *at all*: `tainted string`, `int` and every class
 /// implementing `Parses` all convert, and none of them names a set anything
 /// could be checked against — a `Parses` class narrows nothing, because the
 /// contract says the text either parses or does not and never which texts do.
@@ -3586,6 +3595,16 @@ fn query_params(
             }
         });
         if let Some(ty) = declared
+            && crate::commands::is_plain_text(ty, env)
+        {
+            crate::commands::report_plain_text(
+                code::E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION,
+                &format!("`#[Query] ${name}`"),
+                param,
+                ty,
+                env,
+            );
+        } else if let Some(ty) = declared
             && !converts_from_query(ty, env)
         {
             let described = env.interner.describe(ty);
@@ -3597,7 +3616,7 @@ fn query_params(
                 .with_primary(param.span, "no conversion from a query value")
                 .with_help(
                     "a query value is text, and it is converted to the parameter's type. A \
-                     `#[Query]` parameter binds `string`, `int`, `uint`, `decimal`, `bool` \
+                     `#[Query]` parameter binds `tainted string`, `int`, `uint`, `decimal`, `bool` \
                      (written `1` or `0`), an enum, a set of allowed values like `'a'|'b'`, or \
                      a class implementing `Parses`",
                 ),

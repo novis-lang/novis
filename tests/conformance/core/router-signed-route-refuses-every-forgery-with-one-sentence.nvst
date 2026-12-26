@@ -10,7 +10,7 @@
 class Shop {
     #[Core\Route(path: "/shop/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(int $id, #[Core\Query] string $page = ""): string { return "shown"; }
+    public function show(int $id, #[Core\Query] tainted string $page = ""): string { return "shown"; }
 }
 
 secret bytes $key = Core\Bytes::fill(32, 65);

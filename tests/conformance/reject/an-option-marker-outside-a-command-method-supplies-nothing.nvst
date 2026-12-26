@@ -16,7 +16,7 @@ class Deploy {
 // question — the command *table* is not consulted and does not have to exist.
 class Release {
     #[Core\Command(name: "release", about: "ship it")]
-    public static function release(#[Core\Option] string $target): void {}
+    public static function release(#[Core\Option] tainted string $target): void {}
 }
 
 echo "unreachable\n";

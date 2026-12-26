@@ -8,21 +8,21 @@ class Files
 {
     #[Core\Route(path: '/files/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function one(string $name): string
+    public function one(tainted string $name): tainted string
     {
         return $name;
     }
 
     #[Core\Route(path: '/admin/{area}/{page}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function admin(string $area, uint $page): string
+    public function admin(tainted string $area, uint $page): tainted string
     {
         return $area;
     }
 
     #[Core\Route(path: '/search', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function search(#[Core\Query] string $q = ''): string
+    public function search(#[Core\Query] tainted string $q = ''): tainted string
     {
         return $q;
     }

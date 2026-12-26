@@ -8,11 +8,11 @@
 class Users {
     #[Core\Route(path: "/users/{id}", method: Core\Http\Method::Delete)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function destroy(string $id): string { return "gone " . $id; }
+    public function destroy(tainted string $id): tainted string { return "gone " . $id; }
 
     #[Core\Route(path: "/users/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $id): string { return "user " . $id; }
+    public function show(tainted string $id): tainted string { return "user " . $id; }
 
     #[Core\Route(path: "/users/me", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]

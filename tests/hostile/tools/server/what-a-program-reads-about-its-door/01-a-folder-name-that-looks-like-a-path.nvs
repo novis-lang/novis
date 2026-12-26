@@ -7,7 +7,7 @@ class Files
 {
     #[Core\Route(path: '/files/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $name): string
+    public function show(tainted string $name): string
     {
         return 'one file';
     }

@@ -8,14 +8,14 @@
 // `Class::method` string, so nothing here names it a second time — the word
 // `greet` below selects it and the words past that fill its parameters.
 //
-// `string $name` arrives as the text that was written and the `#[Core\Option]
+// `tainted string $name` arrives as the text that was written and the `#[Core\Option]
 // bool $loud` is a flag, given by being written rather than by carrying a
 // value. The handler's own `uint` is what the process should exit with, and it
 // is what `run` answers.
 class Greeter {
     #[Core\Command(name: "greet", about: "Greet somebody by name")]
-    public static function greet(string $name, #[Core\Option] bool $loud = false): uint {
-        string $greeting = "Hello, " . $name . "!";
+    public static function greet(tainted string $name, #[Core\Option] bool $loud = false): uint {
+        tainted string $greeting = "Hello, " . $name . "!";
         if ($loud) {
             $greeting = Core\Str::upper($greeting);
         }

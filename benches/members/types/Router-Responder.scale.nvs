@@ -8,7 +8,7 @@ class Blog
 {
     #[Core\Route(path: '/post/{slug}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function post(string $slug): Core\Html\Markup
+    public function post(tainted string $slug): Core\Html\Markup
     {
         return html`<h1>{$slug}</h1>`;
     }

@@ -912,7 +912,7 @@ const MATCH_PARAMS_DOC: MethodDoc = MethodDoc {
     params: &[],
     ret: "An array of the captures. Each value is already percent-decoded, so `%20` is a space. \
           Each value has the type of its handler parameter: `{id}` read by `uint $id` is a \
-          number. A `string` capture is `tainted`: it is text from outside the program, which \
+          number. A text capture is a `tainted string`: it is text from outside the program, which \
           you must check before you use it. An optional \
           capture that the path does not have is not in the array. A query key that is absent \
           and has the default `null` is not in the array either. The match from \

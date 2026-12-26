@@ -54,7 +54,7 @@ class Users
 
     #[Core\Route(path: '/users/{id}/files/{path...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(uint $id, string $path): string
+    public function file(uint $id, tainted string $path): tainted string
     {
         return $path;
     }

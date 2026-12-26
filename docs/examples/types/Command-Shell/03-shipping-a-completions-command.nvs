@@ -6,13 +6,13 @@
 class Tool
 {
     #[Core\Command(name: 'deploy', about: 'Push the current build')]
-    public static function deploy(string $target): uint
+    public static function deploy(tainted string $target): uint
     {
         return 0;
     }
 
     #[Core\Command(name: 'completions', about: 'Write a completion script for your shell')]
-    public static function completions(string $shell): uint
+    public static function completions(tainted string $shell): uint
     {
         ?Core\Command::Shell $which = match ($shell) {
             'bash' => Core\Command::Shell::Bash,

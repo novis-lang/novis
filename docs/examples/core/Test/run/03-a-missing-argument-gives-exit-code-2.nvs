@@ -7,7 +7,7 @@ use Core\Test;
 class Backup
 {
     #[Core\Command(name: 'backup', about: 'Copy a database to a file')]
-    public static function backup(string $database): uint
+    public static function backup(tainted string $database): uint
     {
         echo 'saved ', $database, "\n";
         return 0;

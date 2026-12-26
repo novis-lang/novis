@@ -13,7 +13,7 @@ class Seed {
     public static function seed(
         #[Core\Option(short: "f", about: "Do not ask first")] bool $force,
         #[Core\Option] uint $count = 1,
-        string $target = "",
+        tainted string $target = "",
     ): void {
     }
 }

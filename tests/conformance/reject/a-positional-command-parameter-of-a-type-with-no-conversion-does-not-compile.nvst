@@ -21,7 +21,7 @@ class Radio {
     }
 
     #[Core\Command(name: "mix")]
-    public static function mix(float $gain, ?int $track, array<string> $files, string $out): uint {
+    public static function mix(float $gain, ?int $track, array<tainted string> $files, tainted string $out): uint {
         return 0;
     }
 }

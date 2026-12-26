@@ -7,7 +7,7 @@ class Pages
     // Every route also says who may reach it. `Public` means anybody.
     #[Core\Route(path: '/pages/{slug}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $slug): string
+    public function show(tainted string $slug): tainted string
     {
         return $slug;
     }

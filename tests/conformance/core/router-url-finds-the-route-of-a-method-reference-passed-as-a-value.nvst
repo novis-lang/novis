@@ -9,7 +9,7 @@ enum Kind { Book, Game }
 class Shop {
     #[Core\Route(path: "/shop/{kind}/{id}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(Kind $kind, uint $id, #[Core\Query] string $sort = "name"): string {
+    public function show(Kind $kind, uint $id, #[Core\Query] tainted string $sort = "name"): string {
         return "show";
     }
 

@@ -7,7 +7,7 @@ class Pages
     #[Core\Route\Moved(from: '/users/{id}')]
     #[Core\Route(path: '/people/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function person(string $id): string
+    public function person(tainted string $id): tainted string
     {
         return $id;
     }
@@ -16,7 +16,7 @@ class Pages
     #[Core\Route\Moved(from: '/old/{name}')]
     #[Core\Route(path: '/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function top(string $name): string
+    public function top(tainted string $name): tainted string
     {
         return $name;
     }
@@ -24,7 +24,7 @@ class Pages
     #[Core\Route\Moved(from: '/archive/{page?}')]
     #[Core\Route(path: '/{page?}', method: Core\Http\Method::Post)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function archive(string $page = 'none'): string
+    public function archive(tainted string $page = 'none'): tainted string
     {
         return $page;
     }
@@ -32,7 +32,7 @@ class Pages
     #[Core\Route\Moved(from: '/files/{path...}')]
     #[Core\Route(path: '/{path...}', method: Core\Http\Method::Put)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function anyFile(string $path): string
+    public function anyFile(tainted string $path): tainted string
     {
         return $path;
     }
@@ -40,7 +40,7 @@ class Pages
     #[Core\Route\Moved(from: '/files/{path...}')]
     #[Core\Route(path: '/docs/{path...}', method: Core\Http\Method::Delete)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function doc(string $path): string
+    public function doc(tainted string $path): tainted string
     {
         return $path;
     }

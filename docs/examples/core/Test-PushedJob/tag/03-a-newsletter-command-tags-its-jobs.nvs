@@ -10,7 +10,7 @@ class Newsletter
     // Adds one mail job for each reader. The tag is the issue, so a wrong issue
     // can be stopped later with one call.
     #[Core\Command(name: 'send', about: 'Send one issue of the newsletter')]
-    public static function send(string $issue): uint
+    public static function send(tainted string $issue): uint
     {
         array<string> $readers = ['ada@example.com', 'bo@example.com', 'cy@example.com'];
         foreach ($readers as string $reader) {

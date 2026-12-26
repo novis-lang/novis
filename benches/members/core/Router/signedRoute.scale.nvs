@@ -8,7 +8,7 @@ class Files
 {
     #[Core\Route(path: '/files/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function download(string $name): string
+    public function download(tainted string $name): string
     {
         return 'one file';
     }
@@ -28,7 +28,7 @@ class Bench
             'class Files {',
             '    #[Core\Route(path: "/files/{name}", method: Core\Http\Method::Get)]',
             '    #[Core\Access(allow: Core\Audience::Public)]',
-            '    public function download(string $name): string { return "one file"; }',
+            '    public function download(tainted string $name): string { return "one file"; }',
             '}',
             '',
             'class Bench {',

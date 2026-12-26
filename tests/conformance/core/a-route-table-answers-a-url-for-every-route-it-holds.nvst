@@ -128,7 +128,7 @@ echo "named=", Core\Router::url(params: ["id" => 7], route: Posts::show), "\n";
 class Files {
     #[Core\Route(path: "/files/{path...}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function download(string $path): string { return "file " . $path; }
+    public function download(tainted string $path): tainted string { return "file " . $path; }
 }
 --EXPECT--
 routes=8

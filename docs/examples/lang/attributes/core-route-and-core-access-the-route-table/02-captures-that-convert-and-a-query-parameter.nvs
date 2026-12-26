@@ -11,7 +11,7 @@ class Docs
     // `#[Core\Query]` fills `$q` from the query string instead of the path.
     #[Core\Route(path: '/{lang}/docs/{page?}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function page(Lang $lang, uint $page = 1, #[Core\Query] string $q = ''): string
+    public function page(Lang $lang, uint $page = 1, #[Core\Query] tainted string $q = ''): string
     {
         return 'docs';
     }
@@ -19,7 +19,7 @@ class Docs
     // `{path...}` matches everything that is left, the `/` characters included.
     #[Core\Route(path: '/files/{path...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $path): string
+    public function file(tainted string $path): string
     {
         return 'file';
     }

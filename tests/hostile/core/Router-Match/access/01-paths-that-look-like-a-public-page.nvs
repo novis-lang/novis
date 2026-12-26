@@ -11,7 +11,7 @@ class Site
 {
     #[Core\Route(path: '/pages/{slug}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function page(string $slug): string
+    public function page(tainted string $slug): string
     {
         return 'a page';
     }

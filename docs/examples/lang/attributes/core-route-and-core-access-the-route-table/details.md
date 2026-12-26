@@ -34,11 +34,12 @@ classes, and when their captures only have different names, such as `/users/{id}
 `/users/{key}`. One method may have several `#[Core\Route]` lines, one for each HTTP method. They
 must all have the same path. Two different paths on one method are `E0891`.
 
-A capture parameter may be a `string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or a class that implements `Parses`.
+A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
+allowed values such as `"en"|"de"`, or a class that implements `Parses`. The text comes from the
+visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
-`{name...}` parameter that is not a `string`. A `{name?}` parameter with no default value is `E0753`.
+`{name...}` parameter that is not a `tainted string`. A `{name?}` parameter with no default value is `E0753`.
 A `#[Core\Query]` parameter takes the same types as a capture. It may also be `?T $x = null` for
 any of those types `T`. A `?T` with no default, or with a default that is not `null`, is `E0752`.
 A `bool` path capture does not compile, but a `bool` query value does. `#[Core\Query]` on a method
@@ -57,9 +58,9 @@ are a `400`, and the route method does not run:
 For each `400`, `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
 does not convert is a `404`, because then no route matches the request.
 
-Sometimes a wrong link should still show a page. For this, declare the parameter as a `string` with
-a default, such as `string $page = ''`. Any valid UTF-8 text converts to a `string`, so the request
-is not a `400`. Then convert the value in the route method, such as `($page as ?uint) ?? 1`. A bad
+Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
+with a default, such as `tainted string $page = ''`. Any valid UTF-8 text is allowed there, so the
+request is not a `400`. Then convert the value in the route method, such as `($page as ?uint) ?? 1`. A bad
 value gives `1`. A typed parameter is the better choice in most cases, because it checks the value
 for you.
 
@@ -92,7 +93,7 @@ inside `Core\Router::match`, before it returns. If `parse` throws an error, `Cor
 throws the same error.
 
 `$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
-it with `as`. A `string` capture gives a `tainted string`. A name that is not a capture gives `null`.
+it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.

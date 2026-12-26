@@ -5,7 +5,7 @@ class Shop
 {
     #[Core\Route(path: '/shop/{category}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function category(string $category): string
+    public function category(tainted string $category): string
     {
         return 'one category';
     }

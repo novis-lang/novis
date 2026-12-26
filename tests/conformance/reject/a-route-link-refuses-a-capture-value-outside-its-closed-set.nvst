@@ -13,7 +13,7 @@ class Docs {
     // `rule:attributes/access-is-a-required-sibling`: the decision is a required sibling of every `#[Route]`.
     #[Core\Route(path: "/{lang}/docs/{page}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show("en"|"de"|"fr" $lang, string $page, #[Core\Query] "asc"|"desc" $order): string {
+    public function show("en"|"de"|"fr" $lang, tainted string $page, #[Core\Query] "asc"|"desc" $order): tainted string {
         return $lang . "/" . $page . "/" . $order;
     }
 }

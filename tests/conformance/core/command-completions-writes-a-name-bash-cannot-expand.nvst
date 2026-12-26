@@ -12,7 +12,7 @@
 class Tool {
     #[Core\Command(name: "deploy", about: "Push the current build")]
     public static function deploy(
-        string $target,
+        tainted string $target,
         #[Core\Option(long: "x$(id)", about: "An option that tries to run")]
         bool $flag = false,
     ): uint {

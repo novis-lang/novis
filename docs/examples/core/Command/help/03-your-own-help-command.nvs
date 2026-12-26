@@ -6,13 +6,13 @@
 class Tool
 {
     #[Core\Command(name: 'deploy', about: 'Push the current build')]
-    public static function deploy(string $target): uint
+    public static function deploy(tainted string $target): uint
     {
         return 0;
     }
 
     #[Core\Command(name: 'help', about: 'Show what a command does')]
-    public static function help(string $command = ''): uint
+    public static function help(tainted string $command = ''): uint
     {
         try {
             // An empty name means somebody typed `tool help` and nothing else,

@@ -126,7 +126,7 @@ The last line counts the changes. When the two documents are the same, the comma
 `no change`.
 
 The three documents below are for the route above. In `v2.json`, the method has a new parameter:
-`#[Core\Query] string $currency = 'EUR'`. A client may leave it out, because it has a default value.
+`#[Core\Query] tainted string $currency = 'EUR'`. A client may leave it out, because it has a default value.
 In `v3.json`, the parameter has no default value, so every client must send it:
 
 <Terminal src="tools/api-document/diff.term" />

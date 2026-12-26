@@ -10,7 +10,7 @@
 class Fetcher {
     #[Core\Command(name: "fetch", about: "Download one thing")]
     public static function fetch(
-        string $url = "https://example.test",
+        tainted string $url = "https://example.test",
         #[Core\Option(about: "How many times to retry")] uint $retries = 3,
         #[Core\Option(short: "v")] bool $verbose = false,
     ): uint {

@@ -3517,7 +3517,10 @@ The input is what makes a recorded request comparable with another and replayabl
 `request-aware-editor` turns into a `Core\Test::request` case, which writes a placeholder where the
 record says `[redacted]`. Those four headers are replaced by name, before anything reaches the disk,
 because they carry a credential in every application, and a replayed request must not log in as the
-person who sent the original. A header's name stays, so a compare shows that one was sent. The
+person who sent the original. So is each header whose name is one of the credential names above or ends
+in one after a `-`, such as `X-Api-Key` and `X-Auth-Token`. The address in `Referer`, `Location` and
+`Content-Location` loses the credentials of its query string, because it repeats the query of another
+page. A header's name stays, so a compare shows that one was sent. The
 response is what a test made from the record asserts: its status, its key headers and its body, a
 JSON body compared structurally, and what the viewer's compare view diffs between two requests.
 

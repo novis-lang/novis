@@ -14,7 +14,7 @@ class Tool
         about: "it's $(whoami) `id` ; echo no | tee /tmp/x && true",
     )]
     public static function deploy(
-        string $target,
+        tainted string $target,
         #[Core\Option(short: 'n', about: "a'b\"c ] $(id) `pwd`")] bool $dryRun = false,
     ): uint
     {

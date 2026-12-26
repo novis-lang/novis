@@ -2351,8 +2351,10 @@ but the converted value; a `DateTime` also looks its zone up once, and a bracket
 name is refused before the lookup. The converted value is held per in-flight request.
 
 **A converted capture arrives unqualified.** A checked conversion launders
-([`security/taint-propagation`](security.md#security-taint-propagation)), so an integer or enum capture is a plain value, while a `string`
-capture and a trailing-segment capture stay `tainted string`, because nothing about them was checked.
+([`security/taint-propagation`](security.md#security-taint-propagation)), so an integer or enum capture is a plain value. A text capture, a
+trailing-segment capture, a text query value and a text argument are declared `tainted string`, because
+nothing about them was checked. **A plain `string` there is `E0752`, or `E0746` on a command**, and so
+is a trailing `array<string>`. The diagnostic's fix adds the one word. It costs nothing at run time.
 A capture at a class built from text arrives as an instance of that class, which carries no qualifier
 because `tainted` is a property of `string` and `bytes` and never of a class
 ([`security/tainted-qualifier`](security.md#security-tainted-qualifier)) — an implementor that keeps the text in a plain `string` field is
@@ -2372,10 +2374,14 @@ so `allows` reads the loaded record with `$route->parameter(...)` and checks it 
 program when it declares the type. A missing id is the `400` of a refused `parse` and a forbidden one
 the `403` of a denied route, so a program that must not show which ids exist sets the same status for
 `Refusal::BadCapture` and `Refusal::Denied` in `refused`. The time the lookup takes is not hidden: a
-program that must not show whether an id exists even by timing declares the capture `string` and
+program that must not show whether an id exists even by timing declares the capture `tainted string` and
 loads the record in the route method, after `allows`.
 
 **Declined:**
+- **Reading a declared `string` as `tainted string`.** The written type would then be false, and a reader
+  of the method could not see that the value comes from outside.
+- **A warning for a plain `string`.** The program would still compile with a visitor's text in a value
+  every sink accepts.
 - **A `bool` path capture.** A path names a resource and a yes-or-no filters it, which is the query
   string's job. A segment `1` would also be claimed by a `bool` and a `uint` capture at one position.
 - **Reading `true`, `false`, `on`, `yes` or an empty value as a `bool` query value.** One value has
@@ -2388,7 +2394,7 @@ loads the record in the route method, after `allows`.
 - **Percent-decoding a time capture before it converts.** It gives one URL two spellings, which the
   `uint` rule already refuses.
 - **A `bool` query value refused like a `bool` capture.** Every yes-or-no filter would be declared
-  `string` and compared by hand, which is the conversion this rule exists to make once.
+  `tainted string` and compared by hand, which is the conversion this rule exists to make once.
 - **Arming a class table at the door, so the matcher calls `parse`.** It keeps one failure mode for
   every capture, and puts an unbounded, application-authored body on the unauthenticated request path
   ahead of any rate limit.

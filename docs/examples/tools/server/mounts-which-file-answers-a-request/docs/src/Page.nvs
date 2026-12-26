@@ -5,7 +5,7 @@ class Page
 {
     #[Core\Route(path: '/page/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public static function show(string $name): void
+    public static function show(tainted string $name): void
     {
         echo 'page ', $name;
     }

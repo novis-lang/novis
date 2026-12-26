@@ -7,7 +7,7 @@ A `#[Command]` method is `static` and returns `void` or `uint` — `rule:tooling
 // anywhere in it, so there is no instance for a handler to be called on.
 class Deploy {
     #[Core\Command(name: "deploy", about: "push the current build")]
-    public function deploy(string $target): uint { return 0; }
+    public function deploy(tainted string $target): uint { return 0; }
 }
 
 // The second is `Core\Command::run(): uint` read backwards — a handler answers
@@ -15,7 +15,7 @@ class Deploy {
 // there is nothing to report.
 class Release {
     #[Core\Command(name: "release", about: "ship it")]
-    public static function release(string $target): string { return $target; }
+    public static function release(tainted string $target): string { return ""; }
 }
 
 // Both shapes the rule admits, so the refusals above are about those two

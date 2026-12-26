@@ -135,7 +135,7 @@ class Orders
     #[Core\Route(path: '/orders', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
     #[Core\Api(tags: ['Orders'], security: ['key'])]
-    public function index(#[Core\Query] int $page, #[Core\Query] string $sort = 'title'): array<Order>
+    public function index(#[Core\Query] int $page, #[Core\Query] tainted string $sort = 'title'): array<Order>
     {
         return [];
     }
@@ -144,7 +144,7 @@ class Orders
     #[Core\Route(path: '/customers/{name}/open', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
     #[Core\Api(security: ['mtls'])]
-    public function open(string $name): ?int
+    public function open(tainted string $name): ?int
     {
         return null;
     }
@@ -190,7 +190,7 @@ class Catalog
     /// Returns a file from the catalog.
     #[Core\Route(path: '/files/{path...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $path): string
+    public function file(tainted string $path): string
     {
         return 'file';
     }

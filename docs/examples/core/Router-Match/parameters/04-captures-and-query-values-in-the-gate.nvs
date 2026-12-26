@@ -6,7 +6,7 @@ class Shops
 {
     #[Core\Route(path: '/shops/{shop}', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function products(uint $shop, #[Core\Query] uint $page = 1, #[Core\Query] ?string $tag = null): void
+    public function products(uint $shop, #[Core\Query] uint $page = 1, #[Core\Query] ?tainted string $tag = null): void
     {
         // `Core\Request::route()` returns a match that has only the path captures.
         // This route has one capture, `shop`, so this prints `1 value` for each request.

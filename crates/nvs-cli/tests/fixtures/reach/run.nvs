@@ -5,7 +5,7 @@
 class Tool
 {
     #[Core\Command(name: 'greet', about: 'Say hello to somebody')]
-    public static function greet(string $name): uint
+    public static function greet(tainted string $name): uint
     {
         echo 'hello ', $name, "\n";
         return 0;

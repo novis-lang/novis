@@ -8,14 +8,14 @@ class Products
 {
     #[Core\Route(path: '/products', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Role::Customer)]
-    public function list(#[Core\Query] uint $page = 1, #[Core\Query] string $sort = 'name'): string
+    public function list(#[Core\Query] uint $page = 1, #[Core\Query] tainted string $sort = 'name'): string
     {
         return 'products';
     }
 
     #[Core\Route(path: '/products/{sku}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Role::Customer)]
-    public function show(string $sku): string
+    public function show(tainted string $sku): tainted string
     {
         return $sku;
     }
@@ -24,7 +24,7 @@ class Products
     // Novis records the decision and does not read what it means.
     #[Core\Route(path: '/products/{sku}', method: Core\Http\Method::Delete)]
     #[Core\Access(allow: Role::Staff)]
-    public function delete(string $sku): string
+    public function delete(tainted string $sku): tainted string
     {
         return $sku;
     }

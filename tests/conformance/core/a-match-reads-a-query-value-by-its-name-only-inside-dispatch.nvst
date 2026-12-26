@@ -16,7 +16,7 @@ class Search {
         #[Core\Query] uint $page = 1,
         #[Core\Query] ?Mode $mode = null,
         #[Core\Query] bool $all = false,
-        #[Core\Query] ?string $word = null,
+        #[Core\Query] ?tainted string $word = null,
     ): void {
         var $route = Core\Request::route();
         if ($route == null) {

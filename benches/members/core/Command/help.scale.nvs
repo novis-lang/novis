@@ -16,7 +16,7 @@ class Bench
             'class Tool {',
             '    #[Core\Command(name: "deploy", about: "Push the current build")]',
             '    public static function deploy(',
-            '        string $target,',
+            '        tainted string $target,',
             $parameters,
             '    ): uint {',
             '        return 0;',

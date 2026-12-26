@@ -20,7 +20,7 @@ class Docs
 
     #[Core\Route(path: '/{lang}/docs/{page}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show("en"|"de"|"fr" $lang, string $page, #[Core\Query] 1|2|3 $depth): string
+    public function show("en"|"de"|"fr" $lang, tainted string $page, #[Core\Query] 1|2|3 $depth): tainted string
     {
         return $lang . '/' . $page;
     }

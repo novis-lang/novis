@@ -26,7 +26,7 @@ class Docs {
     // `Core\Audience::Public` is `rule:attributes/access-payload`'s case for a route that is genuinely open.
     #[Core\Route(path: "/docs/{page}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $page, #[Core\Query] string $q = ""): string { return $page; }
+    public function show(tainted string $page, #[Core\Query] tainted string $q = ""): tainted string { return $page; }
 
     #[Core\Route(path: "/", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]

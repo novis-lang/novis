@@ -40,7 +40,7 @@ class Pages
 
     #[Core\Route(path: '/admin', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function admin(#[Core\Query] string $x = ''): void
+    public function admin(#[Core\Query] tainted string $x = ''): void
     {
         echo 'ADMIN';
     }

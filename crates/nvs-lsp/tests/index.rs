@@ -665,7 +665,7 @@ final class Shop
 {
     #[Route(path: '/items/{id}', method: Method::Get)]
     #[Access(allow: Audience::Public)]
-    public static function show(string $id): void
+    public static function show(tainted string $id): void
     {
         echo Shop::price($id);
     }

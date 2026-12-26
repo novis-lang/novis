@@ -16,13 +16,13 @@ class Docs {
     // `Core\Audience::Public` is `rule:attributes/access-payload`'s case for a route that is genuinely open.
     #[Core\Route(path: "/docs/{slug}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $slug, #[Core\Query] string $q = ""): string { return $slug; }
+    public function show(tainted string $slug, #[Core\Query] tainted string $q = ""): tainted string { return $slug; }
 
     // `rule:routing/path-grammar`'s third capture form, kept here rather than in its own case
     // because its whole definition is the exception to the rule above.
     #[Core\Route(path: "/files/{rest...}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function file(string $rest): string { return $rest; }
+    public function file(tainted string $rest): tainted string { return $rest; }
 }
 
 // The bound, named on both sides. RFC 3986 § 2.1's unreserved set is the ASCII

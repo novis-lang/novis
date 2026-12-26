@@ -642,9 +642,78 @@ fn a_captures_type_is_one_a_segment_converts_to() {
 
     let diags = check_src(&route_src(
         "  #[Route(path: \"/files/{rest...}\", method: Core\\Http\\Method::Get)]\n  \
-         public function raw(string $rest): string { return \"\"; }\n",
+         public function raw(tainted string $rest): string { return \"\"; }\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
+}
+
+/// `rule:security/route-capture-is-laundered-by-its-type`: nothing checked the
+/// text of a capture or a query value, so a plain `string` would lose its mark.
+#[test]
+fn text_of_a_request_does_not_arrive_as_a_plain_string() {
+    let route = |path: &str, param: &str| {
+        check_src(&route_src(&format!(
+            "  #[Route(path: \"{path}\", method: Core\\Http\\Method::Get)]\n  \
+             public function show({param}): string {{ return \"\"; }}\n"
+        )))
+    };
+    for (path, plain, right) in [
+        ("/p/{slug}", "string $slug", "tainted string $slug"),
+        (
+            "/p/{slug?}",
+            "string $slug = \"a\"",
+            "tainted string $slug = \"a\"",
+        ),
+        ("/p/{slug...}", "string $slug", "tainted string $slug"),
+        (
+            "/p",
+            "#[Core\\Query] string $slug",
+            "#[Core\\Query] tainted string $slug",
+        ),
+        (
+            "/p",
+            "#[Core\\Query] ?string $slug = null",
+            "#[Core\\Query] ?tainted string $slug = null",
+        ),
+    ] {
+        let diags = route(path, plain);
+        assert_eq!(diags.error_count(), 1, "{path} {plain}: {diags:?}");
+        let refused = diags
+            .iter()
+            .find(|d| d.code == Some(code::E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION))
+            .unwrap_or_else(|| panic!("{path} {plain}: {diags:?}"));
+
+        // The one edit it offers writes the parameter that compiles.
+        let [fix] = refused.suggestions.as_slice() else {
+            panic!("{path} {plain}: {refused:?}");
+        };
+        assert!(fix.safe);
+        let mut source = route_src(&format!(
+            "  #[Route(path: \"{path}\", method: Core\\Http\\Method::Get)]\n  \
+             public function show({plain}): string {{ return \"\"; }}\n"
+        ));
+        source.replace_range(
+            fix.span.start as usize..fix.span.end as usize,
+            &fix.replacement,
+        );
+        assert!(source.contains(right), "{source}");
+
+        let diags = route(path, right);
+        assert!(!diags.has_errors(), "{path} {right}: {diags:?}");
+    }
+
+    // An alias hides nothing. It has no edit, because its type is written
+    // somewhere else.
+    let diags = check_src(&with_access(
+        "<?nvs\ntype Slug = string;\nclass Pages {\n  \
+         #[Core\\Route(path: \"/p/{slug}\", method: Core\\Http\\Method::Get)]\n  \
+         public function show(Slug $slug): string { return \"\"; }\n}\n",
+    ));
+    let refused = diags
+        .iter()
+        .find(|d| d.code == Some(code::E_ROUTE_CAPTURE_TYPE_HAS_NO_CONVERSION))
+        .unwrap_or_else(|| panic!("{diags:?}"));
+    assert!(refused.suggestions.is_empty(), "{refused:?}");
 }
 
 #[test]
@@ -777,7 +846,7 @@ fn a_route_parameter_takes_its_type_from_the_method_that_declares_it() {
     // types a segment converts to is asked of the *declaration* rather than of
     // the path — the three spellings below are one path checked three ways,
     // and a `bool`, which no segment converts to, is `E0752`.
-    for ty in ["uint", "int", "string"] {
+    for ty in ["uint", "int", "tainted string"] {
         let diags = check_src(&route_src(&format!(
             "  #[Route(path: \"/users/{{id}}\", method: Core\\Http\\Method::Get)]\n  \
              public function show({ty} $id): string {{ return \"\"; }}\n"
@@ -1043,7 +1112,7 @@ fn an_optional_capture_bound_to_a_parameter_with_no_default_is_a_diagnostic() {
     // `rule:routing/a-trailing-segment-may-be-absent`: what makes the absent segment well-typed is the parameter's
     // *default*, so the refusal is about the default and not about the type —
     // both spellings below convert from a segment and both are still refused.
-    for ty in ["uint", "string"] {
+    for ty in ["uint", "tainted string"] {
         let diags = check_src(&route_src(&format!(
             "  #[Route(path: \"/posts/{{page?}}\", method: Core\\Http\\Method::Get)]\n  \
              public function page({ty} $page): string {{ return \"\"; }}\n"
@@ -1056,7 +1125,7 @@ fn an_optional_capture_bound_to_a_parameter_with_no_default_is_a_diagnostic() {
 
     let diags = check_src(&route_src(
         "  #[Route(path: \"/posts/{page?}\", method: Core\\Http\\Method::Get)]\n  \
-         public function page(string $page = \"1\"): string { return \"\"; }\n",
+         public function page(tainted string $page = \"1\"): string { return \"\"; }\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 }
@@ -1111,7 +1180,7 @@ fn a_capture_or_query_parameter_outside_the_type_list_is_a_diagnostic() {
     let diags = check_src(&with_access(
         "<?nvs\nuse Core\\Route;\nuse Core\\Query;\nclass Orders {\n  \
          #[Route(path: \"/orders\", method: Core\\Http\\Method::Get)]\n  \
-         public function index(#[Query] uint $page = 1, #[Query] string $sort = \"asc\"): \
+         public function index(#[Query] uint $page = 1, #[Query] tainted string $sort = \"asc\"): \
          string { return \"\"; }\n}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
@@ -1466,7 +1535,7 @@ fn a_query_marker_outside_a_route_method_is_refused() {
     // can see it: the route pass by construction visits only the methods a
     // `#[Route]` marks.
     let stray = "<?nvs\nclass Users {\n  \
-                 public function index(#[Core\\Query] string $sort): string { return $sort; }\n}\n";
+                 public function index(#[Core\\Query] tainted string $sort): string { return \"\"; }\n}\n";
     let diags = check_src(stray);
     assert!(reported(&diags, code::E_QUERY_WITHOUT_ROUTE), "{diags:?}");
     assert_eq!(diags.error_count(), 1, "{diags:?}");
@@ -1476,7 +1545,7 @@ fn a_query_marker_outside_a_route_method_is_refused() {
     let diags = check_src(&with_access(
         "<?nvs\nclass Users {\n  \
          #[Core\\Route(path: \"/users\", method: Core\\Http\\Method::Get)]\n  \
-         public function index(#[Core\\Query] string $sort): string { return $sort; }\n}\n",
+         public function index(#[Core\\Query] tainted string $sort): string { return \"\"; }\n}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 
@@ -1484,8 +1553,8 @@ fn a_query_marker_outside_a_route_method_is_refused() {
     // mistake with its own span, so an author who wrote two is told about both.
     let diags = check_src(
         "<?nvs\nclass Users {\n  \
-         public function index(#[Core\\Query] string $sort, #[Core\\Query] uint $page): string \
-         { return $sort; }\n}\n",
+         public function index(#[Core\\Query] tainted string $sort, #[Core\\Query] uint $page): string \
+         { return \"\"; }\n}\n",
     );
     assert_eq!(count(&diags, code::E_QUERY_WITHOUT_ROUTE), 2, "{diags:?}");
 
@@ -1494,12 +1563,12 @@ fn a_query_marker_outside_a_route_method_is_refused() {
     // a userland `Query` is not it.
     let diags = check_src(
         "<?nvs\nuse Core\\Query;\nclass Users {\n  \
-         public function index(#[Query] string $sort): string { return $sort; }\n}\n",
+         public function index(#[Query] tainted string $sort): string { return \"\"; }\n}\n",
     );
     assert!(reported(&diags, code::E_QUERY_WITHOUT_ROUTE), "{diags:?}");
     let diags = check_src(
         "<?nvs\nattribute Query on parameter {}\nclass Users {\n  \
-         public function index(#[Query] string $sort): string { return $sort; }\n}\n",
+         public function index(#[Query] tainted string $sort): string { return \"\"; }\n}\n",
     );
     assert!(!reported(&diags, code::E_QUERY_WITHOUT_ROUTE), "{diags:?}");
 }
@@ -1668,7 +1737,7 @@ fn a_parses_capture_names_no_closed_set_and_changes_no_route_rank() {
          public function show(Slug $slug): string {{ return \"\"; }}\n  \
          #[Core\\Route(path: \"/posts/{{id}}\", method: Core\\Http\\Method::Get)]\n  \
          #[Core\\Access(allow: Core\\Audience::Public)]\n  \
-         public function other(string $id): string {{ return \"\"; }}\n}}\n"
+         public function other(tainted string $id): string {{ return \"\"; }}\n}}\n"
     ));
     assert!(reported(&diags, code::E_DUPLICATE_ROUTE), "{diags:?}");
 }

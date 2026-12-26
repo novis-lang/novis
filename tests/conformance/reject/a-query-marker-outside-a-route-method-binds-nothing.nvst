@@ -19,7 +19,7 @@ class Users {
 class Search {
     #[Core\Route(path: "/search", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function index(#[Core\Query] string $sort): string { return $sort; }
+    public function index(#[Core\Query] tainted string $sort): tainted string { return $sort; }
 }
 
 echo "unreachable\n";

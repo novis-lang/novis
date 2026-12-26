@@ -13,7 +13,7 @@ class Docs {
     // `rule:attributes/access-is-a-required-sibling`: the decision is a required sibling of every `#[Route]`.
     #[Core\Route(path: "/{lang}/docs/{page}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show("en"|"de"|"fr" $lang, string $page): string { return $lang . "/" . $page; }
+    public function show("en"|"de"|"fr" $lang, tainted string $page): tainted string { return $lang . "/" . $page; }
 }
 
 // Written out one literal at a time on purpose: the closed-set check reads what the call

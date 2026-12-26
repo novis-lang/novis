@@ -7,14 +7,14 @@ class Files
 {
     #[Core\Route(path: '/files/{name}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $name, #[Core\Query] string $q = ''): string
+    public function show(tainted string $name, #[Core\Query] tainted string $q = ''): string
     {
         return 'one file';
     }
 
     #[Core\Route(path: '/docs/{rest...}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function docs(string $rest): string
+    public function docs(tainted string $rest): string
     {
         return 'a page';
     }

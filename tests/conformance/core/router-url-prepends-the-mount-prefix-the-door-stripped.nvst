@@ -11,7 +11,7 @@ class Docs {
     // sibling, and `Core\Audience::Public` is the case for a route that is open.
     #[Core\Route(path: "/page/{slug}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function page(string $slug): string { return $slug; }
+    public function page(tainted string $slug): tainted string { return $slug; }
 }
 
 if (Core\Env::context() == Core\Env::Context::Request) {

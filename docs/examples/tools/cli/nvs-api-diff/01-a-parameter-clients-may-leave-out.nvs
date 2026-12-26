@@ -10,7 +10,7 @@ class Orders
     // default value, the change is `breaking`, and the command exits with `1`.
     #[Core\Route(path: '/orders', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function index(#[Core\Query] string $status = 'open'): string
+    public function index(#[Core\Query] tainted string $status = 'open'): tainted string
     {
         return 'orders that are ' . $status;
     }

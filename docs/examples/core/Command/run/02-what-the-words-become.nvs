@@ -8,7 +8,7 @@ class Tool
     #[Core\Command(name: 'deploy', about: 'Push the current build')]
     public static function deploy(
         // A parameter with no attribute takes the next word after the command.
-        string $target,
+        tainted string $target,
         // A flag is `true` when it is written and `false` when it is not.
         #[Core\Option(short: 'n', about: 'Print what would happen')] bool $dryRun = false,
         // `5` arrives here as the number 5, because this parameter says `uint`.

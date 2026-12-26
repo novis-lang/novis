@@ -16,7 +16,7 @@
 class Fetcher {
     #[Core\Command(name: "fetch", about: "Fetch a thing")]
     public static function fetch(
-        string $url,
+        tainted string $url,
         #[Core\Option] uint $retries = 3,
         #[Core\Option] bool $loud = true,
     ): uint {

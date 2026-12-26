@@ -8,7 +8,7 @@ class Pages
     #[Core\Route(path: '/pages/{slug}', method: Core\Http\Method::Get)]
     #[Core\Route(path: '/pages/{slug}', method: Core\Http\Method::Post)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $slug): string
+    public function show(tainted string $slug): string
     {
         return 'one page';
     }

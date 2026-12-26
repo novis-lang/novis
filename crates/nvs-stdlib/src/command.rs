@@ -896,11 +896,18 @@ fn declaration_of(arg: &CommandArg, signature: Option<&MethodRow>) -> String {
     else {
         return String::new();
     };
+    // The reader of the page types text. That the program marks it as coming
+    // from outside says nothing to them.
+    let declared = match declared.as_str() {
+        "tainted string" => "string",
+        "array<tainted string>" => "array<string>",
+        other => other,
+    };
     match &arg.default {
         Some(default) if !(arg.is_option() && arg.conv == ArgConv::Flag) => {
             format!("{declared} = {default}")
         }
-        _ => declared.clone(),
+        _ => declared.to_owned(),
     }
 }
 
@@ -1402,12 +1409,13 @@ mod tests {
     /// The declaration column is read off the handler's own row, so a page
     /// names the type the *source* wrote rather than the conversion the table
     /// carries — `uint` and `int` pick one `ArgConv` between them, and a page
-    /// derived from that arm could not tell them apart.
+    /// derived from that arm could not tell them apart. The mark of a
+    /// `tainted string` is left out.
     #[test]
     fn a_page_names_the_type_each_parameter_was_declared_at() {
         let mut declared = deploy_row();
         declared.param_names = vec!["target".to_owned(), "dryRun".to_owned()].into();
-        declared.param_types = vec!["string".to_owned(), "bool".to_owned()].into();
+        declared.param_types = vec!["tainted string".to_owned(), "bool".to_owned()].into();
         let ctx = dispatching(&["deploy"], vec![declared]);
         let row = deploy();
         assert_eq!(

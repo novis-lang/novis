@@ -7,7 +7,7 @@ class Files
 {
     #[Core\Route(path: '/files/{name}/view', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public static function view(string $name): string
+    public static function view(tainted string $name): tainted string
     {
         return $name;
     }

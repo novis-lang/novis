@@ -8,7 +8,7 @@
 class Docs {
     #[Core\Route(path: "/docs/{slug}", method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(string $slug, #[Core\Query] string $q = ""): string { return $slug; }
+    public function show(tainted string $slug, #[Core\Query] tainted string $q = ""): tainted string { return $slug; }
 }
 
 secret bytes $key = Core\Crypto::generateKey();

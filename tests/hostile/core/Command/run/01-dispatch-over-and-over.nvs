@@ -13,7 +13,7 @@ class Tool
         about: 'Push the current build to one of the very many places this program knows about',
     )]
     public static function deploy(
-        string $target,
+        tainted string $target,
         #[Core\Option(short: 'a', about: 'Print what would happen')] bool $one = false,
         #[Core\Option(short: 'b', about: 'Print what would happen')] bool $two = false,
         #[Core\Option(short: 'c', about: 'Print what would happen')] bool $three = false,

@@ -52,7 +52,7 @@ fn a_command_and_an_option_are_matched_nominally_rather_than_as_shapes() {
     // contribute a command.
     let diags = check_src(
         "<?nvs\nclass Deploy {\n  #[Core\\Command(name: \"deploy\", about: \"Push it\")]\n  \
-         public static function deploy(\n    string $target,\n    \
+         public static function deploy(\n    tainted string $target,\n    \
          #[Core\\Option(short: \"n\", about: \"Print what would happen\")] bool $dryRun,\n  \
          ): void {}\n}\n",
     );
@@ -80,7 +80,7 @@ fn a_bare_option_is_the_whole_attribute_and_carries_no_payload() {
     // pass the payload check that an empty field list walks zero times.
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  public static function deploy(\n    \
-         string $target,\n    #[Option] bool $dryRun,\n  ): void {}\n",
+         tainted string $target,\n    #[Option] bool $dryRun,\n  ): void {}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 }
@@ -172,7 +172,7 @@ fn an_option_on_a_parameter_with_no_conversion_from_string_is_a_diagnostic() {
     // can become is an option that could never be given.
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  public static function deploy(\n    \
-         #[Option] array<string> $targets,\n  ): void {}\n",
+         #[Option] array<tainted string> $targets,\n  ): void {}\n",
     ));
     assert!(diags.has_errors());
 
@@ -189,7 +189,7 @@ fn an_option_on_a_parameter_with_no_conversion_from_string_is_a_diagnostic() {
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  public static function deploy(\n    \
          #[Option] decimal $ratio,\n    #[Option] uint $retries,\n    \
-         #[Option] string $target,\n    #[Option] bool $dryRun,\n  ): void {}\n",
+         #[Option] tainted string $target,\n    #[Option] bool $dryRun,\n  ): void {}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 
@@ -198,9 +198,40 @@ fn an_option_on_a_parameter_with_no_conversion_from_string_is_a_diagnostic() {
     // the marker carries the meaning and the roster follows the marker.
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  public static function deploy(\n    \
-         array<string> $targets,\n  ): void {}\n",
+         array<tainted string> $targets,\n  ): void {}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
+}
+
+/// `rule:security/route-capture-is-laundered-by-its-type`: nothing checked an
+/// argument's text, so a plain `string` would lose its mark.
+#[test]
+fn text_of_a_command_line_does_not_arrive_as_a_plain_string() {
+    for (plain, right) in [
+        ("string $target", "tainted string $target"),
+        (
+            "#[Option] string $target",
+            "#[Option] tainted string $target",
+        ),
+        ("array<string> $targets", "array<tainted string> $targets"),
+    ] {
+        let command = |param: &str| {
+            check_src(&command_src(&format!(
+                "  #[Command(name: \"deploy\")]\n  \
+                 public static function deploy({param}): void {{}}\n"
+            )))
+        };
+        let diags = command(plain);
+        assert_eq!(diags.error_count(), 1, "{plain}: {diags:?}");
+        assert!(
+            diags.iter().any(|d| {
+                d.code == Some(code::E_OPTION_TYPE_HAS_NO_CONVERSION) && d.suggestions.len() == 1
+            }),
+            "{plain}: {diags:?}"
+        );
+        let diags = command(right);
+        assert!(!diags.has_errors(), "{right}: {diags:?}");
+    }
 }
 
 #[test]
@@ -211,7 +242,7 @@ fn an_option_marker_outside_a_command_method_is_refused() {
     // doing: the command pass visits only the methods a `#[Command]` marks, so
     // this is the one mistake it cannot see.
     let diags = check_src(&command_src(
-        "  public static function deploy(\n    #[Option] string $target,\n  ): void {}\n",
+        "  public static function deploy(\n    #[Option] tainted string $target,\n  ): void {}\n",
     ));
     assert!(
         diags
@@ -224,7 +255,7 @@ fn an_option_marker_outside_a_command_method_is_refused() {
     // One report per marker, each with its own span, so an author who wrote
     // two is told about both rather than one per rebuild.
     let diags = check_src(&command_src(
-        "  public static function deploy(\n    #[Option] string $target,\n    \
+        "  public static function deploy(\n    #[Option] tainted string $target,\n    \
          #[Option] bool $dryRun,\n  ): void {}\n",
     ));
     assert_eq!(diags.error_count(), 2, "{diags:?}");
@@ -234,7 +265,7 @@ fn an_option_marker_outside_a_command_method_is_refused() {
     // declaration every other test in this file writes.
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  public static function deploy(\n    \
-         #[Option] string $target,\n  ): void {}\n",
+         #[Option] tainted string $target,\n  ): void {}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 
@@ -243,7 +274,7 @@ fn an_option_marker_outside_a_command_method_is_refused() {
     // refusal has an opinion about.
     let diags = check_src(
         "<?nvs\nattribute Option on parameter {}\nclass Deploy {\n  \
-         public static function deploy(#[Option] string $target): void {}\n}\n",
+         public static function deploy(#[Option] tainted string $target): void {}\n}\n",
     );
     assert!(
         !diags
@@ -257,7 +288,7 @@ fn an_option_marker_outside_a_command_method_is_refused() {
 /// — enough for the table to be a table rather than a row.
 const PROGRAM: &str = "<?nvs\nuse Core\\Command;\nuse Core\\Option;\nclass Deploy {\n  \
                        #[Command(name: \"deploy\", about: \"Push the current build\")]\n  \
-                       public static function deploy(\n    string $target,\n    \
+                       public static function deploy(\n    tainted string $target,\n    \
                        #[Option(short: \"n\", about: \"Print what would happen\")] bool $dryRun,\n    \
                        #[Option] uint $retries = 3,\n  ): uint { return 0; }\n\n  \
                        #[Command(name: \"status\")]\n  \
@@ -387,7 +418,7 @@ fn a_declared_default_crosses_as_the_text_a_command_line_would_have_written() {
     let (diags, exprs) = check_src_table(
         "<?nvs\nuse Core\\Command;\nuse Core\\Option;\nclass Run {\n  \
          #[Command(name: \"run\")]\n  public static function run(\n    \
-         string $tag = \"wip\",\n    #[Option] int $offset = -2,\n    \
+         tainted string $tag = \"wip\",\n    #[Option] int $offset = -2,\n    \
          #[Option] bool $loud = true,\n  ): void {}\n}\n",
     );
     assert!(!diags.has_errors(), "{diags:?}");
@@ -452,9 +483,9 @@ fn a_duplicate_command_name_is_a_diagnostic() {
     // class, a parameter list or an option spelling is not it.
     let diags = check_src(&command_src(
         "  #[Command(name: \"deploy\")]\n  \
-         public static function deploy(#[Option] string $target): void {}\n  \
+         public static function deploy(#[Option] tainted string $target): void {}\n  \
          #[Command(name: \"ship\")]\n  \
-         public static function ship(#[Option] string $target): void {}\n",
+         public static function ship(#[Option] tainted string $target): void {}\n",
     ));
     assert!(!diags.has_errors(), "{diags:?}");
 }

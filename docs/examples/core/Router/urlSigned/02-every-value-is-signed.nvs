@@ -5,7 +5,7 @@ class Files
 {
     #[Core\Route(path: '/files/{id}', method: Core\Http\Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
-    public function show(uint $id, #[Core\Query] string $size = ''): string
+    public function show(uint $id, #[Core\Query] tainted string $size = ''): string
     {
         return 'one file';
     }

@@ -4,7 +4,7 @@ namespace Shop;
 class Report
 {
     #[Core\Command(name: 'Shop-report', about: 'Prints the price of one item')]
-    public static function run(string $code): uint
+    public static function run(tainted string $code): uint
     {
         ?Item $item = Catalog::find($code);
         if ($item == null) {
