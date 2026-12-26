@@ -283,8 +283,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   `crates/nvs-runtime/src/helpers.rs:1` and `crates/nvs-runtime/src/dispatch.rs:1`.
 - [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
   - [x] `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are `guarded`.
-  - [ ] The files of `ctx/` are `guarded`.
-  - [ ] The files that hold memory are `guarded`: `array/constants.rs`, `blocks.rs`, `budget.rs`, `release.rs`, `owned.rs` and the like.
+  - [x] The files of `ctx/` are `guarded`.
+  - [ ] The files that hold memory are `guarded`: `arith.rs`, `blocks.rs` and `budget.rs` are left.
   - [ ] The files that call the system are `guarded`: `beneath.rs`, `child_watch.rs`, `crash.rs`, `terminal.rs` and the like.
 - [x] Each `Send` and `Sync` written by hand has a reason that holds for every field.
 
@@ -344,13 +344,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs`, `array.rs`, `alloc.rs`, `throwable.rs`,
-`helpers.rs`, `dispatch.rs`, `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are
-`guarded`, and so are five of `nvs-stdlib`: `db/bind.rs`, `issue.rs`, `ldap/mod.rs`, `mail/send_error.rs` and `queue.rs`. The register has 341
-`unexamined` rows, and 29 of them are files of `nvs-runtime`. Clippy was green at the last commit.
+Stages 1 to 4 are done. In stage 5, 14 files of `nvs-runtime` are `unexamined`, and `### Next` names them. Five files of `nvs-stdlib` are `guarded`.
+The register has 324 `unexamined` rows. Clippy was green at the last commit.
 
-- **Five new tests are green, and none was run against broken code.** They count references in `sequence.rs`, `later.rs`, `record.rs` and `callable.rs`.
-  That each one goes red when the contract breaks was read, not shown.
+- **Fourteen new tests are green, and none was run against broken code.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
+  `script.rs`, `array/constants.rs` and six files of `ctx/`. That each one goes red when the contract breaks was read, not shown. The case of
+  `tests/process_heap.rs` also ends a thread between two others now. It is green too, and was not run against a broken list.
+- **The older tests that the 17 new rows name were read, and did not run in this session.**
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
 
@@ -374,33 +374,11 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
 - [ ] `data/security-claims.json:12140`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
   Three readers proposed the tests below from the code. Read each one before its row names it. Paths are under `crates/nvs-runtime/src/` where no crate
   is named, and `stdlib`, `host`, `codegen` and `cli` are the crates `nvs-stdlib` and so on.
-  - [ ] `crates/nvs-runtime/src/ctx/error.rs:383`, with the other files of `ctx/`:
-    - `current.rs`: `a_context_is_used_again_after_a_release_reached_it`. `deprecated.rs`: `throw_raises_a_deprecated_error_carrying_the_message`.
-    - `error.rs`: `a_seeded_site_names_the_raising_frame_and_leaves_a_named_one_alone` and
-      `a_pending_object_outside_the_throwable_tree_unwinds_intact_and_matches_no_catch`.
-      Missing: `new_shape` with a string field, and its release for an unknown label (`:383`), and a counted slot through `:707`.
-    - `held.rs`: `class_info_methods_is_one_row_per_declared_method_in_name_order` (stdlib `reflect.rs`). Missing: a second `keep_roster` on one key (`:1144`).
-    - `hooks.rs`: `on_limit_keeps_the_last_handler_and_runs_it_once` (stdlib `fatal.rs`). Missing: the same count for the handlers replaced at `:119` and `:735`.
-    - `inbound.rs`: `json_decodes_the_body_and_the_second_call_answers_the_held_value` (stdlib `request.rs`). Missing: `discard` (`:2040`) with a counted string.
-    - `isolate.rs`: `installing_statics_materializes_one_slot_per_declared_default`, and `args_answers_the_isolates_own_value_as_a_second_reference` (stdlib `script.rs`).
-    - `mod.rs`: `a_limit_fatal_runs_no_on_exit_hook` (stdlib `script.rs`). Missing: a deferred callable that never ran (`:1971`).
-    - `safepoint.rs`: `a_limit_or_cancel_safepoint_is_fatal_and_uncatchable`, and `a_runaway_recursion_reports_a_limit_rather_than_faulting` (codegen `stack_limit.rs`).
-    - `trace.rs`: `a_call_probe_records_the_callee_and_the_status_it_is_handed`, and `a_counted_copy_never_reads_a_value_its_call_freed` (codegen `in_place_writes.rs`).
-    - `visibility.rs`: `a_private_method_declared_again_belongs_to_the_class_that_declared_it` (stdlib `reflect.rs`).
-  - [ ] `crates/nvs-runtime/src/release.rs:126`, with the other files that hold memory:
-    - `arith.rs` has no `unsafe` code, only the attribute `no_mangle`.
-    - `release.rs`: `an_acyclic_array_graph_releases_every_allocation` (`array.rs`) and `an_acyclic_object_graph_releases_every_allocation` (`object.rs`).
-    - `owned.rs`: `a_callback_that_writes_to_the_subject_walks_what_it_started_with` (stdlib `arr.rs`), and
-      `a_cancelled_owning_member_leaves_its_subject_with_the_caller` (`abi.rs`).
+  - [ ] `crates/nvs-runtime/src/budget.rs:1374`, with the other files that hold memory:
     - `budget.rs`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and `contexts_dropped_out_of_order_leave_the_thread_clean`
-      (host `tests/thread_clean.rs`).
-    - `budget/registry.rs`: `the_sum_counts_an_ended_threads_bytes_until_another_thread_frees_them` (`crates/nvs-runtime/tests/process_heap.rs`).
-      Missing: the end of a middle thread.
-    - `source.rs`: `a_source_round_trips_through_the_bytes_a_unit_bakes`, `a_restricted_act_list_round_trips_and_leaves_the_source_alone` and
-      `the_borrowed_member_is_the_decoded_one`.
-    - `script.rs`: `a_scoped_resolver_puts_back_the_one_it_covered`. Missing: the count of the map after `bound_arguments` (`:601`), and a panic inside `scoped`.
-    - `array/constants.rs`. Missing: `holders()` before and after `nvs_array_constant` (`:261`).
-    - `blocks.rs`. Missing: every contract. No test and no CI step turns the feature `blocks` on.
+      (host `tests/thread_clean.rs:864`). Read the helpers that the second one calls first. The case of `tests/process_heap.rs` runs the allocator's four methods in part.
+    - `arith.rs:39` has no `unsafe` code, only the attribute `no_mangle`. Its guard may be a test that calls the exported function.
+    - `blocks.rs`. Missing: every contract. No test and no CI step turns the feature `blocks` on, so its guard needs a CI step too.
   - [ ] `crates/nvs-runtime/src/beneath.rs:555`, with the other files that call the system:
     - `beneath.rs`: `removes_reads_and_lists_what_is_there`, `rename_moves_the_name_and_replaces_the_destination`, `rename_new_never_replaces_and_moves_to_a_free_name`
       and `a_planted_link_is_never_followed`. Missing: a count of the open descriptors or handles, and `link_then_unlink` (`:749`).
@@ -427,7 +405,8 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
 - For stage 6, in `crates/nvs-codegen/src/lib.rs`: `call_on_new_instance` (`:1181`), `call_static` (`:1243`), `call_static_as` (`:1267`) and
   `build_fixture` (`:1328`) are safe, and they compare the number of arguments at most.
 
-The full gate of the last two sessions' reasons may be red in a doc link of the new comments, because `verify --doc` did not run.
+The full gate of the last sessions' reasons and new tests may be red in a doc link of the new comments, because `verify --doc` did not run, and in the
+unsafe register and the numbers page, because the tests have new `unsafe` blocks.
 
 The full gate of the owned answer may be red in these:
 
