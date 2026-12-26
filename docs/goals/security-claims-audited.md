@@ -388,13 +388,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 172 `unexamined` rows. 30 rows of `limits` are `guarded` now. The tests they name were read, and none of them ran. A name lookup that ignores its caller's time limit is suspected and not fixed: it is an item of `### Next`.
+Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 171 `unexamined` rows. 31 rows of `limits` are `guarded` now. The tests of 30 of them were read and did not run.
 
+- **A name lookup ends at its caller's time limit** (`pinned_addresses` and `resolve_addresses`, `crates/nvs-runtime/src/capability.rs`, `Ctx::off_core_by`). The four doors that pin an address take the caller's instant, and a lookup that runs out of time throws `TimeoutError`. The HTTP members, `Core\Net::connect`, `Datagram::send`, `Core\Db::open`, `Core\Ldap::open`, the LDAP blocks and the shared cache pass theirs. `Core\Http::allowUrl` ends at `[http.client] deadline`. A `[db.<name>]` lookup ends at `wall_time` too. It is no hole by `SECURITY.md`, because only the request itself waits, so its entry has no vector. Two new tests ran by name and are green: `a_lookup_ends_at_the_earlier_of_the_callers_limit_and_the_wall_deadline` and `every_lookup_ends_at_the_calls_deadline` (`http.rs`). Neither was run on the old code. No test covers the lookup of a socket, `extension_send`, `push_send`, `Core\Net`, `Core\Db`, LDAP or the cache.
 - **No hole is open. A queue job with no attempt left is moved to the dead letters and does not run** (`spent`, `crates/nvs-cli/src/worker.rs`). `round` covers every dialect. The four dead-letter statements write at most `max_attempts` into `attempts`. The new test ran on SQLite alone, and only `bun nv db-matrix` runs the changed statements of the other dialects. Until the move, `status` may show one attempt too many.
 - **A pooled connection's `lifetime` starts at its connect** (`Lease::ends`, `crates/nvs-runtime/src/pool.rs`), and mail has an idle time of its own (`Ticket::closed_when_unused_for`).
 - **A `0` is refused for the six size and time limits** (`Zero::Refused`, `crates/nvs-config/src/value.rs`). No boot, `push`, `spawn` or schedule was run with a zero.
-- **The handler of `Core\Fatal::onLimit` runs to its last line after a CPU-time or wall-time stop** (52512a095d). The wall-time stop had the same cause. Two new cases were red before the fix and are green, the changed test of
-  `crates/nvs-host/tests/limits.rs` is green, and so are the build and clippy. A sort or a regular expression that runs while a late expiry lands may still stop the handler (`Ctx::deadline_word`). It fails closed.
+- **The handler of `Core\Fatal::onLimit` runs to its last line after a CPU-time or wall-time stop** (52512a095d). The wall-time stop had the same cause. Two new cases were red before the fix and are green, the changed test of `crates/nvs-host/tests/limits.rs` is green, and so are the build and clippy. A sort or a regular expression that runs while a late expiry lands may still stop the handler (`Ctx::deadline_word`). It fails closed.
 - **Two readers traced the 94 rows of `limits`.** What they found is in `### Next`. Only `queue.max_attempts` and the five `pool.lifetime` rows are `guarded`: no session checked the tests they name.
 
 - **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
@@ -418,19 +418,14 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] Start with the next item, the name lookup. Then these rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), whose enforcement has a test and where no test was found that a written value arrives:
+- [ ] Start with these rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), whose enforcement has a test and where no test was found that a written value arrives:
   - `server.body_idle_timeout` and `server.write_idle_timeout` (`a_stalled_body_is_closed_at_the_body_wait`, `a_client_that_reads_no_answer_is_closed_at_the_write_wait`, `crates/nvs-server/src/serve.rs`).
   - `log.keep` and `log.max_size` (`a_full_file_shifts_up_and_the_oldest_past_keep_is_deleted`, `crates/nvs-runtime/src/logfile.rs`), `metrics.max_series` (`a_new_series_past_max_series_is_refused_and_the_old_ones_survive`,
     `crates/nvs-runtime/src/metrics.rs`) and `debug.remote.max_window` (`capture_window_an_arm_past_the_ceiling_names_the_key_that_limits_it`, `crates/nvs-config/src/capture.rs`).
   - `limits.max_script_depth` may be complete: `a_spawn_past_max_script_depth_is_a_breach_naming_the_depth_and_the_ceiling` (`crates/nvs-runtime/tests/configured_limits.rs`) writes a value. Its body was not read.
-- [ ] A name lookup ignores the caller's own time limit (`crates/nvs-runtime/src/capability.rs:688`). This breaks `rule:http-server/one-deadline-covers-the-whole-call`. It was read in the code and not run, and no fix is written:
-  - The cause: `pinned_addresses` (`crates/nvs-runtime/src/capability.rs:688`) gives the lookup `Ctx::off_core_deadline` alone, which is `None` where no `wall_time` is set. Then only the system's resolver ends the wait.
-  - The HTTP client: `exchanged`, `extension_send` and `push_send` (`crates/nvs-stdlib/src/http.rs:4275`, `:4630`, `:4706`) and `connected` (`http/socket.rs:528`) start `deadline` after the first lookup. `repinned` (`http.rs:3461`) looks up each redirect's host
-    with no part of `deadline`.
-  - The same cause: `Core\Net::connect` and `Datagram::send` (`net.rs:1456`, `:1877`), `Core\Db::open` (`db/open.rs:842`), `Core\Ldap::open` (`ldap/mod.rs:673`), the LDAP block's `walk` (`ldap/mod.rs:589`) and `SharedStore::resolved` (`cache.rs:2626`).
-    FTP, SFTP, IMAP, `mail/oauth.rs` and the HTTP proxy already pass their own instant. `address_of` (`db/open.rs:140`) takes a deadline, and its callers were not read. `Core\Http::allowUrl` has no limit of its own.
-  - A way to fix it: `pinned_addresses`, `pinned_address`, `pin_host` and `pin_host_addresses` take the caller's instant, and the earlier of it and the wall deadline goes to the resolver. The HTTP deadline starts before the first lookup.
-  - A test: `install_resolver` (`capability.rs:579`) sets a resolver per thread, and it receives the instant. `a_slow_lookup_leaves_the_core_free_for_another_task` (`http.rs`) shows the use. `http.client.deadline` stays `unexamined` until then.
+- [ ] Two small gaps beside the name lookup (`crates/nvs-runtime/src/capability.rs:639`), read in the code and not run:
+  - The lookup of the HTTP proxy's own host (`tunnel`, `crates/nvs-stdlib/src/http/transport.rs`) ends at the connect budget and not at `wall_time`.
+  - `Core\Db::open` and `Core\Db::connect` with no `timeout`, in a request with no `wall_time`, have no limit for the lookup or the handshake.
 - [ ] The rows of `crates/nvs-config/src/defaults.rs:533` with no test, by the readers. Each needs one:
   - One test in `crates/nvs-config/src/server.rs` that writes all five waits would show that `server.body_idle_timeout` and `server.write_idle_timeout` arrive. The enforcement of both has a test.
   - A written value that no test shows to arrive: `limits.fatal_reserve_memory`, `limits.max_script_depth`, `image.max_pixels` (`crates/nvs-cli/src/extensions.rs:1137`), `server.watchdog_margin`, `debug.spool_max`, `http.client.pool_idle` and
@@ -455,6 +450,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the name lookup may be red in these. None of them ran:
+
+- The other tests of `capability.rs`, `http.rs`, `http/socket.rs`, `http/transport.rs`, `net.rs`, `db/open.rs`, `ldap/mod.rs` and `cache.rs`, `crates/nvs-stdlib/tests/ldap.rs`, and
+  `every_settable_key_changes_what_a_request_does`. A test where a call has a wrong `deadline` and a refused host, because the `deadline` is judged first now.
+- The proofs and website stamps of the five features that the new entry names, whose pages do not name the lookup. `docs/ground-rules.md` for the changed rule, and a doc link.
 
 The full gate of the spent job and of the pool's lifetime may be red in these. None of them ran:
 
