@@ -2,7 +2,7 @@
 had no `key`, `key()` returns `null`. `Core\Test::pushedJobs()` returns one `Core\Test\PushedJob` for
 each job, and `key()` is one of its methods.
 
-A key stops the same job from being added twice. If an earlier job of the test has the same key,
+A key stops the same job from being added twice. If an earlier job of the test in the same queue has the same key,
 `push` adds no job and returns the id of the earlier job. So the list has the job once. This works in
 a test the same way it works with a real queue.
 

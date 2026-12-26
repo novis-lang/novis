@@ -252,6 +252,34 @@ pub fn migration(driver: nvs_db::Driver) -> Vec<Migration> {
 /// spelling for four dialects, so the tightest backend's limit is the value's limit.
 const KEY_WIDTH: u32 = 255;
 
+/// What `push` writes into `dedupe_key` and `dedupe_pending` for `key` in `queue`: the SHA-256 of
+/// both, as 64 lower-case hex digits.
+///
+/// **A key belongs to its queue** (`rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`),
+/// and the unique key covers one column, so that one column names both. The queue's length comes
+/// first, so no two pairs hash the same bytes.
+///
+/// **Hex compares exactly on every backend**, for [`TOKEN_WIDTH`]'s reason: a case-insensitive
+/// collation takes `A` and `a` as one text, and a MySQL without strict mode cuts a long one. It
+/// also fits [`KEY_WIDTH`] whatever the length of the key.
+///
+/// What it spends: one hash per keyed push, and the key's text is not readable in the table.
+fn dedupe_slot(queue: &str, key: &str) -> String {
+    use sha2::{Digest as _, Sha256};
+    use std::fmt::Write as _;
+
+    let mut digest = Sha256::new();
+    digest.update((queue.len() as u64).to_be_bytes());
+    digest.update(queue.as_bytes());
+    digest.update(key.as_bytes());
+    let mut slot = String::with_capacity(64);
+    for byte in digest.finalize() {
+        // Writing to a `String` never fails.
+        let _ = write!(slot, "{byte:02x}");
+    }
+    slot
+}
+
 /// How wide the `token` column of both queue tables is: a job's sixteen random bytes as 32
 /// lower-case hex digits ([`fresh_token`]).
 ///
@@ -605,7 +633,7 @@ pub fn schema_shortfall(live: &nvs_db::Schema) -> Vec<String> {
 /// right.
 ///
 /// **`$1` is written into two columns and bound once.** `dedupe_key` is what the job was pushed
-/// under and stays on the row for as long as the row does; `dedupe_pending` is
+/// under, as [`dedupe_slot`] writes it, and stays on the row for as long as the row does; `dedupe_pending` is
 /// `rule:core-classes/queue-storage-is-a-table`'s guarantee, the column [`schema`] puts a plain
 /// unique key over, and it holds that key only while the job is pending — [`CLAIM_POSTGRES`],
 /// [`SUCCEEDED_POSTGRES`] and [`CANCEL_POSTGRES`] clear it and [`RETRY_POSTGRES`] restores it from
@@ -2961,8 +2989,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "key",
             desc: "A key that stops duplicate jobs. While a job with this key is still pending, a \
-                   second `push` with the same key adds nothing. It returns the id of the pending \
-                   job.",
+                   second `push` with the same key to the same queue adds nothing. It returns the \
+                   id of the pending job. Another queue can have a job with the same key.",
             shape: &[],
         },
         ParamDoc {
@@ -4921,7 +4949,8 @@ fn push(
     // integers a second time. A text parameter's octets are the string's own on both dialects, so the four
     // strings are borrowed and only the numbers are rendered; SQLite takes neither form, and
     // [`Sent`] is where its own values are built.
-    let dedupe = key.as_deref().map(str::as_bytes);
+    let slot = key.as_deref().map(|key| dedupe_slot(&queue, key));
+    let dedupe = slot.as_deref().map(str::as_bytes);
     let tagged = tag.as_deref().map(str::as_bytes);
     let queued = queue.as_bytes();
     let scripted = script.as_bytes();
@@ -4982,7 +5011,7 @@ fn push(
         // [`INSERT_SQLITE`]'s slots, which are the framed dialect's in the framed dialect's
         // order — the same value in `dedupe_key` and `dedupe_pending` among them.
         Queued::Sqlite(sqlite) => {
-            let keyed = sqlite_text(key.as_deref());
+            let keyed = sqlite_text(slot.as_deref());
             let values = vec![
                 sqlite_text(Some(&queue)),
                 sqlite_text(Some(&script)),
@@ -5004,7 +5033,7 @@ fn push(
                 },
                 sqlite_text(Some(&token)),
             ];
-            push_in_sqlite(sqlite, key.as_deref(), values, &block, &mut spans)?
+            push_in_sqlite(sqlite, slot.as_deref(), values, &block, &mut spans)?
         }
     };
     spans.file(ctx);
@@ -9003,6 +9032,28 @@ mod tests {
             "and which admits one pending job: {}",
             desc("key")
         );
+    }
+
+    /// One key in two queues is two slots, and so are two pairs whose joined text is equal or
+    /// that differ only in case. Every slot fits its column.
+    #[test]
+    fn a_dedupe_slot_belongs_to_one_queue_and_one_key() {
+        let long = "k".repeat(1_000);
+        let pairs = [
+            ("mail", "7"),
+            ("reports", "7"),
+            ("mail7", ""),
+            ("mail", "a"),
+            ("mail", "A"),
+            ("mail", long.as_str()),
+        ];
+        let slots: std::collections::BTreeSet<String> = pairs
+            .iter()
+            .map(|(queue, key)| super::dedupe_slot(queue, key))
+            .collect();
+        assert_eq!(slots.len(), pairs.len());
+        assert!(slots.iter().all(|slot| slot.len() == 64));
+        assert!(slots.contains(&super::dedupe_slot("mail", "7")));
     }
 
     /// `rule:concurrency/queue-deletion-is-explicit-and-bounded` as the reference states it, which

@@ -7,7 +7,8 @@ backend, and the backend nobody wrote is indistinguishable from one nobody suppo
 **At most one *pending* job per dedupe key, and what enforces it is a plain column under a plain
 unique key.** The jobs table carries `dedupe_pending`, which the statements maintain: it holds the
 job's `dedupe_key` while the job is pending and `null` once it is claimed, succeeded, cancelled or
-dead-lettered. A partial index (`… where state = 0`) and a stored generated column each say the same
+dead-lettered. `dedupe_key` names the queue and the key together
+(`rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`). A partial index (`… where state = 0`) and a stored generated column each say the same
 thing, and neither is in `rule:core-classes/schema-is-a-value`'s vocabulary — they are two dialects'
 answers to one requirement, which is exactly what a schema value exists to stop being. A null
 collides with nothing on any of the five, because a unique key's nulls are distinct on every backend

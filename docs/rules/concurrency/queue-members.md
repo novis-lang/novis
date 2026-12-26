@@ -76,7 +76,7 @@ pushes.
 The shape is `rule:core-api/shape-rules` throughout: subject first, one trailing options shape,
 nothing mutates, failure throws, absence is `?T`. `push`'s options are the job's own — its queue, its
 earliest run time, its attempt ceiling, its backoff base, a dedupe `key` that admits at most one
-pending job per key, a `tag` that names a group instead
+pending job per key of its queue, a `tag` that names a group instead
 (`rule:concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`), and the isolate's limits and grants
 (`rule:concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue`).
 

@@ -685,6 +685,13 @@
       ],
       "text": "The options `mount` and `mountName` of `Core\\Test::request` no longer accept `tainted` text, because your program reads both as trusted text.",
       "instead": "Write the mount as a constant string in the test."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "The `key` of `Core\\Queue::push` now belongs to its queue. Before, a waiting job in one queue stopped a job with the same key in another queue, and `push` returned an id that matched no job. Upper and lower case letters in a key are now different on every database."
     }
   ],
   "unseen": {

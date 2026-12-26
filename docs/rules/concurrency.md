@@ -1578,7 +1578,7 @@ pushes.
 The shape is [`core-api/shape-rules`](core-api.md#core-api-shape-rules) throughout: subject first, one trailing options shape,
 nothing mutates, failure throws, absence is `?T`. `push`'s options are the job's own — its queue, its
 earliest run time, its attempt ceiling, its backoff base, a dedupe `key` that admits at most one
-pending job per key, a `tag` that names a group instead
+pending job per key of its queue, a `tag` that names a group instead
 ([`concurrency/a-tag-groups-jobs-and-a-key-dedupes-them`](concurrency.md#concurrency-a-tag-groups-jobs-and-a-key-dedupes-them)), and the isolate's limits and grants
 ([`concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue`](concurrency.md#concurrency-a-jobs-budget-and-grants-are-recorded-at-enqueue)).
 
@@ -1602,6 +1602,16 @@ tenant, an upload — so that something can later be said about all of them at o
 admit **one**, enforced by the unique index over the released-when-claimed column
 ([`core-classes/queue-storage-is-a-table`](core-classes.md#core-classes-queue-storage-is-a-table)). Folding the two would cap every group at one pending
 job, silently, at the enqueue that created it.
+
+**A key belongs to its queue.** The same key in two queues is two jobs. Two parts of a program choose
+their keys apart, and one key over the whole table would let a job of one queue stop a job of another:
+the second push would store nothing and return an id that names no job. The two dedupe columns hold the
+SHA-256 of the queue and the key as hex, so the unique key over one column covers both. Hex also
+compares exactly under a case-insensitive collation, and it fits the column whatever the key's length.
+
+- **Speed.** One hash per keyed push, beside a round trip to the database.
+- **Usability.** An operator who reads the table sees no key text. The queue, the script and the tag
+  are still readable.
 
 A tag is inert on the request path. Nothing claims on it, nothing dedupes on it, and no statement a
 worker runs reads it; it is written by `push`, indexed with its queue, and read by
@@ -1645,6 +1655,8 @@ rolled back and can be run again. Both kinds are the ones `runTransaction`'s `re
   it is a different unindexed dialect on each of [`core-classes/db-one-api`](core-classes.md#core-classes-db-one-api)'s backends, over the one
   table in the runtime that grows without bound. A tag gives the same result in one indexed column on
   every backend.
+- **A unique key over the queue and the key as two columns.** `nvs queue migrate` never drops a key, so
+  every live queue would keep the old one beside it, and the old one still refuses the second queue's job.
 - **`key` as the group.** It would cap every group at one pending job (above).
 
 <sub>See also [`concurrency/queue-members`](concurrency.md#concurrency-queue-members), [`concurrency/queue-deletion-is-explicit-and-bounded`](concurrency.md#concurrency-queue-deletion-is-explicit-and-bounded), [`core-classes/queue-storage-is-a-table`](core-classes.md#core-classes-queue-storage-is-a-table).</sub>

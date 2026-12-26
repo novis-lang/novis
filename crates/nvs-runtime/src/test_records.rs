@@ -146,13 +146,15 @@ impl TestRecords {
     }
 
     /// Keeps one job and returns its id and token. `job.id` is ignored: the job gets the next id
-    /// of the test's list. A job whose `key` an earlier job of this test has is not kept, and the
-    /// earlier job's id and token are returned. Nothing claims a job under `nvs test`, so every
+    /// of the test's list. A job whose `key` an earlier job of this test in the same
+    /// queue has is not kept, and the earlier job's id and token are returned. Nothing claims a job under `nvs test`, so every
     /// kept job is pending, as the unique key over pending jobs reads it.
     pub fn push_job(&self, mut job: KeptJob) -> (u64, String) {
         let mut jobs = self.jobs.borrow_mut();
         if let Some(key) = job.key.as_deref()
-            && let Some(pending) = jobs.iter().find(|kept| kept.key.as_deref() == Some(key))
+            && let Some(pending) = jobs
+                .iter()
+                .find(|kept| kept.queue == job.queue && kept.key.as_deref() == Some(key))
         {
             return (pending.id, pending.token.clone());
         }
