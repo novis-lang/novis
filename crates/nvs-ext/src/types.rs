@@ -156,6 +156,24 @@ pub static CORE_CLASSES: &[CoreRecord] = &[
 ];
 
 impl NovisType {
+    /// Whether a value of this type can have a `Core\Uri` in it, at any depth.
+    ///
+    /// It is the one class of [`CORE_CLASSES`] whose record is free text that a member gives back
+    /// as a plain `string`. A class has no `tainted` form, so a result with one in it cannot carry
+    /// the mark. The other classes are numbers, a zone the zone database knows, or bytes that
+    /// `Core\Uuid::toBytes` and `Core\Crypto\PublicKey::write` return `tainted`.
+    #[must_use]
+    pub fn has_uri(&self) -> bool {
+        let any = |fields: &[Field]| fields.iter().any(|(_, _, ty)| ty.has_uri());
+        match self {
+            Self::Core(core) => core.class == r"Core\Uri",
+            Self::List(inner) | Self::Keyed(_, inner) | Self::Optional(inner) => inner.has_uri(),
+            Self::Shape(fields) => any(fields),
+            Self::Union { cases, .. } => cases.iter().any(|(_, fields)| any(fields)),
+            _ => false,
+        }
+    }
+
     /// The type `text` writes, or why it is outside the table. A name other than a `Core` value
     /// class is outside it: only a manifest declares one.
     pub fn parse(text: &str) -> Result<Self, String> {

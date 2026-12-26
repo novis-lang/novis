@@ -390,3 +390,29 @@ fn a_tainted_field_of_a_shape_argument_taints_an_extension_result() {
         "a plan with no outside text gives a plain result: {plain:?}"
     );
 }
+
+/// A `Core\Uri` in a result has no `tainted` form, so the result cannot carry the argument's mark
+/// even where it has a `string` beside the URI (`rule:security/extension-contagion`).
+#[test]
+fn a_tainted_argument_is_refused_where_the_result_has_a_uri_beside_its_text() {
+    let manifest = Manifest::parse(
+        br#"{
+            "manifest": 1, "world": "1.0.0", "class": "Shop\\Links", "interface": "shop:links/api",
+            "methods": [{"name": "read", "params": [{"name": "text", "type": "string"}],
+                         "returns": "{link: Core\\Uri, name: string}"}]
+        }"#,
+    )
+    .expect("the manifest reads");
+    let set = std::slice::from_ref(&manifest);
+    let call = |ty: &str| {
+        check(
+            &format!(
+                "{ty} $in = \"https://example.com/\";\n\
+                 string $out = Shop\\Links::read($in)->link->toString();"
+            ),
+            set,
+        )
+    };
+    assert_eq!(codes(&call("string")), Vec::<&str>::new());
+    assert_eq!(codes(&call("tainted string")), ["E0401"]);
+}

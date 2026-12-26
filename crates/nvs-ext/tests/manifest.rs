@@ -420,3 +420,43 @@ fn every_component_enum_one_class_uses_is_owned_by_it() {
         wrong.join("\n")
     );
 }
+
+/// A `Core\Uri` gives its text back as a plain `string` and has no `tainted` form, so the mark a
+/// source puts on its result would be lost in one (`rule:security/extension-declares-sink-or-source`).
+#[test]
+fn a_source_that_returns_a_uri_is_refused_wherever_the_uri_is() {
+    let with = |returns: &str, source: bool, requests: &str| {
+        manifest(&format!(
+            r#"{{"manifest": 1, "world": "1.0.0", "class": "Shop\\Geo", "interface": "shop:geo/api",
+            "unions": [{{"name": "Found", "cases": [
+                {{"name": "Link", "shape": "{{link: Core\\Uri}}"}},
+                {{"name": "Text", "shape": "{{text: string}}"}}]}}],
+            "methods": [{{"name": "link", "params": [], "returns": "{returns}", "source": {source}}}],
+            "requests": {requests}}}"#
+        ))
+    };
+    for returns in [
+        r"Core\\Uri",
+        r"?Core\\Uri",
+        r"array<Core\\Uri>",
+        r"array<string, Core\\Uri>",
+        r"{link?: Core\\Uri, name: string}",
+        "Found",
+    ] {
+        let said = with(returns, true, "{}").expect_err(returns);
+        assert!(
+            said.contains(r"the return of `link` has a `Core\Uri`"),
+            "{said}"
+        );
+        for requests in [
+            r#"{"read": ["data/"]}"#,
+            r#"{"write": ["data/"]}"#,
+            r#"{"connect": ["example.com"]}"#,
+        ] {
+            with(returns, false, requests).expect_err(returns);
+        }
+        with(returns, false, "{}").expect(returns);
+    }
+    with("string", true, "{}").expect("a source returns text");
+    with(r"Core\\Uuid", true, "{}").expect("a UUID gives its bytes back tainted");
+}

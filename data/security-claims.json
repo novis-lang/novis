@@ -89,6 +89,16 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-types/src/ext_lib.rs",
+      "path": "an extension's result has no outside text in a class that cannot be tainted",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/manifest.rs::a_source_that_returns_a_uri_is_refused_wherever_the_uri_is",
+        "test:crates/nvs-types/tests/extensions.rs::a_tainted_argument_is_refused_where_the_result_has_a_uri_beside_its_text"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Arr::hasKey key: neutral",
       "state": "guarded",

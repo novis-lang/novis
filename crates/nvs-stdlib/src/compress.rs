@@ -536,8 +536,7 @@ const COMPRESSOR_FINISH_DOC: MethodDoc = MethodDoc {
             result is the same bytes `Core\\Compress::compress` returns for all the parts joined.",
     params: &[],
     ret: "The compressed data, as `bytes`. After the call, the stream is finished and its parts \
-          are freed. The result is not `tainted`, even when the input is. Compressed data is not \
-          read as text anywhere.",
+          are freed. The result is not `tainted`, because `add` does not take a `tainted` value.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "The stream is already finished. A second `finish` throws this error and returns \

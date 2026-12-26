@@ -704,6 +704,17 @@
       ],
       "text": "A `tainted` attribute name written in a call to `Core\\Html::attributes` or `Core\\Html::mergeAttributes` no longer compiles. Before, a visitor could choose a name such as `x-init`, and a JavaScript framework runs the value of such an attribute as code.",
       "instead": "Compare the name with your own list, for example with `match`, and use the name from the list."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "tools:cli/nvs-ext-new-and-nvs-ext-build"
+      ],
+      "text": "An extension method that is a source can no longer return a `Core\\Uri`. Before, `Core\\Uri::host` and the other methods gave outside text back as a plain `string`. A result with a `Core\\Uri` in it now also refuses a `tainted` argument.",
+      "instead": "Return the address as a `string`. The program checks it and then calls `Core\\Uri::parse`."
     }
   ],
   "unseen": {

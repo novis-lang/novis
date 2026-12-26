@@ -26,7 +26,8 @@
 //!   other parameter is [`Qual::Contagious`] (`rule:security/extension-contagion`): a `tainted`
 //!   argument is accepted, and every `string` and `bytes` in the result is `tainted`, the fields
 //!   of a shape included ([`RareSig::contagious_return`]). A result with neither in it refuses
-//!   the argument, as a `Core` row's does. A built-in component's engine is no exception.
+//!   the argument, as a `Core` row's does, and so does a result with a `Core\Uri` in it, because
+//!   a class has no `tainted` form. A built-in component's engine is no exception.
 //! - A method with `"source": true` returns its type made `tainted`, the fields of a shape
 //!   included, so its result is `tainted` whatever its arguments are.
 //! - A `secret` argument is refused at every parameter, sink or not, because neither mark is
@@ -596,7 +597,11 @@ fn method_sig(
         },
         core_class: None,
         rare: RareSig {
-            contagious_return: (tainted != returns).then_some(tainted),
+            // A `Core\Uri` beside the text has no `tainted` form, so the result cannot carry the
+            // mark and the argument is refused.
+            contagious_return: (tainted != returns
+                && !types.returns.as_ref().is_some_and(NovisType::has_uri))
+            .then_some(tainted),
             ..RareSig::default()
         }
         .boxed(),

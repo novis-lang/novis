@@ -549,6 +549,18 @@ impl Manifest {
                 return Err(secret_crosses(&returns));
             }
             unqualified(&returns, &method.returns)?;
+            // A type outside the table is the loader's to refuse, with its own message.
+            if self.is_source(method)
+                && self
+                    .novis_type(&method.returns)
+                    .is_ok_and(|ty| ty.has_uri())
+            {
+                return Err(malformed(format!(
+                    "{returns} has a `Core\\Uri`, and the method is a source: it says \
+                     `\"source\": true`, or the manifest requests a file or a host. A \
+                     `Core\\Uri` cannot be `tainted`, so return the address as a `string`"
+                )));
+            }
             for param in &method.params {
                 let what = format!("the parameter `{}` of `{}`", param.name, method.name);
                 unqualified(&what, &param.ty)?;

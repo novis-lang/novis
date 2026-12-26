@@ -17,7 +17,8 @@ round trip cleaned it, the standard library would itself be the bypass.
 reaches into a shape's fields, which a `Core` row's does not: an extension's record is built by the
 call, so every field of it is the call's output. Each method's `MethodSig::contagious_return` is
 that tainted result, and a result with no `string` or `bytes` in it refuses a `tainted` argument
-rather than dropping the bit (`crates/nvs-types/tests/extensions.rs`). A built-in component's
+rather than dropping the bit (`crates/nvs-types/tests/extensions.rs`). So does a result with a `Core\Uri`
+in it, also beside a `string`, because an object has no `tainted` form. A built-in component's
 engine is no exception, so a component's own source types what an upload's records carry as
 `tainted`: the cells `Novis\Spreadsheet\Reader` reads from a `tainted bytes` workbook are
 (`tests/conformance/novis/spreadsheet-a-cell-read-from-an-upload-is-tainted.nvst`).
