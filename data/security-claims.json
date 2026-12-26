@@ -228,6 +228,16 @@
     },
     {
       "claim": "Qualifier bypass",
+      "at": "crates/nvs-stdlib/src/sse.rs",
+      "path": "an event in a capture or in a child script is escaped before it is the parent's markup",
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/an-event-that-is-captured-is-changed-as-echo-changes-a-text.nvst",
+        "test:crates/nvs-stdlib/src/sse.rs::an_event_that_becomes_markup_is_escaped_and_a_requests_own_is_verbatim"
+      ]
+    },
+    {
+      "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/taint.rs",
       "path": "a function that makes a value clean checks what its name says",
       "state": "guarded",

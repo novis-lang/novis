@@ -979,6 +979,10 @@ nvs_runtime::nvs_helper! {
 /// framed. Takes the block by value, so the chunk the connection drains is the
 /// one the framing allocated rather than a copy of it.
 ///
+/// Off a connection the block goes through `Ctx::write_body`, so in a capture and in a
+/// `spawn script` child it is escaped as `echo` escapes a `string`
+/// (`rule:security/capture-answers-the-carrier`).
+///
 /// # Errors
 ///
 /// A `RuntimeError` where the connection draining the stream has gone, and a
@@ -1005,10 +1009,10 @@ fn onto_the_wire(ctx: &mut Ctx, framed: Vec<u8>, member: &str) -> Result<Value, 
             .map_err(|closed| Fault::thrown(format!("Core\\Sse::{member}(): {closed}")));
     }
     // Unreachable from source, on `Core\Response::sendText`'s reasoning:
-    // `OutputSink::Buffer` and `Sink` never fail, which `Ctx::write_output`'s own
+    // `OutputSink::Buffer` and `Sink` never fail, which `Ctx::write_body`'s own
     // `# Errors` states, and nothing in the language closes a descriptor the host
     // handed the process.
-    ctx.write_output(&framed)
+    ctx.write_body(&framed)
         .map_err(|error| Fault::fatal(format!("Core\\Sse::{member} could not write: {error}")))?;
     Ok(Value::null())
 }
@@ -1222,6 +1226,42 @@ mod tests {
                       borrows its arguments rather than consuming them"
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    }
+
+    /// Off a connection, an event is this program's output. In a capture and in a `spawn script`
+    /// child that output becomes the parent's markup, so the event is escaped there as
+    /// `Core\Response::sendText` is. A request with no cell still writes it unchanged.
+    #[test]
+    fn an_event_that_becomes_markup_is_escaped_and_a_requests_own_is_verbatim() {
+        fn send(ctx: &mut Ctx) {
+            let handle = nvs_runtime::call(super::nvs_core_sse_start_stream::HELPER, ctx, &[])
+                .expect("a context with no cell opens a stream over its own output");
+            let data = Value::text("<script>1</script>");
+            nvs_runtime::call(
+                super::nvs_core_sse_send::HELPER,
+                ctx,
+                &[handle, data, Value::null(), Value::null()],
+            )
+            .expect("a buffer takes the event");
+            dropped(data);
+            dropped(handle);
+        }
+        const ESCAPED: &[u8] = b"data: &lt;script&gt;1&lt;/script&gt;\n\n";
+
+        let mut request = Ctx::new(nvs_runtime::OutputSink::Body(Vec::new()));
+        send(&mut request);
+        assert_eq!(
+            request.take_buffered_output().as_deref(),
+            Some(&b"data: <script>1</script>\n\n"[..])
+        );
+
+        request.begin_capture();
+        send(&mut request);
+        assert_eq!(request.end_capture().as_deref(), Some(ESCAPED));
+
+        let mut child = request.isolate(nvs_runtime::OutputSink::Body(Vec::new()));
+        send(&mut child);
+        assert_eq!(child.take_buffered_output().as_deref(), Some(ESCAPED));
     }
 
     /// Door two opening the cell: the head the connection is handed declares

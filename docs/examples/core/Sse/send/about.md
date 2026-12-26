@@ -11,5 +11,8 @@ that name, and without a name it runs `onmessage`. `id` is sent back by the brow
 A name or an id with a line break or a NUL byte throws a `LogicError`, and so does empty data. Nothing
 is sent in that case.
 
+Inside `Core\Out::capture`, and in a script that `spawn script` started, the event is escaped like the
+text of an `echo`.
+
 **The examples below** send a text, send an array as JSON under a name, and send a shop's new orders
 with ids.

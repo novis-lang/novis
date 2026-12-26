@@ -1,0 +1,20 @@
+--TEST--
+An event that `Core\Out::capture` takes has no control character, as a text that `echo` writes has none — `rule:security/capture-answers-the-carrier`
+--FILE--
+<?nvs
+// A captured output is text the terminal already accepts, and `echo` prints it
+// unchanged. An event may contain a visitor's text, so its escape character is
+// replaced before it becomes such an output.
+string $esc = Core\Str::fromCodePoint(27);
+var $event = Core\Out::capture(fn (): void => {
+    Core\Sse::startStream()->send("a{$esc}[2J");
+});
+echo $event;
+var $text = Core\Out::capture(fn (): void => {
+    echo "data: a{$esc}[2J\n\n";
+});
+echo $event as string == $text as string ? "the same\n" : "different\n";
+--EXPECT--
+data: a␛[2J
+
+the same

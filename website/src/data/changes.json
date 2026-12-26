@@ -1472,6 +1472,15 @@
       ],
       "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` no longer takes a name that starts with `LD_` or `DYLD_`. The call throws a `RuntimeError`. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
       "instead": "Leave the variable out. If the program needs it, write `exec = true` under `[capabilities.process]`, which allows every program."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Sse::send"
+      ],
+      "text": "An event of `Core\\Sse::send` is now escaped inside `Core\\Out::capture` and in a script that `spawn script` started, as `echo` does. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
     }
   ],
   "unseen": {
