@@ -358,7 +358,6 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 305 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- The conformance corpus ran over the compared argument count: 5 cases failed, the known red ones below. No later change had that run.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, and a large
   alignment or addend in a cache entry. Each was read and not run.
 - The arguments of the test runner's calls have their declared types. `literal_default`, which compares a data row, was not read.
@@ -661,7 +660,7 @@ The full gate of the seven fixes may be red in these:
 The full gate of the LDAP fix may be red in the proofs and website stamps of `Core\Ldap::connect`, and in the unsafe register, because
 `ldap/write.rs` has a new `unsafe` block in a test.
 
-These cases of `tests/conformance` are red now, and the full gate will name them. All 5 failed in this session's run. The first is a correct program that is
+These cases of `tests/conformance` are red now, and the full gate will name them. All 5 failed in the corpus run over the compared argument count, the last one. The first is a correct program that is
 refused: `Core\Html::mergeAttributes` does not take a literal with a `tainted` value (E0401), so its fix is in the checker. The second gets two extra
 errors from the same cause. The third shows `"***"` for a value in the source line of a diagnostic. The fourth needs `array<tainted string, int>` at line 120.
 The fifth was not read to its end:
