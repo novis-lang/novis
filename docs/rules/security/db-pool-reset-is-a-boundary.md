@@ -4,7 +4,8 @@ is closed, and a driver with no reset primitive is not poolable at all.
 
 What the reset must remove is stated as a **property, not a command list**: after it, no transaction,
 no temporary table, no session variable, no assumed role, no advisory lock, no listener, no open
-cursor, no generated id a request left, and no prepared statement the cache does not still account
+cursor, no generated id a request left, no count of the rows it read or changed, no seed it gave
+the server's random numbers, and no prepared statement the cache does not still account
 for. The session's default database and charset are the ones the block configured. A backend added
 later satisfies that property or is not pooled.
 
@@ -21,7 +22,9 @@ rolls back, then runs `SET SESSION AUTHORIZATION DEFAULT`, `RESET ROLE`, `RESET 
 `UNLISTEN *` and `pg_advisory_unlock_all()`, drops the session's temporary schema, and runs
 `DISCARD SEQUENCES` so `currval` and `lastval` return nothing. The tenth command lists the session's
 prepared statements, because a request's own SQL can run `DEALLOCATE` or `PREPARE`. When the list is
-not the statement cache's, the reset runs `DEALLOCATE ALL` and empties the cache. The ten go out in one
+not the statement cache's, the reset runs `DEALLOCATE ALL` and empties the cache. The eleventh is
+`setseed()` with a number Novis draws, because a request's own `setseed()` survives even `DISCARD ALL` and
+would choose what the next request's `random()` returns. The eleven go out in one
 pipelined batch, one round trip, and a list that differs costs a second one. `RESET ALL` skips the role
 and the session authorization, so each has its own
 command. The database and the charset are startup parameters, which a reset does not move. MySQL,
@@ -45,8 +48,12 @@ reads, reads a file's value with no argument, or names session state with the va
 back. A process-wide pragma never has a row, and neither does `writable_schema`, because a schema it
 let a request damage stays in the file after any reset. SQLite's reset rolls back, writes every session row's
 value back, drops every table, view and trigger in the `temp` schema, and returns
-`last_insert_rowid()` to zero. **What it spends:** one table scan per prepared `PRAGMA`, and a cached
-statement pays nothing. A SQLite connection refuses `ATTACH` and `DETACH` when a statement
+`last_insert_rowid()` and `changes()` to zero. SQLite cannot set `total_changes()` back, so every
+connection replaces that function with one that throws a `Permission` error. The authorizer could not
+refuse it, because SQLite does not ask the authorizer about a function in a column's `DEFAULT`.
+**What it spends:** one table scan per prepared `PRAGMA`, and a cached
+statement pays nothing. A reset after a write runs four statements on a `temp` table, and an open
+connection has one function entry more. A SQLite connection refuses `ATTACH` and `DETACH` when a statement
 is prepared, `VACUUM INTO` with them, because an attached database is a file no `fs` grant was
 asked about; the unnamed temporary database a plain `VACUUM` attaches is the one exception, and a
 reset that finds a database still attached closes the connection. A SQLite connection whose `main`
@@ -74,6 +81,8 @@ switch is unscoped: a `[db.pool]` table of bounds is refused at boot, because no
 **Declined:**
 - **`DISCARD ALL` on PostgreSQL.** It also deallocates every prepared statement, which would throw
   away the statement cache (`rule:core-classes/db-one-api`) that pooling exists to preserve.
+- **Closing a SQLite connection that changed a row,** so that `total_changes()` could stay. Every
+  request that writes would then open its own connection.
 - **One process-wide pool.** It needs a lock on every acquire.
 - **Sending the reset in the same write as the request's first statement.** A reset that failed
   would run that statement under the last request's role. The reset's own commands share one write,

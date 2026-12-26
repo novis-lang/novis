@@ -3653,6 +3653,9 @@ fn execute_many<S: Read + Write>(
 /// generated id a request's `nextval` left on the session. It needs PostgreSQL
 /// 9.4, and it rides the same batch, so it adds no round trip.
 ///
+/// [`reset_session`] sends one command more, [`new_seed`]'s, whose text differs
+/// at each reset.
+///
 /// [`PREPARED_STATEMENTS`] is last and removes nothing. Its rows say whether
 /// the statement cache still describes the session, which is what
 /// [`reset_session`] reads them for.
@@ -3674,8 +3677,26 @@ const RESET_COMMANDS: [&str; 10] = [
 /// statement is never among them.
 const PREPARED_STATEMENTS: &str = "SELECT name, from_sql FROM pg_catalog.pg_prepared_statements";
 
-/// `rule:security/db-pool-reset-is-a-boundary`'s reset: [`RESET_COMMANDS`] in
-/// one batch, and then the statement cache is made to match the server.
+/// The command that gives the session's `random()` a new seed.
+///
+/// `setseed()` holds for the whole session, and no reset command ends it, not
+/// even `DISCARD ALL`. So a request that seeds its numbers would choose the
+/// ones the next request reads. The new seed comes from this process, because
+/// the server's own sources that every supported version has are its clock and
+/// the process id, which can be guessed.
+///
+/// **What it spends:** one short text and one more command in the batch of each
+/// reset, and no round trip.
+fn new_seed() -> String {
+    format!(
+        "SELECT pg_catalog.setseed({})",
+        rand::random_range(-1.0_f64..1.0)
+    )
+}
+
+/// `rule:security/db-pool-reset-is-a-boundary`'s reset: [`new_seed`]'s command
+/// and [`RESET_COMMANDS`] in one batch, and then the statement cache is made to
+/// match the server.
 ///
 /// A request's own SQL can run `DEALLOCATE` and `PREPARE`, also inside a
 /// function, where no command tag shows it. The next request would then bind a
@@ -3700,7 +3721,11 @@ fn reset_session<S: Read + Write>(
 ) -> io::Result<()> {
     let mut accounted = 0usize;
     let mut foreign = false;
-    run_batch(wire, state, &RESET_COMMANDS, |command, row| {
+    let seed = new_seed();
+    let mut commands = [""; RESET_COMMANDS.len() + 1];
+    commands[..RESET_COMMANDS.len()].copy_from_slice(&RESET_COMMANDS);
+    commands[RESET_COMMANDS.len()] = &seed;
+    run_batch(wire, state, &commands, |command, row| {
         if command != PREPARED_STATEMENTS {
             return;
         }
@@ -6410,10 +6435,33 @@ mod tests {
             out.extend_from_slice(&data_row(&[Some(name.as_bytes()), Some(from_sql)]));
         }
         out.extend_from_slice(&ready());
+        // The new seed's own answer, which is last.
+        out.extend_from_slice(&ready());
         out
     }
 
-    /// `rule:security/db-pool-reset-is-a-boundary`'s list, in its order, in **one** flush — ten commands for
+    /// The commands one flush of a reset sent, without the new seed, which is
+    /// checked here because its text differs each time.
+    fn reset_queries(flush: &[u8]) -> Vec<String> {
+        let mut sent = queries(flush);
+        let seed = sent.pop().expect("the reset sent commands");
+        let number: f64 = seed
+            .strip_prefix("SELECT pg_catalog.setseed(")
+            .and_then(|rest| rest.strip_suffix(')'))
+            .and_then(|number| number.parse().ok())
+            .unwrap_or_else(|| panic!("the reset's last command sets no seed: {seed}"));
+        assert!((-1.0..=1.0).contains(&number), "{seed}");
+        sent
+    }
+
+    /// Two resets set two seeds, so the seed tells nothing about the next one.
+    #[test]
+    fn each_postgres_reset_draws_its_own_seed() {
+        assert_ne!(super::new_seed(), super::new_seed());
+    }
+
+    /// `rule:security/db-pool-reset-is-a-boundary`'s list, in its order, in **one** flush — ten fixed
+    /// commands and a new seed for
     /// one round trip, which is what makes an unconditional reset affordable.
     /// The two exclusions are asserted by name because they are the section's
     /// own: `DISCARD ALL` would run `DEALLOCATE ALL` and throw away the
@@ -6430,7 +6478,7 @@ mod tests {
             1,
             "the reset was not one round trip"
         );
-        let sent = queries(&wire.peer().sent[0]);
+        let sent = reset_queries(&wire.peer().sent[0]);
         assert_eq!(
             sent,
             vec![
@@ -6593,7 +6641,7 @@ mod tests {
 
         super::reset_session(&mut wire, &state, &mut no_cache()).expect("the reset ran");
 
-        let sent = queries(&wire.peer().sent[0]);
+        let sent = reset_queries(&wire.peer().sent[0]);
         for (property, command) in REMOVED {
             assert!(
                 sent.iter().any(|c| c.as_str() == command),
@@ -6651,6 +6699,7 @@ mod tests {
             out.extend_from_slice(&ready()); // DISCARD TEMP, refused
             out.extend_from_slice(&ready()); // DISCARD SEQUENCES
             out.extend_from_slice(&ready()); // PREPARED_STATEMENTS
+            out.extend_from_slice(&ready()); // the new seed
             out
         }));
 
@@ -6663,7 +6712,7 @@ mod tests {
             said.contains(crate::DbErrorKind::Permission.sentence()),
             "{said}"
         );
-        // The wire is still at a boundary — that is what ten `ReadyForQuery`
+        // The wire is still at a boundary — that is what a `ReadyForQuery` per command
         // means — so the pool destroys this connection through `PgConn::reset`
         // taking `self`, not by claiming the stream is unreadable.
         assert_eq!(state.get(), State::Idle);
@@ -6686,8 +6735,8 @@ mod tests {
     ///
     /// The write: what dropping it does is [`super::say_goodbye`], driven here
     /// over the same refused batch, and the assertion is that the connection's
-    /// last flush is one `Terminate` and that no eleventh command went out after
-    /// the ten. A driver that answered a failed reset by carrying on would
+    /// last flush is one `Terminate` and that no command went out after the
+    /// reset's own. A driver that answered a failed reset by carrying on would
     /// write one here.
     ///
     /// The two are asserted apart because `PgConn`'s `wire` is a
@@ -6704,7 +6753,7 @@ mod tests {
             let mut out = ready(); // ROLLBACK
             out.extend_from_slice(&error_response("42501", "permission denied"));
             out.extend_from_slice(&ready()); // SET SESSION AUTHORIZATION DEFAULT, refused
-            out.extend_from_slice(&ready().repeat(8));
+            out.extend_from_slice(&ready().repeat(9));
             out
         }));
 
@@ -6716,13 +6765,13 @@ mod tests {
 
         let sent = &wire.peer().sent;
         assert_eq!(sent.len(), 2, "a destroyed connection wrote a third time");
-        assert_eq!(queries(&sent[0]).len(), super::RESET_COMMANDS.len());
+        assert_eq!(reset_queries(&sent[0]).len(), super::RESET_COMMANDS.len());
         // `X` and a length of four: the message has no body at all.
         assert_eq!(sent[1].as_slice(), b"X\x00\x00\x00\x04");
     }
 
-    /// A wire that fails part way through the batch poisons the connection: ten
-    /// boundaries were promised and fewer arrived, so where the next message
+    /// A wire that fails part way through the batch poisons the connection: a
+    /// boundary per command was promised and fewer arrived, so where the next message
     /// starts is not known.
     #[test]
     fn a_wire_that_fails_during_a_reset_poisons_the_connection() {

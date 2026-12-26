@@ -1402,6 +1402,11 @@ bound to a second cookie:
 - A session opened by `openWithIdentifier` has no browser, so its short-lived values are bound to the
   identifier alone and no token is checked.
 
+**A long-lived value is visible only while the long clock runs.** The short clock alone keeps a record
+alive while it is used, and a session opened by `openWithIdentifier` never moves the long clock by
+reading. So at load a value whose long clock ended is absent, and the write-back deletes it, as it
+deletes a short-lived one that is not visible. The next long-lived write starts a new clock.
+
 Both cookies take every other attribute from `[http.cookies]`
 ([`http-server/cookies-are-secure-httponly-and-lax`](http-server.md#http-server-cookies-are-secure-httponly-and-lax)).
 
@@ -2073,7 +2078,9 @@ which is one per address of the set rather than one on whichever address the wal
 A connection returns to the pool **only** after its reply was read to the end under known framing —
 `Content-Length` or chunked's last chunk — with no `Connection: close` from either side; on any doubt it
 is closed, because a connection whose remaining bytes are unknown is one that will hand the next request
-someone else's body. A reused connection that fails before the request's last byte is written is replaced
+someone else's body. An interim reply (`1xx`) is never the answer: the client reads past it, whatever
+its fields say, to the final reply. The interim replies and the final head share one ceiling, and a
+`101` is an error on a call that asked for no other protocol. A reused connection that fails before the request's last byte is written is replaced
 once **without spending an attempt**, a server closing an idle connection not being a failed request; any
 later failure is an attempt under [`http-server/retry-is-opt-in-jittered-and-closed`](http-server.md#http-server-retry-is-opt-in-jittered-and-closed). The two caps
 are `[http.client] pool_idle`, the idle connections one core may hold, and `pool_idle_timeout`, how long

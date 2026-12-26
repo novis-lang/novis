@@ -5277,6 +5277,7 @@ dependencies = [
  "nvs-runtime",
  "parking_lot 0.12.5",
  "postgres-protocol",
+ "rand 0.10.4",
  "rcgen",
  "rusqlite",
  "rustls",

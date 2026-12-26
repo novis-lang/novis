@@ -6689,7 +6689,15 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-db/src/reset.rs",
       "path": "a pooled database connection keeps nothing of its last request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/tests/pool_reuse.rs::a_reset_returns_every_kind_of_session_state_to_the_configured_one",
+        "test:crates/nvs-db/tests/pool_reuse.rs::a_reset_ends_the_random_sequence_a_request_seeded",
+        "test:crates/nvs-db/src/sqlite.rs::the_sqlite_reset_returns_the_changed_rows_to_zero",
+        "test:crates/nvs-db/src/sqlite.rs::no_statement_reads_the_rows_every_request_changed",
+        "test:crates/nvs-db/src/sqlite.rs::every_pragma_a_request_may_write_is_set_back_by_the_reset",
+        "test:crates/nvs-db/src/pg.rs::no_session_state_survives_a_return_to_the_pool"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

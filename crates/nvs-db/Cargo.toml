@@ -80,6 +80,9 @@ fallible-iterator.workspace = true
 # `rule:core-classes/db-crate-boundary` requires and `Core\Db`'s own vocabulary on top.
 rusqlite.workspace = true
 parking_lot.workspace = true
+# The seed the pool's reset gives PostgreSQL's `random()` (`src/pg.rs`'s
+# `new_seed`).
+rand.workspace = true
 
 # The SCRAM server `pg.rs`'s tests answer with. It exists because the compose
 # file's PostgreSQL serves a self-signed certificate and `NvsTls` verifies

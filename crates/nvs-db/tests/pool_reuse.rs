@@ -677,6 +677,54 @@ fn a_reset_returns_every_kind_of_session_state_to_the_configured_one() {
     }
 }
 
+/// A request that seeds the server's random numbers does not choose the ones
+/// the next request reads.
+///
+/// The seed is no row of `nvs_db::reset`'s table, because a random number has
+/// no configured value to compare with. The case reads the first number after a
+/// seed, sets the same seed again, resets, and reads the first number then.
+#[test]
+fn a_reset_ends_the_random_sequence_a_request_seeded() {
+    let Some(mut conn) = any_leg() else {
+        return;
+    };
+    let (seed, read): (&[&str], &str) = match conn.driver() {
+        Driver::Postgres => (&["SELECT setseed(0.5)::text"], "SELECT random()::text"),
+        Driver::MySql | Driver::MariaDb => (
+            &["SET rand_seed1 = 1234567", "SET rand_seed2 = 7654321"],
+            "SELECT CAST(RAND() AS CHAR)",
+        ),
+        Driver::SqlServer => (
+            &["SELECT RAND(5) AS n"],
+            "SELECT CONVERT(varchar(40), RAND(), 2)",
+        ),
+        // SQLite has no function and no pragma that sets a seed.
+        Driver::Sqlite => return,
+    };
+    let first_after_the_seed = |conn: &mut Connection| {
+        for sql in seed {
+            run_change(conn, sql);
+        }
+        read_cell(conn, read)
+    };
+    let seeded = first_after_the_seed(&mut conn);
+    assert_eq!(
+        first_after_the_seed(&mut conn),
+        seeded,
+        "the seed does not choose the number, so this case shows nothing",
+    );
+
+    for sql in seed {
+        run_change(&mut conn, sql);
+    }
+    let mut conn = reset(conn).expect("a healthy connection resets");
+    assert_ne!(
+        read_cell(&mut conn, read),
+        seeded,
+        "the next request reads the number this one's seed chose",
+    );
+}
+
 /// `pool = false` restores connect-per-request **exactly** — nothing is
 /// taken back, so the next request on this core opens its own connection.
 ///

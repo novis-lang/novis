@@ -1347,8 +1347,11 @@ fallible-iterator = "0.2"
 # C to the graph, since the amalgamation `bundled` compiles already carries the
 # hook. `limits` is the fourth, and is Rust alone too: `sqlite3_limit` caps the
 # longest string or blob a statement builds at what the request may still hold
-# (`crates/nvs-db/src/sqlite.rs`'s `cap_length`).
-rusqlite = { version = "0.43", features = ["bundled", "column_decltype", "hooks", "limits"] }
+# (`crates/nvs-db/src/sqlite.rs`'s `cap_length`). `functions` is the fifth, and
+# is Rust alone too: `sqlite3_create_function_v2` replaces `total_changes()`,
+# which counts the rows of every request a pooled connection served
+# (`crates/nvs-db/src/sqlite.rs`'s `refuse_total_changes`).
+rusqlite = { version = "0.43", features = ["bundled", "column_decltype", "functions", "hooks", "limits"] }
 
 # --- cli / diagnostics rendering ---
 # Diagnostic layout is hand-written in nvs-diagnostics (the output format is

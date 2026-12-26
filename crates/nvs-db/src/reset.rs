@@ -35,16 +35,22 @@ pub enum Kind {
     GeneratedId,
     /// A user variable, a session setting or a session context value.
     SessionVariables,
+    /// How many rows the last statement read or changed.
+    RowCounts,
+    /// An advisory lock the session took by name.
+    Lock,
 }
 
 impl Kind {
     /// Every kind, in the order the rule's property names them.
-    pub const ALL: [Kind; 5] = [
+    pub const ALL: [Kind; 7] = [
         Kind::Database,
         Kind::Role,
         Kind::Charset,
         Kind::GeneratedId,
         Kind::SessionVariables,
+        Kind::RowCounts,
+        Kind::Lock,
     ];
 }
 
@@ -119,6 +125,15 @@ fn postgres(kind: Kind) -> Probe {
             change: &["SET work_mem = '7MB'"],
             read: "SELECT current_setting('work_mem')",
         },
+        Kind::RowCounts => Probe::None(
+            "PostgreSQL has no SQL function for the row count of an earlier statement: \
+             it is in the reply to that statement alone",
+        ),
+        Kind::Lock => Probe::Sql {
+            change: &["SELECT pg_advisory_lock(7431)::text"],
+            read: "SELECT count(*)::text FROM pg_locks \
+                   WHERE locktype = 'advisory' AND pid = pg_backend_pid()",
+        },
     }
 }
 
@@ -148,6 +163,20 @@ const MYSQL_VARIABLES_CHANGE: &[&str] = &[
 const MYSQL_VARIABLES: &str = "SELECT CONCAT_WS(' ', CAST(@novis_reset AS CHAR), \
                                CAST(@@SESSION.group_concat_max_len AS CHAR))";
 
+/// The row counts on MySQL and MariaDB. `FOUND_ROWS()` is the count of the last
+/// result.
+///
+/// The read says whether the count is the change's own, because each statement
+/// before it, the reset's included, leaves a count too.
+const MYSQL_COUNTS_CHANGE: &[&str] = &["SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3"];
+const MYSQL_COUNTS: &str =
+    "SELECT CAST(CASE WHEN FOUND_ROWS() = 3 THEN 'left' ELSE 'none' END AS CHAR)";
+
+/// A lock by name on MySQL and MariaDB, and whether this session has it.
+const MYSQL_LOCK_CHANGE: &[&str] = &["SELECT GET_LOCK('novis_reset', 5)"];
+const MYSQL_LOCK: &str = "SELECT CAST(CASE WHEN IS_USED_LOCK('novis_reset') = CONNECTION_ID() \
+                          THEN 'locked' ELSE 'free' END AS CHAR)";
+
 /// MySQL's row of the table.
 ///
 /// `novis_reset_role` is granted to the matrix's account by
@@ -158,6 +187,14 @@ fn mysql(kind: Kind) -> Probe {
             "every statement a request runs is prepared, and MySQL refuses to prepare `USE` \
              with error 1295. The reset still selects the configured database",
         ),
+        Kind::RowCounts => Probe::Sql {
+            change: MYSQL_COUNTS_CHANGE,
+            read: MYSQL_COUNTS,
+        },
+        Kind::Lock => Probe::Sql {
+            change: MYSQL_LOCK_CHANGE,
+            read: MYSQL_LOCK,
+        },
         Kind::Role => Probe::Sql {
             change: &["SET ROLE novis_reset_role"],
             read: "SELECT CAST(CURRENT_ROLE() AS CHAR)",
@@ -185,6 +222,14 @@ fn mariadb(kind: Kind) -> Probe {
             "MariaDB runs a prepared `USE information_schema` and `DATABASE()` still names \
              the configured database, as the matrix shows. The reset still selects it",
         ),
+        Kind::RowCounts => Probe::Sql {
+            change: MYSQL_COUNTS_CHANGE,
+            read: MYSQL_COUNTS,
+        },
+        Kind::Lock => Probe::Sql {
+            change: MYSQL_LOCK_CHANGE,
+            read: MYSQL_LOCK,
+        },
         Kind::Role => Probe::Sql {
             change: &["SET ROLE novis_reset_role"],
             read: "SELECT CAST(CURRENT_ROLE() AS CHAR)",
@@ -244,6 +289,15 @@ fn sql_server(kind: Kind) -> Probe {
             read: "SELECT CONCAT(CAST(SESSION_CONTEXT(N'novis_reset') AS nvarchar(20)), \
                    ' ', @@DATEFIRST)",
         },
+        Kind::RowCounts => Probe::Sql {
+            change: &["SELECT 1 AS n UNION ALL SELECT 2 UNION ALL SELECT 3"],
+            read: "SELECT CASE WHEN @@ROWCOUNT = 3 THEN 'left' ELSE 'none' END",
+        },
+        Kind::Lock => Probe::Sql {
+            change: &["EXEC sp_getapplock @Resource = N'novis_reset', \
+                       @LockMode = 'Exclusive', @LockOwner = 'Session'"],
+            read: "SELECT CAST(APPLOCK_MODE('public', N'novis_reset', 'Session') AS nvarchar(32))",
+        },
     }
 }
 
@@ -271,6 +325,14 @@ fn sqlite(kind: Kind) -> Probe {
             change: &["PRAGMA recursive_triggers = ON"],
             read: "PRAGMA recursive_triggers",
         },
+        Kind::RowCounts => Probe::Sql {
+            change: &[
+                "CREATE TABLE IF NOT EXISTS novis_reset_counts (n)",
+                "INSERT INTO novis_reset_counts VALUES (1), (2), (3)",
+            ],
+            read: "SELECT CASE WHEN changes() = 0 THEN 'none' ELSE 'left' END",
+        },
+        Kind::Lock => Probe::None("SQLite has no lock a statement takes by name"),
     }
 }
 

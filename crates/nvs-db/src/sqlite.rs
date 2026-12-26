@@ -780,6 +780,8 @@ fn lost_walk() -> io::Error {
 ///   file.
 /// - **[`authorize`] is the connection's authorizer**, so no statement attaches
 ///   a file.
+/// - **`total_changes()` throws** ([`refuse_total_changes`]), because the reset
+///   cannot set it back.
 ///
 /// # Errors
 ///
@@ -819,6 +821,7 @@ pub fn open(target: &SqliteTarget<'_>) -> io::Result<SqliteConn> {
         }
         connection.execute_batch(&session_pragmas())?;
         connection.authorizer(Some(authorize))?;
+        refuse_total_changes(&connection)?;
         connection.update_hook(Some(
             move |action, _database: &str, _table: &str, rowid: i64| {
                 if action == rusqlite::hooks::Action::SQLITE_INSERT {
@@ -1006,12 +1009,12 @@ fn session_pragmas() -> String {
 }
 
 std::thread_local! {
-    /// The last pragma [`authorize`] refused on this thread, for
-    /// [`server_error`] to name. SQLite's own text for a refusal is "not
-    /// authorized", which names nothing. A statement is prepared and its
-    /// error read on the same pool thread, and every refusal writes this
-    /// first, so the name read is the statement's own.
-    static REFUSED_PRAGMA: std::cell::RefCell<Option<String>> =
+    /// What [`authorize`] or [`refuse_total_changes`] refused last on this
+    /// thread, for [`server_error`] to name. SQLite's own text for a refusal is
+    /// "not authorized", which names nothing. A statement runs and its error
+    /// is read on the same pool thread, and every refusal writes this first,
+    /// so the name read is the statement's own.
+    static REFUSED: std::cell::RefCell<Option<String>> =
         const { std::cell::RefCell::new(None) };
 
     /// Set while [`cap_pages`] writes `max_page_count`, the one pragma this
@@ -1067,10 +1070,44 @@ fn authorize(context: rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Auth
     match refused {
         None => Authorization::Allow,
         Some(pragma) => {
-            REFUSED_PRAGMA.with(|slot| *slot.borrow_mut() = pragma.map(str::to_owned));
+            let named = pragma.map(|pragma| format!("the pragma `{pragma}`"));
+            REFUSED.with(|slot| *slot.borrow_mut() = named);
             Authorization::Deny
         }
     }
+}
+
+/// Replaces SQL's `total_changes()` on `connection` with a function that
+/// throws a permission error.
+///
+/// **The count is every request's.** It adds up the rows changed since the
+/// connection opened, and SQLite has no way to set it back, so on a pooled
+/// connection it tells one request how much the ones before it wrote.
+/// `changes()` stays, because [`clean`] returns it to zero.
+///
+/// **A function and not a row of [`authorize`]**, because SQLite does not call
+/// the authorizer for a function in a column's `DEFAULT`. [`step`] reads the
+/// count through the C interface, which this does not change.
+///
+/// **What it spends:** one function entry, under two hundred bytes, per open
+/// connection. A statement that does not call it pays nothing.
+fn refuse_total_changes(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
+    use rusqlite::functions::FunctionFlags;
+    connection.create_scalar_function(
+        "total_changes",
+        0,
+        FunctionFlags::SQLITE_UTF8,
+        |_| -> rusqlite::Result<i64> {
+            REFUSED.with(|slot| {
+                *slot.borrow_mut() = Some(String::from("the function `total_changes()`"));
+            });
+            // With no text, because `rusqlite` replaces the code when there is one.
+            Err(rusqlite::Error::SqliteFailure(
+                rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_AUTH),
+                None,
+            ))
+        },
+    )
 }
 
 /// The key of the last row a statement inserted, as `sqlite3_update_hook`
@@ -1833,8 +1870,10 @@ impl SqliteConn {
     /// every [`Pragma::Session`] row of [`PRAGMAS`] is written back, since a
     /// `PRAGMA` statement in one request otherwise holds for every request
     /// after it. [`authorize`] refuses every pragma with no row, so the rows are
-    /// the whole of what a request can change. `last_insert_rowid()` returns to
-    /// zero, so the next request cannot read the key this one inserted. A role,
+    /// the whole of what a request can change. `last_insert_rowid()` and
+    /// `changes()` return to zero, so the next request reads neither the key
+    /// this one inserted nor how many rows it changed. `total_changes()` cannot
+    /// be set back, so [`refuse_total_changes`] keeps every request from it. A role,
     /// a listener and an advisory lock are things SQLite has no session to
     /// hold. An attached database is the one item left, and [`authorize`]
     /// allows only an unnamed one: a reset that finds one attached fails, so the
@@ -1846,7 +1885,7 @@ impl SqliteConn {
     /// **What it spends:** one read of `temp.sqlite_master` and one of
     /// `PRAGMA database_list` per reset, in process and on the pool thread the
     /// rollback already takes, plus a `DROP` per object a request left, and
-    /// three statements on a `temp` table when a request inserted a row.
+    /// four statements on a `temp` table when a request changed a row.
     ///
     /// **Whether a transaction is open is asked of the engine, not of the
     /// count.** `sqlite3_get_autocommit` is the connection's own answer, so a
@@ -1951,12 +1990,15 @@ fn clean(connection: &rusqlite::Connection) -> rusqlite::Result<()> {
         }
     }
     // `rusqlite` has no setter for the generated id, and this crate forbids the
-    // FFI call. A row inserted with rowid 0 sets it to zero, and its table goes
-    // with it. The `temp` schema is empty after the drops above.
-    if connection.last_insert_rowid() != 0 {
+    // FFI call. A row inserted with rowid 0 sets it to zero. SQLite has no
+    // setter for `changes()` at all, and a delete that finds no row sets it to
+    // zero. The table goes with both. The `temp` schema is empty after the
+    // drops above.
+    if connection.last_insert_rowid() != 0 || connection.changes() != 0 {
         drops.push_str(
             " CREATE TEMP TABLE nvs_rowid_reset (x); \
              INSERT INTO temp.nvs_rowid_reset (rowid, x) VALUES (0, NULL); \
+             DELETE FROM temp.nvs_rowid_reset WHERE rowid = 1; \
              DROP TABLE temp.nvs_rowid_reset;",
         );
     }
@@ -2751,10 +2793,10 @@ fn server_error(error: rusqlite::Error) -> io::Error {
     };
 
     let refused = (failure.extended_code & 0xff == rusqlite::ffi::SQLITE_AUTH)
-        .then(|| REFUSED_PRAGMA.with(|slot| slot.borrow_mut().take()))
+        .then(|| REFUSED.with(|slot| slot.borrow_mut().take()))
         .flatten();
     let message = match refused {
-        Some(pragma) => format!("the pragma `{pragma}` is not allowed on this connection"),
+        Some(refused) => format!("{refused} is not allowed on this connection"),
         None => message.clone().unwrap_or_else(|| failure.to_string()),
     };
     io::Error::other(ServerError {
@@ -4100,6 +4142,71 @@ mod tests {
             conn.reset().is_err(),
             "a table named like the list hid an attached database from the reset"
         );
+    }
+
+    /// The one integer `sql` returns on the connection itself.
+    fn whole_number(conn: &crate::conn::SqliteConn, sql: &str) -> i64 {
+        super::lock(&conn.handle)
+            .query_row(sql, [], |row| row.get(0))
+            .expect("the statement returns one integer")
+    }
+
+    /// `changes()` is how many rows the last request's write changed, so the
+    /// reset returns it to zero, also after a request that inserted nothing.
+    #[test]
+    fn the_sqlite_reset_returns_the_changed_rows_to_zero() {
+        let conn = connect();
+        conn.query("create table t (v)", Vec::new())
+            .expect("the table is created");
+        conn.query("insert into t (v) values (1), (2), (3)", Vec::new())
+            .expect("the rows are inserted");
+        assert_eq!(whole_number(&conn, "select changes()"), 3);
+        let conn = conn.reset().expect("the reset works");
+        assert_eq!(whole_number(&conn, "select changes()"), 0);
+
+        conn.query("update t set v = 4", Vec::new())
+            .expect("the rows are updated");
+        assert_eq!(whole_number(&conn, "select changes()"), 3);
+        let conn = conn.reset().expect("the reset works");
+        assert_eq!(whole_number(&conn, "select changes()"), 0);
+    }
+
+    /// `total_changes()` counts the rows of every request the connection
+    /// served, and nothing sets it back. So no statement reads it: not by
+    /// name, not through a view, and not as a column's default, which SQLite
+    /// does not show the authorizer.
+    #[test]
+    fn no_statement_reads_the_rows_every_request_changed() {
+        let conn = connect().reset().expect("the reset works");
+        for sql in [
+            "create view counted as select total_changes() as n",
+            "create table kept (v, n default (total_changes()))",
+        ] {
+            conn.query(sql, Vec::new()).expect("the object is created");
+        }
+        for sql in [
+            "select total_changes()",
+            "select TOTAL_CHANGES()",
+            "select \"total_changes\"()",
+            "select n from counted",
+            "insert into kept (v) values (1)",
+        ] {
+            let ran = conn.query(sql, Vec::new());
+            assert!(refused_as_permission(&ran), "`{sql}` was allowed");
+            let Err(error) = ran else {
+                unreachable!("the statement was refused");
+            };
+            let server = ServerError::of(&error).expect("a refusal has a kind");
+            assert!(
+                server.message.contains("total_changes()"),
+                "the refusal does not name the function: {}",
+                server.message
+            );
+        }
+        let written = conn
+            .query("insert into kept (v, n) values (1, 1), (2, 2)", Vec::new())
+            .expect("the driver still counts the rows of a statement");
+        assert_eq!(written.affected(), 2);
     }
 
     /// `last_insert_rowid()` is the key the last request inserted, so the
