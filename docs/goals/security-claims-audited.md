@@ -241,7 +241,7 @@ The session keeps the judgment, the tests and the register.
   - [x] An object that crosses into a child with fewer grants gives it none (`crates/nvs-cli/tests/handle_grants.rs`).
   - [x] A first `reader` listed the suspects and the guards of each part of the table.
   - [ ] Each suspect of the first readers is run, and fixed or written as safe.
-  - [ ] Each member with no guard has a test that calls it without its grant.
+  - [x] Each member with no guard has a test that calls it without its grant (`crates/nvs-cli/tests/ungranted_members.rs`).
   - [ ] Each named guard was opened, and the rows of the register have them.
   - [ ] The classes no reader checked are read, and the gaps of the source scans are closed.
 - [ ] Paths: links, `..`, case, short names and device names on Windows, and a file changed between its check and its
@@ -317,21 +317,22 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 776 `unexamined` rows.
+Stages 1 to 3 are done, and stage 4 is under way. No confirmed hole is open. The register has 696 `unexamined` rows.
 
-- On Linux, `Core\IO::within` accepted `../secret/../base/a.txt` only where `secret` existed, so a visitor could learn which
-  folders the host has. A new test was red in WSL and is green there now. `without_climbs`
-  (`crates/nvs-config/src/capability.rs`) removes each `..` by text, and `resolved` starts with it.
-- A check on that path and a use of the written one would differ after a link. So `readable`, `writable`, `resolve_existing`,
-  `exec_with` and `script::resolve` use the checked path now. A search of each `Scope::Path` in the crates found no other one.
-- The scan of the doors reads `start_sink` of `crates/nvs-stdlib/src/debug.rs` through a list, `FORWARDERS`. A `require` or
-  `resolve_for` whose capability is a variable, outside a function on that list, fails the scan.
+- `crates/nvs-cli/tests/ungranted_members.rs` calls the member of each row of `CAPABILITIES` that names a capability, in an
+  isolate that has every other one, and a row with no call fails. It also calls both forms of `spawn script` and the file
+  grants of an `[imap]` and a `[file_transfer]` block with a `directory`. No member passed without its grant. The test is the
+  guard of all these rows, and it shows the grant alone: a path or a host outside a granted one is the next two items.
+- Two behaviours looked wrong and are what the rules say: `Core\Config::get` asks `env` for a secret setting alone, and
+  `Core\Db::open` asks the file grants and not `db.open` for a SQLite file.
+- The rule `security/capability-declaration-is-one-table` says why a `directory` block has no row for its file grants. The
+  reasons of `Core\Log::write`, `Core\Csrf` and `Core\Passkey` name what they reach now.
 
 The macOS way of `connect_local` and `bind_local` never ran on macOS either. Three first readers went over the whole table in an earlier session. Their reports are pointers: the second reader of each part did
 not run, and no guard they named was opened.
 
-Green: clippy over the tree on Windows, the new tests on Windows or Linux, `security-claims --check`, `site --check changes`
-and `rules --check`. None of the new tests ran on macOS.
+Green: clippy over the tree and the three new tests on Windows, `security-claims --check` and `rules --check`. The new tests ran
+on no Linux and no macOS.
 
 The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, which is still the tip of `origin/main`. An earlier session
 found that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not
@@ -339,27 +340,26 @@ pushed, so the sweep names these jobs until a push. Their logs were not read aga
 
 ### Next
 
-Stage 4, its first item. Its unexamined rows are 194 of `capabilities`, 174 of `needs-none`, 43 of `extension-imports`, 1 of
-`constructs` and 11 with an `at`. Run each suspect with a test before any fix. None of those below was run.
+Stage 4, its first item. Its unexamined rows are 110 of `capabilities`, all of a member that needs none, 174 of `needs-none`, 43 of
+`extension-imports` and 7 with an `at`. Run each suspect with a test before any fix.
 
-- [ ] `crates/nvs-stdlib/src/registry.rs:2185`: members for which the readers found no test that calls them without the grant: `Env::get`, `secret` and `all`,
-  `Config::get` and `secret`, `Process::spawn`, `Net::bindDatagram`, `WebPush::send`, `Cache::shared`, `RateLimit::consume`,
-  `Mail::send`, `Mail\Attachment::inlineFile`, `Queue::push`, `delete` and `purge`, `Socket::upgrade`, `Sse::upgrade`, the
-  method form of `spawn script`, the four of `Storage`, `Zip::extract` and `createForFile`, `Request\Part::saveTo` and the folder
-  block of `FileTransfer`. The other members of `Http\Client` share `approved` with `get`. A plan that was not started: one
-  `.nvst` case whose parent holds the grants and spawns a child with `grants: []`, which calls each member in a `try` and prints
-  the capability the message names. The shape is `tests/conformance/isolate/a-child-given-grants-holds-only-those-and-cannot-widen-them.nvst`.
-  The folder block of `FileTransfer` needs a second child with `grants: ["file_transfer.connect"]`, and `saveTo` an upload.
-- [ ] `crates/nvs-stdlib/src/io.rs:1`: the guards the readers named for the rest are the tests `core_io_*` of `crates/nvs-stdlib/src/io.rs`, and the cases of
-  `tests/conformance/core/` whose names have `grant`, `asks`, `refuse` or `outside`. Open each before its row says `guarded`.
-- [ ] `crates/nvs-stdlib/src/registry.rs:2908`: classes no reader checked: `Core\Test` and its members, `Reflect`, `Program\FoundClass`, `Script`, `Command`, `Signal`,
-  `Fatal`, `Server`, `Budget`, `Router`, `Cli`, `Response` and `Config::all`.
-- [ ] Reasons to correct: the row of `Core\Log::write` (`crates/nvs-stdlib/src/registry.rs:2584`) speaks of a `file:` target as a
-  later thing, and a reader says it exists. `Queue::status`, `cancel` and `stats`, `Session`, `Csrf` and `Passkey` reach a store the
-  operator configured, which their reasons do not all say.
+- [ ] `crates/nvs-stdlib/tests/capability.rs:1093`: the scan `no_class_with_a_reason_for_none_calls_a_door` does not see a door that a
+  helper in another module calls, and `every_door_names_the_capability_its_member_declares` skips a call whose member is a
+  parameter. Close both: follow a forwarded member to the calls that write it. Then these two and
+  `nvs_stdlib_reaches_the_os_only_through_the_gate` and `every_reach_past_std_is_in_a_file_this_list_names` may guard a row that
+  needs none, once its reason was read. The `directory` blocks are the one exception the rule names.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2909`: classes no reader checked: `Core\Test` and its members, `Reflect`, `Program\FoundClass`,
+  `Script`, `Command`, `Signal`, `Fatal`, `Server`, `Budget`, `Router`, `Cli`, `Response` and `Config::all`. Two `reader` subagents
+  per part, as the split says. The question for each: does it reach a file, the network, a process or the environment, and
+  does its reason say so.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2185`: the 110 rows of a member that needs none, by the same question. Most work on an object
+  that a member with a grant opened. Whether such an object keeps working in a child without the grant is tested for
+  `Core\Cache\Store` and `Core\Http\Target` alone (`crates/nvs-cli/tests/handle_grants.rs`).
 
 These may be red in the full gate:
 
+- `crates/nvs-cli/tests/ungranted_members.rs` on Linux and macOS, where `Core\Net::connectLocal` and `setPermissions` take another
+  way. A test or a page that reads the reasons of `Core\Csrf` or `Core\Passkey` from `nvs meta`.
 - A test, a case or an attack with a `..` in a path on Linux or macOS, such as
   `tests/hostile/core/IO/canonicalize/01-deep-long-and-impossible-paths.nvs` and
   `tests/hostile/core/IO/exists/01-names-that-are-not-really-there.nvs`, because `missing/../a.txt` finds `a.txt` there now. The
