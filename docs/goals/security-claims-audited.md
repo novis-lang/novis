@@ -288,33 +288,43 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open, and **no confirmed hole is open**. Six rows by folder are `unexamined`.
+Stage 1 is done. Stage 2 is open, and **one confirmed hole is open**: the first item of `### Next`. Six rows by folder are
+`unexamined`.
 
-- Fixed: a capture, a query value and an argument declared plain `string` got outside text with no mark. They are `E0752` and
-  `E0746` now, with a safe fix (`report_plain_text`, `crates/nvs-types/src/commands.rs`). 186 parameters of 130 programs got the
-  word `tainted`, and `nvs check` over all 489 programs with a route or a command finds no new error. `Core\Command::help` still
-  prints `string` (`declaration_of`, `crates/nvs-stdlib/src/command.rs`).
-- A `secret` parameter there was refused before and still is.
-- Checked for it: clippy, `--test routes`, `--test commands`, `--test openapi`, `--test autoload`, `--test completion_edits`,
-  `--test index`, and the 46 cases that changed or are new.
-- Fixed: `ClassInfo::constant` and an attribute payload read `secret` from the written words, so an alias or an array lost it
-  (`constant_contains_secret`, `crates/nvs-types/src/consts.rs`; `is_secret_constant`, `expr_table.rs`).
-- Fixed: `Core\Cli::select` and `selectMany` printed `secret` choices (`reject_secret_mixed_argument`, `quals.rs`).
-- Fixed: a class that implements `Iterator<tainted bytes>` was no outside text (`walks_tainted`, `quals.rs`).
-- Settled: `may_return_secret` (`crates/nvs-ir/src/lower/mod.rs:1623`) is safe, because a type it does not name counts as
-  `secret`.
-- Red before this session: the two cases of `reject/` in the list below.
+- Fixed: in an `extend` block on a generic class, a key from outside entered an `array<V>`, and a caller with `V` as `int` read
+  it as a plain `string` (`shows_outside_keys`, `takes_outside_keys` and `result_shows_keys_of`,
+  `crates/nvs-types/src/expr/quals.rs`). The case is
+  `tests/conformance/reject/a-key-from-outside-stays-tainted-through-a-type-variable.nvst`.
+- The same change repaired `Core\Arr::values` over an `array<tainted string, int>`. The two cases of `reject/` that were red are
+  green again, and so are the four other cases with such a block or key that ran.
+- Settled: a search for other places that trust a type variable found none open. A `secret` type argument is E0895 at each
+  added member, and a `V` is not assignable to a `string` parameter. The search read part of the list only: `derive.rs`,
+  `redaction.rs`, `check.rs`, `consts.rs` and `defaults.rs` were not read.
+- Settled: the attacks of `Core\Router::signedRoute` and `Core\Router::urlSigned` pass in their own mode, and their examples too.
+- Checked: the build, clippy, and the seven cases above. No Rust test ran.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `tests/hostile/core/Router/signedRoute/01-a-forged-link-with-two-signatures.nvs:1` and
-  `tests/hostile/core/Router/urlSigned/02-a-value-nested-past-the-stack.nvs`: **run
-  `bun nv proofs --run --no-perf --id 'Core\Router::signedRoute'`, then the same with `urlSigned`, one after the other.** Under
-  a plain `nvs run` both exit with 1. Whether they did before the plain `string` was refused is not known. The first run
-  builds the `proof` profile, which takes more than 100 seconds, and two at once wait on one lock.
+- [ ] `crates/nvs-runtime/src/object.rs:6566`, `nvs_object_is_class`, and `nvs_value_is_class` at `:6608`: **an open hole. An
+  `object` that is converted to `Iterable<mixed>` gives its `secret` items as plain text.** Confirmed by a run: `class Keys
+  implements Iterable<secret string>` with `iterate(): Iterator<secret string>`, then `object $o = $keys;` and
+  `foreach (($o as Iterable<mixed>) as mixed $v) { echo $v; }` prints the secret. `if ($o is Iterable<mixed>)` with a
+  `foreach` prints it too. No fix is started. What is known:
+  - `unproven_part` (`crates/nvs-types/src/expr/type_arguments.rs:108`) accepts a walk interface with `mixed` arguments from every
+    subject.
+  - A refusal at compile time is not complete, because a variable of a parent type hides the `implements` clause.
+  - Planned: the run-time test for `Iterable`, `Iterator` and the keyed pair throws the `LogicError` of an erased call when
+    `ClassDesc::method_returns_secret` (`crates/nvs-runtime/src/object.rs:2479`) is true for `iterate` or `current`, as
+    `crates/nvs-runtime/src/dispatch.rs:548` does. An `is` throws too, like the shape test in
+    `crates/nvs-codegen/tests/qualifiers_at_run_time.rs:60`. A subject whose type proves the arguments must not throw. Where
+    `as` and `is` call the two helpers was not read.
+  - The same program was refused through `$mixed->iterate()`, `Core\Reflect`, `as array<mixed>`, `encodeEach`, `sendJson`, a
+    dump and `Iterable<mixed> $m = $keys`. An `iterable` has no `foreach`. A class that implements `Iterator<secret string>`
+    itself, and the keyed pair, were not run.
+  - The vector planned for it: `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N`, 8.2.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -342,10 +352,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
     `mixed` parameters too.
   - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst` (read) and
     `tests/conformance/core/reflect-a-constant-with-a-secret-in-its-type-is-refused.nvst` (read) for constants. For a value and
-    a called member a reader named `a_reflective_read_or_call_never_returns_a_secret_as_plain_text`
-    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs:83`). Open it, and the row can close.
-  - Suspect, not settled: a class that implements `Iterator<secret string>` read as an `iterable`, because `contains_secret`
-    (`crates/nvs-types/src/expr/quals.rs:1894`) does not see the `implements` clause.
+    a called member: `a_reflective_read_or_call_never_returns_a_secret_as_plain_text`
+    (`crates/nvs-codegen/tests/qualifiers_at_run_time.rs:83`, read). **This row can close.** Write the three guards.
+  - The two tests of `serialize.rs` above and `echo-refuses-a-secret.nvst` were read since, and they fit.
 - [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. Guards of `quals.rs`:
   `tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
   `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
@@ -357,7 +366,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
   `tests/conformance/core/a-json-derive-decodes-a-secret-property-and-refuses-to-encode-it-at-run-time.nvst` and
   `tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst`. For its decoded input a reader named
   `tests/conformance/reject/mixed-text-into-a-plain-type-is-refused.nvst` and
-  `tests/conformance/reject/json-decode-as-a-tainted-document-needs-tainted-properties.nvst`. No test: `decodeEach<mixed>`.
+  `tests/conformance/reject/json-decode-as-a-tainted-document-needs-tainted-properties.nvst`. Both were read since, and they
+  fit. No test: `decodeEach<mixed>`. A probe with its element `as string` in a plain `string` got E0401. The row of
+  `quals.rs` also takes the new case of `### State`, and waits for the open hole.
 - [ ] `crates/nvs-types/src/expr/quals.rs:2318`, `reject_secret_at_added_member`: its arm for a block on a generic interface, such as
   `extend Iterator as Walks` with a class that implements `Iterable<secret string>`, has no case. The snippets for it did not compile.
 - [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
@@ -372,10 +383,9 @@ These may be red in the full gate:
 - The proofs and website stamps of `Core\Command`, `Core\Router`, `Core\Router\Match`, `Core\Test::run`,
   `lang:classes/parses` and the two attribute pages of routes and commands. `website/src/data/core.json` and
   `website/public/llms-full.txt` were not written again.
-- **Red now:** `tests/conformance/reject/a-key-from-outside-stays-tainted-in-an-array-of-numbers.nvst` and
-  `a-key-from-outside-stays-tainted-in-a-field-of-a-shape.nvst`. The first has one more error, E0401 at `Arr::sum($a)`:
-  `Core\Arr::sum` does not take an `array<tainted string, int>`, and the case says that it compiles. The changes of
-  this session do not touch that check, but no build from before them was run. The error of the second was not read.
+- A Rust test that compares the type of a `Core` parameter `array<T>`, which has the any-key mark now, or one with an `extend`
+  block that writes a `tainted` key into an `array<V>`. The website stamps of `Core\Arr::values` and `lang:classes/extend-blocks`,
+  whose `about.md` does not name the new limit.
 - A test that reads the recorded `Referer`, `Location` or a header with a credential's name, a program that gives `secret`
   choices to a menu, and a test of the stored form of `ExprTypeTable`, which has one more set.
 
