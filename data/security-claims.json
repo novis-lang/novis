@@ -12035,19 +12035,31 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/debug/open.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/debug/open.rs::a_link_that_windows_cannot_open_is_an_error"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/dispatch.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/service.rs::a_service_is_registered_started_stopped_and_removed",
+        "test:crates/nvs-cli/src/service.rs::the_service_that_the_registration_case_starts"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/elevate.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/elevate.rs::a_process_is_elevated_as_whoami_says",
+        "test:crates/nvs-cli/src/elevate.rs::a_process_is_elevated_as_id_says",
+        "test:crates/nvs-cli/src/elevate.rs::an_elevated_process_uses_the_terminal_of_the_process_that_started_it"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12094,7 +12106,16 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-cli/src/service.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/service.rs::a_missing_service_fails_a_read_and_is_already_removed",
+        "test:crates/nvs-cli/src/service.rs::a_service_is_read_back_with_its_program_its_account_and_its_state",
+        "test:crates/nvs-cli/src/service.rs::a_grant_gives_an_account_its_rights_and_a_revoke_takes_them_away",
+        "test:crates/nvs-cli/src/service.rs::an_event_log_record_is_read_no_further_than_its_own_end",
+        "test:crates/nvs-cli/src/service.rs::a_service_is_registered_started_stopped_and_removed",
+        "test:crates/nvs-cli/src/service.rs::a_reload_reaches_the_notify_socket_with_the_clock_reading",
+        "test:crates/nvs-cli/src/service.rs::an_account_is_read_from_the_password_database"
+      ]
     },
     {
       "claim": "Memory unsafety",

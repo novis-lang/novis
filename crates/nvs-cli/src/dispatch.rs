@@ -301,7 +301,7 @@ pub(crate) mod platform {
         DeregisterEventSource, EVENTLOG_ERROR_TYPE, EVENTLOG_INFORMATION_TYPE,
         EVENTLOG_WARNING_TYPE, RegisterEventSourceW, ReportEventW,
     };
-    use windows_sys::Win32::System::Pipes::CreatePipe;
+
     use windows_sys::Win32::System::Services::{
         RegisterServiceCtrlHandlerExW, SERVICE_ACCEPT_PRESHUTDOWN, SERVICE_ACCEPT_STOP,
         SERVICE_CONTROL_INTERROGATE, SERVICE_RUNNING, SERVICE_START_PENDING, SERVICE_STATUS,
@@ -591,50 +591,45 @@ pub(crate) mod platform {
     /// process's life, and the reader is one thread per stream that ends with
     /// the process.
     ///
-    /// A pipe that cannot be made leaves the handle as it was: the records are
-    /// how a failure is read, and a start refused for want of them would be the
-    /// failure with no way to read it.
+    /// A pipe or a reader thread that cannot be made leaves the handle as it
+    /// was: the records are how a failure is read, and a start refused for want
+    /// of them would be the failure with no way to read it. The thread starts
+    /// before the handle changes, because a pipe that nothing reads makes the
+    /// next `println!` of the process panic.
     #[expect(
         unsafe_code,
-        reason = "an anonymous pipe and `SetStdHandle` are `kernel32` calls with no spelling in `std`"
+        reason = "`SetStdHandle` is a `kernel32` call with no spelling in `std`"
     )]
     fn capture(which: u32, as_record: Lifecycle) {
-        use std::os::windows::io::FromRawHandle as _;
+        use std::os::windows::io::{AsRawHandle as _, IntoRawHandle as _};
 
-        let mut read = std::ptr::null_mut();
-        let mut write = std::ptr::null_mut();
-        // SAFETY: two out-parameters this frame owns, no security attributes,
-        // the default buffer size.
-        if unsafe { CreatePipe(&raw mut read, &raw mut write, std::ptr::null(), 0) } == FALSE {
+        let Ok((read, write)) = std::io::pipe() else {
             return;
-        }
-        // SAFETY: a handle this process just made; the previous standard
-        // handle is a service's, which is nothing.
-        if unsafe { SetStdHandle(which, write) } == FALSE {
-            // SAFETY: both ends were made above and neither is held by
-            // anything else.
-            unsafe {
-                windows_sys::Win32::Foundation::CloseHandle(read);
-                windows_sys::Win32::Foundation::CloseHandle(write);
-            }
-            return;
-        }
-        // SAFETY: the read end, owned from here by the file and closed with it.
-        let reader = std::io::BufReader::new(unsafe { std::fs::File::from_raw_handle(read) });
+        };
+        let reader = std::io::BufReader::new(read);
         // Not joined: it ends when the write end does, which is the process
-        // ending. A thread that could not be started leaves the lines in the
-        // pipe's buffer, which is no worse than the handle they had.
-        drop(
-            std::thread::Builder::new()
-                .name(match as_record {
-                    Lifecycle::Stderr => "nvs-scm-stderr".to_owned(),
-                    _ => "nvs-scm-stdout".to_owned(),
-                })
-                .spawn(move || super::each_line(reader, |line| log(as_record, line))),
-        );
+        // ending.
+        let spawned = std::thread::Builder::new()
+            .name(match as_record {
+                Lifecycle::Stderr => "nvs-scm-stderr".to_owned(),
+                _ => "nvs-scm-stdout".to_owned(),
+            })
+            .spawn(move || super::each_line(reader, |line| log(as_record, line)));
+        if spawned.is_err() {
+            return;
+        }
+        // SAFETY: the open write end of the pipe above. Once it is the standard
+        // handle, `into_raw_handle` keeps it open for the life of the process.
+        if unsafe { SetStdHandle(which, write.as_raw_handle()) } != FALSE {
+            let _ = write.into_raw_handle();
+        }
     }
 
     /// The first wide string at `text`, NUL included.
+    ///
+    /// # Safety
+    ///
+    /// `text` points at a NUL-terminated run of `u16` that outlives the call.
     #[expect(
         unsafe_code,
         reason = "the service's name arrives as a C string from the platform"

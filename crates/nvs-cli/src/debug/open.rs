@@ -270,7 +270,8 @@ fn run(program: &str, argument: Option<&str>, input: &str) -> std::io::Result<()
 }
 
 /// `ShellExecuteExW` with the verb `open` on `url`: the default browser, with no command line
-/// parsed by a shell.
+/// parsed by a shell. A failure is returned, and Windows shows no dialog for it, because a dialog
+/// would wait for a click.
 #[cfg(windows)]
 #[expect(
     unsafe_code,
@@ -280,7 +281,9 @@ fn run(program: &str, argument: Option<&str>, input: &str) -> std::io::Result<()
 )]
 fn shell_open(url: &str) -> std::io::Result<()> {
     use std::os::windows::ffi::OsStrExt as _;
-    use windows_sys::Win32::UI::Shell::{SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW};
+    use windows_sys::Win32::UI::Shell::{
+        SEE_MASK_FLAG_NO_UI, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, ShellExecuteExW,
+    };
 
     let wide = |text: &str| -> Vec<u16> {
         std::ffi::OsStr::new(text)
@@ -292,7 +295,7 @@ fn shell_open(url: &str) -> std::io::Result<()> {
     let file = wide(url);
     let mut info = SHELLEXECUTEINFOW {
         cbSize: u32::try_from(size_of::<SHELLEXECUTEINFOW>()).unwrap_or(u32::MAX),
-        fMask: SEE_MASK_NOASYNC,
+        fMask: SEE_MASK_NOASYNC | SEE_MASK_FLAG_NO_UI,
         lpVerb: verb.as_ptr(),
         lpFile: file.as_ptr(),
         // `SW_SHOWNORMAL`.
@@ -323,6 +326,18 @@ mod tests {
         assert_eq!(Way::of("macos"), Way::Script);
         assert_eq!(Way::of("linux"), Way::Argument, "the link has a code");
         assert_eq!(Way::of("freebsd"), Way::Argument, "the link has a code");
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn a_link_that_windows_cannot_open_is_an_error() {
+        let scratch = nvs_repo::scratch("shell-open");
+        let missing = scratch.join("missing.txt");
+        let opened = super::shell_open(missing.to_str().expect("a UTF-8 path"));
+        assert_eq!(
+            opened.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::NotFound)
+        );
     }
 
     #[test]

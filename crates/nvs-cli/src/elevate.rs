@@ -205,6 +205,12 @@ fn exit_code(code: i64) -> ExitCode {
     }
 }
 
+/// Whether this process has the rights, for a case that needs them.
+#[cfg(all(test, windows))]
+pub(crate) fn elevated() -> bool {
+    platform::elevated()
+}
+
 #[cfg(windows)]
 mod platform {
     use std::ffi::OsString;
@@ -633,6 +639,117 @@ mod tests {
             super::without_asking(&args),
             ["service", "install", "shop", "--", "serve", "--no-elevate"]
         );
+    }
+
+    /// `whoami` prints the integrity level's SID: `S-1-16-12288` for a process
+    /// started as administrator, and `S-1-16-16384` for the system account.
+    #[cfg(windows)]
+    #[test]
+    fn a_process_is_elevated_as_whoami_says() {
+        let system = std::env::var_os("SystemRoot").expect("`SystemRoot`");
+        let run = std::process::Command::new(
+            std::path::PathBuf::from(system).join(r"System32\whoami.exe"),
+        )
+        .arg("/groups")
+        .output()
+        .expect("`whoami` runs");
+        assert!(run.status.success(), "{run:?}");
+        let groups = String::from_utf8_lossy(&run.stdout);
+        let high = ["S-1-16-12288", "S-1-16-16384"]
+            .iter()
+            .any(|level| groups.contains(level));
+        assert_eq!(super::platform::elevated(), high, "{groups}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_process_is_elevated_as_id_says() {
+        let run = std::process::Command::new("id")
+            .arg("-u")
+            .output()
+            .expect("`id` runs");
+        let root = String::from_utf8_lossy(&run.stdout).trim() == "0";
+        assert_eq!(super::platform::elevated(), root);
+    }
+
+    /// Set in a process the case below starts: `hold`, or the id of the
+    /// process whose console to attach to.
+    #[cfg(windows)]
+    const ROLE: &str = "NVS_TEST_ATTACH";
+    /// The exit code of an attached process whose three standard handles are a
+    /// terminal, and of one with none.
+    #[cfg(windows)]
+    const ON_A_TERMINAL: i32 = 40;
+    #[cfg(windows)]
+    const ON_NONE: i32 = 41;
+
+    /// The two processes of the case below. `attach` frees the console of its
+    /// process, so it runs in a process of its own. Without [`ROLE`] this does
+    /// nothing.
+    #[cfg(windows)]
+    #[test]
+    fn the_processes_of_the_attach_case() {
+        use std::io::{IsTerminal as _, Read as _};
+
+        let Ok(role) = std::env::var(ROLE) else {
+            return;
+        };
+        if role == "hold" {
+            // Its console lives until the case closes this input.
+            let _ = std::io::stdin().read_to_end(&mut Vec::new());
+            return;
+        }
+        super::platform::attach(role.parse().expect("a process id"));
+        let seen = [
+            std::io::stdin().is_terminal(),
+            std::io::stdout().is_terminal(),
+            std::io::stderr().is_terminal(),
+        ];
+        std::process::exit(match seen {
+            [true, true, true] => ON_A_TERMINAL,
+            [false, false, false] => ON_NONE,
+            _ => 42,
+        });
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn an_elevated_process_uses_the_terminal_of_the_process_that_started_it() {
+        use std::io::{BufRead as _, BufReader};
+        use std::os::windows::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+
+        use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
+
+        let (_, module) = module_path!().split_once("::").expect("a crate's name");
+        let case = format!("{module}::the_processes_of_the_attach_case");
+        let process = |role: &str, flags: u32| {
+            let mut command = Command::new(std::env::current_exe().expect("this test's binary"));
+            command
+                .args(["--exact", &case, "--nocapture"])
+                .env(ROLE, role)
+                .creation_flags(flags)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::null());
+            command
+        };
+        for (flags, expected) in [
+            // A console with no window, which is still a terminal.
+            (CREATE_NO_WINDOW, ON_A_TERMINAL),
+            (DETACHED_PROCESS, ON_NONE),
+        ] {
+            let mut holder = process("hold", flags).spawn().expect("a holder");
+            // The harness's first line: the process has its console by now.
+            let mut output = BufReader::new(holder.stdout.take().expect("its output"));
+            output.read_line(&mut String::new()).expect("a line");
+            let attached = process(&holder.id().to_string(), CREATE_NO_WINDOW)
+                .output()
+                .expect("the attached process");
+            drop(holder.stdin.take());
+            holder.wait().expect("the holder ends");
+            assert_eq!(attached.status.code(), Some(expected));
+        }
     }
 
     #[cfg(windows)]

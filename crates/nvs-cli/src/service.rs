@@ -3586,9 +3586,10 @@ pub(crate) mod registration {
     /// Nothing here decides anything. The builder that produced the [`Action`]
     /// already chose the start type, the timeout, the account and the rights,
     /// and every function below spells one of those the platform's way, so the
-    /// cases that assert `rule:packaging/the-argv-lives-in-imagepath`'s and `rule:packaging/a-service-answers-its-manager`'s lists keep asserting the decisions
-    /// even though no case can reach this module: a real registration needs
-    /// administrator rights on a machine somebody chose.
+    /// cases that assert `rule:packaging/the-argv-lives-in-imagepath`'s and `rule:packaging/a-service-answers-its-manager`'s lists assert the decisions
+    /// through the recording manager. This module's own cases run the calls:
+    /// a read and a grant under any account, and a registration only on an
+    /// elevated CI runner, because it changes the machine.
     ///
     /// The three verbs that ask for a state rather than a change — `Deregister`,
     /// a `Stop` and `RemoveEventSource` — answer for the state and not for the
@@ -3596,13 +3597,6 @@ pub(crate) mod registration {
     /// never there is a step that is done. That is what lets an uninstall of a
     /// half-finished install still leave no key, no source and no granted ACL.
     #[cfg(windows)]
-    #[cfg_attr(
-        test,
-        expect(
-            dead_code,
-            reason = "the `Command` variants that choose an applier are the slice after it"
-        )
-    )]
     #[expect(
         unsafe_code,
         reason = "registering a service, writing an event-log source and granting a right on a \
@@ -3817,42 +3811,81 @@ pub(crate) mod registration {
                         _ => return Err(error),
                     }
                 }
-                let base = buffer.as_ptr().cast::<u8>();
-                let mut at = 0_usize;
-                while at + size_of::<EVENTLOGRECORD>() <= bytes as usize {
-                    // SAFETY: `at` starts a record the call wrote, inside the
-                    // `bytes` it wrote, and every record is 4-byte aligned,
-                    // which is the structure's own alignment.
-                    let record = unsafe { &*base.add(at).cast::<EVENTLOGRECORD>() };
-                    if record.Length == 0 {
-                        break;
-                    }
-                    // SAFETY: the record's own offsets point inside it, at
-                    // NUL-terminated UTF-16: the source name right after the
-                    // fixed part, and the first string.
-                    let (source, first) = unsafe {
-                        let start = base.add(at);
-                        let source = text(start.add(size_of::<EVENTLOGRECORD>()).cast());
-                        let first = if record.NumStrings > 0 {
-                            text(start.add(record.StringOffset as usize).cast())
-                        } else {
-                            String::new()
-                        };
-                        (source, first)
-                    };
-                    at += record.Length as usize;
-                    if !source.eq_ignore_ascii_case(name) {
+                // SAFETY: the buffer's own bytes, all of them initialized, and
+                // at most as many as it has. Nothing writes to it while
+                // `written` is in use.
+                let written = unsafe {
+                    std::slice::from_raw_parts(
+                        buffer.as_ptr().cast::<u8>(),
+                        (bytes as usize).min(buffer.len() * 8),
+                    )
+                };
+                let mut rest = written;
+                while let Some((record, after)) = first_record(rest) {
+                    rest = after;
+                    if !record.source.eq_ignore_ascii_case(name) {
                         continue;
                     }
-                    let id = record.EventID & 0xFFFF;
-                    found.push((id, first));
-                    if id == starting {
+                    found.push((record.id, record.text));
+                    if record.id == starting {
                         break 'read;
                     }
                 }
             }
             found.reverse();
             Ok(found)
+        }
+
+        /// What [`read_back`] keeps of one `EVENTLOGRECORD`.
+        #[derive(Debug, PartialEq, Eq)]
+        struct Record {
+            /// The source's name, which is right after the fixed part.
+            source: String,
+            /// The event id without its severity and facility bits.
+            id: u32,
+            /// The first string, or an empty one where the record has none.
+            text: String,
+        }
+
+        /// The record `bytes` starts with, and the bytes after it. `None` at
+        /// the end, and for a length that is no record's.
+        ///
+        /// Any account may write to the Application log, so the offsets of a
+        /// record are read as data: no text is read past its record's end.
+        fn first_record(bytes: &[u8]) -> Option<(Record, &[u8])> {
+            let long = |at: usize| -> Option<u32> {
+                let four = bytes.get(at..at + 4)?;
+                Some(u32::from_ne_bytes(four.try_into().ok()?))
+            };
+            let length = long(std::mem::offset_of!(EVENTLOGRECORD, Length))? as usize;
+            if length < size_of::<EVENTLOGRECORD>() {
+                return None;
+            }
+            let (record, after) = bytes.split_at_checked(length)?;
+            let text = |start: usize| -> String {
+                let units: Vec<u16> = record
+                    .get(start..)
+                    .unwrap_or_default()
+                    .as_chunks::<2>()
+                    .0
+                    .iter()
+                    .map(|&unit| u16::from_ne_bytes(unit))
+                    .take_while(|&unit| unit != 0)
+                    .collect();
+                String::from_utf16_lossy(&units)
+            };
+            let strings = std::mem::offset_of!(EVENTLOGRECORD, NumStrings);
+            let first = if record[strings..strings + 2] == [0, 0] {
+                String::new()
+            } else {
+                text(long(std::mem::offset_of!(EVENTLOGRECORD, StringOffset))? as usize)
+            };
+            let kept = Record {
+                source: text(size_of::<EVENTLOGRECORD>()),
+                id: long(std::mem::offset_of!(EVENTLOGRECORD, EventID))? & 0xFFFF,
+                text: first,
+            };
+            Some((kept, after))
         }
 
         /// `rule:packaging/the-argv-lives-in-imagepath`'s `ImagePath` and the account the SCM holds under `name`, which
@@ -4256,6 +4289,13 @@ pub(crate) mod registration {
             rights: u32,
         ) -> std::io::Result<()> {
             let object = wide_path(path);
+            // The call reads up to the first NUL, which would be another path.
+            if object[..object.len() - 1].contains(&0) {
+                return Err(Error::new(
+                    ErrorKind::InvalidInput,
+                    "a path cannot contain a NUL character",
+                ));
+            }
             let mut trustee = wide(account);
             let access = EXPLICIT_ACCESS_W {
                 grfAccessPermissions: rights,
@@ -4293,8 +4333,10 @@ pub(crate) mod registration {
             };
             ok_status(read)?;
             let mut merged: *mut ACL = std::ptr::null_mut();
-            // SAFETY: one entry, the DACL the read above returned, and an
-            // out-parameter for the list `advapi32` allocates.
+            // SAFETY: one entry, whose account name is NUL-terminated and
+            // outlives the call, the DACL the read above returned, which lives
+            // in `descriptor` until it is freed below, and an out-parameter for
+            // the list `advapi32` allocates.
             let built = unsafe { SetEntriesInAclW(1, &access, dacl, &mut merged) };
             let written = if built == ERROR_SUCCESS {
                 // SAFETY: the merged list, onto the same object the read
@@ -4495,6 +4537,313 @@ pub(crate) mod registration {
                 SERVICE_PAUSE_PENDING => "pause-pending".to_owned(),
                 SERVICE_PAUSED => "paused".to_owned(),
                 other => format!("state {other}"),
+            }
+        }
+
+        #[cfg(test)]
+        mod tests {
+            use std::path::PathBuf;
+            use std::process::{Command, ExitCode};
+            use std::time::Instant;
+
+            use super::*;
+
+            /// A service name nothing on this machine has.
+            fn unused(what: &str) -> String {
+                format!("nvs-test-{what}-{}", std::process::id())
+            }
+
+            fn control(name: &str, control: Control) -> std::io::Result<Option<String>> {
+                Scm.apply(&Action::Scm {
+                    name: name.to_owned(),
+                    control,
+                })
+            }
+
+            /// A read of a service that is not there fails, and a removal of
+            /// one is done.
+            #[test]
+            fn a_missing_service_fails_a_read_and_is_already_removed() {
+                let name = unused("missing");
+                let missing = |error: Error| code(&error) == Some(ERROR_SERVICE_DOES_NOT_EXIST);
+                assert!(Scm.stored(&name, Path::new("")).is_err_and(missing));
+                assert!(control(&name, Control::Status).is_err_and(missing));
+                assert_eq!(control(&name, Control::Stop).expect("a stop"), None);
+                let removed = Scm.apply(&Action::Deregister { name: name.clone() });
+                assert_eq!(removed.expect("a removal"), None);
+                assert_eq!(Scm.last_run(&name).expect("the log"), Vec::<String>::new());
+            }
+
+            /// `EventLog` runs on every Windows, and every account may read
+            /// its registration and its state.
+            #[test]
+            fn a_service_is_read_back_with_its_program_its_account_and_its_state() {
+                let stored = Scm.stored("EventLog", Path::new("")).expect("a service");
+                let exe = stored.exe.expect("a program");
+                let program = exe.file_name().expect("a file name");
+                assert!(program.eq_ignore_ascii_case("svchost.exe"), "{exe:?}");
+                assert!(!stored.argv.is_empty());
+                assert!(!stored.account.is_empty());
+                assert_eq!(
+                    control("EventLog", Control::Status).expect("a state"),
+                    Some("running".to_owned())
+                );
+            }
+
+            /// The entries `icacls` prints for `path`.
+            fn entries(path: &Path) -> String {
+                let system = std::env::var_os("SystemRoot").expect("`SystemRoot`");
+                let run = Command::new(PathBuf::from(system).join(r"System32\icacls.exe"))
+                    .arg(path)
+                    .output()
+                    .expect("`icacls` runs");
+                assert!(run.status.success(), "{run:?}");
+                String::from_utf8_lossy(&run.stdout).into_owned()
+            }
+
+            #[test]
+            fn a_grant_gives_an_account_its_rights_and_a_revoke_takes_them_away() {
+                const ACCOUNT: &str = r"NT SERVICE\EventLog";
+                let scratch = nvs_repo::scratch("scm-grant");
+                let file = scratch.join("nvs.toml");
+                std::fs::write(&file, "").expect("a file");
+                let folder = scratch.join("log").join("web");
+                let grant = |path: &Path, write: bool| {
+                    Scm.apply(&Action::Grant {
+                        account: ACCOUNT.to_owned(),
+                        path: path.to_owned(),
+                        write,
+                    })
+                };
+                let revoke = |path: &Path| {
+                    Scm.apply(&Action::Revoke {
+                        account: ACCOUNT.to_owned(),
+                        path: path.to_owned(),
+                    })
+                };
+
+                grant(&file, false).expect("a grant to read");
+                let read = entries(&file);
+                assert!(read.contains(&format!("{ACCOUNT}:(R)")), "{read}");
+                grant(&folder, true).expect("a grant to write creates the folder");
+                let written = entries(&folder);
+                assert!(
+                    written.contains(&format!("{ACCOUNT}:(OI)(CI)(M)")),
+                    "{written}"
+                );
+                let inside = folder.join("web.log");
+                std::fs::write(&inside, "").expect("a file in the folder");
+                let inherited = entries(&inside);
+                assert!(
+                    inherited.contains(&format!("{ACCOUNT}:(I)(M)")),
+                    "{inherited}"
+                );
+
+                for path in [&file, &folder] {
+                    revoke(path).expect("a revoke");
+                    let left = entries(path);
+                    assert!(!left.contains(ACCOUNT), "{left}");
+                }
+                revoke(&scratch.join("never-made")).expect("nothing to revoke");
+                let cut = PathBuf::from(format!("{}\0x", file.display()));
+                assert_eq!(
+                    grant(&cut, false).map_err(|error| error.kind()),
+                    Err(ErrorKind::InvalidInput)
+                );
+                assert!(!entries(&file).contains(ACCOUNT));
+            }
+
+            /// The bytes of one record of `source` with the id 6 and `tail`
+            /// after the name, whose first string starts `offset` bytes into
+            /// the record.
+            fn record(source: &str, tail: &[u16], offset: Option<u32>) -> Vec<u8> {
+                let fixed = size_of::<EVENTLOGRECORD>();
+                let mut bytes = vec![0_u8; fixed];
+                for unit in wide(source).iter().chain(tail) {
+                    bytes.extend(unit.to_ne_bytes());
+                }
+                let mut put = |at: usize, value: &[u8]| {
+                    bytes[at..at + value.len()].copy_from_slice(value);
+                };
+                let length = fixed + 2 * (source.encode_utf16().count() + 1 + tail.len());
+                let length = u32::try_from(length).expect("a short record");
+                put(
+                    std::mem::offset_of!(EVENTLOGRECORD, Length),
+                    &length.to_ne_bytes(),
+                );
+                put(
+                    std::mem::offset_of!(EVENTLOGRECORD, EventID),
+                    &0x8000_0006_u32.to_ne_bytes(),
+                );
+                if let Some(offset) = offset {
+                    put(
+                        std::mem::offset_of!(EVENTLOGRECORD, NumStrings),
+                        &1_u16.to_ne_bytes(),
+                    );
+                    put(
+                        std::mem::offset_of!(EVENTLOGRECORD, StringOffset),
+                        &offset.to_ne_bytes(),
+                    );
+                }
+                bytes
+            }
+
+            #[test]
+            fn an_event_log_record_is_read_no_further_than_its_own_end() {
+                let kept = |text: &str| Record {
+                    source: "web".to_owned(),
+                    id: 6,
+                    text: text.to_owned(),
+                };
+                let at = u32::try_from(size_of::<EVENTLOGRECORD>() + 8).expect("an offset");
+                let next = record("next", &wide("other"), None);
+
+                let mut two = record("web", &wide("a line"), Some(at));
+                two.extend(&next);
+                assert_eq!(first_record(&two), Some((kept("a line"), &next[..])));
+
+                // No NUL ends this string, and the next record follows it.
+                let open: Vec<u16> = "open".encode_utf16().collect();
+                let mut two = record("web", &open, Some(at));
+                two.extend(&next);
+                assert_eq!(first_record(&two), Some((kept("open"), &next[..])));
+
+                let outside = record("web", &[], Some(u32::MAX));
+                assert_eq!(first_record(&outside), Some((kept(""), &[][..])));
+                let none = record("web", &wide("unnamed"), None);
+                assert_eq!(first_record(&none), Some((kept(""), &[][..])));
+
+                // A length past the bytes, a length of zero, and no bytes.
+                assert_eq!(first_record(&none[..none.len() - 1]), None);
+                assert_eq!(first_record(&[0; 64]), None);
+                assert_eq!(first_record(&[]), None);
+            }
+
+            /// The line the service below writes to its standard error.
+            const LINE: &str = "warning: a line of the test service";
+
+            /// This module's path as the test binary's filter spells it.
+            fn case(name: &str) -> String {
+                let (_, module) = module_path!().split_once("::").expect("a crate's name");
+                format!("{module}::{name}")
+            }
+
+            /// The service that the case below registers: the service manager
+            /// starts this binary with this test's name. Anywhere else there is
+            /// no manager to connect to, and `serving` gives the closure back.
+            #[test]
+            fn the_service_that_the_registration_case_starts() {
+                let ended = crate::dispatch::serving(Box::new(|| {
+                    assert!(crate::dispatch::hosted());
+                    crate::service::Notify::process().state(crate::service::State::Ready);
+                    eprintln!("{LINE}");
+                    let draining = nvs_server::Draining::process();
+                    while !draining.is_draining() {
+                        std::thread::sleep(Duration::from_millis(10));
+                    }
+                    ExitCode::SUCCESS
+                }));
+                match ended {
+                    Ok(code) => assert_eq!(code, ExitCode::SUCCESS),
+                    Err(_unused) => assert!(!crate::dispatch::hosted()),
+                }
+            }
+
+            /// Removes the service and its event-log source, also when the
+            /// case fails.
+            struct Registered(String);
+
+            impl Drop for Registered {
+                fn drop(&mut self) {
+                    let _ = control(&self.0, Control::Stop);
+                    let name = self.0.clone();
+                    let _ = Scm.apply(&Action::Deregister { name: name.clone() });
+                    let _ = Scm.apply(&Action::RemoveEventSource { name });
+                }
+            }
+
+            /// Waits for what the service manager or the event log does in its
+            /// own time, which neither of them signals.
+            fn until(what: &str, mut done: impl FnMut() -> bool) {
+                let end = Instant::now() + Duration::from_secs(120);
+                while !done() {
+                    assert!(Instant::now() < end, "no {what} within two minutes");
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+
+            /// Runs on an elevated CI runner alone: it registers a service that
+            /// runs as `LocalSystem`, and a developer's machine is not the
+            /// place for one.
+            #[test]
+            fn a_service_is_registered_started_stopped_and_removed() {
+                if std::env::var_os("GITHUB_ACTIONS").is_none() || !crate::elevate::elevated() {
+                    return;
+                }
+                let exe = std::env::current_exe().expect("this test's binary");
+                let argv = vec![
+                    "--exact".to_owned(),
+                    case("the_service_that_the_registration_case_starts"),
+                    "--nocapture".to_owned(),
+                ];
+                let registered = Registered(unused("registered"));
+                let name = registered.0.clone();
+                let apply = |action: Action| {
+                    Scm.apply(&action)
+                        .unwrap_or_else(|error| panic!("{action:?}: {error}"))
+                };
+
+                apply(Action::Register {
+                    name: name.clone(),
+                    image_path: nvs_diagnostics::argv::image_path(
+                        &exe.display().to_string(),
+                        &argv,
+                    ),
+                    account: "LocalSystem".to_owned(),
+                    start: StartMode::Delayed,
+                    depends_on: vec!["EventLog".to_owned()],
+                    description: Some("A service of the Novis test suite".to_owned()),
+                });
+                apply(Action::Preshutdown {
+                    name: name.clone(),
+                    timeout: Duration::from_secs(30),
+                });
+                for restart in [Restart::OnFailure, Restart::Never] {
+                    apply(Action::Failure {
+                        name: name.clone(),
+                        restart,
+                        reset: Duration::from_secs(60),
+                    });
+                }
+                apply(Action::EventSource {
+                    name: name.clone(),
+                    exe: exe.clone(),
+                });
+                let stored = Scm.stored(&name, Path::new("")).expect("the registration");
+                assert_eq!(stored.exe, Some(exe));
+                assert_eq!(stored.argv, argv);
+                assert_eq!(stored.account, "LocalSystem");
+
+                let status = || control(&name, Control::Status).expect("a state");
+                assert_eq!(status(), Some("stopped (Windows error 1077)".to_owned()));
+                control(&name, Control::Start).expect("a start");
+                until("running service", || status() == Some("running".to_owned()));
+                until("line in the event log", || {
+                    let lines = Scm.last_run(&name).expect("the log");
+                    lines.iter().any(|line| line == LINE)
+                });
+                control(&name, Control::Stop).expect("a stop");
+                until("stopped service", || status() == Some("stopped".to_owned()));
+
+                drop(registered);
+                let source = wide(&format!(r"{EVENT_SOURCES}\{name}"));
+                // SAFETY: a NUL-terminated subkey path that outlives the call.
+                let removed = unsafe { RegDeleteTreeW(HKEY_LOCAL_MACHINE, source.as_ptr()) };
+                assert_eq!(removed, ERROR_FILE_NOT_FOUND, "the source is gone");
+                until("removed service", || {
+                    control(&name, Control::Status)
+                        .is_err_and(|error| code(&error) == Some(ERROR_SERVICE_DOES_NOT_EXIST))
+                });
             }
         }
     }
@@ -7273,6 +7622,38 @@ mod tests {
     /// The ownership steps on a real filesystem, as the account running the
     /// test: the modes come out as the rule states them, and every path the
     /// service reads passes the trust check that account makes at boot.
+    /// The message a real manager's socket gets, clock reading included.
+    #[cfg(unix)]
+    #[test]
+    fn a_reload_reaches_the_notify_socket_with_the_clock_reading() {
+        let scratch = nvs_repo::scratch_private_for_socket("sdn", "n");
+        let at = scratch.join("n");
+        let manager = std::os::unix::net::UnixDatagram::bind(&at).expect("a socket");
+        systemd::manager(at.as_os_str()).state(State::Reloading);
+        let mut buffer = [0_u8; 256];
+        let read = manager.recv(&mut buffer).expect("a message");
+        let message = std::str::from_utf8(&buffer[..read]).expect("utf-8");
+        let usec = message
+            .strip_prefix("RELOADING=1\nMONOTONIC_USEC=")
+            .and_then(|rest| rest.strip_suffix('\n'))
+            .and_then(|usec| usec.parse::<u64>().ok());
+        assert!(usec.is_some_and(|usec| usec > 0), "{message:?}");
+    }
+
+    /// `root` is in every password database, and its ids are zero.
+    #[cfg(unix)]
+    #[test]
+    fn an_account_is_read_from_the_password_database() {
+        use registration::Manager;
+
+        let root = registration::Systemd.account("root").expect("root");
+        assert_eq!((root.uid, root.gid), (0, 0));
+        for missing in ["nvs-no-such-account", "root\0x"] {
+            let error = registration::Systemd.account(missing).expect_err("none");
+            assert_eq!(error.kind(), std::io::ErrorKind::NotFound, "{missing:?}");
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_ownership_steps_leave_modes_the_service_account_trusts() {
