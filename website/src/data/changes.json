@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:H/VI:H/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache::shared"
+      ],
+      "text": "A script without the capability `cache.shared` can no longer use a shared cache that another script passes to it. Each method of the cache throws an error there. Before, a script that was started with fewer `grants` could still read, write and delete every entry of the shared store through that cache."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "tools:cli/the-compile-cache"
       ],

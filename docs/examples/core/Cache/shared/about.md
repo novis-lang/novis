@@ -8,6 +8,9 @@ Use this cache when another server must find the value, such as a login session.
 program would be wrong if the value were missing. A key that nothing wrote returns `null`. If the server
 cannot reach the store, the call throws an error. So your program can tell the two cases apart.
 
+You can pass this cache to a script that you start with `spawn script`. If that script does not have the
+capability `cache.shared`, every method of the cache throws an error there.
+
 **Good to know:** every read and every write goes over the network, so this cache is slower than
 `Core\Cache::memory`. For a value that this server can build again, use `Core\Cache::memory`.
 

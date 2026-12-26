@@ -3277,7 +3277,8 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
     (r"Core\Os", "reads facts about the process and the host"),
     (
         r"Core\Cache\Store",
-        "works on the store `Core\\Cache::memory` or `Core\\Cache::shared` returned",
+        "works on the store `Core\\Cache::memory` or `Core\\Cache::shared` returned, and the shared \
+         one asks `cache.shared` again on each call",
     ),
     (
         r"Core\Cache\SecretEntry",

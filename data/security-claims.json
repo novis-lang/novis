@@ -8926,7 +8926,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "needs-none",
       "path": "Core\\Cache\\Store",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/handle_grants.rs::a_store_passed_to_a_child_without_the_grant_reaches_no_store"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

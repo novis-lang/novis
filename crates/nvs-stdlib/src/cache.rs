@@ -2779,9 +2779,15 @@ pub(crate) fn on_shared<T>(
 /// [`on_shared`] for an operation of `Core\Cache\Store`, on the store `ctx`'s own configuration
 /// names. The host is resolved again only when this core keeps no connection for these settings.
 ///
+/// **Each operation asks for `cache.shared` again**, as [`open_configured`] did. A store crosses
+/// into another isolate as a copy, and that isolate may have fewer grants than the one that opened
+/// it (`rule:config/cache-shared-is-the-grant-over-the-configured-store`). It costs one branch
+/// beside a round trip.
+///
 /// # Errors
 ///
-/// [`on_shared`]'s, [`endpoint`]'s, and a thrown `IOError` where `ctx` configures no store.
+/// [`on_shared`]'s, [`endpoint`]'s, a thrown `IOError` where `ctx` configures no store, and a
+/// thrown `RuntimeError` where `ctx` has no `cache.shared` grant.
 fn on_configured<T>(
     ctx: &Ctx,
     member: &str,
@@ -2793,6 +2799,12 @@ fn on_configured<T>(
             format!("{STORE_NAME}::{member}: no `{URL}` is set, so there is no shared store"),
         )
     })?;
+    nvs_runtime::capability::require(
+        ctx,
+        Cap::CacheShared,
+        Scope::Unscoped,
+        &format!("{STORE_NAME}::{member}"),
+    )?;
     let drawn = match draw(|held| held.written == written) {
         Some(drawn) => drawn,
         None => {

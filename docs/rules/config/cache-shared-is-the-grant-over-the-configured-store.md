@@ -25,6 +25,12 @@ may reach.
 The grant is asked at the door and after the directive is read — a deployment that configured no
 store hears that first, because there is no tier for a grant to be about yet.
 
+**Each member of the store asks again.** A `Core\Cache\Store` crosses into a child isolate as a copy, and
+`spawn script`, a job and an upgrade can each start one with fewer grants. The object is a name for the
+tier and never the grant itself, so a child without `cache.shared` gets a `RuntimeError` from each member of
+a shared store it was passed (`rule:security/no-runtime-grant`). It costs one branch beside a round trip.
+`crates/nvs-cli/tests/handle_grants.rs` runs it.
+
 The address table governs strictly less because of this rule, and that is bounded: its reach shrinks
 only over endpoints an operator wrote. Every program-supplied endpoint — `Core\Http\Client`,
 `Core\Net`, `Core\Db::open`'s settings — is governed exactly as before.
