@@ -198,11 +198,46 @@ impl Source for OnDisk {
     }
 }
 
+/// The [`Source`] of a file a program named with `Core\Response::sendFile`.
+///
+/// The path [`send`] passes is the name the program wrote, which only the media
+/// type is read from. The file opened is the one the member's grant was checked
+/// on, and no link on its path is followed
+/// (`rule:security/writes-open-beneath-a-handle`).
+///
+/// It costs one open per level of the path where [`OnDisk`] costs one, in the
+/// same [`nvs_host::blocking::run`] job.
+#[derive(Debug)]
+pub struct Granted<'a>(pub &'a nvs_runtime::host::FileBody);
+
+impl Source for Granted<'_> {
+    fn open(&self, path: &Path) -> Result<Opened, Unopened> {
+        nvs_footprint::exists(path);
+        let body = self.0.clone();
+        let (regular, opened) = nvs_host::blocking::run(move || {
+            crate::mount::file_call();
+            if !body.is_file() {
+                return (false, Err(Unopened::Missing));
+            }
+            crate::mount::file_call();
+            (true, body.open().map_or(Err(Unopened::Unreadable), regular))
+        });
+        if regular {
+            nvs_footprint::file(path);
+        }
+        opened
+    }
+}
+
 /// The open and the `fstat` of a path a `stat` found to be a regular file.
 fn open_regular(path: &Path) -> Result<Opened, Unopened> {
     crate::mount::file_call();
+    regular(std::fs::File::open(path).map_err(|_| Unopened::Unreadable)?)
+}
+
+/// The `fstat` of an open file, and [`Unopened::Missing`] where it is not a regular one.
+fn regular(file: std::fs::File) -> Result<Opened, Unopened> {
     crate::mount::file_call();
-    let file = std::fs::File::open(path).map_err(|_| Unopened::Unreadable)?;
     let meta = file.metadata().map_err(|_| Unopened::Unreadable)?;
     if !meta.is_file() {
         return Err(Unopened::Missing);

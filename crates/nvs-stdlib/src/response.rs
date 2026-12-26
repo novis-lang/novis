@@ -2132,7 +2132,8 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
         let path = std::path::Path::new(named);
-        let found = nvs_runtime::capability::metadata(ctx, path, "Core\\Response::sendFile")?;
+        let (file, found) =
+            nvs_runtime::capability::file_to_send(ctx, path, "Core\\Response::sendFile")?;
         if !found.is_file() {
             // A literal stem before the first hole, which is
             // `conformance_coverage`'s error-path gate matching a site.
@@ -2156,7 +2157,7 @@ nvs_runtime::nvs_helper! {
         // On a request the server sends the file, and the declaration charges
         // its size to the output limit in place of any file named before.
         let size = usize::try_from(found.len()).unwrap_or(usize::MAX);
-        if ctx.declare_file_body(path, size) {
+        if ctx.declare_file_body(file, size) {
             return Ok(Value::null());
         }
         let mut file = nvs_runtime::capability::open_read(ctx, path, "Core\\Response::sendFile")?;
@@ -3392,7 +3393,8 @@ mod tests {
             &[named],
         )
         .expect("a granted regular file is sent");
-        assert_eq!(served.take_file_body().as_deref(), Some(page.as_path()));
+        let sent = served.take_file_body().expect("the request names a file");
+        assert_eq!(sent.named(), page.as_path());
         assert_eq!(served.take_buffered_output().unwrap_or_default(), b"");
 
         let mut run = reading_under(&root);
@@ -3416,7 +3418,7 @@ mod tests {
             .expect_err("a path that is not a granted regular file is refused");
             dropped(argument);
         }
-        assert_eq!(refused.take_file_body(), None);
+        assert!(refused.take_file_body().is_none());
 
         dropped(named);
     }

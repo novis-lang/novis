@@ -99,11 +99,16 @@ impl Profiler {
     /// Creates `path`, or empties it, for a profile in `format`. `name` is what the profile is
     /// of, such as the program's file.
     ///
+    /// `path` is a resolved path, such as [`crate::capability::resolve_for`] gives. No link on it
+    /// is followed, and none at the name of a part file beside it
+    /// (`rule:security/writes-open-beneath-a-handle`).
+    ///
     /// # Errors
     ///
-    /// What the operating system returned for the create, or for the header's write.
+    /// What the operating system returned for the create, or for the header's write, or a refusal
+    /// where a part of the path is a link.
     pub fn create(path: &Path, format: ProfileFormat, name: &str) -> std::io::Result<Arc<Self>> {
-        let mut out = BufWriter::new(std::fs::File::create(path)?);
+        let mut out = BufWriter::new(crate::beneath::create_file(path, true)?);
         if format == ProfileFormat::Speedscope {
             out.write_all(br#"{"$schema":""#)?;
             out.write_all(SPEEDSCOPE_SCHEMA.as_bytes())?;
@@ -177,7 +182,7 @@ impl Profiler {
             track.out = if direct {
                 TrackOut::Direct
             } else {
-                match std::fs::File::create(self.part_path(number)) {
+                match crate::beneath::create_file(&self.part_path(number), true) {
                     Ok(file) => TrackOut::Part(BufWriter::new(file)),
                     Err(err) => {
                         track.failed = Some(err);
@@ -293,14 +298,14 @@ impl Shared {
         for part in std::mem::take(&mut self.pending) {
             let copied = self.copy_part(&part);
             self.keep_failure(copied);
-            let _ = std::fs::remove_file(&part.path);
+            let _ = crate::beneath::remove_file(&part.path);
         }
     }
 
     fn copy_part(&mut self, part: &Part) -> std::io::Result<()> {
         self.open_profile(&part.name, part.start)?;
         if let Some(out) = &mut self.out {
-            let mut file = std::fs::File::open(&part.path)?;
+            let mut file = crate::beneath::open_file(&part.path, crate::beneath::Mode::Read)?;
             std::io::copy(&mut file, out)?;
         }
         self.close_profile(part.end)

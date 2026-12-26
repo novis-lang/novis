@@ -56,7 +56,12 @@ pub(crate) fn install(
     name: &str,
 ) -> Result<Running, String> {
     let path = out.map_or_else(|| format.default_path(), Path::to_path_buf);
-    let profiler = nvs_runtime::Profiler::create(&path, format.runtime(), name).map_err(|err| {
+    // The operator's own path, so a link on it is followed, once and here.
+    let at = std::path::absolute(&path)
+        .ok()
+        .and_then(|path| nvs_config::capability::resolved(&path, &nvs_config::resolve::Disk))
+        .unwrap_or_else(|| path.clone());
+    let profiler = nvs_runtime::Profiler::create(&at, format.runtime(), name).map_err(|err| {
         format!(
             "error: cannot create the profile `{}`: {err}",
             path.display()

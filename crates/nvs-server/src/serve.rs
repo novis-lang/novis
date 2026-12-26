@@ -129,7 +129,6 @@ use crate::body::Supply;
 use crate::cors::Cors;
 use crate::forwarded::{Arrival, Origin, Trusted};
 use crate::io::Phase;
-use crate::mount::OnDisk;
 use crate::secure::{Scheme, Secure};
 use crate::statics;
 
@@ -3530,7 +3529,7 @@ fn finished(mut done: Completion, asked: &HeaderMap) -> Response<Answer> {
     // (`RequestHttp`). A request that set none carries nothing here.
     let http = done.http.take();
     let mut response = match done.file_body.take() {
-        Some(file) if done.ok => sent(done, &file, asked, &OnDisk),
+        Some(file) if done.ok => sent(done, file.named(), asked, &statics::Granted(&file)),
         _ => answer(done),
     };
     if let Some(http) = http {
@@ -3568,7 +3567,9 @@ struct RequestHttp(Box<nvs_config::tree::Http>);
 /// **Nothing about the program's authority is re-asked here.** The member
 /// resolved the name under the calling namespace's `fs.read` and refused
 /// everything it could not send (`nvs_stdlib::response`'s `sendFile`), and this
-/// side has no capability table to ask. What the policy does re-ask is whether
+/// side has no capability table to ask. `source` opens the path that check
+/// resolved and follows no link ([`crate::statics::Granted`]), so a link planted
+/// since is a `500`. What the policy does re-ask is whether
 /// the file is *still there*: one that vanished between the two answers `404`,
 /// which is its own rule rather than a hole in this one.
 ///
@@ -4494,6 +4495,7 @@ impl Drop for Served {
 pub(crate) mod tests {
     use super::*;
     use crate::admit::Ceiling;
+    use crate::mount::OnDisk;
     use nvs_config::Capacity;
     use nvs_host::{Output, Program};
     use nvs_runtime::Value;
@@ -4780,7 +4782,8 @@ pub(crate) mod tests {
 
         let mut threw = completed("", None);
         threw.ok = false;
-        threw.file_body = Some(Path::new("page.html").into());
+        let page = Path::new("page.html");
+        threw.file_body = Some(Box::new(nvs_runtime::host::FileBody::new(page, page)));
         let refused = finished(threw, &HeaderMap::new());
         assert_eq!(
             refused.status(),
@@ -12179,7 +12182,8 @@ pub(crate) mod tests {
                     if path == "/send" {
                         // This isolate has no inbound request, so the answer is
                         // `false`. The loop still sends the file the run named.
-                        let _framed = child.declare_file_body(&notes, 0);
+                        let file = nvs_runtime::host::FileBody::new(&notes, &notes);
+                        let _framed = child.declare_file_body(file, 0);
                     } else {
                         child.write_output(b"entry").expect("a buffer");
                     }

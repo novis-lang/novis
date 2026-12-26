@@ -7592,7 +7592,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::startTrace: debug.trace",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/trace.rs::no_trace_or_profile_is_created_through_a_link",
+        "test:crates/nvs-stdlib/src/debug.rs::a_trace_path_outside_its_grant_throws"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8405,7 +8409,12 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Response::sendFile: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/send_file_link.rs::a_run_with_a_request_sends_no_file_through_a_link_planted_after_the_call",
+        "test:crates/nvs-cli/tests/send_file_link.rs::a_server_sends_no_file_through_a_link_planted_after_the_call",
+        "test:crates/nvs-stdlib/src/response.rs::send_file_leaves_a_name_on_a_request_and_writes_the_bytes_off_one"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

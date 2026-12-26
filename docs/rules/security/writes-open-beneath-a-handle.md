@@ -29,6 +29,12 @@ entry's kind without following a link. A missing folder is created by the same w
 level whose reparse tag is a name surrogate — a symbolic link or a junction — is refused. A reparse
 point that is not a name surrogate, such as a cloud placeholder, is a real folder and is walked.
 
+`Core\Response::sendFile` checks at the call and the file is opened after the handler returns. The
+completion carries the resolved path beside the written one (`nvs_runtime::host::FileBody`), and the
+server, `nvs run --request` and `Core\Test::request` open that path through the same walk. The media
+type is still read from the written name. A trace and a profile are created through the walk too, on
+the path `capability::resolve_for` checked, and so is each part file of a profile.
+
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
 check and the open is refused.

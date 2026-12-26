@@ -2747,12 +2747,16 @@ fn runtime_commands(
 /// the file at the connection.
 ///
 /// Nothing about the program's authority is asked again: the member resolved
-/// the name under `fs.read` and refused everything it could not send, which is
-/// the same reading `nvs_server::serve`'s `sent` makes. The file is read in
+/// the name under `fs.read` and refused everything it could not send, and the
+/// open follows no link planted since, which is the same reading
+/// `nvs_server::serve`'s `sent` makes. The file is read in
 /// pieces for the reason the server reads it at the connection: a response of
 /// any size costs this run one buffer and never a copy of the file.
-fn send_file_body(ctx: &mut nvs_runtime::Ctx, path: &std::path::Path) -> std::io::Result<()> {
-    let mut file = std::fs::File::open(path)?;
+fn send_file_body(
+    ctx: &mut nvs_runtime::Ctx,
+    body: &nvs_runtime::host::FileBody,
+) -> std::io::Result<()> {
+    let mut file = body.open()?;
     let mut chunk = vec![0_u8; 64 * 1024];
     loop {
         let read = std::io::Read::read(&mut file, &mut chunk)?;
@@ -3913,11 +3917,11 @@ fn run_run(
     // member itself, and the name left on its context is only a record, which
     // is `Ctx::declare_file_body`'s own answer.
     if ctx.inbound().is_some()
-        && let Some(path) = ctx.take_file_body()
+        && let Some(body) = ctx.take_file_body()
         && status.get() == Some(Ok(()))
-        && let Err(error) = send_file_body(&mut ctx, &path)
+        && let Err(error) = send_file_body(&mut ctx, &body)
     {
-        eprintln!("error: could not send {}: {error}", path.display());
+        eprintln!("error: could not send {}: {error}", body.named().display());
         return ExitCode::FAILURE;
     }
 

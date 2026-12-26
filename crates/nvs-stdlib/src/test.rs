@@ -9018,7 +9018,7 @@ mod tests {
                 value: Value::null(),
                 output: Vec::<u8>::new().into(),
                 content_type: None,
-                file_body: Some(self.0.as_path().into()),
+                file_body: Some(Box::new(nvs_runtime::host::FileBody::new(&self.0, &self.0))),
                 style_nonce: None,
                 http: None,
                 status: None,

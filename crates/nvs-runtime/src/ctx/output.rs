@@ -1030,8 +1030,8 @@ impl Ctx {
     /// nothing is charged here: the member writes the bytes through
     /// [`Self::write_output`], which charges them as they go.
     #[must_use]
-    pub fn declare_file_body(&mut self, path: &std::path::Path, bytes: usize) -> bool {
-        self.file_body = Some(path.into());
+    pub fn declare_file_body(&mut self, file: crate::host::FileBody, bytes: usize) -> bool {
+        self.file_body = Some(Box::new(file));
         if self.inbound.is_none() {
             return false;
         }
@@ -1045,7 +1045,7 @@ impl Ctx {
     /// Takes the name away, leaving the context with none — the finish path's
     /// call beside [`Self::take_content_type`], and the only reader.
     #[must_use]
-    pub fn take_file_body(&mut self) -> Option<Box<std::path::Path>> {
+    pub fn take_file_body(&mut self) -> Option<Box<crate::host::FileBody>> {
         self.file_body.take()
     }
 
@@ -1830,17 +1830,18 @@ mod tests {
         request.set_inbound(Inbound::new("GET", "/", ""));
         request.set_output_limit(1_000);
         let path = std::path::Path::new("page.html");
+        let file = || crate::host::FileBody::new(path, path);
 
         for _ in 0..3 {
             assert!(
-                request.declare_file_body(path, 600),
+                request.declare_file_body(file(), 600),
                 "a request sends the file"
             );
         }
         assert_eq!(request.output_used(), 600, "three calls, one file sent");
         assert!(!request.over_output_limit());
 
-        assert!(request.declare_file_body(path, 300));
+        assert!(request.declare_file_body(file(), 300));
         assert_eq!(
             request.output_used(),
             300,
@@ -1854,7 +1855,7 @@ mod tests {
             "written bytes still count beside it"
         );
 
-        assert!(request.declare_file_body(path, 2_000));
+        assert!(request.declare_file_body(file(), 2_000));
         assert!(
             request.over_output_limit(),
             "one file past the limit is caught"
@@ -1866,7 +1867,8 @@ mod tests {
     #[test]
     fn a_file_declared_off_a_request_charges_nothing() {
         let mut run = Ctx::buffered();
-        assert!(!run.declare_file_body(std::path::Path::new("page.html"), 600));
+        let path = std::path::Path::new("page.html");
+        assert!(!run.declare_file_body(crate::host::FileBody::new(path, path), 600));
         assert_eq!(run.output_used(), 0);
     }
 

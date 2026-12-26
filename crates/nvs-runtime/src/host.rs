@@ -676,9 +676,9 @@ pub struct Completion {
     /// The field above owns the reasoning for both, and this is the one that
     /// carries a name instead of bytes: whoever answers opens it and streams it
     /// under the static-file policy, which is what makes a response of any size
-    /// cost one path here. A child that sent a file wrote nothing, so
+    /// cost two paths here. A child that sent a file wrote nothing, so
     /// [`Self::output`] is empty beside it.
-    pub file_body: Option<Box<std::path::Path>>,
+    pub file_body: Option<Box<FileBody>>,
     /// The CSP nonce the `[debug] inline` block's `<style>` element carries, or
     /// `None` where the response has no block.
     ///
@@ -769,6 +769,56 @@ pub struct Completion {
     pub recorded: Option<crate::spool::Finished>,
 }
 
+/// The file a request declared its body is: `Core\Response::sendFile`'s answer.
+///
+/// The member resolves the name once and checks the grant on that path, and whoever answers opens
+/// the file later. So the checked path travels with the name, and [`Self::open`] opens it and
+/// follows no link: a link planted after the check fails the open
+/// (`rule:security/writes-open-beneath-a-handle`).
+///
+/// **What it spends:** two paths per request that sends a file.
+#[derive(Clone, Debug)]
+pub struct FileBody {
+    /// The path as the program wrote it, which the media type and a message are read from.
+    named: Box<std::path::Path>,
+    /// The resolved path the grant was checked on.
+    at: Box<std::path::Path>,
+}
+
+impl FileBody {
+    /// The file `named`, whose resolved path is `at`. A member gets `at` from
+    /// [`crate::capability::file_to_send`].
+    #[must_use]
+    pub fn new(named: &std::path::Path, at: &std::path::Path) -> Self {
+        Self {
+            named: named.into(),
+            at: at.into(),
+        }
+    }
+
+    /// The path as the program wrote it.
+    #[must_use]
+    pub fn named(&self) -> &std::path::Path {
+        &self.named
+    }
+
+    /// Whether a regular file is there now. Asked before [`Self::open`], because opening a FIFO
+    /// waits for a writer.
+    #[must_use]
+    pub fn is_file(&self) -> bool {
+        std::fs::metadata(&self.at).is_ok_and(|found| found.is_file())
+    }
+
+    /// The file, opened for reading beneath each folder of its checked path.
+    ///
+    /// # Errors
+    ///
+    /// The operating system's, or a refusal where a part of the path is a link now.
+    pub fn open(&self) -> std::io::Result<std::fs::File> {
+        crate::beneath::open_file(&self.at, crate::beneath::Mode::Read)
+    }
+}
+
 impl Completion {
     /// Takes [`Self::file_body`] and reads the whole file, for an answerer
     /// with no connection to stream it to: `Core\Test::request`.
@@ -791,15 +841,15 @@ impl Completion {
     /// **What it spends:** the file's bytes, at most twice while the buffer
     /// grows, for as long as the caller holds them.
     pub fn read_file_body(&mut self) -> Option<(Box<std::path::Path>, std::io::Result<Vec<u8>>)> {
-        let path = self.file_body.take()?;
-        let bytes = std::fs::File::open(&path).and_then(|mut file| {
+        let body = self.file_body.take()?;
+        let bytes = body.open().and_then(|mut file| {
             let mut bytes = crate::budget::ByteWriter::new();
             bytes.read_from(&mut file)?;
             bytes
                 .finish()
                 .map_err(|_| std::io::Error::from(std::io::ErrorKind::OutOfMemory))
         });
-        Some((path, bytes))
+        Some((body.named, bytes))
     }
 
     /// Discharges [`Completion::value`]'s obligation for a collector that has
@@ -1193,14 +1243,16 @@ mod tests {
     fn a_file_body_is_read_within_the_memory_ceiling() {
         const CEILING: usize = 64 << 10;
         let folder = nvs_repo::scratch("file-body");
-        let path = folder.join("body.bin");
+        let path = nvs_config::trust::canonical(folder.path())
+            .expect("the scratch folder resolves")
+            .join("body.bin");
         std::fs::write(&path, vec![7_u8; CEILING * 4]).expect("the scratch file is written");
         let completion = |path: &std::path::Path| super::Completion {
             ok: true,
             value: crate::value::Value::null(),
             output: super::Written::default(),
             content_type: None,
-            file_body: Some(path.into()),
+            file_body: Some(Box::new(super::FileBody::new(path, path))),
             style_nonce: None,
             http: None,
             status: None,

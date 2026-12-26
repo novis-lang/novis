@@ -909,15 +909,60 @@ fn resolve(ctx: &Ctx, path: &Path, caps: &[Cap], member: &str) -> Result<PathBuf
 /// [`resolve`]'s, or an `IOError` for a path that ends with a separator.
 fn resolve_file(ctx: &Ctx, path: &Path, caps: &[Cap], member: &str) -> Result<PathBuf, Fault> {
     let at = resolve(ctx, path, caps, member)?;
-    let written = path.as_os_str().to_string_lossy();
-    if written.ends_with(std::path::is_separator) {
-        let err = std::io::Error::new(
-            std::io::ErrorKind::InvalidInput,
-            "a path that ends with a separator names a folder, not a file",
-        );
-        return Err(io_failure(member, path, &err));
-    }
+    separator_refusal(path, member)?;
     Ok(at)
+}
+
+/// The `IOError` for a file's path that ends with a separator, which only a folder's may.
+fn separator_refusal(path: &Path, member: &str) -> Result<(), Fault> {
+    if !path
+        .as_os_str()
+        .to_string_lossy()
+        .ends_with(std::path::is_separator)
+    {
+        return Ok(());
+    }
+    let err = std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "a path that ends with a separator names a folder, not a file",
+    );
+    Err(io_failure(member, path, &err))
+}
+
+/// The door of a file that is sent after the call returns: what is at `path`, and the resolved
+/// path [`Cap::FsRead`] was checked on.
+///
+/// The caller hands that path to [`crate::host::FileBody`], whose open follows no link, so a link
+/// planted between this check and the send fails the send
+/// (`rule:security/writes-open-beneath-a-handle`). A folder is an answer here and no error, so
+/// the member words that refusal itself.
+///
+/// # Errors
+///
+/// [`metadata`]'s, and an `IOError` for a file whose path ends with a separator.
+pub fn file_to_send(
+    ctx: &Ctx,
+    path: &Path,
+    member: &str,
+) -> Result<(crate::host::FileBody, Metadata), Fault> {
+    let at = resolve(ctx, path, &[Cap::FsRead], member)?;
+    nvs_footprint::exists(path);
+    let found = crate::beneath::metadata(&at).map_err(|err| io_failure(member, path, &err))?;
+    if found.is_file() {
+        separator_refusal(path, member)?;
+    }
+    Ok((crate::host::FileBody::new(path, &at), found))
+}
+
+/// The door of a file the engine itself writes for the program: the resolved path `cap` was
+/// checked on. [`crate::TraceSink::create`] and [`crate::Profiler::create`] open that path and
+/// follow no link, so a link planted after this check fails the create.
+///
+/// # Errors
+///
+/// [`create`]'s before its open, with `cap` in place of `fs.write`.
+pub fn resolve_for(ctx: &Ctx, cap: Cap, path: &Path, member: &str) -> Result<PathBuf, Fault> {
+    resolve_file(ctx, path, &[cap], member)
 }
 
 /// [`resolve_write`] for a door that changes the name itself rather than the file it names: the

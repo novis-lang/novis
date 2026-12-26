@@ -1434,13 +1434,17 @@ pub struct TraceSink {
 impl TraceSink {
     /// Creates `path`, or empties it when it exists.
     ///
+    /// `path` is a resolved path, such as [`crate::capability::resolve_for`] gives. No link on it
+    /// is followed (`rule:security/writes-open-beneath-a-handle`).
+    ///
     /// # Errors
     ///
-    /// What the operating system returned for the create.
+    /// What the operating system returned for the create, or a refusal where a part of the path is
+    /// a link.
     pub fn create(path: &std::path::Path) -> std::io::Result<Self> {
         Ok(Self {
             path: path.to_path_buf(),
-            out: std::io::BufWriter::new(std::fs::File::create(path)?),
+            out: std::io::BufWriter::new(crate::beneath::create_file(path, true)?),
             open: Vec::new(),
             failed: None,
         })
@@ -2595,5 +2599,28 @@ mod tests {
         assert_eq!(parent.statement_count(), 5);
         let isolate = parent.isolate(OutputSink::Sink);
         assert_eq!(isolate.statement_count(), 0, "an isolate starts at zero");
+    }
+
+    /// `rule:security/writes-open-beneath-a-handle`: a folder that became a link after the grant
+    /// was checked is not followed, by a trace or by a profile.
+    #[cfg_attr(miri, ignore = "makes a link and calls the platform's own open")]
+    #[test]
+    fn no_trace_or_profile_is_created_through_a_link() {
+        let dir = nvs_repo::scratch("sink-link");
+        let root = nvs_config::trust::canonical(dir.path()).expect("the scratch folder resolves");
+        let outside = root.join("outside");
+        std::fs::create_dir(&outside).expect("the scratch folder takes a folder");
+        nvs_repo::link_dir(&outside, &root.join("in"));
+
+        let at = root.join("in").join("calls.json");
+        assert!(TraceSink::create(&at).is_err());
+        assert!(Profiler::create(&at, ProfileFormat::Speedscope, "run").is_err());
+        let made = std::fs::read_dir(&outside).expect("the folder is there");
+        assert_eq!(
+            made.count(),
+            0,
+            "a file was created outside the checked path"
+        );
+        assert!(TraceSink::create(&root.join("calls.json")).is_ok());
     }
 }

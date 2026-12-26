@@ -3,6 +3,25 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Response::sendFile"
+      ],
+      "text": "`Core\\Response::sendFile` now sends only the file that it checked at the call. If a link replaces a folder of the path before the file is sent, the visitor gets a `500` response. Before, the server followed that link and could send a file that the program had no `fs.read` for."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Debug::startTrace",
+        "Core\\Debug::startProfile"
+      ],
+      "text": "`Core\\Debug::startTrace` and `Core\\Debug::startProfile` now create only the file that they checked. If a link replaces a part of the path after the check, the call throws an error. Before, the file could be written to a folder that the program had no permission for."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:A/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Queue::push"
@@ -167,7 +186,6 @@
       ],
       "text": "A long-lived session value is now deleted when its `[session] long_lived` time ends. Before, a session that a program opened with `Core\\Session::openWithIdentifier` kept such a value for as long as the session was used."
     },
-
     {
       "kind": "fixed",
       "security": true,
@@ -1409,6 +1427,10 @@
     "Core\\Csrf::issue": {
       "hash": "6a05b327bb044e1e",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Db::statementCount": {
+      "hash": "adef5e3e7ee1e089",
+      "why": "A new test for trace files stands beside one of its tests. Its behaviour is the same."
     },
     "Core\\FileTransfer\\Connection::append": {
       "hash": "8d997e0832df9151",

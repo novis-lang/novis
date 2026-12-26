@@ -201,7 +201,7 @@ struct Crossed {
     value: Vec<u8>,
     output: nvs_runtime::host::Written,
     content_type: Option<Box<str>>,
-    file_body: Option<Box<std::path::Path>>,
+    file_body: Option<Box<nvs_runtime::host::FileBody>>,
     style_nonce: Option<Box<str>>,
     http: Option<nvs_runtime::host::ResponseHttp>,
     status: Option<u16>,

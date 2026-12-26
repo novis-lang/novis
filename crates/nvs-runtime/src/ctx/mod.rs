@@ -1435,9 +1435,9 @@ pub struct Ctx {
     /// `None` on every context that never called that member, which is every
     /// request answering with what it wrote.
     ///
-    /// **What it spends:** one word per request, and one short allocation per
+    /// **What it spends:** one word per request, and three short allocations per
     /// request that sends a file.
-    file_body: Option<Box<std::path::Path>>,
+    file_body: Option<Box<crate::host::FileBody>>,
     /// The size of the file [`Self::file_body`] names, when the server will
     /// send it, charged to `[limits] max_output` by [`Self::output_used`].
     ///

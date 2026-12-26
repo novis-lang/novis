@@ -102,7 +102,7 @@
 //! transformations the walk applies, what it still cannot see, and why one walk
 //! rather than two.
 
-use nvs_config::capability::{Cap, Scope};
+use nvs_config::capability::Cap;
 use nvs_render::plain::Colour;
 use nvs_render::{Level, Node, Record, Source};
 use nvs_runtime::{Ctx, DebugFlags, Fault, NvsArray, NvsStr, Tag, ThrownClass, Value};
@@ -551,12 +551,6 @@ const PROBES: [(DebugFlags, &str); 4] = [
 /// **What it spends:** one length comparison per start.
 const PATH_BYTES: usize = 32 << 10;
 
-/// `startTrace` and `startProfile`'s shared door: the probe under the ceiling, the path under its
-/// own grant, and no second start while a sink is named. A path past [`PATH_BYTES`] throws
-/// first. The grant is asked next, so a path outside it throws whatever the mode says. A path
-/// that passes is short enough that a message quotes it whole.
-///
-/// **What it spends:** one path per running sink, until its stop.
 /// The file and line a start's argument 0 names, or an empty file and `0` for a call with no site,
 /// such as one through a callable reference.
 fn call_site(operand: Value) -> (String, u32) {
@@ -568,6 +562,13 @@ fn call_site(operand: Value) -> (String, u32) {
     source.map_or((String::new(), 0), |source| (source.file, source.line))
 }
 
+/// `startTrace` and `startProfile`'s shared door: the probe under the ceiling, the path under its
+/// own grant, and no second start while a sink is named. A path past [`PATH_BYTES`] throws
+/// first. The grant is asked next, so a path outside it throws whatever the mode says. A path
+/// that passes is short enough that a message quotes it whole. The result is the resolved path the
+/// grant was checked on, which is the one the sink opens.
+///
+/// **What it spends:** one path per running sink, until its stop.
 fn start_sink(
     ctx: &mut Ctx,
     path: &Value,
@@ -593,12 +594,8 @@ fn start_sink(
         )));
     }
     let path = std::path::Path::new(text);
-    nvs_runtime::capability::require(
-        ctx,
-        cap,
-        Scope::Path(path),
-        &format!("Core\\Debug::{member}"),
-    )?;
+    let at =
+        nvs_runtime::capability::resolve_for(ctx, cap, path, &format!("Core\\Debug::{member}"))?;
     let running = if bit == DebugFlags::TRACE {
         ctx.trace_sink().is_some()
     } else {
@@ -619,7 +616,7 @@ fn start_sink(
         ));
     }
     start(ctx, bit, member)?;
-    Ok(path.to_path_buf())
+    Ok(at)
 }
 
 nvs_runtime::nvs_helper! {
@@ -679,7 +676,6 @@ nvs_runtime::nvs_helper! {
             Ok(sink) => {
                 ctx.set_trace_sink(Some(sink));
                 // One spool line per created trace file, and nothing where `[debug] store` is off.
-                let path = std::path::absolute(&path).unwrap_or(path);
                 nvs_runtime::spool::record(
                     ctx,
                     nvs_runtime::spool::Record::Trace(nvs_runtime::spool::Trace {
@@ -767,7 +763,6 @@ nvs_runtime::nvs_helper! {
                 ctx.set_profile_sink(Some(profiler.track("main")));
                 // The viewer names the file under the request (`rule:testing/a-site-in-the-viewer-opens-in-the-editor`).
                 // One spool line per started profile, and nothing where `[debug] store` is off.
-                let path = std::path::absolute(&path).unwrap_or(path);
                 nvs_runtime::spool::record(
                     ctx,
                     nvs_runtime::spool::Record::Profile(nvs_runtime::spool::Profile {
