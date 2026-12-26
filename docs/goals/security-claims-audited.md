@@ -390,11 +390,12 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 157 `unexamined` rows. 45 rows of `limits` are `guarded` now, and 43 are not.
 
+- **A database connect with no `timeout` ends after 30 seconds** (`opens_by`, `crates/nvs-stdlib/src/db/open.rs`, `DB_CONNECT_TIMEOUT`). The lookup and the handshake take the default. The slot wait and the filed statement limit do not. All four drivers lift the limit after the handshake. `crates/nvs-cli/src/worker.rs` and `schema.rs` have a limit of their own for the handshake (`CONNECT_DEADLINE`). Their lookup (`address_of`, `crates/nvs-cli/src/queue.rs:509`) has none. That was read, not run. It is no hole by `SECURITY.md`, so the entry has no vector. `an_open_with_no_timeout_ends_at_the_default` ran by name and is green. It was not run on the old code.
+- **The lookup of the HTTP proxy's host ends at `wall_time` or the connect budget, whichever is earlier** (`Proxy::lookup_by`, `crates/nvs-stdlib/src/http/transport.rs`). `the_lookup_of_the_proxy_ends_at_the_wall_deadline_or_the_connect_budget` ran by name and is green. It was not run on the old code.
 - **14 more rows of `limits` are `guarded`.** Each names a test that a written value arrives and one that the limit holds, or one test of both. Six tests are new, ran by name and are green: `every_written_wait_is_the_one_in_force` (`server.rs`), `a_written_log_bound_and_spool_cap_are_the_ones_in_force` (`limits.rs`) and `a_written_pixel_cap_is_the_one_in_force` (`image.rs`) of `nvs-config`, `the_fatal_reserve_memory_is_carved_out_of_the_memory_ceiling` (`crates/nvs-runtime/tests/configured_limits.rs`), `a_record_keeps_its_writer_to_the_written_cap` (`crates/nvs-runtime/src/spool.rs`) and `a_written_pool_bound_is_the_one_a_call_carries` (`crates/nvs-stdlib/src/http.rs`). The older tests that the rows name did not run. No test sends a written `max_pixels` through a real call (`crates/nvs-cli/src/extensions.rs:1137`).
 - **A name lookup ends at its caller's time limit** (`pinned_addresses` and `resolve_addresses`, `crates/nvs-runtime/src/capability.rs`, `Ctx::off_core_by`). The four doors that pin an address take the caller's instant, and a lookup that runs out of time throws `TimeoutError`. The HTTP members, `Core\Net::connect`, `Datagram::send`, `Core\Db::open`, `Core\Ldap::open`, the LDAP blocks and the shared cache pass theirs. `Core\Http::allowUrl` ends at `[http.client] deadline`. A `[db.<name>]` lookup ends at `wall_time` too. It is no hole by `SECURITY.md`, because only the request itself waits, so its entry has no vector. Two new tests ran by name and are green: `a_lookup_ends_at_the_earlier_of_the_callers_limit_and_the_wall_deadline` and `every_lookup_ends_at_the_calls_deadline` (`http.rs`). Neither was run on the old code. No test covers the lookup of a socket, `extension_send`, `push_send`, `Core\Net`, `Core\Db`, LDAP or the cache.
 - **No hole is open. A queue job with no attempt left is moved to the dead letters and does not run** (`spent`, `crates/nvs-cli/src/worker.rs`). `round` covers every dialect. The four dead-letter statements write at most `max_attempts` into `attempts`. The new test ran on SQLite alone, and only `bun nv db-matrix` runs the changed statements of the other dialects. Until the move, `status` may show one attempt too many.
-- **A pooled connection's `lifetime` starts at its connect** (`Lease::ends`, `crates/nvs-runtime/src/pool.rs`), and mail has an idle time of its own (`Ticket::closed_when_unused_for`).
-- **A `0` is refused for the six size and time limits** (`Zero::Refused`, `crates/nvs-config/src/value.rs`). No boot, `push`, `spawn` or schedule was run with a zero.
+- **A pooled connection's `lifetime` starts at its connect** (`Lease::ends`, `crates/nvs-runtime/src/pool.rs`), and mail has an idle time of its own (`Ticket::closed_when_unused_for`). **A `0` is refused for the six size and time limits** (`Zero::Refused`, `crates/nvs-config/src/value.rs`). No boot, `push`, `spawn` or schedule was run with a zero.
 - **The handler of `Core\Fatal::onLimit` runs to its last line after a CPU-time or wall-time stop** (52512a095d). The wall-time stop had the same cause. Two new cases were red before the fix and are green, the changed test of `crates/nvs-host/tests/limits.rs` is green, and so are the build and clippy. A sort or a regular expression that runs while a late expiry lands may still stop the handler (`Ctx::deadline_word`). It fails closed.
 
 - **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
@@ -417,23 +418,25 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **Decided and not started: a database connect with no `timeout` gets a finite default** (`crates/nvs-stdlib/src/db/open.rs:289`). `rule:http-server/an-unsafe-or-unbounded-default-is-a-defect` wants one for every outbound wait. `[db.<name>.pool] acquire` limits only
-  the wait for a free slot. So a server that accepts and then sends nothing keeps the request and its pool slot, where the request has no `wall_time`. Read in the code, not run. It is no hole by `SECURITY.md` unless a client can cause it.
-  - The choice: a constant of 30 seconds in `crates/nvs-config/src/defaults.rs`, as `LDAP_TIMEOUT` and `MAIL_TIMEOUT` have, and no new key. Declined: `acquire` for the connect too, because its `0` means "never wait".
-  - The code: `open_named` (`crates/nvs-stdlib/src/db/open.rs:289`) and `nvs_core_db_open` (`:783`, its lookup at `:834`). Only the lookup and the four `connect` calls take the default. `wait_for_slot` and `note_timeout` keep the
-    written `timeout`, because `note_timeout` files it for cancelled statements. PostgreSQL lifts the limit after its handshake (`crates/nvs-db/src/pg.rs:802`). Check the other three drivers for the same.
-  - It owes a test against a silent loopback server, the cards of `connect` and `open` (`crates/nvs-stdlib/src/db/registry.rs:242`, `:271`), `rule:core-classes/db-connection-is-named`, both `about.md` and an entry in `changes.json`.
-- [ ] The lookup of the HTTP proxy's own host (`tunnel`, `crates/nvs-stdlib/src/http/transport.rs:2277`) ends at the connect budget and not at `wall_time`. Read in the code, not run. `proxy_of` (`crates/nvs-stdlib/src/http.rs:5268`) has the
-  context, so `Proxy` can carry `ctx.off_core_deadline()`, and the lookup ends at the earlier one.
-- [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`). For each, find or write a test that a written value arrives and one that the limit holds. A reader was started on them and stopped before it reported, so start it again:
-  - `limits.hard.*`. By the earlier readers, only `memory`, `request_body` and `upload_total` have a test of the enforcement, and nobody checked these three.
-  - `pool.max`, `pool.idle` and `pool.acquire` of `db`, `db.<name>`, `ldap`, `mail` and `file_transfer`, `db.<name>.statement_cache` and `mail.<name>.limits.connections`.
-  - The `timeout` of `cache.shared`, `mail`, `imap`, `ldap` and `file_transfer`, `cache.memory.fill_wait`, and `server.connection.max_lifetime` and `send_timeout` for a WebSocket.
-  - `log.handler_reserve_memory` and `log.handler_reserve_time` (`crates/nvs-host/tests/limits.rs:803`, `:849`), `debug.index_age` and `debug.index_max`.
-  - `opcache.file_cache_gc_divisor`, `file_cache_gc_probability` and `revalidate_freq`, and the `port` of `imap` and `mail`, which may be no limit of a request at all.
+- [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`). Two readers traced the tests of all 43. The session checked only the tests it names as read. No row of the register was changed for them, and none of these tests ran.
+  - **To write in the register after a look at each test:** `cache.memory.fill_wait` (`crates/nvs-stdlib/src/cache.rs:4251`, `:4361`), `debug.index_max` (`crates/nvs-cli/tests/debug_ingest.rs:816`),
+    `debug.index_age` (`debug_ingest.rs:1024`, `crates/nvs-cli/tests/debug_api.rs:633`), `opcache.revalidate_freq` (`crates/nvs-cli/tests/live_config.rs:549`), `opcache.file_cache_gc_divisor` (`one_compile_rolls_for_gc_once`,
+    `crates/nvs-cli/tests/cache_store.rs`, read), `limits.hard.memory` (`crates/nvs-config/tests/request.rs:97`, `:108`, read), `limits.hard.request_body` (`crates/nvs-config/tests/directives.rs:3944`, read),
+    `db.<name>.statement_cache` (`crates/nvs-db/src/sqlite.rs:3037`, `crates/nvs-db/src/sql.rs:1884`), `db.<name>.pool.max` and `idle` (`crates/nvs-stdlib/src/db/pool.rs:500`, `crates/nvs-runtime/src/pool.rs:1184`, `:1020`),
+    `server.connection.send_timeout` (`crates/nvs-server/src/bounds.rs:769`, `serve.rs:6800`) and `mail.<name>.limits.connections` (`crates/nvs-stdlib/src/mail/account.rs:613`, `:866`).
+  - **The ports are no limit.** They choose the address: `mail.<name>.port` (`crates/nvs-stdlib/src/mail/mod.rs:2600`) and `imap.<name>.port` (`crates/nvs-cli/tests/client_relax.rs:709`).
+  - **One table test for `limits.hard.*`** in `crates/nvs-config/tests/request.rs`, beside `BOUNDED`: all nine keys of `ceilings` (`crates/nvs-config/src/app.rs`) take the ceiling through `set` and refuse more. Add a refused written `upload_total` and
+    `max_multipart_parts` to `a_body_cap_past_its_hard_ceiling_is_refused`.
+  - **`server.connection.max_lifetime` of a WebSocket:** a test in `crates/nvs-server/src/socket.rs`, from `framed_bounded` with a `lifetime` of zero and a frame that waits. `receive` returns `None` and the client reads `Closing::Expired`.
+  - **`opcache.file_cache_gc_probability`:** a copy of `one_compile_rolls_for_gc_once` with probability 0 and divisor 1, where the old temporary file stays.
+  - **`log.handler_reserve_memory` and `handler_reserve_time`:** they arrive (`crates/nvs-host/tests/limits.rs:803`, read), and no test has a handler that passes one. Whether the watchdog stops a handler that never ends is not settled
+    (`off_the_request` and `escalate`, `crates/nvs-host/src/ladder.rs`). A handler that spins answers it. If it is not stopped, look at whether a client can cause it.
+  - **`pool.acquire` of `db.<name>`, `ldap`, `mail` and `file_transfer`** has no test that it arrives or holds. The wait is `wait_for_slot` (`crates/nvs-stdlib/src/db/pool.rs:127`). With no scheduler, `"0"` and another value throw different texts.
+    `db.pool.*` cannot be written, because a `[db.pool]` table is refused at boot (`crates/nvs-config/src/db.rs:294`), and no test of that refusal was found.
+  - **`pool.max` and `pool.idle` of `ldap`, `mail` and `file_transfer`** hold by the tests of `crates/nvs-runtime/src/pool.rs`, and no test shows that a written value arrives (`ldap/mod.rs:514`, `lease_for` of `mail/mod.rs`, `file_transfer/pool.rs:56`).
+  - **The `timeout` of `mail`, `imap`, `ldap`, `file_transfer` and `cache.shared`** has no test that it arrives or holds. Use a silent listener, as `an_open_with_no_timeout_ends_at_the_default` (`crates/nvs-stdlib/src/db/open.rs`) does.
 - [ ] Judge these gaps of the readers, from `crates/nvs-runtime/src/spool.rs:1833` on. Each was read in the code and not run:
   - Settled: a slow client that keeps sending or reading a few bytes keeps its request in flight. `rule:http-server/four-idle-waits-all-finite` leaves size and rate to the proxy, and `SECURITY.md` puts a deployment without one out of scope.
-    Still open: `website/src/content/docs/guides/production/limits-and-logs.mdx` says "A slow client cannot keep a connection open forever", which is true of a silent client and not of this one.
   - `debug.spool_max` starts its count at 0 at each start, and the server log has a share of its own (`crates/nvs-runtime/src/spool.rs:1833`, `:2627`). `debug.index_age` deletes only when data arrives (`crates/nvs-cli/src/debug.rs:483`).
 
   - An option in a call wins over the operator's value for the HTTP client, the `wait` of a cache fill and `maximumAttempts` of `Core\Queue::push`. The configuration calls each value a default, so it may be meant so.
@@ -450,6 +453,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the database default and of the proxy's lookup may be red in these. None of them ran:
+
+- The other tests of `db/open.rs`, `http.rs` and `http/transport.rs`, and a test that compares the card of `Core\Db::connect` or `open`.
+- The proofs and website stamps of `Core\Db::connect` and `Core\Db::open`, whose cards and `about.md` changed, and of `Core\Http\Client::get`, whose `unseen` record in `changes.json` is stale.
+  `website/src/data/core.json`, `docs/ground-rules.md` for `rule:core-classes/db-connection-is-named`, and a doc link.
 
 The full gate of the name lookup may be red in these. None of them ran:
 
