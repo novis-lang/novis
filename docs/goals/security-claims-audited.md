@@ -328,32 +328,70 @@ The session keeps the judgment, the tests and the register.
 ### State
 
 Stages 1 to 4 are done. In stage 5 the rows of `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs` are `guarded`. The
-build and clippy are green, and `bun nv security-claims --check` counts 352 `unexamined` rows.
+build and clippy are green, and `bun nv security-claims --check` counted 352 `unexamined` rows before this session. No row changed.
 
-- A refused dynamic `new` leaked its constructor's arguments. The cold block of `emit_new_dynamic_alloc` (`crates/nvs-codegen/src/emit.rs`)
-  releases them now. The new case was red before the fix and is green. The other call sites that transfer arguments were read, and
-  each callee or runtime floor releases what it gets.
-- A program reached the freed heap on the code before 18cbc2f766, so that `changes.json` entry is a security entry with a vector. The
-  way in was a `pop` in the `finally` of an abandoned generator: the breach ends that block alone, and the `onLimit` handler runs later.
-  Two other ways do not reach it. The calling code retains the heap while a handler runs inside `pop`, and a `finally` that runs after
-  a refused write stops at its first step. The same guard in `objmap.rs` and `objset.rs` has no test, and neither has the new order in
-  `ctx/error.rs`, where the old error is freed last.
-- Two readers of `alloc.rs`, `dispatch.rs`, `throwable.rs` and `helpers.rs` were stopped before they reported. Nothing is known from them.
-- One reader each read the `db/` files with `session.rs`, and `ctx/`, `helpers.rs` and `serve.rs`, a part by grep alone. They found no
-  borrow that a release frees.
+- **One hole is open: a protocol method is called by its name with no check of its signature.** It is the first item of `### Next`.
+- A context that ends has no current context on its thread now (`Ctx::drop`, 9f5a2dd753). Its test was red before. Only a host with no
+  scheduler dropped a child under its parent, and no shipped command is one. So it is no hole and has no `changes.json` entry.
+- One reader each read every non-test `unsafe` use of the crate outside the five guarded files. No second reader looked yet. The
+  reports are in `### Next`. `alloc.rs` had no suspect. `spool.rs`, `routes.rs`, `peer.rs` and `csrf.rs` have the word in comments only, and
+  `floor.rs` and `stream.rs` have it in tests only. Not read: `throwable.rs` before line 570, and parts of `identity.rs`, `record.rs`,
+  `source.rs`, `descriptions.rs`, `sweep.rs`, `blocks.rs`, `later.rs` and `array/constants.rs`.
+- The same guard as the heap's in `objmap.rs` and `objset.rs` has no test, and neither has the order in `ctx/error.rs`, where the old error
+  is freed last.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
-  `main`, which is not pushed, so a nightly run on `origin/main` stays red. dc97f8bab8 and db6e557a43 are not pushed either.
+  `main`, which is not pushed (422 commits ahead), so a nightly run on `origin/main` stays red.
 
 ### Next
 
-Stage 5, the runtime's `unsafe` code.
+Stage 5, the runtime's `unsafe` code. The first item is a confirmed hole and comes before everything else.
 
-- [ ] `crates/nvs-runtime/src/alloc.rs:1` with `dispatch.rs`, and `crates/nvs-runtime/src/throwable.rs:1` with `helpers.rs`: one reader per pair
-  lists the suspects and the false reasons. A second one gets each path without the first one's reasons.
-- [ ] Not settled: whether a child's context is ever dropped while its parent is the current one (`crates/nvs-runtime/src/ctx/mod.rs:1880`,
-  `crates/nvs-host/src/isolate.rs:1250`). A child that never ran may be, and it has no generator. Read who owns the context of a child
-  that ran, where its body is torn down half-way. A `finally` of the child would then run on the parent.
-- [ ] `crates/nvs-runtime/src/abi.rs:1` and the other files of the crate. An `Explore` subagent lists them with their counts first.
+- [ ] `crates/nvs-runtime/src/dispatch.rs:93`: **the runtime calls a program's method by its name, and the callee reads slots nobody
+  checked.** The entries are `call_method` and `call_static_on` (`:182`). A class needs no `implements` for these names, so the interface cannot be
+  the check. Each program below ran on the debug build, whose own checks stop some of the reads:
+  - `compareTo(string $o)` and `Core\Arr::sort`: exit 5, a crash (`crates/nvs-stdlib/src/ordering.rs:99`). `assertEquals` has the same call
+    (`crates/nvs-stdlib/src/test.rs:5641`) and was not run.
+  - `static function toString()` that reads `static::class`, and `echo`: exit 5. `toString(string $pad, array<int> $more)`: a null read
+    (`crates/nvs-runtime/src/helpers.rs:2418`). `toString(): int` ends in an "internal error" `FATAL`.
+  - `toJson(string $pad, array<int> $more)` and `Core\Json::encode`: a null read (`crates/nvs-stdlib/src/json.rs:1648`).
+  - `static fromJson(string $v)` and `decodeAs` of a JSON number: **the number is read as an address, and the input chooses it**
+    (`crates/nvs-stdlib/src/json.rs:4484`). An instance `fromJson(mixed $v)` printed raw memory. `fromRow` has the same call
+    (`crates/nvs-stdlib/src/db/row.rs:287`). Its program did not compile, so it was not run.
+  - A class that implements `Iterator<int>` and has an unrelated `iterate(string $pad)`, given to `Core\Arr::from`: a null read
+    (`crates/nvs-runtime/src/sequence.rs:301`, `:383` and `required_member`).
+  - A leak of a secret by the same way: `echo` of a `toString(): secret string` and `Core\Json::encode` of a `toJson(): secret string` both print it.
+  - The planned fix is one checked entry in `dispatch.rs` for these callers. It throws a `LogicError` that names the method where the row is
+    `static` or not as the protocol needs, has an `inout` parameter, has another count, or returns a `secret` (`method_returns_secret`). Then it runs
+    `check_param_tags` and `check_param_types` with `TypeArguments::Unknown`, as `call_erased_unchecked` does (`:582-613`). A `native` row stays as it
+    is. In `sequence.rs` an `iterate` that does not fit counts as none. `format` and `parse` are checked by the compiler, and so may be the gates of
+    `router.rs:3375` and the test runner (`dispatch.rs:1658`, `:1727`), which nobody read. The fixture `row()` (`object.rs:9227`) has arity 0.
+  - No search of the tree for the pattern ended yet: `nvs_class_method` and the fixed method names in `nvs-ir` and `nvs-codegen` are open. It needs a
+    conformance case, two `changes.json` entries with a vector (memory, and the secret), and the rules `classes/comparable` and `classes/stringable`.
+- [ ] **Read, not run: a thrown decoded exception may end the process.** `Thrown::push_frame` (`crates/nvs-runtime/src/throwable.rs:1182`) calls
+  `NvsArray::append`, which panics where the key 9223372036854775807 is taken, inside `extern "C"`. `Core\Serialize::decode` stores such a `backtrace`.
+  To test it, encode a class `Bogus` with the four properties of an exception in their order, rename it in the bytes to a
+  `Fault extends RuntimeError`, and throw what the decode returns. The payload must be plain `bytes`, and `assertTrusted` takes only text. The fix is
+  `try_append`, which gives the value back. A partial search found no other such `append`.
+- [ ] **Read, not run: an owning helper that is cancelled may release its subject twice** (`crates/nvs-runtime/src/abi.rs:1041`, `:1429` and
+  `crates/nvs-runtime/src/owned.rs:234`). `run_owned` takes the subject, then `run_helper` returns a status other than OK, and the caller releases it
+  again. A panic inside `apply` does the same. It needs a member with `owns` whose `check` waits and returns OK after a cancel, such as
+  `getSecret` (`crates/nvs-stdlib/src/session.rs:2516`).
+- [ ] Read, not run: the result of a `runAfterResponse` callable is never released (`crates/nvs-runtime/src/deferred.rs:417`). It is a leak per request.
+- [ ] `crates/nvs-runtime/src/script.rs:341` and others: safe functions that need more than they say. No caller in the tree breaks one, by a narrow search:
+  - `scoped` (`crates/nvs-runtime/src/script.rs:341`, `inproc.rs:342`) may leave a dead reference where `run` returns an `Installed` guard.
+  - Two contexts dropped out of order on one stack arm a freed word (`crates/nvs-runtime/src/budget.rs:1372`). `linked`
+    (`budget/registry.rs:245`) reads any raw pointer. `Fixtures::build` (`dispatch.rs:1057`) and `ClassDescription::new` (`descriptions.rs:359`) state no duty.
+- [ ] Reasons that are false or incomplete: `dispatch.rs:169`, `:1592`, `:1794`, `:1814`, `alloc.rs:854`, `:868`, `throwable.rs:1296`,
+  `abi.rs:1165`, `:1420`, `ctx/isolate.rs:456` (the parent must not write its statics while a child runs), `ctx/error.rs:486`, `:664`, `:759`, `:809`, `:1044`
+  and the `Send` reason of `descriptions.rs:328`, because a `ClassAddr` in a constant is an address of a unit.
+- [ ] `crates/nvs-runtime/src/ctx/trace.rs:1157` and the rest: a second reader gets each path without the first one's reasons. Then the rows get their guards. Not settled: `nvs_copy_count`
+  (`ctx/trace.rs:1157`), whether a `finally` runs while `release_statics` has no statics (`ctx/isolate.rs:1163`), and on macOS more than 256 exits in
+  one turn of `child_watch.rs:874`.
+
+The full gate of the ended context may be red in these:
+
+- A test that counts the thread-local accesses or the time of a context's end, or that wants a `free` hook or a `finally` to run while a context is
+  dropped inside another one. The other tests of `nvs-runtime`, `nvs-host` and `nvs-stdlib` did not run.
 
 The full gate of the refused dynamic `new` may be red in these:
 
