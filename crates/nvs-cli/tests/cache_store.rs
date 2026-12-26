@@ -347,6 +347,30 @@ fn an_entry_past_the_cap_is_a_miss_before_it_is_read() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// `file_cache_gc_probability = 0` never walks. With a divisor of 1 any other
+/// probability always does, so only the 0 keeps the old temporary file.
+// covers: tools:cli/the-compile-cache
+#[test]
+#[cfg(any(target_arch = "x86_64", all(target_arch = "aarch64", not(windows))))]
+fn a_gc_probability_of_zero_never_walks_the_store() {
+    let (dir, config, cache) = store(
+        "no-roll",
+        "file_cache_gc_probability = 0\nfile_cache_gc_divisor = 1\n",
+    );
+    let shard = cache.join("ab");
+    std::fs::create_dir(&shard).expect("a shard");
+    let old = shard.join(".tmp-0123456789abcdef0123456789abcdef");
+    std::fs::write(&old, b"half a write").expect("the old temporary file");
+    age(&old, 2 * HOUR);
+
+    let (out, compiled) = counted(&config, &program(&dir, "main"));
+    assert_eq!(out, "10\n");
+    assert!(compiled > 0, "the run compiles the program");
+    assert!(old.exists(), "no walk ran");
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A compile rolls for eviction once, after its last write. With a roll that
 /// always walks, the walk deletes an old temporary file, so the compile rolled.
 /// It deletes no entry, so the roll came after the program list that names them:

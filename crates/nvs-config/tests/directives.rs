@@ -3976,6 +3976,22 @@ fn a_body_cap_past_its_hard_ceiling_is_refused() {
             Some(code::E_BAD_DIRECTIVE),
         ),
         (
+            "[limits]\nupload_total = \"16M\"\n\n[limits.hard]\nupload_total = \"8M\"\n",
+            Some(code::E_BAD_DIRECTIVE),
+        ),
+        (
+            "[limits]\nmax_multipart_parts = 10001\n",
+            Some(code::E_BAD_DIRECTIVE),
+        ),
+        (
+            "[limits]\nmax_multipart_parts = 9\n\n[limits.hard]\nmax_multipart_parts = 8\n",
+            Some(code::E_BAD_DIRECTIVE),
+        ),
+        (
+            "[limits]\nmax_multipart_parts = 8\n\n[limits.hard]\nmax_multipart_parts = 8\n",
+            None,
+        ),
+        (
             "[[app]]\nroot = \"/srv/blog\"\n\n[app.limits]\nrequest_body = \"65M\"\n",
             Some(code::E_APP_ABOVE_CEILING),
         ),

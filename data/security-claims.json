@@ -13670,7 +13670,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "cache.memory.fill_wait",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cache.rs::an_omitted_wait_inherits_the_memory_directive_and_never_removes_the_bound",
+        "test:crates/nvs-stdlib/src/cache.rs::a_wait_past_its_bound_throws_timeout"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13697,7 +13701,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "db.<name>.pool.idle",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/pool.rs::an_open_reads_its_pool_bounds_from_the_blocks_pool_table",
+        "test:crates/nvs-runtime/src/pool.rs::a_release_past_the_idle_bound_closes_the_connection"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13712,13 +13720,21 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "db.<name>.pool.max",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/pool.rs::an_open_reads_its_pool_bounds_from_the_blocks_pool_table",
+        "test:crates/nvs-runtime/src/pool.rs::a_key_at_its_max_admits_nothing_more"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "db.<name>.statement_cache",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sqlite.rs::a_sqlite_block_resolves_to_its_path_and_the_two_shared_keys",
+        "test:crates/nvs-db/src/sql.rs::a_full_cache_evicts_the_least_recently_used_and_names_it_to_be_closed"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13751,13 +13767,20 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "debug.index_age",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/debug_api.rs::search_finds_words_phrases_and_field_terms_and_a_saved_filter_outlives_the_index",
+        "test:crates/nvs-cli/tests/debug_ingest.rs::index_age_deletes_a_finished_runs_old_rows_and_keeps_its_new_ones"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "debug.index_max",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/debug_ingest.rs::index_max_deletes_the_oldest_requests_until_the_index_fits"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14001,55 +14024,85 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.cpu_time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.max_multipart_parts",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key",
+        "test:crates/nvs-config/tests/directives.rs::a_body_cap_past_its_hard_ceiling_is_refused"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.max_output",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.max_regex_steps",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.max_tasks",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.memory",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.request_body",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key",
+        "test:crates/nvs-config/tests/directives.rs::a_body_cap_past_its_hard_ceiling_is_refused"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.upload_total",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key",
+        "test:crates/nvs-config/tests/directives.rs::a_body_cap_past_its_hard_ceiling_is_refused"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "limits.hard.wall_time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::every_written_hard_ceiling_bounds_its_own_key"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14172,7 +14225,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "mail.<name>.limits.connections",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/account.rs::every_limits_key_is_checked_at_boot",
+        "test:crates/nvs-stdlib/src/mail/account.rs::the_connection_count_holds_across_cores"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14227,13 +14284,19 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "opcache.file_cache_gc_divisor",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/cache_store.rs::one_compile_rolls_for_gc_once"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "opcache.file_cache_gc_probability",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/cache_store.rs::a_gc_probability_of_zero_never_walks_the_store"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14248,7 +14311,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "opcache.revalidate_freq",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/live_config.rs::a_changed_opcache_block_reaches_the_unit_cache"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14312,7 +14378,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "server.connection.max_lifetime",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/bounds.rs::server_connection_bounds_are_read_from_the_server_block",
+        "test:crates/nvs-server/src/socket.rs::a_connection_past_its_lifetime_is_closed_with_a_message_waiting"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14339,7 +14409,11 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "server.connection.send_timeout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/bounds.rs::server_connection_bounds_are_read_from_the_server_block",
+        "test:crates/nvs-server/src/serve.rs::sends_to_a_peer_that_stopped_reading_queue_one_frame_at_the_most"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

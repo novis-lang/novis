@@ -119,6 +119,59 @@ fn config_set_above_the_hard_ceiling_returns_false_with_the_previous_value_intac
     assert_eq!(fresh.get("memory").as_deref(), Some("256M"));
 }
 
+/// Every key of `[limits.hard]` bounds its own limit: `set` takes a value at the written ceiling and
+/// refuses the first one above it, which leaves the value from before.
+#[test]
+fn every_written_hard_ceiling_bounds_its_own_key() {
+    // (the key, the value in force, the ceiling, the first value above it)
+    let bounded = [
+        ("memory", "256M", "512M", "513M"),
+        ("cpu_time", "1s", "3s", "4s"),
+        ("wall_time", "2s", "5s", "6s"),
+        ("max_tasks", "8", "16", "17"),
+        ("max_output", "1M", "2M", "3M"),
+        ("request_body", "4M", "6M", "7M"),
+        ("upload_total", "10M", "20M", "21M"),
+        ("max_multipart_parts", "30", "40", "41"),
+        ("max_regex_steps", "1000", "2000", "2001"),
+    ];
+    // A count is a TOML integer, and a size or a time is a string.
+    let line = |key: &str, value: &str| {
+        if value.bytes().all(|byte| byte.is_ascii_digit()) {
+            format!("{key} = {value}\n")
+        } else {
+            format!("{key} = \"{value}\"\n")
+        }
+    };
+    let mut text = String::from("[limits]\n");
+    for (key, value, _, _) in bounded {
+        text.push_str(&line(key, value));
+    }
+    text.push_str("\n[limits.hard]\n");
+    for (key, _, ceiling, _) in bounded {
+        text.push_str(&line(key, ceiling));
+    }
+
+    let mut request = Request::new(snapshot_of(&text));
+    for (key, value, ceiling, above) in bounded {
+        assert!(!request.set(key, above), "`{key}` took `{above}`");
+        assert_eq!(request.get(key).as_deref(), Some(value), "`{key}`");
+        assert!(request.set(key, ceiling), "`{key}` refused `{ceiling}`");
+        assert!(!request.set(key, above), "`{key}` took `{above}`");
+        assert_eq!(request.get(key).as_deref(), Some(ceiling), "`{key}`");
+    }
+
+    for row in nvs_config::defaults::DEFAULTS {
+        if let Some(key) = row.key.strip_prefix("limits.hard.") {
+            assert!(
+                bounded.iter().any(|(bounded, ..)| *bounded == key),
+                "`{}` has no row above",
+                row.key
+            );
+        }
+    }
+}
+
 /// The third clause, and the one the shape has to answer rather than the code: two requests on one
 /// core hold two [`Request`]s over **one** `Arc<Snapshot>`, so a `set` that reached the snapshot
 /// would be visible here.

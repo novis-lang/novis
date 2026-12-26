@@ -626,6 +626,17 @@ mod tests {
     /// [`framed_pair`] under small frame and message bounds and an idle
     /// window longer than any case here takes.
     fn framed_bounded(frame: usize, message: usize) -> (Framed, TcpStream) {
+        framed_with(Connection {
+            idle: Duration::from_secs(30),
+            frame,
+            message,
+            ..Connection::default()
+        })
+    }
+
+    /// A framed server half off any core under `bounds`, and the plain client
+    /// half, whose reads end after ten seconds.
+    fn framed_with(bounds: Connection) -> (Framed, TcpStream) {
         let listener = TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
         let addr = listener
             .local_addr()
@@ -638,12 +649,6 @@ mod tests {
         let stream = NvsConnection::Tcp(
             NvsTcp::from_std(server).expect("the socket refused non-blocking mode"),
         );
-        let bounds = Connection {
-            idle: Duration::from_secs(30),
-            frame,
-            message,
-            ..Connection::default()
-        };
         (
             Framed::new(stream, Vec::new(), bounds, Draining::detached()),
             client,
@@ -801,6 +806,27 @@ mod tests {
             Ok(None)
         );
         assert_eq!(close_reason(&mut client), Closing::Idle.reason());
+    }
+
+    /// `[server.connection] max_lifetime`: a connection past its lifetime is
+    /// closed by the next `receive`, also when a message already waits. The
+    /// idle window has not passed, so the lifetime alone ends it.
+    #[test]
+    fn a_connection_past_its_lifetime_is_closed_with_a_message_waiting() {
+        let (mut framed, mut client) = framed_with(Connection {
+            idle: Duration::from_secs(30),
+            lifetime: Duration::ZERO,
+            ..Connection::default()
+        });
+        client
+            .write_all(&client_frame(0x81, b"hi"))
+            .expect("the write failed");
+
+        assert_eq!(
+            framed.receive().map_err(|error| error.to_string()),
+            Ok(None)
+        );
+        assert_eq!(close_reason(&mut client), Closing::Expired.reason());
     }
 
     /// A message that never ends is closed on the idle window. The peer opens
