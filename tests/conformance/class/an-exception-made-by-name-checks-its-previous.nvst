@@ -1,0 +1,43 @@
+--TEST--
+An exception class built by name takes a `Throwable` or `null` as its `previous`, as a written `new` does (`rule:types/erased-member-access`)
+--FILE--
+<?nvs
+class Plant {
+    public int $height = 7;
+}
+
+class Boom extends LogicError {}
+
+final class Out {
+    public static function show(mixed $made): void {
+        if ($made is Boom) {
+            echo $made->message, ", previous: ", $made->previous?->message ?? "none", "\n";
+        }
+    }
+}
+
+Core\Reflect\ClassInfo|null $boom = Core\Reflect::forClass("Boom");
+Out::show($boom?->construct(["a", null]));
+Out::show($boom?->construct(["b", new RuntimeError("the cause")]));
+try {
+    Out::show($boom?->construct(["c", new Plant()]));
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+try {
+    Out::show($boom?->construct(["d", 5]));
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+try {
+    Out::show($boom?->construct([5, null]));
+} catch (LogicError $e) {
+    echo $e->message, "\n";
+}
+// covers: lang:errors/constructing-and-subclassing
+--EXPECT--
+a, previous: none
+b, previous: the cause
+argument 2 to `Boom::constructor` does not accept an object of class `Plant`
+argument 2 to `Boom::constructor` does not accept an int
+argument 1 to `Boom::constructor` must be of type string, int given

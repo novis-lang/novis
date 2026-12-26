@@ -1329,6 +1329,10 @@ enum ExtraInit {
 /// releases the same three. A tagged `null` retains and
 /// releases as a no-op, which `nvs_runtime::nvs_value_retain` decides at run
 /// time rather than this lowering deciding it here.
+///
+/// The slots after the message are [`Ty::Tagged`], so a call by name, such as
+/// `Core\Reflect\ClassInfo::construct` on a subclass, reads their types from
+/// `param_checks` (`rule:types/erased-member-access`).
 fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
     let mut ids = IdGen::default();
     let block = ids.next_block();
@@ -1472,6 +1476,20 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
 
     let mut params = vec![Ty::Object, Ty::Str, Ty::Tagged];
     params.extend(option.map(|_| Ty::Tagged));
+    // What `nvs_types::error_lib`'s signature declares after the message, whose
+    // tag says all of its type: `Throwable|null`, then `?Core\Time\Duration`.
+    let mut param_checks = crate::ir::ParamChecks {
+        classes: vec![None, Some(vec![THROWABLE_ROOT.into()])],
+        checks: vec![None, None],
+        ..crate::ir::ParamChecks::default()
+    };
+    if option.is_some() {
+        param_checks.classes.push(None);
+        param_checks.checks.push(Some(SlotCheck::AnyOf(vec![
+            SlotCheck::Class(r"Core\Time\Duration".into()),
+            SlotCheck::Repr(Ty::Null),
+        ])));
+    }
     let (stmt_spans, edge_spans) = ids.into_spans();
     Function {
         name: format!("{class}::constructor").into(),
@@ -1501,6 +1519,6 @@ fn exception_constructor(class: &str, extra: &[(&str, ExtraInit)]) -> Function {
         form_candidates: Vec::new(),
         form_infos: Vec::new(),
         stub: None,
-        param_checks: crate::ir::ParamChecks::default(),
+        param_checks,
     }
 }

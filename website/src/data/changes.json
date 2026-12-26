@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:errors/constructing-and-subclassing"
+      ],
+      "text": "`Core\\Reflect\\ClassInfo::construct` now checks the `previous` argument of an exception class that has no constructor of its own. The argument must be a `Throwable` or `null`. Before, the program could read another value as an exception."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/interfaces"
       ],
       "text": "A method that `implements I by $property` forwards now checks its arguments when you call it through `mixed`. It also keeps a `covariant` argument as it is. Before, the program could read an object as another class, or text as a number."
