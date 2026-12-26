@@ -38,12 +38,12 @@ first request compiles it, as it always does.
 The endpoint is removed in the drain. A command that finds the endpoint of a process that is no
 longer running skips it and removes it.
 
-**The wire is one line each way.** The command sends `reload 1\n`. The server reads at most 64
-bytes and closes any other request without a reply. It answers with one JSON line: the
+**The wire is one line each way.** The command sends `reload 1\n`. The server reads at most 4096
+bytes, room for a capture line with its scope, and closes any other request without a reply. It answers with one JSON line: the
 configuration outcome (`applied`, `refused` or `unchanged`), the restart keys, the swapped program
 count, and every refusal with its file, line and message. Only the serving account or an
 administrator can read the reply, and both can read the log already, so it carries the error text
-the `reload` event leaves out. The 64-byte bound is a constant, not a setting. A server that is
+the `reload` event leaves out. The 4096-byte bound is a constant, not a setting. A server that is
 draining replies `{"stopping":true}` and checks nothing. A check that panics replies a refusal of
 kind `server`, and the panic goes to the log. So every request read in full gets a line, and a
 connection that closes with none is a failed server.
@@ -52,8 +52,9 @@ connection that closes with none is a failed server.
 reload waits for its check with no deadline. So at most 8 of the 16 may wait in a reload. A ninth
 replies `{"busy":true}` at once and checks nothing, and the command prints that the server is busy
 and counts it as a failed server. The other 8 slots stay free for the lines that are answered at
-once, such as the capture lines. Both counts are constants, not settings. Cost: one counter per
-process.
+once, such as the capture lines. Both counts are constants, not settings. A `heap 1` line waits for
+every other answer to end, so one runs at a time and a second one replies `{"busy":true}`: two would
+wait for each other for ever. Cost: two counters per process.
 
 **The probe lines answer only behind a start-time switch.** `idle 1 <seconds>` moves the idle clock
 (`rule:programs/memory-comes-back-to-its-baseline`), and `hold 1` holds the reload check until its

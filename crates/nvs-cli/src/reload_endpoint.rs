@@ -103,7 +103,8 @@
 //! accept thread keeps the handle of each answer thread until it ends, room for [`CONNECTIONS`]
 //! made at the start, and an answer ends only once its deadline's thread ended. A `heap 1` line
 //! waits for every other answer thread to end before it reads, so a reading never includes the
-//! threads of the connection before it. A deadline's thread has started before its answer goes
+//! threads of the connection before it. One reading runs at a time, and a second one is answered
+//! [`BUSY`] at once, because two that wait for each other never end. A deadline's thread has started before its answer goes
 //! on ([`Deadline::start`]), so a reading never runs beside a thread that is still starting.
 
 use std::io::{Read, Write};
@@ -158,7 +159,8 @@ const CONNECTIONS: usize = 16;
 /// [`BUSY`] at once, so the other lines always find a free slot.
 const WAITING: usize = 8;
 
-/// The reply of a reload that found [`WAITING`] reloads waiting already: it checked nothing.
+/// The reply of a reload that found [`WAITING`] reloads waiting already, which checked nothing,
+/// and of a [`HEAP`] line that found another one running, which read nothing.
 pub(crate) const BUSY: &str = "{\"busy\":true}\n";
 
 /// Whether this process answers the probe lines, set once at the start ([`answer_probes`]).
@@ -239,6 +241,7 @@ fn bind(run: &Path, process: &Arc<Process>) -> std::io::Result<Arc<Endpoint>> {
         rounds: Rounds::default(),
         open: AtomicUsize::new(0),
         waiting: AtomicUsize::new(0),
+        reading: AtomicUsize::new(0),
         answering: Mutex::new(Vec::with_capacity(CONNECTIONS)),
     });
     std::thread::Builder::new()
@@ -257,6 +260,8 @@ struct Server {
     open: AtomicUsize,
     /// The connections waiting in a reload now, at most [`WAITING`].
     waiting: AtomicUsize,
+    /// The `heap 1` readings running now, at most one ([`read_alone`]).
+    reading: AtomicUsize,
     /// The handles of the answer threads that may not have ended yet. The accept drops the ended
     /// ones before it adds one, and a `heap 1` line joins every other one ([`others_ended`]).
     answering: Mutex<Vec<JoinHandle<()>>>,
@@ -295,8 +300,8 @@ fn accept(endpoint: &Endpoint, server: &Arc<Server>) {
             .name("nvs-reload-answer".to_owned())
             .spawn(move || {
                 nvs_runtime::budget::run_then_release_pooled_blocks(|| {
+                    let _open = Slot(&answering.open);
                     answer(&answering, connection);
-                    answering.open.fetch_sub(1, Ordering::AcqRel);
                 });
             });
         match spawned {
@@ -324,7 +329,7 @@ fn answer(server: &Server, mut connection: Connection) {
         return;
     };
     let reply = if line == REQUEST {
-        if let Some(_slot) = Waiting::take(&server.waiting) {
+        if let Some(_slot) = Slot::take(&server.waiting, WAITING) {
             deadline.set(None);
             let compiler = server.process.compiler();
             server
@@ -334,8 +339,10 @@ fn answer(server: &Server, mut connection: Connection) {
             Arc::from(BUSY)
         }
     } else if line == HEAP {
-        others_ended(server);
-        Arc::from(heap())
+        // The slot is free again before the reply is written, so a peer that read one reply
+        // always gets a reading for its next line.
+        read_alone(&server.reading, &server.answering, heap)
+            .map_or_else(|| Arc::from(BUSY), Arc::from)
     } else if cfg!(feature = "blocks") && line == BLOCKS {
         // Resolving the traced blocks' backtraces can take longer than the peer deadline.
         deadline.set(None);
@@ -386,35 +393,47 @@ fn hold(server: &Server, mut connection: Connection, deadline: &Deadline) {
     while connection.read(&mut buf).is_ok_and(|read| read > 0) {}
 }
 
-/// One of the [`WAITING`] slots, given back when it is dropped, also when the check panics.
-struct Waiting<'a>(&'a AtomicUsize);
+/// One slot of a counter, given back when it is dropped, also when the work in it panics.
+struct Slot<'a>(&'a AtomicUsize);
 
-impl<'a> Waiting<'a> {
-    /// Takes a slot from `waiting`, or `None` where all [`WAITING`] are taken.
-    fn take(waiting: &'a AtomicUsize) -> Option<Self> {
-        waiting
+impl<'a> Slot<'a> {
+    /// Takes a slot from `counter`, or `None` where all `most` are taken.
+    fn take(counter: &'a AtomicUsize, most: usize) -> Option<Self> {
+        counter
             .try_update(Ordering::AcqRel, Ordering::Acquire, |taken| {
-                (taken < WAITING).then_some(taken + 1)
+                (taken < most).then_some(taken + 1)
             })
             .ok()
-            .map(|_| Self(waiting))
+            .map(|_| Self(counter))
     }
 }
 
-impl Drop for Waiting<'_> {
+impl Drop for Slot<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::AcqRel);
     }
 }
 
+/// What `read` returns once every other answer thread has ended, or `None` where another reading
+/// runs. Two readings would each wait for the other's thread, so only one may wait at a time.
+fn read_alone<T>(
+    reading: &AtomicUsize,
+    answering: &Mutex<Vec<JoinHandle<()>>>,
+    read: impl FnOnce() -> T,
+) -> Option<T> {
+    let _slot = Slot::take(reading, 1)?;
+    others_ended(answering);
+    Some(read())
+}
+
 /// Waits until every answer thread but this one has ended. A thread that ended frees its own
 /// memory, such as its handle and its name, so a reading taken after this one counts no thread
 /// of an earlier connection. The list keeps its room, so two readings count the same list.
-fn others_ended(server: &Server) {
+fn others_ended(answering: &Mutex<Vec<JoinHandle<()>>>) {
     let me = std::thread::current().id();
     loop {
         let other = {
-            let mut answering = server.answering.lock();
+            let mut answering = answering.lock();
             let found = answering
                 .iter()
                 .position(|thread| thread.thread().id() != me);
@@ -1139,6 +1158,36 @@ mod tests {
         assert_eq!(read(b"reload 1"), None, "no newline before the end");
         assert_eq!(read(b"reload 1\nmore"), None, "bytes after the line");
         assert_eq!(read(&[b'x'; LINE + 10]), None, "longer than the line");
+    }
+
+    /// Two `heap 1` lines at once both end: one reads, and the other is told that it cannot.
+    /// A reading that starts after the other one ended reads too.
+    #[test]
+    fn two_heap_readings_at_once_never_wait_for_each_other() {
+        let shared = Arc::new((AtomicUsize::new(0), Mutex::new(Vec::new())));
+        let (ended, results) = crossbeam_channel::unbounded();
+        let both = Arc::new(std::sync::Barrier::new(3));
+        for _ in 0..2 {
+            let thread = {
+                let (shared, both, ended) = (Arc::clone(&shared), Arc::clone(&both), ended.clone());
+                std::thread::spawn(move || {
+                    both.wait();
+                    let read = read_alone(&shared.0, &shared.1, || ());
+                    ended.send(read.is_some()).expect("the test waits");
+                })
+            };
+            shared.1.lock().push(thread);
+        }
+        // Both handles are in the list before either thread looks at it.
+        both.wait();
+        let next = || {
+            results
+                .recv_timeout(Duration::from_secs(60))
+                .expect("a reading that waits for the other one never ends")
+        };
+        let (first, second) = (next(), next());
+        assert!(first || second, "one of the two reads");
+        assert_eq!(shared.0.load(Ordering::Acquire), 0, "the slot is free");
     }
 
     /// A reload that arrives while a check runs first takes its own look, which stops each
