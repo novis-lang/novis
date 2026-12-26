@@ -356,7 +356,12 @@ nvs_runtime::nvs_helper! {
                 values.len()
             )));
         }
-        let outcome = nvs_runtime::call_static(ctx, &row.handler, &values);
+        #[expect(
+            unsafe_code,
+            reason = "this frame owns each value, and `matched` and `parse_each` made it \
+                      with the conversion the compiler chose for the parameter's type"
+        )]
+        let outcome = unsafe { nvs_runtime::call_static(ctx, &row.handler, &values) };
         for value in values {
             #[expect(
                 unsafe_code,
@@ -747,7 +752,16 @@ fn parse_each(
         };
         let outcome = match crate::registry::core_parse(class, word) {
             Some(parsed) => parsed.map(Some),
-            None => nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[word]),
+            None => {
+                #[expect(
+                    unsafe_code,
+                    reason = "`word` is a live string, and the class implements `Parses`, \
+                              whose `parse` takes one string"
+                )]
+                let parsed =
+                    unsafe { nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[word]) };
+                parsed
+            }
         };
         #[expect(
             unsafe_code,

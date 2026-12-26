@@ -7061,17 +7061,21 @@ fn delegated(
     }
     // Unreachable from source, for the second half of the same reason: the row
     // this is delegating was copied from `$real`'s own method table.
-    // The arguments fit the method. The checker compared a written call with
-    // the interface, and a call by name was compared with the double's row,
-    // which has every fact of the real one ([`Delegated`]).
-    nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")?.ok_or_else(
-        || {
-            Fault::fatal(format!(
-                "internal error: a `{NAME}` partial delegates `{method}`, and the class behind it \
+    #[expect(
+        unsafe_code,
+        reason = "the checker compared a written call with the interface, and a call by \
+                  name was compared with the double's row, which has every fact of the \
+                  real one (`Delegated`). The call's own slots keep each argument live"
+    )]
+    let called = unsafe {
+        nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")
+    };
+    called?.ok_or_else(|| {
+        Fault::fatal(format!(
+            "internal error: a `{NAME}` partial delegates `{method}`, and the class behind it \
              declares no such method"
-            ))
-        },
-    )
+        ))
+    })
 }
 
 /// Records one call under `method` on `receiver`'s [`RECORD_SLOT`] ledger —

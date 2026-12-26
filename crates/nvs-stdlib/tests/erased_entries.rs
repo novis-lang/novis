@@ -62,20 +62,6 @@ const DRIVERS: &[(&str, &str, Driver)] = &[
     ),
     (
         "nvs-runtime/src/dispatch.rs",
-        "call_method",
-        Driver::TypedBy(
-            "a native row, which its double typed; every compiled method goes through `call_row`",
-        ),
-    ),
-    (
-        "nvs-runtime/src/dispatch.rs",
-        "call_static_on",
-        Driver::TypedBy(
-            "a native row, which `Core` registered; every compiled method goes through `call_row`",
-        ),
-    ),
-    (
-        "nvs-runtime/src/dispatch.rs",
         "call_typed_method",
         Driver::TypedBy(
             "the checker: the class implements `Core\\Router\\Gate`, `Responder` or `Parses`, the \

@@ -6137,7 +6137,13 @@ unsafe fn unwind_abandoned(ptr: *mut ObjHeader, target: *const u8) -> bool {
             ctx.with_pending_set_aside(|ctx| {
                 // The reference the resurrection just made is the one this
                 // borrows for the length of the call.
-                let _ = crate::dispatch::call_unwind(ctx, Value::from_obj_ptr(ptr), target);
+                #[expect(
+                    unsafe_code,
+                    reason = "the reference above keeps the generator live, and the \
+                              caller guarantees that `target` is its class's own entry"
+                )]
+                let _ =
+                    unsafe { crate::dispatch::call_unwind(ctx, Value::from_obj_ptr(ptr), target) };
             });
         });
         // Above one, a `finally` stored the object somewhere. Dropping the
@@ -7927,7 +7933,12 @@ fn read_erased_property_hinted(
     // direction: where a property declares a `get`, the slot is that hook's to
     // read and the value it answers is the property's.
     if let Some(row) = desc.hook_row(name, false) {
-        return crate::dispatch::call_at(ctx, receiver, row.code, &[]);
+        #[expect(
+            unsafe_code,
+            reason = "the row is a `get` hook of the receiver's own class, which reads \
+                      the receiver's slot alone, and the caller keeps the receiver live"
+        )]
+        return unsafe { crate::dispatch::call_at(ctx, receiver, row.code, &[]) };
     }
     #[expect(
         unsafe_code,
@@ -8324,7 +8335,13 @@ fn write_held_property(
                 before
             }
         });
-        let answered = crate::dispatch::call_at(ctx, receiver, row.code, &[value]);
+        #[expect(
+            unsafe_code,
+            reason = "the row is a `set` hook of the receiver's own class, which reads \
+                      the receiver and one value, and `refuse_unfit` compared that \
+                      value with the property's declared type"
+        )]
+        let answered = unsafe { crate::dispatch::call_at(ctx, receiver, row.code, &[value]) };
         #[expect(
             unsafe_code,
             reason = "the slot came out of this object's own descriptor, so it is \

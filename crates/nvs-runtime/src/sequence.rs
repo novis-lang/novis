@@ -74,7 +74,7 @@ use std::mem::ManuallyDrop;
 use crate::abi::Fault;
 use crate::array::{ArrayHeader, NvsArray};
 use crate::ctx::Ctx;
-use crate::dispatch::method_address;
+use crate::dispatch::{descriptor_of, row_fits};
 use crate::value::Value;
 
 /// `Iterable<T>`'s sole member (`rule:iteration/two-interfaces`) — a fresh cursor over the same
@@ -299,7 +299,7 @@ fn each_cursor(
     sink: &mut dyn FnMut(Value) -> Result<(), Fault>,
 ) -> Result<(), Fault> {
     let cursor = match iterate_of(sequence, what)? {
-        Some(iterate) => call_member(ctx, sequence, iterate)?,
+        Some(iterate) => call_member(ctx, &iterate)?,
         // Not an `Iterable<T>`, so it is the cursor itself — retained so that
         // both branches leave this frame owning exactly one reference to it.
         None => {
@@ -341,7 +341,7 @@ fn pump(
     let current = required_member(cursor, CURRENT, what)?;
     let mut taken = 0usize;
     while limit.is_none_or(|limit| taken < limit) {
-        let more = call_member(ctx, cursor, advance)?;
+        let more = call_member(ctx, &advance)?;
         match more.as_bool() {
             Some(true) => {}
             Some(false) => break,
@@ -353,7 +353,7 @@ fn pump(
                 )));
             }
         }
-        sink(call_member(ctx, cursor, current)?)?;
+        sink(call_member(ctx, &current)?)?;
         taken += 1;
     }
     Ok(())
@@ -382,7 +382,7 @@ pub fn start(ctx: &mut Ctx, sequence: Value, what: &str) -> Result<Value, Fault>
     if sequence.obj_ptr().is_some()
         && let Some(iterate) = iterate_of(sequence, what)?
     {
-        return call_member(ctx, sequence, iterate);
+        return call_member(ctx, &iterate);
     }
     #[expect(
         unsafe_code,
@@ -444,7 +444,7 @@ pub fn pull(
     let held = unsafe { crate::OwnedValue::retained(cursor) };
     let cursor = held.get();
     let advance = required_member(cursor, ADVANCE, what)?;
-    let more = call_member(ctx, cursor, advance)?;
+    let more = call_member(ctx, &advance)?;
     match more.as_bool() {
         Some(true) => {}
         Some(false) => return Ok(None),
@@ -457,7 +457,31 @@ pub fn pull(
         }
     }
     let current = required_member(cursor, CURRENT, what)?;
-    call_member(ctx, cursor, current).map(Some)
+    call_member(ctx, &current).map(Some)
+}
+
+/// A member of `receiver`'s own class that reads the receiver's slot alone.
+/// [`member_of`] is the only place that builds one, after it compared the row,
+/// which is what [`call_member`] relies on.
+struct Member {
+    receiver: Value,
+    code: *const u8,
+}
+
+/// `receiver`'s member `name`, or `None` where its class has none that takes no
+/// argument and is not `static`.
+fn member_of(receiver: Value, name: &str, what: &str) -> Result<Option<Member>, Fault> {
+    let desc = descriptor_of(receiver, what, name)?;
+    #[expect(
+        unsafe_code,
+        reason = "`descriptor_of` answers only a non-null descriptor, and one is owned \
+                  by its class table, which outlives every instance"
+    )]
+    let row = unsafe { &*desc }.method_row(name);
+    Ok(row.filter(|row| row_fits(row, 0, false)).map(|row| Member {
+        receiver,
+        code: row.code,
+    }))
 }
 
 /// The `iterate` a walk of `sequence` starts with, or `None` where the value is
@@ -467,43 +491,46 @@ pub fn pull(
 /// method of this name for another purpose, which nothing compared with
 /// `Iterable`. Such a class is its own cursor, and so is one whose `iterate`
 /// takes an argument or is `static`.
-fn iterate_of(sequence: Value, what: &str) -> Result<Option<*const u8>, Fault> {
-    let Some(target) = method_address(sequence, ITERATE, what)? else {
+fn iterate_of(sequence: Value, what: &str) -> Result<Option<Member>, Fault> {
+    let Some(member) = member_of(sequence, ITERATE, what)? else {
         return Ok(None);
     };
-    let ptr = sequence
-        .obj_ptr()
-        .expect("`method_address` answers for an object alone");
+    let desc = descriptor_of(sequence, what, ITERATE)?;
     #[expect(
         unsafe_code,
-        reason = "the caller owns a reference to this object, and `method_address` \
-                  found its descriptor non-null"
+        reason = "`descriptor_of` answers only a non-null descriptor, and one is owned \
+                  by its class table, which outlives every instance"
     )]
-    let desc = unsafe { &*crate::object::NvsObj::class_of(ptr) };
+    let desc = unsafe { &*desc };
     let only_a_cursor = !desc.conforms_to_name("Iterable")
         && (desc.conforms_to_name("Iterator") || desc.conforms_to_name("KeyedIterator"));
-    let fits = desc
-        .method_row(ITERATE)
-        .is_some_and(|row| row.native || crate::dispatch::row_fits(row, 0, false));
-    Ok((fits && !only_a_cursor).then_some(target))
+    Ok((!only_a_cursor).then_some(member))
 }
 
-/// [`method_address`] where the member is owed rather than optional — the two
+/// [`member_of`] where the member is owed rather than optional — the two
 /// `Iterator<T>` halves, which `nvs_types::conformance` already made a
-/// compile error to omit.
-fn required_member(receiver: Value, name: &str, what: &str) -> Result<*const u8, Fault> {
-    method_address(receiver, name, what)?.ok_or_else(|| {
+/// compile error to omit or to declare with a parameter.
+fn required_member(receiver: Value, name: &str, what: &str) -> Result<Member, Fault> {
+    member_of(receiver, name, what)?.ok_or_else(|| {
         Fault::fatal(format!(
-            "internal error: {what} drove a cursor declaring no `{name}`"
+            "internal error: {what} drove a cursor declaring no `{name}` without parameters"
         ))
     })
 }
 
-/// Calls a no-argument member on `receiver`, returning whatever it produced.
+/// Calls `member` on its receiver, returning whatever it produced.
 ///
 /// [`crate::dispatch::call_at`] with an empty argument list: every cursor
 /// member `rule:iteration/two-interfaces` declares takes none, and the address is looked up once
 /// and driven many times rather than re-resolved per element.
-fn call_member(ctx: &mut Ctx, receiver: Value, target: *const u8) -> Result<Value, Fault> {
-    crate::dispatch::call_at(ctx, receiver, target, &[])
+fn call_member(ctx: &mut Ctx, member: &Member) -> Result<Value, Fault> {
+    #[expect(
+        unsafe_code,
+        reason = "`member_of` took the address off the receiver's own class and \
+                  compared its row, so it reads the receiver's slot alone. The walk \
+                  holds a reference to the receiver until its last call"
+    )]
+    unsafe {
+        crate::dispatch::call_at(ctx, member.receiver, member.code, &[])
+    }
 }

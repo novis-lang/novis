@@ -1575,6 +1575,10 @@ mod tests {
     /// `crate::script`'s module doc is the home of why those two are the whole
     /// handle.
     #[test]
+    #[expect(
+        unsafe_code,
+        reason = "each call passes no argument, and `monthly` declares no parameter"
+    )]
     fn a_method_isolate_reaches_the_class_its_entry_is_declared_in() {
         let mut classes = crate::ClassTable::new();
         let id = classes.define("Reports", &[] as &[&str], &[]);
@@ -1603,7 +1607,7 @@ mod tests {
         parent.install_statics(std::sync::Arc::from(vec![Some(FieldDefault::Int(3)), None]));
 
         let mut child = parent.method_isolate(OutputSink::Buffer(Vec::new()));
-        let answer = crate::call_static(&mut child, "Reports::monthly", &[])
+        let answer = unsafe { crate::call_static(&mut child, "Reports::monthly", &[]) }
             .expect("the stand-in does not throw")
             .expect("the parent's class table crossed, so the label resolves");
         assert_eq!(
@@ -1617,7 +1621,7 @@ mod tests {
         // `install_in` replaces it — and deliberately no statics, because the
         // slot numbering it will run under is the other unit's.
         let mut other = parent.isolate(OutputSink::Buffer(Vec::new()));
-        let answer = crate::call_static(&mut other, "Reports::monthly", &[])
+        let answer = unsafe { crate::call_static(&mut other, "Reports::monthly", &[]) }
             .expect("the stand-in does not throw")
             .expect("the label resolves there too");
         assert_eq!(
@@ -1630,7 +1634,7 @@ mod tests {
         // than a throw, which is what lets a spawn report `rule:security/isolate-shares-nothing`'s failure as
         // a value.
         assert!(
-            crate::call_static(&mut child, "Ledger::monthly", &[])
+            unsafe { crate::call_static(&mut child, "Ledger::monthly", &[]) }
                 .expect("no throw")
                 .is_none()
         );

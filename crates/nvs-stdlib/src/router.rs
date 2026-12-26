@@ -2704,7 +2704,16 @@ fn parsed(ctx: &mut nvs_runtime::Ctx, class: &str, text: Value) -> Result<Value,
     let text = unsafe { OwnedValue::from_raw(text) };
     let outcome = match crate::registry::core_parse(class, text.get()) {
         Some(parsed) => parsed.map(Some),
-        None => nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[text.get()]),
+        None => {
+            #[expect(
+                unsafe_code,
+                reason = "`text` is a live string, and the class implements `Parses`, \
+                          whose `parse` takes one string"
+            )]
+            let parsed =
+                unsafe { nvs_runtime::call_static(ctx, &format!("{class}::parse"), &[text.get()]) };
+            parsed
+        }
     };
     drop(text);
     match outcome {
@@ -3372,7 +3381,14 @@ fn dispatch_matched(
     route: Value,
     queries: &[Value],
 ) -> Result<(), Fault> {
-    let allowed = match nvs_runtime::call_typed_method(ctx, gate, GATE_ALLOWS, &[route], DISPATCH) {
+    #[expect(
+        unsafe_code,
+        reason = "the gate's class implements `Core\\Router\\Gate`, whose `allows` takes \
+                  the match, and the caller owns `route`"
+    )]
+    let allowed =
+        unsafe { nvs_runtime::call_typed_method(ctx, gate, GATE_ALLOWS, &[route], DISPATCH) };
+    let allowed = match allowed {
         Ok(Some(answer)) => {
             let allowed = answer.as_bool() == Some(true);
             release(answer);
@@ -3435,7 +3451,15 @@ fn respond(
     route: Value,
     value: Value,
 ) -> Result<(), Fault> {
-    match nvs_runtime::call_typed_method(ctx, gate, RESPONDER_RESPOND, &[route, value], DISPATCH)? {
+    #[expect(
+        unsafe_code,
+        reason = "`is_responder` found the interface, whose `respond` takes the match and \
+                  a `mixed` value, and the caller owns both"
+    )]
+    let called = unsafe {
+        nvs_runtime::call_typed_method(ctx, gate, RESPONDER_RESPOND, &[route, value], DISPATCH)
+    };
+    match called? {
         Some(answer) => {
             release(answer);
             Ok(())
@@ -3448,7 +3472,15 @@ fn respond(
 /// value the caller owns.
 fn fail(ctx: &mut nvs_runtime::Ctx, gate: Value, route: Value, error: Value) -> Result<(), Fault> {
     ctx.declare_status(500);
-    match nvs_runtime::call_typed_method(ctx, gate, GATE_FAILED, &[route, error], DISPATCH)? {
+    #[expect(
+        unsafe_code,
+        reason = "the gate's class implements `Core\\Router\\Gate`, whose `failed` takes a \
+                  match or `null` and the error, and the caller owns both"
+    )]
+    let called = unsafe {
+        nvs_runtime::call_typed_method(ctx, gate, GATE_FAILED, &[route, error], DISPATCH)
+    };
+    match called? {
         Some(answer) => {
             release(answer);
             Ok(())
@@ -3467,7 +3499,15 @@ fn refuse(
 ) -> Result<(), Fault> {
     ctx.declare_status(refusal_status(ordinal));
     let reason = Value::enum_int(ordinal);
-    match nvs_runtime::call_typed_method(ctx, gate, GATE_REFUSED, &[reason, route], DISPATCH)? {
+    #[expect(
+        unsafe_code,
+        reason = "the gate's class implements `Core\\Router\\Gate`, whose `refused` takes a \
+                  case of the refusal enum and a match or `null`, and the caller owns `route`"
+    )]
+    let called = unsafe {
+        nvs_runtime::call_typed_method(ctx, gate, GATE_REFUSED, &[reason, route], DISPATCH)
+    };
+    match called? {
         Some(answer) => {
             release(answer);
             Ok(())

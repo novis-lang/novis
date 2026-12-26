@@ -30,27 +30,6 @@ use crate::ctx::Ctx;
 use crate::object::{ClassDesc, NvsObj, TypeArguments};
 use crate::value::Value;
 
-/// The compiled address of `receiver`'s `name`, or `None` when its class
-/// declares no such method.
-///
-/// `what` names the caller for a fault message and is never shown to a program
-/// that is behaving.
-///
-/// # Errors
-///
-/// [`Fault::Fatal`] when `receiver` is not an object, or is one with no class
-/// descriptor — both engine faults rather than anything a program can cause.
-pub fn method_address(receiver: Value, name: &str, what: &str) -> Result<Option<*const u8>, Fault> {
-    let desc = descriptor_of(receiver, what, &format!("`{name}`"))?;
-    #[expect(
-        unsafe_code,
-        reason = "`descriptor_of` answers only a non-null descriptor, and one \
-                  is owned by the compiled unit's class table for that unit's \
-                  whole life"
-    )]
-    Ok(unsafe { &*desc }.method(name))
-}
-
 /// `receiver`'s class descriptor, never null.
 ///
 /// `what` names the caller and `looked_for` what it wanted, both for a fault
@@ -60,7 +39,11 @@ pub fn method_address(receiver: Value, name: &str, what: &str) -> Result<Option<
 ///
 /// [`Fault::Fatal`] when `receiver` is not an object, or is one with no class
 /// descriptor — both engine faults rather than anything a program can cause.
-fn descriptor_of(receiver: Value, what: &str, looked_for: &str) -> Result<*const ClassDesc, Fault> {
+pub(crate) fn descriptor_of(
+    receiver: Value,
+    what: &str,
+    looked_for: &str,
+) -> Result<*const ClassDesc, Fault> {
     let ptr = receiver.obj_ptr().ok_or_else(|| {
         Fault::fatal(format!(
             "internal error: {what} looked for {looked_for} on tag {}",
@@ -89,9 +72,13 @@ fn descriptor_of(receiver: Value, what: &str, looked_for: &str) -> Result<*const
 /// the callee reads a slot. [`call_typed_method`] is the form for a caller
 /// whose member the checker compared.
 ///
+/// A native row ([`crate::MethodRow::native`]) takes the same way. It declares
+/// no parameter, so a call with an argument is refused, and such a member
+/// releases its receiver as a compiled method does.
+///
 /// # Errors
 ///
-/// [`method_address`]'s, [`call_row`]'s, and [`Fault::Pending`] when the member
+/// [`descriptor_of`]'s, [`call_row`]'s, and [`Fault::Pending`] when the member
 /// throws.
 pub fn call_method(
     ctx: &mut Ctx,
@@ -104,31 +91,63 @@ pub fn call_method(
     let Some(row) = desc.method_row(name) else {
         return Ok(None);
     };
-    if row.native {
-        return call_at(ctx, receiver, row.code, args).map(Some);
-    }
     call_row(ctx, receiver, desc, row, args, false).map(Some)
 }
 
-/// [`call_method`] with no check of the member's declaration, for a caller that
-/// knows the checker compared it: the receiver's class implements the interface
-/// that declares `name`, or the compiler refuses another shape where it is
-/// declared.
+/// [`call_method`] with no check of the argument types, for a caller that
+/// knows the checker compared them: the receiver's class implements the
+/// interface that declares `name`, or the compiler refuses another shape where
+/// it is declared.
+///
+/// It compares the number of arguments and that the member is no `static` one.
+/// It allows an `inout` parameter, because a `Core\Test` partial passes the
+/// reference of a written call on (`rule:testing/doubles`).
+///
+/// # Safety
+///
+/// Each entry of `args` is a live value of the type that the parameter at its
+/// position declares. For an `inout` parameter, it is a reference to a live
+/// variable of that type.
 ///
 /// # Errors
 ///
-/// [`method_address`]'s, plus [`Fault::Pending`] when the member throws.
-pub fn call_typed_method(
+/// [`descriptor_of`]'s, [`Fault::Fatal`] where the member has another number of
+/// parameters or is `static`, and [`Fault::Pending`] when the member throws.
+#[expect(
+    unsafe_code,
+    reason = "a signature cannot say that the arguments fit the member"
+)]
+pub unsafe fn call_typed_method(
     ctx: &mut Ctx,
     receiver: Value,
     name: &str,
     args: &[Value],
     what: &str,
 ) -> Result<Option<Value>, Fault> {
-    let Some(target) = live_descriptor_of(&receiver, what, name)?.method(name) else {
+    let desc = live_descriptor_of(&receiver, what, name)?;
+    let Some(row) = desc.method_row(name) else {
         return Ok(None);
     };
-    call_at(ctx, receiver, target, args).map(Some)
+    if row.is_static || row.arity as usize != args.len() {
+        return Err(misfit(desc, row, args.len()));
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the address and the count are the row's own, and the caller gives \
+                  live arguments of the declared types"
+    )]
+    unsafe { call_at(ctx, receiver, row.code, args) }.map(Some)
+}
+
+/// The fault of a typed call whose member has another shape than its caller
+/// passes. The checker refuses each such declaration, so no program reaches it.
+#[cold]
+fn misfit(desc: &ClassDesc, row: &crate::MethodRow, given: usize) -> Fault {
+    Fault::fatal(format!(
+        "internal error: `{}::{}` does not have the shape its caller passes {given} argument(s) to",
+        desc.name(),
+        row.name
+    ))
 }
 
 /// `receiver`'s descriptor for a call of `name`. A revoked object throws here
@@ -136,7 +155,7 @@ pub fn call_typed_method(
 ///
 /// # Errors
 ///
-/// [`method_address`]'s, and the error of a revoked object.
+/// [`descriptor_of`]'s, and the error of a revoked object.
 fn live_descriptor_of<'v>(
     receiver: &'v Value,
     what: &str,
@@ -223,7 +242,14 @@ fn call_row(
     slots[1..].copy_from_slice(args);
     crate::callable::check_param_tags(&callee, row.param_tags, &mut slots[1..])?;
     check_param_types(&callee, row, &slots[1..], TypeArguments::Unknown)?;
-    call_slots(ctx, row.code, slots)
+    #[expect(
+        unsafe_code,
+        reason = "the row was compared with the count above, no parameter is `inout`, \
+                  and both checks admitted each argument"
+    )]
+    unsafe {
+        call_slots(ctx, row.code, slots)
+    }
 }
 
 /// The `static` method `label` — a `Class::method` string — names, called with
@@ -244,11 +270,29 @@ fn call_row(
 /// binding's whole mechanism, and the reason this fills it from the descriptor
 /// it just looked the address up in rather than leaving it `null`.
 ///
+/// The row is compared with [`row_fits`]. The types of the arguments are the
+/// caller's to give, because [`call_row`] refuses a method with more than
+/// [`MAX_INLINE_ARGS`] parameters, which a command may have.
+///
+/// # Safety
+///
+/// Each entry of `args` is a live value of the type that the parameter at its
+/// position declares.
+///
 /// # Errors
 ///
-/// [`Fault::Pending`] when the method throws, carrying that call's own status
-/// so the exception reaches the request unchanged.
-pub fn call_static(ctx: &mut Ctx, label: &str, args: &[Value]) -> Result<Option<Value>, Fault> {
+/// [`Fault::Fatal`] where the row does not fit, and [`Fault::Pending`] when the
+/// method throws, carrying that call's own status so the exception reaches the
+/// request unchanged.
+#[expect(
+    unsafe_code,
+    reason = "a signature cannot say that the arguments fit the method"
+)]
+pub unsafe fn call_static(
+    ctx: &mut Ctx,
+    label: &str,
+    args: &[Value],
+) -> Result<Option<Value>, Fault> {
     let Some((class, method)) = label.rsplit_once("::") else {
         return Ok(None);
     };
@@ -260,10 +304,19 @@ pub fn call_static(ctx: &mut Ctx, label: &str, args: &[Value]) -> Result<Option<
         reason = "`Ctx::class_desc` answers out of the compiled unit's own class \
                   table, which the context shares ownership of for its whole life"
     )]
-    let Some(target) = (unsafe { &*desc }).method(method) else {
+    let class = unsafe { &*desc };
+    let Some(row) = class.method_row(method) else {
         return Ok(None);
     };
-    call_at(ctx, Value::class_desc(desc), target, args).map(Some)
+    if !row_fits(row, args.len(), true) {
+        return Err(misfit(class, row, args.len()));
+    }
+    #[expect(
+        unsafe_code,
+        reason = "the row was compared with the count, slot 0 is the called class, and \
+                  the caller gives live arguments of the declared types"
+    )]
+    unsafe { call_at(ctx, Value::class_desc(desc), row.code, args) }.map(Some)
 }
 
 /// The `static` method `name` of a class whose descriptor the caller **already
@@ -309,9 +362,6 @@ pub unsafe fn call_static_on(
     let Some(row) = class.method_row(name) else {
         return Ok(None);
     };
-    if row.native {
-        return call_at(ctx, Value::class_desc(desc), row.code, args).map(Some);
-    }
     call_row(ctx, Value::class_desc(desc), class, row, args, true).map(Some)
 }
 
@@ -398,7 +448,12 @@ pub fn call_static_bound(
     }
     crate::callable::check_param_tags(&label, param_tags, args)?;
     check_param_types(&label, row, args, TypeArguments::Unknown)?;
-    call_at(ctx, Value::class_desc(desc), code, args).map(Some)
+    #[expect(
+        unsafe_code,
+        reason = "the row was compared with the count above, no parameter is `inout`, \
+                  and both checks admitted each argument"
+    )]
+    unsafe { call_at(ctx, Value::class_desc(desc), code, args) }.map(Some)
 }
 
 /// The class step and the rest-of-type step for each argument a call by name
@@ -730,7 +785,14 @@ fn call_erased_unchecked(
     slots[1..].copy_from_slice(&args[..arity]);
     crate::callable::check_param_tags(&callee, row.param_tags, &mut slots[1..])?;
     check_param_types(&callee, row, &slots[1..], TypeArguments::Unknown)?;
-    call_slots(ctx, row.code, slots)
+    #[expect(
+        unsafe_code,
+        reason = "the slots were cut to the row's own count, no parameter is `inout`, \
+                  and both checks admitted each argument"
+    )]
+    unsafe {
+        call_slots(ctx, row.code, slots)
+    }
 }
 
 /// How many arguments a call by name passes from a stack array. It is the
@@ -901,7 +963,7 @@ pub unsafe fn construct_erased_from(
 ///
 /// # Errors
 ///
-/// [`method_address`]'s engine faults, plus [`Fault::Pending`] when the
+/// [`descriptor_of`]'s engine faults, plus [`Fault::Pending`] when the
 /// renderer itself faults.
 pub fn call_render(ctx: &mut Ctx, receiver: Value, what: &str) -> Result<Option<Value>, Fault> {
     let desc = descriptor_of(receiver, what, "a renderer")?;
@@ -952,7 +1014,7 @@ pub fn call_render(ctx: &mut Ctx, receiver: Value, what: &str) -> Result<Option<
 ///
 /// # Errors
 ///
-/// [`method_address`]'s engine faults, plus [`Fault::Pending`] when the
+/// [`descriptor_of`]'s engine faults, plus [`Fault::Pending`] when the
 /// comparison itself throws.
 pub fn call_compare_to(
     ctx: &mut Ctx,
@@ -1093,7 +1155,16 @@ fn interface_floor(
 /// [`Fault::Pending`] when a `finally` the unwind ran threw — which
 /// [`crate::object::dismantle`] reports through the escalation ladder rather
 /// than propagating, [`crate::Ctx::with_pending_set_aside`] owning why.
-pub(crate) fn call_unwind(
+///
+/// # Safety
+///
+/// `receiver` is a live generator, and `target` is the
+/// [`crate::ClassDesc::unwind_entry`] of its own class.
+#[expect(
+    unsafe_code,
+    reason = "a signature cannot say that the address is the receiver's own"
+)]
+pub(crate) unsafe fn call_unwind(
     ctx: &mut Ctx,
     receiver: Value,
     target: *const u8,
@@ -1727,10 +1798,12 @@ pub type AfterTest<'a> = dyn FnMut(&mut Ctx, Value, Result<(), i32>) + 'a;
 /// # Safety
 ///
 /// `class` must refer to a live descriptor whose method table `nvs-codegen`
-/// has already filled.
+/// has already filled. Each entry of `args` is a live value of the type that
+/// the parameter of `method` at its position declares, and none is `inout`.
 #[expect(
     unsafe_code,
-    reason = "the caller owes the liveness of a descriptor no signature can express"
+    reason = "the caller owes the liveness of a descriptor and the types of the \
+              arguments, which no signature can express"
 )]
 pub unsafe fn construct_and_call(
     ctx: &mut Ctx,
@@ -1790,8 +1863,11 @@ pub unsafe fn construct_and_call(
         }
     };
 
-    // The compiler checks the shape of each test method and what its cases pass.
-    let outcome = call_typed_method(ctx, receiver, method, args, "the test runner");
+    #[expect(
+        unsafe_code,
+        reason = "the caller gives live arguments of the types the method declares"
+    )]
+    let outcome = unsafe { call_typed_method(ctx, receiver, method, args, "the test runner") };
     let called = !matches!(outcome, Ok(None));
     let status = test_status(ctx, desc, method, outcome);
     if called {
@@ -1847,7 +1923,8 @@ fn test_status(
 ///
 /// `receiver` is borrowed and `argument` is owned: this releases it, and the
 /// value the hook returned, so a caller with no `unsafe` of its own can make
-/// the call.
+/// the call. [`call_method`] compares the hook's declaration with `argument`,
+/// so nothing about the types is the caller's to promise.
 ///
 /// # Errors
 ///
@@ -1860,11 +1937,11 @@ pub fn call_hook(
     argument: Option<Value>,
 ) -> Result<(), i32> {
     let args: Vec<Value> = argument.into_iter().collect();
-    let outcome = call_typed_method(ctx, receiver, method, &args, "the test runner");
+    let outcome = call_method(ctx, receiver, method, &args, "the test runner");
     #[expect(
         unsafe_code,
         reason = "the argument was handed to this frame with its reference, and \
-                  `call_at` retained its own for the callee, so this one is \
+                  `call_method` retained its own for the callee, so this one is \
                   released here and nowhere else"
     )]
     unsafe {
@@ -1894,14 +1971,19 @@ pub fn call_hook(
     }
 }
 
-/// Calls a member on `receiver` at the address [`method_address`] answered,
-/// with `args` past the receiver, returning whatever it produced.
+/// Calls the member at the address `target` on `receiver`, with `args` past the
+/// receiver, returning whatever it produced.
+///
+/// # Safety
+///
+/// [`call_slots`]'s, over `receiver` and then `args`.
 ///
 /// # Errors
 ///
 /// [`Fault::Pending`] when the member throws, carrying that call's own status
 /// so the exception reaches the request unchanged.
-pub(crate) fn call_at(
+#[expect(unsafe_code, reason = "a signature cannot say what the address reads")]
+pub(crate) unsafe fn call_at(
     ctx: &mut Ctx,
     receiver: Value,
     target: *const u8,
@@ -1919,24 +2001,32 @@ pub(crate) fn call_at(
     };
     slots[0] = receiver;
     slots[1..].copy_from_slice(args);
-    call_slots(ctx, target, slots)
+    #[expect(unsafe_code, reason = "forwarding the caller's own contract")]
+    unsafe {
+        call_slots(ctx, target, slots)
+    }
 }
 
 /// [`call_at`] over slots already built: the receiver first, then the
 /// arguments. Each slot is retained here and released by the callee.
-fn call_slots(ctx: &mut Ctx, target: *const u8, slots: &[Value]) -> Result<Value, Fault> {
+///
+/// # Safety
+///
+/// - `target` is the address of an [`NvsFn`] that releases each slot it is
+///   given. A row of a live [`ClassDesc`] has only such addresses: `nvs-codegen`
+///   writes compiled methods and hooks, and `nvs-stdlib` writes the members of
+///   its cursors and of its test doubles, which release their slots too.
+/// - `slots` has as many entries as that function reads, and each is a live
+///   value of the type the function reads at its position.
+#[expect(unsafe_code, reason = "a signature cannot say what the address reads")]
+unsafe fn call_slots(ctx: &mut Ctx, target: *const u8, slots: &[Value]) -> Result<Value, Fault> {
     #[expect(
         unsafe_code,
-        reason = "the address came out of a live descriptor's method table, \
-                  which `nvs-codegen` fills only with compiled functions of \
-                  exactly this signature"
+        reason = "the caller guarantees that the address is a function of exactly \
+                  this signature"
     )]
     let target: NvsFn = unsafe { std::mem::transmute::<*const u8, NvsFn>(target) };
-    #[expect(
-        unsafe_code,
-        reason = "every value here is one the caller already owns a reference \
-                  to, so each payload is live for the length of this call"
-    )]
+    #[expect(unsafe_code, reason = "the caller guarantees that every slot is live")]
     unsafe {
         for slot in slots {
             slot.retain();
@@ -1945,12 +2035,10 @@ fn call_slots(ctx: &mut Ctx, target: *const u8, slots: &[Value]) -> Result<Value
 
     #[expect(
         unsafe_code,
-        reason = "the callers build the slots from the member's declared parameters"
+        reason = "the caller guarantees that the function reads no more slots than these"
     )]
-    // SAFETY: every caller builds `slots` as the receiver and the member's
-    // arguments. The row-based callers check the count against the row's
-    // `arity`, and the named-member callers pass the arguments of the
-    // protocol member they name.
+    // SAFETY: the count and the types of the slots are this function's own
+    // contract, which its caller keeps.
     let result = unsafe { crate::abi::call_unchecked(target, ctx, slots) };
     result.map_err(|status| {
         debug_assert_ne!(status, OK, "call reports Err only for a non-OK status");
