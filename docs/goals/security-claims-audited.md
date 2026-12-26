@@ -333,9 +333,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] The functions that classify a `Helper` are listed, in `### Next`.
   - [x] It is settled whether another task may write a lent slot at a safepoint's yield. It may, and it is a hole.
   - [x] The tree is searched for the same cause: a borrowed value that crosses a poll or a wait.
-  - [ ] The suspect of that search, `is array<T>` over a property, is settled, and a hole gets its fix.
+  - [x] The suspect of that search, `is array<T>` over a property, is settled, and a hole gets its fix.
   - [x] No sibling and no `Core\Signal` handler runs at a poll inside a lent call, and a case is red without the fix.
-  - [ ] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
+  - [x] It is settled whether the handler of `Core\Fatal::onLimit` may write a lent slot inside a helper.
   - [ ] Each list is compared with the body of each helper, and a second reader doubts the result.
   - [ ] A test compares a list with a run, and the reasons that are false are written again.
 
@@ -388,16 +388,15 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 Stages 1 to 5 are done. Stage 6 has one item left. The hole of the lent slot is fixed: `InstKind::LendHold`, `Ctx::lent_call` and `Ctx::keeps_its_core`. The build and clippy are green. Each of the four parts of its case ran as a program of its own. Each fails on the release binary of December 24 and gives the expected output on the new debug build, and `--no-in-place` gives the same output. The register has 210 `unexamined` rows.
 
 - Not run for that fix: a handler of `Core\Signal`, the `[log] handler` wait and a debugger's stop inside a lent call. No test covers them, or the internal error of a hold with no call.
-- **The search for the same cause is done, by one reader.** It found one suspect, the first item of `### Next`. By reading, it found these safe: `drop_loop_reference`, the late-init wait, hooked and observed properties, `foreach`, `await`, `DeprecationCheck` and `EchoStr`. It did not read `reuse.rs`, `mutate.rs`, `by_file.rs`, most of `generator.rs`, `exception.rs` and `anon_fn.rs` of the lowering, the element write and `unset` paths of `stmt.rs`, the rewrites of `forms.rs`, or `callable_call_body`.
+- **The hole of `is array<T>` over a property is fixed** (fd6b73f102). `TestShape::runs_other_code` (`crates/nvs-ir/src/lower/expr.rs`) makes the test hold its subject. The old release binary gives `true` for
+  each of the four parts of the new case, in 3 runs of 3, and the new debug build gives `false`. The build, clippy, `cargo fmt --check` and `bun nv security-claims --check` are green. An `inout` parameter gave the
+  right answer on both. `E0883` refuses an array type for a `covariant` parameter, so that walk has no such subject. The walk's poll is the only one that the lowering emits outside a loop or an entry.
+- **The handler of `Core\Fatal::onLimit` may replace a lent slot, and no use after it was found.** 13 probe programs ran on the debug build and on the release binary of December 24: `map`, `filter`, `sort`, a method,
+  an element and an element's `map`, each under `limits.cpu_time` and `limits.memory`, and an append that meets the memory limit. Each ended with its `FATAL`. Under the CPU limit the handler replaced the slots and
+  stopped before its last line. By reading: each member of `arr.rs` that calls back holds its subject (`Held`), but `difference`, `intersection`, `from` and `shapeAs` were not traced. `nvs_array_append` and
+  `nvs_array_spread` give their reference back before the handler runs. Not run: the wall-time and output limits, and any of this under ASAN. The probes are not in the tree.
+- **The search for the same cause is done, by one reader.** It found the suspect of `is array<T>`, which was a hole. By reading, it found these safe: `drop_loop_reference`, the late-init wait, hooked and observed properties, `foreach`, `await`, `DeprecationCheck` and `EchoStr`. It did not read `reuse.rs`, `mutate.rs`, `by_file.rs`, most of `generator.rs`, `exception.rs` and `anon_fn.rs` of the lowering, the element write and `unset` paths of `stmt.rs`, the rewrites of `forms.rs`, or `callable_call_body`.
 
-- **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
-  - A reference to `Core\Ldap\Connection::add` took attribute names from a visitor. It is `E0793` now (`refuse_ldap_add_method_ref`, `crates/nvs-types/src/expr/calls.rs`).
-  - `carries_qualifier` (`crates/nvs-types/src/expr/quals.rs`) ignored the key of an `array<tainted string, int>`. So the array went through a bare `callable`, a `mixed` receiver, an erased write
-    and `Core\Reflect` with its mark lost. It is `E0895` now. The case does not cover `Core\Reflect`.
-  - Probe programs showed that the type of the reference refuses a `secret` for `Json::encode`, `Serialize::encode`, `Debug::render`, `Session::setShortLived`, `sendJson`, `Cache\Store::put` and the
-    assertions, and a `tainted` literal key for `Html::attributes`. `dump`, `format` and `mergeAttributes` are variadic, so no reference compiles.
-  - Read in the module docs and not run: `Core\Config::get`, `set` and `restore`, the application's members and a derived class with a `secret` property check at run time.
-  - Not run: a call through a reference to `Core\Log::write`, `Core\Topic::publish`, `Core\Queue::push` and an extension's method. The first three compile as a reference.
 - The search for a value freed after its classes read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
@@ -413,17 +412,13 @@ Stages 1 to 5 are done. Stage 6 has one item left. The hole of the lent slot is 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 
-- [ ] `crates/nvs-ir/src/lower/expr.rs:8627`: **a suspect of the same cause, not reproduced. Settle it first.** `$this->list is array<Foo>` walks the array of a property with a `Safepoint` per element
-  (`emit_every_element_with`, the poll at `expr.rs:9218`). The reader says that it takes no retain where `shape.reads_fields()` is `false`, so for class elements and nested arrays. A sibling task that
-  replaces the property at that poll would free the array during the walk. `as` passes `then_code(true)` and is safe. First test: a long list, a sibling that sets the property, and the shape of
-  `tests/conformance/in-place/a-task-that-replaces-a-property-does-not-free-a-lent-array.nvst`. The likely fix is to hold the subject for each `TestShape::Every`. A confirmed hole needs its row, its case and its vector.
 - [ ] `crates/nvs-ir/src/ownership.rs:2200`, `Lend::quiet`: an anonymous function that captures an object lends no property of it any more, so `fn() => { $shop->rows = Shop::change($shop->rows); }` copies. The entry
   poll is between the read of the capture, a container on the chain, and the read of the slot. It is safe and only slower. A poll there may be allowed where `same_object` follows no second read of the
   container. `window_is_quiet` starts at the first container's read.
 - [ ] `crates/nvs-ir/src/ir.rs:3581`: the last item of the stage, what each `Helper` is listed to do. Its checkpoints are in the stage.
-  - **The limit handler.** `run_member` (`crates/nvs-runtime/src/abi.rs:1006`) runs the handler of `Core\Fatal::onLimit` before the body of any helper, also one whose row in `may_run_user_code` is
-    `false`. The breach then always ends the call with `FATAL`. By reading, compiled code looks safe: `lent::body` separates before a change after which a poll is reachable, and the pass removes the releases of
-    the lent value. Not run. Not read: whether a member of `arr.rs` touches its subject after its callback failed. First test: a handler that replaces the slot, with the limit met inside such a callback.
+  - **The limit handler is settled**, see `### State`. `run_member` runs it before the body of any helper, so the documentation of `may_run_user_code` must say that a `false` row does not cover it.
+  - The next step is the comparison of each list with the helpers' bodies in `nvs-runtime`, by two readers. This session read the text of `may_run_user_code`, `takes`, `quiet`, `releases_an_element`,
+    `may_free_an_element` and `use_of`, and compared none of them with a body.
   - The lists: `Helper::may_run_user_code` (`ir.rs:5558`), `InstKind::consumes` (`ir.rs:5522`), `takes` (`debug_ends.rs:350`), `quiet` (`forms.rs:2139`), `releases_an_element` (`ownership.rs:895`),
     `may_free_an_element` (`ownership.rs:2135`) and `use_of` (`ownership/lent.rs:182`).
   - No list says which helper throws, and none is needed: `emit_status_check` (`crates/nvs-codegen/src/emit.rs:6024`) refuses to compile a helper call with no error edge. So the documentation
@@ -442,6 +437,11 @@ Stage 6, the `unsafe` code of the other crates. A hole needs its search for the 
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the held array of `is array<T>` may be red in these:
+
+- `crates/nvs-codegen/tests/borrowed_reads.rs`, and a test in `crates/nvs-ir/src/lower/tests.rs` that counts the retains of an `is` with an array of a class, a shape, a union or a nested array. None of them ran.
+- The proofs and website stamps of `Core\Task::all` and `lang:types/array-t`, `bun nv site --check changes` over the new entry, `docs/ground-rules.md` and a doc link.
 
 The full gate of the lent slot's hold may be red in these:
 
@@ -1099,6 +1099,16 @@ These may be red in the full gate:
 
 ### Backlog
 
+- **The search for a check that a method reference skips is done, and it found two holes. Both are fixed.** Each new case ran by name and is green. Clippy is green.
+  - A reference to `Core\Ldap\Connection::add` took attribute names from a visitor. It is `E0793` now (`refuse_ldap_add_method_ref`, `crates/nvs-types/src/expr/calls.rs`).
+  - `carries_qualifier` (`crates/nvs-types/src/expr/quals.rs`) ignored the key of an `array<tainted string, int>`. So the array went through a bare `callable`, a `mixed` receiver, an erased write
+    and `Core\Reflect` with its mark lost. It is `E0895` now. The case does not cover `Core\Reflect`.
+  - Probe programs showed that the type of the reference refuses a `secret` for `Json::encode`, `Serialize::encode`, `Debug::render`, `Session::setShortLived`, `sendJson`, `Cache\Store::put` and the
+    assertions, and a `tainted` literal key for `Html::attributes`. `dump`, `format` and `mergeAttributes` are variadic, so no reference compiles.
+  - Read in the module docs and not run: `Core\Config::get`, `set` and `restore`, the application's members and a derived class with a `secret` property check at run time.
+  - Not run: a call through a reference to `Core\Log::write`, `Core\Topic::publish`, `Core\Queue::push` and an extension's method. The first three compile as a reference.
+- Under `limits.cpu_time` a handler of `Core\Fatal::onLimit` stops at its first `Core\Json::encode`, with "78 ms used of a limit of 75 ms", although it has a reserve of its own. `Core\Arr::count` and
+  `Core\Str::length` before it work. Run 3 times on each of two builds. The cause is not known. It fails closed. Stage 7 should look at it, from `run_limit_handler` (`crates/nvs-runtime/src/ctx/hooks.rs:548`).
 - No code that raises `SafepointFlags::SHUTDOWN` was found outside tests, so a handler of `Core\Signal::onShutdown` may never run on a real signal. A task of a group that polls with the flag raised lowers it for the
   whole request, and has no handler of its own (`crates/nvs-runtime/src/ctx/safepoint.rs:1604`). The first was a text search, the second was read. Neither was run.
 - **The last four `unsafe` rows, of `service.rs`, `elevate.rs`, `debug/open.rs` and `dispatch.rs` of `nvs-cli`, are `guarded`.** Nine new Windows tests ran by name and are green.
