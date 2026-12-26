@@ -288,38 +288,33 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open, and **two confirmed holes are open**: the first item of `### Next`. The row of the debug
-viewer is `guarded` now. Six rows by folder are `unexamined`.
+Stage 1 is done. Stage 2 is open, and **no confirmed hole is open**. Six rows by folder are `unexamined`.
 
-- Fixed: the debug record had `X-Api-Key` and similar headers, and the `token` of a `Referer` or `Location`
-  (`header`, `crates/nvs-runtime/src/spool.rs`; `names_header` and `redacted_address`, `spool/credentials.rs`).
+- Fixed: a capture, a query value and an argument declared plain `string` got outside text with no mark. They are `E0752` and
+  `E0746` now, with a safe fix (`report_plain_text`, `crates/nvs-types/src/commands.rs`). 186 parameters of 130 programs got the
+  word `tainted`, and `nvs check` over all 489 programs with a route or a command finds no new error. `Core\Command::help` still
+  prints `string` (`declaration_of`, `crates/nvs-stdlib/src/command.rs`).
+- A `secret` parameter there was refused before and still is.
+- Checked for it: clippy, `--test routes`, `--test commands`, `--test openapi`, `--test autoload`, `--test completion_edits`,
+  `--test index`, and the 46 cases that changed or are new.
 - Fixed: `ClassInfo::constant` and an attribute payload read `secret` from the written words, so an alias or an array lost it
   (`constant_contains_secret`, `crates/nvs-types/src/consts.rs`; `is_secret_constant`, `expr_table.rs`).
 - Fixed: `Core\Cli::select` and `selectMany` printed `secret` choices (`reject_secret_mixed_argument`, `quals.rs`).
 - Fixed: a class that implements `Iterator<tainted bytes>` was no outside text (`walks_tainted`, `quals.rs`).
 - Settled: `may_return_secret` (`crates/nvs-ir/src/lower/mod.rs:1623`) is safe, because a type it does not name counts as
   `secret`.
-- Checked: clippy over all targets, the new tests and cases by name, and the cases of `core/` with `reflect-`, `csv-` or
-  `json-decode` in the name and of `reject/` with `secret` or `tainted`. Two of those are red, as below.
+- Red before this session: the two cases of `reject/` in the list below.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-types/src/commands.rs:1039`, `converts_from_string`: **a route, a query and a command parameter
-  declared plain `string` get outside text with no mark.** Confirmed: `nvs check` accepts
-  `show(string $slug)` for `/p/{slug}` with `Core\IO::readText($slug)`, and the same in a `#[Core\Command]`. The rule
-  `security/route-capture-is-laundered-by-its-type` says that such a capture stays `tainted string`. The fix is in
-  `## Standing decisions`.
-  - [ ] Refuse `Ty::String` in `converts_from_string`, for `{name...}` (`crates/nvs-types/src/routes.rs:3212`) and for the
-    trailing `array<string>` of a command (`ArgConv::Words`). Each help says to write `tainted string`. Read the same
-    question for a `secret` parameter and for the fixes and templates that write a handler.
-  - [ ] `docs/examples/README.md:1`: build, then run `nvs check` over every published program for the list of what breaks. About 590 files have a
-    route, a query or a command: 307 `.nvs`, 177 `.nvst`, 57 `.md`, 40 `.rs`. How many declare a plain `string`
-    there was not counted.
-  - [ ] `docs/examples/README.md:1`: change them with writing subagents, by folder. A handler that then needs a plain `string` checks or escapes it.
-  - [ ] `crates/nvs-types/tests/routes.rs:642`, which accepts the plain form today: a case for each door, the reference pages, the `changes.json` entry with its vector, and one commit.
+- [ ] `tests/hostile/core/Router/signedRoute/01-a-forged-link-with-two-signatures.nvs:1` and
+  `tests/hostile/core/Router/urlSigned/02-a-value-nested-past-the-stack.nvs`: **run
+  `bun nv proofs --run --no-perf --id 'Core\Router::signedRoute'`, then the same with `urlSigned`, one after the other.** Under
+  a plain `nvs run` both exit with 1. Whether they did before the plain `string` was refused is not known. The first run
+  builds the `proof` profile, which takes more than 100 seconds, and two at once wait on one lock.
 - [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
   found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
   `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
@@ -370,6 +365,13 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A test, an example or an attack with a route or a command whose program is inside a string, in a form the search of the text did not
+  match. The unit tests of `crates/nvs-stdlib/src/command.rs` were changed and did not run. The examples and attacks of
+  `Core\Test::run`, `Core\Test\PushedJob::tag` and `Core\Router\Match::parameter`, and the benches that changed, compile and did
+  not run in their own mode.
+- The proofs and website stamps of `Core\Command`, `Core\Router`, `Core\Router\Match`, `Core\Test::run`,
+  `lang:classes/parses` and the two attribute pages of routes and commands. `website/src/data/core.json` and
+  `website/public/llms-full.txt` were not written again.
 - **Red now:** `tests/conformance/reject/a-key-from-outside-stays-tainted-in-an-array-of-numbers.nvst` and
   `a-key-from-outside-stays-tainted-in-a-field-of-a-shape.nvst`. The first has one more error, E0401 at `Arr::sum($a)`:
   `Core\Arr::sum` does not take an `array<tainted string, int>`, and the case says that it compiles. The changes of
