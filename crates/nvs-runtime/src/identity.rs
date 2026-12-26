@@ -138,6 +138,8 @@ use std::cmp::Ordering;
 use std::hash::Hasher;
 use std::mem::ManuallyDrop;
 
+use subtle::ConstantTimeEq as _;
+
 use crate::array::{ArrayHeader, NvsArray};
 use crate::string::NvsStr;
 use crate::value::{Tag, Value};
@@ -161,12 +163,47 @@ use crate::value::{Tag, Value};
     clippy::arithmetic_side_effects
 )]
 pub fn value_identical(left: Value, right: Value) -> bool {
+    identical_by::<false>(left, right)
+}
+
+/// [`value_identical`] for a pair the checker typed `secret`, or an array with
+/// `secret` elements: the same answer for every pair, and each `string` or
+/// `bytes` in it is compared in constant time
+/// (`rule:security/secret-comparison-is-constant-time`).
+///
+/// "Constant-time" means what it means in `Core\Hash::equals`: the running
+/// time does not depend on *where* two equal-length buffers first differ, so
+/// an attacker holding one of them cannot recover the other a byte at a time
+/// by timing the answer. A length mismatch answers `false` at once, because a
+/// token's length is not the secret. A tag, a key and the position of the entry
+/// that differs are not hidden either: none of them is a byte of the secret.
+///
+/// `subtle`, not a hand-written loop, for the reason `nvs-stdlib`'s `hash`
+/// module states: a compiler is free to reintroduce the branch a hand-written
+/// loop was written to avoid.
+#[must_use]
+pub(crate) fn secret_identical(left: Value, right: Value) -> bool {
+    identical_by::<true>(left, right)
+}
+
+/// The walk behind [`value_identical`] and [`secret_identical`]. `SECRET` is
+/// decided when this crate compiles, so the ordinary comparison pays nothing for
+/// the other one.
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
+fn identical_by<const SECRET: bool>(left: Value, right: Value) -> bool {
     let mut worklist = Vec::new();
-    if !shallow_identical(left, right, &mut worklist) {
+    if !shallow_identical::<SECRET>(left, right, &mut worklist) {
         return false;
     }
     while let Some((left, right)) = worklist.pop() {
-        if !shallow_identical(left, right, &mut worklist) {
+        if !shallow_identical::<SECRET>(left, right, &mut worklist) {
             return false;
         }
     }
@@ -220,8 +257,20 @@ pub unsafe extern "C" fn nvs_array_eq(lhs: *mut ArrayHeader, rhs: *mut ArrayHead
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects
 )]
-fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value)>) -> bool {
+fn shallow_identical<const SECRET: bool>(
+    left: Value,
+    right: Value,
+    worklist: &mut Vec<(Value, Value)>,
+) -> bool {
     match (left.tag(), right.tag()) {
+        // [`secret_identical`]'s one difference. Neither the shared-text
+        // shortcut nor the early stop of the two arms below is taken.
+        (Some(Tag::Str), Some(Tag::Str)) if SECRET => {
+            constant_time_eq(left.as_str_bytes(), right.as_str_bytes())
+        }
+        (Some(Tag::Bytes), Some(Tag::Bytes)) if SECRET => {
+            constant_time_eq(left.as_bytes(), right.as_bytes())
+        }
         (Some(Tag::Null), Some(Tag::Null)) => true,
         (Some(Tag::Bool), Some(Tag::Bool)) => left.bits() == right.bits(),
         // One arm, not one per tag: `rule:expressions/equality-semantics`'s numeric row is a single
@@ -253,7 +302,7 @@ fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value
         // also to another instance of that class whose value slots are
         // identical. The slots are queued, as an array's entries are.
         (Some(Tag::Object), Some(Tag::Object)) => {
-            left.bits() == right.bits() || value_slots_identical(left, right, worklist)
+            left.bits() == right.bits() || value_slots_identical::<SECRET>(left, right, worklist)
         }
         // A class value is the class it names, and a descriptor's address is
         // its identity (`rule:types/class-reference`, *At run time*). It is
@@ -269,6 +318,15 @@ fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value
     }
 }
 
+/// Whether two buffers have the same bytes, in a time that depends on their
+/// lengths alone.
+fn constant_time_eq(left: Option<&[u8]>, right: Option<&[u8]>) -> bool {
+    match (left, right) {
+        (Some(left), Some(right)) => left.len() == right.len() && bool::from(left.ct_eq(right)),
+        _ => false,
+    }
+}
+
 /// Whether two distinct objects are one value: both are instances of one value
 /// class ([`crate::ClassDesc::value_slots`]), and each value-slot pair is
 /// identical. Two objects of any other class are not.
@@ -277,7 +335,11 @@ fn shallow_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value
 /// queued.** Every value class's slots are integers and strings, so an `==` of
 /// two different `Core\Queue\Id`s or `Core\Time` values never grows the
 /// worklist and allocates nothing.
-fn value_slots_identical(left: Value, right: Value, worklist: &mut Vec<(Value, Value)>) -> bool {
+fn value_slots_identical<const SECRET: bool>(
+    left: Value,
+    right: Value,
+    worklist: &mut Vec<(Value, Value)>,
+) -> bool {
     let (Some(left), Some(right)) = (borrowed_object(left), borrowed_object(right)) else {
         return false;
     };
@@ -290,7 +352,7 @@ fn value_slots_identical(left: Value, right: Value, worklist: &mut Vec<(Value, V
         let nested = |value: Value| matches!(value.tag(), Some(Tag::Array | Tag::Object));
         if nested(pair.0) && nested(pair.1) {
             worklist.push(pair);
-        } else if !shallow_identical(pair.0, pair.1, worklist) {
+        } else if !shallow_identical::<SECRET>(pair.0, pair.1, worklist) {
             return false;
         }
     }
@@ -922,6 +984,54 @@ mod tests {
         // — the pointer fast path is what makes an array identical to itself.
         assert!(value_identical(value, value));
         release_all(&[value]);
+    }
+
+    /// [`secret_identical`] differs from [`value_identical`] in its time alone,
+    /// so the two give one answer for every pair: buffers that differ at the
+    /// front, at the back, in length or in tag, two `null`s, numbers, and arrays
+    /// of them.
+    #[test]
+    fn a_secret_comparison_gives_the_answer_of_the_ordinary_one() {
+        let text = |s: &str| Value::text(s);
+        let blob = |s: &str| Value::bytes(NvsStr::new(s.as_bytes()));
+        let list = |value: Value| {
+            let mut array = NvsArray::new();
+            array.set(NvsStr::new(b"0"), value);
+            Value::array(array)
+        };
+        let values = [
+            Value::null(),
+            Value::bool(false),
+            Value::int(1),
+            Value::float(1.0),
+            text(""),
+            text("token"),
+            text("token"),
+            text("Token"),
+            text("tokeN"),
+            text("tokens"),
+            blob("token"),
+            blob("token"),
+            list(text("token")),
+            list(text("token")),
+            list(text("tokeN")),
+            list(blob("token")),
+            list(list(text("token"))),
+            list(list(text("token"))),
+            Value::array(NvsArray::new()),
+        ];
+        for &left in &values {
+            for &right in &values {
+                assert_eq!(
+                    secret_identical(left, right),
+                    value_identical(left, right),
+                    "{left:?} against {right:?}"
+                );
+            }
+        }
+        assert!(secret_identical(values[12], values[13]));
+        assert!(!secret_identical(values[12], values[14]));
+        release_all(&values);
     }
 
     #[test]

@@ -797,10 +797,10 @@ impl<'a> Lowering<'a> {
     ///
     /// * a pair with a `secret` side is [`Helper::SecretEq`], which compares in
     ///   constant time (`rule:security/secret-comparison-is-constant-time`).
-    ///   The other side may be a [`Ty::Tagged`], such as a `mixed` out of a
-    ///   request body: the helper reads the tag, and gives `false` for a tag
-    ///   that is not the buffer's, as [`Helper::Identical`] does.
-    ///   [`Self::secret_comparable`] is which pairs take it;
+    ///   Either side may be a [`Ty::Tagged`], such as a `?secret string` or a
+    ///   `mixed` out of a request body, and two arrays with `secret` elements
+    ///   take it too: the helper gives [`Helper::Identical`]'s answer for every
+    ///   pair. [`Self::secret_comparable`] is which pairs take it;
     /// * a `decimal` on either side is [`Self::lower_decimal_binary`]'s
     ///   [`Helper::DecimalEq`], `rule:types/arithmetic` giving that type a set
     ///   of helpers rather than a machine instruction;
@@ -966,10 +966,8 @@ impl<'a> Lowering<'a> {
     /// (`rule:expressions/equality-semantics`). Both have the property's one
     /// representation `ty`, so a typed property never takes the `mixed` row.
     ///
-    /// A `string` or `bytes` property that is `secret` compares in constant time
-    /// ([`Helper::SecretEq`]). A `?secret string` is tagged and takes
-    /// [`Helper::Identical`], as a written `==` of two such values does:
-    /// `SecretEq` gives `false` for two `null`s.
+    /// A `secret` property compares in constant time ([`Helper::SecretEq`]) for
+    /// the pairs [`Self::secret_comparable`] names, as a written `==` does.
     ///
     /// An element write passes the answer of its property's type, which covers
     /// every type that property may contain. So an object under `ConstantTime`
@@ -985,7 +983,7 @@ impl<'a> Lowering<'a> {
         env: &mut Env,
         cur: &mut BlockId,
     ) -> ValueId {
-        if equality == ChangeEquality::ConstantTime && matches!(ty, Ty::Str | Ty::Bytes) {
+        if equality == ChangeEquality::ConstantTime && Self::secret_comparable(ty, ty) {
             let (equal, _) = self.emit_fallible(
                 *cur,
                 Ty::Bool,
@@ -1029,18 +1027,12 @@ impl<'a> Lowering<'a> {
     /// Which operand pairs [`Helper::SecretEq`] answers, for an equality the
     /// checker marked (`nvs_types::ExprTypeTable::compares_secret`).
     ///
-    /// One buffer at least, and at most one tag. `rule:security/secret-qualifier`
-    /// puts the qualifier on `string` and `bytes` alone, so the operand the
-    /// checker called `secret` always erases to [`Ty::Str`] or [`Ty::Bytes`]
-    /// and it is the *other* side that a `mixed` or a union leaves as a
-    /// [`Ty::Tagged`]. Refusing a pair of tags therefore refuses a shape the
-    /// checker cannot hand this arm, and it keeps the arm's answer readable
-    /// from the arm: two tags could hold two arrays, which the helper has no
-    /// buffer to read and would call unequal.
+    /// Both sides may have a buffer in them: a `string`, a `bytes`, an array,
+    /// or a tag that may be any of them. A number, an object or a `null` on
+    /// either side has no byte to protect, so that pair takes its own row.
     fn secret_comparable(lty: Ty, rty: Ty) -> bool {
-        let buffer = |ty| matches!(ty, Ty::Str | Ty::Bytes);
-        let comparable = |ty| buffer(ty) || ty == Ty::Tagged;
-        (buffer(lty) && comparable(rty)) || (comparable(lty) && buffer(rty))
+        let may_hold_a_buffer = |ty| matches!(ty, Ty::Str | Ty::Bytes | Ty::Array | Ty::Tagged);
+        may_hold_a_buffer(lty) && may_hold_a_buffer(rty)
     }
 
     pub(crate) fn lower_binary(

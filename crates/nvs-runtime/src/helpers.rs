@@ -33,8 +33,6 @@
 //! `ArrayGet`'s doc comment says why a subscript read rather than a conversion
 //! needs this signature at all.
 
-use subtle::ConstantTimeEq;
-
 use crate::abi::{Fault, HelperFn};
 use crate::decimal::Decimal;
 use crate::fmt::php_float_to_string;
@@ -1766,59 +1764,17 @@ crate::nvs_helper! {
     /// short-circuiting one `nvs_str_eq` performs for every other
     /// `string`/`bytes` pair.
     ///
-    /// "Constant-time" means what it means in `Core\Hash::equals`: the
-    /// running time does not depend on *where* two equal-length operands
-    /// first differ, so an attacker holding one of them cannot recover the
-    /// other a byte at a time by timing the answer. It does not hide the
-    /// lengths — a length mismatch answers `false` at once, because
-    /// `subtle::ConstantTimeEq` is defined over equal-length slices and
-    /// because a token's length is not the secret.
-    ///
-    /// `subtle`, not a hand-written loop, for the reason `nvs-stdlib`'s
-    /// `hash` module states: a compiler is free to reintroduce the branch a
-    /// hand-written loop was written to avoid. This crate cannot call
-    /// `nvs-stdlib`, so the dependency is named here too rather than the
-    /// comparison being shared.
-    ///
-    /// Takes a `string` **or** a `bytes` on either side — the two tags share
-    /// one allocation, and `rule:security/secret-qualifier` puts the qualifier
-    /// on both bases — and a `mixed` on the side the checker did not call
-    /// `secret`, which arrives carrying whatever tag it holds. A payload that
-    /// is not a buffer of the other side's own tag answers `false`, which is
-    /// what [`crate::value_identical`] answers for the same pair: a `bytes` is
-    /// a value rather than a handle and compares only against another `bytes`,
-    /// and no other tag has a buffer to read at all. Reading a tag leaks
-    /// nothing the timing property protects — the tag is not the secret — and
-    /// the branch is taken before a byte of either operand is touched.
+    /// It is the ordinary equality with each buffer compared in constant time,
+    /// so it takes every pair [`crate::value_identical`] takes: a nullable or a
+    /// `mixed` on either side, and two arrays with `secret` elements.
+    /// `crate::identity::secret_identical` says what the time still shows.
     ///
     /// The row is total, so this carries no error edge; `!=` is this helper
     /// under an `nvs_ir::UnOp::Not`, the arrangement [`nvs_numeric_eq()`] uses.
     fn nvs_secret_eq(_ctx, args: [2]) {
-        Ok(Value::bool(secret_identical(args[0], args[1])))
-    }
-}
-
-/// Whether two values are the same `string` or the same `bytes`, compared in
-/// constant time over the length they share. `false` for every other pair,
-/// two `null`s included. [`nvs_secret_eq`]'s body, and the comparison an erased
-/// write of a `secret` property reports a change by (`crate::object`).
-pub(crate) fn secret_identical(left: Value, right: Value) -> bool {
-    let (Some(lhs), Some(rhs)) = (left.buffer_ptr(), right.buffer_ptr()) else {
-        return false;
-    };
-    if left.tag() != right.tag() {
-        return false;
-    }
-    #[expect(
-        unsafe_code,
-        reason = "a Tag::Str or Tag::Bytes argument owns a reference to a live \
-                  allocation, so both pointees are live for this read; both \
-                  borrows end with the comparison"
-    )]
-    unsafe {
-        let left = crate::string::NvsStr::bytes_of(lhs);
-        let right = crate::string::NvsStr::bytes_of(rhs);
-        left.len() == right.len() && bool::from(left.ct_eq(right))
+        Ok(Value::bool(crate::identity::secret_identical(
+            args[0], args[1],
+        )))
     }
 }
 

@@ -2448,6 +2448,74 @@ pub(crate) fn reject_secret_mixed_argument(
     }
 }
 
+/// `rule:security/secret-comparison-is-constant-time` at the `Core\Arr`
+/// members that search by value. Each compares its entries with the ordinary
+/// equality, which stops at the first byte that differs, and an `array<T>` has
+/// no mark at run time to pick the other one by.
+///
+/// `difference` and `intersection` with a `by` compare what `by` returns, so
+/// they are refused only where that is a `secret`. With a `comparator` the
+/// program's own function compares. `unique` is not refused: it compares a
+/// program's entries with each other through a hash with a random key.
+///
+/// An object is compared by its address, so [`carries_secret`] is asked and not
+/// [`contains_secret`].
+pub(crate) fn reject_secret_searched_argument(
+    qname: &QName,
+    member: &str,
+    args: &CallArgs,
+    arg_types: &[TypeId],
+    env: &mut Env<'_>,
+) {
+    if qname.as_str() != r"Core\Arr" {
+        return;
+    }
+    let CallArgs::List(list) = args else {
+        return;
+    };
+    match member {
+        "contains" | "keyOf" => {}
+        "difference" | "intersection" => {
+            let option = |wanted: &str| {
+                list.iter().find_map(|arg| match &arg.value.kind {
+                    ExprKind::AnonObject(fields) => fields.iter().find(|field| {
+                        let name = span_text(env.src, field.name).trim();
+                        name.trim_end_matches(':').trim() == wanted
+                    }),
+                    _ => None,
+                })
+            };
+            let by_plain = option("by")
+                .is_some_and(|field| !env.secret_options.contains(&field.value.span));
+            if by_plain || option("comparator").is_some() {
+                return;
+            }
+        }
+        _ => return,
+    }
+    let Some((arg, _)) = list
+        .iter()
+        .zip(arg_types)
+        .find(|&(_, &ty)| carries_secret(ty, env.interner))
+    else {
+        return;
+    };
+    env.diags.report(
+        Diagnostic::error(
+            code::E_SECRET_SEARCHED,
+            format!(
+                "`Core\\Arr::{member}` cannot compare `secret` values; the time of the search \
+                 shows how much of a value is right"
+            ),
+        )
+        .with_primary(arg.value.span, "these values are `secret`")
+        .with_help(
+            "compare each value with `==`, which takes the same time for every `secret`: \
+             `Core\\Arr::any($keys, fn(secret string $key) => $key == $given)`",
+        ),
+    );
+}
+
 /// `rule:security/taint-propagation`'s encoders: `Core\Json::encode` and
 /// `Core\Serialize::encode` write every string of the value they walk into
 /// their result — JSON escaping leaves a `'` where it was, and the closed

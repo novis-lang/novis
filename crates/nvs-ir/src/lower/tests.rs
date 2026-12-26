@@ -5630,6 +5630,33 @@ int $hits = 0;
     }
 }
 
+/// A pair with no plain `string` or `bytes` in it takes the helper too: a
+/// `?secret string` against a `mixed` or another nullable, and two arrays with
+/// `secret` elements. The plain nullable pair and the plain arrays beside them
+/// keep their own rows.
+#[test]
+fn a_nullable_pair_and_an_array_of_secrets_take_the_constant_time_helper() {
+    let (f, map, file) = lower_script_src(
+        "<?nvs
+?secret string $token = \"a\";
+mixed $sent = \"b\";
+?string $maybe = \"b\";
+array<secret string> $keys = [\"a\"];
+array<string> $given = [\"b\"];
+array<string> $other = [\"c\"];
+bool $one = $token == $sent;
+bool $two = $token != $maybe;
+bool $three = $keys == $given;
+bool $open = $maybe == $sent;
+bool $lists = $given == $other;
+",
+    );
+    let text = print_function(&f, map.file(file));
+    assert_eq!(text.matches("helper.secret_eq").count(), 3, "{text}");
+    assert_eq!(text.matches("helper.identical").count(), 1, "{text}");
+    assert_eq!(text.matches("= eq ").count(), 1, "{text}");
+}
+
 /// The `bytes` base of the same rule, and `!=` — `rule:security/secret-qualifier` puts the
 /// qualifier on both bases, and `Helper::SecretEq` answers `!=` under a
 /// `UnOp::Not` rather than through a second helper, the arrangement

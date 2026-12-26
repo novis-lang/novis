@@ -4457,14 +4457,11 @@ pub enum Helper {
     /// `nvs_types::ExprTypeTable::compares_secret` at the comparison and
     /// `emit_equality` reads it back.
     ///
-    /// **One operand may be a [`crate::ty::Ty::Tagged`]**, which is a
-    /// credential compared against a `mixed` — a decoded request field, a
-    /// header, a cache read. The helper untags it: a `string` or `bytes`
-    /// payload of the other side's own tag is compared in constant time, and
-    /// every other tag answers `false`, which is what
-    /// `nvs_runtime::value_identical` answers for the same pair. A pair of
-    /// tags never arrives, `rule:security/secret-qualifier` putting the
-    /// qualifier on `string` and `bytes` alone.
+    /// **An operand may be a [`crate::ty::Ty::Tagged`] or a
+    /// [`crate::ty::Ty::Array`]**: a `?secret string`, a `mixed` out of a
+    /// request body, an `array<secret string>`. The helper gives the answer of
+    /// `nvs_runtime::value_identical` for every pair, and compares each buffer
+    /// it meets in constant time.
     ///
     /// Costed in `rule:security/secret-comparison-is-constant-time`: a few nanoseconds more per comparison
     /// than the short-circuiting row — security bought with latency, which is
@@ -5687,7 +5684,7 @@ impl Helper {
             | Helper::ValueIndexGet
             | Helper::ValueIndexOptionalGet
             | Helper::ValueToArrayKey
-            // `nvs_secret_eq` compares bytes.
+            // `nvs_secret_eq` compares values, as `nvs_value_identical` does.
             | Helper::SecretEq
             // `nvs_callable_bind` copies a closure and sets its `this`.
             | Helper::BindCallable => false,

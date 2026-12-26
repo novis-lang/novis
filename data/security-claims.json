@@ -112,6 +112,8 @@
       "path": "a secret is stored, compared and encoded only by a member that names it",
       "state": "guarded",
       "guards": [
+        "case:tests/conformance/reject/a-search-in-an-array-does-not-compare-a-secret.nvst",
+        "test:crates/nvs-ir/src/lower/tests.rs::a_nullable_pair_and_an_array_of_secrets_take_the_constant_time_helper",
         "test:crates/nvs-ir/src/lower/tests.rs::a_secret_equality_lowers_to_the_constant_time_helper",
         "test:crates/nvs-ir/src/lower/tests.rs::a_secret_subject_or_label_of_a_match_or_a_switch_takes_the_constant_time_helper",
         "test:crates/nvs-stdlib/src/session.rs::session_secret_is_stored_as_ciphertext_in_the_record",

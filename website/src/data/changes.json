@@ -1,6 +1,29 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Arr::contains",
+        "Core\\Arr::keyOf",
+        "Core\\Arr::difference",
+        "Core\\Arr::intersection"
+      ],
+      "text": "These methods no longer compile with `secret` values. Before, the time of the search depended on how many characters at the start were correct. A client could use that time to guess the secret.",
+      "instead": "Compare each value with `==`: `Core\\Arr::any($keys, fn(secret string $key) => $key == $given)`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "`==` now also compares a `?secret string` with a `mixed` or a `?string` in constant time, and two arrays of `secret` values. Before, the time of these comparisons depended on how many characters at the start were correct."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",

@@ -1076,6 +1076,11 @@ pub(crate) fn infer_static_call(
         // arrives as the declared `CoreShape`, so the written literal is all
         // there is left to read. See [`reject_secret_enqueued_argument`].
         reject_secret_enqueued_argument(owner, name, args, &slots, env);
+        // The searches of `Core\Arr`, which compare a `secret` byte by byte.
+        // See [`super::quals::reject_secret_searched_argument`].
+        if env.diags.len() == hooks_from {
+            super::quals::reject_secret_searched_argument(owner, name, args, &arg_types, env);
+        }
         // Every other `Core` parameter that does not keep the `secret` mark.
         // See [`super::quals::reject_secret_mixed_argument`].
         if env.diags.len() == hooks_from

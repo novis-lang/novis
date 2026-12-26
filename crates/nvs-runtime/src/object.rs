@@ -8236,7 +8236,7 @@ fn write_property(
 /// Whether a write that replaced `before` with `after` in the slot `slot` of
 /// `desc` changed it, by the language's own `==`
 /// (`rule:expressions/equality-semantics`). A slot with no value after the write
-/// did not change, and one with none before it did. Two buffers of a `secret`
+/// did not change, and one with none before it did. The values of a `secret`
 /// property compare in constant time, as the compiled write compares them.
 fn slot_changed(desc: &ClassDesc, slot: usize, before: Value, after: Value) -> bool {
     if after.tag() == Some(Tag::Unset) {
@@ -8245,8 +8245,8 @@ fn slot_changed(desc: &ClassDesc, slot: usize, before: Value, after: Value) -> b
     if before.tag() == Some(Tag::Unset) {
         return true;
     }
-    if desc.field_is_secret(slot) && before.buffer_ptr().is_some() && after.buffer_ptr().is_some() {
-        return !crate::helpers::secret_identical(before, after);
+    if desc.field_is_secret(slot) {
+        return !crate::identity::secret_identical(before, after);
     }
     !crate::identity::value_identical(before, after)
 }

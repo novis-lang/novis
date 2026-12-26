@@ -426,4 +426,17 @@ codes! {
          only one of them. An interface that extends `Iterator` gives each value as `mixed`. A \
          class of `secret` values cannot implement such an interface.",
     );
+
+    /// `secret` entries given to a `Core\Arr` member that searches by value
+    /// (`rule:security/secret-comparison-is-constant-time`). The search stops at
+    /// the first byte that differs, so its time would tell a client how much
+    /// of a guess is right. The `Core\Str` comparisons refuse a `secret` by
+    /// their parameter types; `array<T>` takes one, so the call is checked.
+    pub const E_SECRET_SEARCHED: Code = Code::new("E1036").card(
+        "`Core\\Arr::contains`, `keyOf`, `difference` and `intersection` cannot compare `secret` \
+         values. The time of such a search depends on how many characters at the start are \
+         equal, so a client could use it to guess the secret. Compare each value with `==`, \
+         which always takes the same time for a `secret`: \
+         `Core\\Arr::any($keys, fn(secret string $key) => $key == $given)`.",
+    );
 }
