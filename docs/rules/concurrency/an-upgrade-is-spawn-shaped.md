@@ -8,6 +8,10 @@ so an anonymous function or a `callable`-typed variable here is a compile error 
 instead. Naming compiled code is also what makes a connection participate in the artifact cache, hot
 reload, grants, limits, coverage and tracing with no special case in any of them.
 
+A method reference to an upgrade, `callable $open = Core\Socket::upgrade;`, does not compile. The entry
+is checked as the call writes it, and a call through a `callable` could pass a method bound to an
+object of the request.
+
 `arguments` crosses by graph copy (`rule:classes/graph-copy`), so it is a value and never a shared
 reference: a `secret` may not be passed at all, and a `tainted` value stays `tainted` on the other
 side.

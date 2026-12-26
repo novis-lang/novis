@@ -1597,10 +1597,15 @@ codes! {
     /// The `inout` half is [`E_ANON_FN_INOUT_PARAM`]'s rule reached by the
     /// other spelling — that code refuses the parameter where an anonymous
     /// function *declares* it, this one refuses naming a member that already has one.
+    ///
+    /// A `Core` member that starts an isolate is refused too, because its entry
+    /// is checked as the call writes it
+    /// (`rule:concurrency/an-upgrade-is-spawn-shaped`).
     pub const E_METHOD_REF_UNFORWARDABLE: Code = Code::new("E0793").card(
         "`method(...)` cannot make a `callable` from a method with an `inout` parameter, a \
-         variadic parameter (`...$rest`) or a required `{...}` settings object. Write an \
-         anonymous function with `fn` that calls the method instead.",
+         variadic parameter (`...$rest`) or a required `{...}` settings object. \
+         `Core\\Socket::upgrade` and `Core\\Sse::upgrade` are not allowed there either. Write \
+         an anonymous function with `fn` that calls the method instead.",
     );
 
     /// `rule:classes/constructor-compatibility`: a `new` through a `class<T>` whose `T` has an implementor

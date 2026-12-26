@@ -1858,6 +1858,9 @@ fn reject_unforwardable_method_ref(
     if crate::reasons::refuse_method_ref(owner, name, span, env) {
         return true;
     }
+    if refuse_isolate_entry_method_ref(owner, name, span, env) {
+        return true;
+    }
     let offending = if sig.inout.iter().any(|&by_ref| by_ref) {
         "an `inout` parameter"
     } else if sig.variadic {
@@ -1882,6 +1885,41 @@ fn reject_unforwardable_method_ref(
              Write an anonymous function that calls the method with the arguments you pass"
                 .to_owned(),
         ),
+    );
+    true
+}
+
+/// Refuses a method reference to a `Core` member that starts an isolate, such
+/// as `Core\Socket::upgrade`, and returns `true` when it did.
+///
+/// [`super::isolate::check_core_isolate_call`] reads the entry as the call
+/// writes it, and the parameter's own type is `mixed`. A call through a
+/// `callable` skips that check, so a method bound to an object would take the
+/// request's object into the isolate without a copy
+/// (`rule:security/isolate-shares-nothing`).
+fn refuse_isolate_entry_method_ref(
+    owner: &QName,
+    name: &str,
+    span: Span,
+    env: &mut Env<'_>,
+) -> bool {
+    if !owner.is_core() || nvs_stdlib::registry::entry_parameter(&owner.to_string(), name).is_none()
+    {
+        return false;
+    }
+    env.diags.report(
+        Diagnostic::error(
+            code::E_METHOD_REF_UNFORWARDABLE,
+            format!("`{owner}::{name}` cannot be used as a method reference"),
+        )
+        .with_primary(
+            span,
+            "this method starts a script, and the call must name it",
+        )
+        .with_help(format!(
+            "call `{owner}::{name}` directly, with a path or a static method such as \
+             `Chat::run`. You can write that call inside an anonymous function"
+        )),
     );
     true
 }

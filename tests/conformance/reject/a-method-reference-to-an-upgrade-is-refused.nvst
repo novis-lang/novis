@@ -1,0 +1,22 @@
+--TEST--
+A method reference to `Core\Socket::upgrade` or `Core\Sse::upgrade` is refused — `rule:concurrency/an-upgrade-is-spawn-shaped`; the entry is checked as the call writes it, and a `callable` could pass a method bound to the request's object
+--FILE--
+<?nvs
+class Chat {
+    public int $visits = 5;
+    public function run(): void { echo $this->visits; }
+}
+Chat $chat = new Chat();
+callable $socket = Core\Socket::upgrade;
+$socket($chat->run(...));
+callable $events = Core\Sse::upgrade;
+$events($chat->run(...));
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0793]: `Core\Socket::upgrade` cannot be used as a method reference
+%A
+error[E0793]: `Core\Sse::upgrade` cannot be used as a method reference
+%A
+error: aborting due to 2 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.
