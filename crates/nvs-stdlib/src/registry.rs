@@ -2584,13 +2584,10 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     // `rule:errors/log-write`'s writer, and the third `None` here — declared rather than
     // left off because "writing a log" is exactly the kind of effect a reader
     // expects a door on, and the answer has to be somewhere they will look.
-    // What it reaches is the running program's own output stream, which every
-    // `echo` already reaches and no capability governs: the record goes where
-    // the operator pointed the process, not to a name the program chose, which
-    // is `crate::env`'s reasoning one class over. The moment `[log] target`
-    // grows `rule:errors/engine-floor`'s `file:<path>` this row is where the question is
-    // asked again, because a path the operator names is still a file the
-    // engine opens rather than one the program picked.
+    // The record goes where the operator's `[log] target` says
+    // (`rule:errors/engine-floor`): the program's own output stream, a
+    // `file:<path>` or `syslog`. The program chooses the record and never the
+    // place, so there is no name of its own for a capability to judge.
     (crate::log::NAME, "write", None),
     // `rule:security/optional-capability-degrades`'s query, and the fourth `None`: the member whose whole
     // subject is capabilities is the one that needs none. It reads the table a
@@ -2660,6 +2657,10 @@ pub const CAPABILITIES: &[(&str, &str, Option<nvs_config::Cap>)] = &[
     ),
     (crate::ldap::NAME, "open", Some(nvs_config::Cap::LdapOpen)),
     // A mailbox, by the block's name alone, as `Core\Ldap::connect` opens a directory.
+    // A `directory` block asks `fs.read` and `fs.write` for its folder too, and has
+    // no row for them: the operator's block names the folder, and a row would ask the
+    // file grants of a namespace that only talks to a mail server. The same is true
+    // of `Core\FileTransfer::open` below.
     (
         crate::imap::NAME,
         "open",
@@ -3180,11 +3181,14 @@ pub const NEEDS_NONE: &[(&str, &str)] = &[
         "computes over its key, with the random number generator",
     ),
     (r"Core\SignedCookie", "computes over its arguments"),
-    (r"Core\Csrf", "computes a token over the request's session"),
+    (
+        r"Core\Csrf",
+        "computes a token over the request's session, in the store `[session]` names",
+    ),
     (r"Core\Totp", "computes over its arguments and the clock"),
     (
         r"Core\Passkey",
-        "computes over its arguments and the request's session",
+        "computes over its arguments and the request's session, in the store `[session]` names",
     ),
     (
         r"Core\Passkey\Credential",

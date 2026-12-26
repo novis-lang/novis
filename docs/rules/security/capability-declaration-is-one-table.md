@@ -1,7 +1,9 @@
 What each `Core` member needs is declared once, in one file, as two lists that together cover every
 class. The capability table has a class, a member, and an optional capability, with one row for
-each capability a member can ask. The second list names each class none of whose members reaches a
-door, with one reason per class. A third table names each language construct that reaches a door,
+each capability a member can ask. A file grant that only a `directory` block of
+`[imap]` or `[file_transfer]` asks has no row: the operator's block names the folder, and a row would ask
+the file grants of every namespace that opens a server. The second list names each class none of whose
+members reaches a door, with one reason per class. A third table names each language construct that reaches a door,
 such as `spawn script`, and the capability it needs. **None of them is read at run time.** The
 checker reads them while compiling, to hold each call to its namespace's grants
 (`rule:security/authority-is-the-enclosing-namespace`), the completeness tests read them, and the
@@ -22,6 +24,10 @@ is empty on the overwhelming majority of rows documents nothing while being main
 The second list is one row per class and not a row with no capability for each member of every
 class. Thousands of equal rows would hide the few that matter, and a class with one reason states
 it once.
+
+Each row with a capability has a call in `crates/nvs-cli/tests/ungranted_members.rs`, made by an
+isolate that has every other capability. A row with no call fails, so a new member is run without its
+grant from the day it has a row.
 
 The locality it gives up is bought back mechanically: a test fails on an entry naming a class or
 member that does not exist, another fails on a class on neither list, and another on a member of a

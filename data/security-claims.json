@@ -7463,7 +7463,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Cache::shared: cache.shared",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7481,7 +7484,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::get: env",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7493,7 +7499,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Config::secret: env",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7511,7 +7520,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::connect: db.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7523,7 +7535,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db::open: db.open",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7531,6 +7546,7 @@
       "path": "Core\\Db::open: fs.read",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
         "test:crates/nvs-db/tests/sqlite_links.rs::a_folder_replaced_before_the_open_is_not_followed",
         "test:crates/nvs-stdlib/src/db/open.rs::a_sqlite_file_asks_the_file_rule_and_opens_read_only_where_it_is_not_writable"
       ]
@@ -7551,13 +7567,19 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db\\Schema::applyIncludingRisky: db.schema",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Db\\Schema::applySafe: db.schema",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7611,7 +7633,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Debug::startProfile: debug.profile",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7619,6 +7644,7 @@
       "path": "Core\\Debug::startTrace: debug.trace",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
         "test:crates/nvs-runtime/src/ctx/trace.rs::no_trace_or_profile_is_created_through_a_link",
         "test:crates/nvs-stdlib/src/debug.rs::a_trace_path_outside_its_grant_throws"
       ]
@@ -7645,7 +7671,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Env::all: env",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7657,7 +7686,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Env::get: env",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7669,19 +7701,28 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Env::secret: env",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\FileTransfer::open: file_transfer.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http::allowUrl: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7693,55 +7734,82 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::delete: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::get: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::head: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::openSocket: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::openStream: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::patch: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::post: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::put: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Client::request: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7753,7 +7821,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Part::file: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7789,7 +7860,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Http\\Stream::saveTo: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7801,145 +7875,217 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::append: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::canonicalize: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::copy: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::copy: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::createTemporaryDirectory: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::exists: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::isDirectory: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::isFile: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::isReadable: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::isWritable: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::lines: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::list: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::makeDirectory: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::metadata: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::modifiedAt: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::move: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::open: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::open: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::read: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::readBytes: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::readText: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::remove: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::removeDirectory: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::size: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7957,7 +8103,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::walk: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -7965,21 +8114,28 @@
       "path": "Core\\IO::within: fs.read",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/io.rs::core_io_within_resolves_inside_the_base_and_refuses_an_escape_or_a_missing_base",
-        "test:crates/nvs-stdlib/src/io.rs::core_io_within_does_not_tell_which_folders_exist_outside_the_base"
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
+        "test:crates/nvs-stdlib/src/io.rs::core_io_within_does_not_tell_which_folders_exist_outside_the_base",
+        "test:crates/nvs-stdlib/src/io.rs::core_io_within_resolves_inside_the_base_and_refuses_an_escape_or_a_missing_base"
       ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::write: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\IO::writeStream: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8069,19 +8225,28 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Imap::open: imap.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Ldap::connect: ldap.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Ldap::open: ldap.open",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8099,7 +8264,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail::send: mail.send",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8117,7 +8285,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::fromFile: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8129,7 +8300,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Mail\\Attachment::inlineFile: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8159,13 +8333,19 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net::bindDatagram: net.listen",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net::connect: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8173,15 +8353,19 @@
       "path": "Core\\Net::connectLocal: net.local",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed",
-        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door"
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
+        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door",
+        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed"
       ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net::listen: net.listen",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8189,8 +8373,9 @@
       "path": "Core\\Net::listenLocal: net.local",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed",
-        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door"
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names",
+        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door",
+        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed"
       ]
     },
     {
@@ -8215,7 +8400,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net\\Datagram::send: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8275,13 +8463,19 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Process::run: process.exec",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Process::spawn: process.exec",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8293,19 +8487,28 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::delete: queue.purge",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::jobs: queue.purge",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::purge: queue.purge",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8313,14 +8516,18 @@
       "path": "Core\\Queue::push: script.spawn",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-cli/tests/push_grants.rs::a_child_without_script_spawn_pushes_no_job"
+        "test:crates/nvs-cli/tests/push_grants.rs::a_child_without_script_spawn_pushes_no_job",
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
       ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Queue::retry: queue.purge",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8374,7 +8581,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\RateLimit::consume: cache.shared",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8422,7 +8632,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Request\\Part::saveTo: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_of_a_request_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8450,6 +8663,7 @@
       "guards": [
         "test:crates/nvs-cli/tests/send_file_link.rs::a_run_with_a_request_sends_no_file_through_a_link_planted_after_the_call",
         "test:crates/nvs-cli/tests/send_file_link.rs::a_server_sends_no_file_through_a_link_planted_after_the_call",
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_of_a_request_throws_without_the_one_capability_its_row_names",
         "test:crates/nvs-stdlib/src/response.rs::send_file_leaves_a_name_on_a_request_and_writes_the_bytes_off_one"
       ]
     },
@@ -8523,7 +8737,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Socket::upgrade: script.spawn",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_of_a_request_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8559,31 +8776,46 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Sse::upgrade: script.spawn",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_of_a_request_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Storage::delete: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Storage::get: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Storage::list: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Storage::put: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8595,7 +8827,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\WebPush::send: net.connect",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8613,7 +8848,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::createForFile: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8625,13 +8863,19 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::extract: fs.read",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Zip::extract: fs.write",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8661,7 +8905,10 @@
       "claim": "Extension sandbox or capability escape",
       "table": "constructs",
       "path": "spawn script: script.spawn",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/ungranted_members.rs::a_member_throws_without_the_one_capability_its_row_names"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
