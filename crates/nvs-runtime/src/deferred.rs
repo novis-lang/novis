@@ -414,7 +414,10 @@ fn run_one(ctx: &mut Ctx, work: Deferred) -> Option<String> {
         // The tree itself was cancelled while this ran. Nothing to report and
         // nothing left to run: the remaining registrations are drained into
         // this same loop and each finds the cancellation again.
-        Some(Outcome::Cancelled) => None,
+        //
+        // An `exit` ends this work and nothing else. The program it would end
+        // has ended, and `exit` is no failure to report.
+        Some(Outcome::Cancelled | Outcome::Exited(_)) => None,
         // Nobody reads what the work returned, and the host gave this frame the
         // one reference each answer has.
         Some(Outcome::Completed(answers)) => {
@@ -431,6 +434,8 @@ fn run_one(ctx: &mut Ctx, work: Deferred) -> Option<String> {
             let outer = std::mem::replace(&mut ctx.in_deferred, true);
             let answer = call_deferred(ctx, callable);
             ctx.in_deferred = outer;
+            // The request's own ending is not this work's to write.
+            ctx.take_exit();
             // SAFETY: `call_deferred` answers with a value it owns.
             unsafe { answer.release() };
             None
@@ -451,11 +456,9 @@ fn call_deferred(child: &mut Ctx, callable: Value) -> Value {
     match crate::call_callable(child, callable, &[]) {
         Ok(answer) => answer,
         // The callee already recorded what failed, and the status says which
-        // tier: a `FATAL` is said on the context, where the host reads it.
+        // tier: it is said on the context, where the host reads it.
         Err(crate::Fault::Pending(status)) => {
-            if status == crate::FATAL {
-                child.mark_pending_fatal();
-            }
+            child.mark_status(status);
             Value::null()
         }
         Err(crate::Fault::Thrown(class, message)) => {

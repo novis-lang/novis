@@ -782,11 +782,20 @@ fn parse_each(
                 "internal error: `{class}::parse` is not in this program's class table"
             ))),
             // Taking the pending message is the catch itself, and the reason
-            // this arm exists rather than a `?`.
-            Err(Fault::Pending(_)) => Refused::Usage(match ctx.take_pending() {
-                Some(said) => format!("`{}` takes a `{class}`, and {said}", arg.param),
-                None => format!("`{}` takes a `{class}`, and that one refused", arg.param),
-            }),
+            // this arm exists rather than a `?`. It takes what a `catch` takes:
+            // a `FATAL`, an `exit` and `Core\Script::finish()` go on below.
+            Err(Fault::Pending(status))
+                if status == nvs_runtime::THROWN
+                    && !ctx
+                        .pending_class()
+                        .as_deref()
+                        .is_some_and(nvs_runtime::is_finish) =>
+            {
+                Refused::Usage(match ctx.take_pending() {
+                    Some(said) => format!("`{}` takes a `{class}`, and {said}", arg.param),
+                    None => format!("`{}` takes a `{class}`, and that one refused", arg.param),
+                })
+            }
             Err(fault) => Refused::Fault(fault),
         };
         for value in done.into_iter().chain(rest) {

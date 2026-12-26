@@ -296,14 +296,21 @@ fn assemble(ctx: &mut Ctx, body: &mut Vec<u8>) {
             ctx.raise(thrown);
             None
         }
-        Some(Outcome::TimedOut | Outcome::Cancelled) => None,
+        // `fill` answers a slot's `exit` with its `error` fragment, so none
+        // reaches this group.
+        Some(Outcome::TimedOut | Outcome::Cancelled | Outcome::Exited(_)) => None,
         // An embedder that installed no host: the slots run one after another
         // on this stack, and only their deadlines are lost.
         None => {
             let outer = std::mem::replace(&mut ctx.in_later, true);
             let answers = running
                 .iter()
-                .map(|slot| render(ctx, slot.callable))
+                .map(|slot| {
+                    let answer = render(ctx, slot.callable);
+                    // The request's own ending is not a slot's to write.
+                    ctx.take_exit();
+                    answer
+                })
                 .collect();
             ctx.in_later = outer;
             Some(answers)
@@ -582,6 +589,20 @@ fn fill(child: &mut Ctx, callable: Value, deadline: Option<Duration>, error: &[u
             crate::floor::report(child, &record);
             Value::str(NvsStr::new(error))
         }
+        // The page is the main script's and has ended, so an `exit` ends this
+        // slot alone, and the slot shows `error` as after a throw.
+        Some(Outcome::Exited(_)) => {
+            let mut record = crate::floor::note(
+                Level::Error,
+                "a `Core\\Html::later` part called `exit`, which ended that part",
+            );
+            record
+                .envelope
+                .fields
+                .push(("origin".to_owned(), crate::floor::text(ORIGIN)));
+            crate::floor::report(child, &record);
+            Value::str(NvsStr::new(error))
+        }
         // A limit of the request tree: said on this context, so the outer
         // group stops every sibling and the request fails.
         Some(Outcome::Fatal(message)) => {
@@ -599,9 +620,7 @@ fn render(ctx: &mut Ctx, callable: Value) -> Value {
     let answer = match crate::call_callable(ctx, callable, &[]) {
         Ok(answer) => answer,
         Err(crate::Fault::Pending(status)) => {
-            if status == crate::FATAL {
-                ctx.mark_pending_fatal();
-            }
+            ctx.mark_status(status);
             return Value::null();
         }
         Err(crate::Fault::Thrown(class, message)) => {

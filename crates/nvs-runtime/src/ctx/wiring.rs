@@ -655,6 +655,32 @@ impl Ctx {
         self.ending = Some(status);
     }
 
+    /// Says on this context which `status` ended the callable it ran, for a
+    /// [`crate::host::Job`], which answers a value and no status.
+    ///
+    /// A [`crate::THROWN`] needs nothing, because the pending failure says it.
+    /// [`Self::take_fatal`] reads a [`crate::FATAL`] back and
+    /// [`Self::take_exit`] a [`crate::EXITED`]. Every status has to be said
+    /// here: a job that ended and says nothing has returned, and its caller
+    /// reads the `null` it answered as a value of the callable's type.
+    pub fn mark_status(&mut self, status: i32) {
+        match status {
+            crate::FATAL => self.mark_pending_fatal(),
+            crate::EXITED => self.set_ending(status),
+            _ => {}
+        }
+    }
+
+    /// Takes the ending off a context whose code called `exit`, and answers
+    /// the status it named. `None` for every other ending, which stays.
+    pub fn take_exit(&mut self) -> Option<i64> {
+        if self.ending != Some(crate::EXITED) {
+            return None;
+        }
+        self.ending = None;
+        Some(self.exit_code)
+    }
+
     /// Fills the seam the exit queue is drained through.
     ///
     /// `Core\Script::onExit` is the one caller; the field's own doc owns why

@@ -354,8 +354,9 @@ fn given_up_once_started(
 /// Why a group stopped starting children.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Ending {
-    /// A child threw or stopped on a `FATAL`. The first throw by completion
-    /// order is in [`Group::thrown`], and the first `FATAL` in [`Group::fatal`].
+    /// A child threw, stopped on a `FATAL` or called `exit`. The first of each
+    /// by completion order is in [`Group::thrown`], [`Group::fatal`] and
+    /// [`Group::exited`].
     Threw,
     /// The deadline passed before the last child returned.
     TimedOut,
@@ -401,13 +402,16 @@ struct Group {
     /// group the way a throw does, and wins over one, because a limit ends the
     /// request whatever else failed.
     fatal: Option<String>,
+    /// The status of the first child that called `exit`. It ends the group and
+    /// the caller, and wins over a throw, because no `catch` sees an `exit`.
+    exited: Option<i64>,
 }
 
 impl Group {
-    /// Whether a child threw or stopped on a `FATAL`, either of which ends the
-    /// group.
+    /// Whether a child threw, stopped on a `FATAL` or called `exit`, each of
+    /// which ends the group.
     fn failed(&self) -> bool {
-        self.thrown.is_some() || self.fatal.is_some()
+        self.thrown.is_some() || self.fatal.is_some() || self.exited.is_some()
     }
 }
 
@@ -464,6 +468,7 @@ impl Child {
         // A limit the child reached is taken first, so it is never handed to
         // the caller as a throw a `catch` would see.
         let fatal = if cancelled { None } else { ctx.take_fatal() };
+        let exited = if cancelled { None } else { ctx.take_exit() };
         // Two statements, because `pending()` borrows the context and
         // `take_thrown` needs it back.
         let failed = !cancelled && ctx.pending().is_some();
@@ -497,6 +502,16 @@ impl Child {
             )]
             drop(unsafe { OwnedValue::from_raw(answer) });
             group.fatal.get_or_insert(message);
+            return;
+        }
+        if let Some(code) = exited {
+            #[expect(
+                unsafe_code,
+                reason = "the job transferred this reference and the `exit` means \
+                          no slot will take it"
+            )]
+            drop(unsafe { OwnedValue::from_raw(answer) });
+            group.exited.get_or_insert(code);
             return;
         }
         let Some(thrown) = thrown else {
@@ -565,6 +580,7 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
         outstanding: 0,
         thrown: None,
         fatal: None,
+        exited: None,
     }));
     let mut queue: VecDeque<(usize, Job)> = jobs.into_iter().enumerate().collect();
     let mut running: Vec<TaskId> = Vec::new();
@@ -777,17 +793,23 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
     }
 
     let fatal = group.fatal.take();
+    // A caller that was cancelled is stopped by that, and not by the `exit`.
+    let exited = group
+        .exited
+        .take()
+        .filter(|_| ending != Some(Ending::Cancelled));
     let mut failed = group.thrown.take();
-    if (ending == Some(Ending::Cancelled) || fatal.is_some())
+    if (ending == Some(Ending::Cancelled) || fatal.is_some() || exited.is_some())
         && let Some(thrown) = failed.take()
     {
-        // The caller is being torn down, or stopped by a child's limit, so
-        // there is nobody left to propagate to — and `rule:concurrency/nothing-is-still-running-when-a-call-returns`'s "never swallowed"
+        // The caller is being torn down, or stopped by a child's limit or
+        // `exit`, so there is nobody left to propagate to — and `rule:concurrency/nothing-is-still-running-when-a-call-returns`'s "never swallowed"
         // holds all the same, through the channel a second throw already uses.
         let message = format!("uncaught in a cancelled group: {}\n", thrown.message());
         let _ = ctx.write_diagnostic(message.as_bytes());
     }
     if fatal.is_some()
+        || exited.is_some()
         || failed.is_some()
         || matches!(ending, Some(Ending::TimedOut | Ending::Cancelled))
     {
@@ -801,11 +823,12 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
                 drop(unsafe { OwnedValue::from_raw(answer) });
             }
         }
-        return match (fatal, failed, ending) {
-            (Some(message), _, _) => Outcome::Fatal(message),
-            (None, Some(thrown), _) => Outcome::Threw(thrown),
-            (None, None, Some(Ending::Cancelled)) => Outcome::Cancelled,
-            (None, None, _) => Outcome::TimedOut,
+        return match (fatal, exited, failed, ending) {
+            (Some(message), _, _, _) => Outcome::Fatal(message),
+            (None, Some(code), _, _) => Outcome::Exited(code),
+            (None, None, Some(thrown), _) => Outcome::Threw(thrown),
+            (None, None, None, Some(Ending::Cancelled)) => Outcome::Cancelled,
+            (None, None, None, _) => Outcome::TimedOut,
         };
     }
 
@@ -832,13 +855,15 @@ fn run_here(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds) -> Outcome {
     let mut answers: Vec<Value> = Vec::with_capacity(jobs.len());
     let mut jobs = jobs.into_iter();
     let mut ending = None;
+    let mut exited = None;
     for job in jobs.by_ref() {
         if expires.is_some_and(|at| Instant::now() >= at) {
             ending = Some(Ending::TimedOut);
             break;
         }
         let answer = job(ctx);
-        if ctx.pending().is_some() {
+        exited = ctx.take_exit();
+        if exited.is_some() || ctx.pending().is_some() {
             ending = Some(Ending::Threw);
             answers.push(answer);
             break;
@@ -859,9 +884,10 @@ fn run_here(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds) -> Outcome {
                 drop(unsafe { OwnedValue::from_raw(answer) });
             }
             match ending {
-                Ending::Threw => match ctx.take_fatal() {
-                    Some(message) => Outcome::Fatal(message),
-                    None => Outcome::Threw(ctx.take_thrown()),
+                Ending::Threw => match (ctx.take_fatal(), exited) {
+                    (Some(message), _) => Outcome::Fatal(message),
+                    (None, Some(code)) => Outcome::Exited(code),
+                    (None, None) => Outcome::Threw(ctx.take_thrown()),
                 },
                 Ending::TimedOut => Outcome::TimedOut,
                 // Unreachable here: this path has no task, so there is nothing
@@ -1504,6 +1530,35 @@ mod tests {
         sched.run();
 
         assert_eq!(*seen.borrow(), "the request exceeded its memory limit");
+    }
+
+    /// A child that called `exit` ends its group with that status, even where a
+    /// sibling threw first, so the caller stops there and never reads a `null`
+    /// in that child's place:
+    /// `rule:statements/exit-stops-the-program-where-it-stands`.
+    #[test]
+    fn a_child_s_exit_is_the_group_s_exit_and_never_an_answer() {
+        let mut sched = Scheduler::new();
+        let seen = Rc::new(RefCell::new(String::new()));
+        let out = Rc::clone(&seen);
+
+        sched.spawn(Ctx::buffered(), TaskRoot::Request, move |ctx| {
+            let jobs: Vec<Job> = vec![
+                Box::new(|child: &mut Ctx| {
+                    child.set_pending("an ordinary throw");
+                    Value::null()
+                }),
+                Box::new(|child: &mut Ctx| {
+                    child.set_exit_code(3);
+                    child.mark_status(nvs_runtime::EXITED);
+                    Value::null()
+                }),
+            ];
+            *out.borrow_mut() = format!("{:?}", group(ctx, jobs, Bounds::default()));
+        });
+        sched.run();
+
+        assert_eq!(*seen.borrow(), "Exited(3)");
     }
 
     /// A child the worker cannot give a stack ends its group on a limit, so

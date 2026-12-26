@@ -388,12 +388,10 @@ fn call_child(ctx: &mut Ctx, callback: Value, args: &[Value]) -> Value {
     match nvs_runtime::call_callable_at(ctx, callback, args, TypeArguments::Proven) {
         Ok(answer) => answer,
         // The callee already recorded what failed. Which tier it was is the
-        // status, and a `FATAL` is said on the context because a job has no
-        // status to return it in.
+        // status, and it is said on the context because a job has no status to
+        // return it in.
         Err(Fault::Pending(status)) => {
-            if status == nvs_runtime::FATAL {
-                ctx.mark_pending_fatal();
-            }
+            ctx.mark_status(status);
             Value::null()
         }
         Err(Fault::Thrown(class, message)) => {
@@ -454,6 +452,11 @@ fn run_group(
             Err(Fault::Pending(nvs_runtime::THROWN))
         }
         Some(Outcome::Fatal(message)) => Err(Fault::fatal(message)),
+        // The child's `exit` ends this caller too, with the same status.
+        Some(Outcome::Exited(code)) => {
+            ctx.set_exit_code(code);
+            Err(Fault::Pending(nvs_runtime::EXITED))
+        }
         Some(Outcome::TimedOut) => Err(Fault::thrown_as(
             ThrownClass::Timeout,
             format!("{member}: the deadline expired before every child returned"),

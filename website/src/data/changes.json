@@ -5,6 +5,24 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Task::all",
+        "Core\\Task::map"
+      ],
+      "text": "`exit` inside a function of `Core\\Task::all` or `Core\\Task::map` now ends the whole program. Before, the program went on with an empty result, and using that result stopped the whole process."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Html::later",
+        "Core\\Command::run"
+      ],
+      "text": "A `Core\\Html::later` function that calls `exit` now shows its `error` text. An `exit` in the `parse` method of a command's argument now ends the program. Before, the command printed a usage error."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:iteration/the-two-interfaces",
         "lang:iteration/core-collections-are-iterable"
       ],

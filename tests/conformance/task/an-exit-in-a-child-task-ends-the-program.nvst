@@ -1,0 +1,18 @@
+--TEST--
+`exit` in a child of `Core\Task::map` ends the whole program, and no `catch`, `finally` or later line of the parent runs — `rule:statements/exit-stops-the-program-where-it-stands`
+--FILE--
+<?nvs
+try {
+    array<string> $names = Core\Task::map(["a"], fn(string $name): string => {
+        echo "child ", $name, "\n";
+        exit(0);
+    });
+    echo "after: ", Core\Str::length($names[0]), "\n";
+} catch (Throwable $e) {
+    echo "caught\n";
+} finally {
+    echo "finally\n";
+}
+echo "end\n";
+--EXPECT--
+child a

@@ -6,6 +6,7 @@ four steps — cancel the siblings, wait for those cancellations, collect, retur
 | every child returns | the shape (`all`) or the array (`map`) |
 | one child throws | every sibling is cancelled, the call waits, and the **first** throw propagates |
 | two children throw | the first by completion order propagates; the second is reported, never swallowed |
+| one child calls `exit` | every sibling is cancelled, the call waits, and the program ends with that status, also where a sibling threw |
 | the deadline expires | every child is cancelled, the call waits, `TimeoutError` is thrown |
 | the calling task is cancelled | every child is cancelled and nothing is returned |
 

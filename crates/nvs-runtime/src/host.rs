@@ -173,6 +173,12 @@ pub enum Outcome {
     /// a `FATAL` is never an object anybody catches. [`Ctx::take_fatal`] is
     /// where the host reads it.
     Fatal(String),
+    /// A child called `exit`, every sibling was cancelled, and the call waited.
+    /// The member ends its own caller with the same status, so the program
+    /// stops where the `exit` stands
+    /// (`rule:statements/exit-stops-the-program-where-it-stands`). It wins over
+    /// a throw, which a `catch` could see, and a [`Self::Fatal`] wins over it.
+    Exited(i64),
     /// The deadline expired, every child was cancelled, and the call waited.
     /// The member turns this into `TimeoutError`; the host does not know that
     /// class.
