@@ -3,7 +3,8 @@
 //!
 //! Each launderer on the roster (`rule:security/launderer-answers-a-carrier`'s registry guard
 //! reads the same rows) is called through the symbol compiled code calls, with the inputs that
-//! change a structure somewhere: `.`, `..`, `/`, `\`, a NUL byte, CR LF and an empty string. Each
+//! change a structure somewhere: a path's segments, a NUL byte, CR LF, an empty string, and text
+//! that ends or opens a piece of HTML, XML, SQL, a pattern, a DN, a URI or a terminal sequence. Each
 //! row names its sink and a check of that sink, and a cell passes when the member throws or its
 //! answer passes the check.
 //!
@@ -30,6 +31,20 @@ const INPUTS: &[(&str, &str)] = &[
     ("a NUL byte", "\0"),
     ("CR LF", "\r\n"),
     ("an empty string", ""),
+    ("a script element", "<script>alert(1)</script>"),
+    ("a quote and a new attribute", "\" onload=\"x' onload='x"),
+    ("an ampersand", "a & b &lt &# &;"),
+    ("the end of the open XML element", "</r><r>"),
+    ("the end of a CDATA section", "]]><r>"),
+    ("the end of a comment", "--><r><!--"),
+    ("the characters of a pattern", ".*+?()[]{}|^$#x"),
+    ("the separators of a DN", " a,cn=b+c;\"<d># "),
+    ("the end of a quoted SQL name", "a\"`]; DROP TABLE b; --"),
+    ("the delimiters of a URI", "%2e%2e%2f?a=b&c#d"),
+    (
+        "terminal sequences",
+        "\u{1b}]0;x\u{7}\u{1b}[2J\u{9b}2J\u{7f}\u{8}",
+    ),
 ];
 
 /// What a launderer did with one input.
@@ -470,13 +485,40 @@ fn throws_only(_: &str, answer: &str) -> Result<(), String> {
     Err(format!("it answered {answer:?}"))
 }
 
-/// An XML document that `Core\Xml::parse` read back.
+/// An XML document that `Core\Xml::parse` read back, whose only tags are the ones [`xml`] wrote,
+/// with a comment and a CDATA section read as text.
 fn document(_: &str, answer: &str) -> Result<(), String> {
     if answer.starts_with("Broken: ") {
-        Err(answer.to_owned())
-    } else {
-        Ok(())
+        return Err(answer.to_owned());
     }
+    let mut rest = answer.to_owned();
+    for (open, close) in [("<![CDATA[", "]]>"), ("<!--", "-->")] {
+        while let Some(from) = rest.find(open) {
+            let end = rest[from..]
+                .find(close)
+                .ok_or_else(|| format!("no {close} in {rest:?}"))?;
+            rest.replace_range(from..from + end + close.len(), "");
+        }
+    }
+    let tags = rest.matches('<').count();
+    let declaration = rest.matches("<?xml").count();
+    let root = rest.matches("<r>").count()
+        + rest.matches("<r/>").count()
+        + rest.matches("<r a=\"").count();
+    let end = rest.matches("</r>").count();
+    if root != 1 || end > 1 || tags != declaration + root + end {
+        return Err(format!("a tag the program did not write in {answer:?}"));
+    }
+    if let Some((_, value)) = rest.split_once("<r a=\"")
+        && !value
+            .split_once('"')
+            .is_some_and(|(_, tail)| tail.starts_with(['>', '/']))
+    {
+        return Err(format!(
+            "an attribute the program did not write in {answer:?}"
+        ));
+    }
+    Ok(())
 }
 
 const ROWS: &[Row] = &[

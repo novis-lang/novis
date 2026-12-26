@@ -241,19 +241,19 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open: all 382 `neutral` parameter rows were read. The last session closed these, each with
-a test:
+Stage 1 is done. Stage 2 is open. Every `neutral`, `sink`, `launder` and `reveal` parameter row was read. All 295 `sink`
+rows, 26 of 27 `launder` rows and all 4 `reveal` rows are `guarded`:
 
-- A job's `key` belongs to its queue. `dedupe_slot` in `crates/nvs-stdlib/src/queue.rs` writes the SHA-256 of the queue
-  and the key into `dedupe_key` and `dedupe_pending`, so no schema changed. This also ends two questions of the backlog:
-  a collation that ignores case, and a MySQL that cuts a long key. `Core\Test::pushedJobs` follows the same rule.
-- `nvs test` indents every line of a failure under its test, and writes a control character as its escape. The error of
-  an `#[AfterClass]` hook does the same.
-- `nvs check --todos` writes a control character in a comment or a file name as its escape.
+- `crates/nvs-types/tests/sinks.rs` makes one program per sink and form from the registry: by position and by name, as a
+  list, as a key, and as a field of a bag or a shape. `tainted` and `secret` have to be refused on the argument, and a
+  plain value has to pass. A new sink needs no edit there, only its register row. With the check of
+  `admits_tainted_argument` turned off, 398 programs failed. The other sinks are also refused by their declared type.
+- `crates/nvs-stdlib/tests/launderer_matrix.rs` had no input with `<`, a quote or an escape byte. It has eleven more now,
+  and its XML check fails on a tag or an attribute the program did not write. No launderer failed.
 
-Checked: the build, clippy, the three new unit tests, and `nvs test` over `tests/conformance`. That run had one red case,
-whose expected indent changed with the report. It was updated and is green alone. `bun nv suite --case` runs the whole
-tree, so use `target/debug/nvs test <file>` for one case. No server but SQLite ran the queue's push.
+Checked: clippy over all targets, `sinks`, `launderer_matrix`, the changed test in `password.rs` and
+`bun nv security-claims --check`. `bun nv suite --case` runs the whole tree, so use `target/debug/nvs test <file>` for one
+case.
 
 The three red nightly jobs ran on 7d05d59a4c. Their log was read: the two Linux jobs failed on
 `a_watched_edit_stats_each_loaded_file_and_listed_directory_once`, which dc97f8bab8 fixes, and the cancelled Miri shard is
@@ -261,13 +261,13 @@ the one db6e557a43 splits. Both commits are on `main` and not pushed. The next p
 
 ### Next
 
-- [ ] `data/security-claims.json:1`: a generated test of the 290 `unexamined` `sink` rows, in a new file of `crates/nvs-types/tests/`. No test calls
-  each sink with a `tainted` value today. Walk the registry as `marks` in
-  `crates/nvs-stdlib/tests/security_claims.rs:24` does, and check one program per row with
-  `check_src_table_allowing_errors` (`crates/nvs-types/tests/common/mod.rs:73`). The refusal has to be on the span of the
-  tainted argument, and the same program with an untainted value must have none there. That control makes errors about
-  the other arguments harmless. Then name the test as the guard of each `sink` row in `data/security-claims.json:1`.
-- [ ] Then the 27 `launder` and 4 `reveal` rows, with `crates/nvs-stdlib/tests/launderer_matrix.rs:730`.
+- [ ] `docs/rules/core-classes/html-attributes.md:1`: `Core\Html::attributes([$name => $value])` compiles with a `tainted`
+  `$name`. Seen with `nvs check`. The rule says that a name is always the program's own, and only `on*` and `srcdoc` are
+  refused when the call runs. A name such as `x-init` or `@click` is code for a framework, so by
+  `rule:security/sink-predicate` a name is a sink. Recommended: refuse a `tainted` key in a map written at the call, where
+  the compile-time check of a literal map (`E1023`) already reads each entry. A map in a variable of type
+  `array<tainted string>` does not say whether its keys or its values are `tainted`, so decide what that gets: the common
+  map with an outside `href` has the same type. Then guard the row `Core\Html::attributes attributes: launder`.
 - [ ] `crates/nvs-stdlib/src/ratelimit.rs:805` and `crates/nvs-stdlib/src/cache.rs:3086`: two applications of one server
   share each key of the shared store. `[[app]]` has no `cache` key (`crates/nvs-config/src/tree.rs:176`), so an
   operator cannot separate them. The memory tier and the session records are apart (`application`, `cache.rs:1662`). Not

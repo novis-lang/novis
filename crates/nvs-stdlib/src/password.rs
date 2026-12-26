@@ -851,6 +851,7 @@ mod tests {
         assert_ne!(stored[0], stored[1], "each call draws its own salt");
         let offered = PASSWORD;
         for hash in &stored {
+            assert!(!hash.contains(PASSWORD), "the answer has the password");
             assert!(
                 hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
                 "{hash}"

@@ -214,7 +214,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::pack format: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -238,7 +241,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Bytes::unpack format: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -268,7 +274,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::getSecret keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -286,7 +295,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::putSecret keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -343,7 +355,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli::escape text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -370,19 +385,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli\\Progress::advance options.label: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::advance_paints_a_bar_that_stops_at_full_and_a_caption_nothing_can_run"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli\\Text::plain text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cli\\Text::styled text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -402,14 +426,18 @@
       "path": "Core\\Config::restore name: sink",
       "state": "guarded",
       "guards": [
-        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst",
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
       ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Config::secret name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -417,7 +445,8 @@
       "path": "Core\\Config::set name: sink",
       "state": "guarded",
       "guards": [
-        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst",
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
       ]
     },
     {
@@ -426,7 +455,8 @@
       "path": "Core\\Config::set value: sink",
       "state": "guarded",
       "guards": [
-        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst"
+        "case:tests/conformance/reject/outside-text-in-a-page-body-a-setting-or-a-stored-secret-does-not-compile.nvst",
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
       ]
     },
     {
@@ -457,7 +487,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::expandKey material: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -469,13 +502,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::open key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::seal key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -499,7 +538,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto\\KeyPair::read pkcs8: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -514,7 +556,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csrf::issue key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -526,7 +571,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csrf::verify key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -586,25 +634,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::connect name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::open settings.host: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::open settings.path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::open settings.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -616,85 +676,127 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::open settings.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::quoteIdentifier name: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::execute sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::executeMany sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::query sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::queryAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::queryEach sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Connection::queryEachAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::execute sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::executeMany sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::query sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::queryAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::queryEach sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Queryable::queryEachAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -808,37 +910,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::execute sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::executeMany sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::query sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::queryAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::queryEach sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Transaction::queryEachAs sql: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -853,19 +973,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Debug::recordIfArmed point: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Debug::startProfile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Debug::startTrace path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -880,19 +1009,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Env::get name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Env::secret name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer::open endpoint: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -904,85 +1042,127 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::append path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::exists path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::list folder: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::makeDirectory path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::metadata path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::move from: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::move to: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::readBytes path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::readStream path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::remove path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::removeDirectory path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::setModifiedAt path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::setPermissions path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::walk folder: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -994,7 +1174,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::write path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1024,7 +1207,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash::hmac key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1048,7 +1234,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::escape text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1060,7 +1249,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::fromSource source: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1075,7 +1267,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::sanitize document: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1087,37 +1282,57 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http::allowUrl url: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-granted-host-is-still-refused-at-a-denied-address.nvst",
+        "case:tests/conformance/core/an-outbound-url-is-judged-before-the-capability-is-consulted.nvst",
+        "case:tests/conformance/core/http-allow-url-refuses-an-ipv6-address-carrying-an-internal-one.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1129,43 +1344,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1177,43 +1413,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1225,25 +1482,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1258,7 +1527,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1270,43 +1542,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1318,43 +1611,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1366,43 +1680,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1414,43 +1749,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1462,43 +1818,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.connectTo: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.headers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.retryIdempotencyKey: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1510,13 +1887,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1552,7 +1935,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Part::file path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1606,7 +1992,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Stream::saveTo path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1618,139 +2007,208 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::append path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::canonicalize path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::copy from: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::copy to: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::exists path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::isDirectory path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::isFile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::isReadable path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::isWritable path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::lines path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::list path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::makeDirectory path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::metadata path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::modifiedAt path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::move from: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::move to: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::open path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::read path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::readBytes path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::readText path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::remove path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::removeDirectory path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::size path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1762,19 +2220,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::walk path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::within base: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::within path: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1786,13 +2253,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::write path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::writeStream path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1810,7 +2283,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap::open endpoint: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1882,7 +2358,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwe\\Key::shared key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1894,7 +2373,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::sign key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1930,7 +2412,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verify key: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1981,19 +2466,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::connect name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::open settings.base: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::open settings.tlsCa: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2005,61 +2499,91 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::open settings.tlsPin: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::open settings.url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Ad::bitAnd attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Ad::bitOr attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Ad::memberOf group: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Change::add attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Change::remove attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Change::removeAll attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Change::replace attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::add dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2071,103 +2595,154 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::changePassword dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::delete dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::hasValue attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::hasValue dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::modify dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::read dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::rename from: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::rename to: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::search options.base: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::search options.sort: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::searchChanges options.base: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::setPassword dn: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Dn::child attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Dn::child value: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Dn::of attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Dn::of value: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Dn::parse text: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2248,7 +2823,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::approximately attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2263,7 +2841,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::atLeast attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2278,7 +2859,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::atMost attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2293,7 +2877,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::contains attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2308,7 +2895,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::endsWith attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2323,7 +2913,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::equals attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2338,19 +2931,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::parse text: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::present attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Filter::startsWith attribute: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2380,13 +2982,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::preview body: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::preview options.text: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2398,7 +3006,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send endpoint: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2539,7 +3150,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromFile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2569,7 +3183,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::inlineFile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2599,13 +3216,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Markdown::toHtml markdown: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Markdown\\Live::push piece: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/markdown-live-finishes-an-empty-document-cleans-raw-html-and-ends-when-a-function-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2620,37 +3243,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::increment name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::increment options.labels: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::observe name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::observe options.labels: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::setGauge name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Metrics::setGauge options.labels: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2662,37 +3303,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net::bindDatagram address: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net::connect host: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net::connectLocal path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net::listen address: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net::listenLocal path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net\\Datagram::send host: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2767,7 +3426,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Password::hash password: reveal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::reveal_and_the_password_helpers_are_the_only_launderers_of_secret",
+        "test:crates/nvs-stdlib/src/password.rs::hash_draws_a_salt_per_call_and_each_answer_verifies"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2791,13 +3454,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Password::verify password: reveal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::reveal_and_the_password_helpers_are_the_only_launderers_of_secret",
+        "case:tests/conformance/core/password-verify-refuses-a-password-and-throws-for-a-stored-value.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Path::fromWorkingDirectory path: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2839,49 +3509,73 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::run argv: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::run options.env: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::run options.workingDirectory: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::run path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::spawn argv: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::spawn options.env: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::spawn options.workingDirectory: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process::spawn path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2947,7 +3641,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.grants: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2989,7 +3686,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push script: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3025,31 +3725,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect::forClass name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\AttributeInfo::field name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::call name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::constant name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::get name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3073,43 +3788,64 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\ClassInfo::set name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\EnumInfo::of name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Reflect\\EnumInfo::valueOf case: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::compile pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::match pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::matchAll pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::matches pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3124,37 +3860,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::quote text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::replace pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::replace replacement: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::replaceWith pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::replaceWith subject: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex::split pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3226,37 +3980,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request\\Part::saveTo path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::addCookie name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::addCookie options.domain: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::addCookie options.path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::addCookie value: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::redirect url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3271,13 +4043,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::sendBytes contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::sendFile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3289,25 +4067,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::setHeader name: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::setHeader value: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::startStream contentType: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::startStream etag: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3319,7 +4109,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response\\Stream::write chunk: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3337,13 +4130,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Router::signedRoute keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Router::urlSigned settings.keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3361,7 +4160,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Secret::reveal value: reveal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::reveal_and_the_password_helpers_are_the_only_launderers_of_secret",
+        "case:tests/conformance/reject/reveal-removes-secret-and-not-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3373,13 +4176,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Secret::revealBytes value: reveal",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::reveal_and_the_password_helpers_are_the_only_launderers_of_secret",
+        "case:tests/conformance/core/a-reveal-drops-the-secret-qualifier.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Serialize::decode payload: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3397,7 +4207,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::getSecret keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3427,7 +4240,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setLongLivedSecret keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3451,7 +4267,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setShortLivedSecret keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3469,13 +4288,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Signature::sign settings.keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Signature::verify keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3496,7 +4321,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\SignedCookie::open keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3511,7 +4339,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\SignedCookie::seal keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3538,13 +4369,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Socket::upgrade entry: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Socket::upgrade grants: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3556,25 +4393,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Sse::send event: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Sse::send id: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Sse::upgrade entry: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Sse::upgrade grants: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3586,7 +4435,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::delete disk: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3601,7 +4453,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::get disk: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3616,7 +4471,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::list disk: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3640,7 +4498,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Storage::put disk: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3754,7 +4615,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Str::format template: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3838,7 +4702,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Taint::assertTrusted value: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/assert-trusted-removes-tainted-and-refuses-a-secret.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3850,13 +4717,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Taint::assertTrustedBytes value: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/assert-trusted-bytes-removes-tainted-and-refuses-a-secret-or-a-string.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerCli answers: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3874,13 +4747,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerHttp url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerMail reply: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3898,13 +4777,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerProcess path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerSocket frames: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3916,7 +4801,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerSocket url: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4164,7 +5052,8 @@
       "path": "Core\\Test::request options.mount: sink",
       "state": "guarded",
       "guards": [
-        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst",
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
       ]
     },
     {
@@ -4173,7 +5062,8 @@
       "path": "Core\\Test::request options.mountName: sink",
       "state": "guarded",
       "guards": [
-        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst"
+        "case:tests/conformance/core/text-inside-an-object-or-an-issue-reads-back-tainted.nvst",
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
       ]
     },
     {
@@ -4246,7 +5136,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Date::format pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4258,7 +5151,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Date::parse format: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4270,7 +5166,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\DateTime::format pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4282,7 +5181,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\DateTime::parse format: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4312,7 +5214,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\TimeOfDay::format pattern: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4330,19 +5235,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Topic::publish topic: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Topic::subscribe topic: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Topic::unsubscribe topic: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4357,25 +5271,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Totp::check secret: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Totp::code secret: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uri::encodeComponent s: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uri::encodeFormValue s: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4387,13 +5313,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uri::signed settings.keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uri::verifySignature keys: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4516,67 +5448,100 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Node::find selector: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Node::findAll selector: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::startElement name: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeAttribute name: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeAttribute value: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeCdata text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeComment text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeDoctype name: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeInstruction data: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeInstruction target: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml\\Writer::writeText text: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4591,7 +5556,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::createForFile path: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4615,7 +5583,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::extract destination: sink",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/sinks.rs::every_sink_refuses_a_tainted_and_a_secret_value_and_takes_a_plain_one"
+      ]
     },
     {
       "claim": "Qualifier bypass",
