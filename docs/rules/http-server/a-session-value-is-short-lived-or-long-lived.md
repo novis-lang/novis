@@ -24,6 +24,11 @@ bound to a second cookie:
 - A session opened by `openWithIdentifier` has no browser, so its short-lived values are bound to the
   identifier alone and no token is checked.
 
+**A long-lived value is visible only while the long clock runs.** The short clock alone keeps a record
+alive while it is used, and a session opened by `openWithIdentifier` never moves the long clock by
+reading. So at load a value whose long clock ended is absent, and the write-back deletes it, as it
+deletes a short-lived one that is not visible. The next long-lived write starts a new clock.
+
 Both cookies take every other attribute from `[http.cookies]`
 (`rule:http-server/cookies-are-secure-httponly-and-lax`).
 

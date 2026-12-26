@@ -6753,7 +6753,12 @@
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-stdlib/src/session",
       "path": "who reads a session entry, and what a client chooses of its key",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/session.rs::a_session_one_application_wrote_is_absent_in_another_on_every_store",
+        "test:crates/nvs-stdlib/src/session.rs::only_issue_inserts_a_session_row",
+        "test:crates/nvs-stdlib/src/session.rs::a_long_lived_value_is_gone_once_its_clock_ends_on_any_store"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

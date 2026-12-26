@@ -1,5 +1,16 @@
 {
   "entries": [
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Session::setLongLived",
+        "Core\\Session::setLongLivedSecret",
+        "Core\\Session::openWithIdentifier"
+      ],
+      "text": "A long-lived session value is now deleted when its `[session] long_lived` time ends. Before, a session that a program opened with `Core\\Session::openWithIdentifier` kept such a value for as long as the session was used."
+    },
 
     {
       "kind": "fixed",

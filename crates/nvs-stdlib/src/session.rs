@@ -1701,6 +1701,11 @@ fn fresh_session() -> nvs_runtime::Session {
 /// no token is checked for it. A value that is not visible is removed from the request's copy and
 /// marked touched, so the write-back deletes it from the store: one write per browser restart.
 ///
+/// **A long-lived value is visible only while the long clock runs.** The short clock alone keeps
+/// the record alive for as long as it is used, and a session opened by hand never moves the long
+/// clock by reading. An ended value is removed as an invisible short-lived one is, and the clock
+/// with it, so the next long-lived write starts a new one.
+///
 /// **The short clock's half rule** (`rule:http-server/session-expiry-belongs-to-the-store`): a
 /// record whose short clock has less than half of its time left counts as changed, so the
 /// write-back refreshes it. It applies where short-lived values are visible, and to a record with
@@ -1732,17 +1737,28 @@ fn opened_record(
         stored: true,
         ..fresh_session()
     };
-    if !visible {
+    let long_ended = now >= record.long_until;
+    if !visible || long_ended {
         let hidden: Vec<Vec<u8>> = session
             .entries
             .keys()
-            .filter(|key| !session.long.contains(*key))
+            .filter(|key| {
+                if session.long.contains(*key) {
+                    long_ended
+                } else {
+                    !visible
+                }
+            })
             .cloned()
             .collect();
         for key in hidden {
             session.entries.remove(&key);
+            session.long.remove(&key);
             session.touched.insert(key);
             session.dirty = true;
+        }
+        if long_ended {
+            session.long_until = 0;
         }
     }
     if (visible || session.long.is_empty()) && past_half(record.short_until, short_lived(ctx), now)
@@ -5992,6 +6008,63 @@ mod tests {
                     moved > long_until,
                     refreshed,
                     "{word}: with {left}% of the long clock left, the read moves it: {refreshed}"
+                );
+            }
+        }
+    }
+
+    /// `rule:http-server/a-session-value-is-short-lived-or-long-lived`: a long-lived value whose
+    /// clock ended is gone, also while the short clock keeps the record alive. A session the
+    /// program opens by hand moves only the short clock, so it reaches that state by being used.
+    /// The write-back deletes the value, so a later long-lived write does not bring it back.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_long_lived_value_is_gone_once_its_clock_ends_on_any_store() {
+        let (short_lived, _) = lifetimes();
+        for (word, backend) in BACKENDS {
+            for by_hand in [true, false] {
+                let mut server = Ctx::buffered();
+                let (store, _kept) = a_store(&mut server, "session-long-ended", *backend);
+                let now = crate::queue::now_millis();
+                stored_with(
+                    &store,
+                    LIVE,
+                    &ints(&[("cart", 3), ("consent", 1)]),
+                    &longs(&["consent"]),
+                    Some(SHORT_TOKEN),
+                    (now + short_lived, now - 1),
+                );
+
+                let mut late = returning(&store, LIVE, Some(SHORT_TOKEN), by_hand);
+                assert_eq!(
+                    got_int(&mut late, "consent"),
+                    None,
+                    "{word}: the long clock ended 1 ms ago, so the value is gone"
+                );
+                assert_eq!(
+                    got_int(&mut late, "cart"),
+                    Some(3),
+                    "{word}: the short-lived value is not on the long clock"
+                );
+                ended(late, &store);
+
+                let mut next = returning(&store, LIVE, Some(SHORT_TOKEN), by_hand);
+                set_with(
+                    &mut next,
+                    super::nvs_core_session_set_long_lived::HELPER,
+                    "theme",
+                    2,
+                );
+                ended(next, &store);
+                let record = record_under(&store, LIVE).expect("the session is kept");
+                assert_eq!(
+                    record.entries,
+                    ints(&[("cart", 3), ("theme", 2)]),
+                    "{word}: the first write-back deleted the ended value"
+                );
+                assert!(
+                    record.long_until > now + short_lived,
+                    "{word}: the new long-lived value has a long clock of its own"
                 );
             }
         }
