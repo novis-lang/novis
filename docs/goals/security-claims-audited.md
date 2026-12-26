@@ -146,6 +146,15 @@ false for a map. It costs a second key type to learn, and nothing at run time. S
 `array<tainted string, T>` of a class would refuse correct programs for keys no document can reach.
 `rule:security/taint-propagation` has the reason.
 
+**A callable whose result contains a `secret` becomes no bare `callable` and no `mixed`.** The checker knows the
+signature of each anonymous function and method reference, so the refusal is a compile error and costs nothing at run time. A
+throw at the call would miss `Core\Task::all`, which calls the callable itself. It costs a program the full type,
+`callable(): secret string`. A `Core` parameter declared `callable` still takes one, because `Core\Arr::sort` may compare by
+a secret.
+
+**`as` to a written signature compiles only where an assignment does.** A callable has no signature at run time, so `as` could
+only trust the text. A test such as `$f is callable(): string` is the checked way.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -264,9 +273,10 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **Five new leaks of a mark are confirmed
-and not fixed.** Each was seen in the output of a small program on the debug build. They are the first items of `### Next`. The
-last session changed no code, no test and no row of the register.
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **Six leaks of a mark are confirmed and
+not fixed, and one of them also breaks memory safety.** Each was seen in the output of a small program on the debug build. They
+are the first items of `### Next`. The last session read the code of the callable leaks, found the one of `secret mixed`, and settled the
+design of the fix (§ *Standing decisions*). It changed no code, no test and no row of the register.
 
 The holes found before are fixed, each with a case and an entry in `changes.json`. The last two came from the suspects of
 `calls.rs`:
@@ -294,17 +304,37 @@ pushed, so the sweep names these jobs until a push. The next push shows whether 
 In the snippets, `V::s()` returns `secret string`, `V::t()` returns `tainted string`, and `K` is an empty class. Each fix needs its
 case, its `changes.json` entry with a CVSS vector, and the search of its pattern that § *Standing decisions* asks for.
 
-- [ ] `crates/nvs-runtime/src/callable.rs:717`, `call_callable_from_nvs`: a call through a bare `callable` gives a `secret` result as
-  plain `mixed`. `callable $f = V::s; echo $f();` prints it. So do `fn() => V::s()`, a `mixed` value after `is callable`, and a
-  callable that a method or a property gave through `mixed`. Suggested fix, not built: throw as
-  `crates/nvs-runtime/src/dispatch.rs:546` does for a method. The callable's class needs `invoke` in `secret_returns`, which is an
-  empty list at `crates/nvs-ir/src/lower/anon_fn.rs:338` and `:1299`. A typed call (`TagCheck::Proven`) must stay allowed. A check at
-  the assignment alone would miss the callables read through `mixed`.
-- [ ] `crates/nvs-types/src/expr/operators.rs:143`: `as` to a written signature drops both marks.
-  `(V::t as callable(): string)()` is a plain `string`, also from a `callable(): tainted string` variable, and `callable(): mixed` drops
-  `secret`. A `callable(string): string` also converts to `callable(tainted string): string`, so its body reads a visitor's text as
-  plain. `is` with a signature gave `false` in the same programs, because its marker compares the whole signature
-  (`crates/nvs-ir/src/lower/expr.rs:9736`). Read how `as` is lowered first.
+- [ ] `crates/nvs-types/src/expr/operators.rs:2478`, `reject_untestable_object_target`: **`as` to a written signature checks
+  nothing, and a wrong one reads a value at the wrong type.** With `V::one()` that returns `int`,
+  `callable $f = V::one; string $x = ($f as callable(): string)();` reads the number as a pointer and the process stops.
+  `callable(): int` as `callable(): string` does the same, and so does a `mixed` value after `is object`. The same conversion
+  drops `tainted` and `secret`. Fix, not built: accept a `Ty::CallableSig` target only where `is_assignable` does, and
+  report `E0711` for the rest, with `is` in the help. `as callable` from a signature needs the same question, so that the next
+  item holds there. `E0709` for `as ?callable(): string` says that the conversion cannot fail, which is wrong too
+  (`nullable_conversion_is_total`, `:2243`). A search found no published program that uses the form.
+  `mixed as int|(callable(): string)` is safe: a call of its result gives `mixed`. `mixed as {f: callable(): string}` throws.
+- [ ] `crates/nvs-types/src/expr/quals.rs:1800`, `contains_secret`, and `crates/nvs-types/src/expr/assign.rs:548`: a call through a
+  bare `callable` gives a `secret` result as plain `mixed`. `callable $f = V::s; echo $f();` prints it. So do
+  `fn() => V::s()`, `$f->call(null)`, a callable that a method returns, one that returns `array<secret string>`, and
+  `Core\Json::encode(Core\Task::all({a: $f}))`. Fix, not built:
+  - `contains_secret` reads the `ret` of a `Ty::CallableSig`. That refuses `mixed`, and it marks a property or a method
+    whose type is such a callable.
+  - The arm at `:548` refuses a signature whose `ret` contains a `secret`, with a help that names the full type.
+    `Core\Task::runAfterResponse` already refuses one, because it takes `callable(): mixed`.
+  - A `Core` parameter or option declared `callable` still takes one: `check_arg_admitting_quals`
+    (`crates/nvs-types/src/expr/args.rs:968`, whose `admitted.core` tells a `Core` row), the options at `:1333` and the
+    generic path at `:2588`. `Core\Arr::sort` with `{by: fn(int $x) => V::s()}` must stay allowed. A `Core\Task::all` field
+    keeps its own type and must stay allowed too.
+  - Not checked: what `Core\Cli::ask`'s `validate` and `Core\Cli::select`'s `labels` print of a secret result.
+    `Core\Out::capture`'s `through` throws and does not print it.
+- [ ] `crates/nvs-types/src/expr/args.rs:477`, `key_values`: `Core\Arr::groupCounts($a, {by: $b})` with `$b` a bare `callable`
+  gives a `tainted` or a `secret` result as a plain key. Fix, not built: a bare `callable` gives `mixed` there, so
+  `check_key_marks` refuses it as it refuses a written function that returns `tainted`.
+- [ ] `crates/nvs-types/src/narrow.rs:86`, a place to start and not a confirmed cause: a `secret mixed` variable loses the mark
+  after `is object` and after `is callable`. `secret mixed $m = {a: V::s()}; if ($m is object) { echo $m->a; }` prints the
+  secret, and `secret mixed $m = V::s; if ($m is callable) { echo $m(); }` does too. `is {a: string}` is refused with
+  `E0851`, and what `is` with a `tainted` shape gives was not run. Neither `object` nor `callable` can have the mark, so
+  refusing the test is the likely fix.
 - [ ] `crates/nvs-types/src/expr/type_test.rs:559`, `qualified_atom`, and `:458`, `reject_unanswerable_target`: `is` with a generic class
   tests the class alone. A `mixed` that has an `Iterator<tainted string>` passes `is Iterator<string>`, and one that has a
   `Core\ObjectMap<K, tainted string>` passes `is Core\ObjectMap<K, string>`. An `object` that has a `Core\ObjectMap<K, secret string>`
@@ -313,9 +343,7 @@ case, its `changes.json` entry with a CVSS vector, and the search of its pattern
 - [ ] `crates/nvs-types/src/expr/assign.rs:420`: a `Core\ObjectMap<K, secret string>` becomes an `object`, also inside an
   `array<object>`, and `Core\Debug::dump` and `Core\Log::write` then print the value. The `Ty::Class` arm returns `true`, and the
   `Ty::Shape` arm beside it asks `contains_secret`. Suggested fix, not built: ask it for a class with type arguments too.
-- [ ] `crates/nvs-stdlib/src/arr.rs:2340`, `COUNT_BY_OPTION`: `Core\Arr::groupCounts($a, {by: $b})` with `$b` a bare `callable` gives a
-  `secret` or a `tainted` result as a plain key. An anonymous function that returns a `secret`, written in the call, is refused with
-  `E0896`.
+  `callable(): object` also takes a function that returns such a map. An array literal at `array<object>` is refused with `E0824`.
 - [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
   rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
   found tests for most of them. Open each test before its row names it:
@@ -336,7 +364,7 @@ case, its `changes.json` entry with a CVSS vector, and the search of its pattern
   The other parts of the debug viewer, and the compiler's rewrites, have no guard chosen.
 - [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above,
   `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
-  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. The five
+  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. The
   leaks above hold that row back. `a_tainted_operand_gives_a_tainted_result_in_every_form`
   (`crates/nvs-types/tests/taint_every_form.rs:519`) covers `match`, `yield` and `catch` for `tainted`, and
   `a_throwable_message_is_tainted_and_a_new_error_takes_one` covers a message. For `json.rs`, these were read and fit:
@@ -350,6 +378,8 @@ case, its `changes.json` entry with a CVSS vector, and the search of its pattern
 
 These may be red in the full gate:
 
+- After the callable fixes: a case or a Rust test that puts a function with a `secret` result into a `callable`, or that
+  gives `Core\Arr::groupCounts` a bare `callable`.
 - A case or a Rust test with an `extend` block on a generic `Core` class whose body gives text out of a type variable as a plain
   `string`, or one that compares the type of a method reference to an encoder, or the text of E0895's card.
 - A page or test that reads `docs/examples/lang/classes/extend-blocks/about.md`, which does not name the two new limits yet.
