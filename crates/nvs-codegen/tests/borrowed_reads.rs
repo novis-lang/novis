@@ -60,6 +60,23 @@ class Holder {
         return "!";
     }
 
+    public function steps(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $this->replace();
+        }
+    }
+
+    // The generator stops inside its `try`, so its release runs the `finally`.
+    public static function started(Iterator<int> $steps): Iterator<int> {
+        foreach ($steps as int $step) {
+            break;
+        }
+        return $steps;
+    }
+
     public function yearFormat(): string {
         $this->replace();
         return "yyyy";
@@ -159,6 +176,15 @@ fn statement(site: OperandSite, read: &str) -> Option<String> {
         // The key replaces the array before the element is read.
         OperandSite::Destructure => read.strip_suffix("[0]").map(|array| {
             format!("[$h->zero() => string $first] = {array};\necho $first . \"!\";\n")
+        }),
+        // The spread replaces the entry at `k`, and the `finally` of the
+        // generator there replaces the array the spread still reads.
+        OperandSite::Spread => read.strip_suffix("[0]").map(|array| {
+            format!(
+                "{array} = [\"k\" => \"\", \"v\" => \"old-\" . $n . \"-abcdefghijklmnop\"];\n\
+                 array<mixed> $all = [\"k\" => Holder::started($h->steps()), ...{array}];\n\
+                 echo $all[\"v\"] as string, \"!\";\n"
+            )
         }),
         // `borrowed_stores.rs` runs the store sites.
         site if site.is_store() => None,

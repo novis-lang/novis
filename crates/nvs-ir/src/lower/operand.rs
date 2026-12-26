@@ -172,6 +172,10 @@ pub enum OperandSite {
     TypeTest,
     /// The array a destructuring takes apart, read again after each key.
     Destructure,
+    /// The subject of a `...` that is not the first entry of an array literal
+    /// or a variadic tail. An entry it copies may replace an earlier one, and
+    /// the release of that value may run a `finally`.
+    Spread,
 }
 
 impl OperandSite {
@@ -192,6 +196,7 @@ impl OperandSite {
         OperandSite::StoreKey,
         OperandSite::TypeTest,
         OperandSite::Destructure,
+        OperandSite::Spread,
     ];
 
     /// Whether the site is a store's, which `nvs-codegen`'s `borrowed_stores`
@@ -513,6 +518,28 @@ impl Lowering<'_> {
             return true;
         }
         self.hold_borrowed(site, e, v, later, cur)
+    }
+
+    /// Stages the subject `e` of a `...`, lowered to `(v, ty)`, where this
+    /// frame owns a reference to it: a fresh value, or a borrow the copy can
+    /// free.
+    ///
+    /// `replaces` is whether the array under construction may have an entry
+    /// at a key that is not an integer. The copy then replaces it, and its
+    /// release may run a `finally` that writes the storage `e` was read from.
+    /// With no such entry the copy releases nothing, and the borrow is free.
+    pub(crate) fn stage_spread_subject(
+        &mut self,
+        e: &Expr,
+        (v, ty): (ValueId, Ty),
+        replaces: bool,
+        cur: BlockId,
+    ) {
+        let later = Later::NONE.then_code(replaces);
+        let owner = self.borrowed_operand(OperandSite::Spread, e, (v, ty), later, cur);
+        if ty.is_refcounted() && owner != OperandOwner::Slot {
+            self.own_temporary(v);
+        }
     }
 
     /// Holds the receiver of the slot a store writes while `later` runs, and

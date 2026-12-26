@@ -8193,13 +8193,16 @@ impl<'a> Lowering<'a> {
             let mut array_v = array.0;
             let slot = self.temporaries_mark();
             self.own_temporary(array_v);
-            for item in items {
+            for (index, item) in items.iter().enumerate() {
                 if item.spread {
                     let mark = self.temporaries_mark();
                     let (subject, subject_ty) = self.lower_expr(&item.value, None, env, cur);
-                    if subject_ty.is_refcounted() && !self.sole_operand_borrowed(&item.value) {
-                        self.own_temporary(subject);
-                    }
+                    // An entry with no key has an integer key, which no
+                    // spread writes again.
+                    let replaces = items[..index]
+                        .iter()
+                        .any(|earlier| earlier.spread || earlier.key.is_some());
+                    self.stage_spread_subject(&item.value, (subject, subject_ty), replaces, *cur);
                     array_v = self
                         .emit_fallible(
                             *cur,

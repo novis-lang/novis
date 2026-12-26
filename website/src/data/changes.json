@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Task::all",
+        "lang:types/array-t"
+      ],
+      "text": "`Core\\Task::all` no longer uses memory that is already free when one task replaces the function of another task in the same object. The same is fixed for a spread such as `[\"k\" => $x, ...$this->rows]`, when the `finally` block of a replaced generator changes `$this->rows`."
+    },
+    {
+      "kind": "fixed",
       "breaking": true,
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",

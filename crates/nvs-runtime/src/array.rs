@@ -4218,9 +4218,13 @@ pub unsafe extern "C" fn nvs_array_spread(
         // borrows a receiver — so this handle must not run its own drop.
         let source = std::mem::ManuallyDrop::new(NvsArray::from_raw(subject));
         // Every read below takes its own scoped borrow of the subject's
-        // table, so a write into `handle` never overlaps one. They are two
-        // arrays in any case: the destination is the literal under
-        // construction and nothing else can name it yet.
+        // table, so a write into `handle` never overlaps one. `set` releases
+        // the value it replaces, and that release may run a `finally`. That
+        // code reaches neither array. The destination is the literal under
+        // construction, which nothing else can name yet. The subject has the
+        // caller's reference beside the one of the property it was read from,
+        // so a write through that property copies it first
+        // (`nvs_ir`'s `Lowering::stage_spread_subject`).
         let mut refused = None;
         // Room for every entry is reserved once, so the loop below grows the
         // destination's store at most once. A spread whose entries do not fit
@@ -4236,8 +4240,8 @@ pub unsafe extern "C" fn nvs_array_spread(
                 over_ceiling = true;
                 break;
             }
-            // The subject is held live for the call, and this loop runs no
-            // program code, so the entry `next_slot` named is still there.
+            // The subject is held live for the call and no program code
+            // changes it, so the entry `next_slot` named is still there.
             let (Some(value), Some(key)) = (source.value_at(slot), source.slot_key(slot)) else {
                 continue;
             };

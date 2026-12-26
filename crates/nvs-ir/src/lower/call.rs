@@ -519,7 +519,7 @@ impl<'a> Lowering<'a> {
             // containing a spread does with the array it is building.
             let slot = self.temporaries_mark();
             self.own_temporary(array);
-            for arg in &rest[spread_from..] {
+            for (index, arg) in rest[spread_from..].iter().enumerate() {
                 assert!(
                     arg.spread,
                     "nvs-ir: a positional argument follows a `...` in a variadic tail — \
@@ -530,9 +530,9 @@ impl<'a> Lowering<'a> {
                 // is this frame's to release on whichever edge the copy takes.
                 let (subject, subject_ty) = self.lower_expr(&arg.value, None, env, cur);
                 plain &= subject_ty == Ty::Array && self.exprs.is_plain_array(arg.value.span);
-                if subject_ty.is_refcounted() && !self.sole_operand_borrowed(&arg.value) {
-                    self.own_temporary(subject);
-                }
+                // The written arguments have integer keys, which no spread
+                // writes again, so only an earlier spread's entry is replaced.
+                self.stage_spread_subject(&arg.value, (subject, subject_ty), index > 0, *cur);
                 array = self
                     .emit_fallible(
                         *cur,

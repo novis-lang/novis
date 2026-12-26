@@ -39,11 +39,20 @@
 //!
 //! **A job's captures are borrowed, not owned**, which is what discharges the
 //! release obligation [`Job`](nvs_runtime::host::Job) documents for a job that
-//! is dropped without ever being called: the callable a field holds and the
-//! element `map` passes both belong to *this* frame's arguments, which outlive
-//! the group by construction — the call does not return while a child is still
-//! running, and a cancelled parent's children are unwound without being
-//! resumed. The one thing a job owns is `map`'s rendered `$key`, and it owns it
+//! is dropped without ever being called. This frame outlives the group: the
+//! call does not return while a child is still running, and a cancelled
+//! parent's children are unwound without being resumed. What a job borrows
+//! stays alive for as long, although a child may write the property it came
+//! from:
+//!
+//! - `map`'s elements and its callback. The compiled caller holds both
+//!   arguments, so a child's write copies the array first
+//!   (`rule:expressions/an-operand-keeps-its-value-while-later-operands-run`).
+//! - `all`'s callables. An object is changed in place, so a child can replace
+//!   a field of the held argument. `all` therefore holds each callable itself.
+//!   **What it spends:** one retain and one release per field.
+//!
+//! The one thing a job owns is `map`'s rendered `$key`, and it owns it
 //! as a Rust `String` rather than as a [`Value`] precisely so that dropping the
 //! job releases it with no `Drop` of our own to remember.
 //!
@@ -486,8 +495,14 @@ nvs_runtime::nvs_helper! {
         // (`E0878`), and a field typed bare `callable` reaches here unproven.
         // Each child is called with no arguments, so such a field throws here,
         // before any child starts.
+        //
+        // `callables` holds one reference to each until every child is over,
+        // because a child may replace a field of the argument — the module
+        // doc's paragraph on what a job captures.
+        let mut callables = Vec::with_capacity(shape.field_count());
         for slot in 0..shape.field_count() {
-            let arity = nvs_runtime::callable_arity(shape.field(slot))?;
+            let callable = shape.field(slot);
+            let arity = nvs_runtime::callable_arity(callable)?;
             if arity > 0 {
                 return Err(Fault::thrown_as(
                     ThrownClass::Logic,
@@ -497,13 +512,19 @@ nvs_runtime::nvs_helper! {
                     ),
                 ));
             }
+            #[expect(
+                unsafe_code,
+                reason = "the field of a live object owns a reference to its \
+                          value, and no program code runs between the read and \
+                          this retain"
+            )]
+            callables.push(unsafe { OwnedValue::retained(callable) });
         }
 
-        // Every callable is *borrowed* from the argument's slot — the module
-        // doc's paragraph on what a job captures owns why nothing is retained.
-        let jobs: Vec<Job> = (0..shape.field_count())
-            .map(|slot| {
-                let callable = shape.field(slot);
+        let jobs: Vec<Job> = callables
+            .iter()
+            .map(|held| {
+                let callable = held.get();
                 Box::new(move |ctx: &mut Ctx| call_child(ctx, callable, &[])) as Job
             })
             .collect();

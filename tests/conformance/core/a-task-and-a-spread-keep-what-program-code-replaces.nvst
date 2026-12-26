@@ -1,0 +1,110 @@
+--TEST--
+`Core\Task::all` keeps each function and `Core\Task::map` each element when a task replaces them, and a spread keeps its array when the `finally` of a replaced generator replaces it — `rule:expressions/an-operand-keeps-its-value-while-later-operands-run`
+--FILE--
+<?nvs
+// covers: Core\Task::all, Core\Task::map
+final class Holder {
+    public ?{a: callable(): string, b: callable(): string} $tasks = null;
+    public array<string> $items = [];
+    public array<mixed> $entries = [];
+    public array<string> $fill = [];
+
+    // New strings that take the memory something else just freed.
+    public function fill(): void {
+        for (int $i = 0; $i < 200; $i++) {
+            $this->fill[] = Core\Str::repeat("z", 30);
+        }
+    }
+
+    public function build(): void {
+        string $x = Core\Str::repeat("q", 30);
+        $this->tasks = {
+            a: fn(): string => {
+                $this->swap();
+                return "a";
+            },
+            b: fn(): string => $x . "!",
+        };
+    }
+
+    // The object of the running call changes in place.
+    public function swap(): void {
+        var $tasks = $this->tasks;
+        if ($tasks != null) {
+            $tasks->b = fn(): string => "new";
+        }
+        $this->fill();
+    }
+
+    public function entries(): void {
+        $this->entries = ["k" => "first"];
+        for (int $i = 0; $i < 3; $i++) {
+            $this->entries["x" . $i] = Core\Str::repeat("e", 30);
+        }
+    }
+
+    public function steps(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            $this->entries = [];
+            $this->fill();
+            echo "replaced\n";
+        }
+    }
+}
+
+final class Main {
+    // The generator stops inside its `try`, so its release runs the `finally`.
+    public static function started(Iterator<int> $steps): Iterator<int> {
+        foreach ($steps as int $step) {
+            break;
+        }
+        return $steps;
+    }
+
+    public static function show(array<mixed> $entries): void {
+        foreach ($entries as mixed $entry) {
+            echo $entry as string, "\n";
+        }
+    }
+
+    public static function run(): void {
+        Holder $h = new Holder();
+        $h->build();
+        var $tasks = $h->tasks;
+        if ($tasks != null) {
+            var $all = Core\Task::all($tasks);
+            echo $all->a, " ", $all->b, "\n";
+        }
+
+        for (int $i = 0; $i < 3; $i++) {
+            $h->items[] = Core\Str::repeat("m", 30);
+        }
+        array<string> $mapped = Core\Task::map($h->items, fn(string $item): string => {
+            $h->items["1"] = "";
+            $h->items["2"] = "";
+            $h->fill();
+            return $item . "!";
+        });
+        foreach ($mapped as string $item) {
+            echo $item, "\n";
+        }
+
+        $h->entries();
+        Main::show(["k" => Main::started($h->steps()), ...$h->entries]);
+    }
+}
+
+Main::run();
+--EXPECT--
+a qqqqqqqqqqqqqqqqqqqqqqqqqqqqqq!
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm!
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm!
+mmmmmmmmmmmmmmmmmmmmmmmmmmmmmm!
+replaced
+first
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
+eeeeeeeeeeeeeeeeeeeeeeeeeeeeee
