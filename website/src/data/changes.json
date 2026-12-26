@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Net::connectLocal",
+        "Core\\Net::listenLocal"
+      ],
+      "text": "`Core\\Net::connectLocal` and `Core\\Net::listenLocal` now open only the socket path that they checked. If a link replaces a part of the path after the check, the call throws an error. Before, the call could connect to a socket that `net.local` did not allow, or create one in another folder."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:L/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::open"
       ],
       "text": "`Core\\Db::open` now opens only the SQLite file that it checked. If a link replaces a part of the path after the check, the call throws an error. Before, the call could open a database in a folder that the program had no permission for."

@@ -39,8 +39,17 @@ the path `capability::resolve_for` checked, and so is each part file of a profil
 its file system (`crates/nvs-db/src/sqlite/files.rs`) opens the database, its journal and its
 write-ahead log only where the path has no link in it at that moment, and compares the path and the open
 database once more after the open. Whoever replaces the folder twice during that one open, at the right
-two moments, is not stopped. That bound is SQLite's, and no other door has it. A `[db.<name>]` block's
+two moments, is not stopped. That bound is SQLite's, and only the socket doors on macOS have one like it. A `[db.<name>]` block's
 path is the operator's and may lead through links.
+
+`Core\Net::connectLocal` and `Core\Net::listenLocal` check `net.local` on the resolved path, and the
+system calls of a socket take a name and no handle. On Linux the walk opens the socket's entry, or the
+folder a new socket goes into, and the call gets that handle's name under `/proc/self/fd`. A system with
+no `/proc` gets an `IOError`. macOS has no such name, so there the path is walked before and after the
+call, and a different entry closes the socket before the program has it. Whoever replaces the path and
+puts it back during that one call is not stopped, and a socket file created behind a planted link stays
+there. The socket of a `[db.<name>]` or a `[cache.shared]` block is the
+operator's path and may lead through links.
 
 A link that already exists when the door is called is unchanged in meaning: the resolution follows it,
 the grant is checked on its target, and the walk opens the target. Only a link that appears between the
@@ -66,6 +75,8 @@ reparse point is opened once more to read its tag.
 
 **Declined:**
 
+- **Moving into the folder on macOS and using a relative name.** The per-thread way to do that is not in
+  the system's documented interface, and the name itself could still be a link.
 - **The walk for `script.spawn`.** Whoever can replace a folder of the granted tree with a link can also put
   any script there, so the link gives them nothing more.
 - **A file system of our own for SQLite, down to the locks,** which would open through the walk. It

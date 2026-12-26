@@ -302,11 +302,7 @@ pub fn remove_dir(path: &Path) -> io::Result<()> {
 pub fn metadata(path: &Path) -> io::Result<std::fs::Metadata> {
     let found = entry_metadata(path)?;
     if found.file_type().is_symlink() {
-        return Err(io::Error::new(
-            io::ErrorKind::NotFound,
-            "the last name of this path is a link, and a link is not followed after the path \
-             was checked",
-        ));
+        return Err(last_name_is_a_link());
     }
     Ok(found)
 }
@@ -380,6 +376,99 @@ pub(crate) fn same_file(a: &File, b: &File) -> io::Result<bool> {
 /// could not be opened or created, such as a file where a folder was expected.
 pub(crate) fn create_dirs(path: &Path) -> io::Result<()> {
     walk(path, true).map(drop)
+}
+
+/// What `connect` gives for the socket at `path`, reached with no link followed.
+///
+/// `path` is resolved, and the system calls of a socket take a name and no folder handle. On Linux
+/// the folder is walked, the socket is opened as an entry, and `connect` gets the name of that open
+/// handle under `/proc/self/fd`, so it reaches that entry whatever the path names by then.
+/// Elsewhere [`connect_compared`] is the way, and its doc states the bound.
+///
+/// **What it spends:** one open per level of the path on Linux, and two elsewhere.
+///
+/// # Errors
+///
+/// [`link_refused`] when a folder of `path` is a link, `NotFound` for a link at its last name, and
+/// `connect`'s own.
+#[cfg(unix)]
+pub fn connect_local<T>(
+    path: &Path,
+    connect: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<T> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let (parent, name) = split(path)?;
+        let entry = sys::socket_at(&walk(parent, false)?, name)?;
+        connect(&sys::handle_path(&entry)?)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    connect_compared(path, connect)
+}
+
+/// What `bind` gives for a new socket at `path`, created with no link followed: [`connect_local`]
+/// for the name's folder, since the name itself must not exist yet. `bind(2)` follows no link at
+/// the last name.
+///
+/// # Errors
+///
+/// [`link_refused`] when a folder of `path` is a link, and `bind`'s own.
+#[cfg(unix)]
+pub fn bind_local<T>(path: &Path, bind: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    {
+        let (parent, name) = split(path)?;
+        let dir = walk(parent, false)?;
+        bind(&sys::handle_path(&dir)?.join(name))
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "android")))]
+    bind_compared(path, bind)
+}
+
+/// [`connect_local`] where no name stands for an open handle: the entry is looked at beneath its
+/// folder before and after `connect`, and a different one closes the connection before a byte is
+/// sent. A path that is replaced and put back between the two looks is not noticed.
+#[cfg(all(unix, any(test, not(any(target_os = "linux", target_os = "android")))))]
+fn connect_compared<T>(path: &Path, connect: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+    let (parent, name) = split(path)?;
+    let before = sys::socket_identity(&walk(parent, false)?, name)?;
+    let connected = connect(path)?;
+    if sys::socket_identity(&walk(parent, false)?, name)? == before {
+        Ok(connected)
+    } else {
+        Err(link_refused())
+    }
+}
+
+/// [`bind_local`] as [`connect_compared`] connects: the folder is compared before and after. A
+/// socket that `bind` created behind a planted link is closed, and its name stays there.
+#[cfg(all(unix, any(test, not(any(target_os = "linux", target_os = "android")))))]
+fn bind_compared<T>(path: &Path, bind: impl FnOnce(&Path) -> io::Result<T>) -> io::Result<T> {
+    let (parent, _name) = split(path)?;
+    let before = sys::identity(&File::from(walk(parent, false)?))?;
+    let bound = bind(path)?;
+    if sys::identity(&File::from(walk(parent, false)?))? == before {
+        Ok(bound)
+    } else {
+        Err(link_refused())
+    }
+}
+
+/// The folder of `path` and its last name.
+#[cfg(unix)]
+fn split(path: &Path) -> io::Result<(&Path, &std::ffi::OsStr)> {
+    path.parent()
+        .zip(path.file_name())
+        .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))
+}
+
+/// `NotFound` for a link at the last name of a resolved path, which is not followed.
+fn last_name_is_a_link() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::NotFound,
+        "the last name of this path is a link, and a link is not followed after the path was \
+         checked",
+    )
 }
 
 /// The folder at `path`, opened from the root one level at a time, creating a missing level when
@@ -713,14 +802,56 @@ mod sys {
         }
     }
 
-    /// What `name` under `dir` is, for a file system whose listing does not say. A name that
-    /// cannot be read is [`super::Kind::Other`].
-    fn kind_at(dir: libc::c_int, name: &std::ffi::CStr) -> super::Kind {
+    /// The entry `name` under `dir`, opened to be named by [`handle_path`] and nothing else.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub(super) fn socket_at(dir: &Dir, name: &OsStr) -> io::Result<OwnedFd> {
+        let entry = File::from(open_at(dir.as_raw_fd(), &c_name(name)?, ENTRY_FLAGS, 0)?);
+        if entry.metadata()?.file_type().is_symlink() {
+            return Err(super::last_name_is_a_link());
+        }
+        Ok(entry.into())
+    }
+
+    /// The path that names what `handle` has open, for as long as `handle` is open.
+    ///
+    /// # Errors
+    ///
+    /// `/proc` is not mounted, so there is no such name. The checked path is not used in its
+    /// place, because a link in it would be followed.
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    pub(super) fn handle_path(handle: &OwnedFd) -> io::Result<std::path::PathBuf> {
+        let at = std::path::PathBuf::from(format!("/proc/self/fd/{}", handle.as_raw_fd()));
+        match std::fs::symlink_metadata(&at) {
+            Ok(_) => Ok(at),
+            Err(err) => Err(io::Error::other(format!(
+                "a socket path is opened through `/proc/self/fd`, which this system does not \
+                 have: {err}"
+            ))),
+        }
+    }
+
+    /// The device and file number of the entry `name` under `dir`. It is read by name, so the
+    /// socket itself is never opened as a file.
+    #[cfg(any(test, not(any(target_os = "linux", target_os = "android"))))]
+    pub(super) fn socket_identity(
+        dir: &Dir,
+        name: &OsStr,
+    ) -> io::Result<(libc::dev_t, libc::ino_t)> {
+        let stat = entry_stat(dir.as_raw_fd(), &c_name(name)?)?;
+        if stat.st_mode & libc::S_IFMT == libc::S_IFLNK {
+            return Err(super::last_name_is_a_link());
+        }
+        Ok((stat.st_dev, stat.st_ino))
+    }
+
+    /// `fstatat` of `name` under `dir`, following no link at the name.
+    fn entry_stat(dir: libc::c_int, name: &std::ffi::CStr) -> io::Result<libc::stat> {
         #[expect(
             unsafe_code,
-            reason = "`fstatat` without following the last name reads what a listed name is. The \
-                      descriptor is the open listing's own, the name outlives the call, and the \
-                      out-parameter is a zeroed stack `stat` this call owns exclusively."
+            reason = "`fstatat` without following the last name is the only way to read an entry \
+                      under a folder handle without opening it. The descriptor is one the caller \
+                      has open, the name outlives the call, and the out-parameter is a zeroed \
+                      stack `stat` this call owns exclusively."
         )]
         let (status, stat) = unsafe {
             let mut stat: libc::stat = std::mem::zeroed();
@@ -728,9 +859,19 @@ mod sys {
                 libc::fstatat(dir, name.as_ptr(), &raw mut stat, libc::AT_SYMLINK_NOFOLLOW);
             (status, stat)
         };
-        if status != 0 {
-            return super::Kind::Other;
+        if status == 0 {
+            Ok(stat)
+        } else {
+            Err(io::Error::last_os_error())
         }
+    }
+
+    /// What `name` under `dir` is, for a file system whose listing does not say. A name that
+    /// cannot be read is [`super::Kind::Other`].
+    fn kind_at(dir: libc::c_int, name: &std::ffi::CStr) -> super::Kind {
+        let Ok(stat) = entry_stat(dir, name) else {
+            return super::Kind::Other;
+        };
         match stat.st_mode & libc::S_IFMT {
             libc::S_IFDIR => super::Kind::Dir,
             libc::S_IFREG => super::Kind::File,
@@ -812,23 +953,8 @@ mod sys {
         if !matches!(err.raw_os_error(), Some(libc::ELOOP | libc::ENOTDIR)) {
             return err;
         }
-        #[expect(
-            unsafe_code,
-            reason = "`fstatat` without following the last name is the only way to ask whether a \
-                      name under a folder handle is a link. The descriptor is one this module \
-                      owns, the name outlives the call, and the out-parameter is a zeroed stack \
-                      `stat` this call owns exclusively."
-        )]
-        let is_link = unsafe {
-            let mut stat: libc::stat = std::mem::zeroed();
-            libc::fstatat(
-                dir.as_raw_fd(),
-                name.as_ptr(),
-                &raw mut stat,
-                libc::AT_SYMLINK_NOFOLLOW,
-            ) == 0
-                && stat.st_mode & libc::S_IFMT == libc::S_IFLNK
-        };
+        let is_link = entry_stat(dir.as_raw_fd(), name)
+            .is_ok_and(|stat| stat.st_mode & libc::S_IFMT == libc::S_IFLNK);
         if is_link { super::link_refused() } else { err }
     }
 }
@@ -1319,6 +1445,57 @@ mod tests {
         let dir = nvs_repo::scratch(&format!("beneath-{name}"));
         let canonical = std::fs::canonicalize(&dir).expect("canonical scratch folder");
         (dir, canonical)
+    }
+
+    /// The way of the platforms with no `/proc/self/fd`, run on every Unix: a path with no link
+    /// opens, a planted link is refused, and a swap during the call itself is noticed after it.
+    #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "opens a Unix socket, which Miri does not emulate")]
+    #[test]
+    fn a_compared_socket_path_is_refused_when_it_was_replaced() {
+        use std::os::unix::fs::symlink;
+        use std::os::unix::net::{UnixListener, UnixStream};
+        let (dir, _path) = nvs_repo::socket("out-a.sock");
+        let root = std::fs::canonicalize(&*dir).expect("canonical scratch folder");
+        let (inside, outside) = (root.join("in"), root.join("out"));
+        std::fs::create_dir(&inside).expect("inside");
+        std::fs::create_dir(&outside).expect("outside");
+        let _other = UnixListener::bind(outside.join("a")).expect("the socket outside");
+
+        let _own = bind_compared(&inside.join("a"), |at| UnixListener::bind(at)).expect("a bind");
+        connect_compared(&inside.join("a"), |at| UnixStream::connect(at)).expect("a connect");
+
+        let swap = || {
+            std::fs::rename(&inside, root.join("was")).expect("the folder moved away");
+            symlink(&outside, &inside).expect("the planted folder");
+        };
+        let back = || {
+            std::fs::remove_file(&inside).expect("the link removed");
+            std::fs::rename(root.join("was"), &inside).expect("the folder moved back");
+        };
+        let refused = link_refused().to_string();
+        let err = connect_compared(&inside.join("a"), |at| {
+            swap();
+            UnixStream::connect(at)
+        })
+        .expect_err("a swap during the connect");
+        assert_eq!(err.to_string(), refused);
+        let err = connect_compared(&inside.join("a"), |at| UnixStream::connect(at))
+            .expect_err("a swap before the connect");
+        assert_eq!(err.to_string(), refused);
+        back();
+        let err = bind_compared(&inside.join("b"), |at| {
+            swap();
+            UnixListener::bind(at)
+        })
+        .expect_err("a swap during the bind");
+        assert_eq!(err.to_string(), refused);
+        back();
+
+        symlink(outside.join("a"), inside.join("c")).expect("the planted name");
+        let err = connect_compared(&inside.join("c"), |at| UnixStream::connect(at))
+            .expect_err("a link at the last name");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[cfg_attr(

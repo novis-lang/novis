@@ -8157,7 +8157,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net::connectLocal: net.local",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed",
+        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",
@@ -8169,7 +8173,11 @@
       "claim": "Extension sandbox or capability escape",
       "table": "capabilities",
       "path": "Core\\Net::listenLocal: net.local",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/net.rs::a_socket_path_replaced_by_a_link_after_the_check_is_not_followed",
+        "test:crates/nvs-stdlib/src/net.rs::a_program_supplied_unix_path_is_refused_as_a_target_at_every_door"
+      ]
     },
     {
       "claim": "Extension sandbox or capability escape",

@@ -1524,13 +1524,13 @@ nvs_runtime::nvs_helper! {
 
         let path = text(&args[0], MEMBER, "path")?;
         let bound = within(args,1, MEMBER)?;
-        nvs_runtime::capability::require(
+        let at = nvs_runtime::capability::resolve_for(
             ctx,
             Cap::NetLocal,
-            Scope::Path(std::path::Path::new(path)),
+            std::path::Path::new(path),
             MEMBER,
         )?;
-        let socket = local_connection(path, bound, MEMBER)?;
+        let socket = local_connection(&at, bound, MEMBER)?;
         Ok(handle(ctx, &STREAM, Box::new(socket)))
     }
 }
@@ -1553,18 +1553,21 @@ nvs_runtime::nvs_helper! {
         const MEMBER: &str = r"Core\Net::listenLocal";
 
         let path = text(&args[0], MEMBER, "path")?;
-        nvs_runtime::capability::require(
+        let at = nvs_runtime::capability::resolve_for(
             ctx,
             Cap::NetLocal,
-            Scope::Path(std::path::Path::new(path)),
+            std::path::Path::new(path),
             MEMBER,
         )?;
-        let socket = local_listener(path, MEMBER)?;
+        let socket = local_listener(&at, MEMBER)?;
         Ok(handle(ctx, &LISTENER, Box::new(socket)))
     }
 }
 
 /// The local connection at `path`, waited out under `bound`.
+///
+/// `path` is the resolved one `net.local` was checked on, and a link planted in
+/// it since is not followed (`rule:security/writes-open-beneath-a-handle`).
 ///
 /// A `cfg` split and not a run-time check, because there is nothing to check at
 /// run time: `mio` carries no `AF_UNIX` transport on Windows, so a local socket
@@ -1578,8 +1581,12 @@ nvs_runtime::nvs_helper! {
 /// permission, a name too long — or [`no_local_transport`] where there is no
 /// transport to open one over.
 #[cfg(unix)]
-fn local_connection(path: &str, bound: Duration, member: &str) -> Result<Connected, Fault> {
-    NvsUnix::connect_timeout(path, bound)
+fn local_connection(
+    path: &std::path::Path,
+    bound: Duration,
+    member: &str,
+) -> Result<Connected, Fault> {
+    nvs_runtime::capability::connect_local(path, |at| NvsUnix::connect_timeout(at, bound))
         .map(Connected::Local)
         .map_err(|err| failed(member, &err))
 }
@@ -1590,7 +1597,11 @@ fn local_connection(path: &str, bound: Duration, member: &str) -> Result<Connect
 ///
 /// Always [`no_local_transport`], which is that whole answer.
 #[cfg(not(unix))]
-fn local_connection(_path: &str, _bound: Duration, member: &str) -> Result<Connected, Fault> {
+fn local_connection(
+    _path: &std::path::Path,
+    _bound: Duration,
+    member: &str,
+) -> Result<Connected, Fault> {
     Err(no_local_transport(member))
 }
 
@@ -1602,8 +1613,8 @@ fn local_connection(_path: &str, _bound: Duration, member: &str) -> Result<Conne
 /// The platform's, as [`failed`] shapes it — the path exists, its directory
 /// does not, no permission — or [`no_local_transport`].
 #[cfg(unix)]
-fn local_listener(path: &str, member: &str) -> Result<Bound, Fault> {
-    NvsUnixListener::bind(path)
+fn local_listener(path: &std::path::Path, member: &str) -> Result<Bound, Fault> {
+    nvs_runtime::capability::bind_local(path, |at| NvsUnixListener::bind(at))
         .map(Bound::Local)
         .map_err(|err| failed(member, &err))
 }
@@ -1614,7 +1625,7 @@ fn local_listener(path: &str, member: &str) -> Result<Bound, Fault> {
 ///
 /// Always [`no_local_transport`].
 #[cfg(not(unix))]
-fn local_listener(_path: &str, member: &str) -> Result<Bound, Fault> {
+fn local_listener(_path: &std::path::Path, member: &str) -> Result<Bound, Fault> {
     Err(no_local_transport(member))
 }
 
@@ -2625,6 +2636,50 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// `rule:security/writes-open-beneath-a-handle` for a socket: a folder replaced by a link after
+    /// `net.local` was checked leads neither end to a socket behind the link.
+    #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "opens a Unix socket, which Miri does not emulate")]
+    #[test]
+    fn a_socket_path_replaced_by_a_link_after_the_check_is_not_followed() {
+        use super::{local_connection, local_listener};
+        use std::time::Duration;
+
+        let (dir, _path) = nvs_repo::socket("in-app.sock");
+        let base = std::fs::canonicalize(&*dir).expect("the scratch folder");
+        let outside = base.join("out");
+        std::fs::create_dir(&outside).expect("a folder outside the grant");
+        let other = std::os::unix::net::UnixListener::bind(outside.join("a.sock"))
+            .expect("the socket no grant covers");
+        other.set_nonblocking(true).expect("a listener to poll");
+
+        // The folder of the checked path is a link by the time the socket is opened.
+        std::os::unix::fs::symlink(&outside, base.join("in")).expect("the planted folder");
+        let connected = local_connection(&base.join("in/a.sock"), Duration::from_secs(1), "M");
+        assert!(connected.is_err(), "the connect followed a planted folder");
+        let bound = local_listener(&base.join("in/b.sock"), "M");
+        assert!(bound.is_err(), "the bind followed a planted folder");
+        assert!(
+            !outside.join("b.sock").exists(),
+            "a socket was created behind the link"
+        );
+
+        // The socket's own name is a link by then.
+        std::os::unix::fs::symlink(outside.join("a.sock"), base.join("a.sock"))
+            .expect("the planted name");
+        let connected = local_connection(&base.join("a.sock"), Duration::from_secs(1), "M");
+        assert!(connected.is_err(), "the connect followed a planted name");
+        assert!(
+            other.accept().is_err(),
+            "the socket behind the link got a connection"
+        );
+
+        // A path with no link in it still opens at both ends.
+        let _bound = local_listener(&base.join("c.sock"), "M").expect("a plain path binds");
+        local_connection(&base.join("c.sock"), Duration::from_secs(1), "M")
+            .expect("a plain path connects");
     }
 
     /// `rule:security/a-path-is-not-a-url`: no door reads a scheme prefix, so

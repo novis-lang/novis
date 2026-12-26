@@ -57,6 +57,11 @@ pub use std::fs::File;
 /// What [`read_dir`] lists, re-exported for the same reason as [`Metadata`].
 pub use crate::beneath::{Entry, Kind};
 
+/// The two ways a member opens a socket by its path, once [`resolve_for`] checked
+/// [`Cap::NetLocal`] on it. They check no grant of their own.
+#[cfg(unix)]
+pub use crate::beneath::{bind_local, connect_local};
+
 use nvs_config::capability::{Cap, Scope};
 
 use crate::ctx::Ctx;
@@ -956,7 +961,8 @@ pub fn file_to_send(
 
 /// The door of a file the engine itself writes for the program: the resolved path `cap` was
 /// checked on. [`crate::TraceSink::create`] and [`crate::Profiler::create`] open that path and
-/// follow no link, so a link planted after this check fails the create.
+/// follow no link, so a link planted after this check fails the create. A Unix socket's path is
+/// checked here too, and `connect_local` and `bind_local` open it.
 ///
 /// # Errors
 ///
