@@ -410,6 +410,10 @@ pub(crate) fn carries_secret(ty: TypeId, interner: &TypeInterner) -> bool {
 /// lands and the qualifier cannot be written on it
 /// (`rule:security/tainted-qualifier`).
 ///
+/// A plain `object` and an `iterable` are unchecked too. Neither names what is
+/// in it, so `$o as string` over a `Core\Ldap\Filter` built from a request and
+/// `$i as array<string>` over a decoded list are both outside text.
+///
 /// It reaches as far as [`carries_tainted`] does and for its reason: the
 /// answer decides whether to *set* the bit, so reaching too far over-taints
 /// and never leaks.
@@ -419,7 +423,7 @@ pub(crate) fn carries_secret(ty: TypeId, interner: &TypeInterner) -> bool {
 /// every place it is used as a `string` (`rule:types/one-mistake-reports-once`).
 pub(crate) fn carries_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Mixed | Ty::SecretMixed => true,
+        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable => true,
         Ty::Array(elem, _) => carries_unchecked(*elem, interner),
         Ty::Union(members) => members
             .iter()
@@ -432,7 +436,7 @@ pub(crate) fn carries_unchecked(ty: TypeId, interner: &TypeInterner) -> bool {
 /// either among its members.
 fn holds_array(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Array(..) | Ty::Mixed | Ty::SecretMixed => true,
+        Ty::Array(..) | Ty::Mixed | Ty::SecretMixed | Ty::Iterable => true,
         Ty::Union(members) => members.iter().any(|&member| holds_array(member, interner)),
         _ => false,
     }
@@ -442,7 +446,7 @@ fn holds_array(ty: TypeId, interner: &TypeInterner) -> bool {
 /// `mixed`, or a union with `mixed` itself among its members.
 fn unchecked_outside_arrays(ty: TypeId, interner: &TypeInterner) -> bool {
     match interner.get(ty) {
-        Ty::Mixed | Ty::SecretMixed => true,
+        Ty::Mixed | Ty::SecretMixed | Ty::Object | Ty::Iterable => true,
         Ty::Union(members) => members
             .iter()
             .any(|&member| unchecked_outside_arrays(member, interner)),
@@ -968,11 +972,11 @@ pub(crate) fn mixed_without_secret(ty: TypeId, interner: &mut TypeInterner) -> T
 /// array's element, a shape's field and a union's member. Every other part is
 /// left as it was, so a `secret` value still does not fit a plain `string`.
 ///
-/// The readers are a `Core` row's argument and an extension's argument. A
-/// `Core` or extension parameter declared `mixed` takes a `secret` value,
-/// because the sink that declares one refuses the value at the call with its
-/// own code, and the credential positions of
-/// `rule:security/secret-sinks-refuse` take it on purpose.
+/// The readers are a `Core` row's argument and an extension's argument. Each
+/// is compared with this type so that one refusal reports the value, with a
+/// code of its own, and not a type mismatch beside it. A `Core` member that has
+/// no refusal of its own gets [`reject_secret_mixed_argument`]'s, and only the
+/// classes of [`TAKES_SECRET_MIXED`] keep the value.
 /// [`reject_secret_extension_argument`] asks its question against this type,
 /// so a `secret` argument is admitted there and then refused. A parameter the
 /// program declares `mixed` does not take a `secret` value.
@@ -1611,6 +1615,9 @@ pub(crate) fn contains_secret(ty: TypeId, interner: &TypeInterner) -> bool {
         Ty::Union(members) | Ty::Intersection(members) => {
             members.iter().any(|&m| contains_secret(m, interner))
         }
+        // A collection's type arguments are what it holds, and its contents
+        // have no mark at run time.
+        Ty::Class(_, args) => args.iter().any(|&arg| contains_secret(arg, interner)),
         _ => false,
     }
 }
@@ -1933,6 +1940,77 @@ pub(crate) fn reject_secret_encoded_argument(
                 "reveal the one field that must travel with \
                  `Core\\Secret::reveal(..., \"reason\")`, written at that field rather than \
                  at the call, so the rest of the value stays covered",
+            ),
+        );
+    }
+}
+
+/// The `Core` classes whose `mixed` parameters take a `secret` value: a bound
+/// database parameter and a directory attribute are where a credential is used,
+/// `Core\Reflect` checks each value at run time, and `Core\Test` has its own
+/// roster (`crate::testing::reject_secret_assertion_argument`).
+const TAKES_SECRET_MIXED: &[&str] = &[
+    r"Core\Db",
+    r"Core\Db\Connection",
+    r"Core\Db\Transaction",
+    r"Core\Ldap\Change",
+    r"Core\Ldap\Connection",
+    r"Core\Reflect",
+    r"Core\Reflect\ClassInfo",
+    r"Core\Test",
+];
+
+/// `rule:security/secret-sinks-refuse` at every `Core` member with a `mixed`
+/// parameter and no refusal of its own, such as `Core\Response::sendJson` and
+/// `Core\Str::format`. `mixed` does not keep the `secret` mark, so the value
+/// would come back, or go out, as plain text.
+///
+/// A member is refused unless [`TAKES_SECRET_MIXED`] has its class, so a new
+/// member fails closed. The caller asks this last and only when the call has no
+/// other error, so one mistake is reported once.
+pub(crate) fn reject_secret_mixed_argument(
+    qname: &QName,
+    member: &str,
+    args: &CallArgs,
+    arg_types: &[TypeId],
+    slots: &[ArgSlot],
+    sig: &MethodSig,
+    env: &mut Env<'_>,
+) {
+    if !qname.is_core() || TAKES_SECRET_MIXED.contains(&qname.as_str()) {
+        return;
+    }
+    let CallArgs::List(list) = args else {
+        return;
+    };
+    for ((arg, &ty), &slot) in list.iter().zip(arg_types).zip(slots) {
+        if !contains_secret(ty, env.interner) {
+            continue;
+        }
+        let loses_the_mark = match slot {
+            ArgSlot::Param(index) => sig
+                .params
+                .get(index)
+                .is_some_and(|&want| mixed_admitting_secret(want, env.interner) != want),
+            ArgSlot::Spread(_) => true,
+            ArgSlot::Unresolved => false,
+        };
+        if !loses_the_mark {
+            continue;
+        }
+        env.diags.report(
+            Diagnostic::error(
+                code::E_SECRET_ENCODED,
+                format!(
+                    "a `secret` value cannot be passed to `{}::{member}`; this parameter does \
+                     not keep the `secret` mark",
+                    qname.as_str()
+                ),
+            )
+            .with_primary(arg.value.span, "secret value passed here")
+            .with_help(
+                "join text with `.` to keep the mark, or write \
+                 `Core\\Secret::reveal(..., \"reason\")` around the one value that must be plain",
             ),
         );
     }

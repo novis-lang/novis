@@ -41,6 +41,17 @@ credential in an exception message ends up in a stack trace or an error page. Th
 a built-in rule keyed on the declared type, applied the same way to every class, and no class can hook
 or override it.
 
+**A `mixed` parameter of `Core` refuses a `secret` value unless its class is on a list.** `mixed` does not
+keep the mark, so `Core\Str::format`, `Core\Response::sendJson` or `Core\Uri::buildQuery` would return or
+send the value as plain text. A sink with a message of its own reports first, and every other member is
+refused by `reject_secret_mixed_argument` in `crates/nvs-types/src/expr/quals.rs`, so a new member fails
+closed. `TAKES_SECRET_MIXED` there has the classes that take one: the database and directory classes,
+`Core\Reflect`, and `Core\Test`, which has its own roster. `Core\Str::format` returns no `secret string`
+instead, because `.` already joins text and keeps the mark.
+
+**A dump shows a generator's class and no slot.** Its slots are its parameters and local variables, and
+none of them is a declared property that could be marked.
+
 **A database error keeps the server's text only when no bound value is `secret`.** A server can quote
 a bound value in its error, so that text is a sink too. The checker notes every `secret` value
 written inside a call argument, and a statement call whose arguments hold no such value and no

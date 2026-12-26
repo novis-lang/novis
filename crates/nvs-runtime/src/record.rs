@@ -406,6 +406,15 @@ fn object_body(
             properties: Vec::new(),
         };
     }
+    // A generator's slots are its parameters and local variables. They are no
+    // properties, and no slot says which of them is `secret`.
+    if class.ends_with("$gen") {
+        return Node::Object {
+            class,
+            id,
+            properties: Vec::new(),
+        };
+    }
     // A revocable class's hidden slot is not a property, so the dump starts
     // after it.
     let first = if desc.is_revocable() {

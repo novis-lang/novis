@@ -330,6 +330,8 @@ fn a_breakpoint_in_a_generator_stops_on_a_later_iteration_with_the_loop_variable
 const SECRET: &str = "<?nvs
 secret string $token = \"sk-1234\";
 string $shop = \"Shop\";
+?secret string $maybe = $token;
+array<secret string> $all = [$token];
 echo $shop;
 ";
 
@@ -339,7 +341,7 @@ fn a_secret_local_shows_redacted_and_a_plain_local_beside_it_shows_its_value() {
     assert!(
         session
             .debugger
-            .set_breakpoints(FILE, &BreakpointSpec::lines(&[4]))[0]
+            .set_breakpoints(FILE, &BreakpointSpec::lines(&[6]))[0]
             .verified
     );
     session.run();
@@ -348,8 +350,11 @@ fn a_secret_local_shows_redacted_and_a_plain_local_beside_it_shows_its_value() {
     let [script] = stop.frames.as_slice() else {
         panic!("only the script frame, got {:#?}", stop.frames);
     };
-    assert_eq!(script.at, at(4));
-    assert_eq!(value(script, "token"), Some(&Node::Redacted), "{script:#?}");
+    assert_eq!(script.at, at(6));
+    // A nullable secret and a list of them are redacted as the plain one is.
+    for name in ["token", "maybe", "all"] {
+        assert_eq!(value(script, name), Some(&Node::Redacted), "{script:#?}");
+    }
     assert_eq!(text(value(script, "shop")), Some("Shop"), "{script:#?}");
 
     assert_eq!(session.finish(), "Shop");

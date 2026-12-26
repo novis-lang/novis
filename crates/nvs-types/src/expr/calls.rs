@@ -253,6 +253,13 @@ pub(crate) fn infer_method_call(
         super::quals::reject_tainted_ldap_attribute_names(
             owner, name, args, &arg_types, &slots, scope, env,
         );
+        if env.diags.len() == before
+            && let Some(sig) = sig.as_ref()
+        {
+            super::quals::reject_secret_mixed_argument(
+                owner, name, args, &arg_types, &slots, sig, env,
+            );
+        }
     }
     // The receiver already reported its mistake, and its arguments were
     // checked above, so the call reports nothing and gives the error type
@@ -525,6 +532,11 @@ fn infer_union_method_call(
         super::quals::reject_tainted_ldap_attribute_names(
             owner, name, args, &arg_types, &slots, scope, env,
         );
+        if env.diags.len() == before {
+            super::quals::reject_secret_mixed_argument(
+                owner, name, args, &arg_types, &slots, &sig, env,
+            );
+        }
         if env.diags.len() != before {
             break;
         }
@@ -929,6 +941,7 @@ pub(crate) fn infer_static_call(
     // other class skips the whole roster
     // (`rule:security/capability-check-at-the-door`).
     if let Some((owner, name, _)) = resolved.as_ref().filter(|(owner, _, _)| owner.is_core()) {
+        let hooks_from = env.diags.len();
         // Whose authority a `set` or `restore` acts with, and a written name it
         // can never change. See [`crate::capability::record_config_set`].
         crate::capability::record_config_set(owner, name, expr.span, args, ctx, env);
@@ -1048,6 +1061,15 @@ pub(crate) fn infer_static_call(
         // arrives as the declared `CoreShape`, so the written literal is all
         // there is left to read. See [`reject_secret_enqueued_argument`].
         reject_secret_enqueued_argument(owner, name, args, &slots, env);
+        // Every other `Core` parameter that does not keep the `secret` mark.
+        // See [`super::quals::reject_secret_mixed_argument`].
+        if env.diags.len() == hooks_from
+            && let Some(sig) = sig.as_ref()
+        {
+            super::quals::reject_secret_mixed_argument(
+                owner, name, args, &arg_types, &slots, sig, env,
+            );
+        }
     }
     // `rule:security/secret-does-not-cross-an-extension`, at the parameters
     // a type cannot refuse it at: a `mixed`, an array or a shape. Every

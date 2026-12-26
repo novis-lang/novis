@@ -715,9 +715,124 @@
       ],
       "text": "An extension method that is a source can no longer return a `Core\\Uri`. Before, `Core\\Uri::host` and the other methods gave outside text back as a plain `string`. A result with a `Core\\Uri` in it now also refuses a `tainted` argument.",
       "instead": "Return the address as a `string`. The program checks it and then calls `Core\\Uri::parse`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Response::sendJson",
+        "Core\\Str::format",
+        "Core\\Bytes::pack",
+        "Core\\Json::encodeEach",
+        "Core\\Uri::buildQuery",
+        "Core\\Uri::withQueryParameter",
+        "Core\\Arr::flattenDeep"
+      ],
+      "text": "These methods no longer compile with a `secret` value. Before, they returned or sent the value as plain text, so a password or a token could reach a page.",
+      "instead": "Join text with `.` to keep it `secret`. If the value must be plain, call `Core\\Secret::reveal` on it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:expressions/anonymous-objects",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "An anonymous object with a `secret` field no longer becomes an `object` or a shape without that field. Before, `Core\\Json::encode` and `Core\\Debug::dump` could then print the secret.",
+      "instead": "Name the field in the shape, or leave the secret out of the object."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/the-conversion-operator-as",
+        "lang:types/qualifiers-tainted-and-secret"
+      ],
+      "text": "Text from an `object` or an `iterable` is now `tainted`. Before, text from a visitor could become a plain `string` through such a value.",
+      "instead": "Write `tainted string` for the variable, or convert the value to its class first."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:L/AC:L/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Debug::dump",
+        "Core\\Debug::render"
+      ],
+      "text": "A dump of a generator no longer shows its parameters and local variables. Before, a `secret` parameter of the generator was printed."
     }
   ],
   "unseen": {
+    "Core\\Ast::parse": {
+      "hash": "8289249668ee44ab",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Attributes::all": {
+      "hash": "7c1c5c5d0118cac2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Attributes::get": {
+      "hash": "78640d5f1bd986bc",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cap::has": {
+      "hash": "22b9bf3c5ed85622",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cli::ask": {
+      "hash": "0dddb97bee2b8a03",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cli::askSecret": {
+      "hash": "c693f30c2c67e599",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cli::confirm": {
+      "hash": "b4f91ba6dfbdc962",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cli::select": {
+      "hash": "ae5fdb5c3f2b9e89",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Cli::selectMany": {
+      "hash": "1c854205b4f87cf2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Command::help": {
+      "hash": "c942b35e6140d9f4",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Config::get": {
+      "hash": "6892512afb08a75a",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Config::setting": {
+      "hash": "d284b25a00031896",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Crypto::deriveKey": {
+      "hash": "32c0870d329022d0",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Crypto::expandKey": {
+      "hash": "32c0870d329022d0",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Crypto::sign": {
+      "hash": "8663666e51ff46ad",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Crypto::verify": {
+      "hash": "44037b4e1982871a",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
     "Core\\Crypto\\PublicKey::Format": {
       "hash": "03b443f21155b6b7",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
@@ -726,21 +841,209 @@
       "hash": "65e95442bb3116c8",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
+    "Core\\Csrf::issue": {
+      "hash": "6a05b327bb044e1e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\FileTransfer\\Connection::append": {
+      "hash": "8d997e0832df9151",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\FileTransfer\\Connection::write": {
+      "hash": "c1c873a80234059e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Hash::hmac": {
+      "hash": "23f07a0bd7079c89",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Hash::of": {
+      "hash": "323d80fa26a5faae",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Hash\\Stream::update": {
+      "hash": "ce3cc7d0e11b4ec2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::delete": {
+      "hash": "5efad6aedc192f64",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::get": {
+      "hash": "2a049d648e6434e0",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::head": {
+      "hash": "bce7752aef82865f",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::openSocket": {
+      "hash": "405bb81161438e9f",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::openStream": {
+      "hash": "02cd0211a58b1e43",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::patch": {
+      "hash": "895e64ed111dd929",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::post": {
+      "hash": "fafd3efad859aab3",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::put": {
+      "hash": "83bfd2ed3e221d8f",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Client::request": {
+      "hash": "9c18184141ae18de",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Identity::read": {
+      "hash": "6aa9e679d88adc81",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Part::bytes": {
+      "hash": "4deb15fa78b8cc5a",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Part::file": {
+      "hash": "f50ff536b84a8d2c",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Socket::close": {
+      "hash": "dedce3e54b85437d",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Socket::send": {
+      "hash": "5d06b151bc859021",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Socket::sendBytes": {
+      "hash": "7a2ac1acced03b84",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Stream::header": {
+      "hash": "b03a66950ee0b80b",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Http\\Stream::headers": {
+      "hash": "3240d158610df6ac",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
     "Core\\Imap\\Folder::delete": {
       "hash": "fffb10c271302447",
       "why": "New tests cover how a server's responses are read. Deleting a message did not change."
     },
+    "Core\\Imap\\Folder::flag": {
+      "hash": "b237f971f78eb574",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Imap\\Folder::move": {
+      "hash": "ee451833e7c0eea6",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Imap\\Folder::unflag": {
+      "hash": "b237f971f78eb574",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Imap\\Mailbox::folder": {
+      "hash": "860b8e4f6a4e551b",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Jwe\\Key::password": {
+      "hash": "db74c6ffa25447a9",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Jwt::sign": {
+      "hash": "2e80ca6fd41ea6d4",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Jwt::signObject": {
+      "hash": "2a51843d23ec02b4",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Jwt::verify": {
+      "hash": "502bf449e7cc51ee",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Jwt\\KeySet::read": {
+      "hash": "dcaedc73d0f9bbbf",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap::open": {
+      "hash": "10721094600eaa62",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Connection::authenticate": {
+      "hash": "a8b83f61c4c69169",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::bytes": {
+      "hash": "8efbde92a83bdda2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::duration": {
+      "hash": "5cc1649a56c81146",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::instant": {
+      "hash": "0972b7b35ace762e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::sid": {
+      "hash": "0972b7b35ace762e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::sids": {
+      "hash": "0972b7b35ace762e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::string": {
+      "hash": "8efbde92a83bdda2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::strings": {
+      "hash": "8efbde92a83bdda2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::uuid": {
+      "hash": "67ea80daa94d0ac9",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Mail::send": {
+      "hash": "b2210b9e52093472",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Mail\\Attachment::fromBytes": {
+      "hash": "acda7024c9453fea",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
     "Core\\Mail\\Attachment::fromFile": {
-      "hash": "f1c8ab138ebe5074",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+      "hash": "551435e1f89ff432",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Mail\\Attachment::inlineBytes": {
-      "hash": "7ef557872b6cb666",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+      "hash": "6d0e46b5b9b85e03",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Mail\\Attachment::inlineFile": {
-      "hash": "cd6a6d20c9cd8b34",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+      "hash": "be019977a7ca3f2b",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Mail\\Message::header": {
+      "hash": "164c4bcc6211165a",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Net\\Datagram::send": {
+      "hash": "b54e899b5502b7fe",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Net\\Stream::write": {
+      "hash": "90f883f032022efa",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Passkey::credentialId": {
       "hash": "c63d15b9200e3f5d",
@@ -769,6 +1072,150 @@
     "Core\\Password::hash": {
       "hash": "179d747fa1818e1f",
       "why": "Only a test changed: it reads one more input. The method itself did not change."
+    },
+    "Core\\Request::cookie": {
+      "hash": "32b4e17390e49c33",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Request::formFieldsAs": {
+      "hash": "02f7a15f909e0cf6",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Request::header": {
+      "hash": "01a7b6d1bf858de2",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Request::queryParametersAs": {
+      "hash": "4e66e346594f91b5",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Response::sendText": {
+      "hash": "f012e6eeaa51d296",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Response::startStream": {
+      "hash": "05977821ec410bcc",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Router::match": {
+      "hash": "5e7fa84d2c37a258",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Router::methodsFor": {
+      "hash": "315137d29e32f687",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Router\\Match::parameter": {
+      "hash": "d0b1771fc6e565b5",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Secret::reveal": {
+      "hash": "05f74674442e5990",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Secret::revealBytes": {
+      "hash": "6341314fc72ef3ba",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Signature::sign": {
+      "hash": "6ce32057c696571e",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Signature::verify": {
+      "hash": "bd156831c027671f",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Socket::send": {
+      "hash": "fd1900c12caa2e88",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Socket::sendBytes": {
+      "hash": "d0df7b61bdd9eac1",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Taint::assertTrusted": {
+      "hash": "7a66349aeca807bb",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Taint::assertTrustedBytes": {
+      "hash": "5138822b211bdf93",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::answerHttp": {
+      "hash": "e8c566ab9f0d0784",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::answerProcess": {
+      "hash": "427aa67d0e7331c3",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::answerSocket": {
+      "hash": "707bcf7add74ce89",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertCalled": {
+      "hash": "c53ae43891289e0c",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertCompletes": {
+      "hash": "5f81c55f179ca220",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertContainsText": {
+      "hash": "20a6fb6521e46f37",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertHasText": {
+      "hash": "861f5bfb51e9caba",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertMatchesInline": {
+      "hash": "72a218cd681d5736",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertNeverCalled": {
+      "hash": "98325da382a3fce8",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertNoText": {
+      "hash": "861f5bfb51e9caba",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertNotContainsText": {
+      "hash": "20a6fb6521e46f37",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::assertTrue": {
+      "hash": "1753b124f33a9762",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::run": {
+      "hash": "e35af3e9e984bc49",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test::tlsSession": {
+      "hash": "bd3242a5da7929f5",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test\\Response::header": {
+      "hash": "64246e99f0c9a9f7",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test\\SentRequest::header": {
+      "hash": "e7802bc311cb5643",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\WebPush::send": {
+      "hash": "cfc4b738046c49db",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\WebPush::subscription": {
+      "hash": "1713a7e4c2165ad3",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Xml::writer": {
+      "hash": "19a64cf3357bd582",
+      "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
       "hash": "a31279df805ada78",

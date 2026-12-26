@@ -1,0 +1,30 @@
+--TEST--
+Text out of a plain `object` or an `iterable` is `tainted`, because neither type says what is in it — `rule:security/taint-propagation`
+--FILE--
+<?nvs
+tainted string $t = "a request wrote this";
+object $o = Core\Ldap\Filter::equals("cn", $t);
+string $a = $o as string;
+string $b = "{$o}";
+string $c = "" . $o;
+
+mixed $m = Core\Json::decode("[\"x\"]");
+iterable $i = $m as iterable;
+array<string> $d = $i as array<string>;
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected `string`, found `tainted string`
+  --> case.nvs:4:13
+%A
+error[E0401]: expected `string`, found `tainted string`
+  --> case.nvs:5:13
+%A
+error[E0401]: expected `string`, found `tainted string`
+  --> case.nvs:6:13
+%A
+error[E0401]: expected `array<string>`, found `array<tainted string>`
+   --> case.nvs:10:20
+%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

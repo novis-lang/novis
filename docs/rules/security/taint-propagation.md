@@ -64,6 +64,10 @@ tested with the qualifier erased; a `secret` field stays refused. A literal that
 and is genuinely trusted, or the text of a `Stringable` object pulled out of one, is recovered with
 `rule:security/assert-trusted`, or with the sink's own launderer.
 
+**Text out of a plain `object` or an `iterable` is `tainted`,** as text out of `mixed` is. `$o as string`,
+`"{$o}"`, a `.` and `$i as array<string>` all give a tainted result, because neither type names what is in
+the value. A `Core\Ldap\Filter` made from a request is an `object` too.
+
 **A key from outside enters only an array whose keys read back tainted.** Since the element type is
 the only evidence, `$m[$key] = …` with a `tainted` key into an array whose element type carries
 neither `tainted` nor `mixed` is `E0401` at the key. So are `??=`, every compound write, a nested

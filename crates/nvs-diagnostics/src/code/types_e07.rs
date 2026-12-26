@@ -1538,9 +1538,10 @@ codes! {
     /// something outside it, and the way out differs to match — `reveal` at
     /// the one field that must travel, rather than at the call.
     pub const E_SECRET_ENCODED: Code = Code::new("E0791").card(
-        "A `secret` value cannot be passed to `Core\\Json::encode` or `Core\\Queue::push`. If \
-         one field really has to be in the document, call `Core\\Secret::reveal` on that field \
-         only.",
+        "A `secret` value cannot be passed to `Core\\Json::encode`, `Core\\Queue::push`, \
+         `Core\\Str::format` or another method that returns or sends it as plain text. Join \
+         text with `.` to keep it `secret`. If one value really has to be plain, call \
+         `Core\\Secret::reveal` on that value only.",
     );
 
     /// A read of a class constant whose declared value has no compile-time

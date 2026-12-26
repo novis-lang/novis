@@ -1613,6 +1613,7 @@ pub(crate) fn may_return_secret(ret: Option<&nvs_syntax::ast::Type>) -> bool {
                     | TypeAtom::SecretBytes
                     | TypeAtom::SecretTaintedString
                     | TypeAtom::SecretTaintedBytes
+                    | TypeAtom::SecretMixed
             ),
             // A kind added later is redacted until this match names it.
             _ => true,
@@ -4230,7 +4231,7 @@ impl<'a> Lowering<'a> {
                 let secret = || {
                     exprs
                         .local_ty(at.file, name, at.start)
-                        .is_some_and(|ty| nvs_types::expr::type_is_secret(ty, checked_types))
+                        .is_some_and(|ty| nvs_types::expr::type_contains_secret(ty, checked_types))
                 };
                 (debug.slot(name, declared, secret), v)
             })

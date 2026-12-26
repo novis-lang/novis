@@ -1,0 +1,19 @@
+--TEST--
+A dump of a generator shows its class and none of its parameters or local variables, so a `secret` one stays out — `rule:security/secret-sinks-refuse`
+--FILE--
+<?nvs
+class Pages {
+    public static function read(secret string $token): Iterator<int> {
+        secret string $copy = $token . "-copy";
+        yield 1;
+        yield Core\Secret::reveal($copy, "only compared here") == "" ? 0 : 2;
+    }
+}
+
+var $pages = Pages::read("k3y-value");
+Core\Debug::dump($pages);
+foreach ($pages as int $n) {
+    Core\Debug::dump($pages);
+    break;
+}
+--EXPECT--

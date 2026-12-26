@@ -414,10 +414,15 @@ fn assignable(
     {
         return true;
     }
-    if matches!(interner.get(to), Ty::Object)
-        && matches!(interner.get(from), Ty::Class(..) | Ty::Shape(_))
-    {
-        return true;
+    // An `object` has no fields to its type, and an anonymous object has no mark
+    // at run time, so a `secret` field would be read back as plain text
+    // (`rule:security/secret-qualifier`). A class keeps its own declaration.
+    if matches!(interner.get(to), Ty::Object) {
+        match interner.get(from) {
+            Ty::Class(..) => return true,
+            Ty::Shape(_) => return !super::quals::contains_secret(from, interner),
+            _ => {}
+        }
     }
     if let (Ty::Class(from_q, from_args), Ty::Class(to_q, to_args)) =
         (interner.get(from), interner.get(to))
@@ -705,6 +710,16 @@ pub(crate) fn shape_satisfied(
     // read while it recurses. A shape type is a handful of fields and this
     // path runs once per shape-typed assignment.
     match interner.get(from).clone() {
+        // A `secret` field that the target does not name would lose its mark, and
+        // the value still has it: an encoder of the narrower type writes it out.
+        Ty::Shape(from_fields)
+            if from_fields.iter().any(|from| {
+                super::quals::contains_secret(from.ty, interner)
+                    && !to_fields.iter().any(|to| to.name == from.name)
+            }) =>
+        {
+            false
+        }
         Ty::Shape(from_fields) => to_fields.iter().all(|to_field| {
             match from_fields.iter().find(|from| from.name == to_field.name) {
                 Some(from) => {

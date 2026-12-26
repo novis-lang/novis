@@ -35,10 +35,15 @@ at every placement: a declaration, an assignment, a property, a return, a parame
 variable, and `array<secret string>` into `array<mixed>`. `secret mixed` takes any value, and a value
 read out of it is `secret` too: an element read is `secret mixed`, and text out of it through `as` or
 `is` is `secret tainted string`, since text out of any `mixed` is `tainted`. Every sink refuses it. A
-`Core` parameter declared `mixed` still takes a `secret` argument, because each `Core` sink that
-declares one refuses the value at the call with its own code
+`Core` parameter declared `mixed` refuses a `secret` argument too, with a code that says why
 (`rule:security/secret-sinks-refuse`). There is no `tainted mixed`: `mixed` already carries `tainted`.
 `secret mixed` is `mixed` below the checker, so it costs nothing at run time.
+
+**An anonymous object keeps a `secret` field only under a type that names it.** `{token: $secret}` does
+not become an `object`, nor a shape without the field `token`. The value has no mark at run time, so an
+encoder, a dump or a field read of the wider type would give the text back plain. A class instance does
+become an `object`, because its class declares which properties are `secret`. The cost is that a program
+names the field in the shape, or leaves the secret out of the object.
 
 Two orthogonal questions — trust and confidentiality — get their own checked axis instead of being
 conflated into one. `tainted` asks whether a value's shape is safe for a sink; `secret` asks where the

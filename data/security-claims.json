@@ -22,7 +22,13 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/debug.rs",
       "path": "a dump has no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-dump-of-a-generator-shows-no-parameter-and-no-local.nvst",
+        "case:tests/conformance/core/a-secret-typed-property-is-redacted-wherever-it-is-dumped.nvst",
+        "case:tests/conformance/reject/a-secret-field-is-not-lost-in-an-object-a-narrower-shape-or-a-collection.nvst",
+        "case:tests/conformance/reject/a-secret-value-cannot-be-dumped.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -110,25 +116,39 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ast::parse source: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ast-parse-a-tainted-source-is-read-and-never-run.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst",
+        "test:crates/nvs-stdlib/src/ast.rs::a_parsed_ast_is_inert_data_with_no_path_back_into_execution"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Attributes::all member: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-member-name-of-a-retrieval-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Attributes::get member: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-member-name-of-a-retrieval-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\BigInt::parse text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/bigint-parse-of-a-tainted-text-gives-digits-or-a-parse-error.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -260,25 +280,41 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\SecretEntry::of value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-secret-read-back-does-not-compile-without-tainted.nvst",
+        "case:tests/conformance/core/cache-a-tainted-secret-comes-back-byte-for-byte.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::forget key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-tainted-key-is-one-value-of-the-store-command.nvst",
+        "case:tests/conformance/core/cache-a-tainted-key-names-one-entry-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::get key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-tainted-key-is-one-value-of-the-store-command.nvst",
+        "case:tests/conformance/core/cache-a-tainted-key-names-one-entry-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::getSecret key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-tainted-key-is-one-value-of-the-store-command.nvst",
+        "case:tests/conformance/core/cache-a-tainted-key-names-one-entry-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -293,13 +329,21 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::put key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-tainted-key-is-one-value-of-the-store-command.nvst",
+        "case:tests/conformance/core/cache-a-tainted-key-names-one-entry-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::putSecret key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-tainted-key-is-one-value-of-the-store-command.nvst",
+        "case:tests/conformance/core/cache-a-tainted-key-names-one-entry-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -314,25 +358,38 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cache\\Store::putSecret value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cache-a-secret-read-back-does-not-compile-without-tainted.nvst",
+        "case:tests/conformance/core/cache-a-tainted-secret-comes-back-byte-for-byte.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cap::has capability: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-picks-and-an-unknown-one-is-absent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cldr::ordinalCategory locale: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cldr-a-tainted-locale-picks-a-rule-set-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Cldr::pluralCategory locale: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/cldr-a-tainted-locale-picks-a-rule-set-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -422,13 +479,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Command::help name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/command-help-of-a-tainted-name-only-picks-a-page.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Config::get name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-picks-and-an-unknown-one-is-absent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -473,25 +537,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Config::setting name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-picks-and-an-unknown-one-is-absent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::deriveKey password: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::deriveKey salt: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::expandKey info: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -506,7 +582,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::expandKey salt: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -530,19 +609,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::sign message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::verify message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Crypto::verify signature: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -575,7 +663,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csrf::issue session: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -608,37 +699,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::parse options.escape: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::parse options.quote: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::parse options.separator: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::rows options.escape: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::rows options.quote: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Csv::rows options.separator: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/csv-a-tainted-dialect-option-is-one-character-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -680,7 +789,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db::open settings.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-open-a-tainted-minimum-tls-version-does-not-compile.nvst",
+        "case:tests/conformance/core/db-open-the-minimum-tls-version-is-one-of-two-texts-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -830,13 +943,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::date name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::decimal name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -869,7 +988,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::instant name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -893,7 +1015,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::time name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -908,13 +1033,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Row::uuid name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Db\\Rows::column key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/db-a-tainted-column-name-is-compared-with-the-result-and-never-sent.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1046,7 +1177,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::append content: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1178,7 +1312,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\FileTransfer\\Connection::write content: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1211,7 +1348,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash::hmac data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1226,13 +1366,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash::of data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Hash\\Stream::update data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/hash-and-crypto-read-every-byte-of-a-hostile-tainted-value-as-data.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1257,7 +1403,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::fromSource reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/html-from-source-refuses-a-tainted-source-and-a-computed-reason.nvst",
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1290,7 +1440,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::toSource reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1352,7 +1505,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::delete options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1421,7 +1577,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::get options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1490,7 +1649,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::head options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1550,7 +1712,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openSocket options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1619,7 +1784,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::openStream options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1688,7 +1856,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::patch options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1757,7 +1928,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::post options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1826,7 +2000,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::put options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1895,7 +2072,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Client::request options.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1919,31 +2099,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Identity::read chainPem: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-identity-read-takes-no-certificate-from-hostile-tainted-bytes.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Part::bytes filename: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-part-escapes-a-hostile-tainted-filename-and-refuses-a-hostile-content-type.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Part::bytes options.contentType: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-part-escapes-a-hostile-tainted-filename-and-refuses-a-hostile-content-type.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Part::file options.contentType: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-part-escapes-a-hostile-tainted-filename-and-refuses-a-hostile-content-type.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Part::file options.filename: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-part-escapes-a-hostile-tainted-filename-and-refuses-a-hostile-content-type.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -1976,31 +2171,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Socket::close reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/an-outbound-socket-frames-a-hostile-tainted-message-and-close-reason.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Socket::send frame: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/an-outbound-socket-frames-a-hostile-tainted-message-and-close-reason.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Socket::sendBytes frame: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/an-outbound-socket-frames-a-hostile-tainted-message-and-close-reason.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Stream::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-looks-up-a-header-and-is-not-in-the-result.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Http\\Stream::headers name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-looks-up-a-header-and-is-not-in-the-result.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2015,7 +2225,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::append content: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-tainted-content-is-written-byte-for-byte-and-into-one-file.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2228,7 +2441,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::walk options.skip: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-walk-a-tainted-skip-pattern-only-leaves-entries-out.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2261,7 +2477,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::write content: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-tainted-content-is-written-byte-for-byte-and-into-one-file.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2285,13 +2504,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO::writeStream src: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-tainted-content-is-written-byte-for-byte-and-into-one-file.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\IO\\File::write data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/io-tainted-content-is-written-byte-for-byte-and-into-one-file.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2306,13 +2531,21 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Folder::flag flag: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst",
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_flag_is_set_and_cleared"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Folder::move folder: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst",
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_folder_name_is_sent_as_a_literal_or_quoted_string"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2324,25 +2557,40 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Folder::search options.subject: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst",
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_folder_name_is_sent_as_a_literal_or_quoted_string"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Folder::unflag flag: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst",
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_flag_is_set_and_cleared"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Imap\\Mailbox::folder name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/imap-and-file-transfer-take-hostile-tainted-text-as-a-name-to-check-or-as-content.nvst",
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::a_folder_name_is_sent_as_a_literal_or_quoted_string"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Json::decodeEach at: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/json-decode-each-a-tainted-pointer-names-one-array-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2366,7 +2614,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwe\\Key::password password: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2381,7 +2632,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::sign claims: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2405,7 +2659,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::sign options.typ: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2420,7 +2677,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::signObject options.typ: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2435,31 +2695,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verify token: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verifyIssued audience: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwt-verify-issued-compares-a-hostile-tainted-expectation-and-reads-no-key-from-a-hostile-set.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verifyIssued issuer: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwt-verify-issued-compares-a-hostile-tainted-expectation-and-reads-no-key-from-a-hostile-set.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verifyIssued options.nonce: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwt-verify-issued-compares-a-hostile-tainted-expectation-and-reads-no-key-from-a-hostile-set.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt::verifyIssued options.typ: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwt-verify-issued-compares-a-hostile-tainted-expectation-and-reads-no-key-from-a-hostile-set.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2474,7 +2749,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Jwt\\KeySet::read jwks: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/jwt-verify-issued-compares-a-hostile-tainted-expectation-and-reads-no-key-from-a-hostile-set.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2507,7 +2785,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap::open settings.tlsMinimumVersion: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-tls-minimum-version-that-is-not-1-2-or-1-3-throws-in-every-client-member.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2603,7 +2884,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Connection::authenticate login: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2771,13 +3055,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::bytes name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::duration name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2792,7 +3082,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::instant name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2807,31 +3100,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::sid name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::sids name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::string name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::strings name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Ldap\\Entry::uuid name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ldap-a-hostile-tainted-login-is-one-ber-value-and-a-hostile-attribute-name-finds-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -2990,7 +3298,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Log::write message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/log-write-keeps-a-tainted-message-in-its-own-record.nvst",
+        "case:tests/conformance/core/log-write-keeps-a-tainted-message-on-one-line-of-the-text-format.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3014,7 +3326,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send body: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-a-tainted-string-is-sent-as-plain-text.nvst",
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3065,13 +3381,21 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.inReplyTo: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::in_reply_to_and_references_take_only_message_ids"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.references: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::in_reply_to_and_references_take_only_message_ids"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3086,13 +3410,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail::send options.unsubscribe: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::unsubscribe_writes_both_headers_and_takes_only_https"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3134,31 +3465,48 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromBytes data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromBytes name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_non_ascii_file_name_is_rfc_2231_encoded"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromBytes options.type: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromFile options.name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_non_ascii_file_name_is_rfc_2231_encoded"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::fromFile options.type: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3173,25 +3521,38 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::inlineBytes data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::inlineBytes name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst",
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_non_ascii_file_name_is_rfc_2231_encoded"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::inlineBytes options.type: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Attachment::inlineFile options.type: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3206,7 +3567,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mail\\Message::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-name-only-looks-up-a-header-and-is-not-in-the-result.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3311,7 +3675,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Mime::detect data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/mime-detect-of-hostile-bytes-gives-a-fixed-media-type.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3371,19 +3738,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net\\Datagram::send payload: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/net-and-process-send-a-hostile-tainted-payload-byte-for-byte.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Net\\Stream::write payload: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/net-and-process-send-a-hostile-tainted-payload-byte-for-byte.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifyRegistration origin: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-compares-a-hostile-tainted-origin-and-domain-exactly.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3398,25 +3774,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifyRegistration rpId: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-compares-a-hostile-tainted-origin-and-domain-exactly.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifySignIn origin: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-compares-a-hostile-tainted-origin-and-domain-exactly.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifySignIn response: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-compares-a-hostile-tainted-origin-and-domain-exactly.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Passkey::verifySignIn rpId: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/passkey-compares-a-hostile-tainted-origin-and-domain-exactly.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3595,61 +3983,91 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Process\\Handle::writeStdin data: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/net-and-process-send-a-hostile-tainted-payload-byte-for-byte.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Program::classes options.alsoIs: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Program::classes options.declares: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Program::classes options.hasMethod: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Program::classes options.inNamespace: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Program::classes options.withAttribute: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::jobs queue: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::purge options.tag: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::purge queue: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.cpuTime: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-push-a-tainted-limit-is-one-size-or-duration-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3664,37 +4082,55 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.maximumOutput: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-push-a-tainted-limit-is-one-size-or-duration-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.memory: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-push-a-tainted-limit-is-one-size-or-duration-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.queue: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.tag: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::push options.wallTime: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-push-a-tainted-limit-is-one-size-or-duration-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3709,31 +4145,46 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue::stats queue: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-a-tainted-queue-tag-or-key-is-one-value-in-every-statement.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue\\Id::parse s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-id-parse-refuses-every-tainted-text-that-is-not-an-id.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Queue\\Id::tryParse s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/queue-id-parse-refuses-every-tainted-text-that-is-not-an-id.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\RateLimit::consume key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ratelimit-consume-a-tainted-key-is-one-value-of-the-store-command.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\RateLimit::consumeLocally key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/ratelimit-consume-locally-a-tainted-key-spends-only-its-own-budget.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3928,13 +4379,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Regex\\Match::group group: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/regex-match-group-a-tainted-name-is-compared-and-never-compiled.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::cookie name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-request-name-only-picks-one-field.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3958,13 +4415,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::formFieldsAs options.name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-request-name-only-picks-one-field.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-request-name-only-picks-one-field.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -3988,7 +4451,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Request::queryParametersAs options.name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-request-name-only-picks-one-field.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4075,7 +4541,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::sendText body: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-frame-and-a-tainted-text-body-are-framed-on-the-wire.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4117,7 +4586,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Response::startStream mustEnd: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-response-streams-tainted-name-stays-in-its-field-of-the-error.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4132,13 +4604,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Router::match path: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/router-a-tainted-path-is-matched-and-is-no-pattern.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Router::methodsFor path: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/router-a-tainted-path-is-matched-and-is-no-pattern.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4162,13 +4641,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Router\\Match::parameter name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/router-a-tainted-path-is-matched-and-is-no-pattern.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Secret::reveal reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-reason-is-read-by-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4184,7 +4669,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Secret::revealBytes reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-reason-is-read-by-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4209,13 +4697,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::get key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::getSecret key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4230,25 +4724,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::openWithIdentifier id: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-open-with-a-tainted-identifier-finds-only-the-session-it-names.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::remove key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setLongLived key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setLongLivedSecret key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4263,19 +4769,29 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setLongLivedSecret value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-secret-read-back-does-not-compile-without-tainted.nvst",
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setShortLived key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setShortLivedSecret key: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4290,13 +4806,20 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Session::setShortLivedSecret value: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/session-a-secret-read-back-does-not-compile-without-tainted.nvst",
+        "case:tests/conformance/core/session-a-tainted-key-names-one-value-and-nothing-else.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Signature::sign payload: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4320,7 +4843,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Signature::verify token: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-token-frames-a-hostile-tainted-value-and-verifies-only-for-it.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4371,13 +4897,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Socket::send frame: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-frame-and-a-tainted-text-body-are-framed-on-the-wire.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Socket::sendBytes frame: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-frame-and-a-tainted-text-body-are-framed-on-the-wire.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4401,7 +4933,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Socket::upgrade on: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4443,7 +4978,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Sse::upgrade on: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4710,7 +5248,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Taint::assertTrusted reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-reason-is-read-by-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4725,7 +5266,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Taint::assertTrustedBytes reason: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/a-tainted-reason-is-read-by-nothing.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4749,13 +5293,21 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerHttp options.body: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerHttp options.headers: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4779,13 +5331,21 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerProcess options.stderr: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerProcess options.stdout: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4809,7 +5369,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::answerSocket options.protocol: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -4824,223 +5388,361 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertCalled options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertCompletes options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-cannot-write-a-line-of-the-runs-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertContains options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertContainsText actual: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertContainsText needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertContainsText options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertCount options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertDoesNotThrow options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertEquals options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertEqualsDeep options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertFalse options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertGreaterThan options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertGreaterThanOrEqual options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertHasText actual: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertHasText options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertLessThan options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertLessThanOrEqual options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertMatchesInline expected: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertMatchesInline options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNeverCalled options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNoText actual: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNoText options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotContainsText actual: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotContainsText needle: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-text-under-test-is-compared-as-it-is.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotContainsText options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotEquals options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotNull options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNotSame options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertNull options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertSame options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertThrows expected: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/a-value-written-in-the-code-refuses-outside-text.nvst",
+        "case:tests/conformance/reject/assert-throws-takes-a-written-class-of-the-throwable-tree.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertThrows options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::assertTrue options.message: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-message-cannot-write-a-line-of-the-runs-report.nvst",
+        "case:tests/conformance/core/test-a-tainted-message-stays-in-front-of-each-assertions-own-report.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.body: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.captures: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.clientIp: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.contentType: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5052,13 +5754,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.form: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.headers: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5084,67 +5792,104 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.multipart: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request options.scheme: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::request path: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-request-keeps-each-tainted-part-in-its-own-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::run arguments: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-run-gives-each-tainted-word-and-the-input-to-the-program-unchanged.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::run options.stdin: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-run-gives-each-tainted-word-and-the-input-to-the-program-unchanged.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::tlsSession options.cipher: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::tlsSession options.issuer: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-tls-info-name-value-is-escaped.nvst",
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::tlsSession options.subject: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/http-tls-info-name-value-is-escaped.nvst",
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test::tlsSession options.version: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test\\Response::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Test\\SentRequest::header name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-tainted-answer-and-a-tainted-name-keep-to-their-place.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5159,7 +5904,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Date::fromIso text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5174,7 +5922,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Date::parse text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5189,7 +5940,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\DateTime::fromIso text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5204,25 +5958,37 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\DateTime::parse text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Duration::fromClock text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Duration::parse text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Instant::fromIso text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5237,13 +6003,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\TimeOfDay::fromIso text: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Time\\Zone::of id: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/time-a-tainted-text-gives-a-checked-value-or-throws.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5321,7 +6093,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uri::queryParameter name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/uri-query-parameter-a-tainted-name-is-compared-and-never-parsed.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5345,7 +6120,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uuid::fromBytes b: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/uuid-from-tainted-input-writes-only-hexadecimal-digits.nvst",
+        "case:tests/conformance/core/uuid-the-bytes-of-a-uuid-do-not-compile-without-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5360,7 +6139,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Uuid::tryParse s: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/uuid-from-tainted-input-writes-only-hexadecimal-digits.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5420,19 +6202,28 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\WebPush::send payload: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/web-push-encrypts-a-hostile-tainted-payload-and-writes-the-subject-as-one-claim.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\WebPush::send subject: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/web-push-encrypts-a-hostile-tainted-payload-and-writes-the-subject-as-one-claim.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\WebPush::subscription json: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/web-push-encrypts-a-hostile-tainted-payload-and-writes-the-subject-as-one-claim.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5456,7 +6247,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Xml::writer options.indent: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/xml-a-writers-tainted-indent-is-whitespace-or-throws.nvst",
+        "case:tests/conformance/reject/a-message-that-has-outside-text-is-tainted.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5615,7 +6410,10 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::read name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/zip-a-tainted-entry-name-is-compared-and-never-opened-as-a-path.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -5630,13 +6428,19 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip::stream name: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/zip-a-tainted-entry-name-is-compared-and-never-opened-as-a-path.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Zip\\Writer::add content: neutral",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/zip-writer-tainted-content-adds-no-entry-of-its-own.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
