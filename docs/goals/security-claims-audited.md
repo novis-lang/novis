@@ -284,8 +284,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 - [ ] The other files of the crate. An `Explore` subagent lists them with their counts first.
   - [x] `abi.rs`, `callable.rs`, `descriptions.rs`, `graph.rs`, `identity.rs`, `later.rs`, `record.rs` and `sequence.rs` are `guarded`.
   - [x] The files of `ctx/` are `guarded`.
-  - [ ] The files that hold memory are `guarded`: `arith.rs`, `blocks.rs` and `budget.rs` are left.
-  - [ ] The files that call the system are `guarded`: `beneath.rs`, `child_watch.rs`, `crash.rs`, `terminal.rs` and the like.
+  - [ ] The files that hold memory are `guarded`: `budget.rs` is left.
+  - [ ] The files that call the system are `guarded`: `capability.rs` and `child_start.rs` are left.
 - [x] Each `Send` and `Sync` written by hand has a reason that holds for every field.
 
 ### 6. every unsafe block of the other crates states what it needs, and each caller gives it
@@ -344,20 +344,19 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 4 are done. In stage 5, 14 files of `nvs-runtime` are `unexamined`, and `### Next` names them. Five files of `nvs-stdlib` are `guarded`.
-The register has 324 `unexamined` rows. Clippy was green at the last commit that changed code.
+Stages 1 to 4 are done. In stage 5, three files of `nvs-runtime` are `unexamined`: `budget.rs`, `capability.rs` and `child_start.rs`.
+The register has 313 `unexamined` rows. Clippy was green at the last commit that changed code.
 
-- **The last session changed no code and no row.** It read the code of the 14 files and used its context on that. It found no hole. It built and ran nothing.
-
-- **Fourteen new tests are green, and none was run against broken code.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
-  `script.rs`, `array/constants.rs` and six files of `ctx/`. That each one goes red when the contract breaks was read, not shown. The case of
-  `tests/process_heap.rs` also ends a thread between two others now. It is green too, and was not run against a broken list.
-  The older tests that the 17 newest `guarded` rows name were read, and did not run.
+- **Eleven files of `nvs-runtime` got their guards, with twelve new tests and one longer one.** All are green on Linux, and the ones Windows has are
+  green there. None was run against broken code.
+- **`src/open_handles.rs` counts the open descriptors or handles in a test:** `assert_none_left_open` repeats a call 500 times and allows a growth of 250.
+- **A test build has the module `blocks` without its feature,** so `cargo test` and Miri run its tests with no change to CI. Its table has 1,024 slots there.
+- **The tests of the earlier sessions were not run against broken code either.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
+  `script.rs`, `array/constants.rs` and six files of `ctx/`. The older tests that the `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
 - **The leak of an answer that nobody read is fixed, and four of its ways have no test of their own:** a stopped `await`, a client that disconnects, a
   connection's end and the error handler script. They were read in the code.
-- **The search for a read after a release found no hole**, in the parts of the lowering and of `emit.rs` that `### Next` does not list as unread.
 - **Readers judged each `unsafe` use of the other files of `nvs-runtime`, and no memory suspect is open.** The missing reasons are written. The rows stay
   `unexamined` until a session has read the guards that `### Next` proposes.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
@@ -371,40 +370,14 @@ The register has 324 `unexamined` rows. Clippy was green at the last commit that
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `data/security-claims.json:12150`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
-  Three readers proposed the tests below from the code. Read each one before its row names it. Paths are under `crates/nvs-runtime/src/` where no crate
-  is named, and `stdlib`, `host`, `codegen` and `cli` are the crates `nvs-stdlib` and so on.
-  The last session read most of this code and settled how to write the missing tests. It wrote none of them. Start with the tests, not with the reading:
-  - **A count of descriptors or handles:** a `#[cfg(test)]` helper in `nvs-runtime`. It reads `GetProcessHandleCount` on Windows and the entries of `/dev/fd`
-    on Unix. Tests run side by side, so a test repeats the call about 1,000 times and allows a growth of a few hundred. A leak grows with the repeats.
-    It serves `beneath.rs`, `sweep.rs` and `child_watch.rs`.
-  - **`blocks.rs`:** make `SLOTS` 1,024 under `cfg(test)`, then one test gives `allocated` and `freed` made-up addresses and reads `dump`. It frees some in
-    the middle of a run, fills the table past three quarters, and names a live and an ended thread. For CI, add `nvs-runtime/blocks` to the features of the two
-    `nvs-runtime` shards of `miri-units` (`.github/workflows/ci.yml:1766`) and to `tools/nv/cmd/deep.ts:523`. The unit tests register another
-    allocator, so the feature should record nothing else there. Not tried. WSL has Miri and `cargo-nextest` for a run by name.
-  - **`crash.rs`:** a case `overflow` in `crash_if_asked` of `tests/crash_report.rs`, through `crash_both_ways`.
-  - **`arith.rs`:** a test that declares `nvs_float_pow` in an `extern` block and calls it by its symbol.
-  - **`budget.rs`:** `tests/process_heap.rs` can also grow a `Vec` with `reserve_exact` and compare the live bytes, which runs `realloc`.
-  - **`deferred.rs`:** `work_of` in its tests takes an `invoke`. One that returns a counted string, run by `run_deferred` with no host, covers `:435`.
-  - [ ] `crates/nvs-runtime/src/budget.rs:1374`, with the other files that hold memory:
-    - `budget.rs`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and `contexts_dropped_out_of_order_leave_the_thread_clean`
-      (host `tests/thread_clean.rs:864`). Read the helpers that the second one calls first. The case of `tests/process_heap.rs` runs the allocator's four methods in part.
-    - `arith.rs:39` has no `unsafe` code, only the attribute `no_mangle`. Its guard may be a test that calls the exported function.
-    - `blocks.rs`. Missing: every contract. No test and no CI step turns the feature `blocks` on, so its guard needs a CI step too.
-  - [ ] `crates/nvs-runtime/src/beneath.rs:555`, with the other files that call the system:
-    - `beneath.rs`: `removes_reads_and_lists_what_is_there`, `rename_moves_the_name_and_replaces_the_destination`, `rename_new_never_replaces_and_moves_to_a_free_name`
-      and `a_planted_link_is_never_followed`. Missing: a count of the open descriptors or handles, and `link_then_unlink` (`:749`).
-    - `capability.rs`: `core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws` (stdlib `io.rs`).
-    - `sweep.rs`: `a_dead_owners_entry_is_swept_and_every_ambiguity_is_skipped`. Missing: a count of the handles.
-    - `child_start.rs`: `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed` (cli `tests/run_command.rs`, Windows).
-    - `child_watch.rs`: `a_child_that_exits_is_no_longer_tracked` and `a_closed_socket_ends_the_watch_and_kills_a_running_child`. Missing: a count of the descriptors.
-    - `crash.rs`: `a_fault_writes_its_report_and_ends_as_before`, `a_report_names_the_thread_that_faulted` and `a_handler_installed_before_still_runs`
-      (`crates/nvs-runtime/tests/crash_report.rs`). Missing: a stack overflow (`:403`).
-    - `deferred.rs`: `the_result_of_after_response_work_is_released` (host `tests/deferred.rs`). Missing: a counted answer with no host (`:435`).
-    - `extension.rs`: the case `ext/an-extension-call-crosses-every-row-of-the-value-table.nvst`. Missing: the counts of the arguments of `nvs_extension_call`.
-    - `inproc.rs`: `nothing_is_installed_until_a_scope_opens_one`. Missing: a panic and a nested scope with a unit that is not `'static`.
-    - `os.rs`: `the_host_answers_every_fact_this_platform_keeps`. The code and the test were read, and the reasons fit. The test does not call `can_seek`.
-    - `terminal.rs`. Missing: every contract. A Unix test could open a pty and check the `ECHO` bit around `hide_echo` and `show_echo`.
+- [ ] `data/security-claims.json:12201`: the rows of the last three `nvs-runtime` files get their guards. Read each proposed test before its row names it.
+  - [ ] `crates/nvs-runtime/src/budget.rs:1374`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and
+    `contexts_dropped_out_of_order_leave_the_thread_clean` (`crates/nvs-host/tests/thread_clean.rs:864`). Read the helpers that the second one calls first.
+    The case of `crates/nvs-runtime/tests/process_heap.rs` runs `alloc`, `dealloc` and `realloc` and compares the live bytes.
+  - [ ] `crates/nvs-runtime/src/capability.rs:1393`: `core_io_is_readable_answers_for_both_kinds_and_a_refusal_throws` (`crates/nvs-stdlib/src/io.rs`).
+  - [ ] `crates/nvs-runtime/src/child_start.rs:186`: `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed`
+    (`crates/nvs-cli/tests/run_command.rs`, Windows).
+- [ ] `crates/nvs-codegen/src/emit.rs:3903`: then stage 5 is done, and stage 6 starts with `emit_helper`, as below.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
   `expr.rs`, `emit_binop`, `emit_unop` and `emit_class_test` in `emit.rs`, and `landing_block`. Also whether a `Core` member with `runs_code == false`
@@ -419,6 +392,13 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
 
 The full gate of the last sessions' reasons and new tests may be red in a doc link of the new comments, because `verify --doc` did not run, and in the
 unsafe register and the numbers page, because the tests have new `unsafe` blocks.
+
+The full gate of the twelve new guards may be red in these:
+
+- On macOS, where none of the new tests ran: `a_watched_child_leaves_no_descriptor_open`, `no_call_leaves_a_handle_open`,
+  `a_hidden_prompt_turns_the_echo_off_and_on_again` and `a_stack_overflow_writes_its_report_and_ends_as_before`.
+- Under Miri, where the new tests of `blocks.rs`, `arith.rs`, `inproc.rs`, `deferred.rs` and `extension.rs` never ran. The three older tests of `blocks.rs` run there now too.
+- The unsafe register and the numbers page, because the tests have new `unsafe` blocks.
 
 The full gate of the owned answer may be red in these:
 
