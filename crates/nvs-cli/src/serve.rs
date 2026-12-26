@@ -2347,7 +2347,10 @@ impl FleetLease {
             Err(why) => {
                 say(
                     LogSource::Lease,
-                    &format!("warning: the lease for `{key}` was not {verb}: {why}"),
+                    &format!(
+                        "warning: the lease for `{key}` was not {verb}: {}",
+                        crate::reload_cmd::shown(&why.to_string())
+                    ),
                 );
                 false
             }
@@ -2612,16 +2615,7 @@ impl nvs_server::Fires for Scheduled {
             let returned = done.value.as_text().unwrap_or("");
             say(
                 LogSource::Schedule,
-                &format!(
-                    "note: the scheduled entry `{}` ran, {} byte(s) of output{}{returned}",
-                    entry.name(),
-                    done.output.len(),
-                    if returned.is_empty() {
-                        ""
-                    } else {
-                        ", returning "
-                    }
-                ),
+                &fired_line(entry.name(), done.output.len(), returned),
             );
             return;
         }
@@ -2633,12 +2627,7 @@ impl nvs_server::Fires for Scheduled {
         match &done.error {
             Some(failure) => say(
                 LogSource::Schedule,
-                &format!(
-                    "warning: the scheduled entry `{}` threw {}: {}",
-                    entry.name(),
-                    failure.class,
-                    failure.message
-                ),
+                &threw_line(entry.name(), &failure.class, &failure.message),
             ),
             None => say(
                 LogSource::Schedule,
@@ -2653,6 +2642,30 @@ impl nvs_server::Fires for Scheduled {
     fn note(&self, note: &str) {
         say(LogSource::Schedule, &format!("note: {note}"));
     }
+}
+
+/// The log line of a scheduled entry that ran and returned `returned`, or `""` for no text.
+///
+/// The text may be a visitor's, so [`crate::reload_cmd::shown`] keeps it on this one line. A raw
+/// line feed in it would start a line that looks like the server's own.
+fn fired_line(entry: &str, output: usize, returned: &str) -> String {
+    format!(
+        "note: the scheduled entry `{entry}` ran, {output} byte(s) of output{}{}",
+        if returned.is_empty() {
+            ""
+        } else {
+            ", returning "
+        },
+        crate::reload_cmd::shown(returned)
+    )
+}
+
+/// The log line of a scheduled entry that threw, one line for [`fired_line`]'s reason.
+fn threw_line(entry: &str, class: &str, message: &str) -> String {
+    format!(
+        "warning: the scheduled entry `{entry}` threw {class}: {}",
+        crate::reload_cmd::shown(message)
+    )
 }
 
 /// `rule:core-classes/temporary-directory-orphan-sweep`'s orphan sweep — run at a server boot and by hand from
@@ -4031,9 +4044,9 @@ mod tests {
     use super::{
         Compiler, Ctx, Inbound, Isolate, Listen, Mounted, NoTable, Notify, Output, OutputSink,
         Socket, SocketAddr, TaskRoot, Unserved, Value, addresses, at_mount_origin, bind_all,
-        compiled_under, exporter_not_built, fall_back_to, forgot_its_proxies, handles_for,
-        listening, one_mount, scrape_socket, sweep_orphans, table_for, trace_collector,
-        workers_for,
+        compiled_under, exporter_not_built, fall_back_to, fired_line, forgot_its_proxies,
+        handles_for, listening, one_mount, scrape_socket, sweep_orphans, table_for, threw_line,
+        trace_collector, workers_for,
     };
     use std::cell::Cell;
     use std::collections::BTreeMap;
@@ -4073,6 +4086,23 @@ mod tests {
             }
         }
         (dir, written)
+    }
+
+    /// Text from outside stays inside the line of the scheduled entry that returned or threw it.
+    #[test]
+    fn a_scheduled_entry_writes_one_line_whatever_its_text_is() {
+        let text = "x\nerror: forged\r\u{1b}[2J";
+        for line in [
+            fired_line("nightly", 0, text),
+            threw_line("nightly", "RuntimeError", text),
+        ] {
+            assert!(!line.contains(char::is_control), "{line:?}");
+            assert!(line.contains(r"x\nerror: forged\r\u{1b}[2J"), "{line:?}");
+        }
+        assert_eq!(
+            fired_line("nightly", 3, ""),
+            "note: the scheduled entry `nightly` ran, 3 byte(s) of output"
+        );
     }
 
     /// The same tree over a file nothing has migrated: a SQLite path holding no

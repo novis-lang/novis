@@ -1676,7 +1676,7 @@ fn run(ctx: &mut nvs_runtime::Ctx, job: &Job) -> Option<nvs_host::Failure> {
         eprintln!(
             "warning: the queued job `{}` was not run: the grants and limits recorded with it are \
              not the shape a push writes",
-            job.script
+            crate::reload_cmd::shown(&job.script)
         );
         return Some(refusal(
             "the grants and limits recorded with it could not be read".to_string(),
@@ -1686,8 +1686,9 @@ fn run(ctx: &mut nvs_runtime::Ctx, job: &Job) -> Option<nvs_host::Failure> {
         Ok(program) => program,
         Err(refused) => {
             eprintln!(
-                "warning: the queued job `{}` was not run: {refused}",
-                job.script
+                "warning: the queued job `{}` was not run: {}",
+                crate::reload_cmd::shown(&job.script),
+                crate::reload_cmd::shown(&refused.to_string())
             );
             return Some(refusal(format!("the script did not resolve: {refused}")));
         }

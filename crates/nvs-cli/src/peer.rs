@@ -182,7 +182,8 @@ pub(crate) fn connect(ctx: &mut nvs_runtime::Ctx, upgrade: nvs_runtime::Upgrade,
             if let Some(failure) = done.error {
                 eprintln!(
                     "error: the connection ended with {}: {}",
-                    failure.class, failure.message
+                    failure.class,
+                    crate::reload_cmd::shown(&failure.message)
                 );
             }
         }
