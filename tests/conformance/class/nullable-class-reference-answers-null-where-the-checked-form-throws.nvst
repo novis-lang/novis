@@ -48,6 +48,7 @@ if ($a != null) {
 ?class<Animal> $written = null;
 echo "isset ", isset($a) ? "y" : "n", isset($b) ? "y" : "n", isset($written) ? "y" : "n", "\n";
 echo "truthy ", $a ? "y" : "n", $b ? "y" : "n", $written ? "y" : "n", "\n";
+echo "is null ", $a is null ? "y" : "n", $b is null ? "y" : "n", $written is null ? "y" : "n", "\n";
 --EXPECT--
 hit set
 unresolved null
@@ -57,3 +58,4 @@ coalesce ... woof
 narrowed woof
 isset ynn
 truthy ynn
+is null nyy

@@ -8720,6 +8720,22 @@ impl<'a> Lowering<'a> {
                     repr,
                 },
             ),
+            // `rule:types/class-reference`'s `?class<T>` is not tagged and can
+            // still be `null`, which is the word zero ([`Ty::ClassDesc`]). A
+            // `class<T>` that cannot be `null` is never zero.
+            TestShape::Tag(Ty::Null) if subject == Ty::ClassDesc => {
+                let word = self.class_desc_word(value, subject, *cur);
+                let (zero, _) = self.emit(*cur, Ty::Int, InstKind::ConstInt(0));
+                self.emit(
+                    *cur,
+                    Ty::Bool,
+                    InstKind::BinOp {
+                        op: BinOp::Eq,
+                        lhs: word,
+                        rhs: zero,
+                    },
+                )
+            }
             TestShape::Tag(repr) => self.emit(*cur, Ty::Bool, InstKind::ConstBool(subject == repr)),
             // A single-value type is two comparisons rather than one: the tag says
             // the payload word may be read at this representation, and the
