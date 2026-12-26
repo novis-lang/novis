@@ -66,6 +66,8 @@ reparse point is opened once more to read its tag.
 
 **Declined:**
 
+- **The walk for `script.spawn`.** Whoever can replace a folder of the granted tree with a link can also put
+  any script there, so the link gives them nothing more.
 - **A file system of our own for SQLite, down to the locks,** which would open through the walk. It
   would replace the most tested part of SQLite to close a window of a few system calls.
 - **The walk for `Core\Zip::extract` alone.** Its per-folder comparison against the destination left
