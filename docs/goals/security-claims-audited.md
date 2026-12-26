@@ -273,63 +273,77 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`. **The leak of a generic class's type
-arguments is fixed in both halves for the paths that were read.** The search for other paths is the first item of `### Next`.
+Stage 1 is done. Stage 2 is open. Every parameter row of the register is `guarded`, and so are the rows of a throw, the
+log, `secret.rs`, `taint.rs` and `test.rs`. **Two holes are confirmed and open.** They are the first two items of `### Next`.
 
-- At compile time: E1034 and E1035, for `is`, `as` and an iteration pair (`crates/nvs-types/src/expr/type_arguments.rs`).
-- At run time: `slot_check` (`crates/nvs-ir/src/lower/mod.rs`) makes `SlotCheck::Generic`, which takes no value unless the
-  caller says `TypeArguments::Proven`. Only a `Core` parameter declared with `CoreTy::CallableSig` says so.
-- Guards for `quals.rs`'s row: `tests/conformance/reject/a-test-and-a-conversion-do-not-trust-a-type-argument.nvst`,
-  `tests/conformance/core/a-value-stored-or-passed-by-name-does-not-prove-its-type-arguments.nvst` and the case of 8f6264bc64.
-
-Checked for the run-time half, on the debug build: the build, clippy, the output of its case, and the checks of the rules,
-the changes and the register. No other case and no Rust test ran. `bun nv try` needs `NVS_BIN=target/debug/nvs.exe`.
-
-The debugger shows no secret any more, but the result of a method that returns `secret mixed` has no test there.
+- Fixed: a `mixed` key, or one of a type variable, does not enter an array whose keys read back plain (`check_key_qualifier`,
+  `crates/nvs-types/src/expr/quals.rs`), and `Core\Html::attributes` takes no `mixed` name in a literal map.
+- Fixed: a type that is never a key is E0434 (`never_a_key`, `crates/nvs-types/src/expr/literals.rs`). It was a panic.
+- Checked: the build, clippy, the two new cases, the rules, the changes and the register. The debug `nvs check` ran over
+  every `.nvs` and `.nvst` program with a subscript or a key, and only expected refusals reported the changed errors.
+  No Rust test ran. `bun nv try` needs `NVS_BIN=target/debug/nvs.exe`.
 
 The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes, dc97f8bab8 and db6e557a43, are on
 `main` and not pushed, so the sweep names these jobs until a push.
 
 ### Next
 
-- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** Not
-  searched: `Core\Test` doubles, call-site type arguments such as `Core\Cache::get<T>`, attributes, derived decoders and
-  routes. Correct programs that throw now, and that a later slice may allow:
+- [ ] `crates/nvs-stdlib/src/test.rs:6906`: **confirmed, open.** A `Core\Test::double` returns what its function gives, with no
+  check against the method's type. This program printed `other`, so a `string` was read as an `int`:
+  `interface Counter { public function count(): int; }`, `callable $f = fn(): string => "text";`,
+  `Counter $c = Core\Test::double<Counter>({count: $f});`, `echo $c->count() == 1 ? "one" : "other";`. The compiler skips a bare
+  `callable` field (`crates/nvs-types/src/conformance.rs:2093`). Not run: `partial` with an `object` of answers, where
+  `answered_methods` seems to name no method. Recommended: refuse both at compile time, because it costs nothing at run time.
+- [ ] `crates/nvs-runtime/src/object.rs:8577`, `same_shape`: **confirmed, open.** A write through `object` to a field of an
+  anonymous object compares classes and no type arguments. With `{map: Core\ObjectMap<Tag, int>} $s` as a parameter,
+  `object $o = $s; $o->map = $texts;` accepted an `ObjectMap<Tag, string>`, and `$s->map->get($t) ?? 0` was then no `int`.
+  Not run: a generator in an `Iterator<int>` field, `ObjectSet`, `Heap`, a class value in a `class<Iterator<int>>` field and a
+  function in a `callable(): int` field. The `SlotCheck::Generic` of `crates/nvs-ir/src/lower/mod.rs` is the model.
+- [ ] `crates/nvs-stdlib/src/request.rs:2780`, `queryParametersAs`: a suspect, read by a reader and not run. The debug record
+  has the query string as it came (`crates/nvs-server/src/spooled.rs:202`), and only `formFieldsAs` and `jsonAs` call
+  `redact_recorded`. So `?password=x` read into a `secret` property may be on disk under `[debug] store`.
+- [ ] `crates/nvs-runtime/src/callable.rs:201`, `call_callable`: **the search for other paths that drop type arguments.** A reader
+  found call-site type arguments, attributes, derived decoders, `foreach`, destructuring, constants and
+  `Serialize::decode` safe by reading. Not read: `yield`, `inout` write-back, the binding of a route, a command and a queue
+  worker. Not run: `Core\Test::double<Iterator<int>>` and `Program::classes<Iterator<int>>`. Correct programs that throw
+  now, and that a later slice may allow:
   - `Core\Arr::sort($sets, {by: fn(Core\ObjectSet<Tag> $s): int => ...})`, also `comparator` and the `by` of the other
     members. `check_callable_option` (`crates/nvs-types/src/expr/args.rs:1432`) does not compare the function with `T`. Once it
     does, the calls with `Unknown` in `crates/nvs-stdlib/src/arr.rs` can say `Proven`.
   - `$typed(...$maps)` and `$typed->call($this, $map)`, which take the checked path also for a written signature
     (`crates/nvs-ir/src/lower/call.rs:1048` and `:1305`). Read in the code, not run.
-- [ ] `crates/nvs-types/src/expr/quals.rs:600`, `check_key_qualifier`: a suspect, not run. `Core\Arr::groupCounts` over an
-  `array<mixed>`, or with `by` a function that returns `mixed`, may give a visitor's text as a plain key, because the check
-  asks `carries_tainted` and not `carries_unchecked`.
-- [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`: the debug viewer, the compiler's
-  rewrites, a throw, the log, `out.rs`, `reflect.rs`, `secret.rs`, `serialize.rs`, `taint.rs` and `test.rs`. The second reader
-  found tests for most of them. Open each test before its row names it:
-  `tests/conformance/reject/every-sink-a-marked-value-can-reach-refuses-it.nvst`,
-  `tests/conformance/reject/log-write-refuses-a-secret-field.nvst`,
-  `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst`,
-  `tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst` and
-  `crates/nvs-codegen/tests/qualifiers_at_run_time.rs`. The last session read these five and found that each covers its path. It
-  also read these, which fit as guards:
-  - the debug viewer: `a_dump_is_one_spool_dump_line_with_no_byte_of_a_secret` (`crates/nvs-stdlib/src/debug.rs:1219`)
-  - a throw: `a_secret_property_on_an_object_in_a_frame_is_redacted_in_the_uncaught_record` (`crates/nvs-runtime/src/floor.rs:758`)
-  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst`
-  - `secret.rs` and `taint.rs`: `reveal_and_the_password_helpers_are_the_only_launderers_of_secret` and
-    `the_launderer_that_names_no_sink_is_one_class` (`crates/nvs-types/src/core_lib.rs:1967`)
-  - `test.rs`: `tests/conformance/core/test-a-call-record-redacts-a-secret-argument.nvst` and
-    `tests/conformance/core/test-a-secret-property-is-redacted-but-still-compared.nvst`
-
-  The other parts of the debug viewer, and the compiler's rewrites, have no guard chosen.
-- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. The key cases above,
+- [ ] `data/security-claims.json:1`: the rows by folder that are still `unexamined`. Open each test before its row names it.
+  A reader named these tests, and the session did not open the ones without a mark `(read)`:
+  - the debug viewer: `a_dump_is_one_spool_dump_line_with_no_byte_of_a_secret` (`crates/nvs-stdlib/src/debug.rs:1219`, read),
+    `a_spool_request_line_replaces_every_credential_header_in_development` (`crates/nvs-server/src/serve.rs:16090`),
+    `a_served_body_read_into_a_class_with_a_secret_is_recorded_or_withheld` (`crates/nvs-cli/tests/request.rs:643`),
+    `a_query_span_contains_no_parameter_value_anywhere` (`crates/nvs-db/src/pg.rs:7261`) and
+    `an_http_target_is_the_host_and_path_alone` (`crates/nvs-stdlib/src/http/span.rs:340`). No test: `Core\Cache::putSecret`
+    and the query string above.
+  - the compiler's rewrites: `crates/nvs-codegen/tests/qualifiers_at_run_time.rs` (read) and the plain-binds tests at
+    `crates/nvs-ir/src/lower/tests.rs:5439`. No test: the bits after a round trip through the unit cache
+    (`crates/nvs-ir/src/stored.rs:305`) and a shape a decoder builds (`crates/nvs-ir/src/lower/mod.rs:6912`).
+  - `serialize.rs`: `tests/conformance/reject/a-secret-value-cannot-cross-the-graph-copy.nvst` (read),
+    `tests/conformance/core/serialize-encode-is-tainted-bytes-when-its-value-carries-outside-text.nvst` and
+    `tests/conformance/reject/serialize-decode-refuses-a-tainted-operand.nvst`.
+  - `out.rs`: `tests/conformance/reject/every-sink-a-marked-value-can-reach-refuses-it.nvst` (read) and
+    `tests/conformance/reject/echo-refuses-a-secret.nvst`. No test for each member: `sendText`, `sendHtml`, `sendBytes`,
+    `Socket::send`, `Cli::write`, `Sse::send`. The sweep at `crates/nvs-types/tests/sinks.rs:218` could take the `Neutral` and
+    `mixed` parameters too.
+  - `reflect.rs`: `tests/conformance/core/reflect-a-secret-constants-value-is-refused-at-every-site.nvst` (read). It covers
+    constants, and the row also asks about a value and a called member.
+- [ ] `data/security-claims.json:35`: the rows of `json.rs` and `quals.rs`. Guards of `quals.rs`:
+  `tests/conformance/reject/a-key-out-of-mixed-cannot-enter-an-array-whose-keys-read-back-plain.nvst`,
   `tests/conformance/reject/a-method-reference-to-an-encoder-gives-tainted-text.nvst` and
-  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst` are guards of `quals.rs`. The
-  leaks above hold that row back. `a_tainted_operand_gives_a_tainted_result_in_every_form`
+  `tests/conformance/reject/an-extend-block-keeps-the-marks-of-its-type-arguments.nvst`. The two open holes hold that row
+  back. `a_tainted_operand_gives_a_tainted_result_in_every_form`
   (`crates/nvs-types/tests/taint_every_form.rs:519`) covers `match`, `yield` and `catch` for `tainted`, and
   `a_throwable_message_is_tainted_and_a_new_error_takes_one` covers a message. For `json.rs`, these were read and fit:
   `tests/conformance/reject/json-encode-refuses-a-secret.nvst`,
   `tests/conformance/core/a-json-derive-decodes-a-secret-property-and-refuses-to-encode-it-at-run-time.nvst` and
-  `tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst`. A guard for its decoded input is not chosen.
+  `tests/conformance/core/json-encode-each-throws-for-a-secret-value.nvst`. For its decoded input a reader named
+  `tests/conformance/reject/mixed-text-into-a-plain-type-is-refused.nvst` and
+  `tests/conformance/reject/json-decode-as-a-tainted-document-needs-tainted-properties.nvst`. No test: `decodeEach<mixed>`.
 - [ ] `crates/nvs-types/src/expr/quals.rs:2318`, `reject_secret_at_added_member`: its arm for a block on a generic interface, such as
   `extend Iterator as Walks` with a class that implements `Iterable<secret string>`, has no case. The snippets for it did not compile.
 - [ ] `docs/examples/lang/types/qualifiers-tainted-and-secret/about.md:1`: the page now names `array<tainted string, int>`, and
@@ -337,6 +351,9 @@ The three red jobs of the nightly run 51765271013 ran on 7d05d59a4c. Their fixes
 
 These may be red in the full gate:
 
+- A Rust test that writes a `mixed` key, calls `Core\Arr::groupCounts` with `by` over tainted elements, or reads the text of
+  E0434's card. `crates/nvs-types/tests/qualifiers_hold.rs:559` and `:774` use `groupCounts`. The proofs of
+  `lang:types/mixed`, `lang:types/array-t`, `Core\Arr::groupCounts` and `Core\Html::attributes` were not stamped again.
 - A case, an example, an attack or a Rust test that gives an object to a property or a parameter with type arguments by
   name, by `Core\Reflect`, through a bare `callable` or in a decode. `bun nv site --check stale` and the hash of
   `Core\Reflect\ClassInfo::call` in the proofs were not run.
@@ -378,6 +395,12 @@ These may be red in the full gate:
 - A Rust test that reads the slots of a dumped generator, or the text of E0791's card.
 
 ### Backlog
+
+- `nvs check` panicked at `crates/nvs-ir/src/copies.rs:246` for some programs when a script wrote many programs, one after
+  another, to the same path. One of them ran alone with no panic. The cause is not known. A stored fact of the older text
+  is a guess, and stage 3 reads the compile records.
+- The debug record of a request has `X-Api-Key` and similar headers as they came, because only four names are replaced, and
+  it has the inbound frames of a socket in development. Reported by a reader, not run.
 
 - The compiler panics at `crates/nvs-ir/src/lower/convert.rs:401` and `:416` on `$o as K|null` and on
   `$f as (callable(): string)|null`, the written unions. `as ?K` is a diagnostic. No program with it runs.
