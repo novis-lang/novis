@@ -61,6 +61,14 @@ Six doors read bytes, and every one decodes through this check:
 The first three read bytes a program or an outsider can write. The last three read bytes nothing
 forged, and they pay the slot check too, because one decoder is checked in one place.
 
+**Whoever can write a store is trusted with every value in it.** The shared store and the session store
+have no seal on a plain value. The checks above still hold for forged bytes: no code runs, and each value
+has its declared type. What a writer of the store can do is choose the values. Text read back `as string`
+is `tainted`, but `as Filter` gives the plain `string` properties that class declares, and they may go
+into SQL. The data folder is refused when another account can write it
+(`rule:config/ownership-is-the-trust-boundary`). The shared store is guarded by its password, its network and
+`rediss://`, which are the operator's, and the page of `[cache.shared]` says so.
+
 `decode` is a `tainted` sink with no launderer. The rules above close code execution but not type
 confusion: a payload reconstructing a `User` with `isAdmin` set bypasses the constructor while
 satisfying every check. Bytes that arrived from outside are refused at compile time. `encode` is an
@@ -80,6 +88,10 @@ loosening of this format.
   resolvable class — is an attack surface before any hook runs, and the closed format removes it.
 - **A capability grant for `decode`.** `script.spawn` is a grant because what it builds runs
   (`rule:security/script-spawn-capability`); what `decode` builds is inert data.
+- **A seal on every plain session and shared cache value.** It needs a key in the configuration of every
+  server that shares the store, and one keyed hash per read and per write. It would not make the store
+  safe to share: its writer could still delete a value, put an older sealed one back, end a session or
+  reset a login limit. A program that needs one value sealed has `putSecret` and the sealed session members.
 - **`decode` passing taint on to its result.** The danger is the reconstructed graph itself, not a
   string that later reaches an output sink, so `decode` is a sink rather than contagious.
 - **A field of slot types on every `Core` class literal.** Most `Core` classes have no slots, and one

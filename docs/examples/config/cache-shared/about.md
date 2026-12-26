@@ -14,6 +14,10 @@ not start.
 If a TLS connection fails, the error names the cause and the fix
 ([TLS connections](/guides/how-to-use/tls-connections/)).
 
+The server trusts the values in the store. Someone who can write to the store can change your cached
+values, and also your sessions if you keep them there. Allow only your own servers to connect to it. Set a
+password, and use a `rediss://` address if the store is on another machine.
+
 A program also needs the capability `cache.shared` before it can use the store.
 
 **Good to know:** you can change this block while the server runs. The next request uses the new store,

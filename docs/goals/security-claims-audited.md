@@ -14,7 +14,7 @@ stages:
     context: [docs/rules/security/sink-predicate.md, docs/rules/security/secret-sinks-refuse.md, docs/rules/security/unclassified-parameter-refuses-tainted.md]
   - id: 3
     title: "no request, isolate or reload reaches another one's data"
-    status: open
+    status: done
     context: [docs/rules/security/isolate-shares-nothing.md, docs/rules/config/a-request-keeps-the-unit-it-resolved.md]
   - id: 4
     title: "no code passes its capabilities, its sandbox or a closed door"
@@ -186,6 +186,10 @@ click on a printed link where `[debug] url` is set or the service runs in a cont
 Security wins over that. `rule:testing/the-viewer-shows-the-stream-and-hands-off-every-artifact` has the reason, the declined ways
 and the limit of the loopback cookie.
 
+**A plain session or shared cache value has no seal.** The writer of a store is trusted with its values. A seal needs a key
+on every server, and that writer could still delete a value or put an older one back.
+`rule:classes/serialize-is-a-closed-format` has the reason, and the page of `[cache.shared]` tells the operator.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -215,13 +219,13 @@ The session keeps the judgment, the tests and the register.
 
 ### 3. no request, isolate or reload reaches another one's data
 
-- [ ] Each `core` and `process` row of `data/shared-state.json`, which `requests-stay-apart` writes: its key can
+- [x] Each `core` and `process` row of `data/shared-state.json`, which `requests-stay-apart` writes: its key can
   never be equal for two users or two programs.
 - [x] Sessions, the cache, the database and HTTP pools, queues, schedules, topics and channels: who may read an entry,
   and what a client can choose of its key.
 - [x] The compile records and the artifact cache: everything a stored fact depends on is in its key
   (`crates/nvs-types/src/below.rs:1`).
-- [ ] Bytes a store gives back that become values or code. Session values and the shared cache tier decode with no
+- [x] Bytes a store gives back that become values or code. Session values and the shared cache tier decode with no
   MAC (`crates/nvs-runtime/src/graph.rs:1172`), so whoever writes the store can plant a well-typed object of
   any class the program declares. The artifact cache trusts an unkeyed BLAKE3 sum. Each is safe only while
   nobody else can write the store or the data folder. So the check of
@@ -277,6 +281,9 @@ The session keeps the judgment, the tests and the register.
   (`crates/nvs-server/src/heads.rs:1`).
 - [ ] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
 - [ ] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
+- [ ] A `[cache.shared]` store on another machine with no TLS or no password starts with no warning
+  (`advise`, `crates/nvs-config/src/store.rs:192`). Its writer is trusted with every session and cache value, so decide
+  whether the start warns or refuses.
 - [ ] `Core\Jwt`, passkeys, passwords, signatures and random values: the algorithm, the comparison's time and the
   source of randomness.
 - [ ] `Core\Process`: arguments on Windows, inherited handles and the environment.
@@ -304,55 +311,34 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open, and no confirmed hole is open.
+Stages 1 to 3 are done, and no confirmed hole is open. No row of the claim `Request or isolate boundary escape` is
+`unexamined`. The register has 786 `unexamined` rows, all of other claims.
 
-ba57a71021 closed the item of the check. `shared-state` reads the fields of a struct in the site's own file, and a row may have
-`used_by`, every function that names a private value. Four `unexamined` rows and the `guarded` row `elevate.rs OPTIONS`, two plain
-values, left the table. The 13 values of the item are `guarded` by `shared-state --check`, and each function that names one was read.
+b77523abb6 guards the last 13 rows of the table `shared-state`: three new tests, and `used_by` for seven private values. The
+commit after it closes the row of `crates/nvs-runtime/src/graph.rs` with the decision that a plain stored value has no seal.
+Two programs were checked for it with `nvs check`: text from the shared store `as string` does not compile as SQL, and a plain
+`string` property of a class read back with `as` does. The rule says so.
 
-The table `shared-state` has 55 rows, of which 42 are `guarded`. The 13 others were read in this session, with their users, and no
-path from one request to another was found. Their guards are not written: the first item below says which each one gets.
+Green: `cargo build`, clippy, the three new tests by name, `shared-state --check` and `security-claims --check`.
 
-Green: `shared-state --check`, `security-claims --check` and the 22 tests of `tools/nv/test/shared-state.test.ts`. No Rust file
-changed, so no cargo build ran. No type check of `tools/nv` ran.
-
-The three red jobs of the nightly run 51765271013 were not looked at again. The session before found that they are of 7d05d59a4c, the
-tip of `origin/main` then, and that dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local
-`main` and not pushed, so the sweep names these jobs until a push.
+The three red jobs of the nightly run 51765271013 are of 7d05d59a4c, the tip of `origin/main`. An earlier session found that
+dc97f8bab8 (the two Linux jobs) and db6e557a43 (the Miri shards) fix them. Both are on the local `main` and not pushed, so the
+sweep names these jobs until a push. Their logs were not read again.
 
 ### Next
 
-Stage 3, in this order.
+Stage 4, in the order of its items. Its unexamined rows are 196 of `capabilities`, 176 of `needs-none`, 45 of
+`extension-imports`, 1 of `constructs` and 11 with an `at`.
 
-- [ ] `crates/nvs-cli/src/reload.rs:114`: the guards of the last 13 rows. `used_by` is written with the list that `usersOf`
-  (`tools/nv/cmd/shared-state.ts`) returns, and the row's `state` and `guards` in `data/security-claims.json` by hand.
-  - A test that exists, whose body was read: `queue/bell.rs PROCESS` gets `a_dropped_registration_is_not_woken`. `metrics.rs CORE` and
-    `CORES` get `core_metrics_is_a_registered_class` (`crates/nvs-stdlib/src/metrics.rs:650`), which shows that no member of
-    `Core\Metrics` returns anything. `reload.rs PROCESS` gets `a_reload_reaches_the_next_request_and_not_a_running_one`
-    (`crates/nvs-cli/tests/config_settings.rs:268`) and `used_by`. That test does not name `PROCESS` itself.
-  - `used_by`: `blocking.rs MINE`, `child_watch.rs LINK`, `extension.rs CURRENT` and `spool.rs ON_OPEN`. `CURRENT` gets the test of the row
-    `extensions.rs HOST` too, because `Served` (`crates/nvs-cli/src/extensions.rs:516`) has no field. `ON_OPEN` gets
-    `the_wake_runs_when_a_file_opens_and_not_on_each_record` too. Its one shipped caller is `seal_the_spool` (`crates/nvs-cli/src/serve.rs`).
-  - `used_by` after one small change: `snapshot.rs WATCHES` and `spool.rs SERVER_LOG` are each named by one helper, `watches()`
-    (`crates/nvs-cli/src/worker/snapshot.rs:55`) and `server_state()` (`crates/nvs-runtime/src/spool.rs:2575`). Lock the value in each
-    caller and delete the helper, so the list has the real users.
-  - A new test each: `logfile.rs OPEN` (`crates/nvs-runtime/src/logfile.rs:74`), two paths never share a file or a bound. `cldr.rs CACHE`
-    (`crates/nvs-stdlib/src/cldr.rs:700`), two prepared patterns each get their own pieces, also after the cache was cleared.
-    `dkim.rs KEYS` (`crates/nvs-stdlib/src/mail/dkim.rs:127`), two files each give their own key through `key_at`, and a changed file is
-    read again. `RSA_KEY` and `ED25519_KEY` are in that file's tests.
-- [ ] `crates/nvs-config/src/trust.rs:1`: the fourth item of the stage. Its row is `guarded` by five tests. The bodies of the ones for the
-  session file (`crates/nvs-config/src/data.rs:1246`, `crates/nvs-stdlib/src/session/sqlite.rs:775`) and for the artifacts
-  (`crates/nvs-cli/src/cache.rs:2146`) were read, and each refuses a file that others can write. What is open is the row of
-  `crates/nvs-runtime/src/graph.rs`: does a seal of plain session and shared cache values close a finding for a small cost?
-  - Read for it: `rule:classes/serialize-is-a-closed-format` names who can write each store, Novis has no destructors, and `decode` builds
-    inert data. `rule:http-server/a-session-holds-a-secret-only-sealed` says that write access to the store already means owning
-    every session in it.
-  - Not decided. The leaning is no seal: it needs a key in the configuration of every shared store, and `db` has the trust check. Not
-    checked: whether a string from the shared store is `tainted`, and whether `[cache.shared]` warns without a password or TLS.
-  - Record the decision with its declined way in that rule, then close the row.
+- [ ] `crates/nvs-stdlib/src/registry.rs:2172`: the first item, each row of `CAPABILITIES` and each member that needs none. Two
+  `reader` subagents per part of the table, as § *Standing decisions* says. Start with the members that reach a file.
+- [ ] `crates/nvs-stdlib/src/cache.rs:2785`: does a `Core\Cache\Store` given to an isolate with fewer grants still work?
+  `on_configured` asks for no `cache.shared` grant. Write the test first. It is a suspect of the backlog, read in the code and not run.
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-cli/src/worker/snapshot.rs` and `crates/nvs-runtime/src/spool.rs`, whose two lock helpers are gone.
+  The website stamps and the proofs of `[cache.shared]`, whose `about.md` has a new paragraph.
 - The other tests of `tools/nv` that read a register or a schema, because `shared-state` has a new field and its table has five
   rows fewer.
 - The other tests of `crates/nvs-cli/tests/warm_start.rs`, `in_place.rs` and `crates/nvs-lsp/tests/incremental.rs`, because a file with
@@ -490,8 +476,6 @@ These may be red in the full gate:
   - The fix of the debug viewer's token on macOS, a real browser on any platform, and the forward of a Windows browser into WSL.
   - The older tests of the viewer and of `nvs debug list`.
   - The second case of the test of a compile that a reload overtakes, on the old code.
-- A `Core\Cache\Store` given to an isolate with fewer grants may still work, because `on_configured`
-  (`crates/nvs-stdlib/src/cache.rs:2785`) asks for no `cache.shared` grant. For stage 4. Read in the code, not run.
 - `docs/rules/security/ldap-pool-is-bound-as-its-block.md` says that the pool's key has the URLs, the user and the password. The
   code has the configuration snapshot there, which implies them. Reported by a reader, not checked.
 - A smaller `[cache.memory] max_size` of one application may evict entries of another one

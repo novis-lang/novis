@@ -6749,8 +6749,8 @@
     {
       "claim": "Request or isolate boundary escape",
       "at": "crates/nvs-runtime/src/graph.rs",
-      "path": "bytes of a session store or a shared cache become only the values the program stored",
-      "state": "unexamined",
+      "path": "bytes of a session store or a shared cache run no code, and each value has its declared type",
+      "state": "guarded",
       "guards": [
         "test:crates/nvs-runtime/src/graph.rs::decode_refuses_every_class_encode_refuses",
         "test:crates/nvs-runtime/src/graph.rs::a_field_value_that_does_not_fit_its_declared_type_is_refused",
