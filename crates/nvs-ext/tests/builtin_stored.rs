@@ -19,7 +19,9 @@ use wasmtime::Engine;
 #[derive(Default)]
 struct Memory(Mutex<HashMap<CacheKey, Vec<u8>>>);
 
-impl ModuleCache for Memory {
+#[expect(unsafe_code, reason = "the loader runs the bytes a cache lends")]
+// SAFETY: the map returns a copy of the bytes last put under an equal key.
+unsafe impl ModuleCache for Memory {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
         self.0
             .lock()

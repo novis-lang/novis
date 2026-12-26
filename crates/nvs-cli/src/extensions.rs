@@ -1595,7 +1595,15 @@ impl Modules {
     }
 }
 
-impl ModuleCache for Modules {
+#[expect(
+    unsafe_code,
+    reason = "the loader runs the bytes a cache lends as machine code"
+)]
+// SAFETY: `Cache::load` lends an entry only after its checksum over the whole payload matched, from
+// a folder whose owner and access were checked, and the buffer it lends is private to this process.
+// The artifact key is a digest over both halves of `key`, so an entry stored under another key is
+// never read.
+unsafe impl ModuleCache for Modules {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
         Some(Box::new(self.cache.load(self.key(key))?))
     }

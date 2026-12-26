@@ -703,13 +703,10 @@ echo (new Holder())->rank == Rank::Low ? \"\" : \"?\";
             .chain(refused.iter().map(|k| (*k, false)))
         {
             let field_arg = i64::try_from(field).expect("ten fields");
-            let is = unit
-                .call_static(
-                    &mut ctx,
-                    "Holder",
-                    "verdict",
-                    &[Value::int(field_arg), Value::int(k)],
-                )
+            let args = [Value::int(field_arg), Value::int(k)];
+            #[expect(unsafe_code, reason = "`verdict` declares two `int`s")]
+            // SAFETY: as the reason says, and an `int` has no reference.
+            let is = unsafe { unit.call_static(&mut ctx, "Holder", "verdict", &args) }
                 .expect("the method is compiled")
                 .expect("the verdict runs")
                 .as_bool()
@@ -718,8 +715,9 @@ echo (new Holder())->rank == Rank::Low ? \"\" : \"?\";
                 is, want,
                 "the fixture's own `is` for `{name}` and sample {k}"
             );
-            let value = unit
-                .call_static(&mut ctx, "Holder", "sample", &[Value::int(k)])
+            #[expect(unsafe_code, reason = "`sample` declares one `int`")]
+            // SAFETY: as the reason says, and an `int` has no reference.
+            let value = unsafe { unit.call_static(&mut ctx, "Holder", "sample", &[Value::int(k)]) }
                 .expect("the method is compiled")
                 .expect("the sample runs");
             assert_eq!(

@@ -538,7 +538,17 @@ impl Loaded {
 /// this for it, and `Descriptors::into_unit` asks again for every function the unit defines. An
 /// absent name is skipped there rather than being an error, which is why this answers [`None`] and
 /// not an [`Unloadable`].
-impl nvs_codegen::Placed for Loaded {
+#[expect(
+    unsafe_code,
+    reason = "a unit calls these addresses unchecked, so the loader promises what is at each"
+)]
+// SAFETY: the placer lays out the pieces of one program and records each offset or table slot under
+// the index or the symbol of the function it placed there. A piece is this compile's own output or
+// comes from an entry that was verified whole. `per_file` gives the value only to the descriptors
+// the pieces were placed against. `code` keeps every mapping, and nothing writes one after
+// `make_executable`. A class shared with the last unit has its code in one of those mappings, which
+// `shared_still_placed` compares before the unit is made.
+unsafe impl nvs_codegen::Placed for Loaded {
     fn address_of(&self, index: usize, label: &str) -> Option<*const u8> {
         match (&self.functions, &self.code, &self.calls) {
             (Addresses::ByIndex(offsets), Code::One(pages), _) => {

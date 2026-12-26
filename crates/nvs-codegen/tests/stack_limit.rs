@@ -54,12 +54,10 @@ fn a_function_entry_checks_the_stack_limit() {
     let mut ctx = Ctx::buffered();
     unit.install_in(&mut ctx);
     ctx.arm_stack_limit(usize::MAX, 0);
-    assert_eq!(
-        unit.call_static(&mut ctx, "Depth", "deeper", &[Value::int(21)])
-            .expect("`deeper` was compiled")
-            .err(),
-        Some(FATAL)
-    );
+    #[expect(unsafe_code, reason = "`deeper` declares one `int`")]
+    // SAFETY: as the reason says, and an `int` has no reference.
+    let deeper = unsafe { unit.call_static(&mut ctx, "Depth", "deeper", &[Value::int(21)]) };
+    assert_eq!(deeper.expect("`deeper` was compiled").err(), Some(FATAL));
 }
 
 #[test]
@@ -77,8 +75,9 @@ fn a_leaf_function_under_the_slack_emits_no_stack_check() {
     // all, and — because this is one of the few places a compiled method is
     // reached from Rust — that the argument arrived in the slot the callee
     // reads. `crates/nvs-codegen/tests/calls.rs` holds the dedicated guard.
-    let answer = unit
-        .call_static(&mut ctx, "Depth", "twice", &[Value::int(21)])
+    #[expect(unsafe_code, reason = "`twice` declares one `int`")]
+    // SAFETY: as the reason says, and an `int` has no reference.
+    let answer = unsafe { unit.call_static(&mut ctx, "Depth", "twice", &[Value::int(21)]) }
         .expect("`twice` was compiled")
         .expect("the leaf ran");
     assert_eq!(answer.as_int(), Some(42));

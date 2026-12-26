@@ -72,8 +72,9 @@ fn a_hand_built_call_delivers_every_argument_to_its_own_parameter() {
     let args = [Value::int(11), Value::int(22), Value::int(33)];
 
     for (method, expected) in [("first", 11), ("second", 22), ("third", 33)] {
-        let answer = unit
-            .call_static(&mut ctx, "Slots", method, &args)
+        #[expect(unsafe_code, reason = "each method declares three `int`s")]
+        // SAFETY: as the reason says, and an `int` has no reference.
+        let answer = unsafe { unit.call_static(&mut ctx, "Slots", method, &args) }
             .expect("the method was compiled")
             .expect("the method ran");
         assert_eq!(
@@ -97,8 +98,9 @@ fn a_hand_built_static_call_carries_the_class_it_was_called_on() {
     unit.install_in(&mut ctx);
 
     for (class, tag) in [("Slots", &b"base"[..]), ("Renamed", &b"derived"[..])] {
-        let answer = unit
-            .call_static(&mut ctx, class, "named", &[])
+        #[expect(unsafe_code, reason = "`named` has no parameter")]
+        // SAFETY: as the reason says.
+        let answer = unsafe { unit.call_static(&mut ctx, class, "named", &[]) }
             .expect("the method was compiled")
             .expect("the method ran");
         assert_eq!(answer.as_str_bytes(), Some(tag));
@@ -117,12 +119,10 @@ fn a_hand_built_call_short_of_an_argument_is_refused() {
     let unit = compile(SLOTS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
     unit.install_in(&mut ctx);
-    let _ = unit.call_static(
-        &mut ctx,
-        "Slots",
-        "first",
-        &[Value::int(11), Value::int(22)],
-    );
+    let args = [Value::int(11), Value::int(22)];
+    #[expect(unsafe_code, reason = "the count is compared before the call")]
+    // SAFETY: the parameters are `int`s, and the short count ends the call before it starts.
+    let _ = unsafe { unit.call_static(&mut ctx, "Slots", "first", &args) };
 }
 
 /// And a long one, which reads no further than the callee's own frame but
@@ -133,7 +133,9 @@ fn a_hand_built_call_with_an_argument_too_many_is_refused() {
     let unit = compile(SLOTS).expect("the fixture compiles");
     let mut ctx = Ctx::buffered();
     unit.install_in(&mut ctx);
-    let _ = unit.call_static(&mut ctx, "Slots", "tag", &[Value::int(11)]);
+    #[expect(unsafe_code, reason = "the count is compared before the call")]
+    // SAFETY: `tag` has no parameter, and the count ends the call before it starts.
+    let _ = unsafe { unit.call_static(&mut ctx, "Slots", "tag", &[Value::int(11)]) };
 }
 
 /// A context armed for another unit has that unit's statics and class table,
@@ -167,7 +169,9 @@ fn a_fixture_short_of_a_value_is_refused() {
     let mut ctx = Ctx::buffered();
     unit.install_in(&mut ctx);
     let mut fixtures = nvs_runtime::Fixtures::new();
-    let _ = unit.build_fixture(&mut ctx, &mut fixtures, "Slots", "Slots", "first", &[]);
+    #[expect(unsafe_code, reason = "the count is compared before the call")]
+    // SAFETY: the short count ends the call before it starts, and the set is for this unit alone.
+    let _ = unsafe { unit.build_fixture(&mut ctx, &mut fixtures, "Slots", "Slots", "first", &[]) };
 }
 
 #[test]

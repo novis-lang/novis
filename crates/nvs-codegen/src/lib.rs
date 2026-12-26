@@ -466,6 +466,14 @@ pub struct Unit {
 
 /// A [`Unit`]'s functions by name: where each was placed and the arity it was compiled with, so
 /// [`Unit::call_static`] can check an argument count against it.
+///
+/// # Why it is `Send` and `Sync`
+///
+/// A JIT unit's `entries` has `*const u8`, and a raw pointer is neither. Each is the address of a
+/// function inside pages that the unit's class table keeps mapped, so it is valid on every core for
+/// as long as the unit is. To move or read an address needs no contract. To call through it does,
+/// and that call is `unsafe` itself. The two impls are here and not on [`Unit`], so the compiler
+/// checks every other field of a unit.
 enum Functions {
     /// A unit compiled in process: each address and shape, read off the module at `finish`.
     ///
@@ -489,6 +497,23 @@ enum Functions {
         code: Arc<dyn Placed>,
     },
 }
+
+#[expect(
+    unsafe_code,
+    reason = "a JIT unit's addresses are the one field that blocks the auto trait, and each \
+              points into pages the unit's class table keeps mapped"
+)]
+// SAFETY: as the type's own documentation says. The maps beside the addresses and the `Placed`
+// owner are `Send` by their own types.
+unsafe impl Send for Functions {}
+
+#[expect(
+    unsafe_code,
+    reason = "nothing writes a `Functions` after it is built, and a shared read of an address \
+              is a read of a number"
+)]
+// SAFETY: as `Send` above. No method takes `&mut self`, and no field has interior mutability.
+unsafe impl Sync for Functions {}
 
 impl Functions {
     /// The address of the function `name`, or `None` for a function this unit did not compile.
@@ -824,11 +849,29 @@ impl Drop for JitPages {
 ///
 /// **`Send + Sync` is a supertrait because a [`Unit`] crosses cores.** One
 /// compiled unit is shared by the whole fleet, so whatever owns its pages is
-/// shared too, and stating that here is what keeps [`Unit`]'s own `unsafe impl`
-/// from having to vouch for an implementation in another crate. A loader whose
-/// mapping is thread-affine cannot implement this trait, which is the refusal
-/// the right way round.
-pub trait Placed: Send + Sync {
+/// shared too, and stating that here is what keeps the `unsafe impl`s of a unit's
+/// function table from having to vouch for an implementation in another crate. A
+/// loader whose mapping is thread-affine cannot implement this trait, which is the
+/// refusal the right way round.
+///
+/// # Safety
+///
+/// A unit calls each address with no check of its own, so an implementor promises:
+///
+/// - Each address [`Self::address_of`] returns is the start of the function that
+///   `label` names, compiled by this crate from the program whose [`Descriptors`]
+///   the value is given to. It lies in executable pages with the bytes a verified
+///   entry or this compile gave.
+/// - Each entry of [`Self::calls`] is zero or such an address, at the slot the code
+///   calls it through.
+/// - The value keeps every one of those pages mapped and unchanged until it is
+///   dropped. That includes the code of each class the descriptors share with an
+///   earlier unit ([`Descriptors::shared_classes`]).
+#[expect(
+    unsafe_code,
+    reason = "a unit calls the addresses an implementor returns, and no type says what is at one"
+)]
+pub unsafe trait Placed: Send + Sync {
     /// Where this owner placed the function at `index` in the
     /// `nvs_ir::Program` the descriptors were built from, whose name there is
     /// `label`, or [`None`] if the payload defines no such function — which
@@ -894,45 +937,6 @@ pub fn make_executable(pages: MmapMut) -> std::io::Result<Mmap> {
     icache::pipeline_flush_mt().map_err(|source| std::io::Error::other(format!("{source:?}")))?;
     Ok(pages)
 }
-
-/// A unit is `Send` and `Sync` because one compiled unit serves every core.
-///
-/// That is the whole of `rule:security/isolate-shares-nothing`'s "immutable
-/// compiled code": `nvs-cli`'s compiled-unit cache publishes one
-/// [`std::sync::Arc<Unit>`](std::sync::Arc) and every core resolving a request
-/// against that file reads it, rather than each core compiling the file for
-/// itself. One field stands between that and the type:
-/// **`Unit::functions` holds `*const u8`** (a JIT unit's `entries`), and a raw pointer is neither
-/// `Send` nor `Sync`. Each is a function address inside pages the unit's class
-/// table keeps mapped, so it is valid for at least as long as the unit is, on
-/// whichever core reads it. Moving the address is not the operation that needs
-/// a contract — calling through it is, and [`Unit::call_static`] carries that
-/// `unsafe` itself.
-///
-/// Everything else the unit holds already crosses on its own terms —
-/// [`nvs_runtime::ClassTable`] carries its own argument, and its pages' owner
-/// is `Send + Sync` by the bound [`nvs_runtime::ClassTable::keep_code`] states;
-/// `MethodShape` and [`nvs_runtime::FieldDefault`] are plain data.
-///
-/// **What this does not say is that a unit is mutable from two cores.** It has
-/// no `&mut self` method at all: everything that writes one belongs to
-/// [`UnitBuilder`] or [`Descriptors`], both of which are consumed to produce it.
-#[expect(
-    unsafe_code,
-    reason = "the two auto traits are blocked only by addresses into pages the unit's \
-              class table keeps mapped; the paragraph above is the argument"
-)]
-// SAFETY: see the doc comment above — every address in `functions` points into
-// pages the `classes` table keeps mapped for at least the unit's whole life.
-unsafe impl Send for Unit {}
-
-#[expect(
-    unsafe_code,
-    reason = "shared reads of a unit with no `&mut self` method, on `Send`'s \
-              argument above"
-)]
-// SAFETY: as `Send` above. `&Unit` exposes reads only.
-unsafe impl Sync for Unit {}
 
 impl std::fmt::Debug for Unit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -1164,16 +1168,17 @@ impl Unit {
     #[must_use]
     #[expect(
         unsafe_code,
-        reason = "handing back a JIT-compiled code pointer as a callable is a \
-                  transmute with no safe spelling; the function was declared \
-                  with exactly `NvsFn`'s signature in `compile` and \
-                  `finalize_definitions` has made its pages executable"
+        reason = "an address becomes a callable only by a transmute, and each address \
+                  here is a finished function that this crate declared with `NvsFn`'s \
+                  signature"
     )]
     pub fn raw_function(&self, name: &str) -> Option<NvsFn> {
         let code = self.functions.address(name)?;
-        // SAFETY: `Functions` has only addresses of functions this unit
-        // compiled, each declared with `NvsFn`'s signature. Calling the result
-        // is unsafe, and the caller of that call vouches for its slots.
+        // SAFETY: a JIT unit's addresses are its own module's, read after
+        // `finalize_definitions`. A placed unit's come from its `Placed`, whose
+        // `# Safety` promises the function `name` compiled by this crate, which
+        // declares each with `NvsFn`'s signature. Calling the result is unsafe,
+        // and the caller of that call vouches for its slots.
         Some(unsafe { std::mem::transmute::<*const u8, NvsFn>(code) })
     }
 
@@ -1210,8 +1215,7 @@ impl Unit {
     /// promised, which is why the entry point is here and not in `nvs-cli`:
     /// the table is owned by `self`, so the pointer is live for the borrow.
     ///
-    /// The number of `args` is compared there. The caller gives each one the
-    /// type its parameter declares.
+    /// The number of `args` is compared there, and nothing else of them.
     ///
     /// # Panics
     ///
@@ -1221,7 +1225,18 @@ impl Unit {
     ///
     /// [`nvs_runtime::construct_and_call`]'s status, with its message left on
     /// `ctx`.
-    pub fn call_on_new_instance(
+    ///
+    /// # Safety
+    ///
+    /// Each entry of `args` is a live value of the type that the parameter of
+    /// `method` at its position declares, and no parameter is `inout`. The call
+    /// borrows them, so the caller keeps its references until it returns.
+    #[expect(
+        unsafe_code,
+        reason = "the types of the arguments are the caller's obligation, and no signature \
+                  can express them"
+    )]
+    pub unsafe fn call_on_new_instance(
         &self,
         ctx: &mut nvs_runtime::Ctx,
         class: &str,
@@ -1236,10 +1251,11 @@ impl Unit {
             reason = "the descriptor came out of the table this unit owns, so \
                       it is live for the whole of this borrow — and for the \
                       call, `ctx` holding a shared handle on the same table \
-                      through `install_in`"
+                      through `install_in`; the caller gave the arguments"
         )]
         // SAFETY: as the reason says. `expect_armed` compared the table of `ctx`
-        // with this one, so the instance may outlive this borrow on `ctx`.
+        // with this one, so the instance may outlive this borrow on `ctx`. The
+        // types of `args` are this function's own `# Safety`.
         Some(unsafe { nvs_runtime::construct_and_call(ctx, desc, method, args, after) })
     }
 
@@ -1286,14 +1302,27 @@ impl Unit {
     /// # Errors
     ///
     /// The status the call reported, with its message left on `ctx`.
-    pub fn call_static(
+    ///
+    /// # Safety
+    ///
+    /// Each entry of `args` is a value of the type that the parameter at its
+    /// position declares, and the caller transfers one reference with it. No
+    /// parameter is `inout`.
+    #[expect(
+        unsafe_code,
+        reason = "the types and the references of the arguments are the caller's \
+                  obligation, and no signature can express them"
+    )]
+    pub unsafe fn call_static(
         &self,
         ctx: &mut nvs_runtime::Ctx,
         class: &str,
         method: &str,
         args: &[nvs_runtime::Value],
     ) -> Option<Result<nvs_runtime::Value, i32>> {
-        self.call_static_as(ctx, class, class, method, args)
+        // SAFETY: the caller gives what the callee asks of `args`, and the called
+        // class is the declaring one.
+        unsafe { self.call_static_as(ctx, class, class, method, args) }
     }
 
     /// [`Self::call_static`] with the called class named apart from the class
@@ -1308,13 +1337,23 @@ impl Unit {
     /// [`Self::call_static`]'s reason, or if `ctx` is not armed for this unit
     /// ([`Self::install_in`]).
     ///
-    /// Only the count is compared. The caller gives each value the type its
-    /// parameter declares, and transfers one reference with it.
-    ///
     /// # Errors
     ///
     /// The status the call reported, with its message left on `ctx`.
-    pub fn call_static_as(
+    ///
+    /// # Safety
+    ///
+    /// Only the count of `args` is compared. Each entry is a value of the type
+    /// that the parameter at its position declares, and the caller transfers one
+    /// reference with it. No parameter is `inout`. `called` is `declared` or a
+    /// subclass of it, because the body reads the static members and methods of
+    /// `static::` from it.
+    #[expect(
+        unsafe_code,
+        reason = "the types and the references of the arguments and the relation of the \
+                  two classes are the caller's obligation"
+    )]
+    pub unsafe fn call_static_as(
         &self,
         ctx: &mut nvs_runtime::Ctx,
         declared: &str,
@@ -1378,7 +1417,24 @@ impl Unit {
     ///
     /// The status [`nvs_runtime::Fixtures::build`] gives, with its message left on
     /// `ctx`.
-    pub fn build_fixture(
+    ///
+    /// # Panics
+    ///
+    /// If `needs` is not as long as the fixture's declared arity, or if `ctx` is
+    /// not armed for this unit ([`Self::install_in`]).
+    ///
+    /// # Safety
+    ///
+    /// Only the count of `needs` is compared. Each one names a fixture whose
+    /// method returns the type that the parameter at its position declares, and
+    /// no parameter is `inout`. `class` is `declared` or a subclass of it. Every
+    /// call on one `fixtures` is for this unit.
+    #[expect(
+        unsafe_code,
+        reason = "the types of the named fixtures and the relation of the two classes are \
+                  the caller's obligation"
+    )]
+    pub unsafe fn build_fixture(
         &self,
         ctx: &mut nvs_runtime::Ctx,
         fixtures: &mut nvs_runtime::Fixtures,
@@ -1408,11 +1464,12 @@ impl Unit {
         #[expect(
             unsafe_code,
             reason = "`target` is this unit's own compiled function and `receiver` a class of \
-                      its table, both live while `self` is borrowed; the checker made `needs` \
-                      from the fixture's parameters and matched each one's type"
+                      its table, both live while `self` is borrowed; the caller gave the rest"
         )]
         // SAFETY: as the reason says. The assert above compared the count, and
-        // `expect_armed` compared the class table of `ctx` with this unit's.
+        // `expect_armed` compared the class table of `ctx` with this unit's. The
+        // types of `needs`, the class and the one unit per set are this
+        // function's own `# Safety`.
         let built = unsafe { fixtures.build(ctx, method, target, receiver, needs) };
         Some(built)
     }
@@ -2307,10 +2364,12 @@ impl Descriptors {
                 .collect();
             #[expect(
                 unsafe_code,
-                reason = "each address is a function this unit compiled from the declaration \
-                          the row describes, and the unit owns the code and the table \
-                          together"
+                reason = "`code` promises that each address is the function its label names, \
+                          compiled from this table's program, and `into_unit_sharing` gives \
+                          the same `code` to the table to keep"
             )]
+            // SAFETY: as the reason says ([`Placed`]'s `# Safety`). The shape beside an
+            // address is of the function at the same index of that program.
             unsafe {
                 self.classes.table.set_methods(entry.id, methods);
             }
@@ -2335,10 +2394,11 @@ impl Descriptors {
                 .collect();
             #[expect(
                 unsafe_code,
-                reason = "each address is a function this unit compiled from the declaration \
-                          the row describes, and the unit owns the code and the table \
-                          together"
+                reason = "`code` promises that each address is the hook its label names, \
+                          compiled from this table's program, and `into_unit_sharing` gives \
+                          the same `code` to the table to keep"
             )]
+            // SAFETY: as the reason says ([`Placed`]'s `# Safety`).
             unsafe {
                 self.classes.table.set_hooks(entry.id, hooks);
             }
@@ -3352,9 +3412,12 @@ impl Classes {
                     unsafe_code,
                     reason = "`build_sharing` gives a handle only at its index in the last \
                               table, for a class with no shape codec whose every named class \
-                              is shared too, and a unit keeps the code its rows point into"
+                              is shared too, and the unit's `Placed` keeps the code its rows \
+                              point into"
                 )]
-                // SAFETY: as the reason says.
+                // SAFETY: as the reason says. The code is not known yet here. `Placed`'s
+                // `# Safety` has the promise for every class of `shared_classes`, and the
+                // loader compares it after the placement, before a unit is made.
                 unsafe {
                     self.table.share_class(handle)
                 }
@@ -6555,7 +6618,7 @@ echo Tag::of(3);
 
     /// What `nvs-cli`'s unit cache publishes has to be shareable, or "compile
     /// exactly once" becomes "compile once per core" — see [`Unit`]'s own
-    /// `unsafe impl`s for why the two auto traits are sound here.
+    /// function table for why the two auto traits are sound there.
     ///
     /// A compile-time assertion: removing either impl stops this building
     /// rather than leaving a green test over a cache that quietly split.
@@ -6569,7 +6632,7 @@ echo Tag::of(3);
         // definition and not here.
         crosses::<Box<dyn Placed>>();
         // The JIT's half is vouched for, and this is the one clause of that
-        // argument a dependency can take away: `Unit`'s `Send` rests on the
+        // argument a dependency can take away: the pages' `Send` rests on the
         // last handle being able to drop a `JITModule` on any core. `Sync` is
         // deliberately not asserted — the module memoizes symbol lookups
         // through a `RefCell`, and the argument is that nothing can reach it.

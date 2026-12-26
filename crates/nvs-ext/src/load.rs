@@ -277,7 +277,16 @@ fn hex(bytes: &[u8]) -> String {
 /// anything else can change them verifies them before it lends them: `nvs-cli`'s artifact cache
 /// by its header's BLAKE3 over the payload
 /// (`rule:packaging/an-artifact-is-verified-whole-before-a-page-is-executable`).
-pub trait ModuleCache: Send + Sync {
+///
+/// # Safety
+///
+/// [`Self::get`] returns only bytes that [`Self::put`] got under an equal key, whole and unchanged,
+/// and they do not change while they are lent. Other bytes would run as machine code.
+#[expect(
+    unsafe_code,
+    reason = "the loader runs the bytes a cache lends, and no type says where they come from"
+)]
+pub unsafe trait ModuleCache: Send + Sync {
     /// The bytes last stored under `key`, if any, lent by whatever verified them.
     fn get(&self, key: &CacheKey) -> Option<Lent>;
     /// Stores `bytes` under `key`, replacing what was there.

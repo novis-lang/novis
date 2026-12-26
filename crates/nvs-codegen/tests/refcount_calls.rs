@@ -234,7 +234,13 @@ K::drop();
 
 /// A method call of `KEEPER`'s `K`, which must succeed.
 fn call(unit: &nvs_codegen::Unit, ctx: &mut Ctx, method: &str, args: &[Value]) -> Value {
-    unit.call_static(ctx, "K", method, args)
+    #[expect(
+        unsafe_code,
+        reason = "each test gives the value the method declares, with one reference"
+    )]
+    // SAFETY: as the reason says, and no method of `KEEPER` has an `inout` parameter.
+    let called = unsafe { unit.call_static(ctx, "K", method, args) };
+    called
         .unwrap_or_else(|| panic!("`K::{method}` is compiled"))
         .unwrap_or_else(|status| panic!("`K::{method}` failed with status {status}"))
 }

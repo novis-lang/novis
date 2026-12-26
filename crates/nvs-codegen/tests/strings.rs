@@ -68,7 +68,10 @@ class Label {
     unit.install_in(&mut ctx);
 
     let run = |ctx: &mut Ctx, method: &str| {
-        unit.call_static(ctx, "Label", method, &[])
+        #[expect(unsafe_code, reason = "neither method has a parameter")]
+        // SAFETY: as the reason says.
+        let called = unsafe { unit.call_static(ctx, "Label", method, &[]) };
+        called
             .expect("the method was compiled")
             .expect("the method ran")
     };

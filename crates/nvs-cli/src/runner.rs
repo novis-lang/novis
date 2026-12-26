@@ -3589,7 +3589,16 @@ fn run_class_hook(
     argument: Option<nvs_runtime::Value>,
 ) -> Option<FixtureFailure> {
     let args: Vec<nvs_runtime::Value> = argument.into_iter().collect();
-    let failure = match unit.call_static_as(ctx, &hook.declared_in, class, &hook.method, &args) {
+    #[expect(
+        unsafe_code,
+        reason = "the checker compared the hook's one parameter with the value given here"
+    )]
+    // SAFETY: `#[BeforeClass]` has no parameter, and `#[AfterClass]` has at most one, a
+    // `Core\Test\Summary` that is neither `inout` nor variadic (`nvs_types::test_hooks`). `argument`
+    // is a new `Summary`, and its one reference goes to the call. `class` declares or inherits the
+    // hook, so it is `declared_in` or a subclass.
+    let called = unsafe { unit.call_static_as(ctx, &hook.declared_in, class, &hook.method, &args) };
+    let failure = match called {
         Some(Ok(_)) => None,
         Some(Err(status)) if status == nvs_runtime::EXITED => {
             Some(FixtureFailure::Exited(ctx.exit_code()))
@@ -3637,19 +3646,29 @@ fn run_class_hook(
 /// **A flaky test does not fail the run.** Its exit code is the passing one,
 /// because retries exist precisely so that a suite can pass in spite of one —
 /// what `rule:testing/runner-is-strict` takes away is the *silence*, not the green build.
-fn run_with_retries(
+///
+/// # Safety
+///
+/// [`run_case`]'s, for `args`.
+#[expect(
+    unsafe_code,
+    reason = "the types of the arguments are the caller's obligation"
+)]
+unsafe fn run_with_retries(
     unit: &Arc<nvs_codegen::Unit>,
     ctx: &mut nvs_runtime::Ctx,
     test: &Attempted,
     args: &[nvs_runtime::Value],
     allowance: usize,
 ) -> Outcome {
-    let mut failures = match run_case(unit, ctx, test, args, 1) {
+    // SAFETY: the types of `args` are this function's own `# Safety`.
+    let mut failures = match unsafe { run_case(unit, ctx, test, args, 1) } {
         Outcome::Failed(failures) => failures,
         settled => return settled,
     };
     for retry in 0..allowance {
-        match run_case(unit, ctx, test, args, retry + 2) {
+        // SAFETY: as above. An attempt borrows the values, so they are live for the next one.
+        match unsafe { run_case(unit, ctx, test, args, retry + 2) } {
             Outcome::Passed => {
                 return Outcome::Flaky {
                     attempts: retry + 2,
@@ -3666,7 +3685,15 @@ fn run_with_retries(
 /// One test's calls on the isolate's stack: a `#[Test]` method's attempts
 /// ([`run_with_retries`]), or a `#[Property]` method's generated calls ([`run_property`]),
 /// which `property_seed` is the seed of.
-fn run_attempts(
+///
+/// # Safety
+///
+/// [`run_case`]'s, for `args`. A `#[Property]` method with a seed does not read them.
+#[expect(
+    unsafe_code,
+    reason = "the types of the arguments are the caller's obligation"
+)]
+unsafe fn run_attempts(
     unit: &Arc<nvs_codegen::Unit>,
     ctx: &mut nvs_runtime::Ctx,
     test: &Attempted,
@@ -3676,7 +3703,8 @@ fn run_attempts(
 ) -> Outcome {
     match (&test.property, property_seed) {
         (Some(property), Some(seed)) => run_property(unit, ctx, test, property, seed),
-        _ => run_with_retries(unit, ctx, test, args, allowance),
+        // SAFETY: the types of `args` are this function's own `# Safety`.
+        _ => unsafe { run_with_retries(unit, ctx, test, args, allowance) },
     }
 }
 
@@ -3758,7 +3786,13 @@ fn call_property(
         let built = build_input(ctx, &mut values, property, generator, input)?;
         args.push(values.get(built));
     }
-    Ok(run_case(unit, ctx, test, &args, 1))
+    #[expect(
+        unsafe_code,
+        reason = "each value was built from the generator of its own parameter"
+    )]
+    // SAFETY: the checker made one generator per parameter from its declared type, and refuses an
+    // `inout` one (`nvs_types::testing`). `values` has a reference to each until the call returned.
+    Ok(unsafe { run_case(unit, ctx, test, &args, 1) })
 }
 
 /// `inputs`, which failed with `failed`, shrunk by `nvs_types::property::shrink` in the
@@ -4158,14 +4192,25 @@ fn build_fixtures(
         let Some(row) = roster.iter().find(|row| row.method == name) else {
             continue;
         };
-        match unit.build_fixture(
-            ctx,
-            fixtures,
-            &row.declared_in,
-            class,
-            &row.method,
-            &row.fixtures,
-        ) {
+        #[expect(
+            unsafe_code,
+            reason = "the checker resolved each parameter of a fixture to one by its type"
+        )]
+        // SAFETY: `row.fixtures` names one fixture per parameter, in order, whose return type is
+        // the parameter's by its type id, and the checker refuses an `inout` one
+        // (`nvs_types::testing`). `class` declares or inherits the method. `fixtures` is one
+        // class's set, filled from this unit alone.
+        let built = unsafe {
+            unit.build_fixture(
+                ctx,
+                fixtures,
+                &row.declared_in,
+                class,
+                &row.method,
+                &row.fixtures,
+            )
+        };
+        match built {
             Some(Ok(())) => {}
             Some(Err(status)) if status == nvs_runtime::EXITED => {
                 return Some(FixtureFailure::Exited(ctx.exit_code()));
@@ -4504,15 +4549,28 @@ fn run_the_test(
                 Instant::now(),
             )
         });
+        let attempts = |child: &mut nvs_runtime::Ctx| {
+            #[expect(
+                unsafe_code,
+                reason = "`args` has one value per parameter, each of the type the checker matched"
+            )]
+            // SAFETY: the checker filled every parameter from a fixture whose return type is the
+            // parameter's or from a data row whose literal it compared with that type, and it
+            // refuses an `inout` one (`nvs_types::testing`). `_crossed` and `_materialized` have a
+            // reference to each value until the program ends, which is after this call.
+            unsafe {
+                run_attempts(
+                    &child_unit,
+                    child,
+                    &attempted,
+                    &args,
+                    allowance,
+                    property_seed,
+                )
+            }
+        };
         let outcome = match transacted.as_deref() {
-            None => run_attempts(
-                &child_unit,
-                child,
-                &attempted,
-                &args,
-                allowance,
-                property_seed,
-            ),
+            None => attempts(child),
             // `rule:testing/db-transaction`, around the whole allowance rather than around one attempt:
             // `retries:` exists for a test that is flaky against something
             // outside the database, and a retry that started from a pristine
@@ -4526,14 +4584,7 @@ fn run_the_test(
                      could be opened on it: {refused}"
                 )),
                 Ok(key) => {
-                    let outcome = run_attempts(
-                        &child_unit,
-                        child,
-                        &attempted,
-                        &args,
-                        allowance,
-                        property_seed,
-                    );
+                    let outcome = attempts(child);
                     match nvs_stdlib::db::roll_back_test_transaction(child, key) {
                         Ok(()) => outcome,
                         // Reported and never swallowed: a rollback that did not
@@ -5230,7 +5281,17 @@ fn answer_on_the_wire(
 /// ledger and the pending exception are all the child's, and reading any of
 /// them after that context's wholesale release would be reading a context that
 /// is gone. [`run_in_isolate`] is the half that runs before the child exists.
-fn run_case(
+///
+/// # Safety
+///
+/// Each entry of `args` is a live value of the type that the parameter of
+/// `test.method` at its position declares, and no parameter is `inout`. The call
+/// borrows them.
+#[expect(
+    unsafe_code,
+    reason = "the types of the arguments are the caller's obligation"
+)]
+unsafe fn run_case(
     unit: &Arc<nvs_codegen::Unit>,
     ctx: &mut nvs_runtime::Ctx,
     test: &Attempted,
@@ -5245,8 +5306,10 @@ fn run_case(
             None => outcome,
         });
     };
-    let Some(status) = unit.call_on_new_instance(ctx, &test.class, &test.method, args, &mut after)
-    else {
+    // SAFETY: the types of `args` are this function's own `# Safety`.
+    let called =
+        unsafe { unit.call_on_new_instance(ctx, &test.class, &test.method, args, &mut after) };
+    let Some(status) = called else {
         return Outcome::failed(format!(
             "internal error: the compiled unit declares no class `{}`",
             test.class

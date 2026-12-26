@@ -48,7 +48,10 @@ impl Files {
     }
 }
 
-impl ModuleCache for Files {
+#[expect(unsafe_code, reason = "the loader runs the bytes a cache lends")]
+// SAFETY: `put` renames a finished file to the name of both halves of the key, and only this test
+// run writes the folder.
+unsafe impl ModuleCache for Files {
     fn get(&self, key: &CacheKey) -> Option<Lent> {
         std::fs::read(self.entry(key)?)
             .ok()

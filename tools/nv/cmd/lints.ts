@@ -102,7 +102,8 @@ export const UNSAFE_CRATES: Record<string, string> = {
     "signal handling and its self-pipe, Windows service registration and dispatch, the account lookup, the monotonic " +
     "clock, the socket `umask`, making a cached code pointer callable, the debug adapter's standard streams and " +
     "launch environment, asking for admin rights (`runas`, the elevated-token check and the console attach), and " +
-    "opening the debug viewer in the browser (`ShellExecuteExW` with `open`)",
+    "opening the debug viewer in the browser (`ShellExecuteExW` with `open`), promising a loader what its placed code " +
+    "and its stored components are, and calling a test's method, hook or fixture with the values the checker matched",
   "crates/nvs-ext":
     "loading an extension's compiled component back from the artifact cache, whose bytes wasmtime runs as machine code without validating them; " +
     "and the `ext_bytes` bench's global allocator, which forwards to `System` and counts the host bytes a call allocates",

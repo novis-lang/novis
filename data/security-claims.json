@@ -11951,13 +11951,24 @@
       "claim": "Memory unsafety",
       "at": "crates/nvs-codegen/src/lib.rs",
       "path": "no page is writable and executable at once, and no byte runs before its file is verified",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-codegen/tests/code_pages.rs::a_compiled_unit_runs_from_pages_that_are_not_writable",
+        "test:crates/nvs-codegen/tests/code_pages.rs::make_executable_leaves_no_writable_view",
+        "test:crates/nvs-cli/src/cache/per_file.rs::a_placed_page_is_executable_and_never_writable",
+        "test:crates/nvs-cli/src/cache.rs::an_artifact_is_verified_whole_before_any_page_is_executable"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "at": "crates/nvs-ext/src/lib.rs",
       "path": "no compiled guest runs before its whole file is verified",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::a_compiled_component_is_an_artifact_keyed_by_its_pin_and_the_engine",
+        "test:crates/nvs-cli/src/cache.rs::an_artifact_is_verified_whole_before_any_page_is_executable",
+        "test:crates/nvs-ext/tests/cache.rs::a_corrupt_stored_compiled_component_is_a_miss_and_is_compiled_again"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -11994,6 +12005,17 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-cli/src/cache.rs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/cache.rs::an_artifact_is_verified_whole_before_any_page_is_executable",
+        "test:crates/nvs-cli/src/cache/per_file.rs::a_placed_page_is_executable_and_never_writable",
+        "test:crates/nvs-cli/src/cache/per_file.rs::a_stored_number_the_placer_cannot_use_is_a_miss"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-cli/src/dap/mod.rs",
       "state": "unexamined"
     },
@@ -12024,8 +12046,29 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-cli/src/extensions.rs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::a_compiled_component_is_an_artifact_keyed_by_its_pin_and_the_engine"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-cli/src/reload.rs",
       "state": "unexamined"
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-cli/src/runner.rs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/tests/testing.rs::a_parameter_is_resolved_to_the_fixture_supplying_its_type_in_parameter_order",
+        "test:crates/nvs-types/tests/testing.rs::each_test_with_is_a_row_folded_in_parameter_order",
+        "case:tests/conformance/reject/a-test-parameter-is-supplied-by-a-fixture-or-refused.nvst",
+        "case:tests/conformance/reject/a-hook-has-the-shape-its-rule-gives.nvst"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12049,13 +12092,23 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-codegen/src/lib.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-codegen/tests/calls.rs::a_hand_built_call_delivers_every_argument_to_its_own_parameter",
+        "test:crates/nvs-codegen/tests/calls.rs::a_hand_built_call_short_of_an_argument_is_refused",
+        "test:crates/nvs-codegen/tests/calls.rs::an_entry_on_a_context_of_another_unit_is_refused",
+        "test:crates/nvs-codegen/tests/calls.rs::a_fixture_short_of_a_value_is_refused",
+        "test:crates/nvs-codegen/tests/code_pages.rs::a_compiled_unit_runs_from_pages_that_are_not_writable"
+      ]
     },
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-codegen/src/pool.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-codegen/tests/parallel_codegen.rs::compile_threads_run_below_the_caller_where_the_scheduler_shares"
+      ]
     },
     {
       "claim": "Memory unsafety",
@@ -12085,7 +12138,11 @@
       "claim": "Memory unsafety",
       "table": "unsafe",
       "path": "crates/nvs-ext/src/load.rs",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ext/tests/cache.rs::a_corrupt_stored_compiled_component_is_a_miss_and_is_compiled_again",
+        "test:crates/nvs-ext/tests/cache.rs::a_compiled_component_stored_under_another_environment_is_never_loaded"
+      ]
     },
     {
       "claim": "Memory unsafety",
