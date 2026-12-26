@@ -295,16 +295,19 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 and 2 are done. Stage 3 is open. Two faults of the compile cache are confirmed and not fixed. They are the first
-two items of *Next*.
+Stages 1 and 2 are done. Stage 3 is open. One fault of the compile cache is confirmed and not fixed. It is the first item
+of *Next*.
 
 Landed in the last session:
 
-- A shared value whose type is only numbers, flags and empty locks owes no row of the claim (`onlyNumbers`,
-  `tools/nv/cmd/shared-state.ts`). 111 rows left the table `shared-state` and 98 stayed, of which 9 are `guarded`.
-- The reload endpoint has a test that refuses another account, green on Linux as uid 1000, and one that refuses a client
-  from the network, red without `PIPE_REJECT_REMOTE_CLIENTS`. Its row names them and stays `unexamined`, because what a
-  client may ask was not read.
+- A link that names another folder now reaches the next start and a running server. `nvs_diagnostics::Link` is a path that led
+  through a link and what it found. The source map, the probe trace and each listing keep them, a manifest checks them
+  (`Seen::Link`, `why=link:`), and so does each check of a server's trace. Both tests are green on Windows, and the server's
+  was red without its check. Neither ran on Linux or macOS.
+- It has no CVSS vector: nobody gains anything by it that SECURITY.md lists, so it is a plain fix.
+
+The table `shared-state` has 98 rows, of which 9 are `guarded`. The reload endpoint's row names two tests and stays
+`unexamined`, because what a client may ask was not read.
 
 Readers went through all 98 rows and the hand-written ones of channels, schedules and mail. They ran nothing, and no second
 reader followed. Their suspects are in *Next* and in *Backlog*.
@@ -321,23 +324,9 @@ sweep names these jobs until a push.
 
 Stage 3, in this order.
 
-- [ ] `crates/nvs-hir/src/requires.rs:695`: a warm start runs old code after a link moved. Confirmed on Windows with a
-  junction and the debug binary: `app.nvs` has `require 'lib/x.nvs'`, `lib` points at `v1`, and two runs write the cache.
-  Then `lib` points at `v2`, and `nvs run --count app.nvs` prints `whole=hit` and the text of `v1`.
-  - The cause: the walk keeps only the resolved path. The manifest (`gather`, `crates/nvs-cli/src/whole.rs:234`, and
-    `Manifest::check`, `crates/nvs-cli/src/cache/per_file/manifest.rs:367`) then reads `v1` again.
-  - The way chosen: the source map keeps each written path that resolves to another one, a manifest has one more kind of read
-    with both paths, and the check resolves the written path again. `FORMAT` goes up by one. It costs one resolve per such
-    path at a warm start, and nothing for a program without links.
-  - The autoload roots resolve the same way (`crates/nvs-hir/src/autoload.rs:1324` and `:1516`, and the other calls of
-    `canonicalize` there). Read in the code, not run.
-  - A running server probably has the same gap: its trace has resolved paths, and only the entry is resolved again (`moved`,
-    `crates/nvs-cli/src/script.rs:3550`). Test it too, beside `a_swapped_current_link_is_read_by_the_next_check` in
-    `crates/nvs-cli/tests/reload_follows_links.rs`.
-  - Decide whether it is a security fix with a vector: a fix deployed by moving the link does not take effect.
-- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:83`: the key has no optimisation level. Confirmed: after a normal run,
+- [ ] `crates/nvs-cli/src/cache/per_file/manifest.rs:92`: the key has no optimisation level. Confirmed: after a normal run,
   `NOVIS_OPT_LEVEL=none nvs run --count` prints `whole=hit`, so the start takes the manifest of the other level. Add the
-  level to the key, at its three calls in `crates/nvs-cli/src/whole.rs` (`:523`, `:577`, `:687`). `NOVIS_CHECK_TYPES` seems to
+  level to the key, at its three calls of `manifest::key` in `crates/nvs-cli/src/whole.rs`. `NOVIS_CHECK_TYPES` seems to
   have the same gap for `nvs run` and `nvs test`. That was read in the code, not run.
 - [ ] `crates/nvs-config/src/cache.rs:808`: the key has fewer CPU features than Cranelift detects. A reader names `sse3`,
   `ssse3`, `sse4.1`, `lzcnt`, `cmpxchg16b` and some of AVX-512 on x86-64. On aarch64 it names all of them, because the key
@@ -380,6 +369,9 @@ Stage 3, in this order.
 
 These may be red in the full gate:
 
+- A test that pins how many paths a check or a warm start resolves, for a program below a link. A test that reads the payload of
+  a manifest, whose format is 5, or the text of `kept_walk`. The website stamps of `tools:cli/the-compile-cache`, whose
+  `about.md` does not name links.
 - A program, a test or an attack that calls `total_changes()` on SQLite. A search found none. A test outside `nvs-db` that
   counts the commands of PostgreSQL's reset, which are eleven now. The website stamps of `Core\Db::connect` and `Core\Db::open`,
   whose pages do not name `total_changes()`.
@@ -485,6 +477,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A plain folder that a link replaces, while each file kept its text, is still a manifest hit. It matters where a file has a
+  `require` that leaves the folder with `..`. The rule `packaging/a-warm-hit-skips-codegen-not-the-front-end` declines the check
+  of every path. A written `link/../x` counts as no link on Linux where the link's parent is the same folder. Read, not run.
 - Weaker suspects of the last readers, each read in the code and not run:
   - `gather` (`crates/nvs-cli/src/whole.rs:342`) looks at a probed path again after the compile, so a file created in between
     is stored as if the compile had seen it. A server is not affected.
