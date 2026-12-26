@@ -327,13 +327,18 @@ The session keeps the judgment, the tests and the register.
 
 ### State
 
-Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The twelve
-holes found are fixed, each with a conformance case, and **one more is confirmed and open**, the first item of `### Next`. The last five
-fixes did not run on a new release build. The rows stay `unexamined`, because their reasons are not written.
+Stages 1 to 4 are done. In stage 5 both readers have read `object.rs`, `revoke.rs`, `string.rs`, `value.rs` and `array.rs`. The thirteen
+holes found are fixed, each with a conformance case, and no confirmed one is open. The last six fixes did not run on a new release build.
+The rows stay `unexamined`, because their reasons are not written.
 
-- The two newest: `peek` and `pop` of a `Core\Heap` freed a revoked entry inside the store's edit, and `clear` of a `Core\ObjectMap`
-  emptied its two stores one after the other. Both cases were red on the old debug build. `vacate` has the same order now, with no
-  program known that reaches it. Every other caller of `identity_store::edit` was read, and each frees nothing or frees last.
+- The newest: other code could read a freed array while a release runs the `finally` of a generator. It was the report of a throw, a
+  `Core\Fatal::onLimit` handler, and another task after a yield. Each was reproduced, and the case is red on the old release binary. The
+  `Core\Signal` handler and the wait of `nvs run` for its `[log] handler` have the same guard (`Ctx::runs_an_abandoned_finally`), and
+  neither was run. Tier 3 is a script that shares nothing with the program, so it was never the danger that an older handoff named.
+- A function with debug slots has `Summary::ANYTHING` now, so a debugger reads no freed slot. A unit test pins that no lent body is
+  built. The stop itself was not run in `nvs dap`. The format number of the compile records did not change, so a debug record that an
+  older build of this tree stored may still have the old summary. Whether the cache's key covers that was not checked.
+- A poll in a lent body has an error edge, so `lent::body` never frees the parameter before one. Only a release needs the guard.
 - One reader searched for native code that reads a borrow after a call, and found none. It did not read `ownership.rs`, `graph.rs`, most
   of `array.rs` and `object.rs`, or the members of `PLAIN_MEMBERS`. Another searched for walks over a freed slot, and gave the open hole.
 - The search for a borrow that a release frees gave no memory error in `task.rs`, `heap.rs`, `deferred.rs`, `ordering.rs`, `release.rs` and
@@ -346,21 +351,6 @@ fixes did not run on a new release build. The rows stay `unexamined`, because th
 
 Stage 5, the runtime's `unsafe` code.
 
-- [ ] `crates/nvs-runtime/src/ctx/error.rs:534`: **an open hole.** A throw that leaves the `finally` of an abandoned generator is reported
-  where the release runs, and the report walks the exception's properties. A lent slot may name a freed array then.
-  - The program: `final class Box` has `array<mixed> $items`, whose entry has the only reference to a started generator. The generator's
-    `finally` does `throw new ReportError("m", $box)`, and `ReportError` has `public Box $box`. `$this->items = $this->taken($this->items, [1, 2])`
-    calls `private function taken(array<mixed> $items, array<mixed> $new): array<mixed> { return $new; }`. On the debug build the report
-    has `"items":[]`, and the property never had an empty array.
-  - The design, runtime half: while `Ctx::unwinding` is not zero, `floor::uncaught` (`crates/nvs-runtime/src/floor.rs:124`) reads no property
-    of the exception and says so in the record. The message, the class and the frames stay. Check that `message()` reads no lent slot.
-  - The design, compiler half: `floor::escalate` runs the program's `Core\Fatal` handler there, which may read or write any slot. In
-    `crates/nvs-ir/src/effects.rs`, a program that registers one has `Summary::ANYTHING` as its `finallys`. `Own` needs a flag for it, so the
-    format of the compile records changes. A handler that a `FATAL` in the `finally` starts is the same case.
-  - Declined: `ANYTHING` for each `gen#unwind` body that may fail. Each one calls `advance`, so it is every one, and an element write
-    of any program with such a generator would copy its array.
-  - The debugger's stop in such a `finally` reads each frame's slots (`crates/nvs-host/src/debug.rs:755`), and a condition does too
-    (`crates/nvs-cli/src/dap/condition.rs:343`). Not run. `ANYTHING` under `with_debug_slots` closes both.
 - [ ] `crates/nvs-runtime/src/object.rs:5087`: the reasons the second readers call false or incomplete, then the five rows. The line
   numbers after 6130 of `object.rs` moved by two:
   - `object.rs`: 5087, 5141, 5153, 5508, 6095, 6552, 6907, 7577, 7629, 8447, 8871. `array.rs`: 2378, 3390, 4225, 4474, 4521.
@@ -370,6 +360,14 @@ Stage 5, the runtime's `unsafe` code.
 - [ ] `crates/nvs-runtime/src/release.rs:176`: the rest of the search for a borrow that a release frees: `db/` (`bind.rs`, `open.rs`,
   `schema.rs`, `pool.rs`, `plan.rs`), the load and the write-back of `session.rs`, `serve.rs`, the rest of `helpers.rs`, and the files of
   `crates/nvs-runtime/src/ctx/`.
+
+The full gate of the newest fix may be red in these:
+
+- A test of a debugged program that counts copies or lists `#lent` bodies, such as `crates/nvs-codegen/tests/probes.rs` and
+  `crates/nvs-cli/tests/debugger.rs`. A test of `floor.rs`, `hooks.rs`, `safepoint.rs` or `crates/nvs-host/tests/limits.rs` that wants the
+  properties of an error that left such a `finally`, or a handler or a yield inside one. None of them ran.
+- The proofs and website stamps of `lang:types/array-t` and `lang:iteration/generators`, and the docs of `Core\Fatal::onLimit`, which do
+  not name the new behaviour. `bun nv site --check changes` names entries 8, 9 and 13, each with a sentence over 25 words.
 
 The full gate of the fixes of the heap and the map may be red in these:
 
@@ -680,6 +678,9 @@ These may be red in the full gate:
 
 ### Backlog
 
+- A `FATAL` inside the `finally` of a freed generator ends that block alone, and the request goes on. `wall_time_breach`
+  (`crates/nvs-runtime/src/ctx/limits.rs`) claims the wall stop first, so no clock raises the flag again. A `Core\Time::sleep` in such a
+  `finally` may then let the request run past its `wall_time`. Read in the code, not run. Stage 7 should test it.
 - `part_content_step`, `files_step` and `body_stream_pull` (`crates/nvs-stdlib/src/request.rs`) hold a `&mut` to the request's body across a
   read that may park. Whether a child of `Core\Task` reaches the same body then was not checked. Reported by a reader.
 - The case of the lent property has a nested write, a nested `unset` and `Core\Arr::withoutLast` now. It is green. It was not run with
