@@ -23,7 +23,11 @@ For all three:
   (`tests/conformance/lang/a-write-through-object-to-a-field-of-an-anonymous-object-does-not-prove-its-type-arguments.nvst`).
   This refuses some writes the declared type allows: a `{pet: ?Dog}` field that is `null` takes only
   `null`, an empty array takes only an empty array, and an absent optional field takes nothing. It
-  spends nothing per object, which a declared type carried by each anonymous object would.
+  spends nothing per object, which a declared type carried by each anonymous object would. Once a test
+  at run time gave a wider view of the object (`rule:types/shape-type`), a write through a shape that
+  names the field takes the same check
+  (`tests/conformance/lang/a-write-through-a-shape-that-a-test-gave-keeps-the-types-of-the-anonymous-object.nvst`).
+  `clone` gives a new object with no flag, so a program that means the wider type writes to a copy.
 - **Qualifiers:** the run-time check of a write and of a call's arguments tests representations,
   and neither `tainted` nor `secret` has one. So a value that carries `tainted`, `secret` or `mixed`
   does not compile as the value of a write through an erased receiver, as an argument of a call

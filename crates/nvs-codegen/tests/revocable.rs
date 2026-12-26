@@ -49,9 +49,9 @@ fn the_inline_release_of_an_object_that_is_not_revoked_is_unchanged() {
     let program = lower(PLAIN);
     let text = nvs_codegen::clif(&program).expect("the unit compiled");
     let clif = section(&text, "K::drop");
-    // The bound is the revoked flag less two: counts from 2 up to one below
+    // The bound is the lower flag less two: counts from 2 up to one below
     // the flag are decremented inline.
-    let bound = format!("{:#x}", nvs_runtime::revoke::REVOKED - 2);
+    let bound = format!("{:#x}", nvs_runtime::revoke::WIDENED - 2);
     let compares: Vec<&str> = clif
         .lines()
         .filter(|line| line.contains("icmp ult"))

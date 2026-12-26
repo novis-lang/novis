@@ -179,7 +179,7 @@ fn shallow(shape: TestShape) -> TestShape {
     match shape {
         TestShape::Class(name) | TestShape::ErasedWalk { name, .. } => TestShape::IfDeclared(name),
         TestShape::ArrayOf(_) | TestShape::Every(_) => TestShape::Tag(Ty::Array),
-        TestShape::Field { .. } => TestShape::All(Vec::new()),
+        TestShape::Field { .. } | TestShape::Widened => TestShape::All(Vec::new()),
         TestShape::Any(rows) => TestShape::Any(rows.into_iter().map(shallow).collect()),
         TestShape::All(rows) => TestShape::All(rows.into_iter().map(shallow).collect()),
         other => other,

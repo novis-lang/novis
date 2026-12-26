@@ -8647,6 +8647,22 @@ impl<'a> Lowering<'a> {
         });
     }
 
+    /// Emits [`Helper::WidenShape`] for `value`, an object that passed every
+    /// field of a shape ([`TestShape::Widened`]).
+    fn widen_shape(&mut self, value: ValueId, env: &mut Env, cur: BlockId) {
+        let landing = self.landing_block(env);
+        self.blocks[cur.index() as usize].insts.push(Inst {
+            result: None,
+            ty: None,
+            kind: InstKind::HelperCall {
+                helper: Helper::WidenShape,
+                args: crate::ir::Args::from([value]),
+            },
+            on_error: Some(landing),
+            raise_site: None,
+        });
+    }
+
     /// Stages the subject `e` of a type test, lowered to `(v, ty)`, while the
     /// code in `later` runs, and says who owns it: a fresh one, and a borrowed
     /// one that code can free. The caller releases what is staged once the
@@ -8977,6 +8993,12 @@ impl<'a> Lowering<'a> {
             // Nothing else holds an object, so no field of it could be there —
             // the class row's constant, reached for the same reason.
             TestShape::Field { .. } => self.emit(*cur, Ty::Bool, InstKind::ConstBool(false)),
+            TestShape::Widened => {
+                if matches!(subject, Ty::Object | Ty::Tagged) {
+                    self.widen_shape(value, env, *cur);
+                }
+                self.emit(*cur, Ty::Bool, InstKind::ConstBool(true))
+            }
             TestShape::Any(members) => self.emit_test_chain(
                 members,
                 true,
@@ -9593,6 +9615,11 @@ pub(super) enum TestShape {
     /// answer — so this is one implementation of one question, not a second
     /// copy of [`Self::ArrayOf`]'s.
     Every(Box<TestShape>),
+    /// The last row of a shape's [`Self::All`], which is there where a field
+    /// type may be wider than the subject's own ([`Self::proves_the_type`]).
+    /// It tests nothing and answers `true`. The subject passed every field, so
+    /// the program now has a view of it, and [`Helper::WidenShape`] flags it.
+    Widened,
     /// One field of `rule:types/shape-type`'s shape row: the name is looked up
     /// on the subject's *concrete* class, and where it is there, what it holds
     /// is tested against the field's own row.
@@ -9657,6 +9684,30 @@ pub(super) enum TestShape {
 }
 
 impl TestShape {
+    /// Whether a value that passes this row proves the type of the slot it is
+    /// in, so that every other value the row admits fits the slot too. A
+    /// scalar does. A union, a class and an array do not: a slot of `string`
+    /// passes `string|int`, a slot of `Dog` passes `Animal`, and an empty
+    /// `array<int>` passes `array<string>`.
+    fn proves_the_type(&self) -> bool {
+        match self {
+            Self::Tag(repr) => !matches!(repr, Ty::Object | Ty::Array | Ty::ClassDesc | Ty::Tagged),
+            Self::Literal { .. } => true,
+            // An enum is one literal per case, all of one representation.
+            Self::Any(members) => {
+                let mut kinds = members.iter().map(|member| match member {
+                    Self::Literal { repr, .. } => Some(*repr),
+                    _ => None,
+                });
+                match kinds.next() {
+                    None => true,
+                    Some(first) => first.is_some() && kinds.all(|kind| kind == first),
+                }
+            }
+            _ => false,
+        }
+    }
+
     /// Whether the test reads a property of its subject, at any depth, and so
     /// can run a `get` hook.
     pub(super) fn reads_fields(&self) -> bool {
@@ -9671,6 +9722,7 @@ impl TestShape {
             | Self::CalledClass
             | Self::Never
             | Self::ArrayOf(_)
+            | Self::Widened
             | Self::Literal { .. } => false,
         }
     }
@@ -9881,6 +9933,14 @@ pub(super) fn test_shape(
                         },
                     ),
                 });
+            }
+            // An optional key passes where it is missing, so it proves nothing.
+            let proven = rows.iter().skip(1).all(|row| {
+                matches!(row, TestShape::Field { required: true, value, .. }
+                    if value.proves_the_type())
+            });
+            if !proven {
+                rows.push(TestShape::Widened);
             }
             return Some(TestShape::All(rows));
         }

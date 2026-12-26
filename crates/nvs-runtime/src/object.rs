@@ -193,7 +193,10 @@
 //! A tag does not tell one class from another, or an `array<Dog>` from an
 //! `array<Animal>`. The checker allows no wider *shape* view of an anonymous
 //! object: `rule:types/shape-type` makes a shape value's field types invariant
-//! (`nvs_types::expr::assign::shape_satisfied`). An erased write through
+//! (`nvs_types::expr::assign::shape_satisfied`). A test at run time does give
+//! one: `$m is {n: string|int}` is `true` for `{n: "a"}`. So a passed test sets
+//! [`crate::revoke::WIDENED`] on the object, and from then on every write to it
+//! is checked as an erased one is. An erased write through
 //! `object` or `mixed` checks the written value against the slot's current
 //! value instead (`same_shape`), since that value is known to fit the type
 //! every typed read of the slot uses. The check spends nothing per object, and
@@ -6430,6 +6433,62 @@ crate::nvs_helper! {
     }
 }
 
+crate::nvs_helper! {
+    /// `nvs_ir::Helper::WidenShape`: flags the anonymous object `args[0]`
+    /// ([`Value::widen`]), which passed a test for a shape that may be wider
+    /// than its own types. Any other value is left as it is.
+    ///
+    /// **What it spends:** one call, one load of the class and one store per
+    /// passed test, and no memory.
+    fn nvs_widen_shape(_ctx, args: [1]) {
+        args[0].widen();
+        Ok(Value::null())
+    }
+}
+
+impl Value {
+    /// Sets [`crate::revoke::WIDENED`] on an anonymous object: the caller is
+    /// about to give out a view of it whose field types may be wider than the
+    /// types it was written with. Any other value is left as it is, and so is
+    /// an immortal object, whose header may be read-only.
+    ///
+    /// Like every reader of a `Value`'s object, it needs a live one: the
+    /// caller owns a reference to it.
+    pub(crate) fn widen(self) {
+        if with_class(self, ClassDesc::is_shape) != Some(true) {
+            return;
+        }
+        let Some(ptr) = self.obj_ptr() else {
+            return;
+        };
+        #[expect(
+            unsafe_code,
+            reason = "the caller owns a reference to this value, so the object is \
+                      live, and `with_class` found that it is not null"
+        )]
+        let word = unsafe { NvsObj::count_word(ptr) };
+        if word.get() != crate::IMMORTAL_REFCOUNT {
+            word.set(word.get() | crate::revoke::WIDENED);
+        }
+    }
+
+    /// Whether [`Self::widen`] flagged this object. `false` for any other
+    /// value and for an immortal object. The caller owns a reference to it.
+    pub(crate) fn is_widened(self) -> bool {
+        self.obj_ptr()
+            .filter(|ptr| !ptr.is_null())
+            .is_some_and(|ptr| {
+                #[expect(
+                    unsafe_code,
+                    reason = "the caller owns a reference to this value, so the object \
+                          is live, and the filter above refused a null pointer"
+                )]
+                let word = unsafe { NvsObj::count_word(ptr) }.get();
+                word != crate::IMMORTAL_REFCOUNT && word & crate::revoke::WIDENED != 0
+            })
+    }
+}
+
 /// The object `args[0]` and the index `args[1]` of one stored added property
 /// (`rule:classes/an-added-property-lives-in-one-hidden-slot`), and the
 /// object's added slot. A receiver with no added slot is a compiler bug: the
@@ -8256,8 +8315,9 @@ fn write_held_property(
     // thing known to fit the type every typed read of it uses, so the written
     // value must have that value's shape. A write through a shape view that
     // lists the field needs no check, because a shape's field types are
-    // invariant (`rule:types/shape-type`).
-    if erased && desc.is_shape() {
+    // invariant (`rule:types/shape-type`), until a test at run time gives a
+    // view that may be wider and flags the object ([`Value::widen`]).
+    if (erased || receiver.is_widened()) && desc.is_shape() {
         #[expect(
             unsafe_code,
             reason = "the slot came out of this object's own descriptor, so it is \
@@ -8587,6 +8647,18 @@ pub struct ShapeCheck {
 }
 
 impl SlotCheck {
+    /// Whether a value that passes proves the type of the slot it is in, so
+    /// that every other value this check admits fits the slot too. A scalar
+    /// and an enum do. A union, a class and an array do not, as
+    /// `nvs_ir::lower`'s `TestShape::proves_the_type` says of a written test.
+    const fn proves_the_type(&self) -> bool {
+        match self {
+            Self::Tag(tag) => !matches!(tag, Tag::Object | Tag::Array | Tag::Class),
+            Self::Values(..) => true,
+            _ => false,
+        }
+    }
+
     /// The tags this check admits, as [`crate::array::written_bit`]'s bits,
     /// where a value's tag alone decides it. `None` where some value needs a
     /// look past its tag: an enum's case values, a class, a shape, or an
@@ -8621,6 +8693,11 @@ impl SlotCheck {
 
     /// [`Self::admits`], where the caller says what is known of the type
     /// arguments of the objects in `value`.
+    ///
+    /// An anonymous object that passes a shape is widened ([`Value::widen`]):
+    /// the slot or the parameter it goes to is a new view of it. One whose
+    /// fields each prove their type is not, and neither is one whose types the
+    /// checker compared.
     ///
     /// # Errors
     ///
@@ -8731,6 +8808,13 @@ impl SlotCheck {
                         _ => {}
                     }
                 }
+                if arguments == TypeArguments::Unknown
+                    && !fields
+                        .iter()
+                        .all(|field| field.required && field.check.proves_the_type())
+                {
+                    value.widen();
+                }
                 Ok(())
             }
             Self::AnyOf(arms) => {
@@ -8778,6 +8862,9 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
 /// A class that hides types ([`ClassDesc::hides_types`]) admits only the
 /// object `current` itself, because nothing compares the types of two of its
 /// instances. A class value of one admits nothing.
+///
+/// An anonymous object that passes is widened ([`Value::widen`]), because the
+/// slot it goes to may have wider field types than its own.
 ///
 /// `seen` holds the pairs of objects already being compared, so a cycle
 /// through anonymous objects ends. A pair is assumed to match while its own
@@ -8872,6 +8959,7 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
         same_shape(model, item, seen)
             .map_err(|inner| format!("an object whose `{name}` is {inner}"))?;
     }
+    value.widen();
     Ok(())
 }
 

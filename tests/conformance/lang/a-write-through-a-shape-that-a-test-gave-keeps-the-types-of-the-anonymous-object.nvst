@@ -1,0 +1,102 @@
+--TEST--
+A test such as `$m is {n: string|int}` gives a wider view of an anonymous object, and a write through that view throws for a value the field's own type does not allow — `rule:types/erased-member-access`
+--FILE--
+<?nvs
+namespace App;
+
+use RuntimeError;
+
+class Animal { public string $name = "animal"; }
+final class Dog extends Animal { public int $age = 3; }
+final class Cat extends Animal {}
+
+type Named = {n: string};
+type Num = {n: int};
+type Kennel = {pet: Dog};
+type Rows = {list: array<int>};
+type Outer = {inner: {n: string}};
+type Open = {n: ?string};
+
+final class Check {
+    public static function attempt(string $what, callable(): void $body): void {
+        try {
+            $body();
+            echo $what, ": no error\n";
+        } catch (RuntimeError $e) {
+            echo $what, ": RuntimeError\n";
+        }
+    }
+
+    public static function union(object $m): void {
+        if ($m is tainted {n: string|int}) {
+            $m->n = 4096;
+        }
+    }
+
+    public static function sameType(object $m): void {
+        if ($m is tainted {n: string|int}) {
+            $m->n = "new";
+        }
+    }
+
+    public static function subclass(object $m): void {
+        if ($m is {pet: Animal}) {
+            $m->pet = new Cat();
+        }
+    }
+
+    public static function emptyList(object $m): void {
+        if ($m is tainted {list: array<string>}) {
+            $m->list = ["text"];
+        }
+    }
+
+    public static function nested(object $m): void {
+        if ($m is tainted {inner: {n: string|int}}) {
+            $m->inner->n = 4096;
+        }
+    }
+
+    public static function converted(object $m): void {
+        var $wide = $m as tainted {n: string|int};
+        $wide->n = 4096;
+    }
+}
+
+final class Main {
+    public static function main(): void {
+        // Two literals with the same names and different types share one class.
+        Num $number = {n: 5};
+        Named $named = {n: "text"};
+        Kennel $kennel = {pet: new Dog()};
+        Rows $rows = {list: []};
+        Outer $outer = {inner: {n: "inner"}};
+        Open $open = {n: null};
+
+        Check::attempt("a union", fn(): void => Check::union($named));
+        Check::attempt("a superclass", fn(): void => Check::subclass($kennel));
+        Check::attempt("an empty array", fn(): void => Check::emptyList($rows));
+        Check::attempt("a nested object", fn(): void => Check::nested($outer));
+        Check::attempt("a conversion", fn(): void => Check::converted($named));
+        echo $named->n, " ", $kennel->pet->age, " ", $outer->inner->n, " ", $number->n, "\n";
+
+        Check::attempt("a value of the same type", fn(): void => Check::sameType($named));
+        echo $named->n, "\n";
+
+        // No test gave a view of this one, so its declared type decides.
+        $open->n = "set";
+        echo $open->n ?? "null", "\n";
+    }
+}
+
+Main::main();
+--EXPECT--
+a union: RuntimeError
+a superclass: RuntimeError
+an empty array: RuntimeError
+a nested object: RuntimeError
+a conversion: RuntimeError
+text 3 inner 5
+a value of the same type: no error
+new
+set

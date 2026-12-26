@@ -13,8 +13,9 @@
 //! unwritten if one ever did.
 //!
 //! Compiled code's inline release takes the decrement only for a count from 2
-//! up to one below the flag, which is one unsigned compare, as it was. A
-//! revoked object's count is above that bound, so each release of one calls
+//! up to one below [`WIDENED`], the lower of the word's two flags, which is one
+//! unsigned compare. A flagged object's count is above that bound, so each
+//! release of one calls
 //! `nvs_object_release`, which masks. An object that is not revoked runs the
 //! instructions it ran before.
 //!
@@ -49,6 +50,18 @@ pub const REVOKED: usize = 1 << (usize::BITS - 1);
 // is the one word that has it and is not revoked.
 const _: () = assert!(crate::IMMORTAL_REFCOUNT & REVOKED != 0);
 
+/// The widened flag of an anonymous object: the count word's second bit from
+/// the top. [`NvsObj::widen`] sets it, and nothing clears it.
+///
+/// A test at run time, such as `$m is {n: string|int}`, gives a program a view
+/// whose field types may be wider than the types the object was written with.
+/// An anonymous object does not carry those types, so a write to a flagged one
+/// is checked against the value the field has (`crate::object`'s § *What a
+/// shape write checks*). The flag costs no memory. It is below [`REVOKED`], so
+/// a flagged count is no revoked one, and compiled code's inline release calls
+/// the entry from this bit up.
+pub const WIDENED: usize = 1 << (usize::BITS - 2);
+
 /// The slot index of a revocable class's hidden slot.
 pub const HIDDEN_SLOT: usize = 0;
 
@@ -58,14 +71,14 @@ pub const HIDDEN_SLOT: usize = 0;
 /// by a name a program gives reaches it.
 pub const HIDDEN_SLOT_NAME: &str = "#revocable";
 
-/// The reference count a count word holds, without the revoked flag. The
-/// immortal count is returned unchanged.
+/// The reference count a count word holds, without the revoked and the widened
+/// flag. The immortal count is returned unchanged.
 #[must_use]
 pub const fn count_of(word: usize) -> usize {
     if word == crate::IMMORTAL_REFCOUNT {
         word
     } else {
-        word & !REVOKED
+        word & !(REVOKED | WIDENED)
     }
 }
 

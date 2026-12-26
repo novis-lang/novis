@@ -2,6 +2,18 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": true,
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:types/callable-classes-object-shapes",
+        "lang:types/narrowing"
+      ],
+      "text": "A write to an anonymous object after a test such as `$m is {n: string|int}` can no longer store a value of the wrong type. It throws a `RuntimeError` when the new value has another type than the current one. Before, a number could be read as a string, and the server could crash.",
+      "instead": "Create a new anonymous object with the new value, or write to `clone $m`."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
       "features": [

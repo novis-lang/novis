@@ -302,7 +302,8 @@ trait Carrier {
     );
 
     /// An object's holder, now that every field of it has been walked.
-    fn close_object(&mut self, _holder: &Self::Node, _class: &ClassDesc) {}
+    /// `widened` says that the source had [`crate::revoke::WIDENED`].
+    fn close_object(&mut self, _holder: &Self::Node, _class: &ClassDesc, _widened: bool) {}
 
     /// Give up a half-built holder, because a node beneath it was refused.
     fn discard(&mut self, node: Self::Node);
@@ -465,6 +466,7 @@ fn walk<C: Carrier>(
                 return Err(GraphError(message));
             }
             let adopt = carrier.adopt(value);
+            let widened = value.is_widened();
             let holder = carrier.open_object(class, adopt.then_some(value));
             seen.insert(ptr, holder.clone());
             for index in 0..object.field_count() {
@@ -499,7 +501,7 @@ fn walk<C: Carrier>(
                     return Err(refused_growth());
                 }
             }
-            carrier.close_object(&holder, class);
+            carrier.close_object(&holder, class, widened);
             if !adopt {
                 release(value);
             }
@@ -729,8 +731,12 @@ impl Carrier for Live<'_> {
 
     /// A collection whose stores are keyed by its objects' identity is
     /// re-keyed here: the copy may have made new objects of what it holds
-    /// ([`ClassDesc::keyed_stores`]).
-    fn close_object(&mut self, holder: &Value, class: &ClassDesc) {
+    /// ([`ClassDesc::keyed_stores`]). A widened object's copy is widened too:
+    /// the copied graph may have both views of it.
+    fn close_object(&mut self, holder: &Value, class: &ClassDesc, widened: bool) {
+        if widened {
+            holder.widen();
+        }
         if let Some(rekey) = class.keyed_stores() {
             rekey(*holder);
         }

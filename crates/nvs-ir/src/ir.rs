@@ -4182,6 +4182,12 @@ pub enum Helper {
     /// (`rule:security/secret-sinks-refuse`). So it always carries an error
     /// edge. It borrows its operand, and a `null` class passes.
     RefuseSecretWalk,
+    /// One argument: an object that just passed a test for a shape whose field
+    /// types may be wider than the object's own (`rule:types/shape-type`). It
+    /// defines no value and flags an anonymous object, so each later write to
+    /// it is checked against the value the field has. An object of a declared
+    /// class is left as it is. It borrows its operand.
+    WidenShape,
     /// Two arguments: an object and the index of one stored added property
     /// (`rule:classes/an-added-property-lives-in-one-hidden-slot`). The result
     /// is a [`crate::ty::Ty::Bool`]: whether the property was written on that
@@ -5652,6 +5658,8 @@ impl Helper {
             | Helper::CloneGuard
             // `nvs_refuse_secret_walk` reads a list of the class.
             | Helper::RefuseSecretWalk
+            // `nvs_widen_shape` sets a flag in the object's count word.
+            | Helper::WidenShape
             // `nvs_added_has`, `nvs_added_get` and `nvs_added_set` read and
             // write an entry of the object's added slot.
             | Helper::AddedHas

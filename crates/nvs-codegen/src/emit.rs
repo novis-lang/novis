@@ -104,22 +104,22 @@ const POINTER_ALIGN_SHIFT: u8 = 3;
 )]
 const IMMORTAL_REFCOUNT_I64: i64 = nvs_runtime::IMMORTAL_REFCOUNT as i64;
 
-/// [`nvs_runtime::revoke::REVOKED`] as the `i64` immediate an object's inline
-/// release compares against: an object's count at or above it is revoked or
+/// [`nvs_runtime::revoke::WIDENED`] as the `i64` immediate an object's inline
+/// release compares against: an object's count at or above it has a flag or is
 /// immortal, and its release calls the entry.
 #[expect(
     clippy::cast_possible_wrap,
-    reason = "the top bit alone is `i64::MIN`, which is the word the immediate needs"
+    reason = "the second bit from the top alone is a positive `i64`"
 )]
-const REVOKED_I64: i64 = nvs_runtime::revoke::REVOKED as i64;
+const OBJECT_FLAGS_I64: i64 = nvs_runtime::revoke::WIDENED as i64;
 
 // What `Emitter::emit_refcount`'s inline count update relies on. Each header
 // keeps its count as its first word, one `usize` of 64 bits, so the update
 // loads and stores an `I64` at the published offset. A string's or an object's
 // count of `IMMORTAL_REFCOUNT` is never written, and that is the all-ones
-// word. An object's revoked flag is the top bit, so the immortal word has it
-// too, and one bound sends both to the entry. A change to any of these fails
-// the build here.
+// word. An object's two flags are the top two bits, so the immortal word has
+// them too, and one bound sends all three to the entry. A change to any of
+// these fails the build here.
 const _: () = {
     assert!(nvs_runtime::REFCOUNT_OFFSET == 0);
     assert!(nvs_runtime::OBJ_REFCOUNT_OFFSET == 0);
@@ -128,7 +128,7 @@ const _: () = {
     assert!(nvs_runtime::IMMORTAL_REFCOUNT == usize::MAX);
     assert!(IMMORTAL_REFCOUNT_I64 == -1);
     assert!(nvs_runtime::revoke::REVOKED == 1 << 63);
-    assert!(REVOKED_I64 == i64::MIN);
+    assert!(OBJECT_FLAGS_I64 == 1 << 62);
 };
 
 /// The blob `nvs_runtime::source` reads for one site, written from its parts.
@@ -5843,7 +5843,7 @@ impl Emitter<'_, '_> {
             return Ok(());
         }
         // `ceiling` is the first count a release does not decrement inline:
-        // the immortal count for a string, and the revoked flag for an object.
+        // the immortal count for a string, and the lower flag for an object.
         let (release, offset, ceiling) = match ty {
             Ty::Str | Ty::Bytes => (
                 "nvs_str_release",
@@ -5853,7 +5853,7 @@ impl Emitter<'_, '_> {
             Ty::Object => (
                 "nvs_object_release",
                 nvs_runtime::OBJ_REFCOUNT_OFFSET,
-                Some(REVOKED_I64),
+                Some(OBJECT_FLAGS_I64),
             ),
             Ty::Array => (
                 "nvs_array_release",
@@ -6565,6 +6565,7 @@ fn helper_symbol(helper: Helper) -> Result<&'static str, CodegenError> {
         Helper::CloneOperandNotAnObject => "nvs_clone_not_an_object",
         Helper::CloneGuard => "nvs_clone_guard",
         Helper::RefuseSecretWalk => "nvs_refuse_secret_walk",
+        Helper::WidenShape => "nvs_widen_shape",
         Helper::AddedHas => "nvs_added_has",
         Helper::AddedGet => "nvs_added_get",
         Helper::AddedSet => "nvs_added_set",

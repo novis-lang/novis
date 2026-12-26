@@ -17,6 +17,13 @@ satisfying the shape's declared type by ordinary assignability. No new compariso
   through a wider view would store a value the narrower view then reads at the wrong type, and an
   object of the wrong class read as a `Dog` is a memory-safety hole. The check is in the checker
   alone, so nothing is spent at run time, per object or per write.
+- **A test at run time gives a view that may be wider.** `$m is {n: string|int}` is `true` for an
+  `{n: string}`, because an anonymous object carries no field types to compare. A passed `is` or `as`,
+  and a shape a value by name is checked against, therefore flags the object, and each later write to
+  it, through any view, is checked against the value the field has, as a write through `object` is
+  (`rule:types/erased-member-access`). A shape whose every field is required and one scalar, literal or
+  enum type flags nothing, because such a value proves the field's type. It costs one bit of the
+  reference count, one call per passed test and one compare per write.
 - **A class instance's property types are covariant.** A class with a `Dog $pet` property satisfies
   `{pet: Animal}`, because a write through that view is checked at run time against the property's
   own declared type (`rule:types/erased-member-access`). The `int`/`uint` → `float` widening
@@ -117,6 +124,12 @@ one map entry per declared field at check time, and at run time only the convers
   so a conversion would change what every other reference to it reads.
 - **Copying an existing value at the widening.** It breaks the same sharing, and it makes a shape
   assignment cost a copy.
+- **A class per field names and field types, so a write reads the declared type.** Every place that
+  names a shape's class would have to agree on the types: literals, decoders, extensions and folded
+  attributes. A literal inside an `extend` block has one class for every type variable, and would still
+  need the check against the current value.
+- **An `is` that is `false` for a wider shape.** Nothing at run time knows that the shape is wider, and
+  a program that only reads the field is correct.
 - **Covariant field types, with a declared type carried by each anonymous object.** A write through
   a wider view would then be checked at run time, as a class's is. It costs memory per object and a
   check per write on the request path, to admit an assignment a new value written at the wider
