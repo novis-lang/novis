@@ -10,7 +10,7 @@
 //! grants_hash        = BLAKE3(each [grants] line of package.toml, sorted by key)
 //! restrict_hash      = BLAKE3(each [[restrict]] entry the program read), absent with none
 //! lowering           = 2 ‖ (no in-place changes | no cheaper forms), absent with neither
-//! env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ built_in_hash ‖ extension_set_hash ‖ grants_hash ‖ restrict_hash ‖ lowering)
+//! env_hash           = BLAKE3(target_triple ‖ cpu_flags ‖ compiler_version_hash ‖ built_in_hash ‖ extension_set_hash ‖ grants_hash ‖ restrict_hash ‖ lowering)
 //! content_hash       = BLAKE3(each file's name ‖ text ‖ folder, in program order)
 //! probe_hash         = BLAKE3(each path the unit's autoload resolution probed, in probe order)
 //! artifact_key       = BLAKE3(content_hash ‖ env_hash)
@@ -198,15 +198,17 @@ pub fn env_hash(config: &Config, grants: &Grants) -> EnvHash {
 /// [`env_hash`] with the compiler build named rather than read, which is the seam a test drives:
 /// two stamps are two builds, and [`None`] is a compiler that could not examine its own binary.
 fn env_hash_of(config: &Config, grants: &Grants, build: Option<Digest>) -> EnvHash {
-    env_hash_with(config, grants, build, built_in())
+    env_hash_with(config, grants, build, built_in(), cpu_flags())
 }
 
-/// [`env_hash_of`] with the built-in components' digest named too.
+/// [`env_hash_of`] with the digests of the built-in components and the processor features named
+/// too.
 fn env_hash_with(
     config: &Config,
     grants: &Grants,
     build: Option<Digest>,
     built_in: Digest,
+    cpu_flags: Digest,
 ) -> EnvHash {
     let mut hasher = blake3::Hasher::new();
     // The triple, spelled from what the process can actually read. `rustc`'s own target string
@@ -214,7 +216,7 @@ fn env_hash_with(
     feed(&mut hasher, std::env::consts::ARCH.as_bytes());
     feed(&mut hasher, std::env::consts::OS.as_bytes());
     feed(&mut hasher, target_env().as_bytes());
-    hasher.update(&cpu_feature_bitset().to_le_bytes());
+    hasher.update(cpu_flags.as_bytes());
     feed(&mut hasher, env!("CARGO_PKG_VERSION").as_bytes());
     hasher.update(&[u8::from(cfg!(debug_assertions))]);
     // One discriminant byte, so an unstamped build is a different environment from any stamped one
@@ -252,6 +254,32 @@ static LOWERING: AtomicU8 = AtomicU8::new(0);
 pub fn set_lowering(no_in_place: bool, no_cheaper_forms: bool) {
     let switches = u8::from(no_in_place) | (u8::from(no_cheaper_forms) << 1);
     LOWERING.store(switches, Ordering::Relaxed);
+}
+
+/// The digest of the processor features, as `set_cpu_flags` recorded it.
+static CPU_FLAGS: OnceLock<Digest> = OnceLock::new();
+
+/// Records the processor features the compiled code may use, as the code generator lists them
+/// (`nvs_codegen::host_flags`), so every later [`env_hash`] folds them in. Two machines that share
+/// one cache folder then share an artifact only where they have the same features.
+///
+/// The list is the code generator's own and never written a second time here: a second list would
+/// miss each feature a new version starts to use, and an artifact that uses it would stop on a
+/// machine without it, or compute a wrong result there. This crate cannot reach the code
+/// generator, so the binary hands the list over once, before it computes its first [`env_hash`].
+///
+/// Returns `false`, and changes nothing, when another list was already recorded.
+pub fn set_cpu_flags(flags: &str) -> bool {
+    let digest = content_hash(flags.as_bytes());
+    *CPU_FLAGS.get_or_init(|| digest) == digest
+}
+
+/// The digest `set_cpu_flags` recorded, or the empty list's when it has not run.
+fn cpu_flags() -> Digest {
+    CPU_FLAGS
+        .get()
+        .copied()
+        .unwrap_or_else(|| content_hash(b""))
 }
 
 /// The built-in components' digests, as `set_built_in` recorded them.
@@ -798,56 +826,6 @@ fn target_env() -> &'static str {
     }
 }
 
-/// The CPU features the JIT may emit against, as a bitset.
-///
-/// **Detected at run time on x86_64, and read off the build on every other architecture.** The
-/// question is what the compiler backend may *emit*, and on x86_64 that is a run-time decision:
-/// one binary runs on a host with AVX-512 and on one without, and an artifact compiled on the
-/// first is not valid on the second. Elsewhere the baseline is fixed at build time, so
-/// `target_triple` already separates the hosts this would.
-fn cpu_feature_bitset() -> u64 {
-    #[cfg(target_arch = "x86_64")]
-    {
-        let mut bits = 0u64;
-        for (index, present) in [
-            std::is_x86_feature_detected!("sse4.2"),
-            std::is_x86_feature_detected!("popcnt"),
-            std::is_x86_feature_detected!("avx"),
-            std::is_x86_feature_detected!("avx2"),
-            std::is_x86_feature_detected!("bmi1"),
-            std::is_x86_feature_detected!("bmi2"),
-            std::is_x86_feature_detected!("fma"),
-            std::is_x86_feature_detected!("avx512f"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if present {
-                bits |= 1 << index;
-            }
-        }
-        bits
-    }
-    #[cfg(not(target_arch = "x86_64"))]
-    {
-        let mut bits = 0u64;
-        for (index, present) in [
-            cfg!(target_feature = "neon"),
-            cfg!(target_feature = "lse"),
-            cfg!(target_feature = "fp16"),
-            cfg!(target_feature = "dotprod"),
-        ]
-        .into_iter()
-        .enumerate()
-        {
-            if present {
-                bits |= 1 << index;
-            }
-        }
-        bits
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -887,11 +865,33 @@ mod tests {
         let config = Config::default();
         // One compiler stamp, so only the embedded components differ.
         let grants = Grants::default();
-        let with =
-            |pins: &[[u8; 32]]| env_hash_with(&config, &grants, Some(unit(1)), built_in_hash(pins));
+        let with = |pins: &[[u8; 32]]| {
+            env_hash_with(
+                &config,
+                &grants,
+                Some(unit(1)),
+                built_in_hash(pins),
+                unit(2),
+            )
+        };
         assert_ne!(with(&[[1; 32]]), with(&[[2; 32]]));
         assert_ne!(with(&[]), with(&[[1; 32]]));
         assert_eq!(with(&[[1; 32]]), with(&[[1; 32]]));
+    }
+
+    #[test]
+    fn two_machines_with_different_processor_features_key_apart() {
+        let with = |flags: &str| {
+            env_hash_with(
+                &Config::default(),
+                &Grants::default(),
+                Some(unit(1)),
+                unit(2),
+                content_hash(flags.as_bytes()),
+            )
+        };
+        assert_ne!(with("has_lzcnt=1"), with("has_lzcnt=0"));
+        assert_eq!(with("has_lzcnt=1"), with("has_lzcnt=1"));
     }
 
     #[test]

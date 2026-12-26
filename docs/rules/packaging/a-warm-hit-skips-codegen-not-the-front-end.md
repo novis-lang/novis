@@ -16,7 +16,8 @@ header and checksum (`rule:packaging/an-artifact-is-a-relocatable-object-behind-
 Its payload opens with the magic `NVSM`.
 
 - **Its key** is the entry's canonical path, the command kind (`run`, `test`, `build`, `serve`) and
-  the store's environment, which covers the configuration's extension set and this build of `nvs`.
+  the store's environment, which covers the configuration's extension set and this build of `nvs`,
+  and the optimisation level, because the unit a manifest names was compiled at one.
   The key is not the content, so a miss replaces the manifest by the same rename, as the hint is
   replaced, and one manifest exists per way of starting a program.
 - **Its reads** are one list: each path is `absent`, `source` (its text goes into the source map,
@@ -75,7 +76,8 @@ checksum, is truncated, names another environment or does not decode is a miss
 program with an error**, so a hit never skips one.
 
 **These starts never read a manifest:** `--dump-ir`, `--dump-asm`, a run under `nvs dap`, a
-fault-injection run, a run whose `[debug] mode` lets coverage start, and `nvs check`, which is the
+fault-injection run, a run whose `[debug] mode` lets coverage start, any start under
+`NOVIS_CHECK_TYPES`, whose type tests no stored unit has, and `nvs check`, which is the
 authoritative report. `nvs test` skips it under coverage, `--mutate`, `--since`, a `<file>:<line>`
 selection, `--update`, the debugger and a folder of programs, whose generated entry has no file a
 later start could hash. `nvs test --watch` reads none, because its watch needs the reads a check

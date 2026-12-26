@@ -360,6 +360,12 @@
     },
     {
       "file": "crates/nvs-config/src/cache.rs",
+      "name": "CPU_FLAGS",
+      "has": "Digest of the processor features the compiled code may use, folded into every cache key, set once at start.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-config/src/cache.rs",
       "name": "LOWERING",
       "has": "The two lowering switches folded into every cache key, set once at start.",
       "life": "process"

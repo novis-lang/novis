@@ -3331,7 +3331,7 @@ a host and a path are separately-typed arguments to separate members, which is
 
 ```
 extension_set_hash = BLAKE3(sorted sha256 pins of the [[extension]] array)
-env_hash           = BLAKE3(target_triple ‖ cpu_feature_bitset ‖ compiler_version_hash ‖ extension_set_hash)
+env_hash           = BLAKE3(target_triple ‖ cpu_flags ‖ compiler_version_hash ‖ extension_set_hash)
 content_hash       = BLAKE3(source_content)
 artifact_key       = BLAKE3(content_hash ‖ env_hash)
 ```
@@ -3356,6 +3356,12 @@ What skips the check keys on the policy itself: a program's manifest folds it as
 (`crates/nvs-cli/src/cache/per_file/manifest.rs`), and a server reload that changes it drops every
 held unit, as a changed extension set does, so the next request checks the program under the new
 policy.
+
+`cpu_flags` is **the code generator's own list of the processor features it compiles for**
+(`nvs_codegen::host_flags`), which the binary records at its start. Two machines that share one
+cache folder share a unit only where the list is the same. A second list written by hand would miss
+each feature a new version of the code generator starts to use, and a unit that uses it would stop,
+or compute a wrong result, on a machine without it.
 
 `compiler_version_hash` is **the running compiler executable, not the release version**: its path, its
 byte length and its modification time, read once per process. A version string is one string for every

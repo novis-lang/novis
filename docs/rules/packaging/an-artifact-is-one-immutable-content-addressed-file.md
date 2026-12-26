@@ -116,7 +116,7 @@ throw's frame print it. The folder is there because a relative path given as a s
 path joined to it (`rule:programs/relative-paths-resolve-from-their-file`), so the same file in another
 folder is another program. The content hash is computed once per unit and shared with the in-memory
 `UnitKey`, so a unit's bytes cross BLAKE3 one time however many caches it lands in. `env_hash` is the single environment digest of
-`rule:config/the-extension-set-is-in-every-unit-key` — target triple, CPU feature bitset, compiler
+`rule:config/the-extension-set-is-in-every-unit-key` — target triple, CPU features, compiler
 build and the loaded extension set — and the same value keys the in-memory cache, so one process
 cannot disagree with its own disk cache about what a unit was compiled against.
 

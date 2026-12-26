@@ -758,6 +758,8 @@ fn main() -> ExitCode {
     // components are part of the environment every unit is compiled for
     // (`rule:packaging/the-first-party-components-are-built-in`).
     nvs_ext::builtin::fold_into_env_hash();
+    // The same, for the processor features the compiled code may use.
+    nvs_config::cache::set_cpu_flags(&nvs_codegen::host_flags());
 
     // `rule:packaging/a-bundle-is-found-by-its-footer-before-argv-is-read`, and it happens before clap sees anything: a bundled
     // executable's `argv` belongs to the program it carries, so an app whose
@@ -2957,6 +2959,9 @@ fn run_run(
         Some("fault")
     } else if coverage {
         Some("coverage")
+    } else if nvs_codegen::is_checking_types() {
+        // The unit a manifest names has no type test in it.
+        Some("type-checks")
     } else {
         None
     };

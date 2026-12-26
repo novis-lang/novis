@@ -465,6 +465,56 @@ fn a_run_that_writes_no_manifest_says_why() {
     drop(fs::remove_dir_all(&dir));
 }
 
+/// Two variables of the environment change the code a program compiles to. A start at another
+/// optimisation level takes no manifest of this one and has its own from then on. A start that
+/// tests each value's type takes none and writes none, because the stored code has no such test.
+/// `nvs run` and `nvs test` do the same.
+#[test]
+fn a_start_with_other_code_takes_no_manifest_of_this_one() {
+    let dir = tree("other-code", 2);
+    let scratch = nvs_repo::scratch_private("warm-other-code");
+    let data: &Path = &scratch;
+    for args in [
+        ["run", "--count", "app.nvs"],
+        ["test", "--count", "app_test.nvs"],
+    ] {
+        let command = args[0];
+        let start = |variable: Option<(&str, &str)>| {
+            let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+                .arg("--data")
+                .arg(data)
+                .args(args)
+                .current_dir(&dir)
+                .env_remove("NOVIS_OPT_LEVEL")
+                .env_remove("NOVIS_CHECK_TYPES")
+                .envs(variable)
+                .stdin(Stdio::null())
+                .output()
+                .expect("the `nvs` binary this test was built beside runs");
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "{command}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            out
+        };
+        let level = Some(("NOVIS_OPT_LEVEL", "none"));
+        assert_eq!(whole(&start(None)), "miss", "{command}, cold");
+        assert_eq!(whole(&start(None)), "hit", "{command}, warm");
+        assert_eq!(whole(&start(level)), "miss", "{command}, the other level");
+        assert_eq!(whole(&start(level)), "hit", "{command}, that level again");
+        let checked = start(Some(("NOVIS_CHECK_TYPES", "1")));
+        assert!(
+            unwritten(&checked).is_some_and(|why| why.starts_with("not-whole:")),
+            "{command}, with the type tests: {}",
+            String::from_utf8_lossy(&checked.stderr)
+        );
+        assert_eq!(whole(&start(None)), "hit", "{command}, its own is kept");
+    }
+    drop(fs::remove_dir_all(&dir));
+}
+
 /// A program that uses a built-in component's class reads that component's Novis source, which
 /// the binary carries and no file on disk holds. Its first run still writes a manifest and a
 /// lowered part for every file, so its second run takes the manifest, and a run after an edit of

@@ -80,6 +80,12 @@ const FORMAT: u32 = 5;
 /// runs no pass, so it is keyed on the policy its start checked under. Cost: one byte of the
 /// key's input.
 ///
+/// **The optimisation level is in the key**, as it is in the key of the unit the manifest names.
+/// A hit loads that unit, so without the level a start under `NOVIS_OPT_LEVEL` would run the
+/// code of the other level. The level is read here and not passed in, so no caller can leave it
+/// out. Cost: one byte of the key's input, and one more manifest on disk for a program that is
+/// started at both levels.
+///
 /// **Each way of starting a program has its own manifest.** A start from another working
 /// directory, or with the entry written another way, cannot take a manifest another start wrote.
 /// With one manifest per entry, two callers that start the same program differently overwrote
@@ -96,6 +102,9 @@ pub(crate) fn key(
     keyed.extend_from_slice(kind.as_bytes());
     keyed.push(0);
     keyed.push(backtracking as u8);
+    keyed.push(u8::from(
+        nvs_codegen::opt_level() == nvs_codegen::OptLevel::None,
+    ));
     keyed.extend_from_slice(entry.as_os_str().as_encoded_bytes());
     if let Some((cwd, typed)) = start {
         for part in [cwd, typed] {

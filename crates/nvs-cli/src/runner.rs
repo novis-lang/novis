@@ -1753,7 +1753,8 @@ impl From<crate::Checked> for Input<'_> {
 
 /// Whether a run under `flags`, `select` and `coverage` may start from the program's manifest.
 /// Coverage, `--mutate`, `--since`, a `<file>:<line>` selection, `--update` and the debugger
-/// read the check or the lowered program, so they start cold.
+/// read the check or the lowered program, so they start cold. So does a run under
+/// `NOVIS_CHECK_TYPES`, because the unit a manifest names has no type test in it.
 pub(crate) fn reads_whole(
     flags: &Flags,
     select: &Selection,
@@ -1765,6 +1766,7 @@ pub(crate) fn reads_whole(
         && select.line.is_none()
         && !flags.update
         && flags.debug.is_none()
+        && !nvs_codegen::is_checking_types()
 }
 
 /// Runs the whole suite **inside one task**, on a [`nvs_host::Scheduler`] of

@@ -5,6 +5,27 @@
       "features": [
         "tools:cli/the-compile-cache"
       ],
+      "text": "With `NOVIS_CHECK_TYPES`, `nvs run` and `nvs test` now always test the types. Before, they skipped the tests for a program that had already run."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "Two computers that share a cache folder no longer share compiled code when their processors have different features. Before, a program could stop or give a wrong result on the other computer."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
+      "text": "`nvs run`, `nvs test` and `nvs serve` now use the code of the optimisation level that `NOVIS_OPT_LEVEL` sets. Before, they could use the stored code of the other level."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:cli/the-compile-cache"
+      ],
       "text": "A program now runs the new code after a link in the path of a `require` or an `autoload` folder is changed to another folder. Before, `nvs run`, `nvs test`, `nvs build --compile` and a running server continued to use the code from the old folder."
     },
     {

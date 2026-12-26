@@ -1454,6 +1454,29 @@ pub fn set_opt_level(level: OptLevel) {
     );
 }
 
+/// Every processor feature and setting this host's code is generated for, one `name=value` each,
+/// as `cranelift_native` finds them. The compiled code depends on this list, and no source shows
+/// it, so the binary folds it into every cache key (`nvs_config::cache::set_cpu_flags`).
+///
+/// Empty on a host the code generator does not support, where nothing compiles either.
+///
+/// Cost: one feature detection and one list of about 20 short names, once per process.
+#[must_use]
+pub fn host_flags() -> String {
+    let flags = settings::Flags::new(settings::builder());
+    let Some(isa) = cranelift_native::builder()
+        .ok()
+        .and_then(|host| host.finish(flags).ok())
+    else {
+        return String::new();
+    };
+    isa.isa_flags()
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
 /// The level [`set_opt_level`] set, or [`OptLevel::Speed`] when nothing did.
 #[must_use]
 pub fn opt_level() -> OptLevel {
@@ -5632,6 +5655,18 @@ fn sanitize(name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The list a cache key folds in has every flag the code of this host is compiled under, with
+    /// its value. So a feature a new version of the code generator starts to use is in the key.
+    #[test]
+    fn the_host_flags_are_those_the_code_is_compiled_under() {
+        let isa = host_isa(OptLevel::Speed).expect("a host the code generator supports");
+        let flags = host_flags();
+        let listed: Vec<&str> = flags.split(' ').collect();
+        let used: Vec<String> = isa.isa_flags().iter().map(ToString::to_string).collect();
+        assert!(!used.is_empty(), "this host has flags of its own");
+        assert_eq!(listed, used);
+    }
     use cranelift_module::FuncOrDataId;
     use nvs_diagnostics::{Diagnostics, SourceMap};
     use nvs_ir::Ty;
