@@ -86,7 +86,10 @@ fn a_load_view_round_trips_and_builds_the_same_descriptors() {
     assert!(!shop.constants.is_empty() && !shop.defaults.is_empty());
     // The run time refuses an erased read of a secret by these three lists. An empty one
     // refuses nothing, so the comparisons below need a class that fills each.
-    assert_eq!(shop.secret_fields.iter().filter(|&&secret| secret).count(), 1);
+    assert_eq!(
+        shop.secret_fields.iter().filter(|&&secret| secret).count(),
+        1
+    );
     assert_eq!(shop.secret_returns, ["signed"]);
     assert_eq!(shop.secret_params, [("signed".to_owned(), 0)]);
     assert!(!view.statics.is_empty() && !view.enums.is_empty());
