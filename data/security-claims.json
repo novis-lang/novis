@@ -16,7 +16,10 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-runtime/src/throwable.rs",
       "path": "a message, a backtrace and an error page have no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/floor.rs::a_secret_property_on_an_object_in_a_frame_is_redacted_in_the_uncaught_record"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -40,7 +43,10 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/log.rs",
       "path": "a log record has no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/reject/log-write-refuses-a-secret-field.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -67,7 +73,10 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/secret.rs",
       "path": "a secret is stored, compared and encoded only by a member that names it",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::reveal_and_the_password_helpers_are_the_only_launderers_of_secret"
+      ]
     },
     {
       "claim": "Qualifier bypass",
@@ -79,13 +88,21 @@
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/taint.rs",
       "path": "a function that makes a value clean checks what its name says",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-types/src/core_lib.rs::the_launderer_that_names_no_sink_is_one_class"
+      ]
     },
     {
       "claim": "Qualifier bypass",
       "at": "crates/nvs-stdlib/src/test.rs",
       "path": "a test report has no secret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/test-a-call-record-redacts-a-secret-argument.nvst",
+        "case:tests/conformance/core/test-a-secret-property-is-redacted-but-still-compared.nvst",
+        "case:tests/conformance/core/test-an-assertion-refuses-a-secret-it-would-print.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",
