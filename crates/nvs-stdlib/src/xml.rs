@@ -4694,6 +4694,31 @@ mod tests {
         );
     }
 
+    /// The deadline is found inside the walk, with elements still open. Each
+    /// open element's namespace is freed with the nodes built before the stop.
+    #[test]
+    fn a_deadline_found_inside_the_tree_frees_the_open_elements() {
+        let ctx = Ctx::new(OutputSink::Sink);
+        ctx.expire_deadline();
+        let children = "<b/>".repeat(nvs_runtime::DEADLINE_POLL_BATCH * 2);
+        let document = format!("<r xmlns=\"urn:example\"><a>{children}</a></r>");
+        let stopped = || {
+            let tree = parse(&document).expect("a well-formed document");
+            let mut deadline = nvs_runtime::DeadlineBatch::new(&ctx);
+            super::built_tree(tree, &[], Some(&mut deadline)).is_none()
+        };
+        assert!(stopped(), "the walk itself found the deadline");
+        let before = nvs_runtime::budget::live_bytes();
+        for _ in 0..8 {
+            assert!(stopped(), "the walk itself found the deadline");
+        }
+        assert_eq!(
+            nvs_runtime::budget::live_bytes(),
+            before,
+            "the open elements and every node built before the stop are freed"
+        );
+    }
+
     /// A kind's name, read out of the registered roster rather than out of a
     /// second table here — so a walk asserted below is asserted against the
     /// spelling a program compares with.
