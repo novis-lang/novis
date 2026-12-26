@@ -345,15 +345,16 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 ### State
 
 Stages 1 to 4 are done. In stage 5, 14 files of `nvs-runtime` are `unexamined`, and `### Next` names them. Five files of `nvs-stdlib` are `guarded`.
-The register has 324 `unexamined` rows. Clippy was green at the last commit.
+The register has 324 `unexamined` rows. Clippy was green at the last commit that changed code.
+
+- **The last session changed no code and no row.** It read the code of the 14 files and used its context on that. It found no hole. It built and ran nothing.
 
 - **Fourteen new tests are green, and none was run against broken code.** They count references in `sequence.rs`, `later.rs`, `record.rs`, `callable.rs`,
   `script.rs`, `array/constants.rs` and six files of `ctx/`. That each one goes red when the contract breaks was read, not shown. The case of
   `tests/process_heap.rs` also ends a thread between two others now. It is green too, and was not run against a broken list.
-- **The older tests that the 17 new rows name were read, and did not run in this session.**
+  The older tests that the 17 newest `guarded` rows name were read, and did not run.
 - **CI runs no conformance case under ASAN.** The `asan` job runs the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`, and Miri runs the unit tests of
   the first two with its leak report off. So a leak is red under ASAN alone, and a case shows only a wrong output or a crash.
-
 - **The leak of an answer that nobody read is fixed, and four of its ways have no test of their own:** a stopped `await`, a client that disconnects, a
   connection's end and the error handler script. They were read in the code.
 - **The search for a read after a release found no hole**, in the parts of the lowering and of `emit.rs` that `### Next` does not list as unread.
@@ -361,7 +362,6 @@ The register has 324 `unexamined` rows. Clippy was green at the last commit.
   `unexamined` until a session has read the guards that `### Next` proposes.
 - The children of a task group share the parent's class table: `Ctx::child` clones the handle. Not settled: whether a `class<T>` value may cross into
   an isolate of another unit.
-- The macOS test `the_end_of_the_watch_takes_more_exits_than_one_batch` (`crates/nvs-runtime/src/child_watch.rs`) never ran, so CI must run it.
 - **The reasons of the hand-written `Send` and `Sync` fit the fields that were read:** `Table`, `Head`, `ClassDescription`, `ImmortalRow`, `ClassTable` and
   `SharedString`. A reader found the types of the other fields safe to share too.
 - The red test of the nightly run 51927159047 is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 fixes it on the local
@@ -371,9 +371,21 @@ The register has 324 `unexamined` rows. Clippy was green at the last commit.
 
 Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] `data/security-claims.json:12140`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
+- [ ] `data/security-claims.json:12150`: the rows of the other `nvs-runtime` files get their guards, each a test that is red when the contract breaks.
   Three readers proposed the tests below from the code. Read each one before its row names it. Paths are under `crates/nvs-runtime/src/` where no crate
   is named, and `stdlib`, `host`, `codegen` and `cli` are the crates `nvs-stdlib` and so on.
+  The last session read most of this code and settled how to write the missing tests. It wrote none of them. Start with the tests, not with the reading:
+  - **A count of descriptors or handles:** a `#[cfg(test)]` helper in `nvs-runtime`. It reads `GetProcessHandleCount` on Windows and the entries of `/dev/fd`
+    on Unix. Tests run side by side, so a test repeats the call about 1,000 times and allows a growth of a few hundred. A leak grows with the repeats.
+    It serves `beneath.rs`, `sweep.rs` and `child_watch.rs`.
+  - **`blocks.rs`:** make `SLOTS` 1,024 under `cfg(test)`, then one test gives `allocated` and `freed` made-up addresses and reads `dump`. It frees some in
+    the middle of a run, fills the table past three quarters, and names a live and an ended thread. For CI, add `nvs-runtime/blocks` to the features of the two
+    `nvs-runtime` shards of `miri-units` (`.github/workflows/ci.yml:1766`) and to `tools/nv/cmd/deep.ts:523`. The unit tests register another
+    allocator, so the feature should record nothing else there. Not tried. WSL has Miri and `cargo-nextest` for a run by name.
+  - **`crash.rs`:** a case `overflow` in `crash_if_asked` of `tests/crash_report.rs`, through `crash_both_ways`.
+  - **`arith.rs`:** a test that declares `nvs_float_pow` in an `extern` block and calls it by its symbol.
+  - **`budget.rs`:** `tests/process_heap.rs` can also grow a `Vec` with `reserve_exact` and compare the live bytes, which runs `realloc`.
+  - **`deferred.rs`:** `work_of` in its tests takes an `invoke`. One that returns a counted string, run by `run_deferred` with no host, covers `:435`.
   - [ ] `crates/nvs-runtime/src/budget.rs:1374`, with the other files that hold memory:
     - `budget.rs`: `a_growth_past_the_collect_threshold_asks_for_one_collect_under_the_ceiling`, and `contexts_dropped_out_of_order_leave_the_thread_clean`
       (host `tests/thread_clean.rs:864`). Read the helpers that the second one calls first. The case of `tests/process_heap.rs` runs the allocator's four methods in part.
@@ -391,7 +403,7 @@ Stage 5, the runtime's `unsafe` code. A hole needs its search for the same cause
     - `deferred.rs`: `the_result_of_after_response_work_is_released` (host `tests/deferred.rs`). Missing: a counted answer with no host (`:435`).
     - `extension.rs`: the case `ext/an-extension-call-crosses-every-row-of-the-value-table.nvst`. Missing: the counts of the arguments of `nvs_extension_call`.
     - `inproc.rs`: `nothing_is_installed_until_a_scope_opens_one`. Missing: a panic and a nested scope with a unit that is not `'static`.
-    - `os.rs`: `the_host_answers_every_fact_this_platform_keeps`.
+    - `os.rs`: `the_host_answers_every_fact_this_platform_keeps`. The code and the test were read, and the reasons fit. The test does not call `can_seek`.
     - `terminal.rs`. Missing: every contract. A Unix test could open a pty and check the `ECHO` bit around `hide_echo` and `show_echo`.
 - Not checked for a value that a context leaves: the types behind `HeldReader` and `ExitDrain`.
 - Not read by the readers: `convert.rs`, `operator.rs`, `mutate.rs` and `anon_fn.rs` of the lowering, `clone`, `match`, `isset` and the method references in
@@ -422,7 +434,7 @@ The full gate of the `unsafe` fault constructor may be red in these:
   `issue.rs`, `json.rs`, `db/row.rs`, `request.rs` and `test.rs` that read a `ParseError`. They compile and did not run.
 - The unsafe register and the numbers page, because five files of `nvs-stdlib` have new `unsafe` blocks. A doc link, because `verify --doc` did not run.
 
-The full gate of the child watcher may be red in `the_end_of_the_watch_takes_more_exits_than_one_batch` on macOS, which starts 276 shells.
+The full gate of the child watcher may be red in `the_end_of_the_watch_takes_more_exits_than_one_batch` on macOS, which starts 276 shells and never ran.
 
 The full gate of the copy count may be red in these:
 
