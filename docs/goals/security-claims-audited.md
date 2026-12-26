@@ -310,7 +310,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
   - [x] A clone of an XML reader has its own open elements, and `spawn script` starts no method that returns a `secret`.
   - [x] The false or incomplete reasons of the three files are written again, and their rows are `guarded`.
   - [x] A first reader lists the suspects of `io.rs`, `process.rs`, `db/row.rs`, `instance.rs`, `http.rs`, `uri.rs`, `task.rs` and `script.rs`.
-  - [ ] A program settles `current()` outside the protocol and `exit` in a task, and a hole gets its fix.
+  - [x] A program settles `current()` outside the protocol and `exit` in a task, and a hole gets its fix.
   - [ ] A second reader doubts each of the eight files, their reasons are written again, and their rows are `guarded`.
 - [x] `crates/nvs-codegen/src/lib.rs:1` and `crates/nvs-ext/src/lib.rs:1`: no byte runs as code before the whole
   file is verified, and no page is writable and executable at once.
@@ -368,18 +368,15 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 5 are done, and stage 6 has begun. The register has 299 `unexamined` rows. Clippy was green at the last commit that changed code.
 
+- **Both questions about an empty value were holes, and both are fixed.** Each stopped a debug build on a null pointer before the fix, and each has a CVSS vector.
+  - `current()` of a walk outside the protocol. `current_element` (`crates/nvs-stdlib/src/instance.rs`) is the shared check, and all 14 walks and `Core\Task\Channel` throw the rule's `LogicError`.
+    The two shared cursors (`cursor.rs`) throw it too. They gave a `FATAL` before the first `advance()` and the last element after the end. The case is
+    `iter/current-outside-a-core-walk-throws-and-gives-no-empty-value`, over a channel alone. Programs over `Core\IO::lines` and `walk` ran by hand and throw. The other walks were not run.
+  - `exit` in a child of `Core\Task`. `Ctx::mark_status` says each status on the child, and the group ends as `Outcome::Exited` (`crates/nvs-host/src/group.rs`). The case is
+    `task/an-exit-in-a-child-task-ends-the-program`. The Rust test `a_child_s_exit_is_the_group_s_exit_and_never_an_answer` compiles and did not run.
+  - The search for the lost status found `parse_each` (`command.rs`), `later.rs` and `deferred.rs`. The first two changed what they do, and no test covers either.
 - **The rows of `request.rs`, `test.rs` and `router.rs` are `guarded`.** `ClassTable::define_conforming` asks now that a parent is live whenever the class is used, and not longer than the table.
-- A release cannot lose a pending error. Novis has no destructors, so only the `finally` of an abandoned generator runs then, and `with_pending_set_aside` keeps the error.
-  Read in the code, not run.
-- **Eight more files of `nvs-stdlib` have their first reader.** `http.rs` and `uri.rs` have new reasons, and all eight rows are still `unexamined`. The second reader of these two was
-  stopped before its report. After the last code change `cargo build` was green, and clippy did not run on `http.rs` and `uri.rs`.
-- **The search for the two causes is done, and it found one more hole of each.** Each has a CVSS vector. The XML case crashed before the fix, and a run printed the secret.
-  - A clone of a `Core\Xml\Reader` freed its lists of open elements twice (`Open::push`, `xml.rs`). `set_index_in_slot` (`instance.rs`) stores the written list back now.
-    Every other mutable handle of an array in the crates owns its array.
-  - `spawn script Class::method` gave a `secret` result to the parent in a `mixed`. It is `E0775` now (`reject_secret_result`, `crates/nvs-types/src/expr/isolate.rs`). The other
-    callers were read: a call by name and `dispatch` ask the flag, a property read by name asks `field_is_secret`, `format` of `uri.rs` has its result type from `Parses`, and an
-    upgrade's result is read by nobody.
-
+- **Eight more files of `nvs-stdlib` have their first reader.** `http.rs` and `uri.rs` have new reasons, and all eight rows are still `unexamined`.
 - The rows of `json.rs`, `reflect.rs`, `arr.rs`, the code pages, the stored guests, and of `lib.rs`, `pool.rs`, `load.rs`, `cache.rs`, `extensions.rs` and `runner.rs` are `guarded`.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache
   entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
@@ -393,16 +390,11 @@ Stages 1 to 5 are done, and stage 6 has begun. The register has 299 `unexamined`
 
 Stage 6, the `unsafe` code of the other crates. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-The first two items are questions of a first reader. Nothing of them was run, so neither is a hole yet.
+The line numbers of `io.rs`, `instance.rs` and `task.rs` below are from before the two fixes, so search for the function.
 
-- [ ] `crates/nvs-stdlib/src/io.rs:3008`: `current()` before the first `advance()`, or after one that returned `false`, gives the `null` of an empty slot where the type says `string`, `bytes` or an object.
-  `rule:iteration/cursor-out-of-range` wants a `LogicError`. If compiled code reads the payload by its static type, the process may crash.
-  - Run first, with a debug build: `var $it = Core\IO::lines("f.txt")->iterate(); echo $it->current();`, and `Core\IO::walk(".")->iterate()->current()->path()`.
-  - The same shape was seen in `stdin_stream` (`io.rs:3235`), `walk` (`io.rs:4901`) and the three `*_current` bodies of `request.rs` (`:4015` and after). `request.rs:1289` says that it gives `null`.
-    `cursor.rs:269` and `:509` throw a fault of their own there. The roster of all such symbols is `instance.rs:995` to `:1270`, and the others were not read.
-  - If it is a hole, one shared check for an empty slot is the place for the fix, and `request.rs`, whose row is `guarded`, gets that test as a guard.
-- [ ] `crates/nvs-stdlib/src/task.rs:393`: `exit` in a child of `Core\Task` seems to be lost. `call_child` handles `FATAL` alone and gives `null`, also where the type says `string`, and the parent goes on.
-  Run first: `array<string> $r = Core\Task::map(["a"], fn(string $v): string { exit(3); }); echo "after"; echo Core\Str::length($r[0]);`. `rule:statements/exit-stops-the-program-where-it-stands` rules it.
+- [ ] Tests for the two fixes: `exit` in a `parse` of a command's argument (`crates/nvs-stdlib/src/command.rs:737`), `exit` in a `Core\Html::later` part (`crates/nvs-runtime/src/later.rs:557`),
+  and `current()` outside the protocol over `Core\IO::lines`, `Core\Json::decodeEach` and a `Core\ObjectMap`, whose `key()` is the other member. A program walks by hand through a variable of
+  the type `Iterable<T>`, because `Core\IO\Lines` has no method `iterate`. Add the new case as a guard to the rows of `request.rs` and `channel.rs`.
 - [ ] `crates/nvs-stdlib/src/db/row.rs:356`: a list column keeps each element's old tag (see `### Backlog`, `converted`). The reader adds `bool` and `uint` lists. A Rust test beside
   `a_row_list_field_reads_a_null_element` shows it with no database.
 - [ ] `crates/nvs-stdlib/src/http.rs:1`, `uri.rs`, `io.rs`, `process.rs`, `db/row.rs`, `instance.rs`, `task.rs` and `script.rs` need the second reader. The first one found no freed value and no second release.
@@ -429,6 +421,14 @@ The first two items are questions of a first reader. Nothing of them was run, so
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of `current()` and of `exit` in a child may be red in these:
+
+- The tests that read a walk after its end: `stdin_stream` (`io.rs`), the row sweep of `db/stream.rs`, whose asserts changed, and `zip.rs`, `csv.rs`, `cursor.rs`, `channel.rs` and `json/each.rs`. They
+  compile and did not run. A test that counts the slots or bytes of a `Core\Task\Channel`, which has one slot more, or the slot writes of a cursor, which has one more at its end.
+- The tests of `group.rs`, `later.rs`, `deferred.rs` and `crates/nvs-host/tests/deferred.rs`, and the cases `task/*`, `iter/*` and `core/command-*`. They compile and did not run.
+- The proofs and website stamps of `lang:iteration/the-two-interfaces`, `lang:iteration/core-collections-are-iterable`, `Core\Task::all`, `Core\Task::map`, `Core\Html::later` and `Core\Command::run`,
+  whose pages do not name the new behaviour. `bun nv site --check changes` over the three new entries, which did not run. `docs/ground-rules.md` for the two changed rules, the unsafe register and the numbers page.
 
 The full gate of the rewritten reasons of `request.rs`, `router.rs`, `test.rs`, `http.rs` and `uri.rs` may be red in a doc link, because `verify --doc` did not run, in the unsafe
 register and the numbers page, and in the perf records and stamps of the members in those files. `object_of` (`test.rs`) borrows the class now, and no test ran.
@@ -1034,8 +1034,7 @@ These may be red in the full gate:
   code, not run.
 - `converted` of a list column (`crates/nvs-stdlib/src/db/row.rs:380`) drops each converted element, so an `array<Role>` seems to keep `int` tags. The bits are
   the same. `Core\Arr::contains` may then miss a case. Reported by a reader, not run.
-- `parse_each` (`crates/nvs-stdlib/src/command.rs:787`) turns every pending fault of a `parse` into a usage error, a `FATAL` or an exit included. A repeated
-  string option (`:502`, `:509`) overwrites its slot and leaks the old string. Both reported by a reader, not run.
+- A repeated string option (`crates/nvs-stdlib/src/command.rs:502`, `:509`) overwrites its slot and leaks the old string. Reported by a reader, not run.
 - `Core\ObjectMap::set` (`crates/nvs-stdlib/src/objmap.rs:564`) could link a key that the map does not keep, if the write of the key were refused and the write
   of the value were not. The reader found no way to reach that.
 - A `#[Core\Route]` handler with an `inout` parameter compiles, and each of its requests then fails with a `LogicError`. The calls are checked at run time
