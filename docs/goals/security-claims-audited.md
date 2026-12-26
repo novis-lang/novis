@@ -319,10 +319,10 @@ The session keeps the judgment, the tests and the register.
 
 Stages 1 to 3 are done, and stage 4 is under way. The register has 366 `unexamined` rows. All rows of `capabilities`,
 `needs-none` and `extension-imports` are guarded, and 4 rows with an `at` and the 4 closed doors are left of this stage.
-**One hole was found by reading and is not fixed**: the pooled connection of `Core\Db::open`, first in `### Next`.
+No confirmed hole is open.
 
-- An extension that declares more than one memory, two tables or four core instances does not load now. Before, it took the
-  pool places of other requests. No other total of the pool is without a maximum for one component.
+- The pooled connection of `Core\Db::open` is fixed in 676348ae06: the approved address is part of the pool's key. The test through
+  `open` was red without the address. The HTTP pool had the address already, and every other pool belongs to one configuration.
 - Two `reader`s traced every network client and the closed doors. Their lists are in `### Next`. No second reader doubted them.
 - A `reader` listed what `nvs-stdlib` reaches through another crate with no door. It found no path, host or address that a
   program picks with no check. Those it listed are in `REACHES`, except the log, the spool and the facts of `Core\Os`, whose
@@ -331,29 +331,29 @@ Stages 1 to 3 are done, and stage 4 is under way. The register has 366 `unexamin
 - A URL with a user name or a password under any key of `nvs.toml` but `[settings]` is `E0669` at boot and at a reload.
   `Core\Config::all` showed such a `[cache.shared] url` before. No feature worked with one, so it has no CVSS vector.
   A census in `crates/nvs-config/tests/secret.rs` already holds each key named like a credential to a row of `SECRETS`.
-- The text of a guest's stream error has no path and no backtrace, because `wasmtime` is built without `backtrace`.
 
 The nightly run 51927159047 is of 7d05d59a4c, the last push. Its one red test is
 `every_malformed_wire_request_kind_grows_nothing` (`crates/nvs-cli/tests/zero_growth.rs:670`), and **it is not fixed**. The kind
-"a chunk extension past its limit" read 2054640 four times and then 2057247, 2607 bytes more, where 1536 are allowed. Four equal
-readings and one step look like an offset and no leak. The cause is not known. The local `main` was green once alone and 48
-times in WSL, 24 copies at once. An earlier nightly's red jobs have their fixes in dc97f8bab8 and db6e557a43, not pushed.
+"a chunk extension past its limit" read 2054640 four times and then 2057247, 2607 bytes more, where 1536 are allowed. The likely
+cause is a `heap 1` read during a pass of the compile check. It was read in the code and not reproduced: a `blocks` build passed 25
+times in WSL, 24 copies at once on four CPUs. An earlier nightly's red jobs have their fixes in dc97f8bab8 and db6e557a43, not pushed.
 
 ### Next
 
-Stage 4: the hole, the red nightly test, the rows with an `at`, then its other items.
+Stage 4: the red nightly test, the rows with an `at`, then its other items.
 
-- [ ] `crates/nvs-stdlib/src/db/open.rs:880`: a pooled connection of `Core\Db::open` leads to the address an earlier call approved, and
-  not to `pinned` (`:842`), because the pool's key has no address. After a reload that takes an address out of `net.internal`,
-  and a DNS name that has another address by then, the old connection is used. Read in the code, not run.
-  - Give `Ticket::for_settings` (`crates/nvs-runtime/src/pool.rs:195`) the address, and put it into the key. The other callers are
-    `db/open.rs:1151`, `file_transfer/pool.rs:61`, `mail/mod.rs:1910` and some tests, and they have none.
-  - Keep `memo` as it is: `settings_bounds` finds the block by it, and one request keeps its connection.
-  - The test is beside `a_settings_key_is_its_own_pool_and_survives_a_reload` (`pool.rs:844`): a connection released under one
-    address is not taken under another. It costs a pool, and its `max`, per address of a name with several.
-  - Then the doc of `for_settings`, `docs/rules/security/db-pool-reset-is-a-boundary.md`, and a `changes.json` entry with its vector.
-- [ ] `crates/nvs-cli/tests/zero_growth.rs:670`: the red nightly test. A `blocks` build in WSL names the site that grew
-  (`bun nv linux-test --test zero_growth --features nvs-cli/blocks`). Under load it needs many copies of the test's binary.
+- [ ] `crates/nvs-cli/src/reload_endpoint.rs:589`: `heap` says whether a pass of the compile check ran during the reading.
+  - `Watch::between_passes` (`crates/nvs-cli/src/script.rs:4762`) says that a reading during a pass counts bytes the pass frees. Only
+    `nvs test --watch` uses it. The test takes two equal readings for the end of the pass, which is a guess about time.
+  - Count the started and the ended passes in `start` (`crates/nvs-cli/src/script.rs:4951` and `:5002`), beside `IDLE_PASSES`. `heap`
+    reads ended, then started, then the live bytes, then started again. The new field `passing` is `false` only where the first two are
+    equal and started did not move. It does not wait, because a pass may compile and the reply has a deadline.
+  - `heap` in `crates/nvs-cli/tests/zero_growth.rs:313` reads again while `passing` is `true`, inside `BOUND`. So do the readers of
+    `live` in `capture_window.rs:523`, `cold_memory.rs:1226` and `tools/nv/cmd/serve-mem.ts:329`, which were not read yet.
+  - Prove it first: print each reading with `passing` set whose bytes differ from the reading at rest, and look for about 2607.
+    If none differs, the cause is another one. The copies ran with `taskset -c 0-3` on the binary that
+    `bun nv linux-test --test zero_growth --features nvs-cli/blocks` built, from `crates/nvs-cli` of the WSL copy.
+  - Then the docs of the reply in `reload_endpoint.rs` (`:51` and `:565`) and of `rested_heap`.
 - [ ] `crates/nvs-runtime/src/beneath.rs:1` and `crates/nvs-runtime/src/capability.rs:1`: these tests were opened and test what they say.
   - For the path row, in `capability.rs`: `a_climb_after_a_link_never_leaves_the_grant`,
     `a_device_name_is_refused_by_every_file_door_however_wide_the_grant_is` and `a_path_ending_with_a_separator_is_refused_by_every_file_door`.
@@ -367,6 +367,7 @@ Stage 4: the hole, the red nightly test, the rows with an `at`, then its other i
   `pooled_connection_is_reused_for_one_pinned_address_and_never_across_two`,
   `connect_tunnel_is_opened_to_the_pinned_address_and_tls_names_the_host`. Also `a_pasv_address_is_never_connected_to`
   (`file_transfer/ftp/tests.rs`) and `a_tcp_connect_walks_the_denied_range_table_through_pin_host` (`net.rs`).
+  - Also `a_pooled_connection_is_drawn_only_under_the_approved_address` (`crates/nvs-stdlib/src/db/open.rs`), which this session wrote.
   - Missing: a real redirect to a denied host (`http.rs:3477`; the test in `transport.rs` has a fake check), a datagram to a denied
     address (`net.rs:1877`), and `connectTo` without `net.connect_to` alone (`http.rs:3434`).
 - [ ] `crates/nvs-stdlib/src/io.rs:1`: the row "a member with no row reaches no file, network, process or environment". The three source scans
@@ -387,6 +388,9 @@ Stage 4: the hole, the red nightly test, the rows with an `at`, then its other i
 
 These may be red in the full gate:
 
+- The other tests of `crates/nvs-runtime/src/pool.rs`, `crates/nvs-stdlib/src/db`, `file_transfer/pool.rs`, `mail/pool.rs` and
+  `crates/nvs-stdlib/tests/db_stream.rs`, because `Ticket::for_settings` has one more parameter. They compile, and clippy is green. The proofs and
+  website stamps of `Core\Db::open`: `proofs` says its `about.md` has 211 words where 200 are allowed, and needs a review.
 - A test that loads an extension with more than one memory, two tables or four core instances. The built-in components and the
   fixtures of `crates/nvs-ext/tests/fixtures.rs` load. The proofs and website stamps of `tools:cli/nvs-ext-new-and-nvs-ext-build`,
   whose `about.md` changed.
