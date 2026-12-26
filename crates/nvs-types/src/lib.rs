@@ -820,12 +820,15 @@ pub(crate) struct Env<'a> {
     /// as [`Self::method_name_args`] is.
     pub link_target_args: FxHashSet<Span>,
     /// The checked type of each keyed element of an array literal written as
-    /// a call argument, by the element value's span. A `Core\Router` link
+    /// a call argument, by the element value's span, and the type of its key,
+    /// by the key's span. A `Core\Router` link
     /// reads it for its `$params` literal, to hold each value to the type of
     /// the parameter it fills (`rule:routing/link-target-and-params-are-checked`).
     /// `check_arg_admitting_quals` reads it for a literal at a contagious
-    /// parameter, to keep `tainted` only where an entry has it. One entry per
-    /// element of an array literal written as an argument, held for the file.
+    /// parameter, to keep `tainted` only where an entry has it, and
+    /// [`crate::html_attributes`] reads the keys, which are attribute names.
+    /// Two entries at most per element of an array literal written as an
+    /// argument, held for the file.
     pub argument_element_types: rustc_hash::FxHashMap<Span, TypeId>,
     /// A `spawn script` entry's written `Class::method`
     /// (`rule:security/isolate-shares-nothing`). The entry lowers to its own

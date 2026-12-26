@@ -1228,7 +1228,11 @@
       "claim": "Qualifier bypass",
       "table": "parameters",
       "path": "Core\\Html::attributes attributes: launder",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/launderer_matrix.rs::every_launderer_answers_what_its_own_sink_takes",
+        "case:tests/conformance/core/html-attributes-a-tainted-name-does-not-compile.nvst"
+      ]
     },
     {
       "claim": "Qualifier bypass",

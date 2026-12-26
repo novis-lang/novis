@@ -15,5 +15,10 @@ visitor is never written.
 A name that starts with `on`, such as `onclick`, throws a `LogicError`. The value of such an
 attribute runs as JavaScript, and escaping does not make it safe.
 
+A name from a visitor is not allowed. If you write a tainted value (text from outside your program)
+as a name in the call, the program does not compile. Some JavaScript frameworks run the value of
+attributes such as `x-init` as code. The compiler cannot check the names of a map in a variable. Do
+not pass a map whose names come from a visitor.
+
 **Good to know:** if you write a name and a value directly in the code and they would throw, the
 program does not compile. A value from a variable is checked when the call runs.

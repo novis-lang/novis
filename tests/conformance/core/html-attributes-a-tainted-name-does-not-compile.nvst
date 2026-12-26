@@ -1,0 +1,25 @@
+--TEST--
+A `tainted` key of a map written at `Core\Html::attributes` or `Core\Html::mergeAttributes` does not compile, also in a literal spread into it, while a `tainted` value and a computed plain name do -- `rule:core-classes/html-attributes`
+--FILE--
+<?nvs
+tainted string $name = "x-init" as tainted string;
+tainted string $value = "steal()" as tainted string;
+
+echo Core\Html::attributes([$name => "1"]);
+echo Core\Html::attributes(["href" => "/x", "data-" . $name => $value]);
+echo Core\Html::attributes(attributes: [...[$name => $value]]);
+var $merged = Core\Html::mergeAttributes(["class" => "a"], [$name => $value]);
+
+// A tainted value is escaped, and the program may compute a name.
+string $own = "data-" . "id";
+echo Core\Html::attributes([$own => $value, "title" => $value]);
+echo Core\Html::attributes(Core\Html::mergeAttributes(["class" => "a"], [$own => $value]));
+--EXPECT--
+
+--EXPECTF-ERROR--
+error[E0401]: expected a `string` attribute name, found `tainted string`%A
+error[E0401]: expected a `string` attribute name, found `tainted string`%A
+error[E0401]: expected a `string` attribute name, found `tainted string`%A
+error[E0401]: expected a `string` attribute name, found `tainted string`%A
+error: aborting due to 4 errors
+To read what a code means and how to fix it, run `nvs agent show <code>`.

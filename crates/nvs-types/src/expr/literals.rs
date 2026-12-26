@@ -1386,6 +1386,9 @@ pub(crate) fn check_array_literal(
             let key_ty = check_expr(key, None, live, scope, ctx, env);
             check_array_key_type(key_ty, key_expected, key.span, env);
             keys.push((key.span, key_ty));
+            if outer_in_argument {
+                env.argument_element_types.insert(key.span, key_ty);
+            }
         }
         // `rule:security/secret-qualifier`'s container axis, at the element
         // that is about to lose the bit: this literal joins no element types,

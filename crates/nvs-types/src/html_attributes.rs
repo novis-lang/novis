@@ -1,10 +1,16 @@
-//! `rule:core-classes/html-attributes`'s two compile-time checks of a call to
-//! `Core\Html::attributes`.
+//! `rule:core-classes/html-attributes`'s three compile-time checks of a call to
+//! `Core\Html::attributes`. The first is made at `mergeAttributes` too.
 //!
 //! The sibling of [`crate::reasons`]: a `Core` call the compiler knows by name,
 //! reached from the static-call hook in [`crate::expr::calls`] and matched
 //! against the declaring class.
 //!
+//! * **A `tainted` key of a literal map does not compile (`E0401`).** A name
+//!   picks what the value is: under `x-init` or `@click` a framework runs it as
+//!   code. So a name is a sink (`rule:security/sink-predicate`), and only the
+//!   value is laundered. An array's type records no qualifier on its keys, so
+//!   the keys are read where they are written, and a map in a variable is not
+//!   refused. The rule states that bound.
 //! * **A literal entry that would throw does not compile (`E1023`).** Each
 //!   entry of a map written as an array literal, whose key is a literal, is
 //!   checked by `nvs_stdlib::html::literal_fault`, the checks the run makes.
@@ -26,6 +32,7 @@ use nvs_syntax::ast::{Arg, ArrayItem, CallArgs, Expr, ExprKind};
 
 use crate::defaults::{ConstArg, literal_default};
 use crate::expr::args::literal_entries_carry_taint;
+use crate::expr::quals::carries_tainted;
 use crate::expr_table::ArgSlot;
 use crate::ty::{Ty, TypeId};
 use crate::{Env, span_text};
@@ -34,10 +41,13 @@ use crate::{Env, span_text};
 const OWNER: &str = r"Core\Html";
 const MEMBER: &str = "attributes";
 
+/// The member whose sets become the map of [`MEMBER`].
+const MERGE: &str = "mergeAttributes";
+
 /// The option's name, as the registry row declares it.
 const ALLOW_ANY_URL: &str = "allowAnyUrl";
 
-/// Both checks, at a resolved static call. `arg_types` and `slots` are the
+/// Every check, at a resolved static call. `arg_types` and `slots` are the
 /// call's own, one per written argument.
 pub(crate) fn check_call(
     owner: &QName,
@@ -47,12 +57,18 @@ pub(crate) fn check_call(
     slots: &[ArgSlot],
     env: &mut Env<'_>,
 ) {
-    if member != MEMBER || owner.as_str() != OWNER {
+    if !matches!(member, MEMBER | MERGE) || owner.as_str() != OWNER {
         return;
     }
     let CallArgs::List(list) = args else {
         return;
     };
+    for arg in list {
+        refuse_tainted_names(&arg.value, env);
+    }
+    if member == MERGE {
+        return;
+    }
     let map = filling(0, list, slots, arg_types);
     if let Some((arg, _)) = map
         && let ExprKind::ArrayLiteral(items) = &arg.value.unparenthesized().kind
@@ -91,7 +107,7 @@ pub(crate) fn check_call(
     };
     let tainted = match &map.value.unparenthesized().kind {
         ExprKind::ArrayLiteral(items) => literal_entries_carry_taint(items, env),
-        _ => crate::expr::quals::carries_tainted(map_ty, env.interner),
+        _ => carries_tainted(map_ty, env.interner),
     };
     if allowed && tainted {
         report_refused(
@@ -100,6 +116,40 @@ pub(crate) fn check_call(
             "a visitor's `javascript:` URL would be written",
             env,
         );
+    }
+}
+
+/// `E0401` for each `tainted` key of a map written as a literal, and of a
+/// literal spread into it. `value` is any argument of the call: one that is no
+/// array literal has no key to read.
+fn refuse_tainted_names(value: &Expr, env: &mut Env<'_>) {
+    let ExprKind::ArrayLiteral(items) = &value.unparenthesized().kind else {
+        return;
+    };
+    for item in items {
+        let Some(key) = &item.key else {
+            // A spread literal, or one map of a literal list passed as `...`.
+            refuse_tainted_names(&item.value, env);
+            continue;
+        };
+        let tainted = env
+            .argument_element_types
+            .get(&key.span)
+            .is_some_and(|&ty| carries_tainted(ty, env.interner));
+        if tainted {
+            env.diags.report(
+                Diagnostic::error(
+                    code::E_TYPE_MISMATCH,
+                    "expected a `string` attribute name, found `tainted string`",
+                )
+                .with_primary(key.span, "this name is `tainted`")
+                .with_help(
+                    "the name decides what the browser or a framework does with the value. Under \
+                     a name such as `x-init`, the value runs as code. Compare the name with your \
+                     own list, for example with `match`, and use the name from the list",
+                ),
+            );
+        }
     }
 }
 

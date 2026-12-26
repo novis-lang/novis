@@ -36,7 +36,8 @@ use crate::registry::{CoreTy, Qual};
 ///
 /// Its text arms are [`Qual::Launder`], and so is the list's element, so a
 /// `tainted` value is admitted: it is escaped into the answer like every
-/// other.
+/// other. A `tainted` name is not a value: `nvs_types::html_attributes` refuses
+/// one written as a key at the call.
 pub(super) const VALUE: CoreTy = CoreTy::Nullable(&CoreTy::Union(ARMS));
 
 /// [`VALUE`]'s arms other than `null`.

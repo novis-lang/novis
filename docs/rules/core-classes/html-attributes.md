@@ -1,6 +1,7 @@
 `Core\Html::attributes` writes a map of attributes as one `Core\Html\Markup`, every value escaped and
 double-quoted, and `Core\Html::mergeAttributes` merges sets of them. They are how a program writes an
-attribute whose name or value comes from data, the position a template hole does not cover
+attribute whose value comes from data, or whose name the program computes, the position a template
+hole does not cover
 (`rule:core-classes/html-template`).
 
 ```nvs
@@ -39,6 +40,14 @@ never a list of known names, so a framework's own attributes — `x-data`, `@cli
 - **`on*` and `srcdoc`**, compared without case, are never written. An `on*` value is JavaScript and a
   `srcdoc` value is a whole HTML document, and escaping makes neither safe. An attribute a framework
   runs as code, such as `@click`, is that framework's sink, and nothing here can tell it from data.
+- **A `tainted` name** is refused where the compiler sees it. A name picks what its value is, code or
+  data, so it is a sink (`rule:security/sink-predicate`) and only the value is laundered. A `tainted`
+  key of a map written as an array literal at a call to `attributes` or `mergeAttributes`, or of a
+  literal spread into one, is `E0401`. **The bound:** a map in a variable is not refused. Its type,
+  `array<tainted string>`, does not say whether its keys or its values are `tainted`
+  (`rule:security/taint-propagation`), and the common map with a visitor's `href` has that same type.
+  So a program that passes a map filled from outside, such as `Core\Request::queryParameters()`, lets
+  a visitor choose names, and only the checks of a name above are made.
 - **A class**, each token of a `class` string or each list entry, is not empty and has no ASCII
   whitespace or control character, so a list entry with a space throws: an entry is one class. CSS
   identifier rules do not apply, because `md:flex`, `w-1/2` and `2xl:p-4` are valid HTML classes.
@@ -90,6 +99,10 @@ traffic.
 - **A template that tracks HTML positions and checks `href="{$url}"` itself.**
   `rule:core-classes/html-template` declines it: the compiler would have to learn HTML.
 - **CSS identifier rules for a class or an `id`.** They reject valid HTML that real pages use.
+- **Refusing every map variable with a `tainted` element.** It would refuse every component that takes
+  its caller's attributes and one visitor's link among them.
+- **A stricter check at run time of the names in such a map.** Only a list of framework prefixes could
+  tell `x-init` from `x-label`, and a framework it misses would look safe.
 - **A list of known attribute names.** It breaks custom elements and every framework's attributes.
 - **Checking CSS values**, such as `url(...)` inside `style`. Browsers run no script from CSS, and
   checking values needs a CSS parser.

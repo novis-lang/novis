@@ -691,7 +691,19 @@
       "features": [
         "Core\\Queue::push"
       ],
-      "text": "The `key` of `Core\\Queue::push` now belongs to its queue. Before, a waiting job in one queue stopped a job with the same key in another queue, and `push` returned an id that matched no job. Upper and lower case letters in a key are now different on every database."
+      "text": "The `key` of `Core\\Queue::push` now belongs to its queue. Before, a waiting job in one queue stopped a job with the same key in another queue. Upper and lower case letters in a key are now different on every database."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "breaking": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:N/VI:N/VA:N/SC:L/SI:L/SA:N",
+      "features": [
+        "Core\\Html::attributes",
+        "Core\\Html::mergeAttributes"
+      ],
+      "text": "A `tainted` attribute name written in a call to `Core\\Html::attributes` or `Core\\Html::mergeAttributes` no longer compiles. Before, a visitor could choose a name such as `x-init`, and a JavaScript framework runs the value of such an attribute as code.",
+      "instead": "Compare the name with your own list, for example with `match`, and use the name from the list."
     }
   ],
   "unseen": {
@@ -742,6 +754,10 @@
     "Core\\Passkey\\Credential::signCount": {
       "hash": "50588f102aee6a27",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    },
+    "Core\\Password::hash": {
+      "hash": "179d747fa1818e1f",
+      "why": "Only a test changed: it reads one more input. The method itself did not change."
     },
     "lang:attributes/core-json-derive-and-core-json-field-a-class-with-a-json-codec": {
       "hash": "a31279df805ada78",
