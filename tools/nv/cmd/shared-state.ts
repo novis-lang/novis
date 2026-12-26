@@ -10,7 +10,7 @@
 // change, in the sources of a crate in `CRATES`. `rule:concurrency/cross-request-state-is-explicit` is
 // the rule the register serves.
 //
-// Five properties are worth knowing before changing anything here:
+// Six properties are worth knowing before changing anything here:
 //
 // * **It fails closed on a type.** A `static` can change when its type names a type of `CHANGEABLE` or
 //   `WRAPPERS`. Every other type name must be in `PLAIN`, so a new type that wraps a cell cannot pass
@@ -23,6 +23,8 @@
 // * **A set-once value names who fills it.** Where an initializer uses something its function was given,
 //   the row's `set_by` has each caller of that function, so a new one is read before it passes. A caller
 //   that imports the function by its bare name is not found.
+// * **A private value can name its users.** A row's `used_by` has every function that names the value, so a new
+//   one is read before it passes. It is for a value that gets nothing of a request from any of them.
 // * **It reads text, not a syntax tree.** `syn` leaves the inside of a macro call as tokens, and every
 //   `thread_local!` is one. Comments and literals are blanked first, so neither can be a site.
 
@@ -76,9 +78,10 @@ export const PLAIN: ReadonlySet<string> = new Set([
   "ValueText",
 ]);
 
-/** The words a type may have and still contain nothing but numbers, flags and empty locks. `AtomicPtr` is
- * not one, because what it points at can be anything. A `RandomState` is two random numbers. */
-const NUMBER = /^(?:Atomic(?:Bool|[IU](?:8|16|32|64|size))|Mutex|Once|OnceLock|OnceCell|Cell|Condvar|Option|RandomState|Instant|bool|[iu](?:8|16|32|64|128|size)|[A-Z][A-Z0-9_]*)$/;
+/** The words a type may have and still contain nothing but numbers, flags and empty locks. An `Arc` or a
+ * `RefCell` is as plain as what it has. `AtomicPtr` is not one, because what it points at can be anything. A
+ * `RandomState` is two random numbers. */
+const NUMBER = /^(?:Arc|Atomic(?:Bool|[IU](?:8|16|32|64|size))|Mutex|RefCell|Once|OnceLock|OnceCell|Cell|Condvar|Option|RandomState|Instant|bool|[iu](?:8|16|32|64|128|size)|[A-Z][A-Z0-9_]*)$/;
 
 /** Whether a value of `type` is only numbers, flags and empty locks, so it can contain no text and no value
  * of a request. A list that grows, a reference, an array of bytes and a name nobody listed are each a no. */
@@ -90,13 +93,50 @@ export function onlyNumbers(type: string): boolean {
 /** Structs and enums of this tree, and one of `std`, that have only numbers and flags, or nothing at all. */
 const COUNTS: ReadonlySet<string> = new Set(["Ends", "ExitCode", "Leave", "Round", "Step", "Work"]);
 
-/** `type` with each bare function pointer and each type of `COUNTS` as a flag. A `fn` captures nothing, so it
- * names code of the binary and can contain nothing a request gave. `code` is the site's file, which has the
- * `type` aliases. A closure (`Fn`, `FnOnce`) can capture, so it stays. */
-export function reduced(type: string, code: string): string {
+/** The types of the fields of `struct name { .. }` in `code`, or nothing where `code` does not define exactly
+ * one such struct. One with type parameters or with no field names is not read. */
+function fieldTypes(name: string, code: string): string[] | undefined {
+  const found = [...code.matchAll(new RegExp(`\\bstruct\\s+${name}\\b\\s*(.)`, "g"))];
+  if (found.length !== 1 || found[0]![1] !== "{") return undefined;
+  const open = found[0]!.index + found[0]![0].length - 1;
+  const end = closing(code, open) - 1;
+  const types: string[] = [];
+  for (let at = open + 1; at < end; ) {
+    // A comma inside `<..>` parts a field in two, and the second half then reads as no field.
+    const stop = Math.min(outside(code, at, ","), end);
+    const field = code.slice(at, stop).replace(/#\s*\[[^\]]*\]/g, "").trim();
+    at = stop + 1;
+    if (!field) continue;
+    const type = /^(?:pub\s*(?:\([^)]*\)\s*)?)?\w+\s*:(?!:)([^]*)$/.exec(field)?.[1];
+    if (type === undefined) return undefined;
+    types.push(type.trim());
+  }
+  return types;
+}
+
+/** Whether `name` is a struct of `code` whose every field is a number, a flag or an empty lock. `open` has the
+ * structs above this one, so a list whose entries point at the next one is judged by its other fields. */
+function countingStruct(name: string, code: string, open: readonly string[]): boolean {
+  if (open.includes(name)) return true;
+  return fieldTypes(name, code)?.every((type) => onlyNumbers(reduced(type, code, [...open, name]))) ?? false;
+}
+
+/** `type` with each bare function pointer, each type of `COUNTS` and each struct of numbers as a flag. A `fn`
+ * captures nothing, so it names code of the binary and can contain nothing a request gave. `code` is the site's
+ * file, which has the `type` aliases and the structs. A struct of another file stays, because a name alone does
+ * not say which one it is. A `&'static` or a `Vec` of a struct of numbers is a flag too, and a `Vec` of bare
+ * numbers is not, because it can be a text. A closure (`Fn`, `FnOnce`) can capture, so it stays. */
+export function reduced(type: string, code: string, open: readonly string[] = []): string {
   const pointer = /\bfn\s*\([^()]*\)(?:\s*->\s*[\w:]+)?/g;
   const alias = (name: string) => new RegExp(`\\btype\\s+${name}\\s*=\\s*fn\\s*\\(`).test(code);
-  return type.replace(pointer, "bool").replace(/\b[A-Z]\w*\b/g, (name) => (COUNTS.has(name) || alias(name) ? "bool" : name));
+  return type
+    .replace(pointer, "bool")
+    .replace(/(&\s*'static\s+|\bVec\s*<\s*)?(?<!::\s*)\b([A-Z]\w*)\b(\s*>)?/g, (all, before: string | undefined, name: string, after = "") => {
+      if (NUMBER.test(name) || !countingStruct(name, code, open)) return all;
+      if (before?.startsWith("Vec")) return after ? "bool" : all;
+      return `bool${after}`;
+    })
+    .replace(/\b[A-Z]\w*\b/g, (name) => (COUNTS.has(name) || alias(name) ? "bool" : name));
 }
 
 /** The type names that never change behind a shared reference. A value that is set once and has only these
@@ -117,6 +157,31 @@ export const FROZEN: ReadonlySet<string> = new Set([
 /** Words of a closure that are no variable of its function. */
 const KEYWORD = /^(?:as|crate|else|false|for|if|in|let|match|move|mut|ref|return|true|while)$/;
 
+/** Whether no file above or beside this one can name the static `name` of `code`. An indented `pub(super)` is
+ * of an inline module, so it is this file's. */
+function isPrivate(name: string, code: string): boolean {
+  return !new RegExp(`^pub\\b.*\\bstatic\\s+${name}\\b|\\bpub(?!\\s*\\(super\\)).*\\bstatic\\s+${name}\\b`, "m").test(code);
+}
+
+/** Each function that names `site`, as `<file>::<function>` in order, or nothing where the value is not private.
+ * Two functions of one name are two entries. The modules below a file can name its private values, so their
+ * files are read too, except one that declares a value of that name itself. */
+export function usersOf(site: Site, files: ReturnType<typeof shipped>): string[] | undefined {
+  const name = site.name.split("::").pop()!;
+  if (!isPrivate(name, files.get(site.file)!.code)) return undefined;
+  const below = /(?:^|\/)(?:mod|lib|main)\.rs$/.test(site.file) ? `${dirname(site.file)}/` : site.file.replace(/\.rs$/, "/");
+  const out = new Map<string, string>();
+  for (const [file, { code, spans }] of files) {
+    if (file !== site.file && (!file.startsWith(below) || new RegExp(`\\bstatic\\s+${name}\\b`).test(code))) continue;
+    for (const m of code.matchAll(new RegExp(`(?<!\\bstatic\\s+)\\b${name}\\b`, "g"))) {
+      if (spans.some(([a, b]) => a <= m.index && m.index < b)) continue;
+      const item = enclosingItem(code, m.index);
+      out.set(`${file} ${item?.at ?? "-"}`, `${file}::${item?.name ?? "-"}`);
+    }
+  }
+  return [...out.values()].sort();
+}
+
 /** A function that puts something its caller gave into a value. */
 export interface Setter {
   name: string;
@@ -134,8 +199,8 @@ export function settersOf(site: Site, code: string, spans: readonly [number, num
   // The initializer of a lazy value has no parameter and nothing to capture.
   if (inner[1]!.startsWith("Lazy")) return [];
   const name = site.name.split("::").pop()!;
-  // Another file can fill a value it can name. An indented `pub(super)` is of an inline module, so it is this file's.
-  if (new RegExp(`^pub\\b.*\\bstatic\\s+${name}\\b|\\bpub(?!\\s*\\(super\\)).*\\bstatic\\s+${name}\\b`, "m").test(code)) return undefined;
+  // Another file can fill a value it can name.
+  if (!isPrivate(name, code)) return undefined;
   const setters = new Map<string, Setter>();
   for (const m of code.matchAll(new RegExp(`(?<!\\bstatic\\s+)\\b${name}\\b`, "g"))) {
     if (spans.some(([a, b]) => a <= m.index && m.index < b)) continue;
@@ -211,6 +276,8 @@ export interface Row {
   reset?: string;
   /** Each function that fills a value that is set once, where what it puts there comes from its caller. */
   set_by?: string[];
+  /** Each function that names a private value, where somebody read all of them. */
+  used_by?: string[];
 }
 
 /** `text` with every comment, string and character literal blanked, at the same offsets and lines. */
@@ -315,12 +382,17 @@ function testParts(file: string, raw: string, code: string): { spans: [number, n
 
 /** The name of the innermost function or inline module that has offset `at`, or nothing. */
 function enclosing(code: string, at: number): string | undefined {
-  let name: string | undefined;
+  return enclosingItem(code, at)?.name;
+}
+
+/** The innermost function or inline module that has offset `at`, with its own offset, or nothing. */
+function enclosingItem(code: string, at: number): { name: string; at: number } | undefined {
+  let item: { name: string; at: number } | undefined;
   for (const m of code.slice(0, at).matchAll(/\b(?:fn|mod)\s+(\w+)/g)) {
     const body = outside(code, m.index + m[0].length, ";{");
-    if (code[body] === "{" && body < at && closing(code, body) > at) name = m[1];
+    if (code[body] === "{" && body < at && closing(code, body) > at) item = { name: m[1]!, at: m.index };
   }
-  return name;
+  return item;
 }
 
 /** Each file of `sources` a shipped binary can have: its text with comments and literals blanked, and the
@@ -380,8 +452,13 @@ export function sites(
 
 const key = (s: { file: string; name: string }) => `${s.file} ${s.name}`;
 
-/** What is wrong with `rows` as the register of `found`. `callers` is that of `fillers`. */
-export function compare(found: readonly Site[], rows: readonly Row[], callers: ReadonlyMap<string, string[]> = new Map()): string[] {
+/** What is wrong with `rows` as the register of `found`. `callers` is that of `fillers`, and `users` is `usersOf`. */
+export function compare(
+  found: readonly Site[],
+  rows: readonly Row[],
+  callers: ReadonlyMap<string, string[]> = new Map(),
+  users: (site: Site) => string[] | undefined = () => undefined,
+): string[] {
   const problems: string[] = [];
   const owed = new Map<string, Site>();
   for (const s of found) {
@@ -409,6 +486,19 @@ export function compare(found: readonly Site[], rows: readonly Row[], callers: R
     problems.push(
       `${REGISTER}: \`${r.name}\` of ${r.file} is set by ${now.join(", ") || "no caller"}, and its \`set_by\` has ${r.set_by?.join(", ") || "none"}. ` +
         "Check that each one runs at the start and gives nothing of a request, then write the list.",
+    );
+  }
+  for (const r of rows) {
+    const s = owed.get(key(r));
+    if (!r.used_by || !s) continue;
+    const now = users(s);
+    if (JSON.stringify(now) === JSON.stringify(r.used_by)) continue;
+    const at = `${REGISTER}: \`${r.name}\` of ${r.file}`;
+    problems.push(
+      now
+        ? `${at} is named by ${now.join(", ") || "no function"}, and its \`used_by\` has ${r.used_by.join(", ") || "none"}. ` +
+            "Check that each one puts nothing of a request into it, then write the list."
+        : `${at} has a \`used_by\`, and the value is not private. Make it private, or give its path a test.`,
     );
   }
   for (const [k, s] of owed) {
@@ -468,7 +558,8 @@ export async function run(args: string[]): Promise<number> {
     for (const s of found) console.log(`${s.file}:${s.line}  ${s.name}  ${lives.get(key(s)) ?? "no row"}`);
     return 0;
   }
-  problems.push(...compare(found, rows, fillers(found, shipped(sources)).callers));
+  const files = shipped(sources);
+  problems.push(...compare(found, rows, fillers(found, files).callers, (site) => usersOf(site, files)));
   if (problems.length > 0) {
     console.error(problems.join("\n"));
     console.error(`\nshared-state: ${problems.length} problem(s)`);

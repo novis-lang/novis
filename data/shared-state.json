@@ -5,7 +5,11 @@
       "name": "REPORT",
       "has": "The diagnostics report of one `nvs agent hook` check in a one-shot CLI command; no server or running program reaches it.",
       "life": "core",
-      "reset": "`hook` takes it (crates/nvs-cli/src/agent.rs and 2825)."
+      "reset": "`hook` takes it (crates/nvs-cli/src/agent.rs and 2825).",
+      "used_by": [
+        "crates/nvs-cli/src/agent.rs::hook",
+        "crates/nvs-cli/src/agent.rs::keep_errors"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/bundle.rs",
@@ -52,7 +56,11 @@
       "name": "FOUND",
       "has": "What the last `nvs check` front end found, such as edits; a CLI command only.",
       "life": "core",
-      "reset": "`take` empties it (crates/nvs-cli/src/check.rs)."
+      "reset": "`take` empties it (crates/nvs-cli/src/check.rs).",
+      "used_by": [
+        "crates/nvs-cli/src/check.rs::keep",
+        "crates/nvs-cli/src/check.rs::take"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/config.rs",
@@ -83,7 +91,11 @@
       "file": "crates/nvs-cli/src/dispatch.rs",
       "name": "MACHINE",
       "has": "The Windows service state machine the control handler reports through.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-cli/src/dispatch.rs::handler",
+        "crates/nvs-cli/src/dispatch.rs::service_main"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/dispatch.rs",
@@ -106,22 +118,26 @@
       "name": "RUN",
       "has": "The server closure parked until the Windows service entry point takes it.",
       "life": "process",
-      "reset": "Taken by `service_main` (crates/nvs-cli/src/dispatch.rs)."
+      "reset": "Taken by `service_main` (crates/nvs-cli/src/dispatch.rs).",
+      "used_by": [
+        "crates/nvs-cli/src/dispatch.rs::service_main",
+        "crates/nvs-cli/src/dispatch.rs::serving"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/elevate.rs",
       "name": "OPTIONS",
       "has": "This process's elevation command-line options.",
-      "life": "process",
-      "set_by": [
-        "crates/nvs-cli/src/main.rs::main"
-      ]
+      "life": "process"
     },
     {
       "file": "crates/nvs-cli/src/extensions.rs",
       "name": "BUILT_IN",
       "has": "The compiled built-in components, or the engine or compile error, kept from the first call.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-cli/src/extensions.rs::built_in"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/extensions.rs",
@@ -146,7 +162,10 @@
       "file": "crates/nvs-cli/src/extensions.rs",
       "name": "LOADER",
       "has": "The process's one extension loader.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-cli/src/extensions.rs::loader"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/extensions.rs",
@@ -240,7 +259,11 @@
       "file": "crates/nvs-cli/src/service.rs",
       "name": "PROCESS",
       "has": "The service manager notifier, set once at boot.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-cli/src/service.rs::install",
+        "crates/nvs-cli/src/service.rs::process"
+      ]
     },
     {
       "file": "crates/nvs-cli/src/steps.rs",
@@ -848,7 +871,10 @@
       "file": "crates/nvs-runtime/src/blocks.rs",
       "name": "TEXTS",
       "has": "Deduplicated resolved backtrace texts for block dumps; code locations only.",
-      "life": "process"
+      "life": "process",
+      "used_by": [
+        "crates/nvs-runtime/src/blocks.rs::text_of"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/blocks.rs",
@@ -861,7 +887,12 @@
       "name": "THREADS",
       "has": "Start backtrace and handle of each live thread that recorded a block.",
       "life": "process",
-      "reset": "Ends::drop (crates/nvs-runtime/src/blocks.rs) removes a thread's record."
+      "reset": "Ends::drop (crates/nvs-runtime/src/blocks.rs) removes a thread's record.",
+      "used_by": [
+        "crates/nvs-runtime/src/blocks.rs::drop",
+        "crates/nvs-runtime/src/blocks.rs::dump",
+        "crates/nvs-runtime/src/blocks.rs::this_thread"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/blocks.rs",
@@ -1092,13 +1123,21 @@
       "name": "LIST",
       "has": "Linked list of live threads' allocation counters.",
       "life": "process",
-      "reset": "leave unlinks a thread at its end."
+      "reset": "leave unlinks a thread at its end.",
+      "used_by": [
+        "crates/nvs-runtime/src/budget/registry.rs::leave",
+        "crates/nvs-runtime/src/budget/registry.rs::link",
+        "crates/nvs-runtime/src/budget/registry.rs::process_live_bytes"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/callable.rs",
       "name": "TABLES",
       "has": "Leaked class tables for Rust-written callables, keyed by the Rust body type.",
-      "life": "core"
+      "life": "core",
+      "used_by": [
+        "crates/nvs-runtime/src/callable.rs::native_callable"
+      ]
     },
     {
       "file": "crates/nvs-runtime/src/capability.rs",
@@ -1560,7 +1599,10 @@
       "file": "crates/nvs-server/src/share.rs",
       "name": "TAKEN",
       "has": "This core's slot index in the server's load share, with a weak pointer to it.",
-      "life": "core"
+      "life": "core",
+      "used_by": [
+        "crates/nvs-server/src/share.rs::take"
+      ]
     },
     {
       "file": "crates/nvs-server/src/shed.rs",
@@ -1700,7 +1742,10 @@
       "file": "crates/nvs-stdlib/src/instance.rs",
       "name": "FOUND",
       "has": "Per-thread lookup cache from a Core class's static address to its descriptor.",
-      "life": "core"
+      "life": "core",
+      "used_by": [
+        "crates/nvs-stdlib/src/instance.rs::descriptor"
+      ]
     },
     {
       "file": "crates/nvs-stdlib/src/instance.rs",

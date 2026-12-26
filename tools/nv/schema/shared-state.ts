@@ -20,6 +20,8 @@ export const sharedState = defineRecord({
         reset: s.optional(s.string()),
         /** Each function that fills a set-once value with something of its caller, as `<file>::<function>`. */
         set_by: s.optional(s.array(s.string())),
+        /** Each function that names a private value, as `<file>::<function>`, where somebody read all of them. */
+        used_by: s.optional(s.array(s.string())),
       }),
     ),
   }),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { blank, compare, fillers, onlyNumbers, shipped, sites, type Row, type Site } from "../cmd/shared-state.ts";
+import { blank, compare, fillers, onlyNumbers, shipped, sites, usersOf, type Row, type Site } from "../cmd/shared-state.ts";
 
 const scan = (files: Record<string, string>) => sites(new Map(Object.entries(files)), new Set(["Wrapped"]), new Set(["Plain"]));
 const names = (files: Record<string, string>) => scan(files).sites.map((s) => `${s.file}:${s.line} ${s.name}`);
@@ -153,9 +153,62 @@ describe("nv shared-state fillers", () => {
     expect(fills({ "a.rs": `${lock}fn f() { fill(&KEPT) }` })).toEqual(none);
   });
 
+  test("a struct of numbers in its own file is filled by nobody, also behind a lock, a list or a static reference", () => {
+    const step = "struct Step {\n    #[expect(dead_code)]\n    pub(crate) at: Option<Instant>,\n    count: AtomicU64,\n}\n";
+    const chain = "struct Chain {\n    steps: [Step; 4],\n    next: OnceLock<&'static Chain>,\n}\n";
+    for (const type of ["Step", "RefCell<Vec<Step>>", "Mutex<Vec<Step>>", "Cell<Option<&'static Step>>", "RefCell<Option<Arc<Step>>>", "Chain", "RefCell<Option<Arc<AtomicBool>>>"]) {
+      const site: Site = { file: "a.rs", name: "KEPT", line: 1, kind: "static", type };
+      expect([type, [...fillers([site], shipped(new Map([["a.rs", step + chain]]))).nobody]]).toEqual([type, ["a.rs KEPT"]]);
+    }
+  });
+
+  test("a struct with a text, one of another file, one with two definitions and a list of numbers are not", () => {
+    const text = [
+      "struct Named { count: u64, name: String }",
+      "struct Keyed { by: HashMap<u8, u64> }",
+      "struct Outer { count: u64, inner: Named }",
+      "struct Loop { next: Option<Arc<Loop>>, name: Arc<str> }",
+      "mod one { struct Twice { count: u64 } }",
+      "mod two { struct Twice { name: String } }",
+      "struct Any<T> { count: T }",
+      "struct Bare(String);",
+      "struct Count { count: u64 }",
+    ].join("\n");
+    const types = ["Named", "Keyed", "Outer", "Loop", "Twice", "Any<u8>", "Bare", "Elsewhere", "other::Count", "Vec<u8>", "Mutex<Vec<u32>>", "HashMap<Count, String>", "Vec<(Count, String)>", "&'static u8", "*const Count"];
+    for (const type of types) {
+      const site: Site = { file: "a.rs", name: "KEPT", line: 1, kind: "static", type };
+      expect([type, [...fillers([site], shipped(new Map([["a.rs", text]]))).nobody]]).toEqual([type, []]);
+    }
+  });
+
   test("a bare function is filled by nobody, and a closure is not", () => {
     expect(fills({ "a.rs": "type Hook = fn(usize) -> u64;\nstatic HOOK: OnceLock<Hook> = OnceLock::new();" }).nobody).toEqual(["a.rs HOOK"]);
     expect(fills({ "a.rs": "static HOOK: Mutex<Option<Box<dyn Fn()>>> = Mutex::new(None);" }).nobody).toEqual([]);
+  });
+});
+
+describe("nv shared-state usersOf", () => {
+  const kept = "static KEPT: Mutex<String> = Mutex::new(String::new());\n";
+  const users = (files: Record<string, string>) => {
+    const sources = new Map(Object.entries(files));
+    return usersOf(sites(sources).sites[0]!, shipped(sources));
+  };
+
+  test("each function that names a private value is a user, and two of one name are two", () => {
+    const text = `${kept}fn put() { KEPT.lock(); KEPT.lock(); }\nimpl A { fn drop() { KEPT.lock() } }\nimpl B { fn drop() { KEPT.lock() } }\nfn other() { KEPT_TOO.lock() }\n#[cfg(test)]\nmod tests { fn t() { KEPT.lock() } }`;
+    expect(users({ "x/a.rs": text })).toEqual(["x/a.rs::drop", "x/a.rs::drop", "x/a.rs::put"]);
+  });
+
+  test("a module below the file is read, and a file beside it is not", () => {
+    const files = { "x/a.rs": kept, "x/a/b.rs": "fn low() { super::KEPT.lock() }", "x/a/c.rs": `${kept}fn own() { KEPT.lock() }`, "x/d.rs": "fn far() { KEPT.lock() }" };
+    expect(users(files)).toEqual(["x/a/b.rs::low"]);
+    expect(users({ "x/mod.rs": kept, "x/d.rs": "use super::KEPT;" })).toEqual(["x/d.rs::-"]);
+  });
+
+  test("a value another file can name has no list", () => {
+    expect(users({ "a.rs": `pub(crate) ${kept}` })).toBeUndefined();
+    expect(users({ "a.rs": `thread_local! {\n    pub(crate) ${kept}}` })).toBeUndefined();
+    expect(users({ "a.rs": `mod inner {\n    pub(super) ${kept}}\nfn f() { inner::KEPT.lock() }` })).toEqual(["a.rs::f"]);
   });
 });
 
@@ -172,6 +225,17 @@ describe("nv shared-state register", () => {
     expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot", "b.rs::serve"] })], callers)).toEqual([]);
     expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot"] })], callers)).toHaveLength(1);
     expect(compare([site("A")], [row("A", { set_by: ["b.rs::boot"] })])).toHaveLength(1);
+  });
+
+  test("a new user of a value fails until its row names it, and a value that is not private fails", () => {
+    const users = () => ["a.rs::put", "a.rs::take"];
+    const listed = row("A", { used_by: ["a.rs::put", "a.rs::take"] });
+    expect(compare([site("A")], [listed], undefined, users)).toEqual([]);
+    expect(compare([site("A")], [row("A")], undefined, users)).toEqual([]);
+    const missing = compare([site("A")], [row("A", { used_by: ["a.rs::put"] })], undefined, users);
+    expect(missing).toHaveLength(1);
+    expect(missing[0]).toContain("is named by a.rs::put, a.rs::take");
+    expect(compare([site("A")], [listed], undefined, () => undefined)[0]).toContain("the value is not private");
   });
 
   test("a site with no row and a row with no site are each named", () => {

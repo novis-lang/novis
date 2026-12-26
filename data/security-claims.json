@@ -6884,7 +6884,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/agent.rs REPORT",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6899,13 +6902,19 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/check.rs FOUND",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/dispatch.rs MACHINE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6920,12 +6929,6 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/dispatch.rs RUN",
-      "state": "unexamined"
-    },
-    {
-      "claim": "Request or isolate boundary escape",
-      "table": "shared-state",
-      "path": "crates/nvs-cli/src/elevate.rs OPTIONS",
       "state": "guarded",
       "guards": [
         "check:shared-state --check"
@@ -6935,7 +6938,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/extensions.rs BUILT_IN",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6960,7 +6966,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/extensions.rs LOADER",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -6981,13 +6990,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-cli/src/service.rs PROCESS",
-      "state": "unexamined"
-    },
-    {
-      "claim": "Request or isolate boundary escape",
-      "table": "shared-state",
-      "path": "crates/nvs-cli/src/steps.rs PARTS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7059,12 +7065,6 @@
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
-      "path": "crates/nvs-host/src/watchdog.rs WEDGED",
-      "state": "unexamined"
-    },
-    {
-      "claim": "Request or isolate boundary escape",
-      "table": "shared-state",
       "path": "crates/nvs-runtime/src/array.rs EMPTY",
       "state": "guarded",
       "guards": [
@@ -7084,37 +7084,37 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/blocks.rs TEXTS",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/blocks.rs THREADS",
-      "state": "unexamined"
-    },
-    {
-      "claim": "Request or isolate boundary escape",
-      "table": "shared-state",
-      "path": "crates/nvs-runtime/src/budget/gauge.rs FIRST",
-      "state": "unexamined"
-    },
-    {
-      "claim": "Request or isolate boundary escape",
-      "table": "shared-state",
-      "path": "crates/nvs-runtime/src/budget/gauge.rs GAUGE",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/budget/registry.rs LIST",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-runtime/src/callable.rs TABLES",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7225,7 +7225,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-server/src/share.rs TAKEN",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",
@@ -7273,7 +7276,10 @@
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
       "path": "crates/nvs-stdlib/src/instance.rs FOUND",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
     },
     {
       "claim": "Request or isolate boundary escape",

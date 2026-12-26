@@ -25,13 +25,18 @@ no value and no key of a request. The check reads that from the type (`onlyNumbe
 `tools/nv/cmd/shared-state.ts`), so a counter that becomes a list owes a row in the same change. The type
 does not see a number that is itself somebody's data, such as a user's id. Its `has` in
 `data/shared-state.json` says what each one counts, and a reviewer reads that. A bare `fn` counts as a flag,
-because it captures nothing.
+because it captures nothing. A struct counts as numbers when each of its fields does. The check reads the
+fields in the site's own file, because a name alone does not say which struct it is.
 
 **A value that is set once from nothing a caller gave owes none either.** No request can put anything in it,
 and nothing changes it later. The check reads both from the source (`settersOf`). The type has only names of
 `FROZEN`, and each initializer uses nothing its function was given. Where one does, the value keeps its row,
 and `set_by` in `data/shared-state.json` names every function that calls the setter. A new caller fails
 `bun nv shared-state --check` until somebody has read it, so that check is the row's guard.
+
+**A private value that gets nothing of a request names its users.** `used_by` in `data/shared-state.json`
+has every function that names the value. A new one fails `bun nv shared-state --check` until somebody has
+read it, so that check is the row's guard. A value that something of a request reaches has a test instead.
 
 **The registry's four tables are held by a Rust test**, `crates/nvs-stdlib/tests/security_claims.rs`.
 Functions and macros build many of the registry's members, so only code that links it knows them all. The
