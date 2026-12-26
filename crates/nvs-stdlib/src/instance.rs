@@ -2155,6 +2155,27 @@ pub(crate) fn take_slot(receiver: *mut ObjHeader, index: usize) -> Value {
     held
 }
 
+/// Writes `value` at `key` of the array in slot `index` of `receiver`.
+///
+/// The array is taken out of the slot for the write, and the result is stored
+/// back. So the write is in place where the slot is the array's one owner. Where
+/// a `clone` of the receiver shares the array, the slot gets the copy the write
+/// made. A write through [`crate::arr::borrowed`] would leave the slot at an
+/// array whose reference the write released.
+pub(crate) fn set_index_in_slot(receiver: *mut ObjHeader, index: usize, key: i64, value: Value) {
+    let Some(array) = take_slot(receiver, index).array_ptr() else {
+        unreachable!("a carrier's array slot holds an array, which its caller checked");
+    };
+    #[expect(
+        unsafe_code,
+        reason = "`take_slot` handed this frame the slot's own reference, which the \
+                  handle takes over and `set_slot` hands back"
+    )]
+    let mut array = unsafe { nvs_runtime::NvsArray::from_raw(array) };
+    array.set_index(key, value);
+    set_slot(receiver, index, Value::array(array));
+}
+
 /// Appends `suffix`'s bytes to the string in slot `index` of `receiver`.
 ///
 /// The bytes are written in place when the slot was the string's one owner

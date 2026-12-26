@@ -1,0 +1,46 @@
+--TEST--
+A clone of an XML reader goes on from the same place, and each of the two readers keeps its own open elements — `rule:security/no-cross-request-state`
+--FILE--
+<?nvs
+// `clone` copies the position of the reader. Reading from one of the two readers
+// does not move the other one.
+final class Walk {
+    public static function rest(Core\Xml\Reader $reader): tainted string {
+        tainted string $names = "";
+        while (true) {
+            ?Core\Xml\Node $node = $reader->read();
+            if ($node == null) {
+                return $names;
+            }
+            $names = $names . "<" . $node->name() . ">" . $reader->depth();
+        }
+        return $names;
+    }
+
+    // The clone is made with two elements open. Both readers then open more.
+    public static function both(): tainted string {
+        Core\Xml\Reader $first = Core\Xml::reader(
+            "<a xmlns:p=\"urn:p\"><b><c><d>x</d></c><p:e><f/></p:e></b></a>",
+        );
+        $first->read();
+        $first->read();
+        Core\Xml\Reader $second = clone $first;
+        $first->read();
+        $second->read();
+        $first->read();
+        tainted string $one = Walk::rest($second);
+        tainted string $two = Walk::rest($first);
+        return $one . "\n" . $two;
+    }
+}
+
+tainted string $expected =Walk::both();
+for (int $i = 0; $i < 50; $i++) {
+    if (Walk::both() != $expected) {
+        echo "round ", $i, " is different\n";
+    }
+}
+echo $expected, "\n";
+--EXPECT--
+<d>3<>4<p:e>2<f>3
+<>4<p:e>2<f>3

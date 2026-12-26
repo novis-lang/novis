@@ -1512,19 +1512,18 @@ fn deadline_stop(ctx: &Ctx, member: &str) -> Fault {
 /// the deepest the document reached and never past it: the next push overwrites
 /// what a deeper element left behind. [`DEPTH_CEILING`] bounds that, which is
 /// what makes the stack O(deepest) rather than O(document).
-struct Open<'a> {
-    /// The open names, of which the first [`Self::depth`] are live.
-    names: &'a mut NvsArray,
-    /// The namespace declarations each of those elements wrote, at the same
-    /// index as its name and as the attributes it wrote them as — the scope a
-    /// node read next sits in, which a tree door instead carries down the
-    /// [`Building`] stack.
-    scopes: &'a mut NvsArray,
+struct Open {
+    /// The reader. Its [`STACK_SLOT`] has the open names, of which the first
+    /// [`Self::depth`] are live. Its [`SCOPES_SLOT`] has the namespace
+    /// declarations each of those elements wrote, at the same index as its name
+    /// and as the attributes it wrote them as — the scope a node read next sits
+    /// in, which a tree door instead carries down the [`Building`] stack.
+    reader: *mut ObjHeader,
     /// How many elements are open.
     depth: usize,
 }
 
-impl Open<'_> {
+impl Open {
     /// How deeply nested whatever is read next will be.
     fn depth(&self) -> usize {
         self.depth
@@ -1533,25 +1532,28 @@ impl Open<'_> {
     /// The name of the innermost open element, or `None` outside the root.
     fn innermost(&self) -> Option<String> {
         let at = i64::try_from(self.depth.checked_sub(1)?).ok()?;
-        Some(self.names.get_index(at)?.as_text()?.to_owned())
+        let names = crate::instance::slot(self.reader, STACK_SLOT).array_ptr()?;
+        let name = crate::arr::borrowed(names).get_index(at)?;
+        Some(name.as_text()?.to_owned())
     }
 
     /// Opens `node`, keeping its name and the namespace declarations it wrote.
     ///
-    /// The write cannot move either array: the reader owns the only reference
-    /// to its own stack, since no member hands it out, so
-    /// [`NvsArray::set_index`]'s copy-on-write separation never fires and the
-    /// handle stays the one the slot names.
+    /// A `clone` of the reader shares both arrays until one of the two readers
+    /// writes, and that write moves the writer to a copy of its own. So each
+    /// write goes through [`crate::instance::set_index_in_slot`], which stores
+    /// the array it wrote back into the slot.
     fn push(&mut self, node: &Parsed) {
         let at = i64::try_from(self.depth).expect("`DEPTH_CEILING` is far under `i64::MAX`");
-        self.names.set_index(at, Value::text(&node.name));
+        crate::instance::set_index_in_slot(self.reader, STACK_SLOT, at, Value::text(&node.name));
         let mut declarations = NvsArray::new();
         for (attribute, value) in &node.attributes {
             if declared(attribute).is_some() {
                 declarations.set(NvsStr::new(attribute.as_bytes()), Value::text(value));
             }
         }
-        self.scopes.set_index(at, Value::array(declarations));
+        let declarations = Value::array(declarations);
+        crate::instance::set_index_in_slot(self.reader, SCOPES_SLOT, at, declarations);
         self.depth += 1;
     }
 
@@ -2172,7 +2174,7 @@ impl<'a> Reader<'a> {
     /// it rather than before the first node is answered.
     fn step(
         &mut self,
-        open: &mut Open<'_>,
+        open: &mut Open,
         rooted: &mut bool,
         start: bool,
     ) -> Result<Option<(Parsed, usize)>, String> {
@@ -2759,18 +2761,13 @@ fn read(ctx: &mut Ctx, receiver: Value) -> Result<Value, Fault> {
         .as_bool()
         .ok_or_else(|| wrong_slot(&READER, "read", ROOTED_SLOT, held))?;
     let held = crate::instance::slot(object, STACK_SLOT);
-    let stack = held
-        .array_ptr()
+    held.array_ptr()
         .ok_or_else(|| wrong_slot(&READER, "read", STACK_SLOT, held))?;
-    let mut stack = crate::arr::borrowed(stack);
     let held = crate::instance::slot(object, SCOPES_SLOT);
-    let scopes = held
-        .array_ptr()
+    held.array_ptr()
         .ok_or_else(|| wrong_slot(&READER, "read", SCOPES_SLOT, held))?;
-    let mut scopes = crate::arr::borrowed(scopes);
     let mut open = Open {
-        names: &mut stack,
-        scopes: &mut scopes,
+        reader: object,
         depth: count_slot(&READER, object, OPEN_SLOT, "read")?,
     };
 
@@ -2807,7 +2804,11 @@ fn read(ctx: &mut Ctx, receiver: Value) -> Result<Value, Fault> {
         return Ok(Value::null());
     };
     crate::instance::set_slot(object, DEPTH_SLOT, counted(at));
-    let carried = inherited(open.scopes, at, &node);
+    let held = crate::instance::slot(object, SCOPES_SLOT);
+    let scopes = held
+        .array_ptr()
+        .ok_or_else(|| wrong_slot(&READER, "read", SCOPES_SLOT, held))?;
+    let carried = inherited(&crate::arr::borrowed(scopes), at, &node);
     Ok(instance_of(node, &carried))
 }
 
@@ -3022,7 +3023,7 @@ fn read_window(
     ctx: &mut Ctx,
     object: *mut ObjHeader,
     key: u64,
-    open: &mut Open<'_>,
+    open: &mut Open,
     rooted: &mut bool,
 ) -> Result<Option<Option<(Parsed, usize)>>, Fault> {
     let depth = open.depth;
