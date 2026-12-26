@@ -691,6 +691,12 @@ impl Carrier for Live<'_> {
     /// dismantle while the destination is still holding it. Only an object
     /// needs this: a string and an array are on no list, because neither can
     /// close a cycle (this module's decision that identity is object identity).
+    ///
+    /// A moved collection takes itself off the lists of its revocable objects
+    /// while its stores still hold them, which [`crate::revoke::link`] asks
+    /// for. The walk puts copies into the stores, and [`Self::close_object`]
+    /// links those. An object that the sending side keeps would otherwise name
+    /// a collection that no longer holds it.
     fn adopt(&mut self, value: Value) -> bool {
         // The walk holds one reference; if it is the only one, nothing else
         // can observe that this allocation was reused.
@@ -721,6 +727,15 @@ impl Carrier for Live<'_> {
                 )]
                 unsafe {
                     crate::object::relink_to_current(ptr);
+                }
+                #[expect(
+                    unsafe_code,
+                    reason = "the walk's reference keeps the object alive, and \
+                              its class outlives it, `NvsObj::new`'s contract"
+                )]
+                let hooks = unsafe { &*borrow_object(value).class() }.collection_hooks();
+                if let Some(hooks) = hooks.filter(|_| crate::revoke::in_use()) {
+                    (hooks.unlink_all)(value);
                 }
                 true
             }

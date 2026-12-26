@@ -763,6 +763,64 @@ mod tests {
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(set) });
     }
 
+    /// A graph copy that moves a collection leaves no membership of it on an
+    /// object that the sending side keeps. The moved collection holds a copy of
+    /// that object, so a later `revoke()` of the original would read a
+    /// collection that may be freed by then.
+    // covers: Core\ObjectSet::add, Core\ObjectMap::set, Core\Heap::push, lang:classes/revocable-objects
+    #[test]
+    fn a_moved_collection_leaves_no_membership_on_a_kept_object() {
+        let mut table = nvs_runtime::ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        let into =
+            nvs_runtime::Receiving::over(Some(&table), Some(crate::instance::core_class_desc));
+        let mut ctx = Ctx::buffered();
+        let map = call(
+            crate::objmap::nvs_core_object_map_new_object::HELPER,
+            &mut ctx,
+            &[],
+        )
+        .expect("a fresh map does not throw");
+        let heap = call(
+            crate::heap::nvs_core_heap_new::HELPER,
+            &mut ctx,
+            &[Value::null()],
+        )
+        .expect("a fresh heap does not throw");
+        for (name, collection) in [("set", empty()), ("map", map), ("heap", heap)] {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let kept = Value::object(unsafe { nvs_runtime::NvsObj::new(table.desc(post)) });
+            let object = kept.obj_ptr().expect("a post is an object");
+            match name {
+                "set" => on(collection, nvs_core_object_set_add::HELPER, &[kept]),
+                "map" => on(
+                    collection,
+                    crate::objmap::nvs_core_object_map_set::HELPER,
+                    &[kept, kept],
+                ),
+                _ => on(collection, crate::heap::nvs_core_heap_push::HELPER, &[kept]),
+            };
+            let hidden = || crate::instance::slot(object, revoke::HIDDEN_SLOT).bits();
+            assert_ne!(hidden(), 0, "the {name} is on the list of its object");
+
+            let moved = nvs_runtime::copy_graph_to(collection, &into).expect("the graph crosses");
+            assert_eq!(
+                moved.bits(),
+                collection.bits(),
+                "a {name} with one reference is moved"
+            );
+            assert_eq!(hidden(), 0, "the moved {name} holds a copy of the object");
+
+            drop_set(moved);
+            #[expect(unsafe_code, reason = "the test holds the object")]
+            unsafe {
+                revoke::revoke(object, std::ptr::null());
+            }
+            drop_set(kept);
+        }
+    }
+
     /// A value whose chain head is already taken by something else gets the
     /// next ordinal, and `remove` still finds it — the property the chain
     /// exists for, pinned by planting the collision rather than by hoping to
