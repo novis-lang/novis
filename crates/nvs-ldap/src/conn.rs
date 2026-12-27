@@ -523,7 +523,7 @@ impl Connection {
         let changes = [proto::Change {
             kind: proto::ChangeKind::Replace,
             attribute: "unicodePwd".to_owned(),
-            values: vec![unicode_pwd(password)],
+            values: vec![stored_password(password, "the password reset")?],
         }];
         self.write(&proto::modify_request(dn, &changes), "the password reset")
     }
@@ -542,12 +542,12 @@ impl Connection {
             proto::Change {
                 kind: proto::ChangeKind::Remove,
                 attribute: "unicodePwd".to_owned(),
-                values: vec![unicode_pwd(old)],
+                values: vec![stored_password(old, "the password change")?],
             },
             proto::Change {
                 kind: proto::ChangeKind::Add,
                 attribute: "unicodePwd".to_owned(),
-                values: vec![unicode_pwd(new)],
+                values: vec![stored_password(new, "the password change")?],
             },
         ];
         self.write(&proto::modify_request(dn, &changes), "the password change")
@@ -833,10 +833,13 @@ fn within_memory() -> Result<Option<Paging>, Error> {
 }
 
 /// `password` as AD stores it in `unicodePwd`: the text between double
-/// quotes, in UTF-16LE.
+/// quotes, in UTF-16LE. `None` where the request cannot afford it.
 #[must_use]
-pub fn unicode_pwd(password: &str) -> Vec<u8> {
-    let mut out = Vec::with_capacity((password.len() + 2) * 2);
+pub fn unicode_pwd(password: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    if !crate::afford::grow(&mut out, password.len().saturating_add(2).saturating_mul(2)) {
+        return None;
+    }
     for unit in "\""
         .encode_utf16()
         .chain(password.encode_utf16())
@@ -844,7 +847,12 @@ pub fn unicode_pwd(password: &str) -> Vec<u8> {
     {
         out.extend_from_slice(&unit.to_le_bytes());
     }
-    out
+    Some(out)
+}
+
+/// [`unicode_pwd`], or the memory error of `operation`.
+fn stored_password(password: &str, operation: &str) -> Result<Vec<u8>, Error> {
+    unicode_pwd(password).ok_or_else(|| beyond_memory(operation))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1338,8 +1346,14 @@ mod tests {
 
     #[test]
     fn a_password_is_quoted_and_utf16le() {
-        assert_eq!(unicode_pwd("ab"), b"\"\0a\0b\0\"\0");
-        assert_eq!(unicode_pwd("é"), b"\"\0\xe9\0\"\0");
+        assert_eq!(
+            unicode_pwd("ab").expect("no limit is set"),
+            b"\"\0a\0b\0\"\0"
+        );
+        assert_eq!(
+            unicode_pwd("é").expect("no limit is set"),
+            b"\"\0\xe9\0\"\0"
+        );
     }
 
     /// A pool calls `free_spare_room` before a connection waits. One large

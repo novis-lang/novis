@@ -721,12 +721,12 @@ const FRAMING: usize = 32;
 const SIZE_CEILING: usize = crate::cache::redis::REPLY_CEILING - 64 * 1024;
 
 /// The most session keys the shared store keeps under one session: `HGETALL`'s element ceiling, as
-/// fields, less the one `m` takes.
+/// fields, less the four the store keeps for itself: `m`, `x`, `y` and `t`.
 #[expect(
     clippy::cast_possible_truncation,
-    reason = "32 767 fits every pointer width Novis builds for"
+    reason = "32 764 fits every pointer width Novis builds for"
 )]
-const KEY_CEILING: usize = (crate::cache::redis::STRING_ELEMENT_CEILING / 2) as usize - 1;
+const KEY_CEILING: usize = (crate::cache::redis::STRING_ELEMENT_CEILING / 2) as usize - 4;
 
 /// `rule:http-server/a-session-store-answers-six-operations`'s `issue` on the shared store, run where
 /// the session lives.
@@ -3080,6 +3080,16 @@ mod tests {
     use crate::cache::redis::Connection;
     use crate::cache::tests::{memory_held, sealed_key};
     use crate::cache::{Dial, Target};
+
+    /// A session with the most keys the store takes can still be loaded: `HGETALL` gives a field
+    /// and a value for each key and for the four fields the store keeps for itself.
+    // covers: Core\Session::open
+    #[test]
+    fn the_largest_session_fits_the_reply_that_loads_it() {
+        let elements = 2 * (super::KEY_CEILING + ["m", "x", "y", "t"].len());
+        let most = usize::try_from(crate::cache::redis::STRING_ELEMENT_CEILING).expect("positive");
+        assert!(elements <= most, "{elements} elements, of at most {most}");
+    }
 
     /// The block that chooses the shared tier, which every case driving it through a member writes.
     const SHARED_BLOCK: &str = "[session]\nbackend = \"shared\"\n";

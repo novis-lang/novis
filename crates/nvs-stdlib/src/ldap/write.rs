@@ -28,7 +28,7 @@
 //! 32 bits, and an `Entry::AccountType` case as its number. A list is one value
 //! per element. Anything else is the program's own mistake, a `LogicError`.
 
-use nvs_runtime::{Ctx, Fault, NvsStr, OwnedValue, Tag, ThrownClass, Value};
+use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value};
 
 use super::search::retained;
 use super::{
@@ -351,6 +351,11 @@ fn attribute_name(value: Value, member: &str) -> Result<String, Fault> {
         // Unreachable from source: the parameter or the key is a `string`.
         Fault::fatal(format!("{member} expected a `string` attribute name"))
     })?;
+    checked_attribute_name(name, member)
+}
+
+/// A copy of `name`, which must be an attribute name.
+fn checked_attribute_name(name: &str, member: &str) -> Result<String, Fault> {
     if !nvs_ldap::is_attribute_description(name) {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
@@ -467,14 +472,20 @@ nvs_runtime::nvs_helper! {
         };
         let map = crate::arr::borrowed(array);
         let mut attributes = super::list_for(map.count(), ADD)?;
-        for name in map.keys() {
-            let value = map.get(&name).unwrap_or_else(Value::null);
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "an array key is a `string`, so it is UTF-8"
-            )]
-            let label = OwnedValue::str(NvsStr::new(&name));
-            let name = attribute_name(label.get(), ADD)?;
+        let mut at = map.next_slot(0);
+        while let Some(slot) = at {
+            at = map.next_slot(slot + 1);
+            let value = map.value_at(slot).unwrap_or_else(Value::null);
+            // An array key is a `string`, so it is UTF-8 and nothing is copied here.
+            let name = match map.slot_key(slot) {
+                Some(nvs_runtime::SlotKey::Str(key)) => {
+                    checked_attribute_name(&String::from_utf8_lossy(key.as_bytes()), ADD)?
+                }
+                Some(nvs_runtime::SlotKey::Index(index)) => {
+                    checked_attribute_name(&index.to_string(), ADD)?
+                }
+                None => continue,
+            };
             let values = encoded(ctx, key, &name, value, ADD)?;
             if values.is_empty() {
                 return Err(not_writable(ADD, &name, "`null` or an empty list"));
@@ -514,7 +525,7 @@ nvs_runtime::nvs_helper! {
         let key = connection_key(args, "setPassword")?;
         let dn = dn_at(args, 1, SET_PASSWORD)?;
         let password = password_at(args, 2, SET_PASSWORD)?;
-        super::traced(ctx, key, SET_PASSWORD, |ctx| set_password(ctx, key, &dn, &password))?;
+        super::traced(ctx, key, SET_PASSWORD, |ctx| set_password(ctx, key, &dn, password))?;
         Ok(Value::null())
     }
 }
@@ -528,7 +539,7 @@ nvs_runtime::nvs_helper! {
         let old = password_at(args, 2, CHANGE_PASSWORD)?;
         let new = password_at(args, 3, CHANGE_PASSWORD)?;
         super::traced(ctx, key, CHANGE_PASSWORD, |ctx| {
-            change_password(ctx, key, &dn, &old, &new)
+            change_password(ctx, key, &dn, old, new)
         })?;
         Ok(Value::null())
     }
@@ -539,13 +550,13 @@ nvs_runtime::nvs_helper! {
     /// $password): void` — [`super::authenticate`].
     fn nvs_core_ldap_connection_authenticate(ctx, args: [3]) {
         let key = connection_key(args, "authenticate")?;
-        let login = args[1].as_text().map(str::to_owned).ok_or_else(|| {
+        let login = args[1].as_text().ok_or_else(|| {
             // Unreachable from source: the parameter is a `string`.
             Fault::fatal(format!("{AUTHENTICATE} expected a `string` login"))
         })?;
         let password = password_at(args, 2, AUTHENTICATE)?;
         super::traced(ctx, key, AUTHENTICATE, |ctx| {
-            super::authenticate(ctx, key, &login, &password)
+            super::authenticate(ctx, key, login, password)
         })?;
         Ok(Value::null())
     }
@@ -579,9 +590,9 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The password argument in `args[at]`.
-fn password_at(args: &[Value], at: usize, member: &str) -> Result<String, Fault> {
-    args[at].as_text().map(str::to_owned).ok_or_else(|| {
+/// The password argument in `args[at]`, borrowed: a visitor chose its length.
+fn password_at<'a>(args: &'a [Value], at: usize, member: &str) -> Result<&'a str, Fault> {
+    args[at].as_text().ok_or_else(|| {
         // Unreachable from source: the parameter is a `string`.
         Fault::fatal(format!("{member} expected a `string` password"))
     })
@@ -611,7 +622,7 @@ pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::NvsArray;
+    use nvs_runtime::{NvsArray, NvsStr, OwnedValue};
 
     use super::super::search;
     use super::*;
@@ -650,6 +661,67 @@ mod tests {
         assert!(
             kept < isize::try_from(name.len()).expect("a short name"),
             "{ROUNDS} refused calls keep {kept} bytes"
+        );
+    }
+
+    /// A login and a password are borrowed from the arguments and never copied, the form Active
+    /// Directory takes asks the memory limit, and so does each attribute name of `add`.
+    // covers: Core\Ldap\Connection::authenticate, Core\Ldap\Connection::setPassword
+    // covers: Core\Ldap\Connection::changePassword, Core\Ldap\Connection::add
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_login_a_password_and_a_name_stop_at_the_memory_limit() {
+        // No connection is open under this handle, so each call ends before it would send.
+        #[expect(
+            unsafe_code,
+            reason = "`build` returns a fresh object, and nothing else has its reference"
+        )]
+        let connection =
+            unsafe { OwnedValue::from_raw(crate::instance::build(&CONNECTION, [Value::uint(1)])) };
+        let connection = connection.get();
+        let dn = OwnedValue::text("CN=a,DC=example,DC=test");
+        let long = "a".repeat(8 << 20);
+        let text = OwnedValue::text(&long);
+        let mut names = NvsArray::new();
+        names.set(NvsStr::new(long.as_bytes()), Value::int(1));
+        let names = OwnedValue::from(names);
+        let past = [
+            (
+                "authenticate",
+                most_past_the_limit(
+                    nvs_core_ldap_connection_authenticate::HELPER,
+                    &[connection, text.get(), text.get()],
+                ),
+            ),
+            (
+                "setPassword",
+                most_past_the_limit(
+                    nvs_core_ldap_connection_set_password::HELPER,
+                    &[connection, dn.get(), text.get()],
+                ),
+            ),
+            (
+                "changePassword",
+                most_past_the_limit(
+                    nvs_core_ldap_connection_change_password::HELPER,
+                    &[connection, dn.get(), text.get(), text.get()],
+                ),
+            ),
+            (
+                "the stored form",
+                most_past_the_limit_in(|_| drop(nvs_ldap::conn::unicode_pwd(&long))),
+            ),
+            (
+                "add",
+                most_past_the_limit(
+                    nvs_core_ldap_connection_add::HELPER,
+                    &[connection, dn.get(), names.get()],
+                ),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

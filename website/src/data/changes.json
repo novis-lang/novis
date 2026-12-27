@@ -3,6 +3,46 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Time\\Duration::parse",
+        "Core\\Xml\\Node::source"
+      ],
+      "text": "The error message of these methods now shows at most 64 bytes of a wrong unit or name. Before, it had the whole text, and a request could use more memory than its limit. A text of 8 MB in `Core\\Time\\Duration::parse` used 32 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap\\Connection::authenticate",
+        "Core\\Ldap\\Connection::setPassword",
+        "Core\\Ldap\\Connection::changePassword",
+        "Core\\Ldap\\Connection::add"
+      ],
+      "text": "These methods no longer copy a long login, password or attribute name before the `memory` limit is checked. Before, a request could use more memory than its limit. A login and a password of 8 MB each used 16 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Html::attributes",
+        "Core\\Html::mergeAttributes"
+      ],
+      "text": "These methods now stop at the `cpu_time` and `wall_time` limits while they read a long list. Before, a list that contains one long text many times could use more time than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Session::setLongLived",
+        "Core\\Session::setShortLived"
+      ],
+      "text": "A session in the shared store can now have at most 32,764 keys. Before, the store accepted up to 32,767 keys, and a session with more than 32,764 keys could not be loaded again."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Db::connect",
@@ -1413,13 +1453,13 @@
       ],
       "text": "`cpu_time` and `wall_time` now stop a scheduled script and a queue job. Before, a script or job that never ended could stop a server core."
     },
-  {
-   "kind": "fixed",
-   "features": [
-    "directive:log.handler"
-   ],
-   "text": "Under `nvs run`, the script in `[log] handler` now also runs after `cpu_time`, `wall_time` or `memory` stopped the program. Before, it ran only after an uncaught error."
-  },
+    {
+      "kind": "fixed",
+      "features": [
+        "directive:log.handler"
+      ],
+      "text": "Under `nvs run`, the script in `[log] handler` now also runs after `cpu_time`, `wall_time` or `memory` stopped the program. Before, it ran only after an uncaught error."
+    },
     {
       "kind": "fixed",
       "security": true,
@@ -3776,7 +3816,6 @@
       "hash": "ce3cc7d0e11b4ec2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Http\\Client::get": {
       "hash": "2a049d648e6434e0",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -3793,7 +3832,6 @@
       "hash": "02cd0211a58b1e43",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Http\\Identity::read": {
       "hash": "6aa9e679d88adc81",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -3854,7 +3892,6 @@
       "hash": "db74c6ffa25447a9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Ldap::open": {
       "hash": "10721094600eaa62",
       "why": "A new test passes outside text to the member. Its behaviour is the same."

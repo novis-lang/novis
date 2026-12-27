@@ -182,9 +182,9 @@ nvs_runtime::nvs_helper! {
     /// is escaped into the answer, so the registry row marks the map's text
     /// [`Qual::Launder`]. What runs here is [`written`] and the lift into the
     /// carrier, one object per call, as `escape`'s is.
-    fn nvs_core_html_attributes(_ctx, args: [2]) {
+    fn nvs_core_html_attributes(ctx, args: [2]) {
         let any_url = args[1].as_bool() == Some(true);
-        let text = written(args[0], any_url)?;
+        let text = written(ctx, args[0], any_url)?;
         if !affords(text.len()) {
             return Err(over(MEMBER));
         }
@@ -198,13 +198,16 @@ nvs_runtime::nvs_helper! {
     ///
     /// The variadic tail arrives as one array of the sets, in the order the
     /// call wrote them, and [`merged`] answers one new map.
-    fn nvs_core_html_merge_attributes(_ctx, args: [1]) {
-        merged(args[0])
+    fn nvs_core_html_merge_attributes(ctx, args: [1]) {
+        merged(ctx, args[0])
     }
 }
 
 /// Every attribute of `map`, written in the map's order.
-fn written(map: Value, any_url: bool) -> Result<String, Fault> {
+///
+/// A list may name one long text many times and write it once, so each loop
+/// over values reads the deadline once per value, which costs one load.
+fn written(ctx: &nvs_runtime::Ctx, map: Value, any_url: bool) -> Result<String, Fault> {
     let Some(pointer) = map.array_ptr() else {
         return Err(logic(format!("{MEMBER}: the attributes must be an array.")));
     };
@@ -213,6 +216,7 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
     let mut from = 0;
     while let Some(slot) = array.next_slot(from) {
         from = slot + 1;
+        nvs_runtime::poll_deadline(ctx, MEMBER)?;
         let key = match array.slot_key(slot) {
             Some(SlotKey::Str(key)) => key,
             Some(SlotKey::Index(index)) => return Err(index_key(index)),
@@ -220,7 +224,7 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
         };
         let name = String::from_utf8_lossy(key.as_bytes());
         let value = array.value_at(slot).unwrap_or_else(Value::null);
-        attribute(&mut out, &name, value, any_url)?;
+        attribute(ctx, &mut out, &name, value, any_url)?;
     }
     Ok(out)
 }
@@ -279,7 +283,7 @@ fn index_key(index: i64) -> Fault {
 /// Every value goes straight into the new map, whose writes ask the memory
 /// limit. A joined name gets a `null` there first, which keeps its place, and
 /// its list once every set is read.
-fn merged(tail: Value) -> Result<Value, Fault> {
+fn merged(ctx: &nvs_runtime::Ctx, tail: Value) -> Result<Value, Fault> {
     let Some(pointer) = tail.array_ptr() else {
         return Err(logic(format!("{MERGE}: the sets must be arrays.")));
     };
@@ -291,6 +295,7 @@ fn merged(tail: Value) -> Result<Value, Fault> {
     let mut from = 0;
     while let Some(slot) = sets.next_slot(from) {
         from = slot + 1;
+        nvs_runtime::poll_deadline(ctx, MERGE)?;
         let set = sets.value_at(slot).unwrap_or_else(Value::null);
         let Some(pointer) = set.array_ptr() else {
             return Err(logic(format!("{MERGE}: each set must be an array.")));
@@ -328,6 +333,7 @@ fn merged(tail: Value) -> Result<Value, Fault> {
         let class = key.as_bytes().eq_ignore_ascii_case(b"class");
         let mut list = NvsArray::new();
         for value in values {
+            nvs_runtime::poll_deadline(ctx, MERGE)?;
             join(&mut list, value, class)?;
         }
         if !list.is_empty() {
@@ -390,7 +396,13 @@ fn borrowed_copy(value: Value) -> Value {
 }
 
 /// One attribute, written into `out`, or nothing when its value leaves it out.
-fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Result<(), Fault> {
+fn attribute(
+    ctx: &nvs_runtime::Ctx,
+    out: &mut String,
+    name: &str,
+    value: Value,
+    any_url: bool,
+) -> Result<(), Fault> {
     checked_name(name)?;
     let lower = name.to_ascii_lowercase();
     let (text, listed) = match value.tag() {
@@ -412,15 +424,16 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
                 return Ok(());
             }
             if lower == "style" {
-                (Cow::Owned(style_list(&entries, name)?), true)
+                (Cow::Owned(style_list(ctx, &entries, name)?), true)
             } else {
                 if lower == "class" {
                     for entry in &entries {
+                        nvs_runtime::poll_deadline(ctx, MEMBER)?;
                         let entry = scalar(entry, name)?.unwrap_or_default();
                         checked_class(&entry, "a `class` entry", false)?;
                     }
                 }
-                (Cow::Owned(spaced_once(&entries, name)?), true)
+                (Cow::Owned(spaced_once(ctx, &entries, name)?), true)
             }
         }
         _ => match scalar(&value, name)? {
@@ -460,10 +473,11 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
 }
 
 /// The entries of a list, joined with one space, each different text once.
-fn spaced_once(entries: &[Value], name: &str) -> Result<String, Fault> {
+fn spaced_once(ctx: &nvs_runtime::Ctx, entries: &[Value], name: &str) -> Result<String, Fault> {
     let mut out = String::new();
     let mut seen: HashSet<Cow<'_, str>> = HashSet::new();
     for entry in entries {
+        nvs_runtime::poll_deadline(ctx, MEMBER)?;
         let text = scalar(entry, name)?.unwrap_or_default();
         if seen.contains(&text) {
             continue;
@@ -631,9 +645,10 @@ fn checked_id(id: &str, name: &str) -> Result<(), Fault> {
 
 /// A `style` list's text: each entry is checked, its trailing `;` removed, and
 /// the entries joined with `; `.
-fn style_list(entries: &[Value], name: &str) -> Result<String, Fault> {
+fn style_list(ctx: &nvs_runtime::Ctx, entries: &[Value], name: &str) -> Result<String, Fault> {
     let mut out = String::new();
     for entry in entries {
+        nvs_runtime::poll_deadline(ctx, MEMBER)?;
         let text = scalar(entry, name)?.unwrap_or_default();
         let part = style_entry(&text)?;
         // No entry is empty, so only the first one finds an empty text.
@@ -821,6 +836,37 @@ mod tests {
     use super::*;
     use crate::tests::limit::most_past_the_limit;
 
+    /// A list may name one long text many times, so its size says nothing about the work. Each
+    /// attribute, each set and each entry of a list reads the deadline.
+    // covers: Core\Html::attributes, Core\Html::mergeAttributes
+    #[test]
+    fn a_list_of_attributes_stops_at_an_expired_deadline() {
+        let mut list = NvsArray::new();
+        list.append(Value::text("color: red"));
+        let mut map = NvsArray::new();
+        map.set(NvsStr::new(b"style"), Value::array(list));
+        let map = OwnedValue::from(map);
+        let mut sets = NvsArray::new();
+        sets.append(map.clone().into_raw());
+        let sets = OwnedValue::from(sets);
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.expire_deadline();
+        let written = nvs_runtime::call(
+            nvs_core_html_attributes::HELPER,
+            &mut ctx,
+            &[map.get(), Value::null()],
+        );
+        let merged = nvs_runtime::call(
+            nvs_core_html_merge_attributes::HELPER,
+            &mut ctx,
+            &[sets.get()],
+        );
+        assert_eq!(
+            [written.map(drop), merged.map(drop)],
+            [Err(nvs_runtime::FATAL); 2]
+        );
+    }
+
     /// A value the test builds, which [`run`] frees after the call.
     enum V {
         S(&'static str),
@@ -855,7 +901,7 @@ mod tests {
             map.set(NvsStr::new(name.as_bytes()), value(v));
         }
         let map = OwnedValue::from(map);
-        written(map.get(), any_url)
+        written(&nvs_runtime::Ctx::buffered(), map.get(), any_url)
     }
 
     fn ok(entries: &[(&str, V)]) -> String {
@@ -1179,7 +1225,7 @@ mod tests {
                 "a list entry of `class` must be a string or null.",
             ),
         ] {
-            match written(argument, false) {
+            match written(&nvs_runtime::Ctx::buffered(), argument, false) {
                 Err(Fault::Thrown(ThrownClass::Logic, message)) => {
                     assert!(message.contains(says), "{message}");
                 }
@@ -1199,7 +1245,8 @@ mod tests {
             tail.append(Value::array(map));
         }
         let tail = Value::array(tail);
-        let result = merged(tail).expect("a merge of arrays succeeds");
+        let result =
+            merged(&nvs_runtime::Ctx::buffered(), tail).expect("a merge of arrays succeeds");
         let pointer = result.array_ptr().expect("a merge answers an array");
         let array = crate::arr::borrowed(pointer);
         let mut keys = Vec::new();
@@ -1210,7 +1257,8 @@ mod tests {
                 keys.push(String::from_utf8_lossy(key.as_bytes()).into_owned());
             }
         }
-        let text = written(result, false).expect("the merged attributes are valid");
+        let text = written(&nvs_runtime::Ctx::buffered(), result, false)
+            .expect("the merged attributes are valid");
         #[expect(
             unsafe_code,
             reason = "this test owns the one reference to the sets and to the result"

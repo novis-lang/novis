@@ -1700,7 +1700,10 @@ fn binds(ca: &PathBuf, dn: &str, password: &str) -> Result<(), String> {
 fn set_password_and_change_password_use_unicode_pwd() {
     use nvs_ldap::conn::unicode_pwd;
 
-    assert_eq!(unicode_pwd("Ab1"), b"\"\0A\0b\x001\0\"\0");
+    assert_eq!(
+        unicode_pwd("Ab1").expect("no limit is set"),
+        b"\"\0A\0b\x001\0\"\0"
+    );
 
     let Some(ca) = samba() else { return };
     let mut ctx = ctx_over(&corp(&ca));

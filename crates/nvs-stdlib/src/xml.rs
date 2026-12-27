@@ -3706,6 +3706,7 @@ fn source(
         }
         let node = match step {
             Step::Closed(tag) => {
+                afford_writing(&out, out.capacity(), tag.len())?;
                 out.push_str(&tag);
                 continue;
             }
@@ -3728,7 +3729,10 @@ fn source(
             Kind::Document => {}
             Kind::Element => {
                 if !is_name(name) {
-                    return refused(&format!("`{name}` is not a name a document can write"));
+                    return refused(&format!(
+                        "`{name}` is not a name a document can write",
+                        name = nvs_runtime::quoted(name)
+                    ));
                 }
                 afford_writing(&out, out.capacity(), name.len().saturating_mul(2) + 5)?;
                 out.push('<');
@@ -4905,6 +4909,24 @@ mod tests {
             past.iter().all(|(_, past)| *past < 64 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// `source()` quotes a part of a name that no document can write.
+    // covers: Core\Xml\Node::source
+    #[cfg_attr(miri, ignore = "copies megabytes many times")]
+    #[test]
+    fn a_refused_name_of_a_written_tree_is_not_copied_whole() {
+        let mut named = Parsed::new(Kind::Element);
+        named.name = format!("a={}", "n".repeat(4 << 20));
+        let ctx = Ctx::buffered();
+        let node = super::instance_polled(&ctx, "a test", named, &[]).expect("no limit is set");
+        let past = most_past_the_limit(|ctx| {
+            call(super::nvs_core_xml_node_source::HELPER, ctx, &[node])
+                .map(dropped)
+                .expect_err("the name has an equals sign");
+        });
+        dropped(node);
+        assert!(past < 64 << 10, "{past} bytes past the limit");
     }
 
     /// The most bytes `run` held past its memory limit, over many limits, so

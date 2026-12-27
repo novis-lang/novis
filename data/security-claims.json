@@ -14297,6 +14297,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html/attributes.rs",
+      "path": "each set, each attribute and each entry of a list of HTML attributes reads the deadline",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html/attributes.rs::a_list_of_attributes_stops_at_an_expired_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "the URL and the head of an outbound call ask the memory limit before each copy, and a host past 254 bytes is refused",
       "state": "guarded",
@@ -14409,6 +14418,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ldap/write.rs",
+      "path": "a login and a password of an LDAP call are not copied, and their stored form asks the memory limit first",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/write.rs::a_login_a_password_and_a_name_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/log.rs",
       "path": "the message, the fields and the line of a log record are counted against the memory limit before they are allocated",
       "state": "guarded",
@@ -14509,6 +14527,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_text_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_node_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/live.rs",
+      "path": "a live document that meets the memory limit ends and frees its text",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_live_document_that_meets_the_memory_limit_ends_and_frees_its_text"
       ]
     },
     {
@@ -14717,6 +14744,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/session.rs",
+      "path": "a session with the most keys the shared store takes fits the reply that loads it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/session.rs::the_largest_session_fits_the_reply_that_loads_it"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/signature.rs",
       "path": "the document and the token of a signature are counted against the memory limit",
       "state": "guarded",
@@ -14800,6 +14836,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/time.rs",
+      "path": "the error of a duration shows a part of a unit that does not exist",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/time.rs::a_long_unit_of_a_duration_is_not_copied_whole"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/tls_fix.rs",
       "path": "an error shows the start of each name in a server's certificate",
       "state": "guarded",
@@ -14841,6 +14886,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/xml.rs::an_escaped_text_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "the error of a tree that cannot be written as XML shows a part of the name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::a_refused_name_of_a_written_tree_is_not_copied_whole"
       ]
     },
     {

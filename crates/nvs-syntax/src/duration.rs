@@ -131,6 +131,10 @@ pub fn is_duration_char(c: char) -> bool {
         )
 }
 
+/// How many bytes of a unit that does not exist an error shows, at most. A
+/// visitor may have written the text.
+const UNIT_SHOWN: usize = 64;
+
 /// `text` as a count of nanoseconds, or why it is not one.
 ///
 /// The whole grammar: one or more `count unit` pairs, counts being plain ASCII
@@ -186,11 +190,17 @@ pub fn parse(text: &str) -> Result<i64, DurationError> {
             .iter()
             .position(|(name, _)| *name == unit)
             .ok_or_else(|| {
-                let lowered = unit.to_ascii_lowercase();
-                if UNITS.iter().any(|(name, _)| *name == lowered) {
+                if UNITS
+                    .iter()
+                    .any(|(name, _)| name.eq_ignore_ascii_case(unit))
+                {
                     DurationError::MisCasedUnit(unit.to_string())
                 } else {
-                    DurationError::UnknownUnit(unit.to_string())
+                    // The letters are ASCII, so each byte is a character.
+                    DurationError::UnknownUnit(match unit.get(..UNIT_SHOWN) {
+                        Some(start) if unit.len() > UNIT_SHOWN => format!("{start}…"),
+                        _ => unit.to_string(),
+                    })
                 }
             })?;
         if let Some(before) = previous

@@ -7076,6 +7076,19 @@ mod tests {
         }
     }
 
+    /// The error of a unit that does not exist quotes a part of it.
+    // covers: Core\Time\Duration::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_unit_of_a_duration_is_not_copied_whole() {
+        let text = OwnedValue::text(&format!("1{}", "x".repeat(8 << 20)));
+        let past = crate::tests::limit::most_past_the_limit(
+            nvs_core_time_duration_parse::HELPER,
+            &[text.get()],
+        );
+        assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
     #[test]
     fn the_runtime_reads_a_duration_at_its_nanos_slot() {
         // `nvs_runtime::throwable` reads a retry hint's length at this slot.
