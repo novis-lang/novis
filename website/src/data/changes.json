@@ -5,6 +5,30 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Path::normalize",
+        "Core\\Path::relativeTo",
+        "Core\\Path::join",
+        "Core\\Path::split",
+        "Core\\Path::parent",
+        "Core\\Path::fileName",
+        "Core\\Path::extension",
+        "Core\\Path::withExtension",
+        "Core\\Path::matches"
+      ],
+      "text": "A path with very many parts now uses memory for its text alone, and building a path stops at the `memory` limit. Before, a long path could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Path::fromWorkingDirectory"
+      ],
+      "text": "A program that is started in the root folder `/` now gets the right path from `Core\\Path::fromWorkingDirectory`. The path `a/b` gives `/a/b`. Before, the result was `//a/b/`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Compress::decompress",
         "Core\\Compress::compress",
         "Core\\Http\\Client::get"

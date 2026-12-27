@@ -814,6 +814,7 @@ mod tests {
     use nvs_runtime::OwnedValue;
 
     use super::*;
+    use crate::tests::limit::most_past_the_limit;
 
     /// A value the test builds, which [`run`] frees after the call.
     enum V {
@@ -1282,21 +1283,6 @@ mod tests {
         assert_eq!(text, "class=\"a b\" title=\"x\" open");
     }
 
-    /// The most a call holds past its memory limit, over limits from 1 to 16 MiB.
-    fn most_past_the_limit(helper: nvs_runtime::Helper, args: &[Value]) -> usize {
-        let mut most = 0;
-        for limit in (1..=16).map(|step: usize| step << 20) {
-            let mut ctx = nvs_runtime::Ctx::buffered();
-            ctx.set_memory_limit(limit);
-            if let Ok(answer) = nvs_runtime::call(helper, &mut ctx, args) {
-                #[expect(unsafe_code, reason = "the call gave this test the one reference")]
-                drop(unsafe { OwnedValue::from_raw(answer) });
-            }
-            most = most.max(ctx.memory_peak().saturating_sub(limit));
-        }
-        most
-    }
-
     /// A map with the one entry `name`.
     fn map_of(name: &str, value: Value) -> OwnedValue {
         let mut map = NvsArray::new();
@@ -1333,8 +1319,8 @@ mod tests {
                 most_past_the_limit(nvs_core_html_attributes::HELPER, &args),
             ));
         }
-        // A stopped merge frees a long list, which itself takes memory, so its
-        // bound is wider.
+        // A merge fills a map. While a map moves to a larger store, the old store
+        // is there too and is not asked for, so its bound is wider.
         assert!(
             past.iter().all(|(name, most)| {
                 *most

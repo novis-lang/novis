@@ -634,25 +634,35 @@ pub(crate) enum Root<'a> {
     },
 }
 
-/// One path, taken apart: its root, whether it begins at one, and every
-/// non-empty component in order.
+/// One path, taken apart: its root, whether it begins at one, and the text its
+/// components are read from.
 ///
-/// Borrowed from the subject rather than owned, since every member either
-/// answers with one component or renders a fresh string; nothing here holds a
-/// path past its own call.
+/// It borrows the subject and has no table of the components, so it takes no
+/// memory that grows with the path. A path of one-letter names would need 16
+/// bytes of table for each two bytes of text.
 ///
 /// **A named root implies `absolute`** — a drive is only [`split_drive`]'s
 /// when a separator follows it, and a UNC root begins at two.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Parts<'a> {
     /// Where the path begins, and under what name.
     pub(crate) root: Root<'a>,
     /// Whether the path begins at a root — a separator, or a drive's, or a
     /// UNC share's.
     pub(crate) absolute: bool,
+    /// The text after the root's name, which [`Parts::names`] reads.
+    rest: &'a str,
+}
+
+impl<'a> Parts<'a> {
     /// Every component, in order, with empty ones dropped: a repeated
-    /// separator names nothing, and neither does a trailing one.
-    pub(crate) components: Vec<&'a str>,
+    /// separator names nothing, and neither does a trailing one. It also reads
+    /// from the end, where the last component is found without the others.
+    pub(crate) fn names(&self) -> impl DoubleEndedIterator<Item = &'a str> + use<'a> {
+        self.rest
+            .split(is_separator)
+            .filter(|name| !name.is_empty())
+    }
 }
 
 /// Either separator, on every platform — the acceptance rule, which is
@@ -721,7 +731,7 @@ pub(crate) fn parse(path: &str) -> Parts<'_> {
         return Parts {
             root: Root::Unc { server, share },
             absolute: true,
-            components: rest.split(is_separator).filter(|c| !c.is_empty()).collect(),
+            rest,
         };
     }
     let (root, rest) = match split_drive(path) {
@@ -731,14 +741,13 @@ pub(crate) fn parse(path: &str) -> Parts<'_> {
     Parts {
         root,
         absolute: rest.starts_with(is_separator),
-        components: rest.split(is_separator).filter(|c| !c.is_empty()).collect(),
+        rest,
     }
 }
 
-/// The root `parts` begins at, rendered with [`SEPARATOR`] — empty for a
-/// relative path.
-fn root(parts: &Parts<'_>) -> String {
-    let mut out = String::new();
+/// Writes the root `parts` begins at into `out`, with [`SEPARATOR`] — nothing
+/// for a relative path. It is at most one byte longer than the path it is from.
+fn push_root(out: &mut String, parts: &Parts<'_>) {
     match parts.root {
         Root::Unnamed => {}
         Root::Drive(drive) => out.push_str(drive),
@@ -755,27 +764,37 @@ fn root(parts: &Parts<'_>) -> String {
     if parts.absolute {
         out.push_str(SEPARATOR);
     }
-    out
 }
 
-/// `parts`, with `components` in place of its own, rendered with
-/// [`SEPARATOR`].
+/// Writes one component into `out`, whose first `floor` bytes are the root. A
+/// [`SEPARATOR`] comes first where a component is there already.
+fn push_name(out: &mut String, floor: usize, name: &str) {
+    if out.len() > floor {
+        out.push_str(SEPARATOR);
+    }
+    out.push_str(name);
+}
+
+/// An empty text with room for `path` written again with [`SEPARATOR`], and
+/// for `more` bytes after it. The room is asked of the request's memory limit.
 ///
-/// A relative path with no components renders as `.` rather than as the empty
-/// string: every member here answers with a path a program can use, and the
-/// empty string is not one.
-fn render(parts: &Parts<'_>, components: &[&str]) -> String {
-    let mut out = root(parts);
-    if out.is_empty() && components.is_empty() {
-        return ".".to_owned();
-    }
-    for (index, component) in components.iter().enumerate() {
-        if index > 0 {
-            out.push_str(SEPARATOR);
-        }
-        out.push_str(component);
-    }
-    out
+/// Writing a path again adds at most the one separator after a UNC root, or
+/// the `.` of an empty path.
+fn room_for(path: &str, more: usize, member: &str) -> Result<String, Fault> {
+    let mut out = String::new();
+    crate::regex::grow(
+        &mut out,
+        path.len().saturating_add(1).saturating_add(more),
+        member,
+    )?;
+    Ok(out)
+}
+
+/// A relative path with no components is `.` rather than the empty string:
+/// every member here answers with a path a program can use, and the empty
+/// string is not one.
+fn or_here(out: &str) -> &str {
+    if out.is_empty() { "." } else { out }
 }
 
 /// One component's name split from its extension — the single definition both
@@ -796,10 +815,10 @@ fn stem_and_extension(name: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// `parts`' components with `.` and `..` resolved lexically — the single
-/// definition [`nvs_core_path_normalize`] and [`nvs_core_path_relative_to`]
-/// share, since answering "where is this relative to that" means answering it
-/// about two paths that have already been resolved.
+/// Writes `names` into `out` with `.` and `..` resolved lexically — the single
+/// definition `normalize`, `fromWorkingDirectory` and `relativeTo` share, since
+/// answering "where is this relative to that" means answering it about two
+/// paths that have already been resolved. `out` has the root alone, or nothing.
 ///
 /// **Lexical, and therefore not a launderer**: a
 /// `..` is removed by counting components, and whether the component it
@@ -807,60 +826,90 @@ fn stem_and_extension(name: &str) -> (&str, Option<&str>) {
 /// where a base directory is actually known.
 ///
 /// A `..` that cannot be cancelled is *kept* on a relative path, because
-/// `../a` names something real and nothing here knows what; on an absolute one
-/// it is dropped, since a root has no parent.
-fn resolved<'a>(parts: &Parts<'a>) -> Vec<&'a str> {
-    let mut out: Vec<&'a str> = Vec::new();
-    for component in &parts.components {
-        match *component {
+/// `../a` names something real and nothing here knows what; on an `absolute`
+/// one it is dropped, since a root has no parent. So a kept `..` is in front of
+/// every name, and a count of the names is all a later `..` needs.
+fn push_resolved<'a>(out: &mut String, absolute: bool, names: impl Iterator<Item = &'a str>) {
+    let floor = out.len();
+    let mut removable = 0usize;
+    for name in names {
+        match name {
             "." => {}
-            ".." => match out.last() {
-                Some(&last) if last != ".." => {
-                    out.pop();
-                }
-                None if parts.absolute => {}
-                _ => out.push(".."),
-            },
-            name => out.push(name),
+            ".." if removable > 0 => {
+                let cut = out[floor..].rfind(is_separator).unwrap_or(0);
+                out.truncate(floor + cut);
+                removable -= 1;
+            }
+            ".." if absolute => {}
+            ".." => push_name(out, floor, name),
+            name => {
+                push_name(out, floor, name);
+                removable += 1;
+            }
         }
     }
-    out
 }
 
-/// The relative path, as components, from `origin` to `target` — both already
-/// [`resolved`] — or `None` where no such path can be named.
+/// The components of `path` with `.` and `..` resolved, without its root.
+fn resolved_names(path: &str, parts: &Parts<'_>, member: &str) -> Result<String, Fault> {
+    let mut out = room_for(path, 0, member)?;
+    push_resolved(&mut out, parts.absolute, parts.names());
+    Ok(out)
+}
+
+/// `path` resolved, or `path` resolved from the folder `base` where there is
+/// one. The base decides the root.
+fn resolved(base: Option<&str>, path: &str, member: &str) -> Result<String, Fault> {
+    let (first, then) = match base {
+        Some(base) => (base, path),
+        None => (path, ""),
+    };
+    let parts = parse(first);
+    // The second path's separator is the one byte more.
+    let mut out = room_for(first, then.len().saturating_add(1), member)?;
+    push_root(&mut out, &parts);
+    push_resolved(
+        &mut out,
+        parts.absolute,
+        parts.names().chain(parse(then).names()),
+    );
+    Ok(out)
+}
+
+/// The relative path from `origin` to `target`, both [`resolved_names`], or
+/// `None` where no such path can be named.
 ///
 /// The one refusal is an `origin` component this cannot invert: a `..` left
 /// over on a relative base names a directory whose own name is unknown, so
 /// there is no component that walks back into it.
-fn walk<'a>(target: &[&'a str], origin: &[&'a str]) -> Option<Vec<&'a str>> {
-    let shared = target
-        .iter()
-        .zip(origin)
-        .take_while(|(here, there)| here == there)
-        .count();
-    let mut out = Vec::new();
-    for component in &origin[shared..] {
-        if *component == ".." {
-            return None;
+fn walk(target: &str, origin: &str, member: &str) -> Result<Option<String>, Fault> {
+    let split = |text| Parts {
+        root: Root::Unnamed,
+        absolute: false,
+        rest: text,
+    };
+    let mut ours = split(target).names().peekable();
+    let mut theirs = split(origin).names().peekable();
+    while let (Some(here), Some(there)) = (ours.peek(), theirs.peek()) {
+        if here != there {
+            break;
         }
-        out.push("..");
+        ours.next();
+        theirs.next();
     }
-    out.extend_from_slice(&target[shared..]);
-    Some(out)
-}
-
-/// A relative path built from components alone — what [`walk`]'s answer and
-/// nothing else renders through.
-fn relative(components: &[&str]) -> String {
-    render(
-        &Parts {
-            root: Root::Unnamed,
-            absolute: false,
-            components: Vec::new(),
-        },
-        components,
-    )
+    let mut out = String::new();
+    for name in theirs {
+        if name == ".." {
+            return Ok(None);
+        }
+        crate::regex::grow(&mut out, 3, member)?;
+        push_name(&mut out, 0, "..");
+    }
+    for name in ours {
+        crate::regex::grow(&mut out, name.len().saturating_add(1), member)?;
+        push_name(&mut out, 0, name);
+    }
+    Ok(Some(out))
 }
 
 // ============================================================================
@@ -917,8 +966,9 @@ fn count(value: &Value, member: &str, position: &str) -> Result<usize, Fault> {
     Ok(usize::try_from(raw).unwrap_or(usize::MAX))
 }
 
-/// A freshly built `string` result.
-fn produced(text: &str) -> HelperResult {
+/// A freshly built `string` result, a copy that asks the request's memory limit.
+fn produced(text: &str, member: &str) -> HelperResult {
+    nvs_runtime::affordable(Some(text.len()), member)?;
     Ok(Value::text(text))
 }
 
@@ -939,13 +989,13 @@ nvs_runtime::nvs_helper! {
         let path = text(&args[0], "fileName", "the path")?;
         let without_extension = boolean(&args[1], "fileName", "the `withoutExtension` option")?;
 
-        let parts = parse(path);
-        let Some(name) = parts.components.last() else {
-            return produced("");
+        const MEMBER: &str = r"Core\Path::fileName";
+        let Some(name) = parse(path).names().next_back() else {
+            return produced("", MEMBER);
         };
         match without_extension {
-            true => produced(stem_and_extension(name).0),
-            false => produced(name),
+            true => produced(stem_and_extension(name).0, MEMBER),
+            false => produced(name, MEMBER),
         }
     } apply(result, _subject) {
         result
@@ -972,9 +1022,21 @@ nvs_runtime::nvs_helper! {
         let path = text(&args[0], "parent", "the path")?;
         let levels = count(&args[1], "parent", "the `levels` option")?;
 
+        const MEMBER: &str = r"Core\Path::parent";
         let parts = parse(path);
-        let keep = parts.components.len().saturating_sub(levels);
-        produced(&render(&parts, &parts.components[..keep]))
+        let mut names = parts.names();
+        for _ in 0..levels {
+            if names.next_back().is_none() {
+                break;
+            }
+        }
+        let mut out = room_for(path, 0, MEMBER)?;
+        push_root(&mut out, &parts);
+        let floor = out.len();
+        for name in names {
+            push_name(&mut out, floor, name);
+        }
+        produced(or_here(&out), MEMBER)
     } apply(result, _subject) {
         result
     }
@@ -991,10 +1053,9 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_path_extension(_ctx, args: [1]) -> Value, owns nvs_runtime::NvsStr {
         let path = text(&args[0], "extension", "the path")?;
 
-        let parts = parse(path);
-        match parts.components.last().and_then(|name| stem_and_extension(name).1) {
+        match parse(path).names().next_back().and_then(|name| stem_and_extension(name).1) {
             None => Ok(Value::null()),
-            Some(extension) => produced(extension),
+            Some(extension) => produced(extension, r"Core\Path::extension"),
         }
     } apply(result, _subject) {
         result
@@ -1042,23 +1103,28 @@ nvs_runtime::nvs_helper! {
             }
         }
 
+        const MEMBER: &str = r"Core\Path::withExtension";
         let parts = parse(path);
-        let Some(name) = parts.components.last() else {
+        let mut names = parts.names();
+        let Some(name) = names.next_back() else {
             return Err(Fault::thrown(format!(
                 "Core\\Path::withExtension(): `{path}` names no file, so there is no extension to \
                  set"
             )));
         };
-        let mut renamed = stem_and_extension(name).0.to_owned();
-        if let Some(extension) = extension {
-            renamed.push('.');
-            renamed.push_str(extension);
+        let more = extension.map_or(0, |extension| extension.len().saturating_add(1));
+        let mut out = room_for(path, more, MEMBER)?;
+        push_root(&mut out, &parts);
+        let floor = out.len();
+        for folder in names {
+            push_name(&mut out, floor, folder);
         }
-
-        let mut components = parts.components.clone();
-        let last = components.len() - 1;
-        components[last] = &renamed;
-        produced(&render(&parts, &components))
+        push_name(&mut out, floor, stem_and_extension(name).0);
+        if let Some(extension) = extension {
+            out.push('.');
+            out.push_str(extension);
+        }
+        produced(&out, MEMBER)
     } apply(result, _subject) {
         result
     }
@@ -1100,30 +1166,32 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
 
-        // Read every segment out first: a `&str` borrows the `Value` it came
-        // from, so the values have to outlive the components taken from them.
+        const MEMBER: &str = r"Core\Path::join";
+        let parts = parse(base);
+        let mut out = room_for(base, 0, MEMBER)?;
+        push_root(&mut out, &parts);
+        let floor = out.len();
+        for name in parts.names() {
+            push_name(&mut out, floor, name);
+        }
         let segments = crate::arr::borrowed(tail);
-        let mut values = Vec::new();
         let mut from = 0usize;
         while let Some(slot) = segments.next_slot(from) {
             // Unreachable from source, and not for the reason the tag guard
             // above is: this is `next_slot`/`value_at`'s shared post-condition.
             // Both read the same predicate in both shapes, and the loop body
-            // between them only pushes, so a slot the first answered is one the
-            // second has.
-            values.push(segments.value_at(slot).ok_or_else(|| {
+            // between them writes no array, so a slot the first answered is one
+            // the second has.
+            let value = segments.value_at(slot).ok_or_else(|| {
                 Fault::fatal("Core\\Path::join read an empty slot the array reported as live")
-            })?);
+            })?;
+            for name in parse(text(&value, "join", "a segment")?).names() {
+                crate::regex::grow(&mut out, name.len().saturating_add(1), MEMBER)?;
+                push_name(&mut out, floor, name);
+            }
             from = slot + 1;
         }
-
-        let parts = parse(base);
-        let mut components = parts.components.clone();
-        for value in &values {
-            let segment = text(value, "join", "a segment")?;
-            components.extend(parse(segment).components);
-        }
-        produced(&render(&parts, &components))
+        produced(or_here(&out), MEMBER)
     } apply(result, _subject) {
         result
     }
@@ -1146,14 +1214,19 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_path_split(_ctx, args: [1]) {
         let path = text(&args[0], "split", "the path")?;
 
+        const MEMBER: &str = r"Core\Path::split";
+        // What a short name takes beside its text: its own block and its entry.
+        const NAME_COST: usize = 64;
         let parts = parse(path);
         let mut out = NvsArray::new();
-        let root = root(&parts);
-        if !root.is_empty() {
-            out.append(Value::text(&root));
+        if parts.absolute {
+            let mut root = room_for(path, 0, MEMBER)?;
+            push_root(&mut root, &parts);
+            out.append(produced(&root, MEMBER)?);
         }
-        for component in &parts.components {
-            out.append(Value::text(component));
+        for name in parts.names() {
+            nvs_runtime::affordable(Some(name.len().saturating_add(NAME_COST)), MEMBER)?;
+            out.append(Value::text(name));
         }
         Ok(Value::array(out))
     }
@@ -1163,7 +1236,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Path::normalize(string $path): string` — the lexical half of
     /// PHP's `realpath`, which is the half that does not touch the disk.
     ///
-    /// Resolves `.` and `..` by counting components ([`resolved`] owns the
+    /// Resolves `.` and `..` by counting components ([`push_resolved`] owns the
     /// rules) and re-renders with [`SEPARATOR`], so a repeated or trailing
     /// separator goes too. It never fails: every path has a normal form.
     ///
@@ -1175,8 +1248,8 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_path_normalize(_ctx, args: [1]) -> Value, owns nvs_runtime::NvsStr {
         let path = text(&args[0], "normalize", "the path")?;
 
-        let parts = parse(path);
-        produced(&render(&parts, &resolved(&parts)))
+        const MEMBER: &str = r"Core\Path::normalize";
+        produced(or_here(&resolved(None, path, MEMBER)?), MEMBER)
     } apply(result, _subject) {
         result
     }
@@ -1221,7 +1294,7 @@ nvs_runtime::nvs_helper! {
     /// `Core\Path::relativeTo(string $path, string $base): ?string` — the
     /// member PHP has no equivalent of at all.
     ///
-    /// Both sides are [`resolved`] first, then the shared leading components
+    /// Both sides are resolved ([`push_resolved`]) first, then the shared leading components
     /// are dropped and one `..` is emitted per component of `$base` that is
     /// left. The answer is `.` where the two name the same place, and it never
     /// carries a root: a relative path is what was asked for.
@@ -1259,9 +1332,12 @@ nvs_runtime::nvs_helper! {
         if target.absolute != origin.absolute || !same_root {
             return Ok(Value::null());
         }
-        match walk(&resolved(&target), &resolved(&origin)) {
+        const MEMBER: &str = r"Core\Path::relativeTo";
+        let target = resolved_names(path, &target, MEMBER)?;
+        let origin = resolved_names(base, &origin, MEMBER)?;
+        match walk(&target, &origin, MEMBER)? {
             None => Ok(Value::null()),
-            Some(components) => produced(&relative(&components)),
+            Some(relative) => produced(or_here(&relative), MEMBER),
         }
     } apply(result, _subject) {
         result
@@ -1281,8 +1357,8 @@ nvs_runtime::nvs_helper! {
     /// `rule:programs/relative-paths-resolve-from-their-file` owns why nothing
     /// else resolves against that directory.
     ///
-    /// The join is this module's grammar: the directory's text and the
-    /// argument are one path to [`parse`], and [`resolved`] removes `.` and
+    /// The join is this module's grammar: the directory decides the root, the
+    /// argument's components follow its own, and [`resolved`] removes `.` and
     /// `..`, exactly as `normalize` does. An argument that begins at a root
     /// replaces the directory, as a second `join` segment would not.
     fn nvs_core_path_from_working_directory(ctx, args: [1]) -> Value, owns nvs_runtime::NvsStr {
@@ -1291,8 +1367,7 @@ nvs_runtime::nvs_helper! {
         let path = text(&args[0], "fromWorkingDirectory", "the path")?;
         let cwd = nvs_runtime::capability::working_dir(ctx, MEMBER)?;
         if begins_at_root(path) {
-            let parts = parse(path);
-            return produced(&render(&parts, &resolved(&parts)));
+            return produced(or_here(&resolved(None, path, MEMBER)?), MEMBER);
         }
         let Some(cwd) = cwd.to_str() else {
             return Err(Fault::thrown(format!(
@@ -1300,9 +1375,7 @@ nvs_runtime::nvs_helper! {
                  valid UTF-8"
             )));
         };
-        let joined = format!("{cwd}{SEPARATOR}{path}");
-        let parts = parse(&joined);
-        produced(&render(&parts, &resolved(&parts)))
+        produced(or_here(&resolved(Some(cwd), path, MEMBER)?), MEMBER)
     } apply(result, _subject) {
         result
     }
@@ -1342,6 +1415,7 @@ mod tests {
     use nvs_runtime::{Ctx, NvsArray, OutputSink, OwnedValue, Value, call};
 
     use super::SEPARATOR;
+    use crate::tests::limit::most_past_the_limit;
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every string this test built afterwards — the helper
@@ -1767,6 +1841,80 @@ mod tests {
         );
         assert_eq!(relative_to(r"\\server\one\a", r"\\server\two\a"), None);
         assert_eq!(relative_to(r"\\server\share\a", "/a"), None);
+    }
+
+    /// A path of many short parts takes no table of its parts, and each text a
+    /// member builds asks the memory limit before it grows.
+    // covers: Core\Path::normalize, Core\Path::join, Core\Path::split
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_path_stops_at_the_memory_limit() {
+        let many = OwnedValue::text(&"a/".repeat(1 << 19));
+        let other = OwnedValue::text(&"b/".repeat(1 << 19));
+        let long = OwnedValue::text(&"a".repeat(1 << 20));
+        let mut tail = NvsArray::new();
+        for _ in 0..64 {
+            tail.append(s(&"b".repeat(512 << 10)));
+        }
+        let tail = OwnedValue::from(tail);
+        let pattern = OwnedValue::text("a/**");
+        let (path, one) = (many.get(), Value::uint(1));
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 9] = [
+            (
+                "fileName",
+                super::nvs_core_path_file_name::HELPER,
+                &[path, Value::bool(false)],
+            ),
+            ("parent", super::nvs_core_path_parent::HELPER, &[path, one]),
+            ("extension", super::nvs_core_path_extension::HELPER, &[path]),
+            (
+                "withExtension",
+                super::nvs_core_path_with_extension::HELPER,
+                &[path, long.get()],
+            ),
+            (
+                "join",
+                super::nvs_core_path_join::HELPER,
+                &[path, tail.get()],
+            ),
+            ("split", super::nvs_core_path_split::HELPER, &[path]),
+            ("normalize", super::nvs_core_path_normalize::HELPER, &[path]),
+            (
+                "matches",
+                super::nvs_core_path_matches::HELPER,
+                &[pattern.get(), path],
+            ),
+            (
+                "relativeTo",
+                super::nvs_core_path_relative_to::HELPER,
+                &[path, other.get()],
+            ),
+        ];
+        let past = cases.map(|(name, helper, args)| (name, most_past_the_limit(helper, args)));
+        // `split` gives a list. While a list moves to a larger store, the old
+        // store is there too and is not asked for, so its bound is wider.
+        assert!(
+            past.iter()
+                .all(|(name, most)| *most < if *name == "split" { 5 << 20 } else { 256 << 10 }),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The working directory decides the root, also where it is the root
+    /// itself. `/` and `a` are `/a`, and not the host `a` of `//a`.
+    // covers: Core\Path::fromWorkingDirectory
+    #[test]
+    fn a_path_from_the_root_folder_stays_on_this_machine() {
+        let from = |base, path| {
+            super::resolved(Some(base), path, "test")
+                .expect("no memory limit is set")
+                .replace(SEPARATOR, "/")
+        };
+        assert_eq!(from("/", "a/b"), "/a/b");
+        assert_eq!(from("/", ""), "/");
+        assert_eq!(from("/srv/app", "../x/./y"), "/srv/x/y");
+        assert_eq!(from(r"C:\work", "a"), "C:/work/a");
+        assert_eq!(from(r"\\server\share", "../a"), "//server/share/a");
     }
 
     /// `rule:security/launderers-are-sink-named`'s one exception, its first

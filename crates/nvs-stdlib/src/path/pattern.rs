@@ -565,10 +565,10 @@ impl Pattern {
     /// The match behind [`Self::matches`] and [`Self::matches_counting`]. It is `false` once
     /// `meter` has stopped.
     fn simulate(&self, path: &str, meter: &mut Meter<'_>) -> bool {
-        let components = super::parse(path).components;
+        let mut names = super::parse(path).names();
         let mut scratch = Scratch::new();
         if !self.anchored {
-            let (Some(Part::Name(program)), Some(name)) = (self.parts.first(), components.last())
+            let (Some(Part::Name(program)), Some(name)) = (self.parts.first(), names.next_back())
             else {
                 return false;
             };
@@ -579,7 +579,7 @@ impl Pattern {
         active[0] = true;
         self.close(&mut active);
         let mut next = vec![false; count + 1];
-        for component in &components {
+        for component in names {
             meter.work(count);
             next.fill(false);
             for (index, part) in self.parts.iter().enumerate() {

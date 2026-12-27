@@ -1223,22 +1223,22 @@ pub(crate) fn judge_name(name: &str) -> Result<(), BadName> {
     // reads it as a plain name. Windows reads it as a file on that drive, in any
     // position once it is joined to a folder.
     let on_a_drive =
-        |part: &&str| matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
+        |part: &str| matches!(part.as_bytes(), [drive, b':', ..] if drive.is_ascii_alphabetic());
     if parts.absolute
         || !matches!(parts.root, crate::path::Root::Unnamed)
-        || parts.components.iter().any(on_a_drive)
+        || parts.names().any(on_a_drive)
     {
         return Err(BadName::Absolute);
     }
-    if parts.components.contains(&"..") {
+    if parts.names().any(|part| part == "..") {
         return Err(BadName::Traverses);
     }
     // Judged here rather than in `extract`, which is the only member it costs,
     // for the reason every refusal is: a name is judged in one place, and an
     // archive the reader accepts is one every member can act on.
     let folders = parts
-        .components
-        .len()
+        .names()
+        .count()
         .saturating_sub(usize::from(!name.ends_with('/')));
     if folders > MAX_FOLDERS {
         return Err(BadName::TooDeep(folders));
@@ -1739,10 +1739,10 @@ impl Inflater {
 /// here is how the two end up disagreeing about what a component is.
 fn place(ctx: &Ctx, root: &Path, entry: &Entry) -> Result<Option<PathBuf>, Fault> {
     let is_dir = entry.name.ends_with('/');
-    let components = crate::path::parse(&entry.name).components;
+    let mut parts = crate::path::parse(&entry.name).names().peekable();
     let mut at = root.to_path_buf();
-    for (index, part) in components.iter().enumerate() {
-        if index + 1 == components.len() && !is_dir {
+    while let Some(part) = parts.next() {
+        if parts.peek().is_none() && !is_dir {
             return Ok(Some(at.join(part)));
         }
         at.push(part);

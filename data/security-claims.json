@@ -13711,6 +13711,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/path.rs",
+      "path": "a path of many parts is counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/path.rs::a_long_path_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/regex.rs",
       "path": "a pattern's work is bounded",
       "state": "guarded",

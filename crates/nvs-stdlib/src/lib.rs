@@ -663,6 +663,10 @@ mod tests {
     /// limits. Declared here for the reason above.
     pub(crate) mod silent;
 
+    /// The measure of a call past its memory limit. Declared here for the
+    /// reason above.
+    pub(crate) mod limit;
+
     /// A snapshot built from the text an operator would have written, for the
     /// reason `nvs_runtime::capability`'s own cases state: the boot path
     /// deserializes, so a case that constructed the typed tree directly would

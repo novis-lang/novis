@@ -8,9 +8,16 @@
 /// the root, and the relative path's parts are appended, written with `Core\Path::SEPARATOR`.
 pub(crate) fn join(base: &str, relative: &str) -> String {
     let parts = super::parse(base);
-    let mut components = parts.components.clone();
-    components.extend(super::parse(relative).components);
-    super::render(&parts, &components)
+    let mut out = String::with_capacity(base.len() + relative.len() + 2);
+    super::push_root(&mut out, &parts);
+    let floor = out.len();
+    for name in parts.names().chain(super::parse(relative).names()) {
+        super::push_name(&mut out, floor, name);
+    }
+    if out.is_empty() {
+        out.push('.');
+    }
+    out
 }
 
 #[cfg(test)]
