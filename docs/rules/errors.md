@@ -376,6 +376,12 @@ ceiling, the refusal and the overshoot bound are the same numbers. `crates/nvs-r
 and `handle_alloc_error`, which aborts the process and every request on it — worse than the breach.
 It sits one level up, in the allocators that make a Novis `string`, `array` or object.
 
+**A request body kept in memory asks before each growth of its buffer.** `[limits] request_body`
+bounds one body, and the memory limit may have less room than that. So `Core\Request::body`, the form
+fields of a multipart body, `Core\Request\Part::readAll` and the held start of a part or a body stream
+ask for the whole new block, and the old block still counts while the bytes move. A refusal is the
+memory `FATAL` and no error of the body. The cost is one compare per piece from the wire.
+
 **An array the input decides to build is refused in front of its header.** A query string's or a
 form's bracket names open one array per `[]`, so their count is the input's. `NvsArray::try_new` asks
 the ceiling for the header, and the parse asks for the write that places it, before it makes either.
@@ -387,8 +393,10 @@ limit exists beside it. `NvsArray::new` stays for arrays whose count the runtime
 `::rows` ask for a field's place in its record, for each entry and string of a row, and for each
 chunk of a field that has not ended. `Core\Json::decode`, `::isValid`, `::decodeAs` and
 `Core\Request::json` ask for each array they open, for each element's or key's place in front of it,
-and for each string. `Core\Xml::parse` asks for each node and each attribute, and for the doubling
-of an element's attributes or children before it is made. `Core\Html::parse` and `::sanitize` ask
+and for each string. `Core\Xml::parse` and `Core\Xml\Reader::read` ask for each node and each
+attribute with its text, and for the doubling of an element's attributes or children before it is made.
+`Core\Zip` asks for each entry of the directory, and `Core\Zip::read` for each growth of the entry it
+holds and for the copy it returns. `Core\Html::parse` and `::sanitize` ask
 for each node's room in the arena, for each doubling of the arena or of an element's children or
 attributes, and for each string they copy. A refusal ends the parse with the memory
 `FATAL`, so an upload
@@ -401,8 +409,10 @@ field already makes.
 **A whole source is read by one reader.** `read_bounded` in `crates/nvs-stdlib/src/byte_source.rs`
 asks the ceiling before each growth of its buffer, stops at `[limits] max_output`, and asks for the
 copy its caller makes. `Core\IO::read`, `::readText`, `::lines`, `::stdin` and `Core\Storage::get`
-read through it. Any other `read_to_end` or `read_to_string` in `nvs-stdlib` sits behind a `take`
-whose piece was asked first, and `no_member_reads_a_whole_source_outside_the_bounded_reader` fails on
+read through it. `read_up_to` beside it reads a part of an open file for `Core\IO\File::read`,
+`::readBytes` and every member that takes a file as its source. It asks for the whole new block, and
+sizes the second one from the file, so the bytes move once. Any other `read_to_end` or
+`read_to_string` in `nvs-stdlib` sits behind a `take` whose piece was asked first, and `no_member_reads_a_whole_source_outside_the_bounded_reader` fails on
 one that does not. A stored object of any size stops at the ceiling inside the read. The cost is one
 compare per growth.
 
@@ -619,6 +629,14 @@ Because it writes unconditionally, it is bounded against the disk it writes to. 
 rotates under a retention bound, `[log] max_size` and `[log] keep`, and repeated identical records
 inside a window coalesce into one record carrying a `count`. Both bounds sit on the sink, so no
 caller has to be trusted to be rare.
+
+It is bounded against the request's memory too. A visitor may have written a part of an error's
+message, so a record keeps the first 16 KiB of one and says how many bytes it left out. `$e->message`
+is whole in the program. Where the request has no room for the rest of the record, the floor writes a
+small form: the level, the message, each short field and the innermost 64 frames. **A request at its
+memory limit still gets its report**, because the small form is written with no question. It costs at
+most a few hundred kilobytes past the limit, once per report. Declined: a whole report or none, which
+loses the error exactly where the limit was met.
 
 **It also restores the terminal**, before it writes and before it gives up. A CLI program holding
 raw mode, a hidden cursor or a live region has put the operator's shell into a state only this

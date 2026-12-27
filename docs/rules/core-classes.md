@@ -1384,8 +1384,9 @@ For every other name the later set's value replaces the earlier one, `false` and
 
 **What it costs** ([`programs/memory-priority`](programs.md#programs-memory-priority)). `attributes` is one pass over the map that writes
 the answer's bytes, and the checks are one scan of each name and value. `mergeAttributes` makes one new
-array per call. Both are per request and freed with it; nothing is cached and nothing grows with
-traffic.
+array per call and copies no value but the classes it cuts out of a string. Each asks the memory limit
+before it grows, because an escaped value is up to six times as long as its text. Both are per request
+and freed with it; nothing is cached and nothing grows with traffic.
 
 **Declined:**
 - **A template that tracks HTML positions and checks `href="{$url}"` itself.**
@@ -1713,7 +1714,12 @@ attribute value in raw HTML, and a tab that makes a block quote marker on a
 continuing line indented four columns, which ends the quote. One patch adds what
 `toHtmlEach` needs ([`core-classes/markdown-chunks`](core-classes.md#core-classes-markdown-chunks)): a parser over one segment reads the
 document's reference and footnote definitions and its expansion fuel from outside its text, and
-reports where its top-level blocks start and end after the block pass alone. comrak's quadratic autolink
+reports where its top-level blocks start and end after the block pass alone. One patch bounds the
+memory of a parse: the engine calls a function before each of its tables grows, and the renderer asks
+the request's `memory` limit there and before each list of its own tree grows, because one MiB of short
+lines makes hundreds of MiB of nodes. A refusal is the `FATAL` of that limit. It costs one compare per
+push. The function is an argument and no thread-local, because a callback may park inside a render and
+another task of the core would then find it. comrak's quadratic autolink
 scan fails criterion (b), and it is three times slower. A patched engine is vendored under `vendor/`
 with an entry in `[patch.crates-io]`, as `html5ever` is. A `\` in a link title is always an escape,
 as in CommonMark 0.31.2 and in cmark since its issue 607, so `[a](/u "\")` is text. cmark-gfm and
@@ -4892,13 +4898,18 @@ the parsed message, per message read, freed with its last reference. An app that
 nothing, and an `.eml` without S/MIME or uuencode pays one type check per part. An opened S/MIME
 layer or a decoded block holds its content once more, which is under the size of its input.
 
-**The parser's work is bounded inside it.** One parse reads no clock and no memory limit, so the copy in
+**A parse stops at the request's memory limit.** A header line of three bytes takes a record of about 50, and
+each opened S/MIME layer is a copy beside the outer ones. So each table of the parser asks the limit before it
+grows (`vendor/mail-parser/src/growth.rs`), and so does each copy of a part and each uuencoded file. A refusal ends the request with the
+limit's `FATAL`. Declined: a fixed number of header lines, which still passes a small limit.
+
+**The parser's work is bounded inside it.** One parse reads no clock, so the copy in
 `vendor/mail-parser` keeps its work in step with the message. One written parameter name gives at most one
 language parameter, because each is a copy of the name. A multipart whose boundary is longer than 256
 bytes is one text part, because each line that starts with `--` is compared with it. RFC 2046 allows 70.
 A multipart whose delimiter never comes scans the rest of the message. After such scans of 32 times the
 message's length, or 64 MiB for a short one, each further multipart is one text part too. Declined: a poll
-of the deadline inside the parser, which is a wider patch and would still not bound the memory.
+of the deadline inside the parser, because the bounds above already end the work.
 
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:
 - `Bounce`: a `multipart/report; report-type=delivery-status` (RFC 3464) with a `failed` recipient.
@@ -5063,6 +5074,12 @@ message holds its raw bytes and the decoded values, about 2 to 3 times the file,
 to the request and freed with its last reference. While it runs, compressed RTF needs up to 9 times
 its stream, and a rebuilt embedded message one more copy of its bytes.
 
+**Reading a file stops at the request's memory limit.** An open RTF group takes a record of 16 times its
+one byte, and a property of 16 bytes a larger entry. Text in a code page of one byte takes up to three times
+its bytes. So each copy, each decoded text and each table asks the limit before it grows. A refusal ends the
+request with the limit's `FATAL`. It costs one comparison per value. Declined: a fixed number of open groups
+or properties, which still passes a small limit.
+
 **Declined:**
 - **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
   can be many gigabytes, it does not fit a value read once per request, and it is migration work.
@@ -5107,7 +5124,9 @@ over the host's TCP and TLS as `Core\Mail` drives SMTP. A folder name and every 
 encoded as a quoted string or a literal, so no value ends a command. Folder names are decoded from
 modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
 because a script polls and a session holds a selected folder. `fetch` reads `RFC822.SIZE` first, and a
-message larger than the request's remaining memory is an `IOError` before its body is read.
+message larger than the request's remaining memory is an `IOError` before its body is read. A response
+whose decoded form could pass the memory limit is the request's `FATAL` before it is decoded, because
+short items decode to many times the bytes of their line.
 
 **The writes.** `move` uses `MOVE` (RFC 6851) when offered, else `COPY` and `UID EXPUNGE` (RFC 4315)
 of that one UID. `delete` sets `\Deleted` and runs `UID EXPUNGE` of that one UID, never a plain
@@ -6196,7 +6215,8 @@ operator raises `max_decompressed` for that deployment. The defaults are chosen 
 that has not thought about them.
 
 - **Memory:** for a held decode, the output buffer, at most the smaller of the two numbers, held by
-  the request that asked for it. A streamed decode holds nothing resident beyond one input window,
+  the request that asked for it. The buffer asks `[limits] memory` before each growth, and so does the
+  output of `Core\Compress::compress`. The codec's own window and tables are not asked for. A streamed decode holds nothing resident beyond one input window,
   one output block of 64 KiB each, and the inflater's state, whatever its ceiling. Nothing else
   outlives the call.
 

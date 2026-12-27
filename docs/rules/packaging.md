@@ -4349,19 +4349,22 @@ is counted once: the host's copy of a value the guest passes or returns is an al
 request, which the request's allocator counts as it counts any other. Nothing measures it a second
 time. A crossing is bounded by the hostcall fuel, which is what the request has left when the call
 starts, and the call asks the request's memory after it lowers the arguments and again after it
-lifts the results. A request over its ceiling at either point ends at the memory limit. So a 40 MiB
+lifts the results. A request over its ceiling at either point ends at the memory limit. Each copy of
+an argument is asked for before it is made, because one text in many entries of an array is one copy
+per entry (`an_argument_that_crosses_stops_at_the_memory_limit`). So a 40 MiB
 result is 40 MiB of the request's memory, not 80. Only guest linear memory, which is mapped and not
 allocated, is charged by hand. A
 host import that allocates a size the guest chose asks what the request has left before it allocates:
-random bytes, `as-bytes` on a lent file or a byte string, `append` to a `bytes`, and a header
-list, a header or a request body written through `wasi:http`. A size past it ends the call at the
+random bytes, `as-bytes` on a lent file or a byte string, `as-string`, `key` with a text key, `append`
+to a `bytes`, and a header list, a header or a request body written through `wasi:http`. A size past it ends the call at the
 memory limit, and nothing is allocated.
 
 **The epoch tick asks the request's memory beside its CPU deadline.** Whatever put the request over
 its ceiling — a logged line it holds until the call returns, a crossing value, an import that
 allocated — the next tick ends the call at the memory limit. So every import, present and future, is
 bounded without a charge of its own: between two ticks of 1 ms a guest makes the host allocate at
-most what its imports allocate in that time, which for the log is the lines it writes in 1 ms. A
+most what its imports allocate in that time, and a logged line
+asks first, so one past the limit is not kept. A
 send or a read the guest asks for after the crossing is answered with a failure and does nothing,
 and that answer wakes the guest, so a guest waiting on the host meets the same tick. Each
 instance's resource table holds at most `nvs_ext::handle::MOST` streams, pollables and descriptors,
