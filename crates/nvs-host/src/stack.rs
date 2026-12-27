@@ -259,6 +259,50 @@ pub fn suspendable<I: 'static, Y: 'static, R: 'static>(
     })
 }
 
+/// The address space [`on_deep_stack`] reserves, guard page excluded.
+///
+/// 8 MiB, the width of `nvs`'s own main thread. The one caller walks a syntax
+/// tree whose depth the parser bounds, and
+/// `a_parse_needs_none_of_its_callers_stack` in `nvs-stdlib` runs the deepest
+/// ones on a debug build, whose frames are several times a release build's.
+const DEEP_STACK_SIZE: usize = 8 << 20;
+
+/// Runs `f` on a stack of its own, wide enough for a native recursion whose
+/// depth is bounded but does not fit what is left of a task's stack.
+///
+/// A task's stack is [`TASK_STACK_SIZE`], and the program may have used most of
+/// it before it calls a member. So a member that recurses many levels deep
+/// cannot count on any part of it. `Core\Ast::parse` is the caller.
+///
+/// `f` must not call compiled Novis code and must not park. The context's
+/// recursion limit is armed for the task's stack, and a task that parks here
+/// would leave its frames on a stack the scheduler does not know. A panic in
+/// `f` goes on in the caller.
+///
+/// **What it spends:** [`DEEP_STACK_SIZE`] of address space per call, of which
+/// only the pages `f` touches are committed. Nothing parks here, so a core has
+/// at most one, and it is freed when the call returns. It also costs one
+/// reservation and one release, a few system calls per call.
+///
+/// # Errors
+///
+/// The operating system's error where it refuses to reserve the stack.
+pub fn on_deep_stack<R>(f: impl FnOnce() -> R) -> std::io::Result<R> {
+    // Miri cannot run a stack switch, and its own stack does not overflow.
+    if cfg!(miri) {
+        return Ok(f());
+    }
+    let stack = DefaultStack::new(DEEP_STACK_SIZE)?;
+    // The panic is caught on the stack it happened on, because `Fiber::around`
+    // needs its switch to return.
+    let ended = Fiber::new().around(|| {
+        corosensei::on_stack(stack, || {
+            native_frame(|| std::panic::catch_unwind(std::panic::AssertUnwindSafe(f)))
+        })
+    });
+    Ok(ended.unwrap_or_else(|panic| std::panic::resume_unwind(panic)))
+}
+
 /// A coroutine [`suspendable`] made.
 ///
 /// Every switch onto its stack is bracketed by a ThreadSanitizer fiber switch,
@@ -906,6 +950,23 @@ mod tests {
             "the program pool kept its burst"
         );
         assert_eq!(stacks.pooled(), 4, "a core keeps the cap once per pool");
+    }
+
+    /// [`on_deep_stack`] runs a frame wider than a task's whole stack, gives
+    /// its result back, and lets a panic go on in the caller.
+    #[test]
+    #[cfg_attr(miri, ignore = "it switches stacks, which Miri cannot run")]
+    fn a_deep_stack_holds_more_than_a_task_and_passes_a_panic_on() {
+        let given = std::hint::black_box(7_u8);
+        let read = on_deep_stack(|| {
+            let frame = std::hint::black_box([given; 2 * TASK_STACK_SIZE]);
+            std::hint::black_box(&frame)[TASK_STACK_SIZE]
+        })
+        .expect("a deep stack");
+        assert_eq!(read, given);
+        let ended = std::panic::catch_unwind(|| on_deep_stack(|| panic!("on the deep stack")));
+        let panic = ended.expect_err("the panic did not reach the caller");
+        assert_eq!(panic.downcast_ref::<&str>(), Some(&"on the deep stack"));
     }
 
     #[test]

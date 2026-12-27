@@ -1,0 +1,37 @@
+<?nvs
+// Attack: a program parses text with thousands of declarations inside each other,
+// and text that makes the parser start again at each word. Each parse should end
+// quickly with an error, and the program should go on.
+
+array<string> $units = [
+    'class ',
+    'interface ',
+    'enum A { public ',
+    'extend A { ',
+    'tainted ',
+    'int|',
+];
+foreach ($units as string $unit) {
+    try {
+        Core\Ast::parse('<?nvs ' . Core\Str::repeat($unit, 20000));
+        echo $unit, "accepted\n";
+    } catch (ParseError $refused) {
+        echo $unit, "refused\n";
+    }
+}
+
+// A long chain after `new`.
+try {
+    Core\Ast::parse('<?nvs $x = new $a' . Core\Str::repeat('[0]', 20000) . ';');
+    echo "chain accepted\n";
+} catch (ParseError $refused) {
+    echo "chain refused\n";
+}
+
+// Many braces in one template.
+try {
+    Core\Ast::parse('<?nvs $x = html`' . Core\Str::repeat('{a::', 200000) . '`;');
+    echo "braces read\n";
+} catch (ParseError $refused) {
+    echo "braces refused\n";
+}

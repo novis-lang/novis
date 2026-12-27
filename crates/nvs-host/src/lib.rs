@@ -182,7 +182,7 @@ pub use scheduler::{
     spawn_child_next, spawn_root, suspend, suspend_current,
 };
 pub use slice::SliceClock;
-pub use stack::{Suspendable, TASK_STACK_SIZE, suspendable};
+pub use stack::{Suspendable, TASK_STACK_SIZE, on_deep_stack, suspendable};
 #[doc(hidden)]
 pub use thread_state::{ThreadState, thread_state};
 pub use timer::{DeadlineView, Timers, park_until, park_until_past, sleep, wait_until_past};

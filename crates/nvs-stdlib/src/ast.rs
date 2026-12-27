@@ -456,10 +456,10 @@ const OFFSET_DOC: MethodDoc = MethodDoc {
 /// One instance per node of the walk, built bottom-up, each of its own
 /// production's class.
 ///
-/// Recursion rather than an explicit stack because the parser's own nesting
-/// limit already bounds the depth at 96 levels — see `nvs_syntax::parser`'s
-/// depth guard, which is the reason this cannot be handed a tree deep enough
-/// to matter.
+/// Recursion and no explicit stack, because [`shaped`] runs it on a deep stack
+/// and the parser bounds the depth. That bound is more than its 96 levels: a
+/// chain such as `$a->b->b` is one tree level per link, so chains inside
+/// parentheses nest a tree some hundred levels deep.
 ///
 /// `positions` is [`nvs_syntax::walk::Located::positions`], consumed in the
 /// post-order this recursion builds in.
@@ -542,17 +542,24 @@ fn slot_of(args: &[Value], index: usize, member: &str) -> Result<Value, Fault> {
 }
 
 /// Appends every node of `children` and of their own children to `out`, each
-/// with a reference of its own.
+/// with a reference of its own and each before the nodes inside it.
+///
+/// A loop with a list of the open levels, because a tree may nest deeper than
+/// the stack a program has left. The list has one entry per level.
 fn flatten(children: &Value, out: &mut NvsArray) {
-    let Some(array) = children.array_ptr() else {
-        return;
-    };
-    let array = crate::arr::borrowed(array);
-    let mut from = 0usize;
-    while let Some(slot) = array.next_slot(from) {
-        let child = array
-            .value_at(slot)
-            .expect("next_slot only names live entries");
+    let mut open = vec![(*children, 0usize)];
+    while let Some((level, from)) = open.last_mut() {
+        let next = level.array_ptr().and_then(|array| {
+            let array = crate::arr::borrowed(array);
+            let slot = array.next_slot(*from)?;
+            Some((slot, array.value_at(slot)))
+        });
+        let Some((slot, child)) = next else {
+            open.pop();
+            continue;
+        };
+        *from = slot + 1;
+        let child = child.expect("next_slot only names live entries");
         #[expect(
             unsafe_code,
             reason = "the entry is owned by the children array it was read from, \
@@ -564,10 +571,8 @@ fn flatten(children: &Value, out: &mut NvsArray) {
         let child = unsafe { OwnedValue::retained(child) }.into_raw();
         out.append(child);
         if let Some(receiver) = child.obj_ptr() {
-            let grandchildren = crate::instance::slot(receiver, CHILDREN_SLOT);
-            flatten(&grandchildren, out);
+            open.push((crate::instance::slot(receiver, CHILDREN_SLOT), 0));
         }
-        from = slot + 1;
     }
 }
 
@@ -607,40 +612,54 @@ nvs_runtime::nvs_helper! {
                 args[0].tag_byte()
             ))
         })?;
-        // The name is what a diagnostic would print for this text, and there
-        // is no file behind it — the member is the whole of its provenance.
-        // The parser's own tree asks the budget nothing, and is many times
-        // the size of its source. So the parse reads the ceiling and the
-        // deadline before each statement and once per batch of tokens, and a
-        // source too large for the request stops there. The breach is read at
-        // that moment, while the tree is still held, so it names the reading
-        // the request reached.
-        let mut breach = None;
-        let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
-        let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut || {
-            breach = past_ceiling(ctx).err();
-            breach.is_none() && !deadline.poll()
-        });
-        if let Some(fault) = breach {
-            return Err(fault);
-        }
-        past_ceiling(ctx)?;
-        deadline.finish(ctx, "Core\\Ast::parse")?;
-        let parsed = parsed
-            .map_err(|message| {
-                Fault::thrown_as(
-                    ThrownClass::Parse,
-                    format!("Core\\Ast::parse(): {message}"),
-                )
-            })?;
-        let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
-        instance_of(
-            ctx,
-            &parsed.tree,
-            &mut parsed.positions().into_iter(),
-            &mut deadline,
-        )
+        // The parse, the walk, the shaping and the drop of the parser's own
+        // tree each recurse as deep as the text nests, and a chain nests the
+        // tree deeper than the parser's own limit. So they run on a stack of
+        // their own, whatever is left of the task's. None of them calls
+        // compiled code or parks.
+        nvs_host::on_deep_stack(|| shaped(ctx, source)).map_err(|why| {
+            Fault::thrown(format!(
+                "Core\\Ast::parse(): the parse could not reserve its stack: {why}"
+            ))
+        })?
     }
+}
+
+/// `source` parsed and shaped into nodes, which recurses as deep as it nests.
+///
+/// # Errors
+///
+/// A `ParseError` for a source with an error, and the `FATAL` of a limit.
+fn shaped(ctx: &nvs_runtime::Ctx, source: &str) -> Result<Value, Fault> {
+    // The name is what a diagnostic would print for this text, and there
+    // is no file behind it — the member is the whole of its provenance.
+    // The parser's own tree asks the budget nothing, and is many times
+    // the size of its source. So the parse reads the ceiling and the
+    // deadline before each statement and once per batch of tokens, and a
+    // source too large for the request stops there. The breach is read at
+    // that moment, while the tree is still held, so it names the reading
+    // the request reached.
+    let mut breach = None;
+    let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+    let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut || {
+        breach = past_ceiling(ctx).err();
+        breach.is_none() && !deadline.poll()
+    });
+    if let Some(fault) = breach {
+        return Err(fault);
+    }
+    past_ceiling(ctx)?;
+    deadline.finish(ctx, "Core\\Ast::parse")?;
+    let parsed = parsed.map_err(|message| {
+        Fault::thrown_as(ThrownClass::Parse, format!("Core\\Ast::parse(): {message}"))
+    })?;
+    let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+    instance_of(
+        ctx,
+        &parsed.tree,
+        &mut parsed.positions().into_iter(),
+        &mut deadline,
+    )
 }
 
 nvs_runtime::nvs_helper! {
@@ -829,6 +848,68 @@ mod tests {
     /// A source of many statements builds a tree past the memory limit, and
     /// the walk stops at the limit.
     // covers: Core\Ast::parse
+    /// The member and `nodes()` work with a small stack left, for every way a
+    /// text nests: declarations, types, operators, and chains in parentheses,
+    /// whose tree is several times deeper than the parser's own limit.
+    #[test]
+    #[cfg_attr(miri, ignore = "it switches stacks, which Miri cannot run")]
+    fn a_parse_needs_none_of_its_callers_stack() {
+        // Chains as long as the parser takes at each level of parentheses.
+        let mut chains = "$a".to_owned();
+        for links in (1..17).map(|level| level * 5) {
+            chains = format!("({chains}{})", "->b".repeat(links));
+        }
+        let run = move || {
+            for unit in [
+                "class ",
+                "enum A {",
+                "new class {",
+                "extend A {",
+                "class A { public int $x { get { ",
+                "callable(int $x): ",
+                "?array<",
+                "$x = clone ",
+                "[",
+                "(",
+                "fn() => ",
+                "if (1) { ",
+            ] {
+                let source = OwnedValue::text(&format!("<?nvs {}", unit.repeat(1000)));
+                let mut ctx = Ctx::new(OutputSink::Sink);
+                let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
+                assert!(answered.is_err(), "`{unit}` a thousand times was accepted");
+            }
+            let source = OwnedValue::text(&format!("<?nvs $x = {chains};"));
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
+            let tree = tree.unwrap_or_else(|_| panic!("{:?}", ctx.take_pending()));
+            #[expect(
+                unsafe_code,
+                reason = "this test owns the one reference `parse` answered with"
+            )]
+            let tree = unsafe { OwnedValue::from_raw(tree) };
+            let nodes = call(
+                super::nvs_core_ast_node_nodes::HELPER,
+                &mut ctx,
+                &[tree.get()],
+            )
+            .expect("a node has nodes");
+            #[expect(
+                unsafe_code,
+                reason = "this test owns the one reference `nodes` answered with"
+            )]
+            let nodes = unsafe { OwnedValue::from_raw(nodes) };
+            let array = nodes.get().array_ptr().expect("`nodes` gives an array");
+            assert!(crate::arr::borrowed(array).count() > 680);
+        };
+        std::thread::Builder::new()
+            .stack_size(256 << 10)
+            .spawn(run)
+            .expect("a thread")
+            .join()
+            .expect("the parses end");
+    }
+
     #[test]
     fn a_tree_past_the_memory_limit_stops_the_parse_at_the_limit() {
         // Under Miri, a sixteenth of the limit and of the statements, so the

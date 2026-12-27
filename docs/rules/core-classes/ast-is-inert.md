@@ -36,7 +36,9 @@ request, so its bounds hold at run time as they do at compile time: nesting past
 parse with an error, and once it stops, the rest of the input costs at most one step per token. A type
 declared in a class body, a link of a chain and a `tainted` or `secret` each count as a level. The
 parse ends soon after its first error that no trial can undo, and keeps that error alone. It reads
-`memory`, `cpu_time` and `wall_time` before each statement and once per 1,024 tokens. The
+`memory`, `cpu_time` and `wall_time` before each statement and once per 1,024 tokens. The parse, the
+walk and the shaping run on a stack of their own of 8 MiB, because the tree may nest several hundred
+levels deep and the program may have used most of its own stack. The
 same seed corpus the parser's fuzz target reads is replayed through `Core\Ast::parse`, and a fuzz
 target of its own drives the member with arbitrary input.
 
@@ -44,6 +46,11 @@ target of its own drives the member with arbitrary input.
 charged to the request that called `parse` and freed with the tree. The source's line table is held
 only for the length of the call.
 
+The stack of the parse is reserved for the length of the call, and only the pages it touches are
+committed. Nothing waits during the call, so a core has at most one.
+
 **Declined:**
+- **A check of the program's own stack at each level.** The drop of the parser's tree recurses too and
+  can check nothing, and the same text would then parse or fail by how deep its caller is.
 - **An untyped array for the tree.** That is the `mixed`-shaped shortcut `rule:types/declaration`
   closes everywhere else.

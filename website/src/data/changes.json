@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ast::parse"
+      ],
+      "text": "`Core\\Ast::parse` now throws a `ParseError` for text with thousands of declarations inside each other. Before, such text could end the whole process. Some long texts could also keep a server core busy long after `cpu_time`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::parse",
         "Core\\Html::sanitize"
       ],
