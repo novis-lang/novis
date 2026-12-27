@@ -651,6 +651,31 @@ fn a_lowered_ceiling_reports_what_was_held_under_it_and_keeps_the_peak() {
     );
 }
 
+/// An object or an array asks for no header of its own, so the append of one
+/// checks the balance also where the store has room.
+///
+/// The limits differ, because a store that grows close to the ceiling would
+/// be refused there and hide a missing check.
+#[test]
+fn an_array_of_arrays_stops_at_the_ceiling_between_two_growths() {
+    for limit in (1..=16).map(|step: usize| step << 20) {
+        let ctx = ctx_under(limit);
+        let mut rows = NvsArray::new();
+        while !budget::refused() {
+            rows.append(Value::array(NvsArray::new()));
+        }
+        let past = ctx.memory_peak().saturating_sub(limit);
+        assert!(
+            past < 4096,
+            "the rows went {past} bytes past a ceiling of {limit}"
+        );
+        assert!(
+            ctx.over_memory_limit(),
+            "the refused append is not reported"
+        );
+    }
+}
+
 /// The breach a refusal is reported as names what the request held when it was
 /// refused, and what it asked for — not the reading at the poll.
 ///

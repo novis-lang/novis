@@ -1724,19 +1724,27 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - The new tests of `wire.rs`, `transport.rs` and `tls_fix.rs` are green, and none was run on the old code. Clippy is green.
 - Not run: every other test, also `ssh_auth.rs`, `ssh_interop.rs` and `ssh_transport.rs` of `nvs-ssh`, which reach the changed sign-in. The proofs and stamps of the members in the entry may be stale.
 
+**A member that returns an array of objects stops at the memory limit between two growths.** It has an entry with a vector.
+
+- `may_write` (`crates/nvs-runtime/src/array.rs`) checks the balance as an array takes an object or an array from Rust. So every member that builds with `append`, `set`, `replace` or `set_index` has it, and `instance::build` still asks for nothing. It costs one comparison per stored object or array.
+- With the check taken out, `Core\Ldap\Entry::sids` with 131,072 values went 4.4 MB past its limit, and it goes 0.5 MB past now. That is the old store of the list, the known moment. A list of empty arrays went 131 KB past a limit of 1 MiB.
+- `Core\Db\Connection::executeMany` with 100,000 empty sets asks for its list of sets and for the views it sends. With the first ask alone it went 5.4 MB past the limit.
+- `last_attempt_error` (`queue.rs`) reads the last entry of `errors` into a struct with borrowed texts, and builds no `serde_json::Value`. Only somebody who writes the table can make a large one, so it is judged no hole. An entry that names one field twice gives no error now, and before the last one won. That reader was not run on the old code.
+- A search by a reader listed 16 loops that build objects and 11 that build arrays. The session read ten of them, and each stores through `append`. It is not known whether any keeps its objects in a `Vec` first.
+- Run by name and green: `an_array_of_arrays_stops_at_the_ceiling_between_two_growths` (`tests/refusal.rs`), `many_sids_stop_at_the_memory_limit`, `the_bound_values_of_a_statement_stop_at_the_memory_limit` and `the_last_error_is_the_newest_entry_capped_and_checked`.
+- Not run: every other test. These may be red: a test that builds an array under a limit it has already passed and expects the object to be stored, and a cost guard that counts the instructions of a member with a list of objects. The proofs and stamps of the members in the entry may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**An event, the steps of a path and the names of `grants` stop at the memory limit.** It is one commit with a vector, and the register has six new rows.
+**A member that returns an array of objects checks the memory limit for each one.** The check is in the array and not at each member. `executeMany` asks for its lists of sets, and a stored job error is read without a tree of values. It is one commit with a vector.
 
-- `Core\Sse::send`, `Core\Reflect::steps` and `Core\Queue::push` built their result or copies with no ask.
-- The rest of a server's texts is cut in an error too: a redirect, a certificate's names and an SSH text.
-- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
+- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The four tests, clippy and `bun nv security-claims --check` are green.
 
-The session before it bounded the texts of PostgreSQL, MySQL, LDAP, IMAP, FTP, SFTP and the shared store. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+The session before it bounded `Core\Sse::send`, `Core\Reflect::steps` and `Core\Queue::push`. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1752,13 +1760,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: members that build an array of objects.** Start at `crates/nvs-stdlib/src/instance.rs:1804`. `build` makes an object and asks for nothing, and an array asks only where it grows. So many objects may land between two growths. That was 9.4 MB of the hole of `Core\Reflect::steps`.
-  - Search for `instance::build` inside a loop whose count comes from an argument or a server's reply. Write the test first, with `most_past_the_limit`. The fix is `nvs_runtime::affordable(Some(0), member)?` once per row.
-  - Weigh one ask inside `NvsObj::new` or `build` instead. It would end the pattern for every member, and it costs one check per object.
-- [ ] **Second: what a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/queue.rs:6865`.
-  - `last_attempt_error` parses the `errors` column into a `serde_json::Value`, about 16 times its bytes. Only a row that somebody else wrote is large. The rows of `Core\Queue::jobs` keep that text too.
-  - `batch_of` (`db/bind.rs:884`): one `Binds` per set, and the values of each set. `afford_values` asks for the values of one set. Many small sets were not measured.
-  - An SFTP `NAME` reply of 256 KiB may have about 21,800 names, by reading (`Reply::decode`, `crates/nvs-ssh/src/sftp.rs`), each with two `Vec`s and its attributes. The names of the server's extensions stay with a pooled connection. Neither was measured.
+- [ ] **First: objects that a member keeps in a `Vec` or a map before it stores them.** Start at `crates/nvs-stdlib/src/regex.rs:2308`. An array checks the balance for each object it takes from Rust (`may_write`, `crates/nvs-runtime/src/array.rs`). A `Vec<Value>` does not.
+  - Search for `Vec<Value>` and `collect` beside `instance::build`. The fix there is `nvs_runtime::affordable(Some(0), member)?` once per row.
+  - A refused `append` lets the loop go on. It ends at the member's return, or at `cpu_time` where the loop polls. Loops with no poll over a long list were not searched.
+- [ ] **Second: what a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
+  - An SFTP `NAME` reply of 256 KiB may have about 21,800 names, by reading (`Reply::decode`, `crates/nvs-ssh/src/sftp.rs`), each with two `Vec`s and its attributes. By that count it is about 2.5 MB for one reply. The names of the server's extensions stay with a pooled connection. Neither was measured.
+  - `attempt_errors` (`queue.rs:1477`) still parses the whole `errors` column into a `serde_json::Value` at each failed attempt.
   - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
   - `limits_of` (`queue.rs`) was judged by reading: the value is quoted in the error. Whether a very long value is accepted as a limit was not checked.
   - The reader found nothing in `objmap.rs`, `objset.rs`, `db/column.rs` and `cache.rs`. It read `queue.rs`, `cache.rs`, `test.rs` and `reflect.rs` only where a search by text hit, and `db/mod.rs` by a search alone.
@@ -1771,7 +1778,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. The other crates were not searched for quotes, except the files of `nvs-runtime` that a script listed.
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
-- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured.
+- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. The store of a sole array that is full (the known moment) was measured once, 0.5 MB in `Core\Ldap\Entry::sids`. `chunk` stops at the limit, by one run of a test that is not in the tree.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.

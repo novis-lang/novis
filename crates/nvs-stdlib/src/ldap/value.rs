@@ -340,6 +340,32 @@ mod tests {
         Value::text(name)
     }
 
+    /// A server decides how many values an attribute has, and `sids` makes an object for each.
+    /// The list checks the balance as it stores one, so it stops between two growths. What is
+    /// left is the old store of the list, which is there until its entries have moved.
+    // covers: Core\Ldap\Entry::sids
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn many_sids_stop_at_the_memory_limit() {
+        let entry = entry_value(nvs_ldap::Entry {
+            dn: DN.to_owned(),
+            attributes: vec![nvs_ldap::Attribute {
+                name: "tokenGroups".to_owned(),
+                values: vec![SID.to_vec(); 1 << 17],
+            }],
+        });
+        let name = named("tokenGroups");
+        let past = crate::tests::limit::most_past_the_limit(
+            nvs_core_ldap_entry_sids::HELPER,
+            &[entry, name],
+        );
+        for value in [entry, name] {
+            #[expect(unsafe_code, reason = "this test owns the one reference of each")]
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+        }
+        assert!(past < 1 << 20, "{past} bytes past the limit");
+    }
+
     fn read(
         ctx: &mut Ctx,
         member: nvs_runtime::Helper,

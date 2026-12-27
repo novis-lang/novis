@@ -6855,6 +6855,20 @@ fn last_entry(errors: &str) -> Option<&serde_json::value::RawValue> {
     last
 }
 
+/// What a status reads of one entry of the `errors` document. Every other field is skipped, and a
+/// text with no escape is borrowed, so an entry of any size builds no tree of values.
+#[derive(serde::Deserialize)]
+struct AttemptEntry<'a> {
+    at: i64,
+    #[serde(borrow)]
+    class: std::borrow::Cow<'a, str>,
+    #[serde(borrow)]
+    message: std::borrow::Cow<'a, str>,
+    /// Read apart, because an entry whose wait is no whole number still has its message.
+    #[serde(borrow, default, rename = "retryAfter")]
+    retry_after: Option<&'a serde_json::value::RawValue>,
+}
+
 /// The last entry of a job's `errors` document as a `Core\Queue\AttemptError`, or `None` when the
 /// document has no entry this reader understands.
 ///
@@ -6863,18 +6877,19 @@ fn last_entry(errors: &str) -> Option<&serde_json::value::RawValue> {
 /// than failing on it. A status that threw over its error history would hide the state, which is
 /// the part a caller always needs.
 fn last_attempt_error(errors: &str) -> Option<Value> {
-    let parsed: serde_json::Value = serde_json::from_str(last_entry(errors)?.get()).ok()?;
-    let last = parsed.as_object()?;
-    let class = last.get("class")?.as_str()?;
-    let message = last.get("message")?.as_str()?;
-    let started_at =
-        crate::time::instant_at_nanos(i128::from(last.get("at")?.as_i64()?) * 1_000_000)?;
+    let text = last_entry(errors)?.get();
+    // A text with an escape is copied once, through a buffer that doubles.
+    if !nvs_runtime::budget::affords(text.len().saturating_mul(3)) {
+        return None;
+    }
+    let last: AttemptEntry<'_> = serde_json::from_str(text).ok()?;
+    let started_at = crate::time::instant_at_nanos(i128::from(last.at) * 1_000_000)?;
     // Milliseconds, as [`attempt_errors`] writes them, and absent for an error with no hint and
     // for a give-up, which has no wait.
     // A wait below zero is no wait, and only a hand-written row can hold one.
     let retry_after = last
-        .get("retryAfter")
-        .and_then(serde_json::Value::as_i64)
+        .retry_after
+        .and_then(|wait| wait.get().parse::<i64>().ok())
         .filter(|millis| *millis >= 0)
         .map_or_else(Value::null, |millis| {
             crate::time::duration_of(millis.saturating_mul(1_000_000))
@@ -6884,8 +6899,8 @@ fn last_attempt_error(errors: &str) -> Option<Value> {
     Some(crate::instance::build(
         &ATTEMPT_ERROR,
         [
-            Value::text(class),
-            Value::text(&capped(message)),
+            Value::text(&last.class),
+            Value::text(&capped(&last.message)),
             crate::time::instant_built(started_at),
             retry_after,
         ],
@@ -11130,6 +11145,21 @@ mod tests {
         .expect("a built AttemptError reads");
         assert_eq!(no_wait.bits(), nvs_runtime::Value::null().bits());
 
+        // An entry that somebody else wrote may have a large field that no status reads.
+        let wide = format!(
+            r#"[{{"at":1,"class":"X","message":"a\nb","retryAfter":"soon","more":[{}1]}}]"#,
+            "1,".repeat(500_000)
+        );
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            if let Some(error) = super::last_attempt_error(&wide) {
+                #[expect(unsafe_code, reason = "the reader gave this test the one reference")]
+                drop(unsafe { nvs_runtime::OwnedValue::from_raw(error) });
+            }
+        });
+        assert!(past < 64 << 10, "{past} bytes past the limit");
+        let loose =
+            super::last_attempt_error(&wide).expect("an entry with more fields still reads");
+
         for unreadable in ["", "[]", "{}", "[1]", "[{\"class\":\"X\"}]", "[{}] x"] {
             assert!(
                 super::last_attempt_error(unreadable).is_none(),
@@ -11142,7 +11172,9 @@ mod tests {
                       rather than consumed its arguments"
         )]
         unsafe {
-            for value in [error, class, message, started, wait, negative, no_wait] {
+            for value in [
+                error, class, message, started, wait, negative, no_wait, loose,
+            ] {
                 drop(nvs_runtime::OwnedValue::from_raw(value));
             }
         }

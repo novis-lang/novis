@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ldap\\Entry::sids",
+        "Core\\Db\\Connection::executeMany",
+        "Core\\Queue::jobs"
+      ],
+      "text": "A `Core` method that returns an array of objects now checks the `memory` limit for each object. Before, it checked only when the array needed more room. So `Core\\Ldap\\Entry::sids` could use about 4 MB more than the limit for an attribute with many values. `executeMany` now also checks the limit for a batch with many empty sets. `Core\\Queue::jobs` no longer reads the unused parts of a stored error into memory."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Sse::send",
         "Core\\Reflect::steps",
         "Core\\Queue::push",

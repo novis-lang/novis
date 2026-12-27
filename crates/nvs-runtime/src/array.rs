@@ -2303,17 +2303,23 @@ impl NvsArray {
         crate::budget::affords_store(ask)
     }
 
-    /// [`Self::affords_write`] for a write from Rust, asked only where the
-    /// write allocates: a handle that shares its storage, or storage that is
-    /// full. A write into room this handle owns asks nothing.
+    /// [`Self::affords_write`] for a write of `value` from Rust. A write that
+    /// allocates, into a handle that shares its storage or into full storage,
+    /// asks for that room. A write of an object or an array into room this
+    /// handle owns asks whether the balance is inside the ceiling, because
+    /// neither asked for its own header: without this, every object built
+    /// between two growths could land past the ceiling. A string asked for its
+    /// own bytes and a scalar has none, so their writes ask nothing there.
     ///
     /// This is what bounds every `Core` member that builds an array, with no
     /// check at the member (`rule:programs/memory-priority`'s one place that
     /// asks). What it spends: the growth arithmetic on every write, and one
-    /// comparison against the ceiling per reallocation.
-    fn may_grow(&self) -> bool {
+    /// comparison against the ceiling per reallocation and per object or array
+    /// written.
+    fn may_write(&self, value: Value) -> bool {
         if self.refcount() == 1 && self.header().table.borrow().growth_cost() == 0 {
-            return true;
+            return !matches!(value.tag(), Some(Tag::Object | Tag::Array))
+                || crate::budget::affords(0);
         }
         self.affords_write()
     }
@@ -2328,12 +2334,12 @@ impl NvsArray {
     /// write's own lookup gives the answer, so a decoder that refuses a
     /// repeated key asks nothing twice.
     ///
-    /// Where the request's memory ceiling refuses the write's growth, the
+    /// Where the request's memory ceiling refuses the write, the
     /// array is unchanged, `key` and `value` are released, and the answer is
     /// `false`. The breach is already recorded, so the request ends at its
     /// next poll.
     pub fn replace(&mut self, key: NvsStr, value: Value) -> bool {
-        if !self.may_grow() {
+        if !self.may_write(value) {
             drop(key);
             #[expect(
                 unsafe_code,
@@ -2399,7 +2405,7 @@ impl NvsArray {
     /// A write the memory ceiling refuses leaves the array unchanged and
     /// releases `value`, as [`Self::replace`] does.
     pub fn set_index(&mut self, index: i64, value: Value) {
-        if !self.may_grow() {
+        if !self.may_write(value) {
             #[expect(
                 unsafe_code,
                 reason = "the write took over `value`'s one reference and stores nothing"
@@ -2543,11 +2549,11 @@ impl NvsArray {
     /// array the *program* supplied and can, so it goes through
     /// [`Self::try_append`] and reports PHP's refusal instead.
     ///
-    /// Where the request's memory ceiling refuses the growth, the array is
+    /// Where the request's memory ceiling refuses the write, the array is
     /// unchanged and `value` is released. The breach is already recorded, so
     /// a producer may keep appending: each refused append allocates nothing.
     pub fn append(&mut self, value: Value) {
-        if !self.may_grow() {
+        if !self.may_write(value) {
             #[expect(
                 unsafe_code,
                 reason = "the append took over `value`'s one reference and stores nothing"

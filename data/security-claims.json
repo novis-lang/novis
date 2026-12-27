@@ -13876,7 +13876,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/arr.rs",
-      "path": "the tables that a member of an array keeps beside its result are counted against the memory limit before they grow, a list that the limit stops from becoming a map frees its values, no array grows after a refusal, a map asks for its whole index and for the list it becomes, and freeing an array allocates nothing",
+      "path": "the tables that a member of an array keeps beside its result are counted against the memory limit before they grow, a list that the limit stops from becoming a map frees its values, no array grows after a refusal, a map asks for its whole index and for the list it becomes, an array that a member builds checks the balance for each object or array it stores, and freeing an array allocates nothing",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/arr.rs::a_set_member_stops_at_the_memory_limit",
@@ -13885,6 +13885,8 @@
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_list_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_map_stops_at_the_memory_limit",
         "test:crates/nvs-runtime/src/array.rs::an_array_of_a_refused_request_grows_only_for_a_report_or_a_store",
+        "test:crates/nvs-runtime/tests/refusal.rs::an_array_of_arrays_stops_at_the_ceiling_between_two_growths",
+        "test:crates/nvs-stdlib/src/ldap/value.rs::many_sids_stop_at_the_memory_limit",
         "test:crates/nvs-runtime/src/array.rs::freeing_an_array_allocates_nothing",
         "test:crates/nvs-runtime/src/array.rs::freeing_an_array_of_arrays_allocates_nothing",
         "test:crates/nvs-stdlib/src/arr.rs::a_list_changed_in_place_stops_at_the_memory_limit",
@@ -13998,7 +14000,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/bind.rs",
-      "path": "each copy of a bound value that a statement makes for its driver, and the markers of a long list, are counted against the memory limit before they are allocated",
+      "path": "each copy of a bound value that a statement makes for its driver, the markers of a long list, and the list of the sets of a batch are counted against the memory limit before they are allocated",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/db/bind.rs::the_bound_values_of_a_statement_stop_at_the_memory_limit"
@@ -14280,6 +14282,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/queue.rs::the_copies_of_a_job_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "the last entry of a job's `errors` column is read without a tree of values, and its copies are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue.rs::the_last_error_is_the_newest_entry_capped_and_checked"
       ]
     },
     {

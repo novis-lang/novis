@@ -496,6 +496,22 @@ impl Binds {
         }
     }
 
+    /// The bytes that a batch of `sets` allocates to send them: a list of the
+    /// sets' views and one of its slices, or SQLite's list of moved sets, and
+    /// one borrowed slice per value. **Cost:** one addition per set.
+    pub(super) fn views_len(sets: &[Self]) -> usize {
+        const PER_SET: usize = 2 * size_of::<Vec<Option<&[u8]>>>() + size_of::<&[Option<&[u8]>]>();
+        sets.iter().fold(0usize, |bytes, set| {
+            let values = match set {
+                Binds::Wire(rendered) => rendered.len(),
+                Binds::Sqlite { .. } => 0,
+            };
+            bytes
+                .saturating_add(PER_SET)
+                .saturating_add(values.saturating_mul(size_of::<Option<&[u8]>>()))
+        })
+    }
+
     /// SQLite's values, moved out, because `nvs_db::SqliteConn::query` takes its
     /// parameters owned. A statement is sent once, so nothing reads them after
     /// this, and a value of several megabytes is not copied a second time.
@@ -910,6 +926,8 @@ pub(super) fn batch_of(
 
     let held = crate::arr::borrowed(given);
     let mut text: Option<String> = None;
+    // One entry per set, also for a set with no value, which costs the program 16 bytes.
+    nvs_runtime::affordable(held.count().checked_mul(size_of::<Binds>()), named)?;
     let mut binds: Vec<Binds> = Vec::with_capacity(held.count());
     let mut from = 0usize;
     while let Some(slot) = held.next_slot(from) {
@@ -1917,6 +1935,8 @@ mod tests {
         let one = list_of(&[text]);
         let one_of_bytes = list_of(&[octets]);
         let sets = list_of(&[one, one, one]);
+        let nothing = Value::array(NvsArray::new());
+        let empty_sets = list_of(&vec![nothing; 100_000]);
         let mut named = NvsArray::new();
         #[expect(unsafe_code, reason = "this case holds the text until its end")]
         let body = unsafe { OwnedValue::retained(text) };
@@ -1930,6 +1950,7 @@ mod tests {
         let repeated = Value::text("select length(:body) + length(:body) + length(:body)");
         let listing = Value::text("select 1 where 1 in (?)");
         let write = Value::text("insert into notes (body) values (?)");
+        let write_nothing = Value::text("delete from notes where 1 = 0");
 
         let query = execute::nvs_core_db_connection_query::HELPER;
         let one_write = execute::nvs_core_db_connection_execute::HELPER;
@@ -1945,6 +1966,10 @@ mod tests {
             ("a long list", past_on_sqlite(query, listing, many)),
             ("a write", past_on_sqlite(one_write, write, one)),
             ("a batch", past_on_sqlite(batch, write, sets)),
+            (
+                "a batch of empty sets",
+                past_on_sqlite(batch, write_nothing, empty_sets),
+            ),
             ("a walk", past_on_sqlite(walk, single, one)),
         ];
         for (driver, name) in [
@@ -1980,6 +2005,8 @@ mod tests {
             one,
             one_of_bytes,
             sets,
+            nothing,
+            empty_sets,
             named,
             in_list,
             many,
@@ -1987,6 +2014,7 @@ mod tests {
             repeated,
             listing,
             write,
+            write_nothing,
         ] {
             discard(value);
         }

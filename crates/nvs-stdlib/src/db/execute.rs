@@ -1788,6 +1788,7 @@ nvs_runtime::nvs_helper! {
         let deadline = statement_deadline(args, EXECUTE_MANY)?;
         // Two hops rather than one: the driver borrows each set as a slice, so
         // the per-set `Vec` has to outlive the slice taken of it.
+        nvs_runtime::affordable(Some(Binds::views_len(&batch.binds)), EXECUTE_MANY)?;
         let sending: Vec<Vec<Option<&[u8]>>> = batch.binds.iter().map(Binds::wire).collect();
         let sets: Vec<&[Option<&[u8]>]> = sending.iter().map(Vec::as_slice).collect();
 
