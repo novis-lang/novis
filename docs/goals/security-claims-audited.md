@@ -1917,18 +1917,15 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did, four commits. Each new test was red on the old code and is green now, on Windows. Clippy is green on Windows.
+The last session made one commit, and it left one suspect that nobody ran.
 
-- 10a029e487: `Core\Imap::open` asks for the request's share before it files a `directory` block. It has a row, and an entry with no vector: the entries were the request's own small memory.
-- 439c9056af: a hole. The sweep of the session file deleted every expired session at once. On a copy of the schema, written with Bun's SQLite, a million took 9 seconds per table, and another request's session write waits 5 seconds for the lock. A sweep deletes 1,000 at most now, and the core's next write goes on after a full batch. No test shows the failed write of another request. The vector has `VA:L`, because the session writes fail for a while and the server goes on.
-- 842ebf5824: `Core\Router::urlSigned` walked shared arrays with no poll. A program has to build such arrays, so it is a bug, and its entry has no vector.
-- 233af617aa: a hole, with the cause of the older one of `Core\Html::sanitize`. The rebuild of `toHtml`, `toHtmlEach` and `live`, and each parse of `fromHtml`, polled no deadline.
+- The parses of `Core\Markdown::toHtmlEach` and `Core\Markdown::live` polled no deadline for a text with no HTML (`segment_read` and `open`, `markdown/segments.rs`). They share `Polling` with `toHtml` now. The test was red on the old code for the segments, the open rest and the end, and it is green now, on Windows. The work is linear in the text, so it is a bug and its entry has no vector. The poll in the `Held` arm of `Input::feed` (`markdown/each.rs`) has no test.
 
-Three readers read `session.rs` 861 to 3059, `router.rs` 1355 to 3731, `html.rs` 700 to 2882, `db/column.rs`, `db/check.rs`, `db/mod.rs`, and in `nvs-server` `serve.rs`, `mount.rs`, `trace.rs`, `forwarded.rs`, `cors.rs` and `route.rs`. The two suspects in `router.rs` and in Markdown are fixed above. No second reader doubted the rest. What they left is in `### Next`.
+Clippy is green on Windows. No second search for the cause of this bug was made.
 
-Two more readers were stopped before they reported, because the session was at its budget.
+Two readers read files of `nvs-server`, and parts of `queue.rs` and `vendor/mail-parser`. Their reports are in `### Next`. Nobody doubted what they call safe.
 
-`bun nv site --check changes` says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
+`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1940,17 +1937,29 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the files that the two stopped readers had.** Start at `crates/nvs-server/src/body.rs:1`. Send both again, side by side.
-  - In `crates/nvs-server/src`: `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`. Also what bounds the number of open connections in the accept loop (`serve.rs:4123`), and whether a connection's stack counts against a budget. A reader found no bound but the descriptors and `shed.rs`.
-  - `queue.rs` outside its tests, and in `vendor/mail-parser/src` the files that the item on the mail parser names.
-- [ ] **Two weak suspects of the server, read and not run.** Start at `crates/nvs-server/src/trace.rs:562`.
-  - `WARNED` keeps at most 64 `Host` names of loopback requests in development, each as long as the request's head allows. `quoted` (`crates/nvs-runtime/src/abi.rs:554`) would bound each.
-  - A 5xx writes the whole method and path into the log twice (`trace.rs:487`), also with the access log off.
-  - `HeaderMap::append` in `overrides` (`serve.rs:3763`) may panic at the limit of the crate `http` for a program with very many headers. That ends one connection.
-- [ ] **What is left of the search for the cause of the Markdown hole.** Start at `crates/nvs-stdlib/src/markdown/segments.rs:426`.
-  - `segment_read`, `unfinished` and `push` of `markdown/live.rs` read events with no poll of their own. The session saw it while it fixed the rebuild, and did not look whether a caller polls.
-  - Settled by reading: a transparent node holds a link's text or a cell with no table, so its children move up about once, and `close` of `markdown.rs` is linear. The list of active formatting elements of `html5ever` is cut at its cap. A search for a list of children that moves one level at a time found no other place.
-  - Not read: `autolink::spans`, `Balance::feed`, `Trusted::spliced` and the rendering in `live`, for work that grows faster than the text.
+- [ ] **First: prove or reject that idle connections use up the process's memory mappings on Linux.** Start at `crates/nvs-host/src/stack.rs:696`. Read in the code, not run.
+  - The suspect: a task stack is one `mmap` and one `mprotect`, so two mappings (`corosensei` 0.3.4, `stack/unix.rs`). The kernel's stock `vm.max_map_count` is 65,530, so about 32,700 connections would take them all. `descriptors.rs` raises the soft descriptor limit to the hard one. A refused stack ends its own task (`refuse`, `scheduler.rs:1163`). What the allocator (mimalloc in secure mode) does then is not known. If it gets no mapping, `handle_alloc_error` ends the process.
+  - `shed.rs` counts heap alone, about 22 KiB per connection, so a server with a large memory budget may not close any first.
+  - The test: a file of its own in `crates/nvs-host/tests`, for Linux alone, because the count is one per process. Read `/proc/sys/vm/max_map_count`, and return above 262,144. Spawn half of it plus 64 tasks that park with `suspend(ctx, Waiting::Parked)`, and call `run()`. Then `try_reserve_exact` 40 blocks of 64 MiB and start a thread. Assert that both work, that `take_finished` has refused tasks, and that a quarter of the count or more got a stack.
+  - Run it with `bun nv linux-test --test stack_mappings`. The command takes no `-p` in a debug run. WSL has 262,144 mappings and 14 GB free, so it makes about 131,000 tasks there. `Stacks::give` of a debug build searches a list per stack (`stack.rs:451`), so the end of the test may be slow.
+  - A fix that was thought of and not written: count the live stacks of the process, and refuse a fresh one where it would leave less than an eighth of the mappings. The limit is read when the pool is made. It costs one atomic per fresh reservation and nothing for a pooled one. An eighth leaves room for the 100,000 tasks of the release test in `scheduler.rs`. `suspendable` (`stack.rs:253`) takes two mappings per walk too.
+  - A cap on open connections is declined by `rule:http-server/admission-is-arithmetic-not-a-number`. That rule and `rule:concurrency/a-task-stack-is-reserved-wide-and-pooled` do not name the stacks' resident pages, about 3 per idle connection, which no budget counts.
+- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:3465`. Read, not run.
+  - An event stream whose client left may keep its place in `max_open` until the program sends again, because the lifetime is checked only when the body is polled (`bounds.rs:592`). Whether a wait on a topic ends by itself was not checked.
+  - A shed sorts every connection of the core, often to close one (`shed.rs:220`).
+  - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
+  - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back. It did not read `heads.rs`, and `serve.rs` only in parts.
+- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run.
+  - `Core\Queue::jobs` and `status` copy each row's `errors` into a `String` with no ask (`:6244`, `:6377`, `:6501`, `:6630`), for 1,000 rows at most. Whether `nvs-db` bounds a row's bytes was not checked.
+  - `push` asks for the copies of `grants` and not for the JSON text or the two lists beside them (`:4223`, `:4269`, `:5161`).
+  - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
+  - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, most of 5440 to 5803, and 6640 to 6737.
+  - Not read in `vendor/mail-parser/src`: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `view/serialize.rs`, most of `store/mod.rs`, and in `decoders/` `preview.rs`, `prefix.rs`, `html/entities.rs`, `html/meta.rs` and the tables of `charsets/`.
+- [ ] **The two weak suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:562`. Both are bounded by reading, and nothing was changed.
+  - `WARNED` keeps at most 64 `Host` names in development, each as long as the head allows. Its comment says "a few kilobytes at most", which is wrong for long names. `quoted` (`crates/nvs-runtime/src/abi.rs:554`) would bound each.
+  - A 5xx writes the path into the log twice. The size of the head bounds it.
+  - `HeaderMap::append` (`serve.rs:3774`) may panic for a program with tens of thousands of distinct header names. That ends one connection.
+- Settled by reading, for Markdown: `autolink::spans`, `Balance::feed` and `Trusted::spliced` are linear. Nobody doubted it.
 - [ ] **What is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
   - What is left of the descriptors, not counted and not searched: the files an extension opens in the sandbox, and the parts of an upload.
@@ -2016,9 +2025,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
   - `Peer::drop` in an unwind (`crates/nvs-server/src/serve.rs:1663`) is covered by 596a453f5e.
   - Not read: `io.rs`, and most of `mount.rs`, `trace.rs`, `forwarded.rs`, `cors.rs`, `route.rs` and the request handler of `crates/nvs-cli/src/serve.rs`.
-- [ ] **The rest of the mail parser's reader**, from `vendor/mail-parser/src/view/part.rs:693` on.
-  - `strip_charset_meta` (`vendor/mail-parser/src/decoders/html/meta.rs:31`) is quadratic by the reader's report. Its one caller is `vendor/mail-parser/src/view/part.rs:693`, and a search by text found no use in `crates`.
-  - The reader found no panic and no unbounded recursion. It did not read `parser/classify.rs`, `scan/`, `store/`, `fields/raw.rs`, `fields/thread.rs`, most of `view/` and most decoders.
 - [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/file_transfer/pool.rs:1`, `db/mod.rs`, `db/check.rs`, `ldap/sid.rs` and `markdown/live.rs`:
   - Doubt `vendor/mail-parser` (`vendor/mail-parser/src/parser/builder.rs:720`): one long value copied once per short token, and one scan of the rest per part, header or line. Ask whether `seek`, `mid_line_delimiter` or `boundary_occurs` still scans the whole message about 1,000 times without a charge to `failed_scans`: an open that succeeds in the middle of a line, `leaf_end`, `enter` and `leave`. By reading, the session found none. Also `src/fields`, `src/view`, `src/decoders/html`, `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`.
   - The files of `crates/nvs-stdlib/src` that the item on the other helpers calls not read.
