@@ -1617,12 +1617,6 @@ The four new tests and the new row of `a_walk_stops_at_the_memory_limit` were re
 
 The 79 tests of `mail::receive` are green, and so is clippy. Not run: the other tests of `io.rs`, the tests of `imap`, the fuzz target `mail_parse` and the conformance cases of a received mail and of `walk`. The proofs and stamps of `Core\Mail\Message::parse` and `Core\IO::walk` may be stale. No test is expected to be red from these changes.
 
-## Handoff
-
-### State
-
-What the last session did:
-
 **After a refusal no array of the request grows** (b4f75e9cd3). `affords_store` (`crates/nvs-runtime/src/budget.rs`) is what `affords_write` asks now. It is `false` for each growth and each copy of a request that was already refused. A report, a store of the process and an uncapped request are exempt. The test that the last session took out is in the tree, for a list and for a map.
 
 - It explained `replaceRange` alone, and the slice of a map. The other two had causes of their own, and both are fixed:
@@ -1638,6 +1632,31 @@ Not run: every other test. These may be red, because each array of the language 
 - A test that reads what a request writes into an array after a refusal, or which message its `FATAL` has. The limit tests of `json.rs`, `csv.rs`, `uri.rs`, `regex.rs` and `graph.rs` are such tests.
 - The proofs and stamps of `Core\Arr::slice`, `flip` and `replaceRange`.
 
+## Handoff
+
+### State
+
+What the last session did:
+
+**A map asks for its whole index and for the list it becomes** (cd811f7a11). Two causes, both measured:
+
+- The index of a map has a power of two of buckets, and the ask counted the keys alone. So building a map of 131,072 entries went 1.3 MB past the limit, with no member at all. `index_growth` (`crates/nvs-runtime/src/array.rs`) is the price now. `separation_cost` counts holes and buckets too, and `separated_write_cost` is what a write to a shared array asks.
+- `keep_window` and `rekey` made a list with no ask, 16 bytes per entry. `slice`, `values`, `appendAll` and `mapKeys` were red by 1.3 MB. Both ask now. `reverse` made its plan with no ask, 262 KB past the limit in the test, and its `check` asks for it now.
+
+**Freeing an array of objects allocates nothing** (d397742a1c). An array of more than eight slots keeps the containers that wait for their release in its own store (`Dying::Rest`, `keep_dying` and `take_dying`). `Worklist` made a list of them before, up to 32 bytes for each by reading. The order of the release is the same, and a test holds it. `object::dismantle` was read: its fields are bounded by the class.
+
+Both are judged a bug and no hole, as the freed map was: the overrun is less than the store that was asked for.
+
+Four new tests ran by name and are green: `a_list_changed_in_place_stops_at_the_memory_limit` and `a_map_changed_in_place_stops_at_the_memory_limit` (`arr.rs`), `freeing_an_array_of_arrays_allocates_nothing` (`array.rs`) and `an_array_frees_its_objects_from_the_last_to_the_first` (`object.rs`). The map test and the one of `array.rs` were red on the old code. The list test was red only because of the known moment of a full store that doubles, so its subject has room to spare now. The last one was green on the old code too, because it holds the order. Clippy and `bun nv security-claims --check` are green.
+
+Miri ran in WSL over the three tests of the release and three neighbours, with the feature `nvs-runtime/sanitizer` as `bun nv deep` has it, and all six are green. Without that feature Miri reports errors in writes to fresh blocks of the allocator, also in the test harness before a test starts. That is why the feature is there by our reading, and nobody traced it.
+
+Not run: every other test. These may be red, because each map and each release takes the changed code:
+
+- The other tests of `array.rs`, `object.rs`, `release.rs`, `budget.rs` and `arr.rs`, and each limit test with a map near its limit, because a map asks for more now.
+- A test that counts the bytes or the time of a release, and the fuzz target `runtime_arrays`.
+- The proofs and stamps of the members that the three newest entries of `changes.json` name.
+
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
@@ -1652,11 +1671,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: an array whose only owner is the member.** Start at `crates/nvs-runtime/src/array.rs:1372` (`Table::rekey`, and `Table::renumber` at `:1148`). Read, not run.
-  - Every limit test of `arr.rs` shares its subject with the test, so no member changed it in place. The other branch of `slice`, `values`, `reverse`, `mapKeys`, `flip`, `chunk` and the rest was never measured.
-  - `rekey` calls `take_values`, which makes a list of all values of a map with no ask. `renumber` makes one too. `reserve_list_within_budget` asks for it, and its other callers (`keep_window` and `permute` are two) were not traced.
-  - The test: a case of `most_past_the_limit_in` (`crates/nvs-stdlib/src/tests/limit.rs`) that builds the map inside `work`, under the limit, and gives its one reference to the member. Measure the build alone first, because the growth of the build passes the limit by its old store.
-  - The search for the cause of the freed map: a release that allocates. `object::dismantle` (`crates/nvs-runtime/src/object.rs:6092`) was not read. `Worklist` (`crates/nvs-runtime/src/release.rs`) spills to the heap for a list of many arrays, and its module doc says so. How much it takes was not measured.
+- [ ] **First: `Core\Test::assertEqualsDeep` copies and formats with no ask and no poll.** Start at `crates/nvs-stdlib/src/test.rs:5718` (`array_difference`). Read, not run.
+  - `entries` (`:5767`) copies every key and value of both arrays into a `Vec`, with no ask. `shown` (`:5881`) calls it only to count an array, where `count()` is enough.
+  - The path of each element is formatted, also where nothing differs. So a long key over many elements costs their product. Nothing polls the deadline.
+  - The plan: walk both arrays by `next_slot` with `slot_key` and copy nothing. Keep the path as a borrowed chain, one step per level (64 at most), and write it only for a `Diff` or the depth error. Ask before each insert into `proven`. Poll with `poll_deadline`: the one caller (`:4753`) has the `ctx`.
+  - `not_in_a_server` (`:3298`) is called at `:3251` alone, so by a search of the text it does not stop this member in a server.
+  - The test: `most_past_the_limit` with two equal maps of long keys, and a `cpu_time` case with one long key above many elements.
+- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.
@@ -1708,7 +1729,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [ ] **The rest of the mail parser's reader**, from `vendor/mail-parser/src/view/part.rs:693` on.
   - `strip_charset_meta` (`vendor/mail-parser/src/decoders/html/meta.rs:31`) is quadratic by the reader's report. Its one caller is `vendor/mail-parser/src/view/part.rs:693`, and a search by text found no use in `crates`.
   - The reader found no panic and no unbounded recursion. It did not read `parser/classify.rs`, `scan/`, `store/`, `fields/raw.rs`, `fields/thread.rs`, most of `view/` and most decoders.
-- [ ] `Core\Test::assertEqualsDeep` writes the path of each element, so a long key over many elements costs their product with no poll (`crates/nvs-stdlib/src/test.rs:5746`). `not_in_a_server` (`:3298`) stops some members of `Core\Test` in a server. Whether it stops this one was not checked.
 - [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/file_transfer/pool.rs:1`, `db/mod.rs`, `db/check.rs`, `ldap/sid.rs` and `markdown/live.rs`:
   - Doubt `vendor/mail-parser` (`vendor/mail-parser/src/parser/builder.rs:720`): one long value copied once per short token, and one scan of the rest per part, header or line. Ask whether `seek`, `mid_line_delimiter` or `boundary_occurs` still scans the whole message about 1,000 times without a charge to `failed_scans`: an open that succeeds in the middle of a line, `leaf_end`, `enter` and `leave`. By reading, the session found none. Also `src/fields`, `src/view`, `src/decoders/html`, `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`.
   - The files of `crates/nvs-stdlib/src` that the item on the other helpers calls not read.

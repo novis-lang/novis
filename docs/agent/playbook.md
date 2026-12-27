@@ -1132,6 +1132,11 @@ session the bullets it ranks highest for the live goal, and names how many more 
   See `benches/members/README.md` and `benches/members/core/Session/get.scale.nvs`.
 
 ## Running things
+- **Miri on `nvs-runtime` needs `--features nvs-runtime/sanitizer`, and WSL.** Without the feature it
+  reports undefined behavior in writes to fresh blocks, also in the test harness before a test starts,
+  and that looks like a bug of the change under test. On Windows it stops at a missing system call.
+  The command is the `miri-units` job of `tools/nv/cmd/deep.ts`.
+  `until: gone tools/nv/cmd/deep.ts:nvs-runtime/sanitizer`
 - **`bun nv linux-test --lib <name>` never runs a test of `nvs-cli`, and it exits 0.** That crate is
   a binary, so `--lib` skips it and its `cfg(unix)` code is not even compiled. Use `--bin nvs <name>`
   and look for `1 passed`. See `crates/nvs-cli/src/serve.rs`.
