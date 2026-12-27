@@ -13690,6 +13690,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/catalog.rs",
+      "path": "the parentheses that a server writes around a default are removed in one pass",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/catalog.rs::many_parentheses_around_a_default_are_removed_in_one_pass"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/mysql.rs",
       "path": "each column definition that MySQL or MariaDB sends, and the list of them, ask the memory limit before they are copied",
       "state": "guarded",
@@ -14457,6 +14466,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/db/schema.rs::an_array_that_repeats_a_long_text_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/schema.rs",
+      "path": "the names, types and defaults that a database's catalog sends are counted against the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/schema.rs::a_long_text_of_a_catalog_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/db/schema.rs::many_rows_of_a_catalog_stop_at_the_memory_limit"
       ]
     },
     {

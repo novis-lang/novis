@@ -461,13 +461,23 @@ fn flag_at(row: &NvsArray, key: &[u8]) -> bool {
     }
 }
 
+/// The bytes of the texts in one row of a catalog read. **Cost:** one step per column of the read.
+fn text_bytes(row: &NvsArray) -> usize {
+    (0..row.count())
+        .filter_map(|slot| row.value_at(slot)?.as_text().map(str::len))
+        .sum()
+}
+
 /// Every row of one catalog read, converted by `of` and collected. The rows are
 /// read and never kept.
+///
+/// The second result is the size of the list and of its texts. Each is asked of the memory limit
+/// before it is made, because the server decides how many rows there are and how long each text is.
 fn read_rows<T>(
     rows: &OwnedValue,
     named: &str,
     of: impl Fn(&NvsArray) -> Option<T>,
-) -> Result<Vec<T>, Fault> {
+) -> Result<(Vec<T>, usize), Fault> {
     // Unreachable from source: every arm of `catalog_rows` answers the array a
     // driver built its rows into, and no program can name this value at all.
     let Some(ptr) = rows.get().array_ptr() else {
@@ -477,6 +487,8 @@ fn read_rows<T>(
         )));
     };
     let outer = crate::arr::borrowed(ptr);
+    let mut size = outer.count().saturating_mul(size_of::<T>());
+    nvs_runtime::affordable(Some(size), named)?;
     let mut out = Vec::with_capacity(outer.count());
     for index in 0..outer.count() {
         let Some(row) = i64::try_from(index)
@@ -494,6 +506,9 @@ fn read_rows<T>(
             )));
         };
         let columns = crate::arr::borrowed(held);
+        let texts = text_bytes(&columns);
+        nvs_runtime::affordable(Some(texts), named)?;
+        size = size.saturating_add(texts);
         out.push(of(&columns).ok_or_else(|| {
             Fault::thrown(format!(
                 "{named}: the server's catalog answered a row this read cannot use — row {index} \
@@ -502,7 +517,7 @@ fn read_rows<T>(
             ))
         })?);
     }
-    Ok(out)
+    Ok((out, size))
 }
 
 /// `rule:core-classes/schema-introspection`'s live introspection: the database behind `key`, as the schema
@@ -530,7 +545,29 @@ fn introspected(
         nvs_db::catalog::query(nvs_db::catalog::Read::Columns, dialect),
         named,
     )?;
-    let columns = read_rows(&columns, named, |row| {
+    let indexes = catalog_rows(
+        ctx,
+        key,
+        block,
+        nvs_db::catalog::query(nvs_db::catalog::Read::Indexes, dialect),
+        named,
+    )?;
+    described(&columns, &indexes, dialect, named)
+}
+
+/// The schema that the rows of the two catalog reads describe.
+///
+/// # Errors
+///
+/// A `FATAL` where the request cannot afford the copies, and a thrown `LogicError` for a database
+/// with something the vocabulary cannot name.
+fn described(
+    columns: &OwnedValue,
+    indexes: &OwnedValue,
+    dialect: nvs_db::Dialect,
+    named: &str,
+) -> Result<nvs_db::schema::Schema, Fault> {
+    let (columns, column_bytes) = read_rows(columns, named, |row| {
         Some(nvs_db::catalog::ColumnRow {
             table: text_at(row, b"nvs_table")?,
             column: text_at(row, b"nvs_column")?,
@@ -541,14 +578,7 @@ fn introspected(
             identity: flag_at(row, b"nvs_identity"),
         })
     })?;
-    let indexes = catalog_rows(
-        ctx,
-        key,
-        block,
-        nvs_db::catalog::query(nvs_db::catalog::Read::Indexes, dialect),
-        named,
-    )?;
-    let indexes = read_rows(&indexes, named, |row| {
+    let (indexes, index_bytes) = read_rows(indexes, named, |row| {
         Some(nvs_db::catalog::IndexRow {
             table: text_at(row, b"nvs_table")?,
             index: text_at(row, b"nvs_index")?,
@@ -559,6 +589,10 @@ fn introspected(
             filter: text_at(row, b"nvs_filter"),
         })
     })?;
+    // The builders copy each name and each default, and one type at a time. Their lists and maps
+    // have a few words per row. Four copies of the rows are more than all of that.
+    let copies = column_bytes.saturating_add(index_bytes).saturating_mul(4);
+    nvs_runtime::affordable(Some(copies), named)?;
     nvs_db::catalog::assemble(&columns, &indexes, dialect).map_err(|why| {
         Fault::thrown_as(
             ThrownClass::Logic,
@@ -858,6 +892,113 @@ mod tests {
             );
             assert!(past < 256 << 10, "{what}: {past} bytes past the limit");
         }
+    }
+
+    /// One row of a catalog read, with `texts` and the position `ordinal`.
+    fn catalog_row(texts: &[(&str, &str)], ordinal: i64) -> Value {
+        let mut row = NvsArray::new();
+        for (key, text) in texts {
+            row.set(NvsStr::new(key.as_bytes()), Value::text(text));
+        }
+        row.set(NvsStr::new(b"nvs_ordinal"), Value::int(ordinal));
+        Value::array(row)
+    }
+
+    /// One row of the read of the columns.
+    fn column_row(table: &str, name: &str, ty: &str, default: &str) -> Value {
+        let texts = [
+            ("nvs_table", table),
+            ("nvs_column", name),
+            ("nvs_type", ty),
+            ("nvs_default", default),
+        ];
+        catalog_row(&texts, 1)
+    }
+
+    /// The rows of a catalog read.
+    fn catalog_of(rows: impl IntoIterator<Item = Value>) -> OwnedValue {
+        let mut list = NvsArray::new();
+        for row in rows {
+            list.append(row);
+        }
+        OwnedValue::from(list)
+    }
+
+    /// Fails where the schema of one of `cases`, the rows of its columns and of its indexes, goes
+    /// past the memory limit.
+    fn assert_each_stops(cases: &[(&str, OwnedValue, OwnedValue)]) {
+        let found: Vec<(&str, usize)> = cases
+            .iter()
+            .map(|(what, columns, indexes)| {
+                let past = crate::tests::limit::most_past_the_limit_in(|_ctx| {
+                    let dialect = nvs_db::Dialect::PostgreSql;
+                    drop(described(columns, indexes, dialect, "a test"));
+                });
+                (*what, past)
+            })
+            .collect();
+        assert!(
+            found.iter().all(|(_, past)| *past < 256 << 10),
+            "bytes past the limit: {found:?}"
+        );
+    }
+
+    /// A database server decides how long a name, a type and a default of its catalog is. The
+    /// copies of each stop at the memory limit.
+    // covers: Core\Db\Schema::planAgainst
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_text_of_a_catalog_stops_at_the_memory_limit() {
+        let long = "a ".repeat(1_500_000);
+        let quoted = format!("'{long}'");
+        let one = |name: &str, ty: &str, default: &str| {
+            let columns = catalog_of([column_row("notes", name, ty, default)]);
+            (columns, catalog_of([]))
+        };
+        let cases = [
+            ("default", one("id", "varchar(9)", &quoted)),
+            ("expression", one("id", "varchar(9)", &long)),
+            ("type", one("id", &long, "1")),
+            ("name", one(&long, "bigint", "1")),
+        ];
+        assert_each_stops(&cases.map(|(what, (columns, indexes))| (what, columns, indexes)));
+    }
+
+    /// A database server decides how many columns, tables and indexes its catalog has. Their rows
+    /// stop at the memory limit.
+    // covers: Core\Db\Schema::planAgainst
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn many_rows_of_a_catalog_stop_at_the_memory_limit() {
+        let names: Vec<String> = (0..20_000).map(|at| format!("c{at}")).collect();
+        let columns = |name: &String| column_row("notes", name, "varchar(9)", "'a'");
+        let tables = |name: &String| column_row(name, "id", "bigint", "1");
+        let indexes = |name: &String| {
+            let texts = [
+                ("nvs_table", "notes"),
+                ("nvs_index", name.as_str()),
+                ("nvs_column", "id"),
+            ];
+            catalog_row(&texts, 1)
+        };
+        let one = column_row("notes", "id", "bigint", "1");
+        assert_each_stops(&[
+            (
+                "columns",
+                catalog_of(names.iter().map(columns)),
+                catalog_of([]),
+            ),
+            (
+                "tables",
+                catalog_of(names.iter().map(tables)),
+                catalog_of([]),
+            ),
+            (
+                "indexes",
+                catalog_of([one]),
+                catalog_of(names.iter().map(indexes)),
+            ),
+        ]);
     }
 
     /// A schema of one table `notes` with `columns` columns, each `NOT NULL` and with no default,

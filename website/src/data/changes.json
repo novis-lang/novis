@@ -5,6 +5,28 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db\\Schema::planAgainst",
+        "Core\\Db\\Schema::applySafe",
+        "Core\\Db\\Schema::applyIncludingRisky"
+      ],
+      "text": "These methods now check the `memory` limit before they copy what the database says about its tables. Before, a database with one very long type name could use 55 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db\\Schema::planAgainst",
+        "Core\\Db\\Schema::applySafe",
+        "Core\\Db\\Schema::applyIncludingRisky"
+      ],
+      "text": "These methods now read a default value with many parentheses quickly. Before, a database server that sent 400,000 pairs could keep a server core busy after the `cpu_time` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap\\Connection::searchChanges"
       ],
       "text": "`Core\\Ldap\\Connection::searchChanges` now checks the `memory` limit before it copies the `cookie` and the names in `select`. Before, a cookie of 3 MB could use 5 MB more than the limit."

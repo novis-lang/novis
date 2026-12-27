@@ -515,7 +515,14 @@ pub fn scalar_type(spelling: &str, dialect: Dialect) -> Option<ScalarType> {
 fn split_spelling(spelling: &str) -> Option<(String, Option<String>)> {
     /// One space between words, and none at either end.
     fn words(text: &str) -> String {
-        text.split_whitespace().collect::<Vec<_>>().join(" ")
+        let mut joined = String::with_capacity(text.len());
+        for word in text.split_whitespace() {
+            if !joined.is_empty() {
+                joined.push(' ');
+            }
+            joined.push_str(word);
+        }
+        joined
     }
 
     let lower = spelling.to_ascii_lowercase();
@@ -823,40 +830,46 @@ pub fn column_default(spelling: &str, ty: &ScalarType, dialect: Dialect) -> Opti
 
 /// SQL Server's wrapping parentheses, however many it added.
 ///
-/// `(getdate())` is a wrapper around a call and `getdate()` is not, which is
-/// why the inside is checked for balance rather than the outside for shape.
+/// `(getdate())` is a wrapper around a call and `getdate()` is not, and in
+/// `(a) + (b)` the outer two are no pair. So the text inside every pair is read
+/// once, and each parenthesis that it closes and did not open needs one of the
+/// pairs around it. The others are the wrapper. **Cost:** linear in the text,
+/// also where a server writes many pairs.
 fn unwrap_parens(text: &str) -> &str {
-    /// Whether `text` closes every parenthesis it opens outside a literal.
-    fn balanced(text: &str) -> bool {
-        let mut depth = 0i32;
-        let mut quoted = false;
-        for c in text.chars() {
-            match c {
-                // A doubled quote toggles twice and so nets out.
-                '\'' => quoted = !quoted,
-                '(' if !quoted => depth += 1,
-                ')' if !quoted => {
-                    depth -= 1;
-                    if depth < 0 {
-                        return false;
-                    }
-                }
-                _ => {}
-            }
-        }
-        depth == 0 && !quoted
+    /// The text inside the first and the last parenthesis.
+    fn inside(text: &str) -> Option<&str> {
+        text.strip_prefix('(')?.strip_suffix(')').map(str::trim)
     }
 
-    let mut text = text;
-    while let Some(inner) = text
-        .strip_prefix('(')
-        .and_then(|rest| rest.strip_suffix(')'))
-        .map(str::trim)
-        .filter(|inner| balanced(inner))
-    {
-        text = inner;
+    let mut middle = text;
+    let mut pairs = 0usize;
+    while let Some(inner) = inside(middle) {
+        middle = inner;
+        pairs += 1;
     }
-    text
+    let mut open = 0usize;
+    let mut needed = 0usize;
+    let mut quoted = false;
+    for c in middle.chars() {
+        match c {
+            // A doubled quote toggles twice and so nets out.
+            '\'' => quoted = !quoted,
+            '(' if !quoted => open += 1,
+            ')' if !quoted && open == 0 => needed += 1,
+            ')' if !quoted => open -= 1,
+            _ => {}
+        }
+    }
+    // Each `)` that needs a pair is matched by a `(` that is still open. Otherwise the text is not
+    // balanced, and nothing around it is a wrapper.
+    if quoted || open != needed {
+        return text;
+    }
+    let mut bare = text;
+    for _ in needed..pairs {
+        bare = inside(bare).unwrap_or(bare);
+    }
+    bare
 }
 
 /// PostgreSQL's `::type` label, dropped from the end of a literal.
@@ -1052,10 +1065,10 @@ pub fn assemble(
         .collect();
     for (name, mut rows) in grouped(columns, |row| row.table.as_str()) {
         rows.sort_by_key(|row| row.ordinal);
-        let built = rows
-            .iter()
-            .map(|row| column_of(row, dialect))
-            .collect::<Result<Vec<Column>, SchemaError>>()?;
+        let mut built: Vec<Column> = Vec::with_capacity(rows.len());
+        for row in &rows {
+            built.push(column_of(row, dialect)?);
+        }
         let unbounded: HashSet<String> = built
             .iter()
             .filter(|column| column.ty().is_unbounded())
@@ -1934,6 +1947,42 @@ mod tests {
             }
         }
         assert!(emitted > 0, "the sweep emitted nothing");
+    }
+
+    /// A server decides how many parentheses it writes around a default. All of them are removed in
+    /// one pass, so 400,000 pairs take no longer than a text of that length.
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many bytes")]
+    fn many_parentheses_around_a_default_are_removed_in_one_pass() {
+        let pairs = 400_000;
+        let wrapped = |text: &str| format!("{}{text}{}", "(".repeat(pairs), ")".repeat(pairs));
+        assert_eq!(unwrap_parens(&wrapped("0")), "0");
+        // The parentheses inside belong to the text, so they stay.
+        assert_eq!(unwrap_parens(&wrapped("a) + (b")), "(a) + (b)");
+    }
+
+    /// Only the parentheses around the whole text are removed.
+    #[test]
+    fn a_parenthesis_that_is_part_of_the_default_stays() {
+        for (text, bare) in [
+            ("((0))", "0"),
+            ("( ( 0 ) )", "0"),
+            ("(getdate())", "getdate()"),
+            ("getdate()", "getdate()"),
+            ("(a) + (b)", "(a) + (b)"),
+            ("((a) + (b))", "(a) + (b)"),
+            ("(((a)", "(((a)"),
+            ("((a)", "((a)"),
+            ("(a))", "(a))"),
+            ("(')')", "')'"),
+            ("('it''s (')", "'it''s ('"),
+            ("('a)", "('a)"),
+            ("()", ""),
+            ("(())", ""),
+            ("", ""),
+        ] {
+            assert_eq!(unwrap_parens(text), bare, "{text}");
+        }
     }
 
     /// The wrappers a server adds that no emitter wrote, and the expressions

@@ -71,6 +71,8 @@ use std::fmt;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+use nvs_runtime::quoted;
+
 use crate::conn::ColumnType;
 
 /// The longest identifier every backend accepts.
@@ -1529,11 +1531,13 @@ impl fmt::Display for SchemaError {
         match self {
             SchemaError::NotAnIdentifier(name) => write!(
                 f,
-                "`{name}` is not a bare identifier — a letter or `_`, then letters, digits or `_`"
+                "`{}` is not a bare identifier — a letter or `_`, then letters, digits or `_`",
+                quoted(name)
             ),
             SchemaError::IdentifierTooLong(name) => write!(
                 f,
-                "`{name}` is longer than {MAX_IDENTIFIER} bytes, which PostgreSQL truncates silently"
+                "`{}` is longer than {MAX_IDENTIFIER} bytes, which PostgreSQL truncates silently",
+                quoted(name)
             ),
             SchemaError::NoColumns(table) => write!(f, "table `{table}` declares no columns"),
             SchemaError::Duplicate { what, name } => {
@@ -1601,19 +1605,22 @@ impl fmt::Display for SchemaError {
                 spelling,
                 table,
                 column,
-            } => match (table, column) {
-                (Some(table), Some(column)) => write!(
-                    f,
-                    "column `{column}` of table `{table}` has the type `{spelling}`. That is not \
+            } => {
+                let spelling = quoted(spelling);
+                match (table.as_deref().map(quoted), column.as_deref().map(quoted)) {
+                    (Some(table), Some(column)) => write!(
+                        f,
+                        "column `{column}` of table `{table}` has the type `{spelling}`. That is not \
                      a column type a schema can contain"
-                ),
-                (None, Some(column)) => write!(
-                    f,
-                    "column `{column}` has the type `{spelling}`. That is not a column type a \
+                    ),
+                    (None, Some(column)) => write!(
+                        f,
+                        "column `{column}` has the type `{spelling}`. That is not a column type a \
                      schema can contain"
-                ),
-                _ => write!(f, "`{spelling}` is not a column type a schema can contain"),
-            },
+                    ),
+                    _ => write!(f, "`{spelling}` is not a column type a schema can contain"),
+                }
+            }
             SchemaError::UnknownKey {
                 key,
                 node,
@@ -1621,7 +1628,12 @@ impl fmt::Display for SchemaError {
                 column,
                 takes,
             } => {
-                match (*node, table, column) {
+                let key = quoted(key);
+                match (
+                    *node,
+                    table.as_deref().map(quoted),
+                    column.as_deref().map(quoted),
+                ) {
                     ("default", Some(table), Some(column)) => {
                         write!(f, "the default of column `{column}` of table `{table}`")?;
                     }
