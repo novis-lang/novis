@@ -45,7 +45,7 @@ use nvs_runtime::Fault;
 #[cfg(test)]
 use super::callbacks::Callbacks;
 use super::callbacks::Trusted;
-use crate::html::{settled, source_with};
+use crate::html::{appended, pushed, settled, source_with};
 use crate::xml::Parsed;
 
 /// The elements whose content the HTML tokenizer reads as text up to their
@@ -181,7 +181,7 @@ impl Balance {
             return;
         }
         let mut text = std::mem::take(&mut self.tail);
-        text.push_str(html);
+        appended(&mut text, html);
         let at = self.read(&text);
         // Where nothing is read, this moves no byte.
         text.drain(..at);
@@ -287,7 +287,7 @@ impl Balance {
         if is_foreign(&name) {
             self.foreign += 1;
         }
-        self.open.push(name);
+        pushed(&mut self.open, name);
     }
 }
 
@@ -538,7 +538,7 @@ impl Written {
     ///
     /// # Errors
     ///
-    /// [`bounded`]'s, naming `member`.
+    /// The memory limit's [`Fault::Fatal`], naming `member`.
     pub(super) fn group(
         &mut self,
         tree: &Parsed,
@@ -546,7 +546,7 @@ impl Written {
         trusted: Trusted,
         member: &str,
     ) -> Result<String, Fault> {
-        let out = source_with(tree, rebuild);
+        let out = source_with(tree, rebuild, member)?;
         let html = if rebuild {
             trusted.spliced(settled(&out, self.started, member)?)
         } else {

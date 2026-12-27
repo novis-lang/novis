@@ -9,6 +9,7 @@
 use std::num::NonZeroUsize;
 use std::ops::{Add, Sub};
 
+use crate::afford::{before_push, Afford};
 use crate::parse::{Item, ItemBody};
 
 #[derive(Debug, Eq, PartialEq, Copy, Clone, PartialOrd)]
@@ -55,13 +56,16 @@ pub(crate) struct Tree<T> {
     nodes: Vec<Node<T>>,
     spine: Vec<TreeIndex>, // indices of nodes on path to current node
     cur: Option<TreeIndex>,
+    /// Novis: called before a table of the parser grows.
+    pub(crate) afford: Afford,
 }
 
 impl<T: Default> Tree<T> {
     // Indices start at one, so we place a dummy value at index zero.
     // The alternative would be subtracting one from every TreeIndex
     // every time we convert it to usize to index our nodes.
-    pub(crate) fn with_capacity(cap: usize) -> Tree<T> {
+    pub(crate) fn with_capacity(cap: usize, afford: Afford) -> Tree<T> {
+        afford(cap.saturating_mul(size_of::<Node<T>>()));
         let mut nodes = Vec::with_capacity(cap);
         nodes.push(Node {
             child: None,
@@ -72,6 +76,7 @@ impl<T: Default> Tree<T> {
             nodes,
             spine: Vec::new(),
             cur: None,
+            afford,
         }
     }
 
@@ -97,6 +102,7 @@ impl<T: Default> Tree<T> {
     /// Create an isolated node.
     pub(crate) fn create_node(&mut self, item: T) -> TreeIndex {
         let this = self.nodes.len();
+        before_push(&self.nodes, self.afford);
         self.nodes.push(Node {
             child: None,
             next: None,
@@ -109,6 +115,7 @@ impl<T: Default> Tree<T> {
     /// The new focus index is returned.
     pub(crate) fn push(&mut self) -> TreeIndex {
         let cur_ix = self.cur.unwrap();
+        before_push(&self.spine, self.afford);
         self.spine.push(cur_ix);
         self.cur = self[cur_ix].child;
         cur_ix

@@ -29,6 +29,7 @@ use std::ops::{Index, Range};
 
 use unicase::UniCase;
 
+use crate::afford::{before_insert, before_push, doubled, unasked, Afford};
 use crate::firstpass::run_first_pass;
 use crate::linklabel::{scan_link_label_rest, FootnoteLabel, LinkLabel, ReferenceLabel};
 use crate::scanners::*;
@@ -278,10 +279,23 @@ impl<'input> Parser<'input, DefaultBrokenLinkCallback> {
     /// definitions, so the document's first definition wins wherever it is.
     /// A footnote reference is a reference when `outside` or `text` defines
     /// its label. The expansion fuel is `outside`'s, shared by every segment.
-    pub fn new_with_outside(text: &'input str, options: Options, outside: &'input Outside) -> Self {
-        let mut parser = Self::new_ext(text, options);
+    /// `afford` is [`Parser::new_affording`]'s.
+    pub fn new_with_outside(
+        text: &'input str,
+        options: Options,
+        outside: &'input Outside,
+        afford: Afford,
+    ) -> Self {
+        let mut parser = Self::new_affording(text, options, afford);
         parser.outside = Some(outside);
         parser
+    }
+
+    /// Novis: [`Parser::new_ext`] that calls `afford` with the bytes a table
+    /// needs before the table grows, both here and while the events are read.
+    /// `afford` stops the parse by an unwind.
+    pub fn new_affording(text: &'input str, options: Options, afford: Afford) -> Self {
+        Self::build(text, options, None, afford)
     }
 }
 
@@ -296,7 +310,16 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
         options: Options,
         broken_link_callback: Option<F>,
     ) -> Self {
-        let (mut tree, allocs) = run_first_pass(text, options);
+        Self::build(text, options, broken_link_callback, unasked)
+    }
+
+    fn build(
+        text: &'input str,
+        options: Options,
+        broken_link_callback: Option<F>,
+        afford: Afford,
+    ) -> Self {
+        let (mut tree, allocs) = run_first_pass(text, options, afford);
         tree.reset();
         let inline_stack = Default::default();
         let link_stack = Default::default();
@@ -359,7 +382,10 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             };
             match ranges.last_mut() {
                 Some((last, _)) if inside => last.end = item.end,
-                _ => ranges.push((item.start..item.end, kind)),
+                _ => {
+                    before_push(&ranges, self.tree.afford);
+                    ranges.push((item.start..item.end, kind));
+                }
             }
             at = self.tree[ix].next;
         }
@@ -685,7 +711,11 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                                     self.code_delims.clear();
                                     break;
                                 } else {
-                                    self.code_delims.insert(delim_count, scan_ix);
+                                    self.code_delims.insert(
+                                        delim_count,
+                                        scan_ix,
+                                        self.tree.afford,
+                                    );
                                 }
                             }
                             scan = self.tree[scan_ix].next;
@@ -706,15 +736,21 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                         .map(|ix| self.tree[ix].item.body == ItemBody::MaybeLinkOpen)
                         .unwrap_or(false);
                     if self.options.contains(Options::ENABLE_WIKILINKS) && link_open_doubled {
-                        self.wikilink_stack.push(LinkStackEl {
+                        self.wikilink_stack.push(
+                            LinkStackEl {
+                                node: cur_ix,
+                                ty: LinkStackTy::Link,
+                            },
+                            self.tree.afford,
+                        );
+                    }
+                    self.link_stack.push(
+                        LinkStackEl {
                             node: cur_ix,
                             ty: LinkStackTy::Link,
-                        });
-                    }
-                    self.link_stack.push(LinkStackEl {
-                        node: cur_ix,
-                        ty: LinkStackTy::Link,
-                    });
+                        },
+                        self.tree.afford,
+                    );
                 }
                 ItemBody::MaybeImage => {
                     self.tree[cur_ix].item.body = ItemBody::Text {
@@ -725,15 +761,21 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                         .map(|ix| self.tree[ix].item.body == ItemBody::MaybeLinkOpen)
                         .unwrap_or(false);
                     if self.options.contains(Options::ENABLE_WIKILINKS) && link_open_doubled {
-                        self.wikilink_stack.push(LinkStackEl {
+                        self.wikilink_stack.push(
+                            LinkStackEl {
+                                node: cur_ix,
+                                ty: LinkStackTy::Image,
+                            },
+                            self.tree.afford,
+                        );
+                    }
+                    self.link_stack.push(
+                        LinkStackEl {
                             node: cur_ix,
                             ty: LinkStackTy::Image,
-                        });
-                    }
-                    self.link_stack.push(LinkStackEl {
-                        node: cur_ix,
-                        ty: LinkStackTy::Image,
-                    });
+                        },
+                        self.tree.afford,
+                    );
                 }
                 ItemBody::MaybeLinkClose(could_be_ref) => {
                     self.tree[cur_ix].item.body = ItemBody::Text {
@@ -1205,13 +1247,16 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                             self.tree[prev_ix].next = cur;
 
                             if el.count > match_count {
-                                self.inline_stack.push(InlineEl {
-                                    start: el.start,
-                                    count: el.count - match_count,
-                                    run_length: el.run_length,
-                                    c: el.c,
-                                    both: el.both,
-                                })
+                                self.inline_stack.push(
+                                    InlineEl {
+                                        start: el.start,
+                                        count: el.count - match_count,
+                                        run_length: el.run_length,
+                                        c: el.c,
+                                        both: el.both,
+                                    },
+                                    self.tree.afford,
+                                )
                             }
                             count -= match_count;
                             if count > 0 {
@@ -1224,13 +1269,16 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                     if count > 0 {
                         let refused = can_close && self.inline_stack.refused;
                         if can_open && !refused {
-                            self.inline_stack.push(InlineEl {
-                                start: cur_ix,
-                                run_length,
-                                count,
-                                c,
-                                both,
-                            });
+                            self.inline_stack.push(
+                                InlineEl {
+                                    start: cur_ix,
+                                    run_length,
+                                    count,
+                                    c,
+                                    both,
+                                },
+                                self.tree.afford,
+                            );
                         } else {
                             for i in 0..count {
                                 crate::steps::add(1);
@@ -1974,13 +2022,14 @@ impl InlineStack {
         self.lower_bounds[ix] = self.lower_bounds[ix].min(self.stack.len());
     }
 
-    fn push(&mut self, el: InlineEl) {
+    fn push(&mut self, el: InlineEl, afford: Afford) {
         if el.c == b'~' {
             let rest = InlineStack::TILDE_REST;
             for ix in [InlineStack::TILDE_BASE, rest, rest + 1, rest + 2] {
                 self.trim_lower_bound(ix);
             }
         }
+        before_push(&self.stack, afford);
         self.stack.push(el)
     }
 }
@@ -2086,7 +2135,8 @@ struct LinkStack {
 }
 
 impl LinkStack {
-    fn push(&mut self, el: LinkStackEl) {
+    fn push(&mut self, el: LinkStackEl, afford: Afford) {
+        before_push(&self.inner, afford);
         self.inner.push(el);
     }
 
@@ -2164,9 +2214,14 @@ impl CodeDelims {
         }
     }
 
-    fn insert(&mut self, count: usize, ix: TreeIndex) {
+    fn insert(&mut self, count: usize, ix: TreeIndex, afford: Afford) {
         if self.seen_first {
-            self.inner.entry(count).or_default().push_back(ix);
+            before_insert(&self.inner, afford);
+            let found = self.inner.entry(count).or_default();
+            if found.len() == found.capacity() {
+                afford(doubled::<TreeIndex>(found.capacity()));
+            }
+            found.push_back(ix);
         } else {
             // Skip the first insert, since that delimiter will always
             // be an opener and not a closer.
@@ -2277,6 +2332,8 @@ pub(crate) struct Allocations<'a> {
     cows: Vec<CowStr<'a>>,
     alignments: Vec<Vec<Alignment>>,
     headings: Vec<HeadingAttributes<'a>>,
+    /// Novis: called before one of the lists above grows.
+    afford: Afford,
 }
 
 /// Used by the heading attributes extension.
@@ -2393,8 +2450,9 @@ where
 }
 
 impl<'a> Allocations<'a> {
-    pub fn new() -> Self {
+    pub fn new(afford: Afford) -> Self {
         Self {
+            afford,
             refdefs: RefDefs::default(),
             footdefs: FootnoteDefs::default(),
             links: Vec::with_capacity(128),
@@ -2406,6 +2464,7 @@ impl<'a> Allocations<'a> {
 
     pub fn allocate_cow(&mut self, cow: CowStr<'a>) -> CowIndex {
         let ix = self.cows.len();
+        before_push(&self.cows, self.afford);
         self.cows.push(cow);
         CowIndex(ix)
     }
@@ -2418,18 +2477,21 @@ impl<'a> Allocations<'a> {
         id: CowStr<'a>,
     ) -> LinkIndex {
         let ix = self.links.len();
+        before_push(&self.links, self.afford);
         self.links.push((ty, url, title, id));
         LinkIndex(ix)
     }
 
     pub fn allocate_alignment(&mut self, alignment: Vec<Alignment>) -> AlignmentIndex {
         let ix = self.alignments.len();
+        before_push(&self.alignments, self.afford);
         self.alignments.push(alignment);
         AlignmentIndex(ix)
     }
 
     pub fn allocate_heading(&mut self, attrs: HeadingAttributes<'a>) -> HeadingIndex {
         let ix = self.headings.len();
+        before_push(&self.headings, self.afford);
         self.headings.push(attrs);
         // This won't panic. `self.headings.len()` can't be `usize::MAX` since
         // such a long Vec cannot fit in memory.
@@ -3340,7 +3402,7 @@ text
     fn issue_1154() {
         // If a `_` that can only close finds no opener, a `_` of the same length
         // that can also open won't find one either, so its bound can go up too.
-        let mut tree = Tree::with_capacity(4);
+        let mut tree = Tree::with_capacity(4, unasked);
         let mut stack = InlineStack::default();
         for _ in 0..3 {
             let start = tree.append(Item {
@@ -3350,13 +3412,16 @@ text
                     backslash_escaped: false,
                 },
             });
-            stack.push(InlineEl {
-                start,
-                count: 1,
-                run_length: 1,
-                c: b'*',
-                both: false,
-            });
+            stack.push(
+                InlineEl {
+                    start,
+                    count: 1,
+                    run_length: 1,
+                    c: b'*',
+                    both: false,
+                },
+                unasked,
+            );
         }
         assert!(stack.find_match(&mut tree, b'_', 1, false).is_none());
         assert_eq!(3, stack.get_lowerbound(b'_', 1, false));

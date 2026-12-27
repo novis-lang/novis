@@ -84,6 +84,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod utils;
 
+pub mod afford;
 mod entities;
 mod firstpass;
 mod linklabel;

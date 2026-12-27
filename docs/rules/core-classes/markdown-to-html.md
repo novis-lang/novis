@@ -140,7 +140,12 @@ attribute value in raw HTML, and a tab that makes a block quote marker on a
 continuing line indented four columns, which ends the quote. One patch adds what
 `toHtmlEach` needs (`rule:core-classes/markdown-chunks`): a parser over one segment reads the
 document's reference and footnote definitions and its expansion fuel from outside its text, and
-reports where its top-level blocks start and end after the block pass alone. comrak's quadratic autolink
+reports where its top-level blocks start and end after the block pass alone. One patch bounds the
+memory of a parse: the engine calls a function before each of its tables grows, and the renderer asks
+the request's `memory` limit there and before each list of its own tree grows, because one MiB of short
+lines makes hundreds of MiB of nodes. A refusal is the `FATAL` of that limit. It costs one compare per
+push. The function is an argument and no thread-local, because a callback may park inside a render and
+another task of the core would then find it. comrak's quadratic autolink
 scan fails criterion (b), and it is three times slower. A patched engine is vendored under `vendor/`
 with an entry in `[patch.crates-io]`, as `html5ever` is. A `\` in a link title is always an escape,
 as in CommonMark 0.31.2 and in cmark since its issue 607, so `[a](/u "\")` is text. cmark-gfm and

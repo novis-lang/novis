@@ -1945,6 +1945,57 @@ fn the_renderer_polls_the_deadline_as_it_parses() {
     }
 }
 
+/// A render stops at the memory limit while it parses and builds its tree.
+///
+/// Each text is short blocks or marks, which make many times their own bytes
+/// in nodes. The peak is what tells a render stopped at the limit from one
+/// that built the whole tree first.
+// covers: Core\Markdown::toHtml, Core\Markdown::toHtmlEach
+#[test]
+#[cfg_attr(
+    miri,
+    ignore = "renders a megabyte per text, which Miri runs for minutes"
+)]
+fn a_render_stops_at_the_memory_limit_while_it_parses() {
+    use nvs_runtime::Ctx;
+    let limit = 8 << 20;
+    for piece in [
+        "-\n",
+        "a\n\n",
+        ">\n\n",
+        "|a|\n|-|\n\n",
+        "*a* ",
+        "~a~ ",
+        "#\n",
+        "[a](b)",
+        "[",
+        "a\n",
+        "***\n",
+        "<b>",
+        "\\*",
+        "![",
+        "`a` ",
+        "&lt;",
+    ] {
+        let markdown = piece.repeat((1 << 20) / piece.len());
+        for grouped in [false, true] {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            let refused = if grouped {
+                groups::grouped_with(&markdown, "a test", &mut NoCallbacks).is_err()
+            } else {
+                rendered(&markdown, "a test").is_err()
+            };
+            let peak = ctx.memory_peak();
+            drop(ctx);
+            assert!(
+                peak < limit + limit / 4,
+                "{piece:?}, grouped {grouped}: {peak} bytes at the peak, refused {refused}"
+            );
+        }
+    }
+}
+
 /// Under an expired deadline, `Core\Markdown::toHtml` of a long document is
 /// the deadline's FATAL.
 #[test]

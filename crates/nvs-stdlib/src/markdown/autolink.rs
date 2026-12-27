@@ -66,7 +66,7 @@ pub(super) fn spans(text: &str, escapes: &[usize]) -> Vec<Span> {
             Some(span) => {
                 at = span.range.end;
                 done = at;
-                out.push(span);
+                crate::html::pushed(&mut out, span);
             }
             None => at += text[at..].chars().next().map_or(1, char::len_utf8),
         }

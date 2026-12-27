@@ -2,6 +2,17 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown::live"
+      ],
+      "text": "A Markdown text now stops at the `memory` limit while it is rendered. Before, a small text with very many short lines could use many times its size."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Uri::parseQuery",
         "Core\\Request::queryParameters",

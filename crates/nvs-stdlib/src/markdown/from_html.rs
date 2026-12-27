@@ -59,7 +59,7 @@ use std::rc::Rc;
 
 use nvs_runtime::Fault;
 
-use crate::html::{parse, rebuilt, settled, source};
+use crate::html::{parse, rebuilt, settled, source, source_with};
 use crate::xml::{Kind, Parsed};
 
 /// The member every fault names.
@@ -1274,7 +1274,7 @@ fn html_block(node: &Parsed) -> Result<String, Fault> {
     {
         out.push('\n');
     }
-    out.push_str(&source(node));
+    out.push_str(&source_with(node, false, MEMBER)?);
     if let Some(end) = end {
         out.push_str(&end);
     }

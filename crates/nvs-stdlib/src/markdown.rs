@@ -65,8 +65,8 @@ use nvs_runtime::{Fault, Value};
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser, Tag, TagEnd};
 
 use crate::html::{
-    MARKUP, MARKUP_NAME, OPEN_ELEMENTS_CAP, RAW_SOURCE, addressable, bounded, language_class,
-    markdown_id, settled, source_with,
+    MARKUP, MARKUP_NAME, OPEN_ELEMENTS_CAP, RAW_SOURCE, addressable, afford, appended, bounded,
+    caught, language_class, markdown_id, pushed, settled, source_with,
 };
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -580,13 +580,17 @@ pub(crate) fn has_raw_html(markdown: &str) -> bool {
 /// as U+FFFD, and each CR LF or lone CR as LF.
 ///
 /// The text is borrowed when there is nothing to change, which is almost
-/// every document.
+/// every document. A copy is made in one block, which [`afford`] is asked
+/// for, so a request calls this under [`caught`].
 fn prepared(markdown: &str) -> std::borrow::Cow<'_, str> {
     let markdown = markdown.strip_prefix('\u{FEFF}').unwrap_or(markdown);
     if !markdown.contains(['\0', '\r']) {
         return std::borrow::Cow::Borrowed(markdown);
     }
-    let mut out = String::with_capacity(markdown.len());
+    let nuls = markdown.bytes().filter(|&byte| byte == 0).count();
+    let len = markdown.len() + nuls * ('\u{FFFD}'.len_utf8() - 1);
+    afford(len);
+    let mut out = String::with_capacity(len);
     let mut chars = markdown.chars().peekable();
     while let Some(ch) = chars.next() {
         match ch {
@@ -736,6 +740,10 @@ struct Table {
 ///
 /// It borrows the text being read and the callbacks, and everything it builds
 /// is its [`State`], which it reaches through `Deref`.
+///
+/// A short block makes many times its own bytes in nodes. So each list and
+/// text of the tree asks the memory limit before it grows ([`pushed`],
+/// [`appended`]), and a refusal unwinds to the caller's [`caught`].
 struct Renderer<'a, 'h> {
     text: &'a str,
     hooks: &'h mut dyn Callbacks,
@@ -910,6 +918,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
 
     /// An element named `name` opened with `attributes`.
     fn open(&mut self, name: &str, mut attributes: Vec<(String, String)>) {
+        // The name and the attributes' list are asked for by the next push.
         let mut node = Parsed::new(Kind::Element);
         node.name.push_str(name);
         for (_, value) in &mut attributes {
@@ -918,7 +927,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
             }
         }
         node.attributes = attributes;
-        self.stack.push(node);
+        pushed(&mut self.stack, node);
         self.deepest = self.deepest.max(self.stack.len());
         if !self.defining.is_empty() {
             self.notes_deepest = self.notes_deepest.max(self.stack.len() + 1);
@@ -928,16 +937,22 @@ impl<'a, 'h> Renderer<'a, 'h> {
 
     /// A node that writes no tag of its own, whose children join its parent.
     fn open_transparent(&mut self) {
-        self.stack.push(Parsed::new(Kind::Document));
+        pushed(&mut self.stack, Parsed::new(Kind::Document));
     }
 
     /// The innermost open node closed into its parent.
     fn close(&mut self) {
         let mut node = self.stack.pop().expect("an end event follows its start");
         if node.kind == Kind::Document {
-            self.top().children.append(&mut node.children);
+            let into = &mut self.top().children;
+            let needed = into.len() + node.children.len();
+            if needed > into.capacity() {
+                let slots = needed.max(into.capacity().saturating_mul(2));
+                afford(slots.saturating_mul(size_of::<Parsed>()));
+            }
+            into.append(&mut node.children);
         } else {
-            self.top().children.push(node);
+            pushed(&mut self.top().children, node);
             self.line_start = false;
         }
     }
@@ -979,12 +994,12 @@ impl<'a, 'h> Renderer<'a, 'h> {
             && last.kind == Kind::Text
             && last.name.is_empty()
         {
-            last.text.push_str(text);
+            appended(&mut last.text, text);
             return;
         }
         let mut node = Parsed::new(Kind::Text);
-        node.text.push_str(text);
-        top.children.push(node);
+        appended(&mut node.text, text);
+        pushed(&mut top.children, node);
     }
 
     /// `html` appended as source, which forces the rebuild.
@@ -1001,13 +1016,13 @@ impl<'a, 'h> Renderer<'a, 'h> {
             && last.kind == Kind::Text
             && last.name == RAW_SOURCE
         {
-            last.text.push_str(html);
+            appended(&mut last.text, html);
             return;
         }
         let mut node = Parsed::new(Kind::Text);
         node.name.push_str(RAW_SOURCE);
-        node.text.push_str(html);
-        top.children.push(node);
+        appended(&mut node.text, html);
+        pushed(&mut top.children, node);
     }
 
     /// A line feed, unless the output is empty or already starts a line.
@@ -1070,9 +1085,9 @@ impl<'a, 'h> Renderer<'a, 'h> {
                         .is_some_and(|at| self.text.as_bytes().get(at) == Some(&b'\\'));
                 if whole || after_backslash {
                     let at = self.pending.len();
-                    self.escapes.push(at);
+                    pushed(&mut self.escapes, at);
                 }
-                self.pending.push_str(&text);
+                appended(&mut self.pending, &text);
                 self.pending_end = Some(range.end);
             }
             Event::Code(text) => {
@@ -1117,7 +1132,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     }
                     self.void("input", attributes);
                     self.write(" \n");
-                    self.stack.push(paragraph);
+                    pushed(&mut self.stack, paragraph);
                     self.line_start = false;
                 } else {
                     self.void("input", attributes);
@@ -1152,9 +1167,9 @@ impl<'a, 'h> Renderer<'a, 'h> {
             | Event::Code(text)
             | Event::InlineMath(text)
             | Event::InlineHtml(text) => {
-                image.alt.push_str(&text);
+                appended(&mut image.alt, &text);
             }
-            Event::SoftBreak | Event::HardBreak => image.alt.push('\n'),
+            Event::SoftBreak | Event::HardBreak => appended(&mut image.alt, "\n"),
             _ => {}
         }
     }
@@ -1212,7 +1227,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
             }
             Tag::FootnoteDefinition(label) => {
                 let line_start = self.line_start;
-                self.defining.push((label.into_string(), line_start));
+                pushed(&mut self.defining, (label.into_string(), line_start));
                 self.open("li", Vec::new());
                 self.line_start = false;
             }
@@ -1418,7 +1433,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     let token = self.trusted.token(html);
                     let mut node = Parsed::new(Kind::Text);
                     node.text.push_str(&token);
-                    self.top().children.push(node);
+                    pushed(&mut self.top().children, node);
                     self.line_start = false;
                 } else {
                     self.close();
@@ -1431,6 +1446,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
                 let node = self.stack.pop().expect("an end event follows its start");
                 let (label, line_start) = self.defining.pop().expect("a definition is open");
                 self.line_start = line_start;
+                before_insert(&self.definitions);
                 self.definitions.entry(label).or_insert(node);
             }
             TagEnd::TableHead => {
@@ -1477,8 +1493,9 @@ impl<'a, 'h> Renderer<'a, 'h> {
         let (number, first) = match self.numbers.get(label) {
             Some(&number) => (number, false),
             None => {
-                self.order.push(label.to_owned());
+                pushed(&mut self.order, label.to_owned());
                 let number = self.order.len();
+                before_insert(&self.numbers);
                 self.numbers.insert(label.to_owned(), number);
                 (number, true)
             }
@@ -1539,11 +1556,12 @@ impl<'a, 'h> Renderer<'a, 'h> {
             self.close();
         }
         let order = std::mem::take(&mut self.order);
-        let mut notes: Vec<(usize, Parsed)> = order
-            .iter()
-            .enumerate()
-            .filter_map(|(at, label)| self.definitions.remove(label).map(|item| (at + 1, item)))
-            .collect();
+        let mut notes: Vec<(usize, Parsed)> = Vec::new();
+        for (at, label) in order.iter().enumerate() {
+            if let Some(item) = self.definitions.remove(label) {
+                pushed(&mut notes, (at + 1, item));
+            }
+        }
         let has_notes = !notes.is_empty();
         if has_notes {
             self.cr();
@@ -1560,18 +1578,18 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     .push(("href".to_owned(), format!("#md-fnref-{number}")));
                 let mut arrow = Parsed::new(Kind::Text);
                 arrow.text.push('\u{21A9}');
-                back.children.push(arrow);
+                pushed(&mut back.children, arrow);
                 let mut space = Parsed::new(Kind::Text);
                 space.text.push(' ');
                 let into = match item.children.last_mut() {
                     Some(last) if last.kind == Kind::Element && last.name == "p" => last,
                     _ => item,
                 };
-                into.children.push(space);
-                into.children.push(back);
+                pushed(&mut into.children, space);
+                pushed(&mut into.children, back);
             }
             for (_, item) in notes {
-                self.top().children.push(item);
+                pushed(&mut self.top().children, item);
                 self.line_start = false;
                 self.write("\n");
             }
@@ -1585,6 +1603,17 @@ impl<'a, 'h> Renderer<'a, 'h> {
         let raw = self.raw || (self.notes_raw && has_notes);
         let tree = self.stack.pop().expect("the document node");
         (tree, raw || deep, std::mem::take(&mut self.trusted))
+    }
+}
+
+/// Asks for the block one more key in `map` allocates, if it does, as
+/// [`pushed`] asks for a list's. A map keeps an eighth of its slots free and
+/// has one byte more per slot, so three times the old capacity is at least
+/// the new block.
+fn before_insert<K, V>(map: &HashMap<K, V>) {
+    if map.len() == map.capacity() {
+        let slots = map.capacity().saturating_mul(3).max(4);
+        afford(slots.saturating_mul(size_of::<(K, V)>() + 1));
     }
 }
 
@@ -1602,8 +1631,8 @@ fn text_of(node: &Parsed, out: &mut String) {
             continue;
         };
         match child.kind {
-            Kind::Text if child.name.is_empty() => out.push_str(&child.text),
-            Kind::Element | Kind::Document => open.push(child.children.iter()),
+            Kind::Text if child.name.is_empty() => appended(out, &child.text),
+            Kind::Element | Kind::Document => pushed(&mut open, child.children.iter()),
             _ => {}
         }
     }
@@ -1638,9 +1667,18 @@ const POLL_BYTES_PER_STEP: usize = 256;
 ///
 /// # Errors
 ///
-/// The fault of the first callback that fails, and the deadline's
-/// [`Fault::Fatal`], naming `member`.
+/// The fault of the first callback that fails, and the [`Fault::Fatal`] of
+/// the deadline or of the memory limit, naming `member`.
 fn tree_with(
+    markdown: &str,
+    member: &str,
+    hooks: &mut dyn Callbacks,
+) -> Result<(Parsed, bool, Trusted), Fault> {
+    caught(None, || tree_read(markdown, member, hooks), member)?
+}
+
+/// [`tree_with`], which stops at the memory limit by an unwind.
+fn tree_read(
     markdown: &str,
     member: &str,
     hooks: &mut dyn Callbacks,
@@ -1649,7 +1687,7 @@ fn tree_with(
     hooks.poll_deadline(member)?;
     let mut renderer = Renderer::new(&text, hooks);
     let mut until_poll = nvs_runtime::DEADLINE_POLL_BATCH;
-    for (event, range) in Parser::new_ext(&text, options()).into_offset_iter() {
+    for (event, range) in Parser::new_affording(&text, options(), afford).into_offset_iter() {
         let steps = 1 + range.len() / POLL_BYTES_PER_STEP;
         if steps < until_poll {
             until_poll -= steps;
@@ -1670,8 +1708,8 @@ fn tree_with(
 ///
 /// # Errors
 ///
-/// A [`Fault::Fatal`] when a document with raw HTML parses to a tree larger
-/// than the request's memory limit allows.
+/// A [`Fault::Fatal`] when the document's tree or its HTML is larger than the
+/// request's memory limit allows.
 pub(crate) fn rendered(markdown: &str, member: &str) -> Result<String, Fault> {
     rendered_with(markdown, member, &mut NoCallbacks)
 }
@@ -1693,7 +1731,7 @@ pub(crate) fn rendered_with(
 ) -> Result<String, Fault> {
     let (tree, rebuild, trusted) = tree_with(markdown, member, hooks)?;
     hooks.poll_deadline(member)?;
-    let out = source_with(&tree, rebuild);
+    let out = source_with(&tree, rebuild, member)?;
     hooks.poll_deadline(member)?;
     if !rebuild {
         return Ok(trusted.spliced(out));

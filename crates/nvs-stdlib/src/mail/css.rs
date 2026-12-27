@@ -81,7 +81,7 @@ pub(super) fn inline(ctx: &Ctx, html: &str, read: &Html, member: &str) -> Result
             read.depth
         )));
     }
-    let written = crate::html::source(&read.tree);
+    let written = crate::html::source_with(&read.tree, false, member)?;
     let inlined = polled(ctx, || {
         css_inline::CSSInliner::options()
             .load_remote_stylesheets(false)

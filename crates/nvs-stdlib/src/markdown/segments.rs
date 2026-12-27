@@ -48,6 +48,7 @@ use pulldown_cmark::{Outside, Parser};
 use super::callbacks::Callbacks;
 use super::groups::Written;
 use super::{ADDED_OUTPUT_SLACK, Renderer, State, options};
+use crate::html::{afford, caught};
 
 /// How many cuts [`Segments`] tries from the end of the text it read, each
 /// with a second parse of the text after it.
@@ -218,7 +219,12 @@ impl Segments {
             self.over = true;
             return None;
         }
-        let Some(cut) = self.cut() else {
+        // The caller words the fault, so no member is named here.
+        let Ok(cut) = caught(None, || self.cut(), "") else {
+            self.over = true;
+            return None;
+        };
+        let Some(cut) = cut else {
             self.parsed_at = self.buffer.len();
             return None;
         };
@@ -237,11 +243,14 @@ impl Segments {
     /// and read alone it is a list. Such a cut moves to the pair before. Only
     /// [`TRIED_CUTS`] pairs are tried, so the work stays linear; when none
     /// holds, the text is read again once it has grown.
+    ///
+    /// It runs under [`caught`], because the parser stops at the memory limit
+    /// by an unwind.
     fn cut(&self) -> Option<usize> {
         let complete = self.buffer.rfind('\n')? + 1;
         let lines = &self.buffer[..complete];
         let at_line_start = |at: usize| at == 0 || lines.as_bytes()[at - 1] == b'\n';
-        let blocks = Parser::new_ext(lines, options()).blocks();
+        let blocks = Parser::new_affording(lines, options(), afford).blocks();
         let pairs = blocks.len().saturating_sub(1);
         (pairs.saturating_sub(TRIED_CUTS)..pairs)
             .rev()
@@ -257,7 +266,7 @@ impl Segments {
                 if cut == 0 || !at_line_start(cut) {
                     return None;
                 }
-                let alone = Parser::new_ext(&lines[cut..], options()).blocks();
+                let alone = Parser::new_affording(&lines[cut..], options(), afford).blocks();
                 let same = alone.len() == after.len()
                     && alone.iter().zip(after).all(|((read, kind), (whole, its))| {
                         kind == its
@@ -320,7 +329,11 @@ pub(super) fn definitions(feed: &mut Feed<'_>) -> Result<Option<(Outside, usize)
             return Ok(None);
         }
         len = len.saturating_add(segment.len());
-        outside.add(&Parser::new_ext(&segment, options()));
+        let read = || outside.add(&Parser::new_affording(&segment, options(), afford));
+        // The caller words the fault, so no member is named here.
+        if caught(None, read, "").is_err() {
+            return Ok(None);
+        }
     }
     outside.allow(len);
     Ok(Some((outside, len)))
@@ -387,12 +400,19 @@ impl Walk {
     ///
     /// # Errors
     ///
-    /// The first failing callback's fault, and `Written::group`'s.
+    /// The first failing callback's fault, the memory limit's
+    /// [`Fault::Fatal`], and `Written::group`'s.
     pub(super) fn segment(
         &mut self,
         segment: &str,
         hooks: &mut dyn Callbacks,
     ) -> Result<(), Fault> {
+        let member = self.member;
+        caught(None, || self.segment_read(segment, hooks), member)?
+    }
+
+    /// [`Self::segment`], which stops at the memory limit by an unwind.
+    fn segment_read(&mut self, segment: &str, hooks: &mut dyn Callbacks) -> Result<(), Fault> {
         let mut state = self.state.take().ok_or_else(ended)?;
         if self.pending.is_some() {
             state.budget = state.budget.saturating_add(segment.len());
@@ -406,7 +426,7 @@ impl Walk {
         };
         // Where the last group that ended in this segment ends.
         let mut ended_at = None;
-        let parser = Parser::new_with_outside(segment, options(), &self.outside);
+        let parser = Parser::new_with_outside(segment, options(), &self.outside, afford);
         for (event, range) in parser.into_offset_iter() {
             let end = range.end;
             renderer.event(event, range);
@@ -432,7 +452,8 @@ impl Walk {
             }
             // A later segment reads this one's definitions. One already
             // defined keeps its first definition, as in the whole document.
-            self.outside.add(&Parser::new_ext(segment, options()));
+            self.outside
+                .add(&Parser::new_affording(segment, options(), afford));
         }
         Ok(())
     }
@@ -444,7 +465,8 @@ impl Walk {
     ///
     /// # Errors
     ///
-    /// The first failing callback's fault, and `Written::group`'s.
+    /// The first failing callback's fault, the memory limit's
+    /// [`Fault::Fatal`], and `Written::group`'s.
     pub(super) fn open(&self, rest: &str, hooks: &mut dyn Callbacks) -> Result<String, Fault> {
         let walked = self.state.as_ref().ok_or_else(ended)?;
         let pending = self.pending.as_deref().unwrap_or("");
@@ -465,21 +487,19 @@ impl Walk {
             hooks,
             state,
         };
-        let mut failed = None;
-        for (event, range) in
-            Parser::new_with_outside(&text, options(), &self.outside).into_offset_iter()
-        {
-            renderer.event(event, range);
-            if let Some(fault) = renderer.fault.take() {
-                failed = Some(fault);
-                break;
+        let read = || {
+            let parser = Parser::new_with_outside(&text, options(), &self.outside, afford);
+            for (event, range) in parser.into_offset_iter() {
+                renderer.event(event, range);
+                if let Some(fault) = renderer.fault.take() {
+                    return Err(fault);
+                }
             }
-        }
+            Ok(renderer.unfinished())
+        };
+        let read = caught(None, read, self.member);
         self.outside.set_fuel(fuel);
-        if let Some(fault) = failed {
-            return Err(fault);
-        }
-        let (tree, rebuild, trusted) = renderer.unfinished();
+        let (tree, rebuild, trusted) = read??;
         self.written
             .clone()
             .group(&tree, rebuild, trusted, self.member)
@@ -497,7 +517,7 @@ impl Walk {
             hooks,
             state,
         };
-        let (tree, rebuild, trusted) = renderer.finish();
+        let (tree, rebuild, trusted) = caught(None, || renderer.finish(), self.member)?;
         if !tree.children.is_empty() {
             let html = self.written.group(&tree, rebuild, trusted, self.member)?;
             self.ready.push_back(html);

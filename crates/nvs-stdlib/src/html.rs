@@ -1666,7 +1666,7 @@ impl TreeSink for Sink {
 /// [`room`] and [`grown`] never answer zero, and the attribute sum counts at
 /// least the empty vector's room, because an ask of zero bytes past the limit
 /// records a refusal that names zero bytes.
-fn afford(bytes: usize) {
+pub(crate) fn afford(bytes: usize) {
     if !nvs_runtime::budget::affords(bytes) {
         std::panic::resume_unwind(Box::new(OverLimit));
     }
@@ -1695,6 +1695,25 @@ fn grown(len: usize, capacity: usize, more: usize) -> usize {
     } else {
         1
     }
+}
+
+/// `item` pushed onto `items`, once the request can afford the block a full
+/// list moves into. A push that fits asks nothing, so it costs one compare.
+///
+/// Like every caller of [`afford`], it runs under [`caught`].
+pub(crate) fn pushed<T>(items: &mut Vec<T>, item: T) {
+    if items.len() == items.capacity() {
+        afford(room(items, 0));
+    }
+    items.push(item);
+}
+
+/// `more` appended to `out`, as [`pushed`] appends to a list.
+pub(crate) fn appended(out: &mut String, more: &str) {
+    if more.len() > out.capacity() - out.len() {
+        afford(grown(out.len(), out.capacity(), more.len()));
+    }
+    out.push_str(more);
 }
 
 /// `text` as an owned string, once the request can afford its bytes.
@@ -1934,7 +1953,10 @@ struct DeadlinePassed;
 
 /// `parsing`'s tree, or the fault naming `member` when it stopped at the
 /// request's memory limit or at `ctx`'s deadline.
-fn caught<T>(
+///
+/// `Core\Markdown` runs its callbacks inside one. A panic that is not from
+/// [`afford`] or the deadline goes on unchanged.
+pub(crate) fn caught<T>(
     ctx: Option<&nvs_runtime::Ctx>,
     parsing: impl FnOnce() -> T,
     member: &str,
@@ -2071,36 +2093,81 @@ enum Step<'a> {
 /// must have one there, an unescaped `>` is text here and is refused there, and
 /// a member that took a flag to pick between them would be the one ambiguity
 /// that rule retired.
+///
+/// It asks the memory limit for nothing, so it is for a tree of a bounded
+/// size and for the tests. [`source_with`] is the one for a document.
 pub(crate) fn source(tree: &Parsed) -> String {
-    source_with(tree, false)
+    serialized(tree, false, |_| {})
 }
 
-/// [`source`], with each `"` in text also written as `&quot;` when `quoted`.
-/// `Core\Markdown` writes a tree with raw HTML this way before the rebuild
+/// [`source`], which stops at the request's memory limit, and with each `"`
+/// in text also written as `&quot;` when `quoted`.
+///
+/// `Core\Markdown` writes a tree with raw HTML quoted before the rebuild
 /// parses it, as cmark writes text. A raw tag whose quoted attribute value
 /// does not close then runs to the end of the document, as a browser reads
 /// cmark's output, and a `"` in the Markdown text after it does not close it.
-pub(crate) fn source_with(tree: &Parsed, quoted: bool) -> String {
-    let mut out = String::new();
+///
+/// # Errors
+///
+/// A [`Fault::Fatal`] naming `member`, when the request cannot afford the
+/// text.
+pub(crate) fn source_with(tree: &Parsed, quoted: bool, member: &str) -> Result<String, Fault> {
+    caught(None, || serialized(tree, quoted, afford), member)
+}
+
+/// The text a serializer has written, which calls `ask` with the bytes of a
+/// larger block before it moves there.
+struct Asked {
+    text: String,
+    ask: fn(usize),
+}
+
+impl Asked {
+    fn push_str(&mut self, more: &str) {
+        if more.len() > self.text.capacity() - self.text.len() {
+            (self.ask)(grown(self.text.len(), self.text.capacity(), more.len()));
+        }
+        self.text.push_str(more);
+    }
+
+    /// Asks for the block `more` steps on `work` need, if they do not fit.
+    fn before_steps(&self, work: &Vec<Step<'_>>, more: usize) {
+        if more > work.capacity() - work.len() {
+            (self.ask)(
+                grown(work.len(), work.capacity(), more).saturating_mul(size_of::<Step<'_>>()),
+            );
+        }
+    }
+}
+
+/// `tree`'s children as [`source`] says, calling `ask` before each block it
+/// allocates.
+fn serialized(tree: &Parsed, quoted: bool, ask: fn(usize)) -> String {
+    let mut out = Asked {
+        text: String::new(),
+        ask,
+    };
     let mut work = Vec::new();
-    stacked(tree, false, &mut work);
+    stacked(tree, false, &out, &mut work);
     while let Some(step) = work.pop() {
         match step {
             Step::End(name) => {
                 out.push_str("</");
                 out.push_str(name);
-                out.push('>');
+                out.push_str(">");
             }
             Step::Write(node, literal) => written_out(node, literal, quoted, &mut out, &mut work),
         }
     }
-    out
+    out.text
 }
 
 /// `node`'s children pushed onto `work` so that popping yields them in
 /// document order, where `literal` is what `node`'s content model makes of
 /// character data under it.
-fn stacked<'a>(node: &'a Parsed, literal: bool, work: &mut Vec<Step<'a>>) {
+fn stacked<'a>(node: &'a Parsed, literal: bool, out: &Asked, work: &mut Vec<Step<'a>>) {
+    out.before_steps(work, node.children.len());
     work.extend(
         node.children
             .iter()
@@ -2115,14 +2182,14 @@ fn written_out<'a>(
     node: &'a Parsed,
     literal: bool,
     quoted: bool,
-    out: &mut String,
+    out: &mut Asked,
     work: &mut Vec<Step<'a>>,
 ) {
     match node.kind {
         // A document inside a document is not something either parser builds;
         // if one is ever handed here it is a bag of children, which is what
         // the document node is at the top too.
-        Kind::Document => stacked(node, false, work),
+        Kind::Document => stacked(node, false, out, work),
         Kind::Text => {
             if literal || node.name == RAW_SOURCE {
                 out.push_str(&node.text);
@@ -2151,21 +2218,21 @@ fn written_out<'a>(
         Kind::ProcessingInstruction => {
             out.push_str("<?");
             out.push_str(&node.name);
-            out.push(' ');
+            out.push_str(" ");
             out.push_str(&node.text);
-            out.push('>');
+            out.push_str(">");
         }
         Kind::Element => {
-            out.push('<');
+            out.push_str("<");
             out.push_str(&node.name);
             for (name, value) in &node.attributes {
-                out.push(' ');
+                out.push_str(" ");
                 out.push_str(name);
                 out.push_str("=\"");
                 escape_into(value, true, out);
-                out.push('"');
+                out.push_str("\"");
             }
-            out.push('>');
+            out.push_str(">");
             if VOID.contains(&node.name.as_str()) {
                 return;
             }
@@ -2178,11 +2245,12 @@ fn written_out<'a>(
                     .first()
                     .is_some_and(|first| first.kind == Kind::Text && first.text.starts_with('\n'))
             {
-                out.push('\n');
+                out.push_str("\n");
             }
+            out.before_steps(work, 1);
             work.push(Step::End(&node.name));
             let literal = !node.foreign && RAW_TEXT.contains(&node.name.as_str());
-            stacked(node, literal, work);
+            stacked(node, literal, out, work);
         }
     }
 }
@@ -2198,23 +2266,30 @@ fn written_out<'a>(
 /// an apostrophe and escaping it would put `&#39;` where the document said a
 /// character. Escaping `<` and `>` in an attribute would do the same, which is
 /// why the two sets are disjoint on four of the six characters between them.
-fn escape_into(text: &str, attribute: bool, out: &mut String) {
-    for ch in text.chars() {
-        match ch {
-            '&' => out.push_str("&amp;"),
+///
+/// Each run of characters with no escape is written in one copy.
+fn escape_into(text: &str, attribute: bool, out: &mut Asked) {
+    let mut from = 0;
+    for (at, ch) in text.char_indices() {
+        let reference = match ch {
+            '&' => "&amp;",
             // The one non-delimiter in either set: a no-break space is
             // indistinguishable from a space in source, and a round trip that
             // wrote it raw would turn it into one.
-            '\u{A0}' => out.push_str("&nbsp;"),
+            '\u{A0}' => "&nbsp;",
             // A parse reads a raw CR as LF, so a CR that came from `&#13;`
             // is written as that reference, or a round trip would change it.
-            '\r' => out.push_str("&#13;"),
-            '"' if attribute => out.push_str("&quot;"),
-            '<' if !attribute => out.push_str("&lt;"),
-            '>' if !attribute => out.push_str("&gt;"),
-            _ => out.push(ch),
-        }
+            '\r' => "&#13;",
+            '"' if attribute => "&quot;",
+            '<' if !attribute => "&lt;",
+            '>' if !attribute => "&gt;",
+            _ => continue,
+        };
+        out.push_str(&text[from..at]);
+        out.push_str(reference);
+        from = at + ch.len_utf8();
     }
+    out.push_str(&text[from..]);
 }
 
 // ============================================================================
@@ -2672,7 +2747,14 @@ fn settled_with(
             text
         }
     };
-    let mut text = placed(document.to_owned());
+    let mut text = caught(
+        ctx,
+        || {
+            afford(document.len() + "<body>".len());
+            placed(document.to_owned())
+        },
+        member,
+    )?;
     let copies = most_copied(text.len());
     let mut pass = 1;
     loop {
@@ -2682,7 +2764,7 @@ fn settled_with(
         if !continued {
             without_leading_whitespace(&mut built);
         }
-        let out = source(&built);
+        let out = source_with(&built, false, member)?;
         if !(moved || unwrapped) || pass == SETTLING_PASSES {
             return Ok(out);
         }

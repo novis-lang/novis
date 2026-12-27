@@ -15,6 +15,7 @@ use crate::{
     linklabel::{scan_link_label_rest, LinkLabel},
     HeadingLevel,
 };
+use crate::afford::{before_insert, Afford};
 use crate::{scanners::*, MetadataBlockKind};
 use core::cell::Cell;
 
@@ -24,17 +25,23 @@ use crate::parse::ListFlags;
 
 /// Runs the first pass, which resolves the block structure of the document,
 /// and returns the resulting tree.
-pub(crate) fn run_first_pass(text: &str, options: Options) -> (Tree<Item>, Allocations<'_>) {
+///
+/// Novis: `afford` is called before each table grows.
+pub(crate) fn run_first_pass(
+    text: &str,
+    options: Options,
+    afford: Afford,
+) -> (Tree<Item>, Allocations<'_>) {
     // This is a very naive heuristic for the number of nodes
     // we'll need.
     let start_capacity = max(128, text.len() / 32);
     let lookup_table = &create_lut(&options);
     let first_pass = FirstPass {
         text,
-        tree: Tree::with_capacity(start_capacity),
+        tree: Tree::with_capacity(start_capacity, afford),
         begin_list_item: None,
         last_line_blank: false,
-        allocs: Allocations::new(),
+        allocs: Allocations::new(afford),
         options,
         lookup_table,
         brace_context_next: 0,
@@ -428,6 +435,7 @@ impl<'a, 'b> FirstPass<'a, 'b> {
             // the list's range ran over them (`Parser::blocks`), and a segment
             // cut there split them from the paragraph they start.
             self.finish_list(start_ix);
+            before_insert(&self.allocs.refdefs.0, self.tree.afford);
             self.allocs.refdefs.0.entry(label).or_insert(link_def);
             let container_start = start_ix + line_start.bytes_scanned();
             let mut ix = container_start + bytecount;
@@ -1919,6 +1927,7 @@ impl<'a, 'b> FirstPass<'a, 'b> {
         if self.options.has_gfm_footnotes() {
             i += scan_whitespace_no_nl(&bytes[i..]);
         }
+        before_insert(&self.allocs.footdefs.0, self.tree.afford);
         self.allocs
             .footdefs
             .0
