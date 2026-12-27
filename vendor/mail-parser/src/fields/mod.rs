@@ -179,7 +179,10 @@ fn push_sized<T>(items: &mut Vec<T>, item: T, first: usize) {
     if items.capacity() == 0 {
         items.reserve_exact(first);
     }
-    items.push(item);
+    // Novis patch: an entry that does not fit is left out (`crate::growth`).
+    if crate::growth::has_room(items) {
+        items.push(item);
+    }
 }
 
 pub(crate) fn push_utf8_lossy(out: &mut String, bytes: &[u8]) {

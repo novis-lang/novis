@@ -59,13 +59,18 @@ the parsed message, per message read, freed with its last reference. An app that
 nothing, and an `.eml` without S/MIME or uuencode pays one type check per part. An opened S/MIME
 layer or a decoded block holds its content once more, which is under the size of its input.
 
-**The parser's work is bounded inside it.** One parse reads no clock and no memory limit, so the copy in
+**A parse stops at the request's memory limit.** A header line of three bytes takes a record of about 50, and
+each opened S/MIME layer is a copy beside the outer ones. So each table of the parser asks the limit before it
+grows (`vendor/mail-parser/src/growth.rs`), and so does each copy of a part. A refusal ends the request with the
+limit's `FATAL`. Declined: a fixed number of header lines, which still passes a small limit.
+
+**The parser's work is bounded inside it.** One parse reads no clock, so the copy in
 `vendor/mail-parser` keeps its work in step with the message. One written parameter name gives at most one
 language parameter, because each is a copy of the name. A multipart whose boundary is longer than 256
 bytes is one text part, because each line that starts with `--` is compared with it. RFC 2046 allows 70.
 A multipart whose delimiter never comes scans the rest of the message. After such scans of 32 times the
 message's length, or 64 MiB for a short one, each further multipart is one text part too. Declined: a poll
-of the deadline inside the parser, which is a wider patch and would still not bound the memory.
+of the deadline inside the parser, because the bounds above already end the work.
 
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:
 - `Bounce`: a `multipart/report; report-type=delivery-status` (RFC 3464) with a `failed` recipient.

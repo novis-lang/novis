@@ -128,7 +128,7 @@ impl Directory {
             }
             if reads_headers {
                 let raw = read_listed(ctx, &dir, uid, ceiling, member)?;
-                if !matches(&crate::mail::receive::parse(&raw), filter) {
+                if !matches(&crate::mail::receive::parse_within(ctx, &raw)?, filter) {
                     continue;
                 }
             }

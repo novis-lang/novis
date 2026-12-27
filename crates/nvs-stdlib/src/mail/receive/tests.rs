@@ -423,6 +423,30 @@ fn broken_multiparts_stop_scanning_after_their_bound() {
     assert_eq!(files(60), 0);
 }
 
+/// The parser makes a record of many bytes for each short header line, address and id.
+/// It asks the request's memory limit before each of its tables grows, so the request is stopped
+/// while it parses and not after.
+#[test]
+#[cfg_attr(miri, ignore = "it parses 2 MB three times")]
+fn a_parse_stops_at_the_memory_limit_while_it_reads() {
+    const LIMIT: usize = 4 << 20;
+    for (what, raw) in [
+        ("headers", "x:\n".repeat(700_000)),
+        ("addresses", format!("To: {}\n\n", "a,".repeat(1_000_000))),
+        ("ids", format!("References: {}\n\n", "<a>".repeat(700_000))),
+    ] {
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        drop(parse(raw.as_bytes()));
+        let peak = ctx.memory_peak();
+        assert!(
+            peak < 2 * LIMIT,
+            "{what}: the request held {peak} bytes under a limit of {LIMIT}"
+        );
+        assert!(ctx.memory_breach().is_some(), "{what}: nothing was refused");
+    }
+}
+
 /// Every seed under `fuzz/seeds/mail_parse/` parses without a panic, and its instance's slots
 /// fit their types.
 #[test]

@@ -49,7 +49,8 @@
 use mail_parser::{
     HeaderForm, MessageParser, MessagePart, MessageRef, PartFlags, PartKind, PartRole,
 };
-use nvs_runtime::{Fault, NvsArray, NvsStr, Value};
+use nvs_runtime::budget::affords;
+use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, Value};
 
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -562,10 +563,29 @@ pub(crate) struct Received {
     pub content_id: Option<String>,
 }
 
+/// [`parse`] for the request of `ctx`, which stops at the request's memory limit.
+///
+/// # Errors
+///
+/// The `FATAL` of [`nvs_runtime::Ctx::memory_breach`] where the message did not fit.
+pub(crate) fn parse_within(ctx: &Ctx, raw: &[u8]) -> Result<Parsed, Fault> {
+    let parsed = parse(raw);
+    ctx.memory_breach().map_or(Ok(parsed), Err)
+}
+
 /// `raw` read into a [`Parsed`]. It never fails: bytes the parser cannot read at all are an
 /// empty message. Bytes that start with the compound file signature are an Outlook `.msg` or
 /// `.oft` file, which [`outlook::parsed`] reads.
+///
+/// Each table of the parser asks [`affords`] before it grows, and so does each copy [`bodied`]
+/// makes. After a refusal the message is cut where it stands, and the refusal is kept for the
+/// request's next poll. [`parse_within`] gives it as a fault.
 pub(crate) fn parse(raw: &[u8]) -> Parsed {
+    mail_parser::growth::with(affords, || read_message(raw))
+}
+
+/// The body of [`parse`].
+fn read_message(raw: &[u8]) -> Parsed {
     if raw.starts_with(&outlook::SIGNATURE) {
         return outlook::parsed(raw);
     }
@@ -597,6 +617,9 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
 /// ([`smime`]), parsed one level deeper, and a part at [`MAX_DEPTH`] stays as it was. Each
 /// uuencoded block in the text is cut out of it and becomes an attachment after the parts
 /// ([`uuencode`]), and every file counts toward [`MAX_PARTS`].
+///
+/// Each layer is opened while the outer ones are in memory, so every copy asks [`affords`] first,
+/// and no part is read after a refusal.
 pub(crate) fn bodied(
     root: &MessageRef<'_>,
     depth: usize,
@@ -606,11 +629,13 @@ pub(crate) fn bodied(
         .text_body()
         .filter(within)
         .find(|part| matches!(part.kind(), PartKind::Text))
+        .filter(fits)
         .and_then(|part| part.text().map(|text| text.into_owned()));
     let mut html = root
         .html_body()
         .filter(within)
         .find(|part| matches!(part.kind(), PartKind::Html))
+        .filter(fits)
         .and_then(|part| part.text().map(|html| html.into_owned()));
     let mut attachments = Vec::new();
     let parts = root
@@ -618,7 +643,15 @@ pub(crate) fn bodied(
         .filter(within)
         .filter(|part| part.is_attachment() || matches!(part.role(), PartRole::MediaBody));
     for part in parts {
+        if !fits(&part) {
+            break;
+        }
         let part = received(&part);
+        // What opens a part copies its content, which is no longer than the part.
+        let opens = tnef::is_tnef(&part) || smime::is_pkcs7(&part);
+        if opens && !affords(part.data.len()) {
+            break;
+        }
         let inside = if tnef::is_tnef(&part) {
             tnef::read(&part.data).map(|inside| (inside.text, inside.html, inside.files))
         } else if smime::is_pkcs7(&part) && depth < MAX_DEPTH {
@@ -640,7 +673,11 @@ pub(crate) fn bodied(
     // The files inside a `winmail.dat` or a signed part count toward the same bound as the parts.
     attachments.truncate(MAX_PARTS);
     let room = MAX_PARTS - attachments.len();
-    if let Some((kept, files)) = text.as_deref().and_then(|text| uuencode::cut(text, room)) {
+    let cut = text
+        .as_deref()
+        .filter(|text| affords(text.len()))
+        .and_then(|text| uuencode::cut(text, room));
+    if let Some((kept, files)) = cut {
         text = (!kept.is_empty()).then_some(kept);
         attachments.extend(files.into_iter().map(|file| {
             Received {
@@ -654,6 +691,11 @@ pub(crate) fn bodied(
         }));
     }
     (text, html, attachments)
+}
+
+/// Whether the request can hold one more copy of the content of `part`.
+fn fits(part: &MessagePart<'_>) -> bool {
+    affords(part.raw_body().len())
 }
 
 /// The parser of every MIME entity this module reads, with its bounds.
@@ -948,14 +990,14 @@ fn built(parsed: Parsed, raw: &[u8], uid: Option<u32>) -> Value {
 
 nvs_runtime::nvs_helper! {
     /// `Core\Mail\Message::parse(string|bytes $raw): Core\Mail\Message`.
-    fn nvs_core_mail_message_parse(_ctx, args: [1]) {
+    fn nvs_core_mail_message_parse(ctx, args: [1]) {
         let raw = args[0].as_bytes().or_else(|| args[0].as_str_bytes()).ok_or_else(|| {
             Fault::fatal(format!(
                 "{MESSAGE_NAME}::parse expected a `string` or `bytes` for `$raw`, got tag {}",
                 args[0].tag_byte()
             ))
         })?;
-        Ok(built(parse(raw), raw, None))
+        Ok(built(parse_within(ctx, raw)?, raw, None))
     }
 }
 
@@ -1064,8 +1106,12 @@ pub(crate) fn message_of(raw: &[u8]) -> Value {
 }
 
 /// [`message_of`] for a message read from a mailbox folder, whose `uid()` is `uid`.
-pub(crate) fn fetched_message(raw: &[u8], uid: u32) -> Value {
-    built(parse(raw), raw, Some(uid))
+///
+/// # Errors
+///
+/// [`parse_within`]'s.
+pub(crate) fn fetched_message(ctx: &Ctx, raw: &[u8], uid: u32) -> Result<Value, Fault> {
+    Ok(built(parse_within(ctx, raw)?, raw, Some(uid)))
 }
 
 pub(crate) mod classify;

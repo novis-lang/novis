@@ -787,7 +787,10 @@ impl Parser {
 
 impl FieldCtx<'_> {
     fn record_continuation(&mut self, name: Str, key: Key, value: Str) {
-        self.data.scratch.continuations.push((name, key.0, value));
+        // Novis patch: a piece that does not fit is left out (`crate::growth`).
+        if crate::growth::has_room(&self.data.scratch.continuations) {
+            self.data.scratch.continuations.push((name, key.0, value));
+        }
     }
 
     fn language_name(&mut self, attr: Option<Str>) -> Str {

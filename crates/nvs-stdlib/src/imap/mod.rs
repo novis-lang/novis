@@ -777,7 +777,7 @@ fn fetch(ctx: &mut Ctx, key: u64, uid: u32, ceiling: u64, member: &str) -> Resul
             .server(member)?
             .fetch(uid, ceiling, member)?,
     };
-    Ok(crate::mail::receive::fetched_message(&raw, uid))
+    crate::mail::receive::fetched_message(ctx, &raw, uid)
 }
 
 /// An `IOError` with `message`.

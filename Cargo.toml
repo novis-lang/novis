@@ -1575,8 +1575,9 @@ css-inline = { path = "vendor/css-inline" }
 # version stays 0.17.0, and upgrading means carrying the patch onto the new release. Upstream's tests,
 # example and bench are not copied.
 cfb = { path = "vendor/cfb" }
-# The published 1.0.4 with three patches, each with a `Novis patch` comment, because a parse reads no
-# deadline and no memory limit (`rule:core-classes/mail-receive`). A parameter of a `Content-Type` gives
+# The published 1.0.4 with four patches, each with a `Novis patch` comment, because a parse reads no
+# deadline and no memory limit (`rule:core-classes/mail-receive`). Each table asks the caller before it
+# grows (`src/growth.rs`). A parameter of a `Content-Type` gives
 # one language per written name, where upstream copied a long name up to 1,000 times. A multipart whose
 # boundary is longer than 256 bytes is one text part. So is each multipart after the ones with no
 # delimiter scanned 32 times the message's length, or 64 MiB for a short one. The changes are in

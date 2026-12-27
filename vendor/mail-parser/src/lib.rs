@@ -57,6 +57,7 @@ pub mod mailbox;
 mod parser;
 #[doc(hidden)]
 pub mod scan;
+pub mod growth;
 mod store;
 mod view;
 

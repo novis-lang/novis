@@ -39,7 +39,12 @@ impl<T: Blank, const N: usize> Table<T, N> {
                 }
                 None => self.spill(item, first),
             },
-            Table::Spill(spill) => spill.push(item),
+            // Novis patch: an entry that does not fit is left out (`crate::growth`).
+            Table::Spill(spill) => {
+                if crate::growth::has_room(spill) {
+                    spill.push(item);
+                }
+            }
         }
     }
 

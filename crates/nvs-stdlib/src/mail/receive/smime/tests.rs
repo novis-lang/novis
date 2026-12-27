@@ -68,6 +68,35 @@ fn signed(content: &[u8], ber: bool) -> Vec<u8> {
     wrap(SEQUENCE, &info)
 }
 
+/// Each signed layer inside a signed layer is opened while the outer ones are still in memory. The
+/// request's memory limit is asked before each copy, so the layers stop at it.
+#[test]
+#[cfg_attr(miri, ignore = "it copies megabytes")]
+fn nested_signed_layers_stop_at_the_memory_limit() {
+    const LIMIT: usize = 8 << 20;
+    let layer = |blob: &[u8]| {
+        let mut raw = b"Content-Type: application/pkcs7-mime; name=smime.p7m\r\n\
+            Content-Transfer-Encoding: binary\r\n\r\n"
+            .to_vec();
+        raw.extend_from_slice(blob);
+        raw
+    };
+    let mut raw = b"Content-Type: application/octet-stream\r\n\r\n".to_vec();
+    raw.resize(1 << 20, b'x');
+    for _ in 0..MAX_DEPTH - 1 {
+        raw = layer(&signed(&raw, false));
+    }
+    let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+    ctx.set_memory_limit(LIMIT);
+    drop(parse(&raw));
+    let peak = ctx.memory_peak();
+    assert!(
+        peak <= LIMIT + LIMIT / 4,
+        "the request held {peak} bytes under a limit of {LIMIT}"
+    );
+    assert!(ctx.memory_breach().is_some(), "nothing was refused");
+}
+
 /// The MIME entity a signed message from Shop signs: a text body and one file.
 const ENTITY: &str = concat!(
     "Content-Type: multipart/mixed; boundary=\"in\"\r\n",

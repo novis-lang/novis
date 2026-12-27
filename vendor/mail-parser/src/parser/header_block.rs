@@ -156,8 +156,12 @@ impl Builder<'_, '_> {
         let mut mime = Mime::default();
         let mut line = offset;
         loop {
+            // Novis patch: the caller's limit ends the parse at the next field (`crate::growth`).
+            if !crate::growth::has_room(&self.data.headers) || !crate::growth::allows(0) {
+                self.stopped = true;
+            }
             let rest = src.get(line..).unwrap_or_default();
-            if rest.is_empty() {
+            if rest.is_empty() || self.stopped {
                 return Block {
                     body: src.len(),
                     terminator: Terminator::Eof,

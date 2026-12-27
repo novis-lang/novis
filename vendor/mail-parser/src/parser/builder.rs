@@ -229,7 +229,7 @@ pub(super) struct Builder<'p, 'd> {
     max_depth: usize,
     max_parts: usize,
     max_encoded_nesting: u32,
-    stopped: bool,
+    pub(super) stopped: bool,
     headers_only: bool,
 }
 
@@ -546,6 +546,11 @@ impl<'p, 'd> Builder<'p, 'd> {
                 flag::LIMIT_REACHED
             } else {
                 self.finish_leaf(part_id, message, &end, None, roles);
+                // Novis patch: a decoded message is no longer than its part (`crate::growth`).
+                if !crate::growth::allows(end.body.len()) {
+                    self.stopped = true;
+                    return Next::SourceEnd;
+                }
                 let mut decoded = Vec::new();
                 end.encoding
                     .decode_append(src.get(end.body).unwrap_or_default(), &mut decoded);
