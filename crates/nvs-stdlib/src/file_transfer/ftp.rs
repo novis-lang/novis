@@ -714,7 +714,7 @@ impl Session {
         path: &str,
         until: Instant,
         member: &str,
-        mut each: impl FnMut(&[u8]),
+        mut each: impl FnMut(&[u8]) -> Result<(), Fault>,
     ) -> Result<Result<(), Reply>, Fault> {
         let mut data = match self.transfer(server, command, 0, until, member)? {
             Ok(data) => data,
@@ -724,8 +724,7 @@ impl Session {
         loop {
             match lines.next(&mut data, LISTING_LINE) {
                 Ok(Some(line)) => {
-                    each(&line);
-                    if let Err(full) = super::listing_fits(member) {
+                    if let Err(full) = each(&line).and_then(|()| super::listing_fits(member)) {
                         self.broken = true;
                         return Err(full);
                     }
@@ -1044,11 +1043,14 @@ impl Ftp {
             let mut read = list::Listing::default();
             let (mlst, now) = (session.features.mlst, SystemTime::now());
             let listed = session.listed(server, &command, folder, until, member, |line| {
+                // A byte that is not UTF-8 is three bytes in a name.
+                super::room_for_item(&read.items, line.len().saturating_mul(3), member)?;
                 if mlst {
                     read.items.extend(list::fact_line(line));
                 } else {
                     read.line(line, now);
                 }
+                Ok(())
             })?;
             match listed {
                 Ok(()) => Ok(Some(read.items)),

@@ -3759,15 +3759,16 @@ fn source(
                         ));
                     }
                     carried(value)?;
-                    afford_writing(
-                        &out,
-                        out.capacity(),
-                        attribute.len() + value.len().saturating_mul(6) + 4,
-                    )?;
+                    afford_writing(&out, out.capacity(), attribute.len() + 4)?;
                     out.push(' ');
                     out.push_str(attribute);
                     out.push_str("=\"");
-                    out.push_str(&quoted(value));
+                    in_pieces(value, quoted, |piece| {
+                        // One byte more, for the quote after the last piece.
+                        afford_writing(&out, out.capacity(), piece.len() + 1)?;
+                        out.push_str(piece);
+                        Ok(())
+                    })?;
                     out.push('"');
                 }
                 out.push('>');
@@ -3775,8 +3776,11 @@ fn source(
             }
             Kind::Text => {
                 carried(text)?;
-                afford_writing(&out, out.capacity(), text.len().saturating_mul(5))?;
-                out.push_str(&escaped(text));
+                in_pieces(text, escaped, |piece| {
+                    afford_writing(&out, out.capacity(), piece.len())?;
+                    out.push_str(piece);
+                    Ok(())
+                })?;
             }
             Kind::Comment => {
                 if text.contains("--") || text.ends_with('-') {
@@ -3943,6 +3947,33 @@ nvs_runtime::nvs_helper! {
 fn is_name(name: &str) -> bool {
     let mut chars = name.chars();
     chars.next().is_some_and(is_name_start) && chars.all(is_name_char)
+}
+
+/// The most bytes of a text [`in_pieces`] escapes at once.
+const ESCAPED_AT_ONCE: usize = 4 << 10;
+
+/// Gives `write` the whole of `text` as `escape` writes it, one piece after
+/// another.
+///
+/// An escaped text is up to six times the text, so a whole copy of it beside
+/// the document would be memory nobody asked the limit for. A piece is at most
+/// 24 KiB, and it is all this spends. A text of up to [`ESCAPED_AT_ONCE`] bytes
+/// is one piece.
+///
+/// # Errors
+///
+/// `write`'s first one.
+fn in_pieces(
+    mut text: &str,
+    escape: fn(&str) -> String,
+    mut write: impl FnMut(&str) -> Result<(), Fault>,
+) -> Result<(), Fault> {
+    while !text.is_empty() {
+        let (piece, rest) = text.split_at(text.floor_char_boundary(ESCAPED_AT_ONCE));
+        write(&escape(piece))?;
+        text = rest;
+    }
+    Ok(())
 }
 
 /// `text` with the three characters that would otherwise be markup written as
@@ -4377,7 +4408,7 @@ fn content(receiver: Value, text: &str) -> Result<Value, Fault> {
     }
     writable(&pen, text)?;
     pen.seal()?;
-    pen.emit(&escaped(text))?;
+    in_pieces(text, escaped, |piece| pen.emit(piece))?;
     pen.mark_mixed(open)?;
     Ok(Value::null())
 }
@@ -4425,7 +4456,7 @@ fn attribute(receiver: Value, name: &str, value: &str) -> Result<Value, Fault> {
     pen.emit(" ")?;
     pen.emit(name)?;
     pen.emit("=\"")?;
-    pen.emit(&quoted(value))?;
+    in_pieces(value, quoted, |piece| pen.emit(piece))?;
     pen.emit("\"")?;
     Ok(Value::null())
 }
@@ -4961,6 +4992,64 @@ mod tests {
         assert!(
             past.iter().all(|most| *most < 512 << 10),
             "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// An escaped text is up to six times the text it came from. A writer and `source` write it in
+    /// pieces, so no second copy of it goes past the memory limit.
+    // covers: Core\Xml\Writer::writeText, Core\Xml\Writer::writeAttribute, Core\Xml\Node::source
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes megabytes many times")]
+    fn an_escaped_text_stops_at_the_memory_limit() {
+        let long = OwnedValue::text(&"\"&".repeat(1 << 20));
+        let (name, indent) = (OwnedValue::text("a"), OwnedValue::text(""));
+        let written = |attribute: bool| {
+            most_past_the_limit(|ctx| {
+                let Ok(writer) = call(super::nvs_core_xml_writer::HELPER, ctx, &[indent.get()])
+                else {
+                    return;
+                };
+                let mut run = |helper, args: &[Value]| {
+                    let _ = call(helper, ctx, args).map(dropped);
+                };
+                run(super::nvs_core_xml_writer_start_document::HELPER, &[writer]);
+                run(
+                    super::nvs_core_xml_writer_start_element::HELPER,
+                    &[writer, name.get()],
+                );
+                if attribute {
+                    run(
+                        super::nvs_core_xml_writer_write_attribute::HELPER,
+                        &[writer, name.get(), long.get()],
+                    );
+                } else {
+                    run(
+                        super::nvs_core_xml_writer_write_text::HELPER,
+                        &[writer, long.get()],
+                    );
+                }
+                dropped(writer);
+            })
+        };
+        let quotes = "&quot;&amp;".repeat(1 << 18);
+        let document = OwnedValue::text(&format!("<r a=\"{quotes}\">{quotes}</r>"));
+        let mut own = Ctx::new(OutputSink::Sink);
+        let tree = call(
+            super::nvs_core_xml_parse::HELPER,
+            &mut own,
+            &[document.get()],
+        )
+        .expect("a well-formed document");
+        let source = most_past_the_limit(|ctx| {
+            if let Ok(text) = call(super::nvs_core_xml_node_source::HELPER, ctx, &[tree]) {
+                dropped(text);
+            }
+        });
+        dropped(tree);
+        let past = [written(false), written(true), source];
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit for a text, an attribute and `source`: {past:?}"
         );
     }
 

@@ -470,7 +470,17 @@ pub(super) fn transacted(
         let receiver = crate::instance::receiver(scope.get(), &TRANSACTION, "runTransaction")?;
         crate::instance::set_slot(receiver, SCOPE_AT, Value::bool(false));
         let held = crate::instance::slot(receiver, REASON_AT);
-        let abandoned = held.as_text().map(str::to_owned);
+        // A reference to the reason and no copy, because a program chose how
+        // long it is.
+        let abandoned = held.as_text().is_some().then(|| {
+            #[expect(
+                unsafe_code,
+                reason = "`owned` takes a second reference, and this handle is its one owner"
+            )]
+            unsafe {
+                OwnedValue::from_raw(owned(held))
+            }
+        });
         drop(scope);
 
         // On two of the three paths below the callable's answer is not this
@@ -546,7 +556,10 @@ pub(super) fn transacted(
                 // answer below leaves by three different paths.
                 file_span(ctx, watch, &block, span);
                 return match abandoned {
-                    Some(reason) => Err(Fault::thrown_as(ThrownClass::DbRolledBack, reason)),
+                    Some(reason) => Err(rolled_back(
+                        reason.get().as_text().unwrap_or_default(),
+                        TRANSACTION_MEMBER,
+                    )),
                     None => Ok(answered.into_raw()),
                 };
             }
@@ -610,10 +623,18 @@ nvs_runtime::nvs_helper! {
                     "{ROLL_BACK} expected a `string` reason, got tag {}",
                     args[1].tag_byte()
                 ))
-            })?
-            .to_owned();
+            })?;
         crate::instance::set_slot(receiver, REASON_AT, owned(args[1]));
-        Err(Fault::thrown_as(ThrownClass::DbRolledBack, reason))
+        Err(rolled_back(reason, ROLL_BACK))
+    }
+}
+
+/// The `Core\Db\RolledBack` whose message is `reason`, or the memory limit's `FATAL`, naming
+/// `member`, where the request cannot afford the message.
+fn rolled_back(reason: &str, member: &str) -> Fault {
+    match crate::http::text_copy_of(reason, member) {
+        Ok(reason) => Fault::thrown_as(ThrownClass::DbRolledBack, reason),
+        Err(refused) => refused,
     }
 }
 
@@ -740,6 +761,36 @@ pub fn roll_back_test_transaction(ctx: &mut nvs_runtime::Ctx, key: u64) -> Resul
 mod tests {
     use super::*;
     use nvs_runtime::{Ctx, OutputSink, call};
+
+    /// The reason of a rollback is copied into the error's message, once the request can afford it.
+    // covers: Core\Db\Transaction::rollBack
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies megabytes many times")]
+    fn a_long_reason_of_a_rollback_stops_at_the_memory_limit() {
+        let reason = Value::text(&"x".repeat(6 << 20));
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let scope = crate::instance::build(
+                &TRANSACTION,
+                [
+                    Value::uint(1),
+                    Value::text("main"),
+                    Value::bool(true),
+                    Value::null(),
+                ],
+            );
+            assert!(
+                call(
+                    nvs_core_db_transaction_roll_back::HELPER,
+                    ctx,
+                    &[scope, reason],
+                )
+                .is_err()
+            );
+            discard(scope);
+        });
+        discard(reason);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
 
     /// One `runTransaction` call files one `transaction` event, and a call on a connection that
     /// is not open is a failed one (`rule:observability/trace-events-carry-a-kind`).

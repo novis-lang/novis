@@ -612,11 +612,23 @@ fn prepared(markdown: &str) -> std::borrow::Cow<'_, str> {
 /// [`prepared`] has already done this to the source, so a CR here comes from
 /// an entity such as `&#13;`. An HTML parse reads a CR as LF, so the output
 /// writes LF, the text a browser shows, and a second parse gives the same.
+///
+/// The one copy it makes asks the memory limit first, so a request calls this
+/// under [`caught`].
 fn line_feeds(text: &str) -> std::borrow::Cow<'_, str> {
     if !text.contains('\r') {
         return std::borrow::Cow::Borrowed(text);
     }
-    std::borrow::Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    let mut out = String::new();
+    roomy(&mut out, text.len());
+    let mut rest = text;
+    while let Some((line, after)) = rest.split_once('\r') {
+        out.push_str(line);
+        out.push('\n');
+        rest = after.strip_prefix('\n').unwrap_or(after);
+    }
+    out.push_str(rest);
+    std::borrow::Cow::Owned(out)
 }
 
 /// Whether `url` may be written into a link or an image.
@@ -627,6 +639,9 @@ fn line_feeds(text: &str) -> std::borrow::Cow<'_, str> {
 /// only when both readings pass the sanitizer's own [`addressable`]: its
 /// scheme list, its scheme-relative rule and its removal of tab, line feed
 /// and carriage return.
+///
+/// The decoded copy asks the memory limit, so a request calls this under
+/// [`caught`].
 pub(crate) fn url_allowed(url: &str) -> bool {
     addressable(url) && (!url.contains('%') || addressable(&percent_decoded(url)))
 }
@@ -635,6 +650,7 @@ pub(crate) fn url_allowed(url: &str) -> bool {
 /// read as UTF-8 with every invalid sequence as U+FFFD.
 fn percent_decoded(url: &str) -> String {
     let bytes = url.as_bytes();
+    afford(bytes.len());
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while at < bytes.len() {
@@ -650,7 +666,16 @@ fn percent_decoded(url: &str) -> String {
         out.push(bytes[at]);
         at += 1;
     }
-    String::from_utf8_lossy(&out).into_owned()
+    String::from_utf8(out).unwrap_or_else(|invalid| {
+        let mut read = String::new();
+        for chunk in invalid.as_bytes().utf8_chunks() {
+            appended(&mut read, chunk.valid());
+            if !chunk.invalid().is_empty() {
+                appended(&mut read, "\u{FFFD}");
+            }
+        }
+        read
+    })
 }
 
 /// `url` percent-encoded the way CommonMark's reference renderer writes an
@@ -1329,6 +1354,8 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     self.as_source(range);
                     return;
                 }
+                // The copies of the URL and of the title below.
+                afford(dest_url.len().saturating_add(title.len()).max(1));
                 let url = match self.ask(|hooks| hooks.image(&dest_url)) {
                     Answer::Default => Some(dest_url.into_string()),
                     Answer::Null => None,
@@ -1748,12 +1775,12 @@ pub(crate) fn rendered_with(
     let out = source_with(&tree, rebuild, member)?;
     hooks.poll_deadline(member)?;
     if !rebuild {
-        return Ok(trusted.spliced(out));
+        return trusted.spliced(out, member);
     }
     drop(tree);
     let out = settled(&out, false, member)?;
     hooks.poll_deadline(member)?;
-    Ok(trusted.spliced(out))
+    trusted.spliced(out, member)
 }
 
 nvs_runtime::nvs_helper! {

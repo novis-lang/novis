@@ -5,6 +5,29 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Xml\\Writer::writeText",
+        "Core\\Xml\\Writer::writeAttribute",
+        "Core\\Xml\\Node::source",
+        "Core\\FileTransfer\\Connection::list",
+        "Core\\FileTransfer\\Connection::readBytes",
+        "Core\\Db\\Transaction::rollBack"
+      ],
+      "text": "These methods now check the `memory` limit before they copy a long text. Before, a request could use more memory than its limit. In a Markdown document, the URL of an image of 4 MB used up to 16 MB more. An XML text of 2 MB used up to 24 MB more."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\FileTransfer\\Connection::readBytes"
+      ],
+      "text": "`Core\\FileTransfer\\Connection::readBytes` now has the file in memory once. Before, it made a second copy at the end, so a file could use twice its size."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Response\\Stream::write",
         "Core\\Zip\\Writer::add",
         "Core\\Zip\\Writer::finish",

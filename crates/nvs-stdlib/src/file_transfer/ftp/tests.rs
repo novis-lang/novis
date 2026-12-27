@@ -66,6 +66,8 @@ pub(in crate::file_transfer) struct Fake {
     /// How many files every listing names after the fake's own, for a listing longer than the
     /// request's memory limit.
     flood: usize,
+    /// Whether an `MLST` reply names no size.
+    unsized_files: bool,
 }
 
 impl Default for Fake {
@@ -81,6 +83,7 @@ impl Default for Fake {
             account: None,
             connections: 1,
             flood: 0,
+            unsized_files: false,
         }
     }
 }
@@ -395,7 +398,11 @@ impl Conversation<'_> {
             "MLST" => match (file, folder) {
                 (Some(file), _) => {
                     say(wire, &format!("250-Listing {argument}"))?;
-                    say(wire, &format!(" {}", facts(argument, Some(&file))))?;
+                    let mut facts = facts(argument, Some(&file));
+                    if self.fake.unsized_files {
+                        facts = facts.replacen("size=", "x.length=", 1);
+                    }
+                    say(wire, &format!(" {facts}"))?;
                     say(wire, "250 End")
                 }
                 (None, true) => {
@@ -1052,6 +1059,52 @@ fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
         drop(ctx);
         thread.join().expect("the fake server");
     }
+}
+
+/// A listing asks the memory limit for the list its items grow into, and `readBytes` for the bytes
+/// of a file whose size the server does not say. So neither goes past the limit at a growth.
+// covers: Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::readBytes
+#[test]
+fn a_listing_and_a_file_of_no_known_size_ask_before_they_grow() {
+    let past = [true, false].map(|listing| {
+        let fake = Fake {
+            features: MODERN,
+            flood: if listing { 150_000 } else { 0 },
+            unsized_files: true,
+            // One for each limit of the search.
+            connections: 16,
+            ..Fake::default()
+        };
+        let (address, state, thread) = serve(fake);
+        locked(&state).files.insert(
+            "big.bin".to_owned(),
+            File {
+                bytes: vec![7; 20 << 20],
+                modified: "20240102030405".to_owned(),
+                mode: 0o644,
+            },
+        );
+        let most = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let mut ftp = Ftp::over(server(address, None, None), MEMBER).expect("it opens");
+            if listing {
+                drop(ftp.list(ctx, "", MEMBER));
+                return;
+            }
+            let held = Held {
+                transport: Some(Box::new(ftp)),
+            };
+            let key = ctx.hold_open_connection(None, None, Box::new(held));
+            let read = super::super::read_bytes(ctx, key, "big.bin");
+            let fault = read.expect_err("20 MiB do not fit in 16 MiB");
+            assert!(said(&fault).contains("readStream"), "{fault:?}");
+        });
+        thread.join().expect("the fake server");
+        most
+    });
+    assert!(
+        past.iter().all(|past| *past < 256 << 10),
+        "bytes past the limit for a listing and a file: {past:?}"
+    );
 }
 
 /// A data connection that does not resume the control connection's TLS session is refused by a

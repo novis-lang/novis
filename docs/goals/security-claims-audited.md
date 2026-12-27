@@ -1753,23 +1753,32 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run by name and green: the new tests, all of `session`, `session::sqlite` and `nvs-zip-frame`, and three older tests of `zip::write`, two of `queue` and one of `response`. Clippy is green.
 - Not run: every other test. These may be red: a test that compares the text of the `errors` column with other spaces than before, the `.nvst` cases of `zip-writer-*`, the tests of `extensions/spreadsheet`, which uses `nvs-zip-frame`, and the proofs and stamps of the members in the entries.
 
+**A Markdown callback's answer and an image's URL, an escaped XML text, an FTP listing, a file of no known size and a rollback's reason stop at the memory limit.** It has an entry with a vector.
+
+- Past the limit on the old code, over limits of 1 to 16 MiB (0.5 to 8 MiB for XML): the answers of `code` 11.5 MB, an image's URL of 4 MiB 3.2 MB plain and 15.7 MB as `%80`, `writeText` of 2 MiB 12.1 MB, `writeAttribute` 24.6 MB, `Core\Xml\Node::source` 1.8 MB, an FTP listing of 150,000 names 15.7 MB, `readBytes` of a file with no known size 15.8 MB, and `rollBack` with 6 MiB 5.2 MB. Each test was red and is green.
+- `read_bytes` (`file_transfer/mod.rs`) writes the chunks into the result, so the file is in memory once. A file that does not fit still throws the `IOError` that names `readStream`. A file of no known size is refused where its doubled block does not fit, so earlier than before.
+- `in_pieces` (`xml.rs`) escapes 4 KiB of a text at a time. `runTransaction` keeps a reference to the reason and no copy.
+- `line_feeds` (`markdown.rs`) makes one copy and asks for it. It has no test of its own.
+- `encoded` (`topic.rs`) was read and left: the second copy is the process's shared buffer by design, and the value is bounded by the publisher's limit.
+- Run by name and green: the five new tests, `roll_back_survives_an_intervening_catch_of_throwable`, and the FTP and SFTP tests `every_member_works_*`, `a_listing_stops_at_the_memory_limit_while_it_arrives` and `the_memory_of_a_connection_and_a_transfer_is_bounded`. Clippy is green.
+- Not run: every other test, also all older tests of `markdown` and `xml` and the transactions over a real database. The proofs and stamps of the members in the entries may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**A chunk of a stream, a stored zip entry and a session of many keys stop at the memory limit.** It is one commit with a vector.
+**Markdown callbacks and image URLs, escaped XML text, FTP listings and reads, and a rollback's reason stop at the memory limit.** It is one commit with a vector.
 
 - The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
-Four readers then read most of what was left of stage 7. Their suspects are the first three items of `### Next`. The session read the code of most of them, and it ran and fixed none.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-No confirmed overrun of the memory limit is open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+**One confirmed overrun is open:** the title of a Markdown link or image, the first item of `### Next`. The other items are suspects, read and not run. The register has 116 `unexamined` rows, and one of them is this title. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1779,15 +1788,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/file_transfer/mod.rs:1797`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
-  - `read_bytes` (`file_transfer/mod.rs:1797`): `whole` grows with no ask, the check comes after the growth, and `NvsStr::new` makes a second copy. A server that reports no size reaches it. Ask with `budget::affords_growth`.
-  - `listing` (`file_transfer/ftp.rs:1048`): `read.items` doubles with no ask, and `listing_fits` checks after each line. SFTP uses `room_for_item` (`file_transfer/mod.rs:1494`) for it.
-  - `Callables::call` (`markdown/callbacks.rs:129`, `:132`) copies the answer of each callback. `Trusted` keeps the one of each code block, so a document with many blocks multiplies a large answer. `spliced` (`:207`) then builds a second copy of the output.
-  - `Tag::Image` (`markdown.rs:1332`) asks for no copy of its URL, as the link above it does. `percent_decoded` (`:636`) makes up to four times the URL.
-  - `content` and `attribute` (`xml.rs:4380`, `:4428`) build an escaped copy of up to 5 or 6 times the text with no ask. `source` (`:3779`) asks for `out` and not for the copy beside it. Write into `out` direct, or ask for both.
-  - `encoded` (`topic.rs:716`) copies the published value outside the request's balance while the first copy is alive.
-  - `rollBack` (`db/transaction.rs:614`, and `:473`) copies its reason twice.
-  - Weaker: `pending` of the live reader (`markdown/segments.rs:463`, `:488`, and `live.rs:119`), `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
+- [ ] **First: the title of a Markdown link or image goes past the memory limit.** Start at `vendor/pulldown-cmark/src/parse.rs:1398`.
+  - Confirmed: `[a](b "<4 MiB of a>&#13;")` and the same for an image go 11.5 MB past the limit. The figure did not change with the fix of `line_feeds`, so the copy is made before it.
+  - By reading, the cause is the vendored parser. `scan_link_title` (`parse.rs:1398`) and `unescape` (`vendor/pulldown-cmark/src/scanners.rs:1243`) grow a `String` with no ask. The callers of `unescape` are `firstpass.rs:1570`, `:2128`, `:2165` and `parse.rs:1370`: an info string, a destination and a title. The parser's `afford` (`vendor/pulldown-cmark/src/afford.rs`) is in `self.tree.afford` there.
+  - Put the two titles back into `a_long_url_of_an_image_stops_at_the_memory_limit` (`crates/nvs-stdlib/src/markdown/tests.rs`), and add a long info string, a destination and a reference definition with an entity. Then guard the `unexamined` row of `crates/nvs-stdlib/src/markdown.rs`, and write an entry with a vector.
+- [ ] **The weaker copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/markdown/segments.rs:463`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
+  - `pending` of the live reader (`markdown/segments.rs:463`, `:488`, and `live.rs:119`), `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
   - Not settled: the depth of a PostgreSQL array in `column_value` (`db/column.rs:219`), and the `walked` table of `encode_within` (`crates/nvs-runtime/src/graph.rs:1274`).
 - [ ] **Second: a long delimiter line of a mail is read once per part.** Start at `vendor/mail-parser/src/parser/builder.rs:1058`.
   - On a memo hit, `seek` calls `delimiter_at`, and `line_after` (`parser/delimiter.rs`) reads to the end of that line. The mail: an outer multipart, a child whose delimiters are mid-line only, with many small parts, and then one line `--outer ` with megabytes and no line feed.

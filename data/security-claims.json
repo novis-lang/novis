@@ -14018,6 +14018,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/transaction.rs",
+      "path": "the reason of a rollback is counted against the memory limit before it is copied into the error",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/transaction.rs::a_long_reason_of_a_rollback_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/debug.rs",
       "path": "the HTML of a dump, and the blocks kept for the end of the page, are counted against the memory limit before they grow",
       "state": "guarded",
@@ -14050,6 +14059,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_long_reply_is_cut_in_a_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+      "path": "the list of an FTP listing, and a file of no known size, are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_listing_and_a_file_of_no_known_size_ask_before_they_grow"
       ]
     },
     {
@@ -14237,6 +14255,30 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/mail/smtp.rs::a_long_list_of_refusals_is_cut_in_the_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown.rs",
+      "path": "the URL of a Markdown image is counted against the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_long_url_of_an_image_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown.rs",
+      "path": "the title of a Markdown link or image that the parser unescapes is counted against the memory limit before it is copied",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/callbacks.rs",
+      "path": "each answer of a Markdown callback, and the output they are written into, is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::the_answers_of_a_code_callback_stop_at_the_memory_limit"
       ]
     },
     {
@@ -14523,6 +14565,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/xml.rs::an_error_of_a_document_does_not_copy_a_long_name"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "an escaped XML text is written in pieces, and each growth of the document asks the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::an_escaped_text_stops_at_the_memory_limit"
       ]
     },
     {

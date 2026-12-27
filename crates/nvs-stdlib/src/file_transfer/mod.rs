@@ -1225,9 +1225,10 @@ fn part_path(path: &str) -> Result<String, Fault> {
     Ok(format!("{path}.{hex}.part"))
 }
 
-/// The memory the request has left, in bytes: the most `readBytes` may read.
-fn headroom() -> u64 {
-    nvs_runtime::budget::headroom().map_or(u64::MAX, |room| u64::try_from(room).unwrap_or(u64::MAX))
+/// The most bytes `readBytes` may allocate for its result now: the memory the request has left,
+/// without the one chunk that is read beside the result.
+fn headroom() -> usize {
+    nvs_runtime::budget::headroom().map_or(usize::MAX, |room| room.saturating_sub(CHUNK))
 }
 
 /// `Core\FileTransfer::open`'s body: the key the new connection is held under.
@@ -1780,32 +1781,48 @@ nvs_runtime::nvs_helper! {
 }
 
 /// `readBytes`' body, once its arguments are read: the file at `path` whole.
+///
+/// The chunks are written into the result itself, so the file is in memory once. A file whose size
+/// the server does not say, or says too small, doubles the result's room as it arrives. Each growth
+/// is checked first, because the old block is there until the bytes have moved.
 fn read_bytes(ctx: &mut Ctx, key: u64, path: &str) -> Result<Value, Fault> {
     let item = existing(ctx, key, path, READ_BYTES)?;
     let room = headroom();
-    if item.size.is_some_and(|size| size > room) {
+    let size = item.size.unwrap_or(0);
+    let Some(mut capacity) = usize::try_from(size).ok().filter(|size| *size <= room) else {
         return Err(io(format!(
             "{READ_BYTES}: the file {} is {} bytes, and the request has {room} bytes of \
              memory left. Read it with `readStream`.",
             shown(path),
-            item.size.unwrap_or_default()
+            size
         )));
-    }
+    };
     let mut download = with_transport(ctx, key, READ_BYTES, |transport, ctx| {
         transport.read_from(ctx, path, 0, READ_BYTES)
     })?;
-    let mut whole = Vec::with_capacity(usize::try_from(item.size.unwrap_or(0)).unwrap_or(0));
-    while let Some(chunk) = download.next(ctx, READ_BYTES)? {
-        whole.extend_from_slice(&chunk);
-        if u64::try_from(whole.len()).unwrap_or(u64::MAX) > room {
-            return Err(io(format!(
-                "{READ_BYTES}: the file {} grew past the {room} bytes of memory the \
-                 request has left. Read it with `readStream`.",
-                shown(path)
-            )));
-        }
-    }
-    Ok(Value::bytes(nvs_runtime::NvsStr::new(&whole)))
+    let mut read = Ok(());
+    let whole = nvs_runtime::NvsStr::build(capacity, |out| {
+        let mut written = 0_usize;
+        read = (|| {
+            while let Some(chunk) = download.next(ctx, READ_BYTES)? {
+                written = written.saturating_add(chunk.len());
+                if written > capacity {
+                    // The block the writer moves into.
+                    capacity = written.max(capacity.saturating_mul(2));
+                    if capacity > headroom() {
+                        return Err(io(format!(
+                            "{READ_BYTES}: the file {} does not fit in the {room} bytes of \
+                             memory the request had left. Read it with `readStream`.",
+                            shown(path)
+                        )));
+                    }
+                }
+                out.push(&chunk);
+            }
+            Ok(())
+        })();
+    });
+    read.map(|()| Value::bytes(whole))
 }
 
 nvs_runtime::nvs_helper! {

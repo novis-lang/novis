@@ -1134,6 +1134,80 @@ fn to_html_each_of_a_long_document_stops_at_the_memory_limit() {
     assert!(past.is_empty(), "bytes past the limit: {past:?}");
 }
 
+/// Callbacks that give one value for each code block, as a program's `code` does.
+struct SameCode(Value);
+
+impl callbacks::Callbacks for SameCode {
+    fn link(&mut self, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn image(&mut self, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn wants_heading(&self) -> bool {
+        false
+    }
+
+    fn heading(&mut self, _: usize, _: &str) -> Result<Answer, Fault> {
+        Ok(Answer::Default)
+    }
+
+    fn wants_code(&self) -> bool {
+        true
+    }
+
+    fn code(&mut self, _: &str, _: &str) -> Result<Answer, Fault> {
+        callbacks::answer_of(self.0)
+    }
+
+    fn poll_deadline(&self, _: &str) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+/// Each answer of a `code` callback is copied, and the output has them all. Both ask the memory
+/// limit first, so a long answer for many blocks ends at the limit.
+// covers: Core\Markdown::toHtml
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn the_answers_of_a_code_callback_stop_at_the_memory_limit() {
+    let past = [(12 << 20, 1), (3 << 20, 4)].map(|(size, blocks)| {
+        let html = OwnedValue::text(&"x".repeat(size));
+        // A block with no language is never given to the callback.
+        let markdown = "```php\ncode\n```\n\n".repeat(blocks);
+        crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(rendered_with(
+                &markdown,
+                "member",
+                &mut SameCode(html.get()),
+            ));
+        })
+    });
+    assert!(
+        past.iter().all(|past| *past < 256 << 10),
+        "bytes past the limit: {past:?}"
+    );
+}
+
+/// The URL of an image is copied, and the check of the URL decodes it.
+// covers: Core\Markdown::toHtml
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn a_long_url_of_an_image_stops_at_the_memory_limit() {
+    let url = |piece: &str| format!("![a]({})", piece.repeat((4 << 20) / piece.len()));
+    let past = [url("a"), url("%41"), url("%80")].map(|markdown| {
+        crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(rendered(&markdown, "member"));
+        })
+    });
+    assert!(
+        past.iter().all(|past| *past < 256 << 10),
+        "bytes past the limit: {past:?}"
+    );
+}
+
 use crate::fuzz::html_meaning as meaning;
 
 /// `text` as HTML text.

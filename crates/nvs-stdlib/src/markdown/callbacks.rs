@@ -122,18 +122,28 @@ impl Callables<'_> {
             reason = "`call_callable` returned a reference this frame owns"
         )]
         let held = unsafe { OwnedValue::from_raw(answer?) };
-        let answer = held.get();
-        let read = if answer.tag() == Some(Tag::Null) {
-            Ok(Answer::Null)
-        } else if let Some(text) = answer.as_text() {
-            Ok(Answer::Value(text.to_owned()))
-        } else {
-            markup_slot(answer, r"the `Markup` a `Core\Markdown` callback returned")
-                .map(|slot| Answer::Value(slot.as_text().unwrap_or_default().to_owned()))
-        };
-        drop(held);
-        read
+        answer_of(held.get())
     }
+}
+
+/// `answer`, which a callback returned, as the text a render writes. Borrows `answer`.
+///
+/// A callback may return one long text for each block, so each copy asks the memory limit.
+///
+/// # Errors
+///
+/// The limit's `FATAL`, and [`markup_slot`]'s.
+pub(super) fn answer_of(answer: Value) -> Result<Answer, Fault> {
+    if answer.tag() == Some(Tag::Null) {
+        return Ok(Answer::Null);
+    }
+    let slot = if answer.as_text().is_some() {
+        answer
+    } else {
+        markup_slot(answer, r"the `Markup` a `Core\Markdown` callback returned")?
+    };
+    crate::http::text_copy_of(slot.as_text().unwrap_or_default(), r"Core\Markdown")
+        .map(Answer::Value)
 }
 
 impl Callbacks for Callables<'_> {
@@ -199,12 +209,18 @@ impl Trusted {
 
     /// `out` with each token replaced by its fragment. A token the rebuild
     /// dropped, such as one inside a raw `<script>`, writes nothing.
-    pub(crate) fn spliced(self, out: String) -> String {
+    ///
+    /// # Errors
+    ///
+    /// The memory limit's `FATAL`, naming `member`, where the result does not
+    /// fit beside `out` and the fragments.
+    pub(crate) fn spliced(self, out: String, member: &str) -> Result<String, Fault> {
         if self.fragments.is_empty() {
-            return out;
+            return Ok(out);
         }
         let extra: usize = self.fragments.iter().map(String::len).sum();
-        let mut result = String::with_capacity(out.len() + extra);
+        let mut result = String::new();
+        crate::regex::grow(&mut result, out.len().saturating_add(extra), member)?;
         let mut rest = out.as_str();
         while let Some(at) = rest.find(&self.prefix) {
             result.push_str(&rest[..at]);
@@ -224,6 +240,6 @@ impl Trusted {
             }
         }
         result.push_str(rest);
-        result
+        Ok(result)
     }
 }

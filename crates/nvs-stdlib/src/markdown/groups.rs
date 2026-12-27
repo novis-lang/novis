@@ -548,9 +548,9 @@ impl Written {
     ) -> Result<String, Fault> {
         let out = source_with(tree, rebuild, member)?;
         let html = if rebuild {
-            trusted.spliced(settled(&out, self.started, member)?)
+            trusted.spliced(settled(&out, self.started, member)?, member)?
         } else {
-            trusted.spliced(out)
+            trusted.spliced(out, member)?
         };
         // A group the rebuild left empty, such as a lone comment, wrote
         // nothing, so the next group still starts the page. The whole
