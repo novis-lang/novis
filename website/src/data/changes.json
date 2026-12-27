@@ -5,6 +5,24 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\IO::lines"
+      ],
+      "text": "`Core\\IO::lines` now reads a very long line quickly, and `cpu_time` and `wall_time` stop it. Before, a file with one long line could keep a server core busy long after the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Storage::put",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\FileTransfer::open"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop a call that reads a large file to its end. Before, such a call read the whole file first."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Http\\Stream::events"
       ],
       "text": "`cpu_time` and `wall_time` now stop `Core\\Http\\Stream::events` while it reads a compressed reply that has no event. Before, a small reply of compressed blank lines could keep a server core busy long after the limit."

@@ -14,6 +14,11 @@ that reaches it, and the message names the byte offset in the file. The lines be
 given. A read that fails throws `IOError` at its step, and a path that names a folder throws there
 on a platform that opens one.
 
+**A line of any length stops at the request's limits.** The deadline is read once before each read of
+the file, so `cpu_time` and `wall_time` end a step inside one long line. Each byte is searched for a
+line ending once, and a search goes on where the last read stopped, so a line costs time in its length
+alone. A line that is already in the buffer costs neither read.
+
 **The lines are a stream, and a stream is read once.** `Core\IO\Lines` is its own iterator, with
 `iterate()`, `advance()` and `current()`, as `Core\IO\Walk` is. A second loop over the same value
 goes on where the first stopped, and after the end it gives nothing. The file closes at the end of

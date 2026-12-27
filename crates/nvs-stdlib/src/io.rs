@@ -2733,6 +2733,7 @@ nvs_runtime::nvs_helper! {
                     path: path.to_path_buf(),
                     buffer: Vec::new(),
                     start: 0,
+                    searched: 0,
                     offset: 0,
                     ended: false,
                 }));
@@ -2763,6 +2764,9 @@ struct LineReader {
     buffer: Vec<u8>,
     /// Where the next line starts in [`Self::buffer`].
     start: usize,
+    /// How many bytes from [`Self::start`] are known to have no line ending,
+    /// so a line of many reads is searched once and not once per read.
+    searched: usize,
     /// The file offset of [`Self::buffer`]'s first byte, for the message of a
     /// line that is not UTF-8.
     offset: usize,
@@ -2792,14 +2796,17 @@ impl LineReader {
     /// The next line's length and the length of its ending, or `None` where
     /// the bytes held do not end a line yet and the file has more.
     ///
-    /// The split is [`crate::str::line_pieces`]'s. A piece that runs to the
-    /// end of the bytes held is not a line until the file has ended, and a
-    /// `\r` at that end waits too, because a `\n` may follow it.
-    fn split(&self) -> Option<(usize, usize)> {
+    /// The split is [`crate::str::line_pieces`]'s, from the first byte not
+    /// searched yet. A piece that runs to the end of the bytes held is not a
+    /// line until the file has ended, and a `\r` at that end waits too,
+    /// because a `\n` may follow it. That `\r` is searched again.
+    fn split(&mut self) -> Option<(usize, usize)> {
         let held = &self.buffer[self.start..];
-        let line = crate::str::line_pieces(held).next()?.len();
+        let piece = crate::str::line_pieces(&held[self.searched..]).next();
+        let line = self.searched + piece.map_or(0, <[u8]>::len);
+        self.searched = line;
         match held.get(line) {
-            None if self.ended => Some((line, 0)),
+            None if self.ended && line > 0 => Some((line, 0)),
             None => None,
             Some(b'\r') if line + 1 == held.len() && !self.ended => None,
             Some(b'\r') if held.get(line + 1) == Some(&b'\n') => Some((line, 2)),
@@ -2848,29 +2855,26 @@ impl LineReader {
         Ok(())
     }
 
-    /// The next line as a `string`, or `None` at the end of the file.
+    /// The next line as a `string`, or `None` where the bytes held do not end
+    /// one. The file is then at its end, or needs a [`Self::fill`].
     ///
     /// # Errors
     ///
-    /// [`Self::fill`]'s, and a thrown error for a line that is not UTF-8,
-    /// naming its offset in the file.
-    fn next_line(&mut self, limit: usize) -> Result<Option<Value>, LinesStop> {
-        loop {
-            if let Some((line, ending)) = self.split() {
-                let bytes = &self.buffer[self.start..self.start + line];
-                let text = std::str::from_utf8(bytes).map_err(|err| {
-                    let at = self.offset + self.start + err.valid_up_to();
-                    LinesStop::Failed(not_text(LINES_MEMBER, at, READ_HINT))
-                })?;
-                let value = Value::text(text);
-                self.start += line + ending;
-                return Ok(Some(value));
-            }
-            if self.ended {
-                return Ok(None);
-            }
-            self.fill(limit)?;
-        }
+    /// A thrown error for a line that is not UTF-8, naming its offset in the
+    /// file.
+    fn held_line(&mut self) -> Result<Option<Value>, LinesStop> {
+        let Some((line, ending)) = self.split() else {
+            return Ok(None);
+        };
+        let bytes = &self.buffer[self.start..self.start + line];
+        let text = std::str::from_utf8(bytes).map_err(|err| {
+            let at = self.offset + self.start + err.valid_up_to();
+            LinesStop::Failed(not_text(LINES_MEMBER, at, READ_HINT))
+        })?;
+        let value = Value::text(text);
+        self.start += line + ending;
+        self.searched = 0;
+        Ok(Some(value))
     }
 }
 
@@ -2892,21 +2896,44 @@ fn lines_key(receiver: *mut nvs_runtime::ObjHeader, member: &str) -> Result<u64,
         })
 }
 
-/// The next line of the file `key` names, or `None` at its end.
+/// The [`LineReader`] filed on the request under `key`.
 ///
 /// # Errors
 ///
-/// [`LineReader::next_line`]'s, built here: a thrown error for a line past the
-/// one-read limit, as `read` throws for a file past it, and the memory
-/// `FATAL`. A [`Fault::fatal`] where nothing is filed under `key`, which only
-/// a bug in this module can cause.
+/// A [`Fault::fatal`] where nothing is filed there, which only a bug in this
+/// module can cause.
+fn line_reader(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut LineReader, Fault> {
+    ctx.open_reader_mut(key)
+        .and_then(|held| held.as_any_mut().downcast_mut::<LineReader>())
+        .ok_or_else(|| Fault::fatal(format!("{LINES_NAME} has no file filed under key {key}")))
+}
+
+/// The next line of the file `key` names, or `None` at its end.
+///
+/// The deadline is read once before each read of the file, so a line of any
+/// length stops at the request's limits
+/// (`rule:http-server/time-is-bounded-inside-a-helper`). A line already in the
+/// buffer costs no such read.
+///
+/// # Errors
+///
+/// [`LineReader::fill`]'s and [`LineReader::held_line`]'s, built here: a thrown
+/// error for a line past the one-read limit, as `read` throws for a file past
+/// it, and the memory `FATAL`. Also [`nvs_runtime::poll_deadline`]'s `FATAL`,
+/// and [`line_reader`]'s.
 fn lines_step(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<Option<Value>, Fault> {
     let limit = ctx.intake_limit();
-    let step = ctx
-        .open_reader_mut(key)
-        .and_then(|held| held.as_any_mut().downcast_mut::<LineReader>())
-        .ok_or_else(|| Fault::fatal(format!("{LINES_NAME} has no file filed under key {key}")))?
-        .next_line(limit);
+    let step = loop {
+        let reader = line_reader(ctx, key)?;
+        match reader.held_line() {
+            Ok(None) if !reader.ended => {}
+            step => break step,
+        }
+        nvs_runtime::poll_deadline(ctx, LINES_MEMBER)?;
+        if let Err(stop) = line_reader(ctx, key)?.fill(limit) {
+            break Err(stop);
+        }
+    };
     let over_memory = |ctx: &nvs_runtime::Ctx| {
         ctx.memory_breach().unwrap_or_else(|| {
             Fault::fatal(format!(
@@ -8271,6 +8298,96 @@ mod tests {
             read_on(&mut ctx, handle, 5).expect_err("`File::read` of octets that are not text");
         assert!(piece.contains("`readBytes`"), "{piece}");
         let_go(handle);
+    }
+
+    /// A line of several reads is searched once: after each read the search
+    /// goes on where it stopped. Only a `\r` at the end of the bytes read is
+    /// looked at again, and a `\r\n` that two reads split is one ending.
+    // covers: Core\IO::lines
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_long_line_is_searched_once_however_many_reads_it_takes() {
+        let (_dir, path) = scratch("long-line.txt");
+        let first = "x".repeat(LINES_CHUNK - 1);
+        let second = "y".repeat(3 * LINES_CHUNK);
+        std::fs::write(&path, format!("{first}\r\n{second}\rz")).expect("the case writes its file");
+        let ctx = reading("64M");
+        let mut reader = LineReader {
+            file: nvs_runtime::capability::open_read(&ctx, &path, LINES_MEMBER)
+                .expect("the scratch file opens"),
+            path,
+            buffer: Vec::new(),
+            start: 0,
+            searched: 0,
+            offset: 0,
+            ended: false,
+        };
+        let (mut lines, mut waits) = (Vec::new(), 0);
+        loop {
+            match reader.held_line() {
+                Ok(Some(line)) => {
+                    lines.push(line.as_text().expect("a line is a string").to_owned());
+                    let_go(line);
+                    assert_eq!(reader.searched, 0, "the next line is not searched yet");
+                }
+                Ok(None) if reader.ended => break,
+                Ok(None) => {
+                    let held = &reader.buffer[reader.start..];
+                    let waiting = usize::from(held.last() == Some(&b'\r'));
+                    assert_eq!(
+                        reader.searched,
+                        held.len() - waiting,
+                        "all of it is searched"
+                    );
+                    waits += 1;
+                    assert!(reader.fill(0).is_ok(), "the file reads");
+                }
+                Err(_) => panic!("each line is text"),
+            }
+        }
+        assert_eq!(lines, [first, second, "z".to_owned()]);
+        assert!(waits > 4, "the long line took {waits} reads");
+    }
+
+    /// A line longer than the bytes read stops at the request's deadline, and
+    /// the file is closed after it. A line that is already read is still given.
+    // covers: Core\IO::lines
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_long_line_stops_at_an_expired_deadline() {
+        let (_dir, path) = scratch("deadline-line.txt");
+        let long = "x".repeat(5 * LINES_CHUNK);
+        std::fs::write(&path, format!("one\ntwo\n{long}")).expect("the case writes its file");
+        let mut ctx = reading("64M");
+        let owned = [
+            OwnedValue::int(0),
+            OwnedValue::text(spelled(&path)),
+            OwnedValue::int(0),
+        ];
+        let args = owned.each_ref().map(OwnedValue::get);
+        let read = nvs_runtime::call(nvs_core_io_lines::HELPER, &mut ctx, &args)
+            .expect("the file is there");
+        let key = lines_reader_key(read);
+        for _ in 0..2 {
+            let more = lines_advance(&mut ctx, read).expect("a line");
+            assert_eq!(more.as_bool(), Some(true));
+            ctx.expire_deadline();
+        }
+        match lines_advance(&mut ctx, read) {
+            Err(Fault::Fatal(message)) => assert!(message.contains(LINES_MEMBER), "{message}"),
+            other => panic!("the long line ended with {other:?}"),
+        }
+        assert!(
+            ctx.open_reader_mut(key).is_none(),
+            "the stop closed the file"
+        );
+        ctx.enter(|| let_go(read));
     }
 
     /// A handle opened with `Write` or with `Append` and given to a reader

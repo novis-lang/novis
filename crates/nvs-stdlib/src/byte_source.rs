@@ -292,12 +292,16 @@ impl ByteSource {
     /// The next chunk, or `None` at the end. `holder` is the value
     /// [`Self::from_arg`] gave.
     ///
+    /// The deadline is read once per chunk, so a member that reads a source to
+    /// its end in one call stops at the request's limits
+    /// (`rule:http-server/time-is-bounded-inside-a-helper`).
+    ///
     /// # Errors
     ///
-    /// A `RuntimeError` for a file closed under the read, an `IOError` for a
-    /// read the operating system refused, whatever a driven `Iterable` throws,
-    /// and a fatal for a chunk that is not `bytes` or `string`, which the
-    /// checker does not let through.
+    /// [`nvs_runtime::poll_deadline`]'s `FATAL`, a `RuntimeError` for a file
+    /// closed under the read, an `IOError` for a read the operating system
+    /// refused, whatever a driven `Iterable` throws, and a fatal for a chunk
+    /// that is not `bytes` or `string`, which the checker does not let through.
     pub(crate) fn next_chunk(
         &mut self,
         ctx: &mut Ctx,
@@ -307,6 +311,7 @@ impl ByteSource {
             return Ok(None);
         }
         let member = self.member;
+        nvs_runtime::poll_deadline(ctx, member)?;
         let lent = match &mut self.kind {
             Kind::File(file) => file.next(ctx, member)?.map(Lent::Buffer),
             Kind::Bytes { at } => {
@@ -1048,6 +1053,37 @@ mod tests {
         drop(source);
         released(holder);
         released(value);
+    }
+
+    /// A read to the end of a source stops at the next chunk once the
+    /// deadline has passed.
+    #[test]
+    fn a_forward_read_stops_at_an_expired_deadline() {
+        let content = pattern(READ_CHUNK * 3, 251);
+        let (_dir, path) = scratch("deadline.bin", &content);
+        for of_file in [true, false] {
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            let value = if of_file {
+                let file = std::fs::File::open(&path).expect("the case opens its file");
+                handle(&mut ctx, file, "deadline.bin").0
+            } else {
+                Value::bytes(NvsStr::new(&content))
+            };
+            let mut chunks = 0;
+            let read = super::for_each_chunk(&mut ctx, value, "Test::read", |ctx, _| {
+                chunks += 1;
+                ctx.expire_deadline();
+                Ok(())
+            });
+            match read {
+                Err(nvs_runtime::Fault::Fatal(message)) => {
+                    assert!(message.contains("Test::read"), "{message}");
+                }
+                other => panic!("the read ended with {other:?}"),
+            }
+            assert_eq!(chunks, 1, "one chunk, and then the stop");
+            released(value);
+        }
     }
 
     /// A small file is read into a buffer of its size plus one byte, and a

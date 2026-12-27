@@ -265,7 +265,9 @@ struct FileDownload {
 }
 
 impl Download for FileDownload {
-    fn next(&mut self, _ctx: &mut Ctx, member: &str) -> Result<Option<Vec<u8>>, Fault> {
+    /// The deadline is read once per chunk, because a file has no socket whose wait would read it.
+    fn next(&mut self, ctx: &mut Ctx, member: &str) -> Result<Option<Vec<u8>>, Fault> {
+        nvs_runtime::poll_deadline(ctx, member)?;
         let mut chunk = vec![0_u8; CHUNK];
         let mut filled = 0;
         while filled < CHUNK {
