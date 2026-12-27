@@ -1458,9 +1458,7 @@ impl TreeSink for Sink {
 
     fn finish(self) -> Parsed {
         let mut nodes = self.nodes.into_inner();
-        let mut document = taken(&mut nodes[0]);
-        fill(&mut nodes, 0, 1, &mut document.children);
-        document
+        converted(&mut nodes, 0)
     }
 
     /// Discarded, and that is `rule:core-classes/html-parsing` rather than a
@@ -1735,31 +1733,43 @@ fn taken(node: &mut Node) -> Parsed {
     built
 }
 
-/// Every child of `at`, converted into `into`, where those children sit at
-/// `depth`.
+/// The tree under `at`, converted, with `at` itself as its root.
 ///
-/// **Recursion here is bounded by [`DEPTH_CEILING`], and the bound is
-/// load-bearing rather than tidy.** `rule:core-classes/html-parsing` gives this
-/// parse no way to fail, so `<div>` written ten thousand times is a document
-/// that must produce a tree; a walk that recursed over it would exhaust the
-/// native stack, and security and request isolation are not traded for
-/// fidelity. `Core\Xml` holds the same ceiling from the other side by refusing
-/// a document past it, which it is allowed to do and this is not.
+/// **A loop over a list on the heap, so no document's depth costs stack.** A
+/// member may be called with only `STACK_RESERVE` left on its task's stack, and
+/// a frame per level overflowed that on a debug build. The list has at most
+/// [`DEPTH_CEILING`] entries, one per level, and is freed when the walk ends.
 ///
-/// Nothing is dropped. A node deeper than the ceiling is attached to the
+/// Nothing is dropped. A node deeper than [`DEPTH_CEILING`] is attached to the
 /// deepest ancestor still inside it, so all of the document's content arrives
-/// and only its nesting flattens — and it flattens a thousand elements past
-/// where any document a person wrote ends.
-fn fill(nodes: &mut [Node], at: usize, depth: usize, into: &mut Vec<Parsed>) {
-    let children = std::mem::take(&mut nodes[at].children);
-    for child in children {
-        let mut node = taken(&mut nodes[child]);
-        if depth < DEPTH_CEILING {
-            fill(nodes, child, depth + 1, &mut node.children);
-            into.push(node);
+/// and only its nesting flattens. `Core\Xml` has the same ceiling and refuses a
+/// document past it, which `rule:core-classes/html-parsing` does not allow here.
+fn converted(nodes: &mut [Node], at: usize) -> Parsed {
+    let mut open = Vec::new();
+    let mut parent = taken(&mut nodes[at]);
+    let mut children = std::mem::take(&mut nodes[at].children).into_iter();
+    loop {
+        let Some(child) = children.next() else {
+            let Some((above, siblings)) = open.pop() else {
+                return parent;
+            };
+            let done = std::mem::replace(&mut parent, above);
+            parent.children.push(done);
+            children = siblings;
+            continue;
+        };
+        let node = taken(&mut nodes[child]);
+        if nodes[child].children.is_empty() {
+            parent.children.push(node);
+        } else if open.len() + 1 < DEPTH_CEILING {
+            let below = std::mem::take(&mut nodes[child].children).into_iter();
+            open.push((
+                std::mem::replace(&mut parent, node),
+                std::mem::replace(&mut children, below),
+            ));
         } else {
-            into.push(node);
-            flatten(nodes, child, into);
+            parent.children.push(node);
+            flatten(nodes, child, &mut parent.children);
         }
     }
 }
@@ -1768,7 +1778,7 @@ fn fill(nodes: &mut [Node], at: usize, depth: usize, into: &mut Vec<Parsed>) {
 /// nesting — the ceiling's own walk.
 ///
 /// Iterative, which is the whole point: the depth it is reading is the depth
-/// [`fill`] refused to recurse over.
+/// [`converted`] keeps no list entry for.
 fn flatten(nodes: &mut [Node], at: usize, into: &mut Vec<Parsed>) {
     let mut work = Vec::new();
     stack(nodes, at, &mut work);
@@ -4448,6 +4458,31 @@ mod tests {
         );
         let (depth, kind, _) = *nodes.last().expect("the tree has nodes");
         assert_eq!((depth, kind), (OPEN_ELEMENTS_CAP + 1, Kind::Text));
+    }
+
+    /// A member may be called with only `STACK_RESERVE`, 256 KiB, left on its
+    /// task's stack. So a parse, a rebuild and the drop of the deepest tree
+    /// have to run in half of that on a debug build.
+    // covers: Core\Html::parse
+    // covers: Core\Html::sanitize
+    #[test]
+    #[cfg_attr(miri, ignore = "Miri has frames of its own size")]
+    fn the_deepest_tree_is_built_and_sanitized_on_a_small_stack() {
+        for repeated in ["<div>", "<table><tr><td><b><i>", "<ul><li><b>"] {
+            let document = repeated.repeat(3_000) + "bottom";
+            std::thread::Builder::new()
+                .stack_size(128 << 10)
+                .spawn(move || {
+                    let tree = parse(&document);
+                    assert!(source(&tree).contains("bottom"));
+                    drop(tree);
+                    let clean = settled(&document, false, "a test").expect("no limit in a test");
+                    assert!(clean.contains("bottom"));
+                })
+                .expect("a thread")
+                .join()
+                .expect("no stack overflow");
+        }
     }
 
     /// The cap bounds the work each token costs, whatever the shape of the
