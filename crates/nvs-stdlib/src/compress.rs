@@ -115,9 +115,10 @@
 //! native object with a release hook, these slots become that object and no
 //! written program changes.
 
+use std::cell::Cell;
 use std::io::Read;
 
-use nvs_runtime::budget::ByteWriter;
+use nvs_runtime::budget::{ByteWriter, affords, affords_growth};
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, ThrownClass, Value};
 
 use crate::registry::{
@@ -981,7 +982,12 @@ fn uint_of(args: &[Value], index: usize, member: &str, position: &str) -> Result
 /// of [`compress_polled`].
 #[cfg(test)]
 pub(crate) fn compress_to(codec: Codec, data: &[u8]) -> Result<Vec<u8>, Fault> {
-    encode(codec, codec.default_level(), Polled::new(data, None))
+    encode(
+        codec,
+        codec.default_level(),
+        Polled::new(data, None),
+        "Core\\Compress::compress()",
+    )
 }
 
 /// `data` compressed under `codec` at `level`, polling the request's deadline
@@ -1000,7 +1006,7 @@ pub(crate) fn compress_polled(
     data: &[u8],
     member: &str,
 ) -> Result<Vec<u8>, Fault> {
-    let out = encode(codec, level, Polled::new(data, Some(ctx)))?;
+    let out = encode(codec, level, Polled::new(data, Some(ctx)), member)?;
     nvs_runtime::poll_deadline(ctx, member)?;
     Ok(out)
 }
@@ -1046,43 +1052,168 @@ impl<R: Read> Read for Polled<'_, R> {
 /// The brotli encoder's window, as a power of two: 4 MiB at every level.
 const BROTLI_WINDOW: u32 = 22;
 
+/// The first room [`filled`] takes for an output it has no estimate of.
+const FIRST_ROOM: usize = 8 << 10;
+
+/// The memory limit's `FATAL` for an output that `member`'s request cannot
+/// afford.
+fn over_memory(member: &str) -> Fault {
+    Fault::fatal(format!(
+        "{member}: the output does not fit in the request's memory limit"
+    ))
+}
+
+/// Everything `codec` gives, up to `stop` octets, in a buffer that starts with
+/// room for `first`.
+///
+/// Each room is asked of the memory limit before it is taken, and a read never
+/// takes more than the room that is there, so the output stops at the limit
+/// while it grows. Cost: one compare per doubling of the buffer.
+///
+/// # Errors
+///
+/// What `failed` makes of a failed read, and the memory limit's `FATAL`.
+fn filled(
+    mut codec: impl Read,
+    first: usize,
+    stop: usize,
+    member: &str,
+    failed: impl Fn(&std::io::Error) -> Fault,
+) -> Result<Vec<u8>, Fault> {
+    let mut out: Vec<u8> = Vec::new();
+    let mut room = first.max(FIRST_ROOM).min(stop);
+    while out.len() < stop {
+        if !affords(room) {
+            return Err(over_memory(member));
+        }
+        out.reserve_exact(room - out.len());
+        let free = room - out.len();
+        // `take` ends the read at the room, so `read_to_end` never grows it.
+        let read = codec
+            .by_ref()
+            .take(free as u64)
+            .read_to_end(&mut out)
+            .map_err(|why| failed(&why))?;
+        if read < free {
+            break;
+        }
+        room = room.saturating_mul(2).min(stop);
+    }
+    Ok(out)
+}
+
+/// The output of an encoder that writes, which asks the memory limit before
+/// each growth.
+///
+/// The zstd encoder panics on a failed write. So a refused output is freed,
+/// later writes are ignored, and `over` tells [`Until`] to end the input.
+struct Sink<'a> {
+    out: Vec<u8>,
+    over: &'a Cell<bool>,
+}
+
+impl std::io::Write for Sink<'_> {
+    fn write(&mut self, octets: &[u8]) -> std::io::Result<usize> {
+        if !self.over.get() {
+            if affords_growth(self.out.len(), self.out.capacity(), octets.len(), 1) {
+                self.out.extend_from_slice(octets);
+            } else {
+                self.over.set(true);
+                self.out = Vec::new();
+            }
+        }
+        Ok(octets.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// A reader that ends once its [`Sink`] was refused.
+struct Until<'a, R> {
+    inner: R,
+    over: &'a Cell<bool>,
+}
+
+impl<R: Read> Read for Until<'_, R> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        if self.over.get() {
+            return Ok(0);
+        }
+        self.inner.read(buf)
+    }
+}
+
 /// The encoders behind [`compress_polled`], over `data`, at `level`.
 ///
 /// `level` is one [`Codec::level`] resolved, so it is inside the case's range.
 /// Brotli's window is 22 bits at every level, so a level moves the encoder's
 /// work and never the window a decoder must hold.
-fn encode<R: Read>(codec: Codec, level: u32, data: R) -> Result<Vec<u8>, Fault> {
-    let mut out = Vec::new();
+///
+/// The output asks the memory limit before it grows, because a source read
+/// forward may be longer than what the request can hold.
+fn encode<R: Read>(codec: Codec, level: u32, data: R, member: &str) -> Result<Vec<u8>, Fault> {
     let deflate = flate2::Compression::new(level);
-    let wrote = match codec {
-        Codec::Gzip => flate2::read::GzEncoder::new(data, deflate).read_to_end(&mut out),
-        Codec::Zlib => flate2::read::ZlibEncoder::new(data, deflate).read_to_end(&mut out),
-        Codec::Deflate => flate2::read::DeflateEncoder::new(data, deflate).read_to_end(&mut out),
+    // unreachable from source, and not because a diagnostic gets there first:
+    // these encoders read from a source that ends where it fails, so neither
+    // side has a failure mode. A `fatal` rather than a throw for that reason —
+    // a compressor failing is a defect here, not a property of the caller's
+    // data.
+    let failed = |why: &std::io::Error| {
+        Fault::fatal(format!(
+            "{member} could not write a `Core\\Compress::Codec::{}` frame: {why}",
+            codec.spelled()
+        ))
+    };
+    let all = usize::MAX;
+    match codec {
+        Codec::Gzip => {
+            let encoder = flate2::read::GzEncoder::new(data, deflate);
+            filled(encoder, 0, all, member, failed)
+        }
+        Codec::Zlib => {
+            let encoder = flate2::read::ZlibEncoder::new(data, deflate);
+            filled(encoder, 0, all, member, failed)
+        }
+        Codec::Deflate => {
+            let encoder = flate2::read::DeflateEncoder::new(data, deflate);
+            filled(encoder, 0, all, member, failed)
+        }
         Codec::Brotli => {
-            brotli::CompressorReader::new(data, 4096, level, BROTLI_WINDOW).read_to_end(&mut out)
+            let encoder = brotli::CompressorReader::new(data, 4096, level, BROTLI_WINDOW);
+            filled(encoder, 0, all, member, failed)
         }
         Codec::Zstd => {
+            let over = Cell::new(false);
+            let mut sink = Sink {
+                out: Vec::new(),
+                over: &over,
+            };
+            let source = Until {
+                inner: data,
+                over: &over,
+            };
             // `1` is the only level the range lets through, and it is `Fastest`.
-            out = ruzstd::encoding::compress_to_vec(
-                data,
-                ruzstd::encoding::CompressionLevel::Fastest,
-            );
-            Ok(out.len())
+            let fastest = ruzstd::encoding::CompressionLevel::Fastest;
+            ruzstd::encoding::compress(source, &mut sink, fastest);
+            if over.get() {
+                return Err(over_memory(member));
+            }
+            Ok(sink.out)
         }
-    };
-    match wrote {
-        Ok(_) => Ok(out),
-        // unreachable from source, and not because a diagnostic gets there
-        // first: these encoders read from a slice and write to a `Vec`, so
-        // neither side has a failure mode and the only `io::Error` either could
-        // produce is one the allocator would have aborted on. A `fatal` rather
-        // than a throw for that reason — a compressor failing is a defect here,
-        // not a property of the caller's data.
-        Err(why) => Err(Fault::fatal(format!(
-            "Core\\Compress::compress could not write a `Core\\Compress::Codec::{}` frame: {why}",
-            codec.spelled()
-        ))),
     }
+}
+
+/// `out` as the `bytes` a member returns. The copy is asked of the memory
+/// limit first, because `out` is there until it is made.
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`.
+fn answered(out: &[u8], member: &str) -> Result<Value, Fault> {
+    nvs_runtime::affordable(Some(out.len()), member)?;
+    Ok(Value::bytes(NvsStr::new(out)))
 }
 
 /// The largest decoding window a `Core\Compress::Codec::Zstd` frame may ask for.
@@ -1103,7 +1234,8 @@ const ZSTD_WINDOW: u64 = 8 << 20;
 /// a `Read`, and the read stops one octet past what the bound allows, so a bomb
 /// costs the ceiling and never the frame's declared size. Reading that one
 /// extra octet is what tells a document that exactly fills the bound from one
-/// that passes it.
+/// that passes it. The output also asks the memory limit before it grows, and
+/// ends with that limit's `FATAL` where it does not fit ([`filled`]).
 ///
 /// `member` is what a refusal names. This is not `Core\Compress`'s decode
 /// alone — a compressed HTTP reply is decoded here too, under the same bound —
@@ -1150,36 +1282,35 @@ fn decode(
     let hint = usize::try_from(ceiling)
         .unwrap_or(usize::MAX)
         .min(data.len().saturating_mul(4));
-    let mut out = Vec::with_capacity(hint);
-    let read = match codec {
-        Codec::Gzip => Polled::new(flate2::read::GzDecoder::new(data), ctx)
-            .take(stop as u64)
-            .read_to_end(&mut out),
-        Codec::Zlib => Polled::new(flate2::read::ZlibDecoder::new(data), ctx)
-            .take(stop as u64)
-            .read_to_end(&mut out),
-        Codec::Deflate => Polled::new(flate2::read::DeflateDecoder::new(data), ctx)
-            .take(stop as u64)
-            .read_to_end(&mut out),
-        Codec::Brotli => Polled::new(brotli::Decompressor::new(data, 4096), ctx)
-            .take(stop as u64)
-            .read_to_end(&mut out),
+    let failed = |why: &std::io::Error| malformed(codec, &why.to_string(), member);
+    let out = match codec {
+        Codec::Gzip => {
+            let decoder = Polled::new(flate2::read::GzDecoder::new(data), ctx);
+            filled(decoder, hint, stop, member, failed)
+        }
+        Codec::Zlib => {
+            let decoder = Polled::new(flate2::read::ZlibDecoder::new(data), ctx);
+            filled(decoder, hint, stop, member, failed)
+        }
+        Codec::Deflate => {
+            let decoder = Polled::new(flate2::read::DeflateDecoder::new(data), ctx);
+            filled(decoder, hint, stop, member, failed)
+        }
+        Codec::Brotli => {
+            let decoder = Polled::new(brotli::Decompressor::new(data, 4096), ctx);
+            filled(decoder, hint, stop, member, failed)
+        }
         Codec::Zstd => {
             match ruzstd::decoding::StreamingDecoder::new_with_max_window_size(data, ZSTD_WINDOW) {
-                Ok(decoder) => Polled::new(decoder, ctx)
-                    .take(stop as u64)
-                    .read_to_end(&mut out),
+                Ok(decoder) => filled(Polled::new(decoder, ctx), hint, stop, member, failed),
                 Err(ruzstd::decoding::errors::FrameDecoderError::WindowSizeTooBig {
                     requested,
                     ..
-                }) => return Err(over_window(requested, member)),
-                Err(why) => return Err(malformed(codec, &why.to_string(), member)),
+                }) => Err(over_window(requested, member)),
+                Err(why) => Err(malformed(codec, &why.to_string(), member)),
             }
         }
-    };
-    if let Err(why) = read {
-        return Err(malformed(codec, &why.to_string(), member));
-    }
+    }?;
     if out.len() as u64 > ceiling {
         return Err(over_bound(codec, data.len(), bound, ceiling, member));
     }
@@ -1266,10 +1397,11 @@ fn decode_source(
 }
 
 /// Reads `decoder` to its end, with the output checked after each read
-/// against the input `consumed` so far, and at the end against all of it.
+/// against the input `consumed` so far, and at the end against all of it. Each
+/// growth of the output is asked of the memory limit first.
 fn drain_running<R: Read>(
     mut decoder: R,
-    consumed: &std::cell::Cell<u64>,
+    consumed: &Cell<u64>,
     codec: Codec,
     bound: Bound,
     member: &str,
@@ -1291,6 +1423,9 @@ fn drain_running<R: Read>(
         if out.len() as u64 + read as u64 > allowed {
             let input = usize::try_from(input).unwrap_or(usize::MAX);
             return Err(over_bound(codec, input, bound, allowed, member));
+        }
+        if !affords_growth(out.len(), out.capacity(), read, 1) {
+            return Err(over_memory(member));
         }
         out.extend_from_slice(&piece[..read]);
     }
@@ -1315,7 +1450,7 @@ fn encode_source(
     member: &'static str,
 ) -> Result<Vec<u8>, Fault> {
     let mut reader = crate::byte_source::Reader::open(ctx, source, member)?;
-    let out = encode(codec, level, &mut reader);
+    let out = encode(codec, level, &mut reader, member);
     reader.close()?;
     nvs_runtime::poll_deadline(ctx, member)?;
     out
@@ -1511,7 +1646,7 @@ nvs_runtime::nvs_helper! {
             Some(data) => compress_polled(ctx, codec, level, data, member)?,
             None => encode_source(ctx, args[0], codec, level, member)?,
         };
-        Ok(Value::bytes(NvsStr::new(&out)))
+        answered(&out, member)
     }
 }
 
@@ -1540,7 +1675,7 @@ nvs_runtime::nvs_helper! {
             Some(data) => decompress_polled(ctx, codec, data, bound, member)?,
             None => decode_source(ctx, args[0], codec, bound, member)?,
         };
-        Ok(Value::bytes(NvsStr::new(&out)))
+        answered(&out, member)
     }
 }
 
@@ -1805,13 +1940,8 @@ nvs_runtime::nvs_helper! {
         let Some(data) = data else {
             return Ok(Value::bytes(NvsStr::new(b"")));
         };
-        Ok(Value::bytes(NvsStr::new(&compress_polled(
-            ctx,
-            codec,
-            level,
-            &data,
-            "Core\\Compress\\Compressor::finish()",
-        )?)))
+        let member = "Core\\Compress\\Compressor::finish()";
+        answered(&compress_polled(ctx, codec, level, &data, member)?, member)
     }
 }
 
@@ -1841,13 +1971,8 @@ nvs_runtime::nvs_helper! {
         let Some(data) = data else {
             return Ok(Value::bytes(NvsStr::new(b"")));
         };
-        Ok(Value::bytes(NvsStr::new(&decompress_polled(
-            ctx,
-            codec,
-            &data,
-            bound,
-            "Core\\Compress\\Decompressor::finish()",
-        )?)))
+        let member = "Core\\Compress\\Decompressor::finish()";
+        answered(&decompress_polled(ctx, codec, &data, bound, member)?, member)
     }
 }
 
@@ -2876,6 +3001,86 @@ mod tests {
         release(vec![chunks]);
     }
 
+    /// The most bytes a call of `helper` held past its memory limit, over many
+    /// limits, so one of them falls right before a growth. Each call either
+    /// ends or is refused by the limit.
+    fn most_past_the_limit(helper: nvs_runtime::Helper, args: &[Value]) -> usize {
+        let mut most = 0;
+        for limit in (1..=8).map(|step: usize| step * (3 << 20)) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            if let Ok(answer) = nvs_runtime::call(helper, &mut ctx, args) {
+                release(vec![answer]);
+            }
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// `octets` as a walk of chunks.
+    fn chunks_of(octets: &[u8]) -> Value {
+        let mut array = NvsArray::new();
+        for piece in octets.chunks(4 << 10) {
+            array.append(Value::bytes(NvsStr::new(piece)));
+        }
+        Value::array(array)
+    }
+
+    /// The output of a decode and of an encode asks the memory limit before it
+    /// grows, for `bytes` and for a source read forward. A small frame can
+    /// decode to many times its size, and a source is never held whole.
+    ///
+    /// The 2 MiB are the codec's own window and tables, which do not grow with
+    /// the output and are not asked for. Brotli's encoder has more than 10 MiB
+    /// of them, as the module doc says, so it is left out. Its output grows in
+    /// `filled`, as gzip's does.
+    // covers: Core\Compress::decompress, Core\Compress::compress
+    #[test]
+    #[cfg_attr(miri, ignore = "it decompresses 6 MiB many times")]
+    fn a_decode_and_an_encode_stop_at_the_memory_limit_while_they_run() {
+        let text = text_of_chunks((6 << 20) / crate::byte_source::READ_CHUNK);
+        // Bytes no codec makes shorter, from a xorshift generator.
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let noise: Vec<u8> = (0..text.len() / 8)
+            .flat_map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()
+            })
+            .collect();
+        let noise = chunks_of(&noise);
+        let mut past = Vec::new();
+        for codec in EVERY {
+            let frame = compress_to(codec, &text).expect("compresses");
+            let whole = Value::bytes(NvsStr::new(&frame));
+            let pieces = chunks_of(&frame);
+            let mut most = [0; 3];
+            for (at, source) in [whole, pieces].into_iter().enumerate() {
+                let args = [
+                    source,
+                    ordinal(codec),
+                    Value::uint(DEFAULT_MAX_BYTES),
+                    Value::uint(DEFAULT_MAX_RATIO),
+                ];
+                most[at] = most_past_the_limit(nvs_core_compress_decompress::HELPER, &args);
+            }
+            if codec != Codec::Brotli {
+                let args = [noise, ordinal(codec), Value::null()];
+                most[2] = most_past_the_limit(nvs_core_compress_compress::HELPER, &args);
+            }
+            past.push((codec.spelled(), most));
+            release(vec![whole, pieces]);
+        }
+        release(vec![noise]);
+        assert!(
+            past.iter()
+                .flat_map(|(_, most)| most)
+                .all(|most| *most < 2 << 20),
+            "past the limit, for `bytes`, for chunks and for `compress`: {past:?}"
+        );
+    }
+
     /// `compress` of a file gives the frame it gives for the file's bytes.
     /// Every codec reads the file the same way, and the sweeps above run each
     /// codec under Miri, so under Miri this compresses with gzip alone.
@@ -2932,7 +3137,7 @@ mod tests {
             let every = [low, codec.default_level(), high];
             let levels = if cfg!(miri) { &every[1..2] } else { &every[..] };
             for &level in levels {
-                let frame = encode(codec, level, &payload[..]).expect("compresses");
+                let frame = encode(codec, level, &payload[..], MEMBER).expect("compresses");
                 let back = decompress_within(codec, &frame, ROOMY, MEMBER).expect("decompresses");
                 assert_eq!(
                     back,
@@ -2989,7 +3194,7 @@ mod tests {
         for codec in EVERY {
             let level = codec.level(None, MEMBER).expect("no level is the default");
             assert_eq!(
-                encode(codec, level, &payload[..]).expect("compresses"),
+                encode(codec, level, &payload[..], MEMBER).expect("compresses"),
                 old(codec),
                 "{} with no level changed its bytes",
                 codec.spelled()

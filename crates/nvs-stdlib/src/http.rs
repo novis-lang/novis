@@ -4345,6 +4345,8 @@ fn exchanged(
         repinned(ctx, args, hop, downgrade, &named, until)
     })
     .inspect_err(|fault| traced_failure(ctx, &call, site, fault))?;
+    // The body is held a second time until the copy below is made.
+    nvs_runtime::affordable(Some(reply.body.len()), &named)?;
     let headers = header_map(&reply.headers);
     traced(ctx, &call, site, Some(reply.body.len()));
     Ok((

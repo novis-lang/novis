@@ -13700,6 +13700,7 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/compress.rs::a_bomb_in_chunks_stops_at_the_running_ratio",
+        "test:crates/nvs-stdlib/src/compress.rs::a_decode_and_an_encode_stop_at_the_memory_limit_while_they_run",
         "test:crates/nvs-stdlib/src/compress.rs::a_zstd_frame_whose_window_passes_8_mib_is_refused_before_it_is_allocated",
         "test:crates/nvs-stdlib/src/http/stream.rs::a_walk_over_blank_lines_stops_at_a_deadline_that_passes_in_it",
         "test:crates/nvs-stdlib/src/http/transport.rs::gzip_brotli_and_zstd_replies_are_decoded_under_the_compress_bound_and_a_bomb_is_refused",

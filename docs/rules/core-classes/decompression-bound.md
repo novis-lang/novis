@@ -87,7 +87,8 @@ operator raises `max_decompressed` for that deployment. The defaults are chosen 
 that has not thought about them.
 
 - **Memory:** for a held decode, the output buffer, at most the smaller of the two numbers, held by
-  the request that asked for it. A streamed decode holds nothing resident beyond one input window,
+  the request that asked for it. The buffer asks `[limits] memory` before each growth, and so does the
+  output of `Core\Compress::compress`. The codec's own window and tables are not asked for. A streamed decode holds nothing resident beyond one input window,
   one output block of 64 KiB each, and the inflater's state, whatever its ceiling. Nothing else
   outlives the call.
 
