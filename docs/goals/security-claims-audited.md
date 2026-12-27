@@ -2001,7 +2001,9 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
 
-The last session read the rest of `crates/nvs-server/src/serve.rs` and found no hole there. It then read the queue's row readers and found a likely hole, which is the second item of `### Next`. It changed no code, so no build and no test ran.
+`Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`, `crates/nvs-stdlib/src/queue.rs`). On the old code, `jobs` with three rows of 3 MiB passed its limit by 2,099,238 bytes. The new test `the_errors_of_listed_jobs_stop_at_the_memory_limit` was red there and is green now, and clippy is green. It runs the PostgreSQL arm against a scripted server (`crates/nvs-stdlib/src/tests/postgres.rs`). The arms of MySQL, MariaDB and SQL Server have the same call and did not run.
+
+A build of all test binaries ended once with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -2016,21 +2018,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 - [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
-  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the queue's `errors` below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
+  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the queue's worker below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
   - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
   - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
   - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
   - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
   - The frames of native helpers below the deepest compiled one are not counted.
   - Delete `.agent-tmp/stackcost/` after these floods.
-- [ ] **`Core\Queue::jobs` copies the `errors` of up to 1,000 rows with no ask.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run, and not confirmed by a test yet.
-  - A row's `errors` has one entry per failed attempt, with at most 1,024 characters of message (`MESSAGE_CAP`, `:1515`). `maximumAttempts` of `push` sets how many. No upper limit of it was seen, and `:4128` was not read whole. So the rows of one call may be much larger than the memory limit.
-  - The copies are at `:6244` (PostgreSQL), `:6377` (MySQL and MariaDB) and `:6501` (SQL Server). `Vec<Read>` grows with no ask too.
-  - SQLite (`:6630`) moves the text and copies nothing. Whether its driver asks for the rows was not read. Look at `crates/nvs-db/src/sqlite.rs:2756`.
-  - `nvs-db` asks for one row's buffer as it reads it (`crates/nvs-db/src/pg.rs:682`, `mysql.rs:858`, `tds/rows.rs:862`). Nothing found asks for the sum of the copies.
-  - `nvs_runtime::affordable(Some(bytes), member)?` (`crates/nvs-runtime/src/abi.rs:690`) is the ask that returns the `FATAL`. `counted_row` (`:6197`) has no member's name to give it. An error there leaves the answer half read, and what the pool does with such a connection was not read.
-  - `most_past_the_limit_in` (`crates/nvs-stdlib/src/tests/limit.rs`) measures a function that is no member, and `queue.rs:10761` and `:11153` use it already.
-  - `status` reads one row, and `last_attempt_error` (`:6879`) asks for its own copy.
+- [ ] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. Found by a text search for the cause of the `jobs` hole. Read as search hits alone, and not run.
+  - The copies of `args`, `errors`, `grants` and `limits` are at `:1293` (PostgreSQL), `:1419` (SQL Server) and `:1560` (MySQL and MariaDB). A job's `errors` has one entry per failed attempt, and `maximumAttempts` of `push` may be up to `u32::MAX`.
+  - Not known: which memory limit the claim runs under, if any. An older fix made a job with a too large payload fail alone, so read what it does with one first.
+  - `crates/nvs-cli/src/worker/snapshot.rs:257`, `:289` and `:341` copy each row's text for the debug snapshot too.
+  - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1477`) keeps every entry. A limit on the number of kept entries would bound the column itself. That is a design call and was not made.
+  - The copies of a job's token (`queue.rs:5500`, `:5709`, `:5989`) stay without an ask. The program that shares the database writes that column, and `push` writes a short one.
 - [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
 - [x] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
   - `serve.rs` 742 to 1603 and 4005 to 4667, `share.rs` and the accept of `crates/nvs-host/src/net.rs` are read and safe, with no second reader. The listener registers with the poller once, at its first park (`arm`, `net.rs:1603`), so a shortage in a later registration cannot end the accept loop. The `Location` of a moved route names no host (`fill_raw` and `write_raw`, `crates/nvs-runtime/src/routes.rs`).
@@ -2039,7 +2039,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
   - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back.
-- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:4223`. Read, not run. The copies of `errors` have an item of their own above.
+- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:4223`. Read, not run.
   - `push` asks for the copies of `grants` and not for the JSON text or the two lists beside them (`:4223`, `:4269`, `:5161`).
   - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
   - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, and most of 5440 to 5803.
