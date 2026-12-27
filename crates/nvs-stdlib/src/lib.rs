@@ -667,6 +667,9 @@ mod tests {
     /// reason above.
     pub(crate) mod limit;
 
+    /// The scripted PostgreSQL server. Declared here for the reason above.
+    pub(crate) mod postgres;
+
     /// A snapshot built from the text an operator would have written, for the
     /// reason `nvs_runtime::capability`'s own cases state: the boot path
     /// deserializes, so a case that constructed the typed tree directly would

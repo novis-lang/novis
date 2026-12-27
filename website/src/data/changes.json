@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Queue::jobs",
+        "Core\\Queue::status"
+      ],
+      "text": "`Core\\Queue::jobs` and `Core\\Queue::status` now check the `memory` limit before they copy the stored errors of a job. Before, a job with many failed attempts could make a request use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Session::regenerate"
       ],

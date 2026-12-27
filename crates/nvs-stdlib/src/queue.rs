@@ -6135,6 +6135,10 @@ impl Spans {
 /// **Every row the statement answered, and the statement is what bounds them.** Each text but
 /// `jobs`' answers at most one row by its key or its aggregate, and [`JOBS_POSTGRES`] carries the
 /// call's `limit`, so no reader here holds more rows than the member asked for.
+///
+/// **Nothing bounds a row's text**: an `errors` document has one entry per failed attempt. So each
+/// copy off a wire asks the request's memory limit first ([`row_text`]). SQLite's rows arrive as
+/// owned values within that limit, and their texts are moved.
 struct Counted {
     /// The rows' requested columns, empty for a statement that answered no row at all.
     rows: Vec<Read>,
@@ -6168,6 +6172,18 @@ impl Counted {
     fn first(self) -> Option<Read> {
         self.rows.into_iter().next()
     }
+}
+
+/// A copy of one text column, once the request can afford it beside the row the driver still has.
+///
+/// A refused copy leaves the rows half read. The drivers of PostgreSQL and MySQL read the rest
+/// away as the rows are dropped. A connection that is still not idle never rejoins the pool.
+///
+/// # Errors
+///
+/// [`crate::http::text_copy_of`]'s.
+fn row_text(text: &str) -> Result<String, Fault> {
+    crate::http::text_copy_of(text, "Core\\Queue: the text of a job's row")
 }
 
 /// One statement, on whichever dialect the connection speaks, and the first row's integers.
@@ -6241,7 +6257,7 @@ fn counted_row(
                     read.push(match scalar {
                         nvs_db::PgScalar::Int(number) => Some(number),
                         nvs_db::PgScalar::Text(text) => {
-                            texts.push((at, text.into_owned()));
+                            texts.push((at, row_text(&text)?));
                             None
                         }
                         _ => None,
@@ -6374,7 +6390,7 @@ fn framed_statement(
                 // two counters that are not cast land here rather than above.
                 nvs_db::MySqlScalar::UInt(number) => i64::try_from(number).ok(),
                 nvs_db::MySqlScalar::Text(text) => {
-                    texts.push((at, text.to_owned()));
+                    texts.push((at, row_text(text)?));
                     None
                 }
                 _ => None,
@@ -6498,7 +6514,7 @@ fn tds_statement(
             read.push(match scalar {
                 nvs_db::tds::TdsScalar::Int(number) => Some(number),
                 nvs_db::tds::TdsScalar::Text(text) => {
-                    texts.push((at, text.into_owned()));
+                    texts.push((at, row_text(&text)?));
                     None
                 }
                 _ => None,
@@ -10761,6 +10777,74 @@ mod tests {
         let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
             super::grants_of(ctx, &args).expect_err("no capability has that name");
         });
+        assert!(past < 512 << 10, "{past} bytes past the limit");
+    }
+
+    /// A row's text is copied while the driver still has the row, and a job that failed many
+    /// times has a long one.
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn the_errors_of_listed_jobs_stop_at_the_memory_limit() {
+        use std::io::Write as _;
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        const ROWS: usize = 3;
+        let errors = "e".repeat(3 << 20);
+        let reply = crate::tests::postgres::text_rows("errors", &[errors.as_str(); ROWS]);
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let address = listener.local_addr().expect("a bound listener has one");
+        let done = std::sync::Arc::new(AtomicBool::new(false));
+        let ended = std::sync::Arc::clone(&done);
+        let server = std::thread::spawn(move || {
+            loop {
+                let mut stream = crate::tests::postgres::started(&listener);
+                while crate::tests::postgres::statement_arrived(&mut stream) {
+                    // A client that met its limit closes before it has read every row.
+                    if stream.write_all(&reply).is_err() {
+                        break;
+                    }
+                }
+                if ended.load(Ordering::Acquire) {
+                    return;
+                }
+            }
+        });
+
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("postgres")),
+            host: Some(String::from("127.0.0.1")),
+            user: Some(String::from("app")),
+            database: Some(String::from("shop")),
+            password: Some(String::from("secret")),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::PgTarget::resolve(&block).expect("a `postgres` block resolves");
+        let connected =
+            || nvs_db::PgConn::connect(address, &target, None).expect("the startup completes");
+        let listed = |connection: &mut nvs_db::PgConn| {
+            super::jobs_counted(
+                super::Queued::Postgres(connection),
+                ("mail", i64::from(PENDING), false, 10),
+                "main",
+                super::JOBS_OF,
+                &mut super::Spans::unwatched(),
+            )
+            .map(|counted| counted.rows.len())
+        };
+        let past = crate::tests::limit::most_past_the_limit_in(|_| drop(listed(&mut connected())));
+
+        // With room for its copies the call reads every row, so the measure above is not of a
+        // call that stops early for another reason.
+        let mut last = connected();
+        // The server has accepted this connection, so it reads the flag only after this one.
+        done.store(true, Ordering::Release);
+        assert_eq!(
+            listed(&mut last).ok(),
+            Some(ROWS),
+            "the rows of a call with no limit"
+        );
+        drop(last);
+        server.join().expect("the scripted server ended");
         assert!(past < 512 << 10, "{past} bytes past the limit");
     }
 

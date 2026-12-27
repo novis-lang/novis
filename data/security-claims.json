@@ -14815,6 +14815,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "the texts of a row that a member of the queue reads from a database server ask the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue.rs::the_errors_of_listed_jobs_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/random.rs",
       "path": "the slots that a draw from an array keeps beside its result are counted against the memory limit before they are taken",
       "state": "guarded",

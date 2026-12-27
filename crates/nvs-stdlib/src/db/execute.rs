@@ -1962,50 +1962,13 @@ mod tests {
         drop(peer);
     }
 
-    /// One PostgreSQL backend message: tag, length including itself, body.
-    fn backend_message(tag: u8, body: &[u8]) -> Vec<u8> {
-        let len = u32::try_from(body.len() + 4).expect("a test message fits in a u32");
-        let mut out = vec![tag];
-        out.extend_from_slice(&len.to_be_bytes());
-        out.extend_from_slice(body);
-        out
-    }
-
     /// A PostgreSQL peer on loopback that completes the startup in the clear
     /// and then reads every statement without answering one, until the client
     /// closes the connection.
     fn silent_postgres(listener: std::net::TcpListener) {
-        use std::io::{Read as _, Write as _};
+        use std::io::Read as _;
 
-        let (mut stream, _) = listener.accept().expect("the connect was never accepted");
-        // A backstop for a client that never closes, so the case cannot hang
-        // on it. Nothing waits on this bound.
-        stream
-            .set_read_timeout(Some(std::time::Duration::from_secs(60)))
-            .expect("a connected stream takes a read timeout");
-        // `SSLRequest`, answered `N`: a loopback address stays in the clear.
-        let mut ssl_request = [0_u8; 8];
-        stream
-            .read_exact(&mut ssl_request)
-            .expect("the client sent no `SSLRequest`");
-        stream.write_all(b"N").expect("the client went away");
-        // The startup message, which is a length and then that many octets.
-        let mut length = [0_u8; 4];
-        stream
-            .read_exact(&mut length)
-            .expect("the client sent no startup message");
-        let length = usize::try_from(u32::from_be_bytes(length)).expect("a length fits a usize");
-        let mut startup = vec![0_u8; length.saturating_sub(4)];
-        stream
-            .read_exact(&mut startup)
-            .expect("the startup message ended early");
-        let mut key = 4242_i32.to_be_bytes().to_vec();
-        key.extend_from_slice(&99_i32.to_be_bytes());
-        let mut reply = backend_message(b'R', &0_i32.to_be_bytes());
-        reply.extend_from_slice(&backend_message(b'K', &key));
-        reply.extend_from_slice(&backend_message(b'S', b"server_version\x0016.4\x00"));
-        reply.extend_from_slice(&backend_message(b'Z', b"I"));
-        stream.write_all(&reply).expect("the client went away");
+        let mut stream = crate::tests::postgres::started(&listener);
         let mut sink = [0_u8; 512];
         while matches!(stream.read(&mut sink), Ok(read) if read > 0) {}
     }
