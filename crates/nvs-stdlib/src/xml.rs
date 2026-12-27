@@ -1626,11 +1626,12 @@ impl<'a> Reader<'a> {
         self.afford_bytes(room.saturating_mul(size_of::<T>()).saturating_add(extra))
     }
 
-    /// Refuses where the next character pushed onto `text` could grow it past
-    /// the request's memory limit. A full string doubles, and a character has
-    /// at most four bytes. Cost: one compare per character.
-    fn afford_char(&self, text: &String) -> Result<(), String> {
-        if text.capacity() - text.len() >= char::MAX.len_utf8() {
+    /// Refuses where pushing `ch` onto `text` would grow it past the request's
+    /// memory limit. A full string doubles. The ask counts the bytes of `ch`
+    /// and no more, because a text that ends exactly at its capacity never
+    /// grows. Cost: one compare per character.
+    fn afford_char(&self, text: &String, ch: char) -> Result<(), String> {
+        if text.capacity() - text.len() >= ch.len_utf8() {
             return Ok(());
         }
         self.afford_bytes(text.capacity().saturating_mul(2).max(8))
@@ -1837,6 +1838,7 @@ impl<'a> Reader<'a> {
                 }
             }
         };
+        self.afford_char(out, ch)?;
         out.push(ch);
         self.pos += 1 + end + 1;
         Ok(())
@@ -1879,7 +1881,6 @@ impl<'a> Reader<'a> {
                     "attribute `{attr}`'s value holds a literal `<`, which is written `&lt;`"
                 ));
             }
-            self.afford_char(&out)?;
             if ch == '&' {
                 self.reference(&mut out)?;
                 continue;
@@ -1887,6 +1888,7 @@ impl<'a> Reader<'a> {
             if forbidden(ch) {
                 return Err(refused_literal(ch));
             }
+            self.afford_char(&out, ch)?;
             self.pos += ch.len_utf8();
             if ch == '\r' && self.starts("\n") {
                 self.pos += 1;
@@ -2061,7 +2063,6 @@ impl<'a> Reader<'a> {
             if ch == '<' {
                 break;
             }
-            self.afford_char(&out)?;
             if ch == '&' {
                 self.reference(&mut out)?;
                 continue;
@@ -2069,6 +2070,7 @@ impl<'a> Reader<'a> {
             if forbidden(ch) {
                 return Err(refused_literal(ch));
             }
+            self.afford_char(&out, ch)?;
             out.push(ch);
             self.pos += ch.len_utf8();
         }
