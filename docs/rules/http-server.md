@@ -373,7 +373,7 @@ no policy. Each becomes one deliberate line of configuration, and that is the tr
 
 `[server] max_in_flight` (`10000`) is a process-wide safety valve, not a worker pool. At the ceiling the server answers a fixed `503` with `Retry-After: 1` **before allocating an isolate, compiling anything or running any Novis code** — a cap that allocates in order to refuse does not protect what it exists to protect, and the consequence accepted is that this path has no custom error page.
 
-A request keeps its place until its answer is written. A streamed answer keeps it until the isolate writing it ends, and a whole answer until the poll that finds none of it left to write. A client that reads slowly therefore still counts, and so do the bytes the server holds for it. A connection idle between requests holds no place, and neither does an open WebSocket or event stream: `max_open` counts those ([`concurrency/connection-bounds-are-finite`](concurrency.md#concurrency-connection-bounds-are-finite)).
+A request keeps its place until its answer is written. A streamed answer keeps it until the isolate writing it ends, and a whole answer until the poll that finds none of it left to write. The next request on a connection starts once the isolate of a streamed answer before it has ended, also where the body was over earlier, as for a `HEAD`. So a connection has one request in flight at a time. A client that reads slowly therefore still counts, and so do the bytes the server holds for it. A connection idle between requests holds no place, and neither does an open WebSocket or event stream: `max_open` counts those ([`concurrency/connection-bounds-are-finite`](concurrency.md#concurrency-connection-bounds-are-finite)).
 
 The count is process-wide through one relaxed atomic rather than per core, so one hot core cannot refuse while its neighbours idle; that counter is not on the value path the non-atomic-refcount decision protects. Not accepting at all was rejected: behind a proxy a silent refusal surfaces as a 504 blamed on the wrong component, and gives the proxy no signal to fail over on.
 
@@ -2475,6 +2475,8 @@ Two outcomes, split on whether a request owns the fault:
 
 - **Beneath a request root** — the request fails through the escalation ladder as an internal panic, which [`errors/panics-bypass-user-code`](errors.md#errors-panics-bypass-user-code) routes past user code. The worker continues; its other in-flight requests are untouched, because everything the failing request owned is in an arena released wholesale ([`security/arena-is-an-ownership-root`](security.md#security-arena-is-an-ownership-root)).
 - **Outside any request** — there is nothing to charge it to and the state that faulted is shared, so the worker is **retired**: it stops accepting, its in-flight requests finish under the existing drain, and a replacement is started. After an internal panic the runtime's own state is what cannot be trusted, and that reading applies to shared state as it does to request state.
+
+An accept loop is the exception, because its state is its own and is built again at each start. A panic in the loop of `[server] listen` or of `[metrics] listen` is written to the log, and the same task starts the loop again after 100 ms (`kept_accepting`, `crates/nvs-cli/src/serve.rs`). The connections it had accepted go on.
 
 This costs nothing on the path that does not panic, and is one wrap per *task* rather than per call.
 

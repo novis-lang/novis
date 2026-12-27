@@ -1799,6 +1799,64 @@ fn joined_when_ended(writing: &RefCell<Option<Streamed<'_>>>, ctx: &mut Ctx) {
     ctx.between_requests();
 }
 
+/// Waits until the streamed request before this one on the connection has ended,
+/// and joins it.
+///
+/// `hyper` frames the next request once the body before it is over, and the
+/// program that wrote the body may still run then: the answer to a `HEAD` has no
+/// body, a stated length may be all sent, and a program may end its stream and
+/// go on. The connection's context and `writing` are one request's at a time. A
+/// request that started earlier would replace the streamed one there, and its
+/// `request` line and its trace would be lost. Or the join of the streamed one
+/// would mark the connection as idle while the new request runs
+/// ([`nvs_runtime::Ctx::between_requests`]), and a memory shed could close it.
+///
+/// A buffered answer goes out when its program has ended, so the next request
+/// waits as long there. A drain ends this wait at its period's end, where the
+/// drop of [`Peer`] cancels the program.
+async fn streamed_before_ended(
+    writing: &RefCell<Option<Streamed<'_>>>,
+    ctx: &RefCell<&mut Ctx>,
+    cut_due: &Cell<Option<Instant>>,
+) {
+    let mut parked = false;
+    let cut = std::future::poll_fn(|_cx| {
+        let writing = writing.borrow();
+        let Some(peer) = writing.as_ref().map(|streamed| &streamed.peer) else {
+            return Poll::Ready(false);
+        };
+        if peer.finished() {
+            return Poll::Ready(false);
+        }
+        let cut_at = peer.cut_at();
+        if cut_at.is_some_and(|at| at <= Instant::now()) {
+            return Poll::Ready(true);
+        }
+        // The isolate's own end wakes this task, as it does for the wait of the
+        // service. The drive files the wake for the cut.
+        cut_due.set(cut_at);
+        parked = true;
+        Poll::Pending
+    })
+    .await;
+    cut_due.set(None);
+    if cut {
+        let streamed = writing.borrow_mut().take();
+        drop(streamed);
+    } else {
+        joined_when_ended(writing, &mut ctx.borrow_mut());
+    }
+    // The second poll that an answer after a pending service needs, for the
+    // reason the service's own wait gives.
+    if parked {
+        std::future::poll_fn(|cx| {
+            cx.waker().wake_by_ref();
+            Poll::Ready(())
+        })
+        .await;
+    }
+}
+
 /// Drives one accepted connection to completion on the calling coroutine.
 ///
 /// The whole of `rule:concurrency/one-future-per-connection`: one future, on this task's own stack, polled by
@@ -2023,10 +2081,8 @@ where
     let (waits, bounds) = on_core.standing().connection_terms(waits);
     let send_timeout = bounds.send;
     // A request whose head has gone out and whose body is still being written.
-    // At most one, because `hyper`'s h1 dispatcher writes one response at a
-    // time: the next request on this connection is framed after the body of
-    // this one has ended, which is the same moment [`joined_when_ended`] takes
-    // what is here.
+    // At most one, because the service waits in [`streamed_before_ended`] for
+    // the request that is here before it starts the next one.
     let writing: RefCell<Option<Streamed<'_>>> = RefCell::new(None);
     let writing = &writing;
     // The place of a request whose answer was whole when the service ended,
@@ -2067,6 +2123,10 @@ where
     let asked = Cell::new(0_u64);
     let asked = &asked;
     let service = service_fn(move |request: Request<Incoming>| async move {
+        if writing.borrow().is_some() {
+            phase.set(Phase::Run);
+            streamed_before_ended(writing, ctx, cut_due).await;
+        }
         // A head that framed is a head that arrived: what this connection is
         // waiting for from here is the body, and then nothing until the answer
         // exists. A request with no body is already past it.
@@ -13891,6 +13951,97 @@ pub(crate) mod tests {
             "a failed request still held its place when the next one began"
         );
         assert_eq!(admission.in_flight(), 0, "a place was never given back");
+    }
+
+    /// A request that is sent behind a streamed one starts once the program of
+    /// the streamed one has ended, also where the body was over before that: for a
+    /// `HEAD`, and for a stream that its program ended itself. Each request is then
+    /// the only one of its connection in flight.
+    #[test]
+    fn a_request_behind_a_streamed_one_starts_when_its_program_has_ended() {
+        for verb in ["HEAD", "GET"] {
+            let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+                .expect("the OS refused a port");
+            let addr = listener
+                .local_addr()
+                .expect("a bound listener had no address");
+            let serving = wide_open();
+            let admission = Arc::clone(&serving.admission);
+            let asked = format!(
+                "{verb} /export HTTP/1.1\r\nHost: localhost\r\n\r\n\
+                 GET /next HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"
+            );
+            let client = std::thread::spawn(move || {
+                let answer = written_whole_then_read(addr, asked.into_bytes());
+                end_the_loop(addr);
+                answer
+            });
+
+            let seen = Rc::new(RefCell::new(Vec::new()));
+            let handler = Rc::new({
+                let seen = Rc::clone(&seen);
+                let admission = Arc::clone(&admission);
+                move |request: Request<Incoming>, _origin: Origin, _: &Record| {
+                    let path = request.uri().path().to_owned();
+                    seen.borrow_mut().push(format!(
+                        "{path} starts, {} in flight",
+                        admission.in_flight()
+                    ));
+                    let inbound = nvs_runtime::Inbound::new(request.method().as_str(), &path, "");
+                    let seen = Rc::clone(&seen);
+                    let program: Program = Box::new(move |child: &mut Ctx, _args| {
+                        if path == "/next" {
+                            child
+                                .write_output(b"answered")
+                                .expect("a captured body refused a write");
+                            return Value::null();
+                        }
+                        let cell = child
+                            .inbound()
+                            .and_then(nvs_runtime::Inbound::response_stream_slot)
+                            .cloned()
+                            .expect("a served request was offered no response-stream cell");
+                        let mut emit = cell
+                            .open("text/plain", None, Vec::new(), None)
+                            .expect("the first stream on a request opens");
+                        emit.finish();
+                        child.set_body_stream(emit);
+                        // The program runs on after its body. Only the clock ends
+                        // this wait, because the request behind it may not start
+                        // before it is over.
+                        let until = Instant::now() + Duration::from_millis(200);
+                        while Instant::now() < until {
+                            nvs_runtime::host::with_current(|host| host.park(Some(until)))
+                                .expect("a served program runs on a task");
+                        }
+                        seen.borrow_mut().push(format!("{path} ends"));
+                        Value::null()
+                    });
+                    Reply::Run(
+                        Isolate::new(program, Value::null(), Output::Capture).answering(inbound),
+                        None,
+                        None,
+                    )
+                }
+            });
+            let answer = served_across_requests(listener, &handler, client, serving);
+
+            assert!(answer.ends_with("answered"), "{verb}: {answer}");
+            assert_eq!(
+                *seen.borrow(),
+                [
+                    "/export starts, 1 in flight",
+                    "/export ends",
+                    "/next starts, 1 in flight"
+                ],
+                "{verb}: the second request did not wait for the first one's program"
+            );
+            assert_eq!(
+                admission.in_flight(),
+                0,
+                "{verb}: a place was not given back"
+            );
+        }
     }
 
     /// `rule:http-server/four-idle-waits-all-finite`'s wait before a first

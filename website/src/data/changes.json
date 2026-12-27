@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Response::startStream"
+      ],
+      "text": "A connection now starts its next request after the program of a streamed response has ended. Before, the next request could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

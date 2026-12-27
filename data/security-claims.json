@@ -13855,7 +13855,8 @@
         "test:crates/nvs-server/src/serve.rs::a_second_event_stream_on_one_connection_leaves_the_first_program_running",
         "test:crates/nvs-server/src/serve.rs::a_connection_that_upgraded_holds_no_place_in_flight",
         "test:crates/nvs-server/src/serve.rs::a_disconnected_request_keeps_its_admission_place_until_it_ends",
-        "test:crates/nvs-server/src/serve.rs::a_request_that_panics_or_fails_gives_its_place_in_flight_back"
+        "test:crates/nvs-server/src/serve.rs::a_request_that_panics_or_fails_gives_its_place_in_flight_back",
+        "test:crates/nvs-server/src/serve.rs::a_request_behind_a_streamed_one_starts_when_its_program_has_ended"
       ]
     },
     {
