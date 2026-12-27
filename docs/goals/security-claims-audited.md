@@ -1434,6 +1434,19 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 
 ### What the earlier sessions did
 
+**The reader of a received mail asks for each text before it writes it.** The commit is "fix(mail): a received mail asks the memory limit for the text it decodes". It is a hole, because a visitor may write the mail, and its entry has a vector. The figures are bytes past the limit on the old code, for a mail of 3 MiB.
+
+- The charset decoders (`vendor/mail-parser/src/decoders/charsets`) asked for nothing. A body in `utf-8` with `\xff` went 14.7 MB past it, and one in `windows-1252`, `utf-16be` or `utf-7` 5.2 MB. The Outlook headers went 5.3 MB past it.
+- The search for the same cause found `headed` (`mail/receive.rs`) and `recipients` (`mail/receive/classify.rs`), which copied with no ask. A `Date` with a long comment went 25 MB past it, a delivery report 17.8 MB, and a `Subject`, a `From` and a `Message-ID` 5.2 MB. All ask now, and so do the decoders of `vendor/mail-parser/src/fields`.
+- What it costs: a header with an encoded word asks for about 2.25 times its length, and a malformed or UTF-16 text is read once more to measure it.
+- `zone_is_readable` reads the field once with no copy.
+
+
+The three new tests are `the_text_of_a_mail_stops_at_the_memory_limit` and `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` (`mail/receive/tests.rs`), and `the_headers_of_an_outlook_file_stop_at_the_memory_limit` (`mail/receive/outlook/tests.rs`). They were red on the old code and are green. The other tests of `mail::receive` are green too, and so is clippy.
+
+- `mail::` ran once, before the last edits of `vendor/mail-parser/src/fields`. Two tests were red with "had already been built", which the Backlog explains for a filtered run: `a_send_past_the_written_max_is_refused_at_the_written_acquire` and `a_send_to_a_silent_server_ends_at_the_written_timeout`. Neither ran alone.
+- Not run: the tests of `imap`, the fuzz target `mail_parse` and the conformance cases of a received mail. The proofs and stamps of `Core\Mail\Message::parse` may be stale.
+
 **The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
 - `TreeBuilderOpts::ask` (`vendor/html5ever/src/tree_builder/mod.rs`) is `afford` in `options()` of `html.rs`. `ask_for_copies` asks before each copy of a tag, and `ask_and_push` before the lists of formatting elements, template modes and table text grow.
@@ -1599,26 +1612,23 @@ The four new tests and the new row of `a_walk_stops_at_the_memory_limit` were re
 
 What the last session did:
 
-**The reader of a received mail asks for each text before it writes it.** The commit is "fix(mail): a received mail asks the memory limit for the text it decodes". It is a hole, because a visitor may write the mail, and its entry has a vector. The figures are bytes past the limit on the old code, for a mail of 3 MiB.
+**Each buffer of a mail header asks before it doubles** (2d125a6e56). The open case of the `From` with many encoded words is fixed. `encodify` reserves 64 bytes more than an encoded word, and the parser asked for the word alone, so a full buffer doubled with no ask.
 
-- The charset decoders (`vendor/mail-parser/src/decoders/charsets`) asked for nothing. A body in `utf-8` with `\xff` went 14.7 MB past it, and one in `windows-1252`, `utf-16be` or `utf-7` 5.2 MB. The Outlook headers went 5.3 MB past it.
-- The search for the same cause found `headed` (`mail/receive.rs`) and `recipients` (`mail/receive/classify.rs`), which copied with no ask. A `Date` with a long comment went 25 MB past it, a delivery report 17.8 MB, and a `Subject`, a `From` and a `Message-ID` 5.2 MB. All ask now, and so do the decoders of `vendor/mail-parser/src/fields`.
-- What it costs: a header with an encoded word asks for about 2.25 times its length, and a malformed or UTF-16 text is read once more to measure it.
-- `zone_is_readable` reads the field once with no copy.
+- The search for the same cause found six more red shapes, and all are rows of `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` now. The bytes past the limit on the old code, for 3 MiB: `From` words 11.8 MB, the language of a parameter 8.4 MB, a folded quoted value 5.2 MB, comments 2.4 MB, folded keywords 2.1 MB, and the words of `Keywords` and of a `Content-Type` 0.5 MB.
+- `assemble_params` (`content_type.rs`) and `extend_from_slice` and `resize` of `store/table.rs` ask now too. They were changed by reading, and no test was red for them.
+- Read and safe: `fields/id.rs`, and `received.rs`, `raw.rs` and `thread.rs` by a search of their text for growth. A mail has at most 10,000 parts, so the table of parts does not ask.
+- The entry of `Core\Mail\Message::parse` in `changes.json` from the session before covers the fix, with its vector.
 
-**One case is confirmed, red and open.** It is the first item of `### Next`, and its row was taken out of the test so that the tree stays green.
+**The `skip` list of `Core\IO::walk` asks before it is built.** It went 3.1 MB past the limit with 70,000 patterns. The program writes the patterns, so it is a bug and no hole. `a_long_skip_list_stops_at_the_memory_limit` was red and is green.
 
-The three new tests are `the_text_of_a_mail_stops_at_the_memory_limit` and `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` (`mail/receive/tests.rs`), and `the_headers_of_an_outlook_file_stop_at_the_memory_limit` (`mail/receive/outlook/tests.rs`). They were red on the old code and are green. The other tests of `mail::receive` are green too, and so is clippy.
-
-- `mail::` ran once, before the last edits of `vendor/mail-parser/src/fields`. Two tests were red with "had already been built", which the Backlog explains for a filtered run: `a_send_past_the_written_max_is_refused_at_the_written_acquire` and `a_send_to_a_silent_server_ends_at_the_written_timeout`. Neither ran alone.
-- Not run: the tests of `imap`, the fuzz target `mail_parse` and the conformance cases of a received mail. The proofs and stamps of `Core\Mail\Message::parse` may be stale.
+The 79 tests of `mail::receive` are green, and so is clippy. Not run: the other tests of `io.rs`, the tests of `imap`, the fuzz target `mail_parse` and the conformance cases of a received mail and of `walk`. The proofs and stamps of `Core\Mail\Message::parse` and `Core\IO::walk` may be stale. No test is expected to be red from these changes.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One hole is confirmed and open, the first item of `### Next`. The other items are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+One overrun of the memory limit is confirmed and open, the first item of `### Next`. Whether it is a hole is not judged. The other items are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1628,25 +1638,28 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a `From` with many encoded words passes the memory limit by 11.8 MB.** Start at `vendor/mail-parser/src/fields/address.rs:543`. Run, and red.
-  - The test: put this row back into `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` (`mail/receive/tests.rs`): `("from words", line("From", b"=?windows-1252?q?\x80?= x ", "<a@b.c>"))`. It gave 11,800,608.
-  - The place that does not ask is not known. `add_piece`, `encoded_word` and `write_list` ask now. The figure did not change when `add_piece` and the space of `write_list` began to ask. So look at what else grows per word: `self.text` in `flush_word`, `parse_as` in `headed`, and the text pool that `encodify` appends to in `decode_encoded_text` (`fields/unstructured.rs`).
-  - A `Subject` of encoded words with nothing between them is green. So a word and a plain letter in turn is the shape to look at. Print `memory_peak` after `mime_parser().parse(raw)` and after `headed` to see which one it is.
-  - The entry in `website/src/data/changes.json` for `Core\Mail\Message::parse` covers this fix too.
-  - Not searched for the same cause: `fields/received.rs`, `fields/id.rs`, `fields/raw.rs`, and `language_name` and `self.values` of `fields/content_type.rs`.
+- [ ] **First: an array goes on growing after a refusal.** Start at `crates/nvs-runtime/src/array.rs:2243` (`affords_write`). Run, and red.
+  - The test was run and then taken out, so that the tree stays green. It is a case of `each_stops_at_the_limit` in `crates/nvs-stdlib/src/arr.rs`, beside `a_table_beside_the_result_stops_at_the_memory_limit`, with a list of `1 << 17` ints that the test also has (so the subject is shared). The bytes past the limit:
+    - `slice` with `(list, 1, null, true)`: 1,986,129. `flip` with `(list)`: 2,097,265. `replaceRange` with `(list, 1, 2, list)`: 1,048,736.
+    - Under 256 bytes: `keys`, `values`, `reverse`, `chunk`, `withoutNull`, `appendAll`, `overlay`, `underlay`, `fillKeys`, `fromKeysAndValues`, `append`, `prepend`, `padStart` and `padEnd`.
+    - The same members were not measured with a map of string keys as the subject. The list alone took 10 seconds on the debug build, so make the map a test of its own.
+  - The cause by reading, not proven: after the refused `with_capacity` the array starts with no room, and each small growth asks for the difference alone (`growth_cost`, `:907`), which fits again. So it copies on, and it passes the limit by its old store.
+  - A fix to try: `affords_write` gives `false` where `crate::budget::refused()` is set. `take_refusal` clears that for a limit handler and for a report. `may_grow` (`:2262`) calls it only where a write allocates, so the common write pays nothing. The direct callers (`:2577`, `:2695`, `:2826`, `:3944`, `:3999`, `:4192`, `:4307`, `:4722`) would read one more thread-local. Read what each does with a `false` first. Not tried.
+  - It would also cover the callers of `with_capacity` in `arr.rs`: `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`. An array that was never refused and passes the limit by its old store stays as it is, as an earlier session decided.
+  - Whether a visitor can reach it was not judged. A program that slices or flips a list from a request is the shape to judge.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.
   - `Core\Path::split` and `parse_query` ask per entry, and the array asks for its own growth. An array asks for the difference of the two stores and not for the new one (`growth_cost`, `crates/nvs-runtime/src/array.rs:907`). An earlier session left that so.
   - Read and safe before: `cache/redis.rs`, `request.rs`, `multipart.rs`, `compress.rs`, `byte_source.rs`, `cli.rs`, `grow_packet` of `mysql.rs`, `append_asked` of `output.rs` and `Core\Html::join`.
-- [ ] `Walker` and `skip_patterns` (`crates/nvs-stdlib/src/io.rs:4734`) keep a list of patterns with no ask for the list. `Pattern::parse` asks for each pattern. The program writes the patterns. Read, not run.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
+  - Read by the last session and safe: `row.rs` (`hydrate` is bounded by the class, and `unknown_column` by the columns), `RowKeys` of `execute.rs`, `encrypt` of `webpush.rs` (3,993 bytes at most), `fields_of`, `issue` and `save` of `session.rs`, and `memory_get` of `cache.rs`. Nobody doubted them. The rest of these files is still searched by text alone.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
 
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
   - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first one name.
   - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
-- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
+- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/test.rs:4098`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
