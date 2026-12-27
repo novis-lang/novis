@@ -1533,25 +1533,28 @@ test ran, so the other tests of `nvs-db` have not run on this code. They may be 
 
 - These may be red, because their code changed: the other tests of `db/` and `queue.rs` of `nvs-stdlib`. The tests against a real database server did not run on this code.
 
+**The copies of a job** (3f1af403f3). The new test ran by name and is green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `queue.rs` of `nvs-stdlib`, and `crates/nvs-stdlib/tests/queue.rs`, which needs the database servers. One that reads `stored_name` should see no change.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The messages of the wire drivers stay within the memory limit** (5aca673b14). It was a hole, and its entry has a vector.
+**The copies that `Core\Queue` makes of a job stay within the memory limit** (3f1af403f3). It was a hole, and its entry has a vector.
 
-- On the old code, SQL Server's driver held up to 52 MB past the limit for one value of 4 MiB or a batch of three, 24 MB for 60,000
-  numbers, and 16 MB for `bytes`. PostgreSQL's and MySQL's drivers sent a statement that did not fit. Their excess was not measured.
-- `afford_statement` (`crates/nvs-db/src/conn.rs`) is the one ask. Each driver calls it before the first copy, so a refused statement
-  sends nothing and its connection stays idle: `message_buffer` (`pg.rs`), `afford_packets` (`mysql.rs`, also for MariaDB) and
-  `open_result` with `request_room` (`tds/plan.rs`, `tds/rpc.rs`).
-- Each buffer has its full size from the start, and SQL Server's values are freed before the send. A batch for SQL Server ends at the
-  set that does not fit. The fixed room per value, 64 and 128 bytes, is an estimate that the tests hold.
-- `most_past_the_limit` (`crates/nvs-db/src/limit.rs`) is the measure for a driver's test. Its server keeps nothing it is sent.
+- On the old code and under a limit of 2 MiB, a text of 4 MiB held 25 MB in `stats` and in `purge` with a tag, 21 MB in `purge` with a
+  queue, 17 MB in `jobs` and at least 12 MB in `push`. The receipt's members were not measured on the old code.
+- `afford_names` (`crates/nvs-stdlib/src/queue.rs`) asks once for six copies of each name, before the first copy. `push`, `jobs`,
+  `purge` and `stats` call it first, and `job_of` calls it for every member that takes a receipt.
+- `push` asks for the payload's copy before it builds the values for SQLite. The wire drivers ask for their own message.
+- `stored_name` hashes a name longer than the column with no escaped copy. By reading, the stored form is the same.
+- The commands `nvs queue list` and `nvs queue retry` call `jobs_counted` and `requeue_counted` with no ask. Their texts are the operator's.
 
-The three new tests were red on the old code and are green now, run by name. Clippy and `bun nv security-claims --check` are green.
-No other test ran.
+The new test, `the_copies_of_a_job_stop_at_the_memory_limit`, was red on the old code and is green now, run by name. Its check that `status`
+throws for a missing job was corrected with the fix. Clippy and `bun nv security-claims --check` are green. No other test ran.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1568,12 +1571,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The copies that the queue's own statements make of a job.** Start at `sqlite_text` (`crates/nvs-stdlib/src/queue.rs:6500`), then
-  `requeue_counted` (`:7378`) and the statement of `Core\Queue::push`, whose payload is the program's or a visitor's value. This is a
-  suspect, read and not run. They bind with no `statement_in`, so `afford_values` (`db/bind.rs`) never asks for these copies.
-  - Settled: the wire drivers ask for what they send, also for the queue. The copies that `queue.rs` makes before that have no ask.
-  - Plan: a test with `most_past_the_limit_in` over `push` with a payload of 4 MiB on SQLite, as `past_on_sqlite` of `db/bind.rs`
-    does it. Then ask once with `nvs_runtime::affordable` before the first copy. Write the test red first.
+- [ ] **The copies that a queue worker makes of a claimed job.** Start at `crates/nvs-cli/src/worker.rs:1583`. The SQLite claim clones the
+  payload, the errors, the grants and the limits out of the row it already has (`:1606` to `:1621`). Found by a text search, and not
+  read. First find which memory limit the worker's own task has, if any. Taking each text out of the row would need no copy at all.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
 
