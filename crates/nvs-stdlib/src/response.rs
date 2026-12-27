@@ -1682,7 +1682,7 @@ pub(crate) struct Cookie<'a> {
 impl Cookie<'_> {
     /// At least the bytes [`Self::line`] writes: the parts, and more than the
     /// attribute names and the longest `Max-Age` take.
-    fn room(&self) -> usize {
+    pub(crate) fn room(&self) -> usize {
         const ATTRIBUTES: usize = 128;
         [self.name, self.value, self.path, self.domain.unwrap_or("")]
             .iter()

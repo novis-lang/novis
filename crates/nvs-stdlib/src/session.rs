@@ -1913,7 +1913,7 @@ fn set_cookie(
 
     let policy = crate::response::configured_cookies(ctx);
     let same_site = policy.same_site;
-    let line = crate::response::Cookie {
+    let cookie = crate::response::Cookie {
         name,
         value,
         path: &policy.path,
@@ -1925,9 +1925,10 @@ fn set_cookie(
         secure: policy.secure,
         http_only: policy.http_only,
         same_site,
-    }
-    .line();
-    ctx.append_header(crate::response::SET_COOKIE_HEADER, &line);
+    };
+    // The line, and the copy the header list keeps. A loop of `regenerate` adds a line each time.
+    nvs_runtime::affordable(Some(cookie.room().saturating_mul(2)), who)?;
+    ctx.append_header(crate::response::SET_COOKIE_HEADER, &cookie.line());
     Ok(())
 }
 
@@ -3248,6 +3249,25 @@ mod tests {
             past.iter().all(|(_, past)| *past < 512 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// Each move to a new identifier adds two cookie lines to the response, and a session with no
+    /// stored row makes no store call. So the lines alone ask the memory limit, and a loop of
+    /// `regenerate` ends there.
+    // covers: Core\Session::regenerate
+    #[cfg_attr(miri, ignore = "it writes many thousand lines")]
+    #[test]
+    fn a_loop_of_new_identifiers_stops_at_the_memory_limit() {
+        // More than 2 MiB of lines, so the smallest limits of the helper are passed.
+        const MOVES: usize = 10_000;
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let mut session = loaded(Entries::new());
+            session.stored = false;
+            session.short_token = Some(ID.to_owned());
+            ctx.open_session(session);
+            let _ = (0..MOVES).try_for_each(|_| super::moved_on(ctx, None, "a case", "a"));
+        });
+        assert!(past < 512 << 10, "bytes past the limit: {past}");
     }
 
     /// The shared store's fields are longer copies of the keys, and a load copies each key out of

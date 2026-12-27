@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Session::regenerate"
+      ],
+      "text": "A program that calls `Core\\Session::regenerate()` many times in one request now stops at the memory limit. Before, the cookies that each call adds to the response could pass that limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
