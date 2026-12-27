@@ -220,6 +220,9 @@ a `munmap` and an `mmap` per stack where a core's load swings by more than its s
 **The systemd unit has no `MemoryMax`.** It was `[limits] memory`, the limit of one request. A server that respects it has room for one request at a time.
 An operator sets one in a drop-in, and the server reads it. `rule:packaging/the-generated-unit-is-hardened` has the reason.
 
+**A job keeps the errors of its newest 100 failed attempts.** Nothing else bounds the array, and the worker that writes it has no memory limit. It costs a
+job with more failures its oldest errors. `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` has the reason and the declined ways.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -2001,7 +2004,9 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
 
-`Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`, `crates/nvs-stdlib/src/queue.rs`). On the old code, `jobs` with three rows of 3 MiB passed its limit by 2,099,238 bytes. The new test `the_errors_of_listed_jobs_stop_at_the_memory_limit` was red there and is green now, and clippy is green. It runs the PostgreSQL arm against a scripted server (`crates/nvs-stdlib/src/tests/postgres.rs`). The arms of MySQL, MariaDB and SQL Server have the same call and did not run.
+**A job keeps the errors of its newest 100 failed attempts** (`ERRORS_KEPT`, `attempt_errors` in `crates/nvs-stdlib/src/queue.rs`). Before, the array had no bound, because `Core\Queue::retry` starts the attempts again and keeps it. `a_job_that_keeps_failing_keeps_its_newest_errors` was red on the old code and is green now. The two older tests of the array and of its last entry, the build of the test binaries, clippy, `rules --check` and `security-claims --check` are green. The tests of the entries in `crates/nvs-cli/src/worker.rs`, the snapshot's tests and `crates/nvs-stdlib/tests/queue*.rs` did not run since. None of them is expected to be red.
+
+`Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`). The arms of MySQL, MariaDB and SQL Server have the same call as PostgreSQL's and did not run.
 
 A build of all test binaries ended once with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough.
 
@@ -2018,19 +2023,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 - [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
-  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the queue's worker below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
+  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the queue and of the mail parser below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
   - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
   - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
   - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
   - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
   - The frames of native helpers below the deepest compiled one are not counted.
   - Delete `.agent-tmp/stackcost/` after these floods.
-- [ ] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. Found by a text search for the cause of the `jobs` hole. Read as search hits alone, and not run.
-  - The copies of `args`, `errors`, `grants` and `limits` are at `:1293` (PostgreSQL), `:1419` (SQL Server) and `:1560` (MySQL and MariaDB). A job's `errors` has one entry per failed attempt, and `maximumAttempts` of `push` may be up to `u32::MAX`.
-  - Not known: which memory limit the claim runs under, if any. An older fix made a job with a too large payload fail alone, so read what it does with one first.
-  - `crates/nvs-cli/src/worker/snapshot.rs:257`, `:289` and `:341` copy each row's text for the debug snapshot too.
-  - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1477`) keeps every entry. A limit on the number of kept entries would bound the column itself. That is a design call and was not made.
+- [x] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. An ask there would check nothing, and none was added.
+  - The claim and the write-back run with no limits on purpose (`reroot_for_a_worker`), so that a large job of one application cannot end the worker of the others.
+  - A worker has one claimed row at a time. `push` bounds `args`, `grants` and `limits` by the memory limit of the request that calls it. `errors` had no bound, and it has one now.
+  - The debug snapshot reads at most 20 dead rows per queue, so at most about 8 MB of errors at once. It reads them once a minute at most, and only when a count changed.
   - The copies of a job's token (`queue.rs:5500`, `:5709`, `:5989`) stay without an ask. The program that shares the database writes that column, and `push` writes a short one.
+  - Read by the session alone, except the test of the array. Nobody doubted it.
 - [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
 - [x] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
   - `serve.rs` 742 to 1603 and 4005 to 4667, `share.rs` and the accept of `crates/nvs-host/src/net.rs` are read and safe, with no second reader. The listener registers with the poller once, at its first park (`arm`, `net.rs:1603`), so a shortage in a later registration cannot end the accept loop. The `Location` of a moved route names no host (`fill_raw` and `write_raw`, `crates/nvs-runtime/src/routes.rs`).
@@ -2412,8 +2417,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     copies, so 4,096 references to a large column take a list of their product. Read in the code, not run.
   - No seed of `spreadsheet` is an xls file with macros. The VBA reader behind it is the one the xlsm seed reaches
     (`extensions/spreadsheet/src/read/mod.rs:860`).
-  - `attempt_errors` (`crates/nvs-stdlib/src/queue.rs:1352`) reads and writes a job's whole list of errors at each failure, so
-    the work grows with the square of the attempts. Reported by a survey, not run.
   - An ods cell with a repeat count is copied once per column (`extensions/spreadsheet/src/read/ods.rs:718`), so a small
     file can fill the request's memory limit. Read in the code, not run.
   - `drain_result` (`crates/nvs-db/src/mysql.rs`) and `read_message` (`crates/nvs-db/src/tds/wire.rs`) end an endless
