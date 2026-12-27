@@ -155,8 +155,8 @@ reservation that leaves more than one mapping behind
 `vm.max_map_count` of those. The stock setting is well under what the release-only test holding a hundred
 thousand tasks at once needs, so on an unraised kernel that test fails naming this sysctl — it demands the
 kernel rather than shrinking to fit, because a run proving 32k tasks on the platform servers deploy to has
-not proved the claim. Nothing else in the tree cares, so this is only worth doing on a machine that runs
-the release checks:
+not proved the claim. `nvs serve` itself runs on the stock setting and refuses connections past its share
+of it, so for the tree's own work this is only worth doing on a machine that runs the release checks:
 
 ```sh
 sudo sysctl -w vm.max_map_count=262144                  # until the next boot

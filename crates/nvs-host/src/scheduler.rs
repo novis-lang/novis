@@ -724,7 +724,7 @@ pub struct RunReport {
 
 struct Task {
     id: TaskId,
-    coro: Coroutine<Resume, Suspended, Finished>,
+    coro: Coroutine<Resume, Suspended, Finished, crate::stack::TaskStack>,
     /// Whether this task's stack may be force-unwound, as of its last
     /// suspension. `true` for a task that has never run: an unstarted
     /// coroutine's stack holds nothing to unwind.

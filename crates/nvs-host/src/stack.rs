@@ -25,6 +25,17 @@
 //! the claim only where nobody doubted it. `docs/setup.md` § *Linux and macOS*
 //! is what an operator does about it.
 //!
+//! **The stacks never take every mapping.** An idle connection is a task, so
+//! without a limit of their own a client's connections take them all. The
+//! allocator then gets no memory, and a failed allocation ends the process. So
+//! [`TaskStack`] counts the stacks of the whole process, and a fresh one past
+//! [`most_stacks`] is refused as if the system had refused it. The server's own
+//! tasks stop at 13 sixteenths of the mappings and compiled code at 14, so
+//! connections leave stacks for the requests on them. The last eighth is for the
+//! allocator, threads and compiled units. What it spends: one atomic add per
+//! fresh reservation and one per freed one, none for a pooled stack, and a read
+//! of the sysctl per scheduler.
+//!
 //! What it spends, in the terms
 //! `rule:programs/memory-priority` asks for: one
 //! reservation per in-flight task, charged to the request that owns it, plus at
@@ -202,9 +213,12 @@
 //! never O(requests), plus the pages its parse touched.
 
 use std::rc::Rc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use corosensei::stack::{DefaultStack, Stack as _};
+#[cfg(windows)]
+use corosensei::stack::StackTebFields;
+use corosensei::stack::{DefaultStack, Stack, StackPointer};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
 
 use crate::tsan::Fiber;
@@ -217,6 +231,115 @@ use crate::tsan::Fiber;
 /// of time (`rule:http-server/a-wedged-core-is-detected-by-its-deadline`), which is the only thing outside this crate that has
 /// a reason to know it.
 pub const TASK_STACK_SIZE: usize = 1 << 20;
+
+/// How many [`TaskStack`]s this process has, in use and idle.
+static STACKS: AtomicUsize = AtomicUsize::new(0);
+
+/// How many mappings the system lets this process have, as [`Stacks::new`] last
+/// read it. `usize::MAX` where the system names no limit.
+static MAPPINGS: AtomicUsize = AtomicUsize::new(usize::MAX);
+
+/// How many mappings the system lets this process have: `vm.max_map_count` on
+/// Linux. `usize::MAX` on Windows and macOS, which limit no such count, and
+/// where the number cannot be read.
+fn allowed_mappings() -> usize {
+    if cfg!(target_os = "linux") {
+        std::fs::read_to_string("/proc/sys/vm/max_map_count")
+            .ok()
+            .and_then(|read| read.trim().parse().ok())
+            .unwrap_or(usize::MAX)
+    } else {
+        usize::MAX
+    }
+}
+
+/// The most stacks the process may have for one more of `role` to be made,
+/// where the system allows `mappings`. A stack takes two mappings. The module
+/// doc's *Reserved is not resident* owns the shares.
+fn most_stacks(role: Role, mappings: usize) -> usize {
+    let sixteenths = match role {
+        Role::Host => 13,
+        Role::Program => 14,
+    };
+    mappings / 16 * sixteenths / 2
+}
+
+/// One stack's place in [`STACKS`], given back when it drops.
+struct Counted;
+
+impl Counted {
+    /// A place for one more stack, or an error where the process has `most`.
+    fn within(most: usize) -> std::io::Result<Self> {
+        let before = STACKS.fetch_add(1, Ordering::Relaxed);
+        let counted = Self;
+        if before >= most {
+            return Err(std::io::Error::other(
+                "the process has as many tasks as `vm.max_map_count` leaves room for",
+            ));
+        }
+        Ok(counted)
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        STACKS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// A stack that counts toward the process's mappings while it exists.
+pub(crate) struct TaskStack {
+    // Declared first, so the mappings are gone before the place is free.
+    stack: DefaultStack,
+    _counted: Counted,
+}
+
+impl TaskStack {
+    /// Reserves `size` bytes for a task of `role`.
+    ///
+    /// # Errors
+    ///
+    /// The operating system's error where it refuses the reservation, and one
+    /// of its own where the process has [`most_stacks`] already.
+    pub(crate) fn new(role: Role, size: usize) -> std::io::Result<Self> {
+        let counted = Counted::within(most_stacks(role, MAPPINGS.load(Ordering::Relaxed)))?;
+        Ok(Self {
+            stack: DefaultStack::new(size)?,
+            _counted: counted,
+        })
+    }
+}
+
+#[allow(
+    unsafe_code,
+    reason = "a coroutine takes any type that owns a stack, and every method is `DefaultStack`'s own"
+)]
+// SAFETY: `DefaultStack` has the guard page and the usable bytes the trait asks for. It is a
+// private field that nothing replaces, so both stay for as long as this value does.
+unsafe impl Stack for TaskStack {
+    #[inline]
+    fn base(&self) -> StackPointer {
+        self.stack.base()
+    }
+
+    #[inline]
+    fn limit(&self) -> StackPointer {
+        self.stack.limit()
+    }
+
+    #[cfg(windows)]
+    #[inline]
+    fn teb_fields(&self) -> StackTebFields {
+        self.stack.teb_fields()
+    }
+
+    #[cfg(windows)]
+    #[inline]
+    fn update_teb_fields(&mut self, stack_limit: usize, guaranteed_stack_bytes: usize) {
+        self.stack
+            .update_teb_fields(stack_limit, guaranteed_stack_bytes);
+    }
+}
 
 /// The address space a [`suspendable`] coroutine reserves, guard page
 /// excluded.
@@ -246,11 +369,11 @@ const COROUTINE_STACK_SIZE: usize = 256 << 10;
 ///
 /// # Errors
 ///
-/// The operating system's error where it refuses to reserve the stack.
+/// [`TaskStack::new`]'s.
 pub fn suspendable<I: 'static, Y: 'static, R: 'static>(
     body: impl FnOnce(&Yielder<I, Y>, I) -> R + 'static,
 ) -> std::io::Result<Suspendable<I, Y, R>> {
-    let stack = DefaultStack::new(COROUTINE_STACK_SIZE)?;
+    let stack = TaskStack::new(Role::Program, COROUTINE_STACK_SIZE)?;
     Ok(Suspendable {
         coro: Coroutine::with_stack(stack, move |yielder: &Yielder<I, Y>, input: I| {
             native_frame(|| body(yielder, input))
@@ -313,7 +436,7 @@ pub fn on_deep_stack<R>(f: impl FnOnce() -> R) -> std::io::Result<R> {
 /// pop the caller's frames for the parse's. That holds for [`Self::resume`]
 /// and for the forced unwind a drop makes while the parse is suspended.
 pub struct Suspendable<I, Y, R> {
-    coro: Coroutine<I, Y, R, DefaultStack>,
+    coro: Coroutine<I, Y, R, TaskStack>,
     /// A zero-sized nothing in every build but the sanitizer leg's.
     fiber: Fiber,
 }
@@ -379,7 +502,7 @@ pub(crate) fn native_frame<R>(f: impl FnOnce() -> R) -> R {
 /// compared unequal. Every platform rounds its allocation up from the requested
 /// size, so `base - TASK_STACK_SIZE` is at or above the first usable byte and
 /// the floor is always inside memory the task may write.
-pub(crate) fn bounds(stack: &DefaultStack) -> (usize, usize) {
+pub(crate) fn bounds(stack: &TaskStack) -> (usize, usize) {
     (stack.base().get(), TASK_STACK_SIZE)
 }
 
@@ -417,11 +540,13 @@ pub(crate) struct Stacks {
 }
 
 impl Stacks {
-    /// Two empty pools with no cap.
+    /// Two empty pools with no cap. Reads how many mappings the process may
+    /// have, so no task's start does.
     pub(crate) fn new() -> Self {
+        MAPPINGS.store(allowed_mappings(), Ordering::Relaxed);
         Self {
-            host: StackPool::new(),
-            program: StackPool::new(),
+            host: StackPool::new(Role::Host),
+            program: StackPool::new(Role::Program),
             checked: Instant::now(),
             taken: false,
         }
@@ -439,7 +564,7 @@ impl Stacks {
     /// # Errors
     ///
     /// [`StackPool::take`]'s.
-    pub(crate) fn take(&mut self, role: Role) -> std::io::Result<DefaultStack> {
+    pub(crate) fn take(&mut self, role: Role) -> std::io::Result<TaskStack> {
         self.taken = true;
         let stack = self.pool(role).take()?;
         #[cfg(debug_assertions)]
@@ -448,7 +573,7 @@ impl Stacks {
     }
 
     /// A finished task's stack, back to the pool of the role it was taken for.
-    pub(crate) fn give(&mut self, role: Role, stack: DefaultStack) {
+    pub(crate) fn give(&mut self, role: Role, stack: TaskStack) {
         #[cfg(debug_assertions)]
         LIVE.with_borrow_mut(|live| {
             let base = stack.base().get();
@@ -618,7 +743,7 @@ pub(crate) fn resident_pages(_start: usize, len: usize) -> usize {
 
 /// A stack idle in a pool, and whether its pages may still be resident.
 struct Pooled {
-    stack: DefaultStack,
+    stack: TaskStack,
     /// `false` once a trim gave its pages back, until a task takes it again.
     resident: bool,
 }
@@ -629,6 +754,8 @@ struct Pooled {
 /// thread, which is the same structural property [`crate::Scheduler`] carries
 /// and for the same reason.
 pub(crate) struct StackPool {
+    /// Whose stacks these are, which decides how many the process may have.
+    role: Role,
     free: Vec<Pooled>,
     /// How many idle stacks the pool keeps, read each time one comes back.
     /// `None` keeps every one, so the pool is bounded by the most tasks its
@@ -653,8 +780,9 @@ impl std::fmt::Debug for StackPool {
 
 impl StackPool {
     /// An empty pool with no cap of its own.
-    pub(crate) fn new() -> Self {
+    pub(crate) fn new(role: Role) -> Self {
         Self {
+            role,
             free: Vec::new(),
             cap: None,
             #[cfg(test)]
@@ -665,7 +793,7 @@ impl StackPool {
     /// An empty pool that keeps at most `cap` idle stacks.
     #[cfg(test)]
     pub(crate) fn with_cap(cap: usize) -> Self {
-        let mut pool = Self::new();
+        let mut pool = Self::new(Role::Host);
         pool.bound_by(Rc::new(move || cap));
         pool
     }
@@ -681,11 +809,11 @@ impl StackPool {
     ///
     /// # Errors
     ///
-    /// The OS error, when the pool is empty and the OS refuses the reservation.
+    /// [`TaskStack::new`]'s, when the pool is empty.
     /// [`crate::Scheduler`] ends the task the stack was for as a limit
     /// (`rule:errors/on-limit`), so a refusal fails that task's request and
     /// the worker goes on serving the others.
-    pub(crate) fn take(&mut self) -> std::io::Result<DefaultStack> {
+    pub(crate) fn take(&mut self) -> std::io::Result<TaskStack> {
         if let Some(pooled) = self.free.pop() {
             return Ok(pooled.stack);
         }
@@ -693,7 +821,7 @@ impl StackPool {
         if self.refuse_fresh {
             return Err(std::io::Error::other("the test refused the reservation"));
         }
-        DefaultStack::new(TASK_STACK_SIZE)
+        TaskStack::new(self.role, TASK_STACK_SIZE)
     }
 
     /// Makes every reservation this pool would make from now on fail, so a
@@ -706,7 +834,7 @@ impl StackPool {
     /// Takes a finished task's stack back, keeping it for the next task unless
     /// the pool is already at its cap. A cap lowered since the last call frees
     /// the idle stacks past it here.
-    pub(crate) fn give(&mut self, stack: DefaultStack) {
+    pub(crate) fn give(&mut self, stack: TaskStack) {
         let pooled = Pooled {
             stack,
             resident: true,
@@ -846,7 +974,7 @@ mod tests {
 
     #[test]
     fn a_finished_task_s_stack_is_handed_to_the_next_one() {
-        let mut pool = StackPool::new();
+        let mut pool = StackPool::new(Role::Host);
         let first = pool.take().expect("a test stack");
         let base = first.base();
         assert_eq!(pool.pooled(), 0, "a stack in use is not idle");
@@ -864,11 +992,23 @@ mod tests {
     }
 
     #[test]
+    fn connections_leave_stacks_for_programs() {
+        // The kernel's stock limit, and the raised one the 100k test demands.
+        for (mappings, host, program) in [(65_530, 26_617, 28_665), (262_144, 106_496, 114_688)] {
+            assert_eq!(most_stacks(Role::Host, mappings), host);
+            assert_eq!(most_stacks(Role::Program, mappings), program);
+        }
+        // Another test may hold stacks now, so only a limit of none is sure to refuse.
+        assert!(Counted::within(0).is_err());
+        assert!(Counted::within(usize::MAX).is_ok());
+    }
+
+    #[test]
     fn a_stack_past_the_cap_goes_back_to_the_os() {
         // A burst that ends does not leave its whole peak resident.
         let mut pool = StackPool::with_cap(2);
         for _ in 0..4 {
-            pool.give(DefaultStack::new(TASK_STACK_SIZE).expect("a test stack"));
+            pool.give(TaskStack::new(Role::Host, TASK_STACK_SIZE).expect("a test stack"));
         }
         assert_eq!(pool.pooled(), 2);
     }
@@ -891,15 +1031,15 @@ mod tests {
     #[test]
     fn a_lowered_cap_frees_the_idle_stacks_past_it_at_the_next_give() {
         let cap = std::rc::Rc::new(std::cell::Cell::new(4));
-        let mut pool = StackPool::new();
+        let mut pool = StackPool::new(Role::Host);
         let read = std::rc::Rc::clone(&cap);
         pool.bound_by(Rc::new(move || read.get()));
         for _ in 0..4 {
-            pool.give(DefaultStack::new(TASK_STACK_SIZE).expect("a test stack"));
+            pool.give(TaskStack::new(Role::Host, TASK_STACK_SIZE).expect("a test stack"));
         }
         assert_eq!(pool.pooled(), 4);
         cap.set(1);
-        pool.give(DefaultStack::new(TASK_STACK_SIZE).expect("a test stack"));
+        pool.give(TaskStack::new(Role::Host, TASK_STACK_SIZE).expect("a test stack"));
         assert_eq!(pool.pooled(), 1, "a reload's lower cap was not met");
     }
 
@@ -941,7 +1081,7 @@ mod tests {
             for _ in 0..4 {
                 stacks.give(
                     role,
-                    DefaultStack::new(TASK_STACK_SIZE).expect("a test stack"),
+                    TaskStack::new(Role::Host, TASK_STACK_SIZE).expect("a test stack"),
                 );
             }
         }
@@ -1072,7 +1212,7 @@ mod tests {
         // `rule:concurrency/a-task-stack-is-reserved-wide-and-pooled`'s last bullet, as arithmetic: the hard floor is below
         // the base and at or above the first byte the task may write, so it is
         // crossed by a deep call before the guard page is.
-        let stack = DefaultStack::new(TASK_STACK_SIZE).expect("a test stack");
+        let stack = TaskStack::new(Role::Host, TASK_STACK_SIZE).expect("a test stack");
         let (base, ceiling) = bounds(&stack);
         assert_eq!(base, stack.base().get());
         assert_eq!(ceiling, TASK_STACK_SIZE);

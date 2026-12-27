@@ -2780,6 +2780,16 @@ number and keeps its high-water mark. Its tasks are already bounded by `max_task
 `nvs run`'s scheduler ends with its one program, so a second compiled-in number would bound nothing
 the work does not.
 
+**The stacks never take every mapping of the process.** Linux limits how many mappings a process has,
+`vm.max_map_count`, and a stack takes two. An idle connection is a task, so connections alone could take
+them all, and the allocator would then fail and end the process. So the process counts its stacks, and a
+fresh one is refused where they would pass a share of the limit: 13 sixteenths for the server's own tasks,
+14 for compiled code. The last eighth is for the allocator, threads and compiled units. A refused task ends
+as a limit ([`errors/on-limit`](errors.md#errors-on-limit)), and a refused connection closes. At the stock 65,530 mappings that is
+26,617 connections and 28,665 stacks in all. Raising the sysctl raises both, from the next start on. It
+costs one atomic add per fresh reservation, and nothing for a pooled stack. Windows and macOS limit no such
+count.
+
 No parse recurses natively by its input's depth. What is left of a task's stack depends on how deep the
 program already is and on the build's frame sizes, so the task's stack cannot promise room for such a
 parse. `Core\Json`'s reader is a loop whose depth is a counter, so every decode runs on the task's own
@@ -2794,6 +2804,8 @@ calls compiled Novis code, whose recursion limit is armed for the task's stack.
   core is idle.
 
 **Declined:**
+- **One share for connections and programs.** Idle connections would take every stack, and a request on one
+  of them would get none for its program.
 - **One stack per request, shared by its connection and its program.** A request can outlive its
   connection: the server still watches its wall time after the peer is gone, so the program needs a
   task, and a stack, of its own.

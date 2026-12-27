@@ -13784,6 +13784,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/stack.rs",
+      "path": "the stacks of idle connections leave the process mappings for its allocator, its threads and its programs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/tests/stack_mappings.rs::parked_tasks_leave_the_process_room_to_map_memory",
+        "test:crates/nvs-host/src/stack.rs::connections_leave_stacks_for_programs"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/proto.rs",
       "path": "the attribute names of an LDAP filter are asked of the memory limit before each is copied",
       "state": "guarded",
