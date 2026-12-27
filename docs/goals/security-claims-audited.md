@@ -411,6 +411,10 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+- **A value in a DN asks the memory limit before it is copied**, and a comparison of two DNs copies nothing (a8a59578fa).
+- **The lists of an LDAP page and the server's schema ask before each growth**, and the references are never copied (0787b32fba).
+- **What an SFTP server sends during a transfer asks the memory limit**, and a handle has at most 256 bytes (f6e0203d0b).
+- **What a database sends asks the memory limit before each copy of it** (`afford_answer`, `crates/nvs-db/src/conn.rs`).
 - The limits of a `directory` mailbox, of the sweep of the session file, of `Core\Router::urlSigned` and of HTML in `Core\Markdown` (10a029e487, 439c9056af, 842ebf5824, 233af617aa). Only the five new tests and `an_expired_row_is_absent_and_the_sweep_deletes_it` ran, on Windows. Not run after the change: every other test of `imap/`, `session.rs`, `session/sqlite.rs`, `router.rs`, `markdown/` and `html.rs`, the fuzz targets of Markdown, and any benchmark or count guard of the four.
 - The share of descriptors of a request. Only `a_request_that_closes_no_file_stops_at_its_share` ran, on Windows. Not run after the change: the same test on Linux and macOS, where the share is a quarter of the system's limit, and every other test of `held.rs`, `limits.rs`, `net.rs`, `process.rs`, `db/open.rs`, `ldap/mod.rs`, `imap/mod.rs`, `http.rs`, `http/socket.rs`, `zip/write.rs` and `file_transfer/`. A served test that has more than a quarter of the system's limit open in one request may be red, and so may a guard on the size of `Ctx`, `TreeState` or `HeldChild`.
 - The schema plan and the names of an LDAP filter (29d7c7843a). Not run after the change: the other tests of `plan.rs`, `schema.rs`, `catalog.rs` and `ddl.rs` of `nvs-db`, those of `db/plan.rs` and `queue.rs` of `nvs-stdlib`, those of `nvs-ldap`, and any test on a server. A test that compares the whole key path of a refused schema array may be red.
@@ -2109,14 +2113,13 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
+  Two tests of the limit were red on the old code. The test of the parentheses did not end in 40 seconds there. All are green, and so is Clippy.
+  The older tests of `nvs-db` and of `Core\Db\Schema` did not run, except `a_default_is_read_in_the_servers_words_and_not_the_emitters`.
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
 - **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
   The three new tests were red on the old code and are green. Clippy is green on all three fixes.
-- **A value in a DN asks the memory limit before it is copied**, and a comparison of two DNs copies nothing (a8a59578fa).
-- **The lists of an LDAP page and the server's schema ask before each growth**, and the references are never copied (0787b32fba).
-- **What an SFTP server sends during a transfer asks the memory limit**, and a handle has at most 256 bytes (f6e0203d0b).
-- **What a database sends asks the memory limit before each copy of it** (`afford_answer`, `crates/nvs-db/src/conn.rs`).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
 - **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
@@ -2139,25 +2142,29 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the rows of a database's catalog, from `crates/nvs-stdlib/src/db/schema.rs:519`. Nothing is written for them yet.
+**Take first:** the key that a property guard copies, from `crates/nvs-runtime/src/helpers.rs:643`. Nothing is written for it yet.
 
-- [ ] **The names and defaults of a database's columns are copied twice with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:519` (`introspected`). Read, not run.
-  - [ ] At `crates/nvs-stdlib/src/db/schema.rs:519`, split the part after the two `catalog_rows` into a function that takes the rows, so a test can give it rows of its own.
-  - [ ] In the tests at `crates/nvs-stdlib/src/db/schema.rs:836`, show it red with `most_past_the_limit_in`: one column with a default of 3 MB, and 20,000 short columns. The keys of a row are `nvs_table`, `nvs_column`, `nvs_type`, `nvs_default` and `nvs_ordinal`.
-  - [ ] Ask in `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:466`) for `size_of::<T>()` per row and for the texts of each row, and before `assemble` for its copies, as `built` (line 70) asks for three times its input.
+- [ ] **A property guard copies each key of a write with no ask.** Start at `crates/nvs-runtime/src/helpers.rs:643` (`nvs_guard_key_path`). Read, not run.
+  - [ ] Show it red at `crates/nvs-runtime/src/helpers.rs:643` with one key of 3 MB. `bytes.to_vec()` is the copy with no ask, and `NvsStr::new` after it asks.
+  - [ ] At `crates/nvs-runtime/src/helpers.rs:643`, read the key where it is, so that `bytes.to_vec()` goes away. `undefined_key` in the same file shows how a key's bytes are borrowed.
+- [x] **The names and defaults of a database's columns were copied twice with no ask.** Fixed in 904bbb3d86. The session read `diff_on` of `crates/nvs-db/src/plan.rs` too, and it asks before each step.
+  - Bounded by SQLite itself: it refuses 100,000 pairs of parentheses. So only the server of another driver can send them.
 - [x] **The copies that the search before named.** Three were holes, as `### State` says. The session read the others alone, and nobody doubted them.
   - Bounded: a line of an FTP listing has at most 64 KiB (`LISTING_LINE`), a media type has `LONGEST_TYPE`, and `webpush.rs` asks first.
   - `Body::bytes` is called by the debug viewer's reader alone (`crates/nvs-cli/src/debug/ingest.rs`), and never in a request.
   - Every caller of `escape_planned` asks before the text is built. `Out` of `nvs-render` asks at each growth.
   - Not read: `html/attributes.rs`, except by a text search, and the case mapping of `str.rs`.
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-runtime/src/graph.rs:1`. The session reads it alone, by a text search for each growth and then the function.
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ssh/src/key.rs:283`. The session reads it alone, by a text search for each growth and then the function.
+  - `graph.rs` of `nvs-runtime` is read and safe: each list, table and object asks first, and a payload's count is checked against its bytes. Nobody doubted it.
+  - Read at the places that the text search named, and bounded or asked for: `with_array_entries` and `Fixtures` of `dispatch.rs`, the messages and the paths of `helpers.rs`, and `frame` of `sse.rs`, whose comment tells the caller to ask. Its callers were not checked again. `send_all` of `stream.rs` copies one chunk at a time.
+  - Seen in the list of that search alone, with no function read: `routes.rs`, `string.rs`, `logfile.rs`, the rest of `dispatch.rs`, `maria.rs`, and `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs` of `nvs-ssh`.
   - `nvs-ssh` is read, except `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs`. A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth. Nobody doubted it.
   - `nvs-ldap`: `Cursor` (`conn.rs`) and the controls of `proto.rs` (985 to 1113) are read. The page asks after each entry, and a cookie is a part of a message that was asked for.
-  - `nvs-db` is read where the wire's bytes are copied. `assemble` of `catalog.rs` is read, and it is a part of the first item. `direct.rs` runs for `nvs` commands alone. Not read there: the rest of `catalog.rs`, `ddl.rs`, `plan.rs`, `schema.rs`, `maria.rs` and `span.rs`.
+  - `nvs-db` is read where the wire's bytes are copied. `catalog.rs` is read, and so is `diff_on` of `plan.rs`. `direct.rs` runs for `nvs` commands alone. Not read there: most of `ddl.rs`, the array form of `schema.rs`, `maria.rs` and `span.rs`.
   - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
   - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
   - The header copies: `DeclaredHeaders` (`crates/nvs-runtime/src/ctx/output.rs:1531`) has the name twice and the value once. Every caller is read: those in `response.rs` and `zip/write.rs` ask, and those in `sse.rs` and `router.rs` are bounded.
-  - `nvs-host`, `nvs-render` and `nvs-runtime` were searched by one `Explore`, by text. It did not open `helpers.rs`, `routes.rs`, `dispatch.rs`, `graph.rs`, `string.rs`, `logfile.rs`, `sse.rs` and `stream.rs` of `nvs-runtime`, or the endpoint, isolate and group files of `nvs-host`.
+  - `nvs-host`, `nvs-render` and `nvs-runtime` were searched by one `Explore`, by text. It did not open the endpoint, isolate and group files of `nvs-host`.
 - [x] **The files of `nvs-stdlib` that no session had read for a missing ask.** Read by the session alone. No hole was found, and nothing was run or changed. Nobody doubted it.
   - Safe where each function that allocates was read: `file_transfer/pool.rs`, `file_transfer/directory.rs`, the listings of `ftp.rs` and `sftp.rs`, `net.rs`, `markdown/live.rs`, `db/check.rs`, `db/bind.rs` and `db/column.rs`.
   - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).
