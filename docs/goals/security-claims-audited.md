@@ -1599,7 +1599,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a buffer that doubles after an ask for its next piece alone.** It is the cause of the hole of `Core\IO::lines`. Each suspect was read and not run. Write each test first.
+- [ ] **First: a buffer that doubles after an ask for its next piece alone.** Start at `crates/nvs-stdlib/src/http/transport.rs:1318`. It is the cause of the hole of `Core\IO::lines`. Each suspect was read and not run. Write each test first.
   - The body of an HTTP reply: `Incoming::whole` (`crates/nvs-stdlib/src/http/transport.rs:1318`) asks for `READ_STEP`, and `Pending` (`:660`) then doubles through `read_onto` (`:594`). The walks in `http/stream.rs:743` call `pull` with no ask at all. Another host chooses the size.
     A fix may ask in `Framed::pull` (`:944`) and in the `Under` arm of `Incoming::pull` (`:1275`) for the block that `Pending` grows into, after what `make_room` frees. A refusal under a decoder already travels through `faulted`. Then `whole` needs no ask of its own.
     A test can use `Incoming::over` with a `Cursor` as the connection, as `parsed` does (`:4562`), but with the body in the cursor, and call `whole` inside `most_past_the_limit_in`.
