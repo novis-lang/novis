@@ -63,11 +63,14 @@
 //! [`Scheduler`](crate::Scheduler), which is `!Send` for the same reason
 //! everything else on a core is.
 //!
-//! **A serving core caps its pool at its share of `max_in_flight`**:
+//! **A serving core caps its pool at its share of the server's idle stacks**:
 //! `nvs serve` hands [`Scheduler::bound_pool_by`](crate::Scheduler::bound_pool_by)
-//! a function reading admission's live number divided by the worker count, so
-//! a reload that moves `max_in_flight` moves the cap at the next stack that
-//! comes back, and a lowered cap frees the excess there. Without a cap the
+//! a function reading admission's live number for one core
+//! (`Admission::idle_stacks_per_core`), so a reload that moves
+//! `max_in_flight` moves the cap at the next stack that comes back, and a
+//! lowered cap frees the excess there. The number is `max_in_flight`, or fewer
+//! where the stacks of all cores would not fit in the engine's memory reserve:
+//! no balance counts an idle stack's pages. Without a cap the
 //! pool's only bound is the most tasks the worker has had in flight at once,
 //! so one burst would leave its stacks, and the pages they touched, resident
 //! for the life of the worker. Handing a stack back to the OS past the cap is
@@ -88,9 +91,9 @@
 //! stack keeps the pages its deepest task touched, so with one pool a
 //! connection that took a stack a program had grown deep kept the program's
 //! pages for a task that needs a few. With two, a connection's stack stays at a
-//! connection's depth. Each pool is capped as the one pool was, so a serving
-//! core may hold twice its share of `max_in_flight` idle: what a waiting request
-//! holds in flight, a connection stack and a program stack.
+//! connection's depth. Each pool has the cap, so a serving core may hold twice
+//! its share idle: what a waiting request holds in flight, a connection stack
+//! and a program stack.
 //!
 //! # The idle trim
 //!

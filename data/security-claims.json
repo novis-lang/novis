@@ -13794,6 +13794,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/stack.rs",
+      "path": "the stacks that closed connections leave in the pools fit in the server's memory reserve",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/admit.rs::the_idle_stacks_of_every_core_fit_in_the_reserve",
+        "test:crates/nvs-host/src/stack.rs::each_pool_is_held_to_the_cap_on_its_own"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/proto.rs",
       "path": "the attribute names of an LDAP filter are asked of the memory limit before each is copied",
       "state": "guarded",

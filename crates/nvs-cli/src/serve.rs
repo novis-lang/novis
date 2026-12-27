@@ -1190,10 +1190,10 @@ struct Core {
     ticks: bool,
     /// This core's index among the cores that serve, which picks its part of `[queue] workers`.
     index: usize,
-    /// The process's one valve, which this core reads its share of
-    /// `max_in_flight` from to cap its idle task stacks.
+    /// The process's one valve, which says how many idle task stacks this core
+    /// keeps ([`Admission::idle_stacks_per_core`]).
     admission: Arc<Admission>,
-    /// How many cores serve, which is what `max_in_flight` is shared by.
+    /// How many cores serve, which is what the idle stacks are shared by.
     cores: usize,
     /// This core's place in `rule:http-server/a-wedged-core-is-detected-by-its-deadline`'s
     /// watched set: the CPU it is pinned to, and the process's one watchdog,
@@ -1253,9 +1253,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         watched,
     } = core;
     // `rule:concurrency/a-task-stack-is-reserved-wide-and-pooled`: this core
-    // keeps at most its share of `max_in_flight` idle. The number is read each
-    // time a stack comes back, so a reload that moves it reaches the pool too.
-    sched.bound_pool_by(move || admission.max_in_flight().div_ceil(cores.max(1)));
+    // keeps at most its share of the idle stacks. The number is read each time
+    // a stack comes back, so a reload that moves it reaches the pool too.
+    sched.bound_pool_by(move || admission.idle_stacks_per_core(cores));
     // This core's meter, made before it spawns a task or takes its seat, so a
     // scrape counts each of its tasks from its spawn, and the boot says it is
     // ready only once every core has one. The accept loop meters again where a

@@ -7,6 +7,15 @@
       "features": [
         "tools:server/nvs-serve"
       ],
+      "text": "`nvs serve` now keeps less memory after many connections close at once. Before, a busy server could keep about 270 MB that its memory limit did not count. In a small container, that could end the server."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
       "text": "`nvs serve` now counts all memory of an open connection toward the server's memory limit. When the memory is full, it closes idle connections sooner. Before, about 8,900 idle connections could end a server in a container with 512 MB."
     },
     {

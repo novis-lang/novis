@@ -110,6 +110,17 @@ use crate::serve::Answer;
 /// stated here and nowhere else.
 pub const ENGINE_RESERVE: u64 = 128 * 1024 * 1024;
 
+/// How many idle task stacks all cores keep together in the pool of one role, where the host
+/// answered a budget.
+///
+/// An idle stack keeps the pages its last task touched while its core stays busy, and no balance
+/// has them. So a client could open many connections, close them, and then fill the heap up to the
+/// room. The stacks of both roles take at most half of [`ENGINE_RESERVE`] here, each counted as
+/// [`nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP`]. That figure is a connection's. A program that
+/// called deeper leaves a larger stack, up to `nvs_host::TASK_STACK_SIZE`.
+const IDLE_STACKS: usize =
+    (ENGINE_RESERVE / 2 / (2 * nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP as u64)) as usize;
+
 /// The numbers admission compares against, resolved from one configuration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Ceiling {
@@ -338,6 +349,22 @@ impl Admission {
     pub fn max_in_flight(&self) -> usize {
         self.max_in_flight.load(Ordering::Relaxed)
     }
+
+    /// How many idle task stacks one of `cores` serving cores keeps in the pool of each role: its
+    /// share of `max_in_flight`, and of [`IDLE_STACKS`] where the host answered a budget. A share
+    /// is rounded up, so every core keeps at least one.
+    ///
+    /// A core reads it each time a stack comes back, so it costs two relaxed loads per task. A
+    /// stack past it goes back to the system, so a core whose load falls and rises by more than
+    /// its share pays a `munmap` and an `mmap` for each stack past it.
+    #[must_use]
+    pub fn idle_stacks_per_core(&self, cores: usize) -> usize {
+        let most = match self.room.load(Ordering::Relaxed) {
+            NO_BUDGET => usize::MAX,
+            _ => IDLE_STACKS,
+        };
+        self.max_in_flight().min(most).div_ceil(cores.max(1))
+    }
 }
 
 /// One admitted request's place in the count, given back however that request
@@ -421,6 +448,29 @@ mod tests {
             Some(0),
             "a budget under the reserve did not floor at zero"
         );
+    }
+
+    /// The stacks that every core keeps idle in both pools fit in the reserve, because nothing
+    /// counts them toward the room. A small `max_in_flight` still lowers the number, and a host
+    /// with no budget keeps the share of `max_in_flight` alone.
+    #[test]
+    fn the_idle_stacks_of_every_core_fit_in_the_reserve() {
+        let each = u64::try_from(nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP).expect("a size");
+        let budget = Some(512 * MIB);
+        let admission = Admission::new(&Ceiling::of(&capacity(10_000, Some(64 * MIB), budget)));
+        for cores in [1_usize, 8, 64] {
+            let kept = 2 * cores * admission.idle_stacks_per_core(cores);
+            let bytes = u64::try_from(kept).expect("a count") * each;
+            assert!(
+                bytes < ENGINE_RESERVE * 3 / 4,
+                "{cores} cores keep {kept} idle stacks, which is {bytes} bytes that nothing counts"
+            );
+        }
+
+        admission.resize(&Ceiling::of(&capacity(16, None, budget)));
+        assert_eq!(admission.idle_stacks_per_core(8), 2);
+        admission.resize(&Ceiling::of(&capacity(10_000, None, None)));
+        assert_eq!(admission.idle_stacks_per_core(8), 1_250);
     }
 
     static WAITING: AtomicIsize = AtomicIsize::new(0);

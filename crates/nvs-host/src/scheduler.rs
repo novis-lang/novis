@@ -1636,8 +1636,8 @@ impl Scheduler {
     /// Keeps at most what `cap` returns of idle task stacks in each pool, read
     /// each time a finished task gives its stack back.
     ///
-    /// A serving core passes its share of `[server] max_in_flight`, read live so
-    /// that a reload moves it. A scheduler never bounded keeps the most it has
+    /// A serving core passes its share of the server's idle stacks, read live so
+    /// that a reload of `[server] max_in_flight` moves it. A scheduler never bounded keeps the most it has
     /// had in flight at once. [`crate::stack`]'s *Why a pool* owns both.
     pub fn bound_pool_by(&mut self, cap: impl Fn() -> usize + 'static) {
         self.stacks.bound_by(Rc::new(cap));
