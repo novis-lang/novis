@@ -62,7 +62,8 @@ enum Input {
 
 impl Input {
     /// Adds the next piece to `segments`, or ends them. Returns whether it
-    /// added a piece.
+    /// added a piece. It polls the deadline, because the first pass reads the
+    /// whole document in one `advance()`.
     fn feed(
         &mut self,
         ctx: &mut nvs_runtime::Ctx,
@@ -87,7 +88,9 @@ impl Input {
                 }
                 None => None,
             },
+            // A read of the source polls the deadline itself.
             Self::Held { bytes, at } => {
+                nvs_runtime::poll_deadline(&*ctx, MEMBER)?;
                 let start = *at;
                 *at = start.saturating_add(READ_CHUNK).min(bytes.len());
                 (start < bytes.len()).then(|| &bytes[start..*at])

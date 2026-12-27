@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown::live",
+        "Core\\Markdown\\Live::push",
+        "Core\\Markdown\\Live::finish"
+      ],
+      "text": "`Core\\Markdown::toHtmlEach` and `Core\\Markdown::live` now stop at the `cpu_time` and `wall_time` limits while they read a long block. Before, they read the whole block first, and only then stopped."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

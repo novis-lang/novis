@@ -47,7 +47,7 @@ use pulldown_cmark::{Outside, Parser};
 
 use super::callbacks::Callbacks;
 use super::groups::Written;
-use super::{ADDED_OUTPUT_SLACK, Renderer, State, options};
+use super::{ADDED_OUTPUT_SLACK, Polling, Renderer, State, options};
 use crate::html::{afford, appended, caught};
 
 /// How many cuts [`Segments`] tries from the end of the text it read, each
@@ -408,12 +408,13 @@ impl Walk {
         self.outside.bytes() + self.ready.iter().map(String::capacity).sum::<usize>()
     }
 
-    /// Renders `segment`, keeping each group that ends in it.
+    /// Renders `segment`, keeping each group that ends in it. It polls the
+    /// deadline of the request `hooks` runs in, as [`Polling`] says.
     ///
     /// # Errors
     ///
-    /// The first failing callback's fault, the memory limit's
-    /// [`Fault::Fatal`], and `Written::group`'s.
+    /// The first failing callback's fault, the [`Fault::Fatal`] of the memory
+    /// limit and of the deadline, and `Written::group`'s.
     pub(super) fn segment(
         &mut self,
         segment: &str,
@@ -425,6 +426,7 @@ impl Walk {
 
     /// [`Self::segment`], which stops at the memory limit by an unwind.
     fn segment_read(&mut self, segment: &str, hooks: &mut dyn Callbacks) -> Result<(), Fault> {
+        let mut polling = Polling::start(&*hooks, self.member)?;
         let mut state = self.state.take().ok_or_else(ended)?;
         if self.pending.is_some() {
             state.budget = state.budget.saturating_add(segment.len());
@@ -441,6 +443,7 @@ impl Walk {
         let parser = Parser::new_with_outside(segment, options(), &self.outside, afford);
         for (event, range) in parser.into_offset_iter() {
             let end = range.end;
+            polling.event(range.len(), &*renderer.hooks, self.member)?;
             renderer.event(event, range);
             if let Some(fault) = renderer.fault.take() {
                 return Err(fault);
@@ -475,12 +478,12 @@ impl Walk {
     /// The HTML of `rest`, the text after the last segment, as it would be
     /// if the document ended there. The group rendered and not yet ended is
     /// rendered again in front of it. Nothing the walk holds changes, so the
-    /// next segment renders as if this had not run.
+    /// next segment renders as if this had not run. It polls the deadline as
+    /// [`Self::segment`] does.
     ///
     /// # Errors
     ///
-    /// The first failing callback's fault, the memory limit's
-    /// [`Fault::Fatal`], and `Written::group`'s.
+    /// [`Self::segment`]'s.
     pub(super) fn open(&self, rest: &str, hooks: &mut dyn Callbacks) -> Result<String, Fault> {
         let walked = self.state.as_ref().ok_or_else(ended)?;
         let pending = self.pending.as_deref().unwrap_or("");
@@ -504,6 +507,7 @@ impl Walk {
             state.numbers.clone_from(&walked.numbers);
             state.order.clone_from(&walked.order);
         }
+        let mut polling = Polling::start(&*hooks, self.member)?;
         let fuel = self.outside.fuel();
         self.outside.set_fuel(fuel.saturating_add(text.len()));
         let mut renderer = Renderer {
@@ -514,6 +518,7 @@ impl Walk {
         let read = || {
             let parser = Parser::new_with_outside(&text, options(), &self.outside, afford);
             for (event, range) in parser.into_offset_iter() {
+                polling.event(range.len(), &*renderer.hooks, self.member)?;
                 renderer.event(event, range);
                 if let Some(fault) = renderer.fault.take() {
                     return Err(fault);

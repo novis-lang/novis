@@ -14636,6 +14636,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown/segments.rs",
+      "path": "each parse of a segment and of the open rest in `toHtmlEach` and `live` reads the deadline, also for a text with no HTML",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_text_read_in_segments_stops_at_an_expired_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/segments.rs",
       "path": "the open text, the definitions and the joined groups of a live Markdown document are counted against the memory limit before each copy",
       "state": "guarded",
       "guards": [

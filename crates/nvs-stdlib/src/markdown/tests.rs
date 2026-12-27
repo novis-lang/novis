@@ -2454,3 +2454,52 @@ fn from_html_stops_at_an_expired_deadline() {
     let written = from_html::markdown(Some(&ctx), parse("<p>one</p><p>two</p>"));
     assert!(matches!(written, Err(Fault::Fatal(_))), "a tree");
 }
+
+/// The callbacks of a request, none of them given.
+struct InARequest(nvs_runtime::Ctx);
+
+impl Callbacks for InARequest {
+    fn context(&self) -> Option<&nvs_runtime::Ctx> {
+        Some(&self.0)
+    }
+}
+
+/// A text with no HTML is never rebuilt, so the parse of each segment polls the
+/// deadline itself. So does the parse of the open rest that `push` renders
+/// again, and the first pass of `toHtmlEach` over the whole source.
+// covers: Core\Markdown::toHtmlEach, Core\Markdown\Live::push, Core\Markdown\Live::finish
+#[test]
+fn a_text_read_in_segments_stops_at_an_expired_deadline() {
+    let expired = || {
+        let ctx = nvs_runtime::Ctx::buffered();
+        ctx.expire_deadline();
+        ctx
+    };
+    let mut hooks = InARequest(expired());
+    let groups = groups::grouped_with("one\n\ntwo\n", "a test", &mut hooks);
+    let mut text = live::Text::new();
+    let open = text.push("one", &mut hooks);
+    let mut text = live::Text::new();
+    text.push("one", &mut NoCallbacks).expect("no deadline");
+    let end = text.finish(&mut hooks);
+
+    let source = OwnedValue::bytes(nvs_runtime::NvsStr::new(b"one\n\ntwo\n"));
+    let null = Value::null();
+    let mut ctx = expired();
+    let walk = nvs_runtime::call(
+        each::nvs_core_markdown_to_html_each::HELPER,
+        &mut ctx,
+        &[source.get(), null, null, null, null],
+    )
+    .expect("nothing is read yet");
+    #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+    let walk = unsafe { OwnedValue::from_raw(walk) };
+    let first = each::advanced(&mut ctx, walk.get());
+    let stopped = [
+        matches!(groups, Err(Fault::Fatal(_))),
+        matches!(open, Err(Fault::Fatal(_))),
+        matches!(end, Err(Fault::Fatal(_))),
+        matches!(first, Err(Fault::Fatal(_))),
+    ];
+    assert_eq!(stopped, [true; 4], "segments, open rest, end, first pass");
+}

@@ -1687,7 +1687,7 @@ fn tree(markdown: &str) -> (Parsed, bool) {
     (tree, rebuild)
 }
 
-/// How often [`tree_with`] polls the request's deadline while it parses.
+/// How often a [`Polling`] reads the request's deadline while a text is parsed.
 ///
 /// `rule:http-server/time-is-bounded-inside-a-helper`: an event counts as one
 /// step, and each [`POLL_BYTES_PER_STEP`] bytes of the source it covers count
@@ -1699,6 +1699,38 @@ fn tree(markdown: &str) -> (Parsed, bool) {
 /// whole event, however long its text is. Cost: a shift, an add and a compare
 /// per event, and one relaxed load per poll.
 const POLL_BYTES_PER_STEP: usize = 256;
+
+/// The steps left until the next poll of the deadline in one parse, as
+/// [`POLL_BYTES_PER_STEP`] counts them.
+struct Polling(usize);
+
+impl Polling {
+    /// Polls the deadline once, before the parse, and starts the count.
+    ///
+    /// # Errors
+    ///
+    /// [`Callbacks::poll_deadline`]'s.
+    fn start(hooks: &dyn Callbacks, member: &str) -> Result<Self, Fault> {
+        hooks.poll_deadline(member)?;
+        Ok(Self(nvs_runtime::DEADLINE_POLL_BATCH))
+    }
+
+    /// Counts one event that covers `bytes` of the source, and polls the
+    /// deadline when it is due.
+    ///
+    /// # Errors
+    ///
+    /// [`Callbacks::poll_deadline`]'s.
+    fn event(&mut self, bytes: usize, hooks: &dyn Callbacks, member: &str) -> Result<(), Fault> {
+        let steps = 1 + bytes / POLL_BYTES_PER_STEP;
+        if steps < self.0 {
+            self.0 -= steps;
+            return Ok(());
+        }
+        self.0 = nvs_runtime::DEADLINE_POLL_BATCH;
+        hooks.poll_deadline(member)
+    }
+}
 
 /// `markdown`'s output tree under `hooks`, whether it must be rebuilt, and
 /// the `code` results it names.
@@ -1726,17 +1758,10 @@ fn tree_read(
     hooks: &mut dyn Callbacks,
 ) -> Result<(Parsed, bool, Trusted), Fault> {
     let text = prepared(markdown);
-    hooks.poll_deadline(member)?;
+    let mut polling = Polling::start(hooks, member)?;
     let mut renderer = Renderer::new(&text, hooks);
-    let mut until_poll = nvs_runtime::DEADLINE_POLL_BATCH;
     for (event, range) in Parser::new_affording(&text, options(), afford).into_offset_iter() {
-        let steps = 1 + range.len() / POLL_BYTES_PER_STEP;
-        if steps < until_poll {
-            until_poll -= steps;
-        } else {
-            until_poll = nvs_runtime::DEADLINE_POLL_BATCH;
-            renderer.hooks.poll_deadline(member)?;
-        }
+        polling.event(range.len(), &*renderer.hooks, member)?;
         renderer.event(event, range);
         if let Some(fault) = renderer.fault.take() {
             return Err(fault);
