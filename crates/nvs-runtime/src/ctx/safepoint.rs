@@ -360,9 +360,6 @@ impl Ctx {
     /// A request this connection frames later reroots again and publishes its
     /// own `wall_time` ([`Self::reroot`], then the configuration it runs under).
     ///
-    /// A queue worker calls it too, as it starts and after each job, because
-    /// `wall_time` bounds a job and never the worker that waits for one.
-    ///
     /// **What it spends:** what [`Self::reroot`] does, once per upgrade and
     /// once per job.
     pub fn reroot_for_a_connection(&mut self) {
@@ -371,6 +368,25 @@ impl Ctx {
         self.tree
             .wall_time
             .store(0, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// [`Self::reroot`] for the engine's own work between two jobs of a queue
+    /// worker, under no `wall_time`, no `cpu_time` and no `memory` limit.
+    ///
+    /// The limits of a job end with it. The worker's claim, its write-back and
+    /// its wait for the next job run no code of a program, and a limit that
+    /// stopped one of them would end the worker and leave its queue with no
+    /// one to drain it. The configuration of the next job
+    /// ([`Self::set_config`]) sets all three again.
+    ///
+    /// **What it spends:** what [`Self::reroot`] does, once per job, and one
+    /// claimed row per worker that no limit bounds. The `memory` limit of the
+    /// program that pushed the job bounded that row.
+    pub fn reroot_for_a_worker(&mut self) {
+        self.reroot_for_a_connection();
+        self.cpu_limit = 0;
+        self.publish_cpu_limit();
+        self.clear_memory_ceiling();
     }
 
     /// Marks this connection's context as between requests: the place its last

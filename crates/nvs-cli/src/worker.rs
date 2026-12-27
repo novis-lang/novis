@@ -687,9 +687,9 @@ fn claim_until_stopped(
     if workers.stopping() {
         return;
     }
-    // `wall_time` limits each job and never the worker, whose waits would all end at once when it
-    // had passed ([`round`]).
-    ctx.reroot_for_a_connection();
+    // The limits hold each job and never the worker, whose claims and waits would all end once one
+    // was passed ([`round`]).
+    ctx.reroot_for_a_worker();
     // Cancellable while the handshake runs, and only then: from the first turn on, a stop is a
     // flag read between turns, so a claimed job is always written back.
     let opened = {
@@ -859,13 +859,15 @@ fn round(
             // end of the turn.
             //
             // The job gets a tree of its own, so its limits count from here and a limit that
-            // stopped it stops nothing after it. The write-back and the wait for the next job
-            // run in another fresh tree, which has no `wall_time`: they are the worker's own.
+            // stopped it stops nothing after it. The write-back, the wait for the next job and
+            // its claim run in another fresh tree, which has no limits: they are the worker's own.
+            // Under this job's `memory`, a larger job of another application would end the worker
+            // at its claim, and then every other worker of the queue.
             ctx.reroot();
             let failure = spent(&job)
                 .or_else(|| configure(ctx, current, &job).err())
                 .or_else(|| run(ctx, &job));
-            ctx.reroot_for_a_connection();
+            ctx.reroot_for_a_worker();
             // Filed again rather than once for the whole turn: the job above ran between the two
             // statements, and a clock that covered it would bound a write-back by how long
             // somebody else's code took.
@@ -1586,7 +1588,7 @@ fn sqlite_claimed_in_two(
         ],
     )?;
     let mut took = None;
-    while let Some(row) = answered.next_row() {
+    while let Some(mut row) = answered.next_row() {
         // `limit 1`, so this guard is about the shape of the loop and not about a second row.
         if took.is_some() {
             continue;
@@ -1597,30 +1599,19 @@ fn sqlite_claimed_in_two(
         if row.len() <= LIMITS {
             continue;
         }
-        let nvs_db::SqliteValue::Text(script) = &row[SCRIPT] else {
+        // Each text is moved out of the row, so a claimed payload is in memory once.
+        let Some(script) = sqlite_text(&mut row[SCRIPT]) else {
             continue;
         };
         // A `text` cell that is null is a job pushed with no payload — the ordinary shape of a job
         // that needs none, so it is `None` rather than a skip.
-        let args = match &row[ARGS] {
-            nvs_db::SqliteValue::Text(args) => Some(args.clone()),
-            _ => None,
-        };
+        let args = sqlite_text(&mut row[ARGS]);
         // And a null `errors` cell is a job none of whose attempts has failed, read the same way.
-        let errors = match &row[ERRORS] {
-            nvs_db::SqliteValue::Text(errors) => Some(errors.clone()),
-            _ => None,
-        };
+        let errors = sqlite_text(&mut row[ERRORS]);
         // A null cell in either of the last two is the enqueuing context that narrowed nothing,
         // which is a job held to the deployment's own ceiling rather than a row to drop.
-        let grants = match &row[GRANTS] {
-            nvs_db::SqliteValue::Text(grants) => Some(grants.clone()),
-            _ => None,
-        };
-        let limits = match &row[LIMITS] {
-            nvs_db::SqliteValue::Text(limits) => Some(limits.clone()),
-            _ => None,
-        };
+        let grants = sqlite_text(&mut row[GRANTS]);
+        let limits = sqlite_text(&mut row[LIMITS]);
         let [
             Some(id),
             Some(attempts),
@@ -1632,7 +1623,7 @@ fn sqlite_claimed_in_two(
         };
         took = Some(Job {
             id,
-            script: script.clone(),
+            script,
             args,
             attempts,
             max_attempts,
@@ -1662,6 +1653,14 @@ fn sqlite_claimed_in_two(
         ],
     )?;
     Ok(Some(job))
+}
+
+/// The text of one column of a claim, moved out of its cell, or `None` for a cell that is no text.
+fn sqlite_text(cell: &mut nvs_db::SqliteValue) -> Option<String> {
+    match std::mem::replace(cell, nvs_db::SqliteValue::Null) {
+        nvs_db::SqliteValue::Text(text) => Some(text),
+        _ => None,
+    }
 }
 
 /// One integer column of a claim as SQLite stored it.
@@ -1728,11 +1727,24 @@ fn run(ctx: &mut nvs_runtime::Ctx, job: &Job) -> Option<nvs_host::Failure> {
     // Ownership: `payload` hands over one reference and `Isolate::new` consumes exactly one, so
     // nothing here releases anything — and the decode is after the resolve so that a job whose
     // script does not compile never builds a value to release.
-    let args = job
-        .args
-        .as_deref()
-        .and_then(nvs_stdlib::queue::payload)
-        .unwrap_or_else(nvs_runtime::Value::null);
+    //
+    // A payload that cannot be read is a failed attempt, and the script never runs without it.
+    let args = match job.args.as_deref().map(nvs_stdlib::queue::payload) {
+        None => nvs_runtime::Value::null(),
+        Some(Some(args)) => args,
+        Some(None) => {
+            let why = if ctx.memory_breach().is_some() {
+                "its payload does not fit in the job's memory limit"
+            } else {
+                "its payload could not be read"
+            };
+            eprintln!(
+                "warning: the queued job `{}` was not run: {why}",
+                crate::reload_cmd::shown(&job.script)
+            );
+            return Some(refusal(why.to_string()));
+        }
+    };
     let started = std::time::SystemTime::now();
     match nvs_host::Isolate::new(program, args, nvs_host::Output::Capture)
         .running_as(nvs_runtime::RunKind::Job)
@@ -3406,6 +3418,76 @@ mod tests {
             int(&dead[0][1]),
             3,
             "the claim that ran nothing is not counted as an attempt"
+        );
+        drop(seeded);
+        drop(dir);
+    }
+
+    /// A job whose payload is larger than its memory limit fails its own attempt, and the worker
+    /// takes the next job (`rule:concurrency/a-budget-overrun-is-a-failed-attempt`).
+    ///
+    /// The worker's own statements read the row, so a memory limit on them ends the worker at the
+    /// claim. The row then stays pending, and it ends every other worker of the queue too. The
+    /// small job ahead of the large one leaves its limit behind on the worker.
+    #[test]
+    fn a_payload_past_the_memory_limit_fails_its_job_and_not_the_worker() {
+        let (block, dir) = a_queue_file("a-payload-past-the-limit");
+        let seeded = converged(&block);
+        let script = from_root("examples/isolate/hello.nvs");
+        let before = pushed(&seeded, &script);
+        let large = pushed(&seeded, &script);
+        ran(
+            &seeded,
+            "update nvs_jobs set args = ?, max_attempts = 1 where id = ?",
+            vec![
+                nvs_db::SqliteValue::Text(format!("[\"{}\"]", "a".repeat(48 << 20))),
+                nvs_db::SqliteValue::Int(large),
+            ],
+        );
+        let after = pushed(&seeded, &script);
+
+        let drain = nvs_server::Draining::detached();
+        let workers = super::Workers::draining(drain.clone());
+        let mut sched = nvs_host::Scheduler::new();
+        let mut snapshot = crate::script::granting_snapshot();
+        // A context reads its limits from the table and not from the typed tree.
+        snapshot.table = "[limits]\nmemory = '32M'\n"
+            .parse()
+            .expect("the case's limit is a table");
+        let current = Arc::new(nvs_config::Current::new(Arc::new(snapshot)));
+        super::start(&mut sched, &workers, &bounds(1), &block, &current);
+        let began = Rc::new(Cell::new(None));
+        draining_once_the_job_leaves(
+            &mut sched,
+            &block,
+            after,
+            &[PENDING, CLAIMED],
+            drain,
+            &began,
+        );
+        let compiler = crate::script::Compiler::default();
+        nvs_runtime::script::scoped(&compiler, || served(&mut sched));
+
+        assert_eq!(
+            [state(&seeded, before), state(&seeded, after)],
+            [Some(SUCCEEDED); 2],
+            "a job beside the one with the large payload did not run"
+        );
+        let dead = ran(
+            &seeded,
+            "select errors from nvs_dead_jobs where id = ?",
+            vec![nvs_db::SqliteValue::Int(large)],
+        );
+        let Some(nvs_db::SqliteValue::Text(errors)) = dead.first().map(|row| &row[0]) else {
+            panic!(
+                "the job with the large payload is in the dead letters with its error, and its \
+                 state is {:?}",
+                state(&seeded, large)
+            );
+        };
+        assert!(
+            errors.contains("memory"),
+            "the entry names the limit: {errors}"
         );
         drop(seeded);
         drop(dir);

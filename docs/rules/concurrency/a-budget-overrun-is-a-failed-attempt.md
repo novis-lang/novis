@@ -5,8 +5,13 @@ out-of-memory — the job is the unit torn down, and the worker keeps claiming.
 
 Each job runs in a request tree of its own, which the core's watchdog reads, so its `cpu_time` and
 `wall_time` count from its start. The worker's own statements and its wait for the next job run in
-another tree, which has no `wall_time`: a limit bounds a job and never the worker. It costs two tree
-states per job, one at a time.
+another tree, which has no `wall_time`, no `cpu_time` and no `memory` limit: a limit bounds a job and
+never the worker. Under the last job's `memory`, a larger job would end the worker at its claim, stay
+pending and end every other worker. It costs two tree states per job, one at a time, and one claimed row
+per worker that no limit of the worker bounds. The `memory` of the program that pushed the job bounded it.
+
+A payload that does not fit in the job's `memory`, or that cannot be read, is a failed attempt. The
+script never runs without the payload it was pushed with.
 
 A fatal error inside a job follows the ordinary escalation ladder
 (`rule:errors/escalation-ladder`) with the job as that unit, so a job whose script does not resolve at

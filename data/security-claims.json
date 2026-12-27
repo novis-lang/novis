@@ -13652,6 +13652,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-cli/src/worker.rs",
+      "path": "a queued job whose payload is larger than a memory limit fails its own attempt, and the queue worker takes the next job",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/worker.rs::a_payload_past_the_memory_limit_fails_its_job_and_not_the_worker"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/mysql.rs",
       "path": "the packets that MySQL and MariaDB get for a statement or a window of a batch are counted against the memory limit before the first copy of a value",
       "state": "guarded",

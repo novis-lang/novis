@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "A queued job with a payload larger than the `memory` limit now fails, and the queue worker continues with the next job. Before, such a job could stop every queue worker of the server, and no later job ran."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Queue::push",
         "Core\\Queue::jobs",
         "Core\\Queue::purge",
