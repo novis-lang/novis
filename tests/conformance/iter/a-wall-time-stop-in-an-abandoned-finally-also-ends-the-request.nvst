@@ -1,0 +1,42 @@
+--TEST--
+A `[limits] wall_time` that ends inside the `finally` of an abandoned generator stops that block, and the request itself at its next loop — `rule:errors/on-limit`
+--FILE nvs.toml--
+# The run may take 300 milliseconds from start to end.
+[limits]
+wall_time = "300ms"
+--FILE--
+<?nvs
+class Source {
+    public static function rows(): Iterator<int> {
+        try {
+            yield 1;
+            yield 2;
+        } finally {
+            echo "finally\n";
+            Core\Time::sleep(30s);
+            echo "not reached\n";
+        }
+    }
+}
+
+// The generator is freed before its end, so its `finally` runs here. The wall
+// time ends during the sleep.
+?Iterator<int> $rows = Source::rows();
+if ($rows != null) {
+    echo $rows->advance() ? $rows->current() : 0, "\n";
+}
+$rows = null;
+
+// This loop never ends on its own. The time is over, so it stops at once.
+echo "looping\n";
+var $i = 0;
+while (true) {
+    $i = $i + 1;
+}
+--EXPECT--
+1
+finally
+looping
+--EXPECTF-ERROR--
+{"level":"error","msg":"the request exceeded its wall-time limit: %d ms used of a limit of 300 ms","fields":{"class":"RuntimeError"}}
+FATAL: the request exceeded its wall-time limit: %d ms used of a limit of 300 ms
