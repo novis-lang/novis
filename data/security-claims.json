@@ -13720,6 +13720,12 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ldap/search.rs",
+      "path": "a filter, a search and a write of LDAP are counted against the memory limit",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/path.rs",
       "path": "a path of many parts is counted against the memory limit",
       "state": "guarded",
