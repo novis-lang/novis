@@ -1483,15 +1483,15 @@ impl TreeSink for Sink {
 
     fn create_element(&self, name: QualName, attrs: Vec<Attribute>, flags: ElementFlags) -> usize {
         let mut node = Node::new(Kind::Element);
-        node.name = written(&name);
         afford(attrs.iter().fold(
-            size_of::<(String, String)>() * attrs.len(),
+            name.local.len() + size_of::<(String, String)>() * attrs.len(),
             |bytes, attr| {
                 bytes
                     .saturating_add(attr.name.local.len())
                     .saturating_add(attr.value.len())
             },
         ));
+        node.name = written(&name);
         node.attributes = attrs
             .into_iter()
             .map(|attr| (written(&attr.name), attr.value.to_string()))
@@ -1878,9 +1878,11 @@ pub(crate) fn parsed_in_pieces<'a>(pieces: impl IntoIterator<Item = &'a str>) ->
     parser.finish()
 }
 
-/// The options [`parse`] runs `html5ever` with.
+/// The options [`parse`] runs `html5ever` with. The tokenizer's own buffers
+/// ask the memory limit before they grow, as the [`Sink`] does.
 fn options() -> html5ever::ParseOpts {
     let mut opts = html5ever::ParseOpts::default();
+    opts.tokenizer.ask = afford;
     opts.tree_builder.max_open_elements = Some(OPEN_ELEMENTS_CAP);
     opts
 }
@@ -2538,26 +2540,21 @@ fn allowed(name: &str) -> Option<&'static [&'static str]> {
 /// The scheme half is [`scheme_allowed`], which `Core\Html::attributes` reads
 /// alone, and the host half is this function's.
 pub(crate) fn addressable(value: &str) -> bool {
-    let value = url_read(value);
     let slash = |ch: Option<char>| matches!(ch, Some('/' | '\\'));
-    let mut first = value.chars();
-    !(slash(first.next()) && slash(first.next())) && scheme_allowed(&value)
+    let mut first = url_read(value);
+    !(slash(first.next()) && slash(first.next())) && scheme_allowed(value)
 }
 
 /// `value` as a browser reads a URL attribute's text: tab, line feed and
 /// carriage return removed, because every browser removes them from a URL and
 /// `java&#9;script:` is the oldest bypass there is, and the leading spaces and
-/// control characters trimmed.
-fn url_read(value: &str) -> Cow<'_, str> {
-    let value = value.trim_start_matches(|ch: char| ch <= ' ');
-    if !value.contains(['\t', '\n', '\r']) {
-        return Cow::Borrowed(value);
-    }
-    let kept: String = value
+/// control characters trimmed. It copies nothing, so a long address costs no
+/// memory.
+fn url_read(value: &str) -> impl Iterator<Item = char> + '_ {
+    value
         .chars()
         .filter(|ch| !matches!(ch, '\t' | '\n' | '\r'))
-        .collect();
-    Cow::Owned(kept.trim_start_matches(|ch: char| ch <= ' ').to_owned())
+        .skip_while(|ch| *ch <= ' ')
 }
 
 /// Whether `value` names no scheme, or one on [`SCHEMES`].
@@ -2566,15 +2563,16 @@ fn url_read(value: &str) -> Cow<'_, str> {
 /// `?` or `#` is punctuation inside a path rather than a scheme's own, which is
 /// how a URL parser reads it too, so `/a:b` names no scheme.
 pub(crate) fn scheme_allowed(value: &str) -> bool {
-    let value = url_read(value);
-    let Some(colon) = value.find(':') else {
+    let ends = |ch: &char| matches!(ch, ':' | '/' | '?' | '#');
+    if url_read(value).find(ends) != Some(':') {
         return true;
-    };
-    let scheme = &value[..colon];
-    scheme.contains(['/', '?', '#'])
-        || SCHEMES
-            .iter()
-            .any(|allowed| scheme.eq_ignore_ascii_case(allowed))
+    }
+    SCHEMES.iter().any(|allowed| {
+        url_read(value)
+            .take_while(|ch| *ch != ':')
+            .map(|ch| ch.to_ascii_lowercase())
+            .eq(allowed.chars())
+    })
 }
 
 /// What the rebuild does with one node it has reached.
@@ -2590,12 +2588,12 @@ enum Verdict {
     Opened(Parsed),
 }
 
-/// What [`rebuilt`] does with `node`.
+/// What [`rebuilt`] does with `node`. Each copy asks the memory limit first.
 fn verdict(node: &Parsed) -> Verdict {
     match node.kind {
         Kind::Text => {
             let mut built = Parsed::new(Kind::Text);
-            built.text.push_str(&node.text);
+            built.text = copied(&node.text);
             Verdict::Leaf(built)
         }
         // A comment is not content, and its data is written back with no
@@ -2609,19 +2607,16 @@ fn verdict(node: &Parsed) -> Verdict {
         Kind::Element => match allowed(&node.name) {
             Some(attributes) => {
                 let mut built = Parsed::new(Kind::Element);
-                built.name.push_str(&node.name);
-                built.attributes = node
-                    .attributes
-                    .iter()
-                    .filter(|(name, value)| {
-                        if let Some(passes) = checked(&node.name, name, value) {
-                            return passes;
-                        }
+                built.name = copied(&node.name);
+                for (name, value) in &node.attributes {
+                    let passes = checked(&node.name, name, value).unwrap_or_else(|| {
                         (GLOBAL.contains(&name.as_str()) || attributes.contains(&name.as_str()))
                             && (!URL.contains(&name.as_str()) || addressable(value))
-                    })
-                    .cloned()
-                    .collect();
+                    });
+                    if passes {
+                        pushed(&mut built.attributes, (copied(name), copied(value)));
+                    }
+                }
                 Verdict::Opened(built)
             }
             // A raw-text element's children are neither markup nor text —
@@ -2658,22 +2653,18 @@ fn verdict(node: &Parsed) -> Verdict {
 ///
 /// Iterative for [`Step`]'s reason: the tree under it is a parse's, so it is
 /// [`DEPTH_CEILING`] deep at its deepest.
+///
+/// It stops at the request's memory limit by an unwind, so like every caller
+/// of [`afford`] it runs under [`caught`].
 pub(crate) fn rebuilt(tree: &Parsed) -> Parsed {
-    let mut built = rebuilt_in_body(tree);
+    let (mut built, _) = rebuilt_noting(tree);
     without_leading_whitespace(&mut built);
     built
 }
 
-/// [`rebuilt`] for a document that continues one written before it, so the
-/// whitespace it starts with is kept. `Core\Markdown::toHtmlEach` rebuilds
-/// each block group after the first with it.
-pub(crate) fn rebuilt_in_body(tree: &Parsed) -> Parsed {
-    rebuilt_noting(tree).0
-}
-
-/// [`rebuilt_in_body`]'s tree, and whether it unwrapped an element other
-/// than `html`, `head` and `body`, which the parse inserts around every
-/// document.
+/// [`rebuilt`]'s tree with the whitespace it starts with, and whether it
+/// unwrapped an element other than `html`, `head` and `body`, which the parse
+/// inserts around every document.
 fn rebuilt_noting(tree: &Parsed) -> (Parsed, bool) {
     let mut unwrapped = false;
     let mut stack = vec![(tree.children.iter(), Parsed::new(Kind::Document))];
@@ -2686,12 +2677,14 @@ fn rebuilt_noting(tree: &Parsed) -> (Parsed, bool) {
         if let Some(node) = next {
             match verdict(node) {
                 Verdict::Dropped => {}
-                Verdict::Leaf(built) => stack
-                    .last_mut()
-                    .expect("the frame the child was read from is still open")
-                    .1
-                    .children
-                    .push(built),
+                Verdict::Leaf(built) => pushed(
+                    &mut stack
+                        .last_mut()
+                        .expect("the frame the child was read from is still open")
+                        .1
+                        .children,
+                    built,
+                ),
                 Verdict::Opened(built) => {
                     unwrapped |= node.kind == Kind::Element
                         && built.kind == Kind::Document
@@ -2705,10 +2698,20 @@ fn rebuilt_noting(tree: &Parsed) -> (Parsed, bool) {
         let Some(parent) = stack.last_mut() else {
             return (built, unwrapped);
         };
-        if built.kind == Kind::Document {
-            parent.1.children.append(&mut built.children);
+        let siblings = &mut parent.1.children;
+        if built.kind != Kind::Document {
+            pushed(siblings, built);
+        } else if siblings.is_empty() {
+            *siblings = std::mem::take(&mut built.children);
         } else {
-            parent.1.children.push(built);
+            let more = built.children.len();
+            if more > siblings.capacity() - siblings.len() {
+                afford(
+                    grown(siblings.len(), siblings.capacity(), more)
+                        .saturating_mul(size_of::<Parsed>()),
+                );
+            }
+            siblings.append(&mut built.children);
         }
     }
 }
@@ -2755,32 +2758,36 @@ pub(crate) fn settled(document: &str, continued: bool, member: &str) -> Result<S
 ///
 /// [`settled`]'s, and the deadline's [`Fault::Fatal`], naming `member`, once
 /// it has passed.
-fn settled_with(
+fn settled_with<'a>(
     ctx: Option<&nvs_runtime::Ctx>,
-    document: &str,
+    document: &'a str,
     continued: bool,
     member: &str,
 ) -> Result<String, Fault> {
-    let placed = |text: String| {
-        if continued {
-            format!("<body>{text}")
-        } else {
-            text
+    let placed = |text: Cow<'a, str>| {
+        if !continued {
+            return Ok(text);
         }
+        let joined = || {
+            let mut joined = String::new();
+            roomy(&mut joined, "<body>".len() + text.len());
+            joined.push_str("<body>");
+            joined.push_str(&text);
+            Cow::Owned(joined)
+        };
+        caught(ctx, joined, member)
     };
-    let mut text = caught(
-        ctx,
-        || {
-            afford(document.len() + "<body>".len());
-            placed(document.to_owned())
-        },
-        member,
-    )?;
+    let mut text = placed(Cow::Borrowed(document))?;
     let copies = most_copied(text.len());
     let mut pass = 1;
     loop {
-        let (tree, moved) = caught(ctx, || parsed_in_page_noting(ctx, &text, copies), member)?;
-        let (mut built, unwrapped) = rebuilt_noting(&tree);
+        let read = || {
+            // The tokenizer reads a copy of the document.
+            afford(text.len().max(1));
+            parsed_in_page_noting(ctx, &text, copies)
+        };
+        let (tree, moved) = caught(ctx, read, member)?;
+        let (mut built, unwrapped) = caught(ctx, || rebuilt_noting(&tree), member)?;
         drop(tree);
         if !continued {
             without_leading_whitespace(&mut built);
@@ -2790,7 +2797,7 @@ fn settled_with(
             return Ok(out);
         }
         pass += 1;
-        text = placed(out);
+        text = placed(Cow::Owned(out))?;
     }
 }
 
@@ -2845,10 +2852,9 @@ nvs_runtime::nvs_helper! {
     ///
     /// **What it spends:** the parse's tree, plus a second tree holding what
     /// survived, plus the source it is written back to — all three attributed
-    /// to the request, and the first two dropped before this returns. The
-    /// parse's tree is refused node by node at the memory limit ([`bounded`]);
-    /// the other two are no larger than it, and a crossing there is noticed
-    /// when this returns. `rule:programs/memory-priority` is what
+    /// to the request, and the first two dropped before this returns. Each of
+    /// the three asks the memory limit before it grows ([`afford`]).
+    /// `rule:programs/memory-priority` is what
     /// buys that: the rebuild is a tree operation because the alternative is a
     /// pass over text, and a pass over text is what every sanitizer that has
     /// been bypassed was.
@@ -4709,6 +4715,116 @@ mod tests {
             let again = settled(&clean, false, "a test").expect("no memory limit");
             assert_eq!(again, clean, "{blocks} blocks");
             assert!(clean.contains("<a href=\"/b\">y</a>"), "{clean}");
+        }
+    }
+
+    /// The rebuilt tree, the copies of its text and attributes, and the text of
+    /// a second pass each ask the memory limit before they are made.
+    // covers: Core\Html::sanitize
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_sanitized_document_stops_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+
+        // A name of an element and the like are too small to ask for.
+        const SLACK: usize = 64 << 10;
+        let wide = "<li>a</li>".repeat(1 << 14);
+        let unwrapped = format!("<center>{}</center>", "<i></i>".repeat(1 << 14));
+        let long = "a".repeat(3 << 20);
+        let title = format!("<b title=\"{long}\">x</b>");
+        let link = format!("<a href=\"/\t{long}\">x</a>");
+        let moved = format!("<table>{long}</table>");
+        let mut past = Vec::new();
+        for (what, document) in [
+            ("many children", &wide),
+            ("many children of an unwrapped element", &unwrapped),
+            ("a long text", &long),
+            ("a long attribute", &title),
+            ("a long address with a tab", &link),
+            ("a long text in a second pass", &moved),
+        ] {
+            let argument = OwnedValue::text(document);
+            past.push((
+                what,
+                most_past_the_limit(nvs_core_html_sanitize::HELPER, &[argument.get()]),
+            ));
+            past.push((
+                what,
+                most_past_the_limit_in(|_ctx| drop(settled(document, true, "a test"))),
+            ));
+        }
+        past.retain(|(_, past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// The tokenizer's own buffers ask the memory limit before they grow.
+    // covers: Core\Html::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn each_buffer_of_the_tokenizer_stops_at_the_memory_limit() {
+        use std::fmt::Write as _;
+
+        use crate::tests::limit::most_past_the_limit;
+
+        // The heap rounds the size of each small name up.
+        const SLACK: usize = 256 << 10;
+        let long = "a".repeat((1 << 20) + 1);
+        let mut names = String::from("<b");
+        for at in 0..1 << 15 {
+            write!(names, " a{at}").expect("a string takes every write");
+        }
+        let mut past = Vec::new();
+        for (what, document) in [
+            ("an attribute's value", format!("<b title=\"{long}\">x")),
+            ("an attribute's name", format!("<b {long}>x")),
+            ("many attributes", format!("{names}>x")),
+            ("a tag's name", format!("<{long}>x")),
+            ("a comment", format!("<!--{long}-->x")),
+            ("a doctype's name", format!("<!DOCTYPE {long}>x")),
+            ("a doctype's id", format!("<!DOCTYPE a PUBLIC \"{long}\">x")),
+            ("an end tag in raw text", format!("<title></{long}>x")),
+            ("a name of no entity", format!("&{long};x")),
+        ] {
+            let argument = OwnedValue::text(&document);
+            past.push((
+                what,
+                most_past_the_limit(nvs_core_html_parse::HELPER, &[argument.get()]),
+            ));
+        }
+        past.retain(|(_, past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// An address names a scheme as a browser reads it: without the tabs and
+    /// line breaks in it, and without the white space before it.
+    #[test]
+    fn the_scheme_of_an_address_is_read_as_a_browser_reads_it() {
+        for refused in [
+            "javascript:x",
+            " \u{1}java\tscript:x",
+            "\t \njAvA\r\nScript\t:x",
+            "data:text/html,x",
+            ":x",
+            "//example.com",
+            "/\t/example.com",
+            " \\\n/example.com",
+            "\t\n /\\example.com",
+        ] {
+            assert!(!addressable(refused), "{refused:?}");
+        }
+        for kept in [
+            "",
+            " \t",
+            "a",
+            "/a:b",
+            "?a:b",
+            "#a:b",
+            "ht\ttps://example.com",
+            " MAILTO:a@example.com",
+            "tel:+15550100",
+            "/ /a",
+        ] {
+            assert!(addressable(kept), "{kept:?}");
         }
     }
 

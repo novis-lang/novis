@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::sanitize",
+        "Core\\Html::parse",
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::fromHtml"
+      ],
+      "text": "`Core\\Html::sanitize` now checks the `memory` limit before it copies text and attributes. Reading HTML checks it for a long attribute, comment or tag name too. Before, HTML with a long text or attribute could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::parse",
         "Core\\Mail::send",
         "Core\\Mail::preview"

@@ -67,9 +67,22 @@ pub enum ProcessResult<Handle> {
     EncodingIndicator(StrTendril),
 }
 
-fn option_push(opt_str: &mut Option<StrTendril>, c: char) {
+/// Novis: calls `ask` with the size of the block `buffer` moves into when it
+/// takes `more` bytes that do not fit. A tendril of up to 8 bytes has no
+/// block, and a longer one has a power of two.
+fn ask_for_growth(ask: fn(usize), buffer: &StrTendril, more: usize) {
+    let needed = buffer.len() + more;
+    if needed > 8 && needed > buffer.len().next_power_of_two() {
+        ask(needed.next_power_of_two());
+    }
+}
+
+fn option_push(ask: fn(usize), opt_str: &mut Option<StrTendril>, c: char) {
     match *opt_str {
-        Some(ref mut s) => s.push_char(c),
+        Some(ref mut s) => {
+            ask_for_growth(ask, s, c.len_utf8());
+            s.push_char(c)
+        },
         None => *opt_str = Some(StrTendril::from_char(c)),
     }
 }
@@ -99,6 +112,13 @@ pub struct TokenizerOpts {
     /// FIXME: Can't use Tendril because we want TokenizerOpts
     /// to be Send.
     pub last_start_tag_name: Option<String>,
+
+    // Novis: how the caller stops a parse whose buffers grow too large.
+    /// Called with a number of bytes before the tokenizer allocates them for a
+    /// name, an attribute, a comment or a doctype. It may unwind, which ends
+    /// the parse.
+    /// Default: a function that does nothing
+    pub ask: fn(usize),
 }
 
 impl Default for TokenizerOpts {
@@ -109,6 +129,7 @@ impl Default for TokenizerOpts {
             profile: false,
             initial_state: None,
             last_start_tag_name: None,
+            ask: |_| {},
         }
     }
 }
@@ -453,9 +474,33 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
         self.process_token_and_continue(CharacterTokens(b));
     }
 
+    // Novis: a push that calls `TokenizerOpts::ask` before the buffer grows.
+    fn push_onto(&self, buffer: &RefCell<StrTendril>, c: char) {
+        let mut buffer = buffer.borrow_mut();
+        ask_for_growth(self.opts.ask, &buffer, c.len_utf8());
+        buffer.push_char(c);
+    }
+
+    // Novis: `push_onto` for a run of text.
+    fn append_onto(&self, buffer: &RefCell<StrTendril>, more: &str) {
+        let mut buffer = buffer.borrow_mut();
+        ask_for_growth(self.opts.ask, &buffer, more.len());
+        buffer.push_slice(more);
+    }
+
+    // Novis: the interned copy of a name, which has a block of its own when the
+    // name is longer than 7 bytes.
+    fn ask_for_name(&self, name: &RefCell<StrTendril>) {
+        let len = name.borrow().len();
+        if len > 7 {
+            (self.opts.ask)(len);
+        }
+    }
+
     fn emit_current_tag(&self) -> ProcessResult<Sink::Handle> {
         self.finish_attribute();
 
+        self.ask_for_name(&self.current_tag_name);
         let name = LocalName::from(&**self.current_tag_name.borrow());
         self.current_tag_name.borrow_mut().clear();
 
@@ -559,6 +604,7 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
         if self.current_attr_name.borrow().is_empty() {
             return;
         }
+        self.ask_for_name(&self.current_attr_name);
         let name = LocalName::from(&**self.current_attr_name.borrow());
         self.current_attr_name.borrow_mut().clear();
         // Check for a duplicate attribute.
@@ -575,6 +621,11 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
                 if names.is_empty() {
                     names.extend(attrs.iter().map(|a| a.name.local.clone()));
                 }
+                // Novis: a full set moves into twice the room, with a byte of
+                // its own for each slot.
+                if names.len() == names.capacity() {
+                    (self.opts.ask)(names.len() * 4 * mem::size_of::<LocalName>());
+                }
                 !names.insert(name.clone())
             }
         };
@@ -584,7 +635,12 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
             self.current_tag_had_duplicate_attributes.set(true);
             self.current_attr_value.borrow_mut().clear();
         } else {
-            self.current_tag_attrs.borrow_mut().push(Attribute {
+            let mut attrs = self.current_tag_attrs.borrow_mut();
+            // Novis: a full list moves into twice the room.
+            if attrs.len() == attrs.capacity() {
+                (self.opts.ask)(attrs.len().max(2) * 2 * mem::size_of::<Attribute>());
+            }
+            attrs.push(Attribute {
                 // The tree builder will adjust the namespace if necessary.
                 // This only happens in foreign elements.
                 name: QualName::new(None, ns!(), name),
@@ -658,22 +714,22 @@ impl<Sink: TokenSink> Tokenizer<Sink> {
 // Shorthand for common state machine behaviors.
 macro_rules! shorthand (
     ( $me:ident : create_tag $kind:ident $c:expr   ) => ( $me.create_tag($kind, $c)                           );
-    ( $me:ident : push_tag $c:expr                 ) => ( $me.current_tag_name.borrow_mut().push_char($c)     );
+    ( $me:ident : push_tag $c:expr                 ) => ( $me.push_onto(&$me.current_tag_name, $c)            );
     ( $me:ident : discard_tag                      ) => ( $me.discard_tag()                                   );
     ( $me:ident : discard_char $input:expr         ) => ( $me.discard_char($input)                            );
-    ( $me:ident : push_temp $c:expr                ) => ( $me.temp_buf.borrow_mut().push_char($c)             );
+    ( $me:ident : push_temp $c:expr                ) => ( $me.push_onto(&$me.temp_buf, $c)                    );
     ( $me:ident : clear_temp                       ) => ( $me.clear_temp_buf()                                );
     ( $me:ident : create_attr $c:expr              ) => ( $me.create_attribute($c)                            );
-    ( $me:ident : push_name $c:expr                ) => ( $me.current_attr_name.borrow_mut().push_char($c)    );
-    ( $me:ident : push_value $c:expr               ) => ( $me.current_attr_value.borrow_mut().push_char($c)   );
-    ( $me:ident : append_value $c:expr             ) => ( $me.current_attr_value.borrow_mut().push_tendril($c));
-    ( $me:ident : push_comment $c:expr             ) => ( $me.current_comment.borrow_mut().push_char($c)      );
-    ( $me:ident : append_comment $c:expr           ) => ( $me.current_comment.borrow_mut().push_slice($c)     );
+    ( $me:ident : push_name $c:expr                ) => ( $me.push_onto(&$me.current_attr_name, $c)           );
+    ( $me:ident : push_value $c:expr               ) => ( $me.push_onto(&$me.current_attr_value, $c)          );
+    ( $me:ident : append_value $c:expr             ) => ( $me.append_onto(&$me.current_attr_value, $c)        );
+    ( $me:ident : push_comment $c:expr             ) => ( $me.push_onto(&$me.current_comment, $c)             );
+    ( $me:ident : append_comment $c:expr           ) => ( $me.append_onto(&$me.current_comment, $c)           );
     ( $me:ident : emit_comment                     ) => ( $me.emit_current_comment()                          );
     ( $me:ident : clear_comment                    ) => ( $me.current_comment.borrow_mut().clear()            );
     ( $me:ident : create_doctype                   ) => ( *$me.current_doctype.borrow_mut() = Doctype::default() );
-    ( $me:ident : push_doctype_name $c:expr        ) => ( option_push(&mut $me.current_doctype.borrow_mut().name, $c) );
-    ( $me:ident : push_doctype_id $k:ident $c:expr ) => ( option_push(&mut $me.doctype_id($k), $c)            );
+    ( $me:ident : push_doctype_name $c:expr        ) => ( option_push($me.opts.ask, &mut $me.current_doctype.borrow_mut().name, $c) );
+    ( $me:ident : push_doctype_id $k:ident $c:expr ) => ( option_push($me.opts.ask, &mut $me.doctype_id($k), $c) );
     ( $me:ident : clear_doctype_id $k:ident        ) => ( $me.clear_doctype_id($k)                            );
     ( $me:ident : force_quirks                     ) => ( $me.current_doctype.borrow_mut().force_quirks = true);
     ( $me:ident : emit_doctype                     ) => ( $me.emit_current_doctype()                          );

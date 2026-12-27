@@ -389,6 +389,8 @@ impl CharRefTokenizer {
             return Status::Stuck;
         };
         tokenizer.discard_char(input);
+        // Novis: a name that is no entity may be as long as the document.
+        super::ask_for_growth(tokenizer.opts.ask, self.name_buf(), c.len_utf8());
         self.name_buf_mut().push_char(c);
         match c {
             _ if c.is_ascii_alphanumeric() => return Status::Progress,

@@ -13798,6 +13798,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "the sanitizer's rebuilt tree and its copies of text and attributes are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::a_sanitized_document_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "the body of an outbound request is counted against the memory limit while it is built",
       "state": "guarded",
@@ -13972,6 +13981,15 @@
       "at": "crates/nvs-syntax/src",
       "path": "the compiler's work and depth are bounded by the source's size",
       "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "vendor/html5ever/src/tokenizer/mod.rs",
+      "path": "each buffer of the HTML tokenizer is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::each_buffer_of_the_tokenizer_stops_at_the_memory_limit"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

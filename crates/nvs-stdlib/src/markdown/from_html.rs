@@ -59,7 +59,7 @@ use std::rc::Rc;
 
 use nvs_runtime::Fault;
 
-use crate::html::{parse, rebuilt, settled, source, source_with};
+use crate::html::{bounded, caught, rebuilt, settled, source, source_with};
 use crate::xml::{Kind, Parsed};
 
 /// The member every fault names.
@@ -110,7 +110,7 @@ pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
         document.children.push(tree);
         document
     };
-    let kept = rebuilt(&tree);
+    let kept = caught(None, || rebuilt(&tree), MEMBER)?;
     drop(tree);
     if !nests_past(&kept, SHALLOW) {
         return document(&kept);
@@ -718,7 +718,9 @@ impl Writer {
                 None if cell_in_cell(node) => {
                     // The sanitizer's answer has no cell inside a cell, so
                     // this goes one level down at most.
-                    let kept = rebuilt(&parse(&html_block(node)?));
+                    let tree = bounded(&html_block(node)?, MEMBER)?;
+                    let kept = caught(None, || rebuilt(&tree), MEMBER)?;
+                    drop(tree);
                     let children: Vec<&Parsed> = kept.children.iter().collect();
                     let para = self.para;
                     self.collect(&children, depth, parts)?;

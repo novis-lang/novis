@@ -1514,7 +1514,8 @@ debug-assertions = false
 # The published 0.40.1 with the changes `rule:core-classes/html-parsing` needs:
 # a cap on the stack of open elements that `crates/nvs-stdlib/src/html.rs`
 # switches on, a hash set for duplicate attribute names, a cached
-# fingerprint for the active formatting elements' attribute comparison, and a
+# fingerprint for the active formatting elements' attribute comparison, a
+# question the tokenizer asks before its own buffers grow, and a
 # switch that keeps a document in no-quirks mode, which the sanitizer's parse
 # turns on (`rule:core-classes/html-sanitize`). No
 # html5ever release has them, and without them a small hostile document costs
