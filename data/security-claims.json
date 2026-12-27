@@ -13878,6 +13878,7 @@
       "path": "no client ends an accept loop",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-cli/src/serve.rs::an_accept_loop_that_panics_starts_again_and_keeps_its_connections",
         "test:crates/nvs-host/src/net.rs::a_reset_connection_with_no_address_is_skipped_by_every_accept",
         "test:crates/nvs-cli/tests/serve_isolation.rs::a_closed_standard_error_does_not_end_the_accept_loop",
         "test:crates/nvs-server/src/serve.rs::a_failure_that_clears_on_its_own_does_not_end_the_loop",

@@ -240,13 +240,15 @@ impl Exporters {
         let stopped = Rc::clone(&self.stopped);
         let answering = named.clone();
         let stop = self.spawn(move |stop| {
-            let served = nvs_server::serve_scrapes_on_this_core(
-                &mut *listener,
-                waits,
-                stop,
-                |note| eprintln!("note: {note}"),
-                || ControlFlow::Continue(()),
-            );
+            let served = super::kept_accepting(&answering, || {
+                nvs_server::serve_scrapes_on_this_core(
+                    &mut *listener,
+                    waits,
+                    stop,
+                    |note| eprintln!("note: {note}"),
+                    || ControlFlow::Continue(()),
+                )
+            });
             if let Err(error) = served {
                 eprintln!("error: the scrape loop on {answering} stopped: {error}");
                 stopped.set(true);

@@ -5,6 +5,8 @@ Two outcomes, split on whether a request owns the fault:
 - **Beneath a request root** — the request fails through the escalation ladder as an internal panic, which `rule:errors/panics-bypass-user-code` routes past user code. The worker continues; its other in-flight requests are untouched, because everything the failing request owned is in an arena released wholesale (`rule:security/arena-is-an-ownership-root`).
 - **Outside any request** — there is nothing to charge it to and the state that faulted is shared, so the worker is **retired**: it stops accepting, its in-flight requests finish under the existing drain, and a replacement is started. After an internal panic the runtime's own state is what cannot be trusted, and that reading applies to shared state as it does to request state.
 
+An accept loop is the exception, because its state is its own and is built again at each start. A panic in the loop of `[server] listen` or of `[metrics] listen` is written to the log, and the same task starts the loop again after 100 ms (`kept_accepting`, `crates/nvs-cli/src/serve.rs`). The connections it had accepted go on.
+
 This costs nothing on the path that does not panic, and is one wrap per *task* rather than per call.
 
 **Declined:**

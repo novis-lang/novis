@@ -1865,17 +1865,19 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
                 // signal (`crate::stop`) or a service manager's stop. The seam
                 // stays a seam for the caller that ends a loop on its own
                 // terms, which this one is not.
-                let served = nvs_server::serve_on_this_core(
-                    &mut *listener,
-                    &handler,
-                    waits,
-                    &serving,
-                    &draining,
-                    // The same place the boot's own notes go: this command is the
-                    // logger the server crate deliberately is not.
-                    |note| say(LogSource::Start, &format!("note: {note}")),
-                    || ControlFlow::Continue(()),
-                );
+                let served = kept_accepting(&named, || {
+                    nvs_server::serve_on_this_core(
+                        &mut *listener,
+                        &handler,
+                        waits,
+                        &serving,
+                        &draining,
+                        // The same place the boot's own notes go: this command is the
+                        // logger the server crate deliberately is not.
+                        |note| say(LogSource::Start, &format!("note: {note}")),
+                        || ControlFlow::Continue(()),
+                    )
+                });
                 if let Err(error) = served {
                     say(
                         LogSource::Start,
@@ -1972,6 +1974,49 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         return false;
     }
     !stopped.get()
+}
+
+/// How long an accept loop that panicked waits before it starts again. It bounds what a panic at
+/// every accept costs: at most ten lines of the log in a second for each loop.
+const ACCEPTS_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
+
+/// Runs the accept loop `serve` of the listener `named`, and starts it again after a panic
+/// (`rule:http-server/containment-does-not-end-at-the-helper`).
+///
+/// A panic that reached the task's root would end the task. Its core would then accept nothing on
+/// that listener until the process ends, and every connection the loop accepted would end with it,
+/// because each is a child of this task. The panic is caught here instead, so those connections go
+/// on. The next run builds the loop's state again. A drain that begins later does not wait for the
+/// connections of a run that panicked.
+///
+/// A task that is torn down while the loop waits unwinds too, and [`nvs_runtime::run_task`] lets
+/// that unwind through.
+///
+/// # Errors
+///
+/// The error `serve` itself returned, which ends the loop.
+fn kept_accepting(
+    named: &str,
+    mut serve: impl FnMut() -> std::io::Result<()>,
+) -> std::io::Result<()> {
+    loop {
+        let panic = match nvs_runtime::run_task(TaskRoot::Worker, &mut serve) {
+            Ok(served) => return served,
+            Err(panic) => panic,
+        };
+        say(
+            LogSource::Start,
+            &format!(
+                "error: the accept loop on {named} had an internal error and starts again: {panic}"
+            ),
+        );
+        if matches!(
+            nvs_host::sleep(ACCEPTS_AGAIN),
+            nvs_runtime::host::Woken::Cancelled
+        ) {
+            return Ok(());
+        }
+    }
 }
 
 /// Seals this core's debug spool file at the deadline `nvs_runtime::spool::seal_due` names, until
@@ -7298,6 +7343,111 @@ mod tests {
             head.push(byte[0]);
         }
         String::from_utf8(head).expect("a response head is text")
+    }
+
+    /// An accept loop that panics starts again, and the connection it had accepted is answered.
+    #[test]
+    fn an_accept_loop_that_panics_starts_again_and_keeps_its_connections() {
+        let mut listener =
+            nvs_host::NvsListener::bind(a_free_address()).expect("the loopback refused a listener");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener knows its own address");
+        let client = std::thread::spawn(move || {
+            [(); 2].map(|()| {
+                let mut socket =
+                    std::net::TcpStream::connect(addr).expect("the loopback refused a socket");
+                socket
+                    .set_read_timeout(Some(CLIENT_PATIENCE))
+                    .expect("the socket refused a read timeout");
+                socket
+                    .write_all(b"GET / HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")
+                    .expect("the request could not be written");
+                head_from(&mut socket)
+            })
+        });
+
+        let serving = nvs_server::Serving::new(
+            Arc::new(nvs_server::Admission::new(&nvs_server::Ceiling::of(
+                &nvs_config::server::Capacity {
+                    configured: u64::MAX,
+                    per_request: None,
+                    budget: None,
+                },
+            ))),
+            Arc::new(nvs_server::Secure::of(None)),
+            Arc::new(nvs_server::Trusted::of(&[]).0),
+            Arc::new(nvs_server::Cors::of(None)),
+            Arc::default(),
+        );
+        let handler = Rc::new(
+            |_request: nvs_server::Request<nvs_server::Incoming>,
+             _origin: nvs_server::Origin,
+             _: &nvs_server::Record| { nvs_server::Reply::healthy() },
+        );
+        let draining = nvs_server::Draining::detached();
+        let accepted = Rc::new(Cell::new(0_usize));
+        let mut sched = nvs_host::Scheduler::new();
+        let installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, {
+            let accepted = Rc::clone(&accepted);
+            move |_ctx| {
+                super::kept_accepting("a test's listener", || {
+                    nvs_server::serve_on_this_core(
+                        &mut listener,
+                        &handler,
+                        nvs_config::server::Waits::default(),
+                        &serving,
+                        &draining,
+                        |_note| {},
+                        || {
+                            accepted.set(accepted.get() + 1);
+                            assert!(accepted.get() > 1, "the first accept panics");
+                            ControlFlow::Break(())
+                        },
+                    )
+                })
+                .expect("the accept loop failed");
+            }
+        });
+        loop {
+            match nvs_host::run_until_idle(&mut sched) {
+                Ok(report) if report.parked > 0 => {}
+                Ok(_) => break,
+                Err(error) => panic!("the scheduler stopped: {error}"),
+            }
+        }
+        drop(installed);
+
+        for head in client.join().expect("the client thread panicked") {
+            assert!(head.starts_with("HTTP/1.1 200 OK\r\n"), "{head}");
+        }
+        assert_eq!(accepted.get(), 2);
+    }
+
+    /// A core that is torn down while its accept loop waits does not start that loop again.
+    #[test]
+    fn an_accept_loop_that_is_torn_down_does_not_start_again() {
+        let runs = Rc::new(Cell::new(0_usize));
+        let ended = Rc::new(Cell::new(false));
+        let mut sched = nvs_host::Scheduler::new();
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, {
+            let runs = Rc::clone(&runs);
+            let ended = Rc::clone(&ended);
+            move |_ctx| {
+                let _served = super::kept_accepting("a test's listener", || {
+                    runs.set(runs.get() + 1);
+                    nvs_host::suspend_current(nvs_host::Waiting::Parked);
+                    Ok(())
+                });
+                ended.set(true);
+            }
+        });
+        assert_eq!(sched.run().parked, 1, "the loop did not wait");
+        drop(sched);
+        assert_eq!(runs.get(), 1, "the teardown started the loop again");
+        assert!(!ended.get(), "code after the loop ran in the teardown");
     }
 
     /// `rule:concurrency/a-drain-closes-a-connection-cleanly` end to end, from
