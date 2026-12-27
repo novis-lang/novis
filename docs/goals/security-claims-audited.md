@@ -1496,6 +1496,11 @@ The full gate of ccf653fc19 (the kept SQL texts) may be red in these. None of th
 - The other tests of `nvs-db`, most of all one that measures memory over a statement, because the kept text is no longer the request's. Also the database tests of `nvs-stdlib`, any real server and any benchmark.
 - A copy of `crates/nvs-config/src/default.toml`, whose comment for `statement_cache` changed, `data/rules/` for `rule:core-classes/db-one-api`, and the proofs and stamps of `Core\Db::inList`.
 
+The full gate of the raised limit and of the share of a block with no pool may be red in these. None of them ran:
+
+- The other tests of `nvs-runtime`, `nvs-stdlib` and `nvs-cli`, most of all the tests of `child_start.rs` and `child_watch.rs` on Linux and macOS.
+- The rule data and `docs/ground-rules.md` for `rule:security/isolate-budget-is-the-trees` and `rule:http-server/the-accept-loop-backs-off`, the unsafe register and its numbers, and the proofs and stamps of `Core\Db::connect`, `Core\FileTransfer::open` and `tools:server/nvs-serve`.
+
 ### What the earlier sessions did
 
 **A database connection keeps a bounded amount of SQL text** (ccf653fc19, `crates/nvs-db/src/sql.rs`, `sqlite.rs`). An `inList` makes one marker per value, so a client's list decides how long a text is. The wire drivers keep at most 256 KiB of texts per connection (`STATEMENT_TEXT`), or one longer text. SQLite keeps no compiled statement of a text past 16 KiB (`KEPT_TEXT`). The entries are the process's bytes (`Detached`). Its four new tests are green. The loop of evictions of MySQL and of SQL Server has no test of its own, and neither has the plan's declaration, which SQL Server's 2,100 parameters bound.
@@ -1911,17 +1916,18 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did. It took the open files of one request, and found a hole. A program of a served request that opened files in a loop and closed none could fill the process's one table of descriptors. Then no other request opens a file, and the server accepts no connection. It is fixed, with its row and its entry with a vector.
+What the last session did. It finished the descriptors of one request and of the process.
 
-- `TreeState` counts the files, sockets, connections, streamed replies and child pipes that programs of the tree have open (`HandleSlot`, `crates/nvs-runtime/src/ctx/safepoint.rs`). `Ctx::room_for_handle` (`crates/nvs-runtime/src/ctx/limits.rs`) throws an `IOError` past the share: a quarter of the system's limit, and 4,096 at most. A CLI run and a test have none.
-- The share is no configuration key. The rule `security/isolate-budget-is-the-trees` says it with the declined way.
-- A reader with a descriptor of its own says so in `HeldReader::has_descriptor`. A new reader that opens a file must do so too.
+- 08a30cb83f: `nvs serve` raises its soft limit of descriptors to the hard one, and on macOS to 10,240 at most (`crates/nvs-runtime/src/descriptors.rs`). A child of `Core\Process` gets the old limit back on Linux. `LimitNOFILE` in the unit is declined in the rule `security/isolate-budget-is-the-trees`. It is judged no hole, so its entry has no vector.
+- The commit after it: a hole. With `pool = false` no `max` bounds a block, so `Core\Db::connect` with `shared: false` and `Core\FileTransfer::open` opened connections with no end. A `directory` block did too. Both ask `Ctx::room_for_handle` now. It has its row and its entry with a vector.
+- By reading, `Core\Ldap::connect` keeps one connection per block and needs no ask. The idle connections of `Db::open` are bounded: `release` (`crates/nvs-runtime/src/pool.rs`) keeps at most `max` idle ones per core over all keys, and `the_idle_store_holds_at_most_max_and_a_release_retires_expired_entries` tests it. That test did not run.
+- `data/shared-state.json` has its missing rows, and `bun nv shared-state --check` is green.
 
-`a_request_that_closes_no_file_stops_at_its_share` (`crates/nvs-runtime/src/capability.rs`) was red with the check switched off and is green. It is the only test that ran, on Windows. Clippy is green there. The Unix half, `descriptor_limit`, was never compiled. No other test is known to be red.
+What ran: `a_server_raises_its_limit_and_its_children_keep_the_old_one` is green in WSL. It never ran on macOS, and the macOS half was never compiled. `a_block_with_no_pool_stops_at_the_requests_share` (`db/open.rs`) and `a_request_that_closes_no_connection_stops_at_its_share` (`file_transfer/pool.rs`) were red on the old code and are green on Windows. Clippy is green on Windows alone. No other test is known to be red.
 
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It says of an older entry on the keys of a session that the behaviour of `setLongLived` and `setShortLived` has not moved. The last session searched its output for the members of its own entry and found no line.
+- `bun nv site --check changes` is red with many lines about older entries, which the goal's end settles. It also says that the behaviour of `tools:server/nvs-serve` has not moved, for the entry of 08a30cb83f. It has no line about the entry of the second commit.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1940,8 +1946,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
 - [ ] **First: what is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
-  - What is left of the descriptors. `Ctx::room_for_handle` asks at each door that was found. Not counted, and not searched: the idle connections that `Db::open` leaves in the pool under different settings after the request ends (`crates/nvs-runtime/src/pool.rs:284`), the files an extension opens in the sandbox, the parts of an upload, and `Db::connect`, `Core\Ldap::connect` and `Core\FileTransfer::open`, which are counted but do not ask, because the pool's `max` bounds each block.
-  - Many requests at once still fill the table of the process together. No code raises the soft limit of the system, 1,024 for a Linux service, although `max_in_flight` is 10,000. Decide whether `nvs serve` raises it, or its unit file sets `LimitNOFILE`.
+  - What is left of the descriptors, not counted and not searched: the files an extension opens in the sandbox, and the parts of an upload. `Core\Imap::open` files a `directory` block before it asks for the share (`crates/nvs-stdlib/src/imap/mod.rs:937`). By reading, that block has no descriptor, and each open adds a small entry that no limit counts. Move the ask of line 940 above the `match`, with a test like the one in `file_transfer/pool.rs`.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
   - `Core\Time\Date::range` has no poll in its loop by reading. A test with an expired deadline was green on the old code, so something else reads it. The session did not look what.
@@ -2119,8 +2124,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   (`crates/nvs-stdlib/src/json.rs:1993`). Whether `rule:classes/revocable-objects` allows that was not checked.
 - A program or an extension with a write grant over the data folder may also write its `nvs.toml`, which can be the configuration of the next start.
   `reserved.rs` does not list it. Whether a written grant may reach it, as one over the application's folder does, was not decided. Read, not run.
-- `bun nv shared-state --check` is red for three statics of earlier sessions with no row: `PASSES_STARTED` and `PASSES_ENDED`
-  (`crates/nvs-cli/src/script.rs:1178`) and `ARITIES` (`crates/nvs-stdlib/src/lib.rs:449`).
 - No test covers the heap's guard in `objmap.rs` and `objset.rs`, the order in `ctx/error.rs` (the old error is
   freed last), or `Core\Markdown::toHtmlEach` with an object that is no `Iterator`.
 - A hidden prompt of `Core\Cli` that times out may leave the terminal without echo, because the asking thread ends before `show_echo`
