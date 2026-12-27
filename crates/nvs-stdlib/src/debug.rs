@@ -862,11 +862,15 @@ fn record_of(source: Option<Source>, tail: &Value) -> Result<Record, Fault> {
 ///
 /// `colour` reaches the plaintext arm alone: the HTML rendering is styled by
 /// classes, never by escape sequences.
+///
+/// The plaintext asks the request's memory limit as it grows. A refused one is
+/// empty, and the request stops at its next poll.
 fn rendered_for(carrier: &str, nodes: &[Node], colour: Colour) -> String {
     if carrier == nvs_runtime::CARRIER_HTML_MARKUP {
         nvs_render::html::render_nodes(nodes)
     } else {
-        nvs_render::plain::render_nodes_in(nodes, colour)
+        nvs_render::plain::render_nodes_within(nodes, colour, nvs_runtime::budget::affords)
+            .unwrap_or_default()
     }
 }
 
@@ -900,11 +904,19 @@ fn diagnostic_colour(ctx: &Ctx) -> Colour {
 /// Without the trailing newline `dump` writes: this answers a *value*, and a
 /// caller composing one into a larger output decides where the line ends.
 /// `dump` is the one that writes a line.
+///
+/// The text is empty where the request's memory limit refuses it, and the
+/// request then stops at its next poll.
 pub(crate) fn rendered(value: Value) -> String {
     let node = node(value);
-    nvs_render::plain::render_nodes(std::slice::from_ref(&node))
-        .trim_end_matches('\n')
-        .to_owned()
+    let mut text = nvs_render::plain::render_nodes_within(
+        std::slice::from_ref(&node),
+        Colour::None,
+        nvs_runtime::budget::affords,
+    )
+    .unwrap_or_default();
+    text.truncate(text.trim_end_matches('\n').len());
+    text
 }
 
 #[cfg(test)]

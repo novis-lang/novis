@@ -243,11 +243,12 @@ nvs_runtime::nvs_helper! {
         if !ctx.log_writes(level) {
             return Ok(Value::null());
         }
-        let mut record = record(ctx, source, level, message, args[3]);
+        let mut record = record(ctx, source, level, message, args[3])?;
         // Under `nvs test`, the record is kept for `Core\Test::logs` as well, before the repeat
         // bound: a test that writes one record twice reads it twice
         // (`rule:testing/a-test-reads-its-logs-and-mail`).
         if let Some(records) = ctx.test_records() {
+            nvs_runtime::affordable(Some(message.len()), MEMBER)?;
             records.log(kept(level, message, &record));
         }
         // `rule:errors/a-repeat-is-bounded-at-the-sink-that-suffers`: a run of
@@ -265,6 +266,9 @@ nvs_runtime::nvs_helper! {
         Ok(Value::null())
     }
 }
+
+/// The member's name in the message of a refused allocation.
+const MEMBER: &str = r"Core\Log::write";
 
 /// `record` as the test's store keeps it: the level's name, the message, and the fields as the
 /// JSON object a `[log]` line writes for them.
@@ -325,16 +329,35 @@ fn level_of(value: &Value) -> Result<Level, Fault> {
 /// `[log] format`. That is `rule:errors/log-write`'s *one implementation, two callers* —
 /// the engine floor builds the same `Record` and hands it to the same method,
 /// so neither this member nor the floor has a rendering to choose.
-fn record(ctx: &Ctx, source: Option<Source>, level: Level, message: &str, fields: Value) -> Record {
+///
+/// The message and the fields are copied, and a visitor may have written both.
+/// So each copy asks the request's memory limit first.
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`, where it refuses a copy.
+fn record(
+    ctx: &Ctx,
+    source: Option<Source>,
+    level: Level,
+    message: &str,
+    fields: Value,
+) -> Result<Record, Fault> {
     let mut record = Record::at(level);
-    record.envelope.message = Some(Rendered::new(message));
+    let plan = nvs_render::text::plan(message);
+    nvs_runtime::affordable(Some(plan.written_len()), MEMBER)?;
+    record.envelope.message = Some(Rendered::of(&plan));
     record.envelope.source = source;
     record.envelope.fields = named(fields);
+    // The walk of the fields stops at a refusal and has no error of its own.
+    if let Some(breach) = ctx.memory_breach() {
+        return Err(breach);
+    }
     // `rule:errors/log-write`'s other four envelope keys, from the one place that has them and for
     // both of that rule's writers — [`Ctx::stamp_envelope`]'s own doc owns
     // which key comes from what and why a CLI run gets none of them.
     ctx.stamp_envelope(&mut record.envelope);
-    record
+    Ok(record)
 }
 
 /// Writes one line an extension's guest logged — through `nvs:ext/log`, or a line of its stdout
@@ -385,7 +408,7 @@ fn named(fields: Value) -> Vec<(String, Node)> {
     match crate::debug::node(fields) {
         Node::Map(entries) => entries
             .into_iter()
-            .map(|(key, node)| (key.as_str().to_owned(), node))
+            .map(|(key, node)| (key.into_string(), node))
             .collect(),
         Node::Sequence(items) => items
             .into_iter()
@@ -1209,6 +1232,68 @@ mod tests {
             ],
             "both writers render through `nvs_render::plain`: {written}"
         );
+    }
+
+    /// Each copy of a record asks the memory limit first: the message, a key
+    /// and a value of `fields`, and the line of each format. A control
+    /// character is written three times as long as it is, and a quote twice.
+    #[test]
+    fn a_record_stops_at_the_memory_limit() {
+        use nvs_runtime::OwnedValue;
+        const LENGTH: usize = 1 << 20;
+        let text = |character: &str| OwnedValue::text(&character.repeat(LENGTH));
+        let fields = |key: &str, value: Value| {
+            let mut fields = NvsArray::new();
+            fields.set(NvsStr::new(key.as_bytes()), value);
+            OwnedValue::from(fields)
+        };
+        let short = OwnedValue::text("a message");
+        let none = OwnedValue::from(NvsArray::new());
+        // One text in 90 entries of an array that is in 90 entries itself.
+        let cell = OwnedValue::text(&"\u{1}".repeat(1000));
+        let mut row = NvsArray::new();
+        for _ in 0..90 {
+            row.append(cell.clone().into_raw());
+        }
+        let row = OwnedValue::from(row);
+        let mut rows = NvsArray::new();
+        for _ in 0..90 {
+            rows.append(row.clone().into_raw());
+        }
+        let cases = [
+            ("a plain message", text("a"), none.clone()),
+            ("a message of controls", text("\u{1}"), none.clone()),
+            ("a message of quotes", text("\""), none.clone()),
+            ("a message of line feeds", text("\n"), none),
+            (
+                "a long key",
+                short.clone(),
+                fields(&"\u{1}".repeat(LENGTH), Value::int(1)),
+            ),
+            ("many values", short, fields("rows", Value::array(rows))),
+        ];
+        let mut found = Vec::new();
+        for format in ["json", "text"] {
+            let config = crate::tests::granting(&format!("[log]\nformat = \"{format}\"\n"));
+            for (name, message, fields) in &cases {
+                let args = [
+                    no_source(),
+                    Value::int(error_severity()),
+                    message.get(),
+                    fields.get(),
+                ];
+                let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+                    ctx.set_diagnostic_sink(OutputSink::Sink);
+                    // A record of the last second is not written again.
+                    floor::expire_log_windows();
+                    let _ = call(nvs_core_log_write::HELPER, ctx, &args);
+                });
+                if past > LENGTH / 16 {
+                    found.push(format!("{name}, {format}: {past}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
     }
 
     /// Everything on the diagnostic channel since it was last read, one line

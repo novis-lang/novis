@@ -196,7 +196,10 @@ impl LogWriter {
     /// control operation writes into its own response.
     #[must_use]
     pub fn render(&self, record: &Record) -> Option<String> {
-        (record.envelope.level >= self.minimum).then(|| rendered(self.format, record))
+        if record.envelope.level < self.minimum {
+            return None;
+        }
+        rendered(self.format, record)
     }
 
     /// Writes `record` where `[log] target` says, or nowhere when it is below
@@ -606,11 +609,20 @@ impl Ctx {
     /// message and its fields as the JSON rendering spells them. A `secret`
     /// never reaches the fields, because `rule:security/secret-sinks-refuse`
     /// refuses one at every producer.
+    ///
+    /// The line needs a copy of the message, a tree of the fields and the text
+    /// that the spool grows by doubling. They are asked of the memory limit
+    /// together, before the first one is made.
     pub(crate) fn spool_log(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
         };
         if !config.debug_store() {
+            return;
+        }
+        // One copy of the record and at most three of its line, because the old
+        // block of a growth is there beside the new one.
+        if !crate::budget::affords(nvs_render::json::rendered_len(record).saturating_mul(4)) {
             return;
         }
         let envelope = &record.envelope;
@@ -674,11 +686,18 @@ impl Ctx {
 
     /// Writes one record where `[log] target` says, once the floor let it by,
     /// and to the diagnostic channel when it names nothing.
+    ///
+    /// A line the memory limit refuses is not written. The refusal has recorded
+    /// the breach, so the request's next poll stops it.
     fn emit_log_record(&mut self, record: &Record) -> io::Result<()> {
-        let rendered = rendered(self.log_format, record);
+        let Some(rendered) = rendered(self.log_format, record) else {
+            return Ok(());
+        };
         let line = rendered.as_bytes();
         match &mut self.log {
             LogTarget::Named(sink) => write_to(sink, line),
+            // The datagram is one more copy of the line, with a short prefix.
+            LogTarget::Syslog if !crate::budget::affords(line.len() + 32) => Ok(()),
             LogTarget::Syslog => crate::syslog::send(record.envelope.level, &rendered),
             LogTarget::Unread | LogTarget::Unnamed => write_to(&mut self.diagnostic, line),
         }
@@ -1597,10 +1616,13 @@ fn log_format(config: Option<&nvs_config::Request>) -> LogFormat {
 /// One record as `format` renders it — `rule:errors/renderings`'s two
 /// renderings behind one call, so a writer with a context and one without
 /// cannot come to spell the same record two ways.
-fn rendered(format: LogFormat, record: &Record) -> String {
+///
+/// `None` where the request's memory limit refuses the line. A thread with no
+/// request is refused nothing.
+fn rendered(format: LogFormat, record: &Record) -> Option<String> {
     match format {
-        LogFormat::Json => nvs_render::json::line(record),
-        LogFormat::Text => nvs_render::plain::render(record),
+        LogFormat::Json => nvs_render::json::line_within(record, crate::budget::affords),
+        LogFormat::Text => nvs_render::plain::render_within(record, crate::budget::affords),
     }
 }
 

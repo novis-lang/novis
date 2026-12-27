@@ -34,7 +34,11 @@ pub(crate) fn most_past_the_limit_in(work: impl Fn(&mut Ctx)) -> usize {
     most_past_each_limit(None, work)
 }
 
-fn most_past_each_limit(config: Option<&Arc<Snapshot>>, work: impl Fn(&mut Ctx)) -> usize {
+/// [`most_past_the_limit_in`] under the configuration `config`, where there is one.
+pub(crate) fn most_past_each_limit(
+    config: Option<&Arc<Snapshot>>,
+    work: impl Fn(&mut Ctx),
+) -> usize {
     let mut most = 0;
     for limit in (1..=16).map(|step: usize| step << 20) {
         let mut ctx = Ctx::buffered();

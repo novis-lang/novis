@@ -34,8 +34,9 @@
 //! and this rendering prints it — so the JSON and HTML renderings print the
 //! same cut of the same value rather than each choosing its own.
 
-use std::borrow::Cow;
+use std::fmt::{self, Write as _};
 
+use crate::out::{Afford, Out, always};
 use crate::{Elision, Envelope, Node, Record, Scalar};
 
 /// One level of indentation.
@@ -70,17 +71,12 @@ mod ink {
 impl Colour {
     /// Pushes `text`, wrapped in `sgr` and a reset when this is
     /// [`Colour::Ansi`].
-    fn paint(self, out: &mut String, sgr: &str, text: &str) {
-        match self {
-            Self::None => out.push_str(text),
-            Self::Ansi => {
-                out.push_str("\u{1B}[");
-                out.push_str(sgr);
-                out.push('m');
-                out.push_str(text);
-                out.push_str("\u{1B}[0m");
-            }
-        }
+    fn paint(self, out: &mut Out, sgr: &str, text: fmt::Arguments<'_>) {
+        // Writing into an `Out` never fails.
+        let _ = match self {
+            Self::None => out.write_fmt(text),
+            Self::Ansi => write!(out, "\u{1B}[{sgr}m{text}\u{1B}[0m"),
+        };
     }
 }
 
@@ -92,18 +88,25 @@ impl Colour {
 /// short header line.
 #[must_use]
 pub fn render(record: &Record) -> String {
-    let mut out = String::new();
-    out.push_str(&header(&record.envelope));
-    out.push('\n');
+    render_within(record, always).unwrap_or_default()
+}
+
+/// [`render`] for a caller with a memory limit: each growth of the text asks
+/// `afford` first, and a refusal is `None`.
+#[must_use]
+pub fn render_within(record: &Record, afford: Afford) -> Option<String> {
+    let mut out = Out::new(afford);
+    write_header(&mut out, &record.envelope);
+    out.push_str("\n");
     for (name, node) in &record.envelope.fields {
         out.push_str(INDENT);
-        out.push_str(&one_line(name));
+        write_one_line(&mut out, name);
         out.push_str(" => ");
         write_node(&mut out, node, 1, Colour::None);
-        out.push('\n');
+        out.push_str("\n");
     }
-    out.push_str(&render_nodes(&record.nodes));
-    out
+    write_nodes(&mut out, &record.nodes, Colour::None);
+    out.finish()
 }
 
 /// Just the nodes, at the left margin and one per line — what
@@ -126,12 +129,28 @@ pub fn render_nodes(nodes: &[Node]) -> String {
 /// [`render_nodes`], coloured as `colour` says.
 #[must_use]
 pub fn render_nodes_in(nodes: &[Node], colour: Colour) -> String {
-    let mut out = String::new();
+    render_nodes_within(nodes, colour, always).unwrap_or_default()
+}
+
+/// [`render_nodes_in`] for a caller with a memory limit: each growth of the
+/// text asks `afford` first, and a refusal is `None`.
+#[must_use]
+pub fn render_nodes_within(nodes: &[Node], colour: Colour, afford: Afford) -> Option<String> {
+    let mut out = Out::new(afford);
+    write_nodes(&mut out, nodes, colour);
+    out.finish()
+}
+
+/// Writes each of `nodes` at the left margin, one per line. After a refusal it
+/// walks no further node.
+fn write_nodes(out: &mut Out, nodes: &[Node], colour: Colour) {
     for node in nodes {
-        write_node(&mut out, node, 0, colour);
-        out.push('\n');
+        if out.is_over() {
+            return;
+        }
+        write_node(out, node, 0, colour);
+        out.push_str("\n");
     }
-    out
 }
 
 /// The envelope's one line: the level, then each present field in the order
@@ -141,112 +160,115 @@ pub fn render_nodes_in(nodes: &[Node], colour: Colour) -> String {
 /// `name=value` like its neighbours: it is a multiplier on the line it trails,
 /// not another identifier to read, and a reader tailing a log wants it where
 /// the eye already is.
-fn header(envelope: &Envelope) -> String {
-    let mut parts = vec![format!("[{}]", envelope.level.name())];
+fn write_header(out: &mut Out, envelope: &Envelope) {
+    // Writing into an `Out` never fails.
+    let _ = write!(out, "[{}]", envelope.level.name());
     if let Some(ts) = &envelope.ts {
-        parts.push(ts.clone());
+        let _ = write!(out, " {ts}");
     }
     if let Some(message) = &envelope.message {
-        parts.push(one_line(message.as_str()).into_owned());
+        out.push_str(" ");
+        write_one_line(out, message.as_str());
     }
     if let Some(request_id) = &envelope.request_id {
-        parts.push(format!("request={request_id}"));
+        let _ = write!(out, " request={request_id}");
     }
     if let Some(trace_id) = &envelope.trace_id {
-        parts.push(format!("trace={trace_id}"));
+        let _ = write!(out, " trace={trace_id}");
     }
     if let Some(span_id) = &envelope.span_id {
-        parts.push(format!("span={span_id}"));
+        let _ = write!(out, " span={span_id}");
     }
     if let Some(source) = &envelope.source {
-        let member = source
-            .member
-            .as_ref()
-            .map_or_else(String::new, |m| format!(" in {m}"));
-        parts.push(format!("at {}:{}{member}", source.file, source.line));
+        let _ = write!(out, " at {}:{}", source.file, source.line);
+        if let Some(member) = &source.member {
+            let _ = write!(out, " in {member}");
+        }
     }
     if let Some(count) = envelope.count {
-        parts.push(format!("x{count}"));
+        let _ = write!(out, " x{count}");
     }
-    parts.join(" ")
 }
 
-/// `text` with each line feed as its Control Picture, `␊`.
+/// Writes `text` with each line feed as its Control Picture, `␊`.
 ///
 /// `rule:errors/record-transformations` keeps `LF` in the record, because a
 /// value may have several lines. This rendering is read by line, so a message
 /// or a name with a raw one could start a line that looks like another record.
 /// A value needs no help: a scalar is written quoted, with `\n`.
-fn one_line(text: &str) -> Cow<'_, str> {
-    if text.contains('\n') {
-        Cow::Owned(text.replace('\n', "\u{240A}"))
-    } else {
-        Cow::Borrowed(text)
+fn write_one_line(out: &mut Out, text: &str) {
+    for (at, line) in text.split('\n').enumerate() {
+        if at > 0 {
+            out.push_str("\u{240A}");
+        }
+        out.push_str(line);
     }
 }
 
 /// Writes `node` at `depth` levels of indentation, opening its own line but
 /// not closing it — a container writes its children's newlines itself.
-fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
+fn write_node(out: &mut Out, node: &Node, depth: usize, colour: Colour) {
+    // Writing into an `Out` never fails, so no result of `write!` is read here.
     match node {
-        Node::Scalar(scalar) => {
-            let (sgr, line) = scalar_line(scalar);
-            colour.paint(out, sgr, &line);
-        }
+        Node::Scalar(scalar) => write_scalar(out, scalar, colour),
         Node::Sequence(items) => {
-            out.push_str(&format!("array({}) [\n", items.len()));
+            let _ = writeln!(out, "array({}) [", items.len());
             for (index, item) in items.iter().enumerate() {
                 indent(out, depth + 1);
-                out.push_str(&format!("{index} => "));
+                let _ = write!(out, "{index} => ");
                 write_node(out, item, depth + 1, colour);
-                out.push('\n');
+                out.push_str("\n");
             }
             indent(out, depth);
-            out.push(']');
+            out.push_str("]");
         }
         Node::Map(entries) => {
-            out.push_str(&format!("array({}) [\n", entries.len()));
+            let _ = writeln!(out, "array({}) [", entries.len());
             for (key, value) in entries {
                 indent(out, depth + 1);
-                out.push_str(&format!("{:?} => ", key.as_str()));
+                let _ = write!(out, "{:?} => ", key.as_str());
                 write_node(out, value, depth + 1, colour);
-                out.push('\n');
+                out.push_str("\n");
             }
             indent(out, depth);
-            out.push(']');
+            out.push_str("]");
         }
         Node::Object {
             class,
             id,
             properties,
         } => {
-            let id = id.map_or_else(String::new, |id| format!("#{id}"));
-            colour.paint(out, ink::CLASS, &format!("{class}{id}"));
-            out.push_str(&format!(" ({}) {{\n", properties.len()));
+            match id {
+                Some(id) => colour.paint(out, ink::CLASS, format_args!("{class}#{id}")),
+                None => colour.paint(out, ink::CLASS, format_args!("{class}")),
+            }
+            let _ = writeln!(out, " ({}) {{", properties.len());
             for (name, value) in properties {
                 indent(out, depth + 1);
-                out.push_str(&format!("${} => ", one_line(name)));
+                out.push_str("$");
+                write_one_line(out, name);
+                out.push_str(" => ");
                 write_node(out, value, depth + 1, colour);
-                out.push('\n');
+                out.push_str("\n");
             }
             indent(out, depth);
-            out.push('}');
+            out.push_str("}");
         }
         Node::EnumCase { enum_name, case } => {
-            colour.paint(out, ink::NAMED, &format!("{enum_name}::{case}"));
+            colour.paint(out, ink::NAMED, format_args!("{enum_name}::{case}"));
         }
-        Node::Class { name } => colour.paint(out, ink::NAMED, &format!("class({name})")),
+        Node::Class { name } => colour.paint(out, ink::NAMED, format_args!("class({name})")),
         Node::Callable { parameters } => {
             let plural = if *parameters == 1 { "" } else { "s" };
             colour.paint(
                 out,
                 ink::NAMED,
-                &format!("callable({parameters} parameter{plural})"),
+                format_args!("callable({parameters} parameter{plural})"),
             );
         }
-        Node::Redacted => colour.paint(out, ink::MARKER, "[redacted]"),
+        Node::Redacted => colour.paint(out, ink::MARKER, format_args!("[redacted]")),
         Node::Elided(elision) => write_elision(out, elision, colour),
-        Node::Cycle { id } => colour.paint(out, ink::MARKER, &format!("[cycle -> #{id}]")),
+        Node::Cycle { id } => colour.paint(out, ink::MARKER, format_args!("[cycle -> #{id}]")),
         Node::Span {
             file,
             line,
@@ -254,8 +276,8 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
             label,
             ..
         } => {
-            let label = one_line(label.as_str());
-            out.push_str(&format!("{file}:{line}:{column}: {label}"));
+            let _ = write!(out, "{file}:{line}:{column}: ");
+            write_one_line(out, label.as_str());
         }
         Node::Frame {
             depth,
@@ -263,31 +285,40 @@ fn write_node(out: &mut String, node: &Node, depth: usize, colour: Colour) {
             file,
             line,
         } => {
-            out.push_str(&format!("#{depth} {}()", one_line(function.as_str())));
+            let _ = write!(out, "#{depth} ");
+            write_one_line(out, function.as_str());
+            out.push_str("()");
             if let Some(file) = file {
-                out.push_str(&format!(" at {file}"));
+                let _ = write!(out, " at {file}");
                 if let Some(line) = line {
-                    out.push_str(&format!(":{line}"));
+                    let _ = write!(out, ":{line}");
                 }
             }
         }
     }
 }
 
-/// One scalar's whole line, tagged with the Novis type it is, and the ink
-/// [`Colour::Ansi`] paints it in.
-fn scalar_line(scalar: &Scalar) -> (&'static str, String) {
+/// Writes one scalar's whole line, tagged with the Novis type it is, in the
+/// ink [`Colour::Ansi`] paints it in.
+fn write_scalar(out: &mut Out, scalar: &Scalar, colour: Colour) {
     match scalar {
-        Scalar::Null => (ink::NAMED, "null".to_owned()),
-        Scalar::Bool(value) => (ink::NAMED, format!("bool({value})")),
-        Scalar::Int(value) => (ink::NUMBER, format!("int({value})")),
-        Scalar::Uint(value) => (ink::NUMBER, format!("uint({value})")),
-        Scalar::Float(value) => (ink::NUMBER, format!("float({value})")),
-        Scalar::Decimal(value) => (ink::NUMBER, format!("decimal({value})")),
-        Scalar::Str { text, bytes } => (ink::TEXT, format!("string({bytes}) {:?}", text.as_str())),
-        Scalar::Bytes(bytes) => (
+        Scalar::Null => colour.paint(out, ink::NAMED, format_args!("null")),
+        Scalar::Bool(value) => colour.paint(out, ink::NAMED, format_args!("bool({value})")),
+        Scalar::Int(value) => colour.paint(out, ink::NUMBER, format_args!("int({value})")),
+        Scalar::Uint(value) => colour.paint(out, ink::NUMBER, format_args!("uint({value})")),
+        Scalar::Float(value) => colour.paint(out, ink::NUMBER, format_args!("float({value})")),
+        Scalar::Decimal(value) => {
+            colour.paint(out, ink::NUMBER, format_args!("decimal({value})"));
+        }
+        Scalar::Str { text, bytes } => colour.paint(
+            out,
+            ink::TEXT,
+            format_args!("string({bytes}) {:?}", text.as_str()),
+        ),
+        Scalar::Bytes(bytes) => colour.paint(
+            out,
             ink::BYTES,
-            format!("bytes({}) 0x{}", bytes.len(), crate::hex(bytes)),
+            format_args!("bytes({}) 0x{}", bytes.len(), crate::hex(bytes)),
         ),
     }
 }
@@ -295,31 +326,39 @@ fn scalar_line(scalar: &Scalar) -> (&'static str, String) {
 /// An [`Elision`]'s whole line — the cut named, and for a text cut the kept
 /// prefix printed beside it so the reader sees the value *and* what is
 /// missing.
-fn write_elision(out: &mut String, elision: &Elision, colour: Colour) {
+fn write_elision(out: &mut Out, elision: &Elision, colour: Colour) {
     match elision {
-        Elision::Depth => colour.paint(out, ink::MARKER, "[elided: below the depth cap]"),
-        Elision::Full => colour.paint(out, ink::MARKER, "[elided: the record is full]"),
+        Elision::Depth => colour.paint(
+            out,
+            ink::MARKER,
+            format_args!("[elided: below the depth cap]"),
+        ),
+        Elision::Full => colour.paint(
+            out,
+            ink::MARKER,
+            format_args!("[elided: the record is full]"),
+        ),
         Elision::Entries { total, cut } => {
             colour.paint(
                 out,
                 ink::MARKER,
-                &format!("[elided: {cut} of {total} entries]"),
+                format_args!("[elided: {cut} of {total} entries]"),
             );
         }
         Elision::Text { kept, cut } => {
             colour.paint(
                 out,
                 ink::TEXT,
-                &format!("string({}+) {:?}", kept.as_str().len(), kept.as_str()),
+                format_args!("string({}+) {:?}", kept.as_str().len(), kept.as_str()),
             );
-            out.push(' ');
-            colour.paint(out, ink::MARKER, &format!("[elided: {cut} bytes]"));
+            out.push_str(" ");
+            colour.paint(out, ink::MARKER, format_args!("[elided: {cut} bytes]"));
         }
     }
 }
 
 /// Pushes `depth` levels of indentation.
-fn indent(out: &mut String, depth: usize) {
+fn indent(out: &mut Out, depth: usize) {
     for _ in 0..depth {
         out.push_str(INDENT);
     }

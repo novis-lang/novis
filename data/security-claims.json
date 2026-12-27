@@ -13883,6 +13883,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/log.rs",
+      "path": "the message, the fields and the line of a log record are counted against the memory limit before they are allocated",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/log.rs::a_record_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/mail/css.rs",
       "path": "each list and buffer of the CSS inliner is counted against the memory limit before it grows",
       "state": "guarded",

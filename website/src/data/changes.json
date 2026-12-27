@@ -5,6 +5,23 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Log::write"
+      ],
+      "text": "`Core\\Log::write` now checks the `memory` limit before it copies the message and the fields. Before, one long text from a visitor in a log record could use many times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Debug::dump",
+        "Core\\Debug::render"
+      ],
+      "text": "`Core\\Debug::dump` and `Core\\Debug::render` now check the `memory` limit before they copy a value as plain text. Before, an array that contains one long text many times could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:statements/echo-print-unset-exit-yield",
         "Core\\Cli::write",
         "Core\\Cli::escape",

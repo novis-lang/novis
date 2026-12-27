@@ -96,9 +96,15 @@ pub fn nodes(values: Value) -> Option<Vec<Node>> {
     let caps = Caps::default();
     let array = borrowed(values.array_ptr()?);
     let mut walk = Walk::new(&caps);
+    if !walk.affords(array.count().saturating_mul(size_of::<Node>())) {
+        return Some(Vec::new());
+    }
     let mut nodes = Vec::with_capacity(array.count());
     let mut from = 0usize;
     while let Some(slot) = array.next_slot(from) {
+        if walk.over {
+            break;
+        }
         from = slot + 1;
         walk.left = walk.left.saturating_add(1);
         nodes.push(node_of(
@@ -194,6 +200,8 @@ struct Walk {
     /// an object may be an entry of many others at no cost, so the depth and
     /// the entries of a value do not bound the paths through it.
     left: usize,
+    /// Whether the request's memory limit refused a part of the record.
+    over: bool,
 }
 
 impl Walk {
@@ -202,6 +210,42 @@ impl Walk {
         Self {
             entered: Vec::new(),
             left: caps.nodes,
+            over: false,
+        }
+    }
+
+    /// Whether the request can afford `bytes` for a part of the record. One
+    /// text may be in many places of a value, so a record can be far larger
+    /// than the value it shows.
+    ///
+    /// A refusal ends the walk: no node is left, so what is not read yet is
+    /// [`Elision::Full`]. The breach is recorded, and the request stops at its
+    /// next poll.
+    fn affords(&mut self, bytes: usize) -> bool {
+        if !self.over && !crate::budget::affords(bytes) {
+            self.over = true;
+            self.left = 0;
+        }
+        !self.over
+    }
+
+    /// `bytes` as the record's text, or an empty text where the request cannot
+    /// afford it.
+    ///
+    /// Decoded lossily: text is UTF-8 by `rule:types/bytes`'s promise, so a run
+    /// that is not came from outside the type system. Such a run is written up
+    /// to three times as long.
+    fn text(&mut self, bytes: &[u8]) -> Rendered {
+        let decoded = match std::str::from_utf8(bytes) {
+            Ok(text) => std::borrow::Cow::Borrowed(text),
+            Err(_) if self.affords(bytes.len().saturating_mul(3)) => String::from_utf8_lossy(bytes),
+            Err(_) => std::borrow::Cow::Borrowed(""),
+        };
+        let plan = nvs_render::text::plan(&decoded);
+        if self.affords(plan.written_len()) {
+            Rendered::of(&plan)
+        } else {
+            Rendered::new("")
         }
     }
 
@@ -250,8 +294,8 @@ fn node_of(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
                 .as_decimal()
                 .map_or_else(|| "0".to_owned(), |d| d.to_string()),
         )),
-        Some(Tag::Str) => text_node(value.as_str_bytes().unwrap_or_default(), caps),
-        Some(Tag::Bytes) => bytes_node(value.as_bytes().unwrap_or_default(), caps),
+        Some(Tag::Str) => text_node(value.as_str_bytes().unwrap_or_default(), caps, walk),
+        Some(Tag::Bytes) => bytes_node(value.as_bytes().unwrap_or_default(), caps, walk),
         // A class value is shown by the name of its class.
         Some(Tag::Class) => Node::Class {
             name: value.named_class().unwrap_or_default().to_owned(),
@@ -263,14 +307,13 @@ fn node_of(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
 
 /// A `string`, cut at [`Caps::text`].
 ///
-/// The bytes are decoded lossily rather than refused: a `string` is UTF-8 by
-/// `rule:types/bytes`'s promise, so a run that is not is a value that came from
-/// outside the type system, and a dump is exactly the tool a developer reaches
-/// for to see one.
-fn text_node(bytes: &[u8], caps: &Caps) -> Node {
+/// The bytes are decoded lossily rather than refused ([`Walk::text`]), because
+/// a dump is exactly the tool a developer reaches for to see a value that is
+/// not UTF-8.
+fn text_node(bytes: &[u8], caps: &Caps, walk: &mut Walk) -> Node {
     if bytes.len() <= caps.text {
         return Node::Scalar(Scalar::Str {
-            text: Rendered::new(&String::from_utf8_lossy(bytes)),
+            text: walk.text(bytes),
             bytes: bytes.len(),
         });
     }
@@ -280,7 +323,7 @@ fn text_node(bytes: &[u8], caps: &Caps) -> Node {
         end -= 1;
     }
     Node::Elided(Elision::Text {
-        kept: Rendered::new(&String::from_utf8_lossy(&bytes[..end])),
+        kept: walk.text(&bytes[..end]),
         cut: bytes.len() - end,
     })
 }
@@ -295,8 +338,11 @@ fn is_char_boundary(bytes: &[u8], index: usize) -> bool {
 
 /// A `bytes` value, cut at [`Caps::text`]. The record's substitution does not
 /// apply: it is a transformation of *text*, and these are not.
-fn bytes_node(bytes: &[u8], caps: &Caps) -> Node {
+fn bytes_node(bytes: &[u8], caps: &Caps, walk: &mut Walk) -> Node {
     if bytes.len() <= caps.text {
+        if !walk.affords(bytes.len()) {
+            return Node::Elided(Elision::Full);
+        }
         return Node::Scalar(Scalar::Bytes(bytes.to_vec()));
     }
     Node::Elided(Elision::Entries {
@@ -352,7 +398,14 @@ fn array_node(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node 
             continue;
         }
         walk.spend(key.as_bytes().len() / caps.text.max(1));
-        let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
+        let key = walk.text(key.as_bytes());
+        if entries.len() == entries.capacity() {
+            let room = entries.capacity().saturating_mul(2).max(4);
+            if !walk.affords(room.saturating_mul(size_of::<(Rendered, Node)>())) {
+                break;
+            }
+            entries.reserve_exact(room - entries.len());
+        }
         let element = array
             .value_at(slot)
             .map_or(Node::Scalar(Scalar::Null), |element| {
@@ -365,12 +418,7 @@ fn array_node(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node 
     let mut node = if is_list {
         Node::Sequence(entries.into_iter().map(|(_, value)| value).collect())
     } else {
-        Node::Map(
-            entries
-                .into_iter()
-                .map(|(key, value)| (Rendered::new(&key), value))
-                .collect(),
-        )
+        Node::Map(entries)
     };
     if cut > 0 {
         node = append_cut(node, total, cut);
@@ -515,7 +563,11 @@ fn properties_of(
     walk: &mut Walk,
     first: usize,
 ) -> Vec<(String, Node)> {
-    let mut properties = Vec::new();
+    let room = object.field_count().saturating_sub(first);
+    if !walk.affords(room.saturating_mul(size_of::<(String, Node)>())) {
+        return Vec::new();
+    }
+    let mut properties = Vec::with_capacity(room);
     let keys_private = desc.store_keys_private(value);
     for slot in first..object.field_count() {
         // The added slot is no property, so a record does not show it.
@@ -623,7 +675,8 @@ mod tests {
     /// the CWE-117 property, asserted at the walk.
     #[test]
     fn a_control_byte_is_substituted_on_the_way_into_the_record() {
-        let node = text_node(b"a\rb", &Caps::default());
+        let caps = Caps::default();
+        let node = text_node(b"a\rb", &caps, &mut Walk::new(&caps));
         let Node::Scalar(Scalar::Str { text, bytes }) = node else {
             panic!("a short string is a scalar node");
         };
@@ -640,7 +693,7 @@ mod tests {
             ..Caps::default()
         };
         assert_eq!(
-            text_node(b"abcdefg", &caps),
+            text_node(b"abcdefg", &caps, &mut Walk::new(&caps)),
             Node::Elided(Elision::Text {
                 kept: Rendered::new("abcd"),
                 cut: 3
@@ -649,7 +702,7 @@ mod tests {
         // A multi-byte character straddling the cap is dropped whole rather
         // than halved.
         assert_eq!(
-            text_node("abcé".as_bytes(), &caps),
+            text_node("abcé".as_bytes(), &caps, &mut Walk::new(&caps)),
             Node::Elided(Elision::Text {
                 kept: Rendered::new("abc"),
                 cut: 2

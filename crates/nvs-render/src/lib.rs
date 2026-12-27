@@ -93,6 +93,7 @@
 pub mod bidi;
 pub mod html;
 pub mod json;
+mod out;
 pub mod plain;
 pub mod text;
 
@@ -269,6 +270,12 @@ impl Rendered {
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
+    }
+
+    /// The substituted text, moved out with no copy.
+    #[must_use]
+    pub fn into_string(self) -> String {
+        self.0
     }
 }
 

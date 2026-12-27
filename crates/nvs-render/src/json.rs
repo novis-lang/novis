@@ -74,7 +74,13 @@
 use serde::Serialize;
 use serde::ser::{SerializeMap, SerializeSeq, Serializer};
 
+use crate::out::{Counted, Out};
 use crate::{Elision, Envelope, Node, Record, Rendered, Scalar, Source};
+
+pub use crate::out::Afford;
+
+/// What is written for a record that `serde_json` could not write.
+const UNRENDERED: &str = r#"{"level":"critical","msg":"a record could not be rendered"}"#;
 
 /// One record as a JSON Lines line — the terminating newline included, because
 /// a JSON Lines record without it is not one.
@@ -88,18 +94,50 @@ pub fn line(record: &Record) -> String {
     line
 }
 
+/// [`line()`] for a caller with a memory limit: each growth of the line asks
+/// `afford` first, and a refusal is `None`.
+#[must_use]
+pub fn line_within(record: &Record, afford: Afford) -> Option<String> {
+    let mut out = Out::new(afford);
+    if serde_json::to_writer(&mut out, &AsRecord::whole(record)).is_err() && !out.is_over() {
+        out = Out::new(afford);
+        out.push_str(UNRENDERED);
+    }
+    out.push_str("\n");
+    out.finish()
+}
+
+/// How many bytes [`render`] writes for `record`, counted without writing them.
+#[must_use]
+pub fn rendered_len(record: &Record) -> usize {
+    let mut counted = Counted::default();
+    let _ = serde_json::to_writer(&mut counted, &AsRecord::whole(record));
+    counted.0
+}
+
+/// Writes what [`render`] writes, without the keys that differ between two
+/// occurrences of one failure: `ts`, `request_id`, `trace_id`, `span_id` and
+/// `count`. Two records are the same record where these bytes are equal.
+pub fn write_identity(record: &Record, out: impl std::io::Write) {
+    let identity = AsRecord {
+        record,
+        occurrence: false,
+    };
+    let _ = serde_json::to_writer(out, &identity);
+}
+
 /// One record as a JSON object, with no terminator — the same rendering
 /// [`line()`] writes, for a caller composing it into something larger.
 #[must_use]
 pub fn render(record: &Record) -> String {
-    serde_json::to_string(&AsRecord(record)).unwrap_or_else(|_| {
+    serde_json::to_string(&AsRecord::whole(record)).unwrap_or_else(|_| {
         // Unreachable by construction: every map key below is a `&str`, every
         // float that reaches `serialize_f64` is finite, and none of these
         // `Serialize` impls returns an error of its own, which covers every
         // way `serde_json` fails. The fallback is a *record* rather
         // than a panic or an empty line for the reason this function is
         // infallible at all: the floor has one shot.
-        r#"{"level":"critical","msg":"a record could not be rendered"}"#.to_owned()
+        UNRENDERED.to_owned()
     })
 }
 
@@ -129,7 +167,23 @@ pub fn fields_text(fields: &[(String, Node)]) -> String {
 }
 
 /// A whole [`Record`]: its envelope's keys, then its own nodes.
-struct AsRecord<'a>(&'a Record);
+struct AsRecord<'a> {
+    /// The record.
+    record: &'a Record,
+    /// Whether the keys of this one occurrence are written, which
+    /// [`write_identity`] leaves out.
+    occurrence: bool,
+}
+
+impl<'a> AsRecord<'a> {
+    /// Every key of `record`.
+    fn whole(record: &'a Record) -> Self {
+        Self {
+            record,
+            occurrence: true,
+        }
+    }
+}
 
 impl Serialize for AsRecord<'_> {
     fn serialize<S: Serializer>(&self, ser: S) -> Result<S::Ok, S::Error> {
@@ -143,35 +197,41 @@ impl Serialize for AsRecord<'_> {
             source,
             count,
             fields,
-        } = &self.0.envelope;
+        } = &self.record.envelope;
         let mut map = ser.serialize_map(None)?;
-        if let Some(ts) = ts {
+        if let Some(ts) = ts
+            && self.occurrence
+        {
             map.serialize_entry("ts", ts)?;
         }
         map.serialize_entry("level", level.name())?;
         if let Some(message) = message {
             map.serialize_entry("msg", message.as_str())?;
         }
-        if let Some(request_id) = request_id {
-            map.serialize_entry("request_id", request_id)?;
-        }
-        if let Some(trace_id) = trace_id {
-            map.serialize_entry("trace_id", trace_id)?;
-        }
-        if let Some(span_id) = span_id {
-            map.serialize_entry("span_id", span_id)?;
+        if self.occurrence {
+            if let Some(request_id) = request_id {
+                map.serialize_entry("request_id", request_id)?;
+            }
+            if let Some(trace_id) = trace_id {
+                map.serialize_entry("trace_id", trace_id)?;
+            }
+            if let Some(span_id) = span_id {
+                map.serialize_entry("span_id", span_id)?;
+            }
         }
         if let Some(source) = source {
             map.serialize_entry("source", &AsSource(source))?;
         }
-        if let Some(count) = count {
+        if let Some(count) = count
+            && self.occurrence
+        {
             map.serialize_entry("count", count)?;
         }
         if !fields.is_empty() {
             map.serialize_entry("fields", &AsFields(fields))?;
         }
-        if !self.0.nodes.is_empty() {
-            map.serialize_entry("nodes", &AsNodes(&self.0.nodes))?;
+        if !self.record.nodes.is_empty() {
+            map.serialize_entry("nodes", &AsNodes(&self.record.nodes))?;
         }
         map.end()
     }

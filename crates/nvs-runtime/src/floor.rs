@@ -86,7 +86,7 @@
 use parking_lot::Mutex;
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
-use std::hash::{Hash, Hasher};
+use std::hash::Hasher;
 use std::time::{Duration, Instant};
 
 use nvs_render::{Level, Node, Record, Rendered, Scalar};
@@ -672,25 +672,35 @@ pub fn expire_log_windows() {
 /// windows — everything the renderings write except the keys that differ per
 /// occurrence by design.
 ///
-/// Hashed off [`nvs_render::json::render`]'s own output rather than off a walk
+/// Hashed off [`nvs_render::json`]'s own output rather than off a walk
 /// of the tree written here, for this module's standing reason: a second walk
 /// over the record model is a second serialiser, and one that drifts from the
 /// first would silently coalesce two records that render differently — the
 /// exact failure `rule:errors/diagnostic-record` exists to prevent, arriving as a *missing* line.
 ///
 /// `ts`, `request_id`, `trace_id`, `span_id` and any `count` already on the
-/// record are cleared first: they are what distinguishes two occurrences of one
-/// failure, and a limiter that let them distinguish would never fire.
+/// record are left out ([`nvs_render::json::write_identity`]): they are what
+/// distinguishes two occurrences of one failure, and a limiter that let them
+/// distinguish would never fire.
+///
+/// The rendering goes straight into the hasher, so a key allocates nothing for
+/// the message, however long it is.
 fn key(record: &Record) -> u64 {
-    let mut stable = record.clone();
-    stable.envelope.ts = None;
-    stable.envelope.request_id = None;
-    stable.envelope.trace_id = None;
-    stable.envelope.span_id = None;
-    stable.envelope.count = None;
-    let mut hasher = DefaultHasher::new();
-    nvs_render::json::render(&stable).hash(&mut hasher);
-    hasher.finish()
+    /// The hasher as the writer a rendering goes into.
+    struct Hashed(DefaultHasher);
+    impl std::io::Write for Hashed {
+        fn write(&mut self, piece: &[u8]) -> std::io::Result<usize> {
+            self.0.write(piece);
+            Ok(piece.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    let mut hashed = Hashed(DefaultHasher::new());
+    nvs_render::json::write_identity(record, &mut hashed);
+    hashed.0.finish()
 }
 
 #[cfg(test)]
