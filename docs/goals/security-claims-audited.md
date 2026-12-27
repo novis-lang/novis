@@ -1472,7 +1472,14 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 - The other tests of `nvs-stdlib` and `nvs-runtime`, the conformance cases of `Core\Arr` and `Core\Request`, and a timing of a sort. `RECORDS` (`sort.rs`) asks 56 bytes per entry, so a sort of integers very near its limit may stop where it fitted before.
 - A test that reads a body near its memory limit, because each growth asks for the whole new block.
 
+The full gate of ccf653fc19 (the kept SQL texts) may be red in these. None of them ran:
+
+- The other tests of `nvs-db`, most of all one that measures memory over a statement, because the kept text is no longer the request's. Also the database tests of `nvs-stdlib`, any real server and any benchmark.
+- A copy of `crates/nvs-config/src/default.toml`, whose comment for `statement_cache` changed, `data/rules/` for `rule:core-classes/db-one-api`, and the proofs and stamps of `Core\Db::inList`.
+
 ### What the earlier sessions did
+
+**A database connection keeps a bounded amount of SQL text** (ccf653fc19, `crates/nvs-db/src/sql.rs`, `sqlite.rs`). An `inList` makes one marker per value, so a client's list decides how long a text is. The wire drivers keep at most 256 KiB of texts per connection (`STATEMENT_TEXT`), or one longer text. SQLite keeps no compiled statement of a text past 16 KiB (`KEPT_TEXT`). The entries are the process's bytes (`Detached`). Its four new tests are green. The loop of evictions of MySQL and of SQL Server has no test of its own, and neither has the plan's declaration, which SQL Server's 2,100 parameters bound.
 
 **One session read code, found no hole and changed nothing.** It read `sign` of `mail/dkim.rs`, `tnef.rs`, and `fields/{address,content_type,date,id,list,received}.rs` of `vendor/mail-parser`. Nobody doubted it.
 
@@ -1875,17 +1882,18 @@ The build, clippy over the whole tree, `bun nv security-claims --check` and `bun
 
 What the last session did. It fixed one hole in one commit, with an entry, a vector and two `guarded` rows.
 
-**A database connection keeps a bounded amount of SQL text** (`crates/nvs-db/src/sql.rs`, `sqlite.rs`). An `inList` makes one marker per value, so a client's list decides how long a text is. The cache counted 16 statements and no bytes.
+**A core keeps at most 64 MiB of compiled patterns** (a79be53f7e, `crates/nvs-stdlib/src/regex.rs`). `Core\Regex::quote` takes a `tainted` text and returns one a pattern may contain, so a client chooses what the cache keeps. The cache counted 256 programs and 1 MiB of text.
 
-- The wire drivers keep at most 256 KiB of texts per connection (`STATEMENT_TEXT`), or one longer text. `make_room` takes the text, and each caller asks until it gets `None`.
-- SQLite keeps no compiled statement of a text past 16 KiB (`KEPT_TEXT`).
-- The entries are the process's bytes now (`Detached`). Before, the request that filled the cache was charged for a text, and the one that evicted it got room for it.
-- `long_statements_take_no_more_memory_than_the_bound` (6,554,668 bytes on the old code), `a_kept_statement_is_charged_to_no_request_and_credited_to_none` and `a_long_statement_is_not_kept_after_it_ran` were red and are green. `a_long_statement_closes_every_one_it_evicts` is new and green. The loop of evictions of MySQL and of SQL Server has no test of its own, and neither has the plan's declaration, which SQL Server's 2,100 parameters bound.
+- A probe on the old code, no longer in the tree, kept 757 MB on one core after 256 texts of 4,000 characters. Most of it was the tables that the searches filled.
+- An entry counts what its compile allocated and what each search added. The second is `util::poll::grown`, a new patch of `vendor/regex-automata`, which counts where a cache is made, where the lazy automaton adds a state and where the visited set grows.
+- `long_quoted_patterns_take_no_more_memory_than_the_bound` and `a_program_past_the_bound_evicts_itself_alone` are new and green. The first also holds the count within 10% of the real bytes. Neither ran on the old code, because they read the new fields. They replace `the_cache_keeps_at_most_its_bound_in_pattern_text`.
+- The request that evicts an entry still gets its bytes as room under its limit, at most 64 MiB together. The module doc says why.
+- The stacks of the PikeVM and of the bounded backtracker are not counted where they grow in a search. Read in the code, not measured.
 
-The build and clippy over the whole tree are green. Not run: every other test of `nvs-db`, the database tests of `nvs-stdlib`, any real server, and any benchmark. These may be red:
+The build and clippy over the whole tree are green, and so are five neighbour tests of `regex.rs`. Not run: every other test of `nvs-stdlib`, and any benchmark of `Core\Regex`. These may be red:
 
-- A test of `nvs-db` that measures memory over a statement, because the kept text is no longer the request's.
-- A copy of `crates/nvs-config/src/default.toml`, whose comment for `statement_cache` changed, `docs/ground-rules.md`, `docs/rules/core-classes.md` and `data/rules/` for `rule:core-classes/db-one-api`, and the proofs and stamps of `Core\Db::inList`.
+- A test or a count guard over `Core\Regex`, because each call reads one thread-local twice more, and a program with many large patterns compiles some again.
+- `data/rules/` for `rule:core-classes/regex-two-tiers`, and the proofs and stamps of `Core\Regex::quote` and `Core\Regex::compile`.
 
 What older changes may turn red is in § *The record for the full gate*.
 
@@ -1901,11 +1909,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-runtime/src/metrics.rs:866`.
+- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-db/src/pg.rs:673`.
   - The cause is a store that outlives a request and counts its entries at less than they take, or a table that keeps its room when its entries go.
-  - A suspect, by reading: `max_series` is 10,000 per core and counts no bytes. A series may have 64 labels of 1 KiB each for name and value, so its key may take 128 KiB. A program must put a client's text into a label for that. Judge whether the registry needs a bound in bytes.
+  - A third form is an entry that grows after it was counted, as the tables of a pattern did. A search by name for a `static` cache in `crates` found one store that nobody read for it: the tokens of `crates/nvs-stdlib/src/mail/oauth.rs:82`.
+  - Settled by reading: the series of `metrics.rs`. A label refuses a `tainted` text, and `rule:observability/past-max-series-a-new-series-is-refused` states the 128 KiB of one key. The cache of `cldr.rs` takes only a pattern the compiler prepared. The three idle pools and the OTLP queue have a fixed number of entries. Nobody doubted it.
   - One `Explore` search listed every store in a `static` or a `thread_local!`. The session read `Core\Topic`, `bus.rs`, the inbox of a connection, the writer of `spool.rs` and the mail accounts, and each is bounded. Nobody doubted it.
-  - Listed and not read by the session: the pools (`crates/nvs-runtime/src/pool.rs:284`, `crates/nvs-stdlib/src/http/pool.rs:66`, `cache.rs:2285`), and whether a pooled connection keeps the room of a large read or write buffer. Also the caches of `regex.rs:1097` (256 patterns, no bytes) and `cldr.rs:701` (64), and the OTLP queue (`crates/nvs-server/src/otlp.rs:340`, 8,192 spans).
+  - Not read: whether a pooled connection keeps the room of a large read or write buffer. Start at each `capacity()` of the inbox: `crates/nvs-db/src/pg.rs:673`, `crates/nvs-db/src/mysql.rs:848`, `crates/nvs-stdlib/src/cache/redis.rs:1049` and `crates/nvs-ldap/src/conn.rs:716`. Also the buffers of `http/transport.rs` and of `tds/wire.rs`, and the size of one span in the OTLP queue (`crates/nvs-server/src/otlp.rs:340`).
   - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
   - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
 - [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
