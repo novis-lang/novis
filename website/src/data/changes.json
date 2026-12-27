@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived"
+      ],
+      "text": "The session file now deletes at most 1,000 expired sessions at a time. Before, one request deleted all of them at once. After a visitor started very many sessions, that delete could take longer than the 5 seconds that other requests wait for the file, and those requests could not save their session."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Imap::open"
       ],

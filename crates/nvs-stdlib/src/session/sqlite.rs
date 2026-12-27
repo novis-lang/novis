@@ -17,8 +17,9 @@
 //!
 //! **An expired head is absent at once and deleted later.** [`load`] reads only a head whose
 //! expiry is still ahead, so expiry needs no sweep to be correct. [`sweep`] deletes the expired
-//! sessions at most once a minute per core, from a write, so the file holds O(live sessions)
-//! rather than O(sessions ever issued) (`rule:http-server/session-expiry-belongs-to-the-store`).
+//! sessions once a minute per core, from a write and a batch at a time, so the file holds O(live
+//! sessions) rather than O(sessions ever issued)
+//! (`rule:http-server/session-expiry-belongs-to-the-store`).
 //!
 //! **The file is Novis's own, so no capability is asked.** The operator chose the data folder, the
 //! name is fixed, and no program-supplied path reaches it; it is `Core\Cache`'s artifact cache
@@ -101,6 +102,14 @@ const PROBES: &[&str] = &[
 /// A minute, because [`load`] already treats an expired row as absent: the sweep only bounds the
 /// file's size, and a minute of expired rows is nothing beside `[session] short_lived`'s two hours.
 const SWEEP_EVERY: Duration = Duration::from_secs(60);
+
+/// How many sessions one [`sweep`] deletes at most.
+///
+/// A sweep has the file's write lock, and every other writer waits for it no longer than the busy
+/// timeout. A client with no login can make as many sessions as it sends requests, and they all
+/// expire together. Deleting a million of them at once takes longer than that timeout, so the
+/// session writes of other requests would fail.
+const SWEEP_BATCH: u64 = 1000;
 
 /// How many prepared statements one connection keeps: about the twenty-five this module runs.
 const STATEMENTS: usize = 28;
@@ -359,13 +368,17 @@ fn atomically<T: Send + 'static>(
 
 /// Runs a due [`sweep`] on `held`'s connection, after a write.
 ///
+/// A sweep that deleted a whole batch may have left more, so this core's next write sweeps again.
+/// A write adds one session at most and such a sweep deletes [`SWEEP_BATCH`], so the expired rows
+/// of any burst go away within a few writes.
+///
 /// # Errors
 ///
 /// As [`load`].
 fn swept(held: &mut Held, now: i64) -> io::Result<()> {
     if held.swept.is_none_or(|last| last.elapsed() >= SWEEP_EVERY) {
-        sweep(&held.conn, now)?;
-        held.swept = Some(Instant::now());
+        let deleted = sweep(&held.conn, now)?;
+        held.swept = (deleted < SWEEP_BATCH).then(Instant::now);
     }
     Ok(())
 }
@@ -691,26 +704,41 @@ pub(crate) fn take(
     })
 }
 
-/// Deletes every session whose expiry is at or before `now`, its entries first and then its head,
-/// and returns how many heads it deleted.
+/// Deletes the sessions that expired first among those whose expiry is at or before `now`,
+/// [`SWEEP_BATCH`] at most, and returns how many it deleted.
 ///
-/// Two statements and no transaction: an entry is deleted only while its head is expired, and a
-/// head an [`issue`] takes over between the two is live again and stays.
+/// Both statements pick the sessions with the same query, and one transaction keeps its answer the
+/// same for both: no [`issue`] takes a head over in between. The query reads the index on the
+/// expiry alone, in its order, so it stops after the batch.
 ///
 /// # Errors
 ///
 /// As [`load`].
 fn sweep(conn: &SqliteConn, now: i64) -> io::Result<u64> {
-    drop(conn.query(
-        "DELETE FROM nvs_session_entries WHERE (app, id) IN \
-         (SELECT app, id FROM nvs_session_heads WHERE expires_at <= ?1)",
-        vec![SqliteValue::Int(now)],
-    )?);
-    let rows = conn.query(
-        "DELETE FROM nvs_session_heads WHERE expires_at <= ?1",
-        vec![SqliteValue::Int(now)],
-    )?;
-    Ok(rows.affected())
+    let batch = || {
+        vec![
+            SqliteValue::Int(now),
+            SqliteValue::Int(SWEEP_BATCH.cast_signed()),
+        ]
+    };
+    let (entries, heads) = (batch(), batch());
+    atomically(conn, move |conn| {
+        drop(conn.query(
+            "DELETE FROM nvs_session_entries WHERE (app, id) IN \
+             (SELECT app, id FROM nvs_session_heads WHERE expires_at <= ?1 \
+              ORDER BY expires_at, app, id LIMIT ?2)",
+            entries,
+        )?);
+        let deleted = conn
+            .query(
+                "DELETE FROM nvs_session_heads WHERE (app, id) IN \
+                 (SELECT app, id FROM nvs_session_heads WHERE expires_at <= ?1 \
+                  ORDER BY expires_at, app, id LIMIT ?2)",
+                heads,
+            )?
+            .affected();
+        Ok((true, deleted))
+    })
 }
 
 /// Closes this thread's connection, so a case's scratch directory can be deleted.
@@ -753,7 +781,9 @@ mod tests {
     use std::time::Duration;
 
     use super::super::{Clocks, Entries, LongKeys, Whole};
-    use super::{BEFORE_LAYOUT, Changes, closed, issue, load, rows, save, sweep, take, with};
+    use super::{
+        BEFORE_LAYOUT, Changes, SqliteValue, closed, issue, load, rows, save, sweep, take, with,
+    };
 
     /// No long-lived key.
     static SHORT_ONLY: LongKeys = LongKeys::new();
@@ -1211,6 +1241,54 @@ mod tests {
         let deleted = with(&path, |held| sweep(&held.conn, now)).expect("the sweep");
         assert_eq!(deleted, 1);
         assert_eq!(rows(&path), 1);
+        assert_eq!(keys_under(&path, LIVE), Some(live));
+        closed();
+    }
+
+    /// A burst of sessions that expired together is deleted a batch per write, so no write has
+    /// the file's lock for the whole burst. The writes after it delete the rest.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_burst_of_expired_sessions_is_deleted_a_batch_per_write() {
+        const LIVE: &str = "LwXe2PmA5tKz1QvR3sYbNq";
+        let batch = i64::try_from(super::SWEEP_BATCH).expect("a small batch");
+        let (_dir, path) = store("session-burst");
+        let live = entries(&[(b"state", b"live")]);
+        let hour = Duration::from_secs(3600);
+        assert!(issued(&path, LIVE, &live, hour));
+        with(&path, |held| {
+            for statement in [
+                "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?1) \
+                 INSERT INTO nvs_session_heads SELECT x'61', 'gone' || i, i, NULL, i, 0 FROM n",
+                "INSERT INTO nvs_session_entries SELECT app, id, x'6b', x'76', 0 \
+                 FROM nvs_session_heads WHERE expires_at <= ?1",
+            ] {
+                drop(
+                    held.conn
+                        .query(statement, vec![SqliteValue::Int(2 * batch + 1)])?,
+                );
+            }
+            held.swept = None;
+            Ok(())
+        })
+        .expect("the burst is written");
+
+        for left in [batch + 2, 2, 1, 1] {
+            let changes = setting(b"state", b"live");
+            assert!(save(&path, APP, LIVE, &changes).expect("the save"));
+            assert_eq!(rows(&path), left, "one write deletes one batch at most");
+        }
+        let entries_left = with(&path, |held| {
+            let sql = "SELECT COUNT(*) FROM nvs_session_entries";
+            Ok(held.conn.query(sql, Vec::new())?.next_row())
+        });
+        assert!(
+            matches!(
+                entries_left.expect("the count").as_deref(),
+                Some([SqliteValue::Int(1)])
+            ),
+            "an entry goes with its session"
+        );
         assert_eq!(keys_under(&path, LIVE), Some(live));
         closed();
     }

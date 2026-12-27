@@ -14082,6 +14082,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/session/sqlite.rs",
+      "path": "expired sessions of the session file are deleted a batch per write, so no request has the file's write lock for a whole burst",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/session/sqlite.rs::a_burst_of_expired_sessions_is_deleted_a_batch_per_write"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cache.rs",
       "path": "the entries of the memory cache take no more memory than `max_size`, however small each one is",
       "state": "guarded",
