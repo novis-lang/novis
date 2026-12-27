@@ -392,7 +392,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-**A received mail stops at the memory limit while it is parsed.** It was a hole, and its entry has a vector. On the old code a request held 58 MB under a limit of 4 MiB, for 2 MB of lines `x:`. It held 32 MB under a limit of 8 MiB, for 15 signed layers around 1 MB.
+**The last session changed no code.** It read the suspects of the first item of `### Next` and wrote the plan there. The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is the one 8f5b2cbd63 is recorded to fix. After a fetch, that commit is still not in `origin/main`, so the acceptance sweep names the run until a push. **A received mail stops at the memory limit while it is parsed.** It was a hole, and its entry has a vector. On the old code a request held 58 MB under a limit of 4 MiB, for 2 MB of lines `x:`. It held 32 MB under a limit of 8 MiB, for 15 signed layers around 1 MB.
 
 - `mail_parser::growth::with` (`vendor/mail-parser/src/growth.rs`) sets a function that each table asks before it grows. `parse` (`crates/nvs-stdlib/src/mail/receive.rs`) gives it `affords`. `bodied` asks before each copy of a part. `parse_within` gives the `FATAL`, and `Message::parse`, the fetch of a mailbox and the search of a directory use it.
 - `a_parse_stops_at_the_memory_limit_while_it_reads` (`receive/tests.rs`) and `nested_signed_layers_stop_at_the_memory_limit` (`receive/smime/tests.rs`) were red on the old code and are green. The first covers headers, addresses and ids. A `Content-Type` has at most 1,000 parameters already.
@@ -422,12 +422,21 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
 - [ ] **First: the other readers that take many times their input and never ask the memory limit.** Start at `crates/nvs-stdlib/src/mail/receive/outlook/rtf.rs:285`. A reader reported each of these from the code. The ratios are its estimates, and none was run. Test each as `a_parse_stops_at_the_memory_limit_while_it_reads` (`mail/receive/tests.rs`) does, red first. `affords` before each growth is the fix of the mail.
 
-  - `mail/receive/outlook/rtf.rs:285`: each `{` pushes a `Group` of 16 bytes with no bound, after the RTF is unpacked. About 140 times the packed RTF. A `winmail.dat` reaches it too.
-  - `crates/nvs-stdlib/src/markdown.rs:1643`: `tree_with` builds the items, a tree and the HTML. Up to about 200 times for very short lines.
-  - `crates/nvs-stdlib/src/xml.rs:2601`: `instance_polled` builds the nodes of `Core\Xml::parse` and `Core\Html::parse` and reads the deadline alone. About 50 times.
-  - `crates/nvs-stdlib/src/uri.rs:3502`: `parse_query` asks for nested arrays alone, and a form of a request uses it. About 10 to 20 times. Whether `request_body` makes that small enough was not checked.
-  - `crates/nvs-stdlib/src/imap/session.rs:916`: a line of 8 MiB becomes a tree, about 30 times. `:482` copies a message twice.
-  - Smaller: `mail/receive/outlook.rs:394` (16 to 24 times), `mail/receive/uuencode.rs:30` (17 times, and `bodied` asks for the text's length alone), `zip.rs:1418` and `:1089`, and `html.rs:2680`, where `sanitize` has two trees.
+  The last session read the code of the first four and planned the fix. It wrote no code and no test, and it ran nothing. Take them in three slices, and write the tests of all three before one red run.
+
+  - Shared by all: one helper beside `affords` (`crates/nvs-runtime/src/budget.rs:2002`) that asks for the block a full `Vec` doubles to. `affords_entry` (`crates/nvs-runtime/src/beneath.rs:65`) and `has_room` (`vendor/mail-parser/src/growth.rs`) are that arithmetic already.
+  - **Slice 1, the Outlook file and uuencode.**
+    - `mail/receive/outlook/rtf.rs:285`: each `{` pushes a `Group` of 16 bytes with no bound, after the RTF is unpacked. Ask before `groups`, `pending` and `html` grow, and return `None` after a refusal. Ask also in `decompress` for the `MELA` copy and for `raw_size`. A `winmail.dat` reaches it too.
+    - `mail/receive/outlook.rs`: ask in `Compound::stream` for `declared`, in `value` for its copy, in `Props::text`, in `by_value`, and in `opaque_content` before `smime::content`. In `decode`, ask for three times the input where it is not ASCII, which is what `encoding_rs` is believed to reserve. Its source was not read.
+    - `Compound::rebuilt` (`outlook.rs:457`) writes into a `Cursor<Vec<u8>>` that doubles. A small writer whose `write` asks first and returns an `io::Error` bounds it.
+    - `mail/receive/uuencode.rs:30`: `cut` and `decoded` make a table of 16 bytes per line. Walk the lines in place instead, which needs no table, and ask before `data` grows.
+    - Tests: `outlook/tests.rs` with `Fixture`, `stored` and a limit of 4 MiB, for 900 KB of `{`, for an embedded message of 3 MB and for 1 MB of `0x80` as the HTML. In `uuencode/tests.rs`, 1 MB of empty lines after a `begin` line.
+  - **Slice 2, the query and the node tree. Measure first, because both may be no hole.** `NvsArray::set` and `append` ask when their table grows (`may_grow`, `crates/nvs-runtime/src/array.rs:2251`), so only what is made between two growths passes the limit.
+    - `parse_query` (`crates/nvs-stdlib/src/uri.rs:3496`): a test with 200,000 short pairs under 4 MiB shows by how much. An ask per pair is the fix. Whether `request_body` makes the input small enough was not checked.
+    - `built_tree` (`crates/nvs-stdlib/src/xml.rs:2618`) has nodes of many bytes and table slots of 16. Ask once per node where `deadline` is `Some`. `instance_of` has no fault to give, so it stays as it is. `instance_polled` must then return `ctx.memory_breach()` before its "internal error".
+  - **Slice 3, `tree_with` (`crates/nvs-stdlib/src/markdown.rs:1643`).** Up to about 200 times for very short lines. An ask per event bounds the tree. `Parser::new_ext` builds all block items before the first event, by the session's knowledge of `pulldown-cmark` and not by its source. That part needs an ask before the call, from a count of lines and special characters, or a patch of the crate.
+  - `crates/nvs-stdlib/src/imap/session.rs:916`: a line of 8 MiB becomes a tree, about 30 times. `:482` copies a message with `to_vec` while `held` still has it, so twice its size.
+  - Smaller, and not read by the session: `zip.rs:1418` and `:1089`, and `html.rs:2680`, where `sanitize` has two trees.
   - Not read by the reader: `html/attributes.rs`, `xml/selector.rs`, `callbacks.rs`, `groups.rs` and `autolink.rs` of `markdown`, `each.rs` and `pieces.rs` of `json`, `imap/directory.rs`, and the limits of `tungstenite`.
 - [ ] **Second: a search for the cause of the closed standard error.** Start at `crates/nvs-cli/src/serve/exporters.rs:253`. `println!` there and in `:281` runs in a reload, so a closed standard output may end that task. A client does not cause it. Look for another panic that a client can cause in a task that serves more than one connection.
 - [ ] **The rest of the search for the event stream's cause, and of the server's reader.** Start at `crates/nvs-stdlib/src/multipart.rs:102`.
