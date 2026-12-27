@@ -97,6 +97,36 @@ fn a_log_handler_that_never_ends_does_not_keep_nvs_run() {
     assert!(said.contains("the order fails"), "{said}");
 }
 
+/// `rule:errors/escalation-ladder`: a program that a time limit stopped escalates to the
+/// `[log] handler`, as an uncaught throw does. The handler reports it alone, so the run does
+/// not print the `FATAL` too. Where the handler fails, the run prints it.
+#[test]
+fn a_log_handler_reports_a_program_that_a_time_limit_stopped() {
+    let endless = "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n";
+    let handler =
+        "<?nvs\necho \"handled: \", Core\\Script::arguments()[\"message\"] as string, \"\\n\";\n";
+    for (case, limit) in [
+        ("handler-cpu-time", "cpu_time = \"500ms\""),
+        ("handler-wall-time", "wall_time = \"500ms\""),
+    ] {
+        let said = run_handled(
+            case,
+            endless,
+            handler,
+            &format!("[limits]\n{limit}\n[log]\nhandler = \"report.nvs\"\n"),
+        );
+        assert_eq!(said.matches("handled: ").count(), 1, "{case}: {said}");
+        assert!(!said.contains("FATAL: "), "{case}: {said}");
+    }
+    let said = run_handled(
+        "handler-fails-after-a-limit",
+        endless,
+        "<?nvs\nthrow new RuntimeError('the handler fails');\n",
+        "[limits]\ncpu_time = \"500ms\"\n[log]\nhandler = \"report.nvs\"\n",
+    );
+    assert_eq!(said.matches("FATAL: ").count(), 1, "{said}");
+}
+
 /// `./nvs.toml` in the working directory is read, and a `--config` flag reads
 /// its own file *instead*: a broken `./nvs.toml` stops a plain run with its
 /// diagnostic, and the same run with `--config` never opens it. A named file

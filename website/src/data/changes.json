@@ -1,5 +1,12 @@
 {
   "entries": [
+  {
+   "kind": "fixed",
+   "features": [
+    "directive:log.handler"
+   ],
+   "text": "Under `nvs run`, the script in `[log] handler` now also runs after `cpu_time` or `wall_time` stopped the program. Before, it ran only after an uncaught error."
+  },
     {
       "kind": "fixed",
       "security": true,

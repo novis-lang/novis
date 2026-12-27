@@ -2231,8 +2231,8 @@ impl nvs_runtime::inproc::Answering for UnderTest {
 
 /// The exit code of a `Core\Test::run` child whose entry ended with `status`,
 /// as `nvs run` gives it: `n` for `exit(n)`, as its low byte, and `1` for an
-/// uncaught error or a `FATAL`. An uncaught error is reported on the child's
-/// standard error as `nvs run` reports one, after its handlers. Nothing is left
+/// uncaught error or a `FATAL`. Either is reported on the child's standard error
+/// as `nvs run` reports one, after its handlers. Nothing is left
 /// pending, so the child ends the way `exit` ends one and the test goes on
 /// (`rule:testing/a-test-runs-a-command`).
 fn ended(ctx: &mut nvs_runtime::Ctx, status: i32) -> i64 {
@@ -2240,13 +2240,17 @@ fn ended(ctx: &mut nvs_runtime::Ctx, status: i32) -> i64 {
     if status == nvs_runtime::EXITED {
         return ctx.exit_code() & 0xFF;
     }
+    let cancelled = ctx.cancelled();
     let thrown = ctx.take_thrown();
     if status == nvs_runtime::THROWN {
         ctx.run_uncaught_handler(&thrown);
-        let record = nvs_runtime::floor::uncaught(&thrown);
-        if !nvs_host::ladder::escalate(ctx, &record) {
-            let _ = ctx.write_diagnostic(nvs_render::plain::render(&record).as_bytes());
-        }
+    }
+    let record = nvs_runtime::floor::uncaught(&thrown);
+    if !cancelled && nvs_host::ladder::escalate(ctx, &record) {
+        return 1;
+    }
+    if status == nvs_runtime::THROWN {
+        let _ = ctx.write_diagnostic(nvs_render::plain::render(&record).as_bytes());
     } else {
         let _ = ctx.write_diagnostic_text(&format!("FATAL: {}\n", thrown.message()));
     }

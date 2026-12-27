@@ -3573,6 +3573,9 @@ fn run_run(
     // borrowed by it, and everything reported below is read off that one.
     let status: std::rc::Rc<std::cell::Cell<Option<Result<(), i32>>>> =
         std::rc::Rc::new(std::cell::Cell::new(None));
+    // The message of a `FATAL` that no `[log] handler` reported, which the task
+    // leaves for the report below.
+    let unreported: std::rc::Rc<std::cell::Cell<Option<String>>> = std::rc::Rc::default();
     // Read off the context while it is still here, because the spawn below
     // moves it into the task: the handle is what a sampler stops this run
     // through, and it carries the ceiling the sampler charges against. It is the
@@ -3589,6 +3592,7 @@ fn run_run(
     nvs_runtime::spool::keep_output(&ctx);
     let root = sched.spawn(ctx, nvs_runtime::TaskRoot::Request, {
         let status = std::rc::Rc::clone(&status);
+        let unreported = std::rc::Rc::clone(&unreported);
         let workers = workers.clone();
         let script = path.display().to_string();
         let unit = std::sync::Arc::clone(&unit);
@@ -3676,6 +3680,18 @@ fn run_run(
                 // same live `Throwable` tier 2 was.
                 nvs_stdlib::script::run_exit_hooks(ctx, outcome, Some(&thrown));
             } else {
+                // `rule:errors/escalation-ladder`: a `FATAL` climbs the ladder from tier 3,
+                // because tier 1 ran where the limit was found and tier 2 is for a throw
+                // alone. It happens inside the task for the reason the arm above gives. The
+                // message is printed after the run, once the program's output is flushed.
+                if outcome == Err(nvs_runtime::FATAL) {
+                    let cancelled = ctx.cancelled();
+                    let thrown = ctx.take_thrown();
+                    let record = nvs_runtime::floor::uncaught(&thrown);
+                    if cancelled || !nvs_host::ladder::escalate(ctx, &record) {
+                        unreported.set(Some(thrown.message()));
+                    }
+                }
                 // `exit` drains the queue and a `FATAL` runs none of it —
                 // `nvs_stdlib::script::run_exit_hooks` is the one place that
                 // decides which, per `rule:observability/three-endings-fire-the-exit-queue` and `rule:observability/a-fatal-and-a-cancellation-run-no-exit-hook`, so this arm asks
@@ -3988,11 +4004,12 @@ fn run_run(
         // here is the status a shell reads.
         Err(status) if status == nvs_runtime::THROWN => ExitCode::FAILURE,
         Err(_) => {
-            // A `FATAL`, which never reaches tiers 1 and 2 (`rule:errors/panics-bypass-user-code`) and
-            // does not yet reach tier 3 either. The honest report is still the
-            // message the runtime recorded; a `FATAL` has no backtrace by
-            // design, so there is nothing else to say about one.
-            eprintln!("FATAL: {}", ctx.take_thrown().message());
+            // A `FATAL` was offered to the `[log] handler` inside the task. Only
+            // one that no handler reported left its message, and that message is
+            // the whole report, because a `FATAL` has no backtrace by design.
+            if let Some(message) = unreported.take() {
+                eprintln!("FATAL: {message}");
+            }
             ExitCode::FAILURE
         }
     };

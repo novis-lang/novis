@@ -390,6 +390,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 134 `unexamined` rows. 68 rows of `limits` are `guarded` now, and 20 are not.
 
+- **Under `nvs run`, a program that `cpu_time` or `wall_time` stopped reaches `[log] handler`** (the `FATAL` arm inside the task of `run_run`, `crates/nvs-cli/src/main.rs`). `Core\Test::run` does the same (`ended`,
+  `crates/nvs-cli/src/runner.rs`), and no test covers that. `a_log_handler_reports_a_program_that_a_time_limit_stopped` (`run_command.rs`) ran by name and is green. A program that `memory` stopped still prints only its `FATAL`. It was run.
 - **A `[log] handler` is the root of a tree of its own, and the watchdog stops it at its limits** (`handler_isolate`, `crates/nvs-runtime/src/ctx/isolate.rs`, and `own_tree`, `crates/nvs-host/src/isolate.rs`). It was a hole, and its entry has a vector. `budget::settle_turn` puts the failing tree's balance back, so the planned `Made::taken` and `takes_over` were not needed. Three new tests were red on the old code and are green, each run by name: `a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on` and `a_log_handler_reports_a_request_that_a_time_limit_stopped` (`crates/nvs-cli/tests/serve_isolation.rs`), and `a_log_handler_that_never_ends_does_not_keep_nvs_run` (`run_command.rs`). The 8 tests of `crates/nvs-host/tests/limits.rs` with `handler` in their name are green too. No test covers `settle_turn`, or a breakpoint in a handler script.
 
 - **A database connect with no `timeout` ends after 30 seconds** (`opens_by`, `crates/nvs-stdlib/src/db/open.rs`, `DB_CONNECT_TIMEOUT`). The lookup and the handshake take the default. The slot wait and the filed statement limit do not. All four drivers lift the limit after the handshake. `crates/nvs-cli/src/worker.rs` and `schema.rs` have a limit of their own for the handshake (`CONNECT_DEADLINE`). Their lookup (`address_of`, `crates/nvs-cli/src/queue.rs:509`) has none. That was read, not run. It is no hole by `SECURITY.md`, so the entry has no vector. `an_open_with_no_timeout_ends_at_the_default` ran by name and is green. It was not run on the old code.
@@ -402,7 +404,6 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 - **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
   shipped code sent one, so it was no hole. One test did, and it is changed. `Descriptions::new` is `unsafe` now. Two readers read the nine `unsafe impl`, and the second found each suspect safe but one, in `### Backlog`.
   The build and clippy are green, and the four tests (three new, one changed) ran by name. The other guards of the row did not run.
-- Not run for the fix of the lent slot: a handler of `Core\Signal`, the `[log] handler` wait and a debugger's stop inside a lent call. No test covers them, or the internal error of a hold with no call.
 
 - **The suspect of `TaggedWidenToFloat` was a real gap, and it is fixed** with `Helper::returns_its_argument`. After `T::take($c ? $x : $x)` the debug slot of `$x` named the value after its last release. Its test was red before the fix. `helper_takes.rs` finds another such helper. Not done: a run under `nvs dap`. The entry in `changes.json` of a4756692a8, which is in no remote branch, covers this fix too.
 - **The search for the same cause is done, by one reader.** It found the suspect of `is array<T>`, which was a hole. By reading, it found these safe: `drop_loop_reference`, the late-init wait, hooked and observed properties, `foreach`, `await`, `DeprecationCheck` and `EchoStr`. It did not read `reuse.rs`, `mutate.rs`, `by_file.rs`, most of `generator.rs`, `exception.rs` and `anon_fn.rs` of the lowering, the element write and `unset` paths of `stmt.rs`, the rewrites of `forms.rs`, or `callable_call_body`.
@@ -411,7 +412,6 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it.
 - Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads.
 - **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
-- Not settled: whether a `class<T>` value may cross into an isolate of another unit.
 
 - The nightly run 51927159047 is red on `7d05d59a4c` in `every_malformed_wire_request_kind_grows_nothing` alone, 2607 bytes above the first reading. 8f5b2cbd63 fixes that on the local `main` and is not in `origin/main`, so a nightly run stays red until a push.
 
@@ -419,13 +419,19 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a program under `nvs run` that a limit stopped never reaches `[log] handler`.** `crates/nvs-cli/src/main.rs:3668` calls `ladder::escalate` for a throw. The `Err(_)` arm near `main.rs:3990` prints the `FATAL` after the
-  scheduler ended, when no isolate can start. `rule:errors/escalation-ladder` says that a `FATAL` escalates. It was run with `cpu_time = "500ms"`: the run printed the `FATAL` and no line of the handler. The `wall_time` case did not run.
-  - Escalate inside the task, where the throw does, and let the arm print only when the handler did not report. The process still ends with a failure status.
-  - The test goes beside `a_log_handler_that_never_ends_does_not_keep_nvs_run` and uses `run_handled`: an endless loop under `cpu_time` and under `wall_time`, and a handler whose `Core\Log::write` line must be in the output.
-  - It is no hole by `SECURITY.md`, because the `FATAL` is reported. So its entry has no vector.
-- [ ] Search for the cause of the fixed handler once more: other user code on a tree that nobody publishes to the watchdog (`crates/nvs-host/src/watchdog.rs:758`, `publish_here`). Look at each caller of `spawn_root`, `spawn_child`, `Isolate::start`, `Ctx::reroot` and `run_deferred` in
-  `nvs-host`, `nvs-server` and `nvs-cli`: a scheduled run, a job, after-response work, a signal handler and the test runner. A search was started and its result was not read.
+- [ ] **First (`crates/nvs-host/src/isolate.rs:962`): no clock reads the tree of a scheduled run or of a queue job, so `cpu_time` and `wall_time` seem not to stop an endless one.** A reader found it, and the session read the code below. Nothing was run, so it is not confirmed.
+  Such a loop would keep the core from every request on it. If the test confirms that, it is a hole, and its entry has a vector. Write the red test first.
+  - The test goes beside `a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on` (`crates/nvs-cli/tests/serve_isolation.rs:1171`): one worker, `cpu_time = "500ms"`, and a `[[schedule]]` entry with `on = "start"` whose
+    script loops. A request must then get its answer. A second case pushes a looping job on a SQLite queue (`crates/nvs-cli/tests/live_config.rs:1052`), and a third one does so under `nvs run`. A job that follows must run.
+  - `own_tree` (`Isolate::start`, `crates/nvs-host/src/isolate.rs:962`) is true for a connection and a handler alone. `Scheduled::isolate` (`crates/nvs-cli/src/serve.rs:2519`) and `run` of `crates/nvs-cli/src/worker.rs:1695` give no `watched_by`.
+  - A proposed fix: `own_tree` is also true for `RunKind::Schedule` and `RunKind::Job`, and that isolate states the tree's CPU ceiling, with the entry's narrowing, as `root_a_connection` does (`crates/nvs-runtime/src/ctx/safepoint.rs:201`).
+  - A schedule's fire has a fresh context (`crates/nvs-server/src/schedule.rs:1415`). A worker keeps one context for all jobs, so a raised flag would stop its next job. `Ctx::reroot` before each `configure` (`worker.rs:913`) gives each job a tree. Look
+    at what a `wall_time` in that tree does to the worker's own statements after the job.
+  - `publish_here` publishes nothing on a thread with no registration. `nvs run` registers its thread (`main.rs`, `register_requests`), and `nvs serve` does so at `serve.rs:1337`, where a CPU can be named.
+  - The same reader named two places of `nvs test`: a request to a `#[Test(server: true)]` server (`runner.rs:4819`, `:5267`) and the class hooks (`runner.rs:1122`, `:3587`). It called requests, connections, after-response work, `Core\Test` children and
+    placed children safe. It did not read the mutation runner, the debugger, the LSP or `slice.rs`.
+- [ ] A program that `limits.memory` stopped under `nvs run` does not reach `[log] handler`: `escalate` (`crates/nvs-host/src/ladder.rs:129`) returned `false`. The cause is not known. Run: `memory = "8M"` and a loop that appends
+  `Core\Str::repeat("x", 1000)` to an array. Look at `resolve`, which compiles the handler before `Reporting::begin`, and at whether a served request has the same gap. Then add the case to the test of the time limits.
 - [ ] Judge (`crates/nvs-host/src/ladder.rs:209`): `handler_reserve_time` is CPU time, so a handler that only waits is ended by a written `wall_time` alone. It keeps one of the four places of its core, and the floor writes the records past them.
 - [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), 20 of them.
   - **The ports are no limit.** They choose the address: `mail.<name>.port` (`crates/nvs-stdlib/src/mail/mod.rs:2600`) and `imap.<name>.port` (`crates/nvs-cli/tests/client_relax.rs:709`). Their rows are still `unexamined`.
@@ -451,6 +457,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the handler after a time limit may be red in these. None of them ran:
+
+- A test that reads `FATAL:` on standard error of a run, or of `Core\Test::run`, with a `[log] handler` in its configuration. The proofs and website stamps of `directive:log.handler`, and `bun nv site --check changes`.
 
 The full gate of the handler's own tree may be red in these. None of them ran:
 
@@ -1172,6 +1182,8 @@ These may be red in the full gate:
 
 ### Backlog
 
+- Not run for the fix of the lent slot: a handler of `Core\Signal`, the `[log] handler` wait and a debugger's stop inside a lent call. No test covers them, or the internal error of a hold with no call.
+- Not settled: whether a `class<T>` value may cross into an isolate of another unit.
 - **The handler of `Core\Fatal::onLimit` may replace a lent slot, and no use after it was found.** 13 probe programs ran on the debug build and on the release binary of December 24: `map`, `filter`, `sort`, a method,
   an element and an element's `map`, each under `limits.cpu_time` and `limits.memory`, and an append that meets the memory limit. Each ended with its `FATAL`. Under the CPU limit the handler replaced the slots and
   stopped before its last line. By reading: each member of `arr.rs` that calls back holds its subject (`Held`), but `difference`, `intersection`, `from` and `shapeAs` were not traced. `nvs_array_append` and
