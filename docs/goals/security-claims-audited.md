@@ -1472,17 +1472,22 @@ From the session before, about the other copies of a mail:
 
 ### State
 
-**`Core\Markdown::fromHtml` stops at the memory limit.** It was a hole, and its entry has a vector. The register has its row.
+**The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
-- `markdown` (`crates/nvs-stdlib/src/markdown/from_html.rs`) runs under one `caught`. Each text and list asks before it grows (`put`, `repeated`, `extended`, `listed`, `lines`). `encoded_href` asks too, for `toHtml` as well.
-- `parsed_of` (`crates/nvs-stdlib/src/xml.rs`) asks before each copy of a node's tree. The `Drop` of `Parsed` copied all nodes onto one list with no ask. It moves whole lists now.
-- `from_html_of_a_text_stops_at_the_memory_limit` and `from_html_of_a_node_stops_at_the_memory_limit` have 31 documents each. Both were red on the old code, up to 12.6 MB past the limit, and are green. The other `from_html` tests are green, and so are the `the_deepest` tests of `nvs-stdlib`. Clippy is green.
-- Not run: the other tests of `xml`, `html` and `markdown`, a release build, and a timing of `fromHtml` and of the new `Drop`. The tree was not searched for another `Drop` that allocates.
+- `TreeBuilderOpts::ask` (`vendor/html5ever/src/tree_builder/mod.rs`) is `afford` in `options()` of `html.rs`. `ask_for_copies` asks before each copy of a tag, and `ask_and_push` before the lists of formatting elements, template modes and table text grow.
+- `each_copy_of_the_tree_builder_stops_at_the_memory_limit` measures the parse alone. Over the whole member, the array of the attributes passes the limit by its old store, 786,432 bytes for 49,152 attributes. That is the bound that the item on the readers states.
+- The panic at `crates/nvs-runtime/src/abi.rs:1258` was `overshoot_backstop`, the check of a debug build. It reported the same 9.4 MB of table text and no second hole.
+
+**`Core\Process::run` and `spawn` ask before they copy the arguments and the variables.** It is a bug and no hole, because no `tainted` text compiles there. `start_size` (`crates/nvs-runtime/src/capability.rs`) is an estimate of what `std` copies: 16 times the text on Windows and 4 times on Unix. It was read and not measured on Unix.
+
+- `Core\Storage::list` puts each name straight into the array, with no list and no second sort of its own. It has no new test.
+- `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs`) measures a member that needs a grant.
+- Not run: clippy, the other tests of `nvs-runtime`, the tests on Linux and macOS, a release build and a timing.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One hole is open, the first item of `### Next`. A test showed it, and that test is not in the tree. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No confirmed hole is open. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1492,18 +1497,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The HTML tree builder copies attributes and table text with no ask.** It is a confirmed hole, and its fix is not written. Start at `vendor/html5ever/src/tree_builder/mod.rs:49` (`TreeBuilderOpts`).
-  - A test over `nvs_core_html_parse::HELPER` was red, and it is not in the tree. `<table>` and 196,608 times `&amp;` held 9.4 MB past the limit. A `<b>` with 49,152 attributes held 0.8 to 0.9 MB past it.
-  - Write it again in `crates/nvs-stdlib/src/html.rs`, beside `each_buffer_of_the_tokenizer_stops_at_the_memory_limit`, as `each_copy_of_the_tree_builder_stops_at_the_memory_limit`, with the same slack. Its documents, with `{tag}` as that `<b>`: `{tag}x`, `<p>{tag}x</p><p>y</p><p>z`, `{tag}<p>x</b>y`, `<i>{tag}<p>x</i>y`, and the table.
-  - Plan: a field `ask: fn(usize)` in `TreeBuilderOpts`, as `TokenizerOpts` has it, set to `afford` beside the tokenizer's in `html.rs`. Ask before each copy of a `Tag` (`:910`, `:1018`, `:1233`) and of `attrs` (`:1036`, `:1069`, `:1257`, `:1790`), and before the push at `rules.rs:1141`.
-  - The same run printed a second panic, at `crates/nvs-runtime/src/abi.rs:1258`. Its cause was not looked for. Read it first.
-- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/process.rs:786`: `argv_of` and `env_of` (`:941`) copy each text with no ask, for `run` and `spawn`. Read, not run.
-  - Not opened by the search: `cli.rs` `options_of` (`:1930`), `log.rs` `named` (`:384`), `db/row.rs`, `db/column.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs`, `session.rs` past `:2047`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
+- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:1930`: `options_of` copies the values of a menu into a `Vec` with no ask, 16 bytes each. `named` (`crates/nvs-stdlib/src/log.rs:384`) copies each key of the `fields` a second time. Both were read and not run.
+  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`. Read these first: `key_of(...).to_vec()` (`cache.rs:3065`), `names_of` and `errors` (`queue.rs:4254`, `:2437`), the rows of `queue.rs` (`:6193`, `:6318`, `:6445`, `:6581`), and the entries of a session (`session.rs:1316`, `:2148`).
+  - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
-- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/storage.rs:604`: `Core\Storage::list` keeps each name of a folder with no ask. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/io.rs:1`, past the readers of an open file. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. Of `io.rs`, only the readers of an open file are done. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
