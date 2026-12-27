@@ -1,0 +1,79 @@
+# The published manifest of mail-parser 1.0.4, without its examples, tests, benches, dev-dependencies and
+# their profile, whose files are not copied. The root `Cargo.toml` names the patches in its
+# `[patch.crates-io]` table.
+
+[package]
+edition = "2024"
+rust-version = "1.98"
+name = "mail-parser"
+version = "1.0.4"
+authors = ["Stalwart Labs <hello@stalw.art>"]
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Fast and robust e-mail parsing library for Rust"
+homepage = "https://github.com/stalwartlabs/mail-parser"
+readme = "README.md"
+keywords = [
+    "email",
+    "mail",
+    "parser",
+    "parse",
+    "mime",
+]
+categories = [
+    "email",
+    "parser-implementations",
+]
+license = "Apache-2.0 OR MIT"
+repository = "https://github.com/stalwartlabs/mail-parser"
+
+[features]
+default = []
+full_encoding = ["dep:encoding_rs"]
+serde = ["dep:serde"]
+
+[lib]
+name = "mail_parser"
+path = "src/lib.rs"
+
+[dependencies.encodify]
+version = "1.0"
+
+[dependencies.encoding_rs]
+version = "0.8"
+optional = true
+
+[dependencies.hashify]
+version = "0.3"
+
+[dependencies.memchr]
+version = "2.8"
+
+[dependencies.serde]
+version = "1.0"
+features = ["derive"]
+optional = true
+
+[dependencies.simdutf8]
+version = "0.1"
+
+[lints.clippy]
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "deny"
+
+[lints.rust]
+unsafe_code = "deny"
+unsafe_op_in_unsafe_fn = "deny"
+
+[lints.rust.rust_2018_idioms]
+level = "deny"
+priority = -1
+
+[lints.rust.unexpected_cfgs]
+level = "warn"
+priority = 0
+check-cfg = ["cfg(mail_parser_checked_str)"]

@@ -15253,6 +15253,12 @@
     {
       "claim": "Supply chain",
       "table": "vendor",
+      "path": "vendor/mail-parser",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Supply chain",
+      "table": "vendor",
       "path": "vendor/parking_lot_core",
       "state": "unexamined"
     },

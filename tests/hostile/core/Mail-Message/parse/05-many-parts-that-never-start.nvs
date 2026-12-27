@@ -1,0 +1,30 @@
+<?nvs
+// Attack: a sender writes a message with 980 parts, and each part names a separator that never appears.
+// `parse` should not search the whole message for each part, so the program ends before its CPU time limit.
+// hostile: timeout-ms 60000
+
+use Core\Mail\Message;
+
+// 1. Build the parts. Two separators take turns, so the last search never helps the next one.
+array<string> $parts = [];
+for (uint $part = 0; $part < 980; $part++) {
+    string $name = $part % 2 == 0 ? 'c' : 'd';
+    $parts[] = "x--b\r\nContent-Type: multipart/mixed; boundary={$name}\r\n\r\n";
+}
+string $head = "Subject: many parts\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n";
+
+// 2. Add 24 MB of lines that look like the start of a separator.
+string $raw = $head . Core\Str::join($parts, '') . Core\Str::repeat("--\n", 8000000);
+echo '1 ', Core\Str::length($raw), "\n";
+
+// 3. Set the CPU time limit of the whole program to 8 seconds, then read the message twice.
+Core\Config::set('limits.cpu_time', '8s');
+for (uint $round = 0; $round < 2; $round++) {
+    Message $message = Message::parse($raw);
+    echo '2 ', $message->subject(), "\n";
+}
+
+// 4. Read a separator of 500 KB that has line breaks in it, before many lines that begin like it.
+string $long = "Content-Type: multipart/mixed; boundary*=us-ascii''" . Core\Str::repeat('%0A--', 100000)
+    . "z\r\nSubject: long separator\r\n\r\n" . Core\Str::repeat("\n--", 300000);
+echo '3 ', Message::parse($long)->subject(), "\n";

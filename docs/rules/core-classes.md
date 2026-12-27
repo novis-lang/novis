@@ -485,6 +485,11 @@ that reaches it, and the message names the byte offset in the file. The lines be
 given. A read that fails throws `IOError` at its step, and a path that names a folder throws there
 on a platform that opens one.
 
+**A line of any length stops at the request's limits.** The deadline is read once before each read of
+the file, so `cpu_time` and `wall_time` end a step inside one long line. Each byte is searched for a
+line ending once, and a search goes on where the last read stopped, so a line costs time in its length
+alone. A line that is already in the buffer costs neither read.
+
 **The lines are a stream, and a stream is read once.** `Core\IO\Lines` is its own iterator, with
 `iterate()`, `advance()` and `current()`, as `Core\IO\Walk` is. A second loop over the same value
 goes on where the first stopped, and after the end it gives nothing. The file closes at the end of
@@ -565,6 +570,11 @@ path's parts, and one part's program against one name's graphemes. Each pair of 
 once, and one run visits each instruction at most twice per grapheme. So the steps are bounded by
 the pattern's length times the path's length, whatever the pattern is, and the test
 `a_hostile_pattern_takes_steps_bounded_by_pattern_times_path` counts them.
+
+**That product may still be seconds of work, so the match reads the request's deadline** once per
+4,096 units of it, and `walk` once more per pattern it compares. A match that `cpu_time` or
+`wall_time` stops ends the request, and its answer is never used
+([`http-server/time-is-bounded-inside-a-helper`](http-server.md#http-server-time-is-bounded-inside-a-helper)).
 
 **Both parameters are neutral** ([`core-api/qualifier-behaviour-is-declared`](core-api.md#core-api-qualifier-behaviour-is-declared)): the answer is a
 `bool`, which carries no byte of either argument, so a tainted pattern is allowed.
@@ -1035,7 +1045,7 @@ callable is the request's child too, and its placeholder is part of its parent's
 
 | route | the page goes out | each output |
 |---|---|---|
-| normal | once every `later` task has ended | replaces its placeholder in one pass over the body |
+| normal | once every `later` task has ended | replaces its placeholder in one pass over the body, and a placeholder inside another one goes away with it |
 | `#[Core\Route(…, slotted: true)]`, or `Core\Response::sendSlotted()` before the main script ends | when the main script ends, placeholders in place | follows in the same response as a `<template for>` fill, in finishing order, with an inline polyfill sent once |
 
 A slotted route sends nothing before the main script ends, and a slotted request that never calls
@@ -1463,6 +1473,11 @@ is kept. Each active formatting entry carries an order-independent hash of its n
 keyed at random for each parse so a document cannot be written to collide, and the full comparison
 runs only when two hashes match.
 
+A name that is not one of HTML's own is kept once per process, in a set of 4,096 lists with a lock
+each. The copy in `vendor/string_cache` picks the list with a random key. Upstream's key is a constant,
+so a document could put all its names in one list, and other requests waited for that list's lock. A
+limit on the names of a document is declined, because this parse never fails.
+
 **The tree came first and this parse is written against it**, rather than beside it: the tree and the
 builder interface are one implementation, so whichever was built second would otherwise have been
 shaped by the first. `Core\Html::parse` drives `html5ever` through a tree builder of ours straight
@@ -1827,8 +1842,9 @@ header only after a paragraph, and alone it would be indented code. A document t
 opened, and an end tag closes only the innermost one it names. A `script` is read with the parser's
 escape states, so a `</script>` after `<!--` and a nested `<script>` does not end it. A comment, a raw-text element or a tag
 left unfinished when Markdown output follows ends every later boundary. A group after the first is
-rebuilt behind the first group's leading doctype and a `<body>` tag, with its leading whitespace kept,
-so the parser reads it in the mode and place the whole document's parse did. The tokenizer keeps a
+rebuilt behind a `<body>` tag, with its leading whitespace kept, so the parser reads it in the place the
+whole document's parse did. It gets no copy of the document's doctype: the sanitizer's parse is in
+no-quirks mode for every document, and a copy per group would cost the doctype's length each time. The tokenizer keeps a
 group open after a `<p>` and every other element the parser closes on its own, so a document with
 many unclosed `<p>` tags in raw HTML is one group: correct, and costing that document its whole text.
 
@@ -1934,7 +1950,9 @@ a code span, where no backslash can go, is written as its tags, since `[text]:` 
 reference definition.
 
 **Depth.** The walk follows 128 levels of elements, and past that writes an element's text alone. It
-bounds both the native stack and the copy each level makes of its content, which keeps work linear.
+bounds the copy each level makes of its content, which keeps work linear. A tree that nests more than 16
+levels is walked on a stack of its own, because a program may call the member with little of its task's
+stack left. Such a document alone pays the few system calls that stack costs.
 
 **The writing rules.**
 
@@ -2616,7 +2634,12 @@ different name; it is the same refusal restated.
 
 A handler that passes request text to `parse` makes the parser reachable by whoever sent the
 request, so its bounds hold at run time as they do at compile time: nesting past 96 levels stops the
-parse with an error, and once it stops, the rest of the input costs at most one step per token. The
+parse with an error, and once it stops, the rest of the input costs at most one step per token. A type
+declared in a class body, a link of a chain and a `tainted` or `secret` each count as a level. The
+parse ends soon after its first error that no trial can undo, and keeps that error alone. It reads
+`memory`, `cpu_time` and `wall_time` before each statement and once per 1,024 tokens. The parse, the
+walk and the shaping run on a stack of their own of 8 MiB, because the tree may nest several hundred
+levels deep and the program may have used most of its own stack. The
 same seed corpus the parser's fuzz target reads is replayed through `Core\Ast::parse`, and a fuzz
 target of its own drives the member with arbitrary input.
 
@@ -2624,7 +2647,12 @@ target of its own drives the member with arbitrary input.
 charged to the request that called `parse` and freed with the tree. The source's line table is held
 only for the length of the call.
 
+The stack of the parse is reserved for the length of the call, and only the pages it touches are
+committed. Nothing waits during the call, so a core has at most one.
+
 **Declined:**
+- **A check of the program's own stack at each level.** The drop of the parser's tree recurses too and
+  can check nothing, and the same text would then parse or fail by how deep its caller is.
 - **An untyped array for the tree.** That is the `mixed`-shaped shortcut [`types/declaration`](types.md#types-declaration)
   closes everywhere else.
 
@@ -4864,6 +4892,14 @@ the parsed message, per message read, freed with its last reference. An app that
 nothing, and an `.eml` without S/MIME or uuencode pays one type check per part. An opened S/MIME
 layer or a decoded block holds its content once more, which is under the size of its input.
 
+**The parser's work is bounded inside it.** One parse reads no clock and no memory limit, so the copy in
+`vendor/mail-parser` keeps its work in step with the message. One written parameter name gives at most one
+language parameter, because each is a copy of the name. A multipart whose boundary is longer than 256
+bytes is one text part, because each line that starts with `--` is compared with it. RFC 2046 allows 70.
+A multipart whose delimiter never comes scans the rest of the message. After such scans of 32 times the
+message's length, or 64 MiB for a short one, each further multipart is one text part too. Declined: a poll
+of the deadline inside the parser, which is a wider patch and would still not bound the memory.
+
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:
 - `Bounce`: a `multipart/report; report-type=delivery-status` (RFC 3464) with a `failed` recipient.
 - `Delay`: a delivery report with no `failed` recipient and at least one `delayed` one.
@@ -4937,7 +4973,10 @@ broken property, stream or attachment is skipped while the message keeps the res
 rebuilt embedded message below. A declared stream size is never trusted: every read stops at the
 input's length, and a sector chain is followed at most (input length ÷ sector size) steps, so a loop
 stops. A property list can name one stream thousands of times, so all reads of one file together give at
-most 16 times the input's length, and a stream past that is skipped.
+most 16 times the input's length, and a stream past that is skipped. The copy in `vendor/cfb` finds a
+name in a map whose hash has a random key. Upstream's `fnv` has none, so a file could choose names that
+made opening it cost the square of its size. A limit on the number of names is declined, because it would
+refuse a message with many recipients.
 
 **Property values.** Property ids are [MS-OXPROPS]. One code path reads both string forms.
 `PT_UNICODE` (`0x001F`) is UTF-16LE. `PT_STRING8` (`0x001E`) is decoded through `encoding_rs` with

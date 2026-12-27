@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse"
+      ],
+      "text": "A mail with a very long parameter name or many broken parts is now quick to read. Before, such a mail could use memory and CPU time past `memory` and `cpu_time`."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:types/type-aliases"
       ],

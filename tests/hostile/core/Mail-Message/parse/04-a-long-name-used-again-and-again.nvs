@@ -1,0 +1,22 @@
+<?nvs
+// Attack: a sender writes one very long parameter name, and then 999 short values that use it again.
+// `parse` should not copy the name for each value, so the program ends before its CPU time limit.
+// hostile: timeout-ms 60000
+
+use Core\Mail\Message;
+
+// 1. Build a message of about 400 KB.
+string $header = 'Content-Type: a/b; ' . Core\Str::repeat('n', 400000) . "*=a'b';"
+    . Core\Str::repeat("=b';", 999);
+string $raw = $header . "\r\nSubject: long name\r\n\r\nhello";
+echo '1 ', Core\Str::length($raw), "\n";
+
+// 2. Set the CPU time limit of the whole program to 4 seconds, then read the message 20 times.
+Core\Config::set('limits.cpu_time', '4s');
+uint $read = 0;
+for (uint $round = 0; $round < 20; $round++) {
+    if (Message::parse($raw)->subject() == 'long name') {
+        $read++;
+    }
+}
+echo '2 ', $read, "\n";

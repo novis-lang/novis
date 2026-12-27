@@ -357,6 +357,72 @@ fn one_header_gives_at_most_max_list_addresses_and_ids() {
     assert_eq!(parsed.references.len(), MAX_LIST);
 }
 
+/// `n*=a'b';=b';=b';` writes the name `n` once, and the parser gives one language for it. A copy of
+/// the name for each `=b'` would take the length of the name times the number of values. A comment
+/// after the value keeps the name too.
+#[test]
+fn a_parameter_name_gives_one_language_however_often_it_is_reused() {
+    let name = "n".repeat(1000);
+    let raw = format!(
+        "Content-Type: a/b; {name}*=a'b';{}{}\r\n\r\nHi.\r\n",
+        "=b';".repeat(400),
+        "=b'(\r\n ".repeat(400),
+    );
+    let message = mime_parser().parse(raw.as_bytes()).expect("a message");
+    let root = message.root();
+    let content_type = root.content_type().expect("a content type");
+    let languages = content_type
+        .attributes()
+        .filter(|(name, _)| name.ends_with("-language"))
+        .count();
+    assert_eq!(languages, 1);
+}
+
+/// How many files named `f.bin` the message `raw` has.
+fn files_named_f(raw: &str) -> usize {
+    parse(raw.as_bytes())
+        .attachments
+        .iter()
+        .filter(|file| file.name.as_deref() == Some("f.bin"))
+        .count()
+}
+
+/// The parser compares each line that starts with `--` with the boundary, so its length is bounded.
+#[test]
+fn a_boundary_longer_than_256_bytes_opens_no_multipart() {
+    let files = |length: usize| {
+        let boundary = "b".repeat(length);
+        files_named_f(&format!(
+            "Content-Type: multipart/mixed; boundary={boundary}\r\n\r\n--{boundary}\r\n\
+             Content-Disposition: attachment; filename=f.bin\r\n\r\nx\r\n--{boundary}--\r\n"
+        ))
+    };
+    assert_eq!(files(256), 1);
+    assert_eq!(files(257), 0);
+}
+
+/// Each broken part scans the rest of the message. After 32 times its length, or 64 MiB for a short
+/// message, the parser opens no multipart, so a correct one after that is one text part.
+#[test]
+#[cfg_attr(miri, ignore = "it scans 64 MiB")]
+fn broken_multiparts_stop_scanning_after_their_bound() {
+    let files = |broken: usize| {
+        let mut raw = String::from("Content-Type: multipart/mixed; boundary=b\r\n\r\n");
+        for part in 0..broken {
+            let name = ["c", "d"][part % 2];
+            raw += "x--b\r\nContent-Type: multipart/mixed; boundary=";
+            raw += name;
+            raw += "\r\n\r\n";
+        }
+        raw += "x--b\r\nContent-Type: multipart/mixed; boundary=good\r\n\r\n--good\r\n\
+                Content-Disposition: attachment; filename=f.bin\r\n\r\nx\r\n--good--\r\n";
+        raw += &"--\n".repeat(700_000);
+        files_named_f(&raw)
+    };
+    assert_eq!(files(5), 1);
+    assert_eq!(files(60), 0);
+}
+
 /// Every seed under `fuzz/seeds/mail_parse/` parses without a panic, and its instance's slots
 /// fit their types.
 #[test]

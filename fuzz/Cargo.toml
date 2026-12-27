@@ -438,6 +438,7 @@ fancy-regex = { path = "../vendor/fancy-regex" }
 regex-automata = { path = "../vendor/regex-automata" }
 css-inline = { path = "../vendor/css-inline" }
 cfb = { path = "../vendor/cfb" }
+mail-parser = { path = "../vendor/mail-parser" }
 string_cache = { path = "../vendor/string_cache" }
 crossbeam-channel = { path = "../vendor/crossbeam-channel" }
 parking_lot_core = { path = "../vendor/parking_lot_core" }
