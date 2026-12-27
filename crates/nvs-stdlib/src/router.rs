@@ -2077,7 +2077,9 @@ fn capture_text(name: &str, capture: &nvs_runtime::routes::Param) -> Result<Stri
     use nvs_runtime::routes::Param;
 
     Ok(match capture {
-        Param::Text(text) | Param::Parses { text, .. } => crate::uri::decode_capture(text, name)?,
+        Param::Text(text) | Param::Parses { text, .. } => {
+            crate::uri::decode_capture(text, name)?.into_owned()
+        }
         Param::Int(number) => number.to_string(),
         Param::Uint(number) => number.to_string(),
         Param::Decimal(value) => value.to_string(),
@@ -2600,7 +2602,14 @@ nvs_runtime::nvs_helper! {
         // borrows the table the context holds, and [`match_value`] needs the
         // context itself to reach a capture's class, so the answer has to be
         // owned by the time it is handed over.
-        let matched = ctx.routes().and_then(|table| table.match_request(verb, path));
+        let matched = match ctx.routes() {
+            Some(table) => {
+                // The captures of two rows, which `match_request` may hold at once.
+                nvs_runtime::affordable(path.len().checked_mul(2), "Core\\Router::match")?;
+                table.match_request(verb, path)
+            }
+            None => None,
+        };
         match matched {
             Some(matched) => match_value(ctx, &matched),
             None => Ok(Value::null()),
@@ -2643,6 +2652,8 @@ nvs_runtime::nvs_helper! {
         })?;
         let mut verbs = NvsArray::new();
         if let Some(table) = ctx.routes() {
+            // The captures of one row, which `methods_for` fills and drops.
+            nvs_runtime::affordable(Some(path.len()), "Core\\Router::methodsFor")?;
             for verb in table.methods_for(path) {
                 if let Some(ordinal) = method_case(verb) {
                     verbs.append(Value::enum_int(ordinal));
@@ -4870,6 +4881,60 @@ mod tests {
         [template, pattern, params].into_iter().for_each(dropped);
         let (path, query) = link.split_once('?').expect("a signed link carries `_sig`");
         (path.to_owned(), query.to_owned())
+    }
+
+    /// `match` and `methodsFor` take a path of any length. Neither makes a list
+    /// of all its segments, and each copy of a capture asks the memory limit
+    /// first.
+    // covers: Core\Router::match
+    // covers: Core\Router::methodsFor
+    #[test]
+    fn a_match_of_a_long_path_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        use nvs_runtime::OwnedValue;
+        use nvs_runtime::routes::{Route, Routes};
+
+        let row = |verb: &str, path: &str| Route::new(verb, path, "Files::send", None, Vec::new());
+        let table = std::sync::Arc::new(Routes::new(vec![
+            row("Get", "/files/{rest...}"),
+            row("Post", "/files/{rest...}"),
+            row("Get", "/{folder}/{rest...}"),
+            row("Get", "/names/{name}"),
+        ]));
+        let get = Value::enum_int(super::method_case("Get").expect("`Get` is a case"));
+        let past = [
+            ("separators alone", "/".repeat(4 << 20)),
+            ("a rest capture", format!("/files/{}", "a/".repeat(2 << 20))),
+            (
+                "escapes in a rest capture",
+                format!("/files/{}", "%41/".repeat(1 << 20)),
+            ),
+            (
+                "one long segment",
+                format!("/names/{}", "%41".repeat(1 << 20)),
+            ),
+        ]
+        .map(|(name, path)| {
+            let path = OwnedValue::text(&path);
+            let asked = |helper: nvs_runtime::Helper, args: &[Value]| {
+                most_past_the_limit_in(|ctx| {
+                    ctx.set_routes(std::sync::Arc::clone(&table));
+                    if let Ok(answer) = nvs_runtime::call(helper, ctx, args) {
+                        dropped(answer);
+                    }
+                })
+            };
+            (
+                name,
+                asked(super::nvs_core_router_match::HELPER, &[get, path.get()]),
+                asked(super::nvs_core_router_methods_for::HELPER, &[path.get()]),
+            )
+        });
+        assert!(
+            past.iter()
+                .all(|(_, matched, methods)| *matched < 256 << 10 && *methods < 256 << 10),
+            "bytes past the limit, for `match` and `methodsFor`: {past:?}"
+        );
     }
 
     /// A link writes each value once into one text, which asks the memory limit

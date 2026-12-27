@@ -685,19 +685,19 @@ impl Route {
     /// The captures `request` fills, or `None` where this row does not match it
     /// at all — including the row that matches shape-wise and whose conversion
     /// failed, which is a miss: a failed conversion is not a match.
-    fn fill(&self, request: &[&str]) -> Option<Vec<(String, Param)>> {
+    fn fill(&self, request: &Pieces<'_>) -> Option<Vec<(String, Param)>> {
         let mut filled: Vec<(String, Param)> = Vec::new();
         let mut index = 0usize;
         for segment in &self.segments {
             match segment {
                 Seg::Fixed(text) => {
-                    if *request.get(index)? != text.as_str() {
+                    if request.get(index)? != text.as_str() {
                         return None;
                     }
                     index += 1;
                 }
                 Seg::One(name) => {
-                    let text = *request.get(index)?;
+                    let text = request.get(index)?;
                     // A capture is "one whole segment", and `//` carries none:
                     // admitting it would bind an empty string to a parameter
                     // whose declaration says a segment was there.
@@ -713,21 +713,18 @@ impl Route {
                     None => {}
                     // `/posts/` — a trailing slash is the same absence written
                     // with one more byte, and not an empty value.
-                    Some(&"") => index += 1,
-                    Some(&text) => {
+                    Some("") => index += 1,
+                    Some(text) => {
                         filled.push((name.clone(), self.convert(name, text)?));
                         index += 1;
                     }
                 },
                 Seg::Rest(name) => {
-                    if index >= request.len() {
+                    let rest = request.rest(index)?;
+                    if rest.is_empty() {
                         return None;
                     }
-                    let joined = request[index..].join("/");
-                    if joined.is_empty() {
-                        return None;
-                    }
-                    filled.push((name.clone(), self.convert(name, &joined)?));
+                    filled.push((name.clone(), self.convert(name, rest)?));
                     index = request.len();
                 }
             }
@@ -750,6 +747,45 @@ impl Route {
             .find(|capture| capture.name == name)
             .map_or(&CaptureConv::Text, |capture| &capture.conv)
             .convert(text)
+    }
+}
+
+/// A request path and its leading segments, split at each `/`.
+///
+/// Only one segment more than the table's longest path is split off, because a
+/// row that fits has no more: a rest capture takes what is left as one slice of
+/// the path. So the list is bounded by the table and never by the request.
+struct Pieces<'p> {
+    path: &'p str,
+    pieces: Vec<&'p str>,
+}
+
+impl<'p> Pieces<'p> {
+    /// `path` for a table whose longest path has `longest` segments.
+    fn of(path: &'p str, longest: usize) -> Self {
+        Self {
+            path,
+            pieces: path.split('/').take(longest.saturating_add(1)).collect(),
+        }
+    }
+
+    fn get(&self, index: usize) -> Option<&'p str> {
+        self.pieces.get(index).copied()
+    }
+
+    /// How many segments were split off. A path with more than the table's
+    /// longest one has one more here, so no row claims it whole.
+    fn len(&self) -> usize {
+        self.pieces.len()
+    }
+
+    /// The path from segment `index` to its end, or `None` where the path has
+    /// no such segment.
+    fn rest(&self, index: usize) -> Option<&'p str> {
+        let before = self.pieces.get(..index)?;
+        // Each segment in front has one `/` behind it.
+        let start = before.iter().map(|piece| piece.len() + 1).sum::<usize>();
+        self.path.get(start..)
     }
 }
 
@@ -878,6 +914,10 @@ pub struct Routes {
     rows: Vec<Arc<Route>>,
     /// The rows by their leading fixed segments, as indexes into `rows`.
     prefixes: Prefix,
+    /// The most segments one path of the table has, the old paths of
+    /// [`Self::moved`] included. It bounds what [`Pieces::of`] splits off a
+    /// request path.
+    longest: usize,
     /// Whether the unit that declared these rows also **links** to one
     /// absolutely — [`Self::absolute_links`], and the one fact here that is
     /// about the calls rather than about the declarations.
@@ -953,19 +993,19 @@ type Captured<'s> = Vec<(&'s str, String)>;
 /// Every capture `segments` fills from `request`, as the raw text, or `None`
 /// where the shape does not fit. [`Route::fill`]'s walk with no conversion: an
 /// old path only redirects, and the request to the new path converts.
-fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
+fn fill_raw<'s>(segments: &'s [Seg], request: &Pieces<'_>) -> Option<Captured<'s>> {
     let mut filled: Vec<(&str, String)> = Vec::new();
     let mut index = 0usize;
     for segment in segments {
         match segment {
             Seg::Fixed(text) => {
-                if *request.get(index)? != text.as_str() {
+                if request.get(index)? != text.as_str() {
                     return None;
                 }
                 index += 1;
             }
             Seg::One(name) => {
-                let text = *request.get(index)?;
+                let text = request.get(index)?;
                 if text.is_empty() || !location_safe(text) {
                     return None;
                 }
@@ -974,8 +1014,8 @@ fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
             }
             Seg::Optional(name) => match request.get(index) {
                 None => {}
-                Some(&"") => index += 1,
-                Some(&text) => {
+                Some("") => index += 1,
+                Some(text) => {
                     if !location_safe(text) {
                         return None;
                     }
@@ -984,11 +1024,11 @@ fn fill_raw<'s>(segments: &'s [Seg], request: &[&str]) -> Option<Captured<'s>> {
                 }
             },
             Seg::Rest(name) => {
-                let joined = request.get(index..)?.join("/");
-                if joined.is_empty() || !location_safe(&joined) {
+                let rest = request.rest(index)?;
+                if rest.is_empty() || !location_safe(rest) {
                     return None;
                 }
-                filled.push((name, joined));
+                filled.push((name, rest.to_owned()));
                 index = request.len();
             }
         }
@@ -1048,10 +1088,10 @@ fn location_safe(raw: &str) -> bool {
 
 /// Every index `prefixes` hangs at the nodes `request`'s leading pieces reach,
 /// sorted into load order.
-fn candidates_in(prefixes: &Prefix, request: &[&str]) -> Vec<usize> {
+fn candidates_in(prefixes: &Prefix, request: &Pieces<'_>) -> Vec<usize> {
     let mut found: Vec<usize> = Vec::new();
     let mut node = prefixes;
-    let mut pieces = request.iter();
+    let mut pieces = request.pieces.iter();
     loop {
         found.extend_from_slice(&node.here);
         let Some(next) = pieces.next().and_then(|piece| node.next.get(*piece)) else {
@@ -1123,9 +1163,11 @@ impl Routes {
         for (index, row) in rows.iter().enumerate() {
             prefixes.insert(&row.segments, index);
         }
+        let longest = rows.iter().map(|row| row.segments.len()).max();
         Self {
             rows: rows.into_iter().map(Arc::new).collect(),
             prefixes,
+            longest: longest.unwrap_or(0),
             absolute_links: false,
             dispatches: false,
             module_links: Vec::new(),
@@ -1155,6 +1197,10 @@ impl Routes {
         for (index, shape) in shapes.iter().enumerate() {
             prefixes.insert(&shape.from, index);
         }
+        self.longest = shapes
+            .iter()
+            .map(|shape| shape.from.len())
+            .fold(self.longest, usize::max);
         self.moved = moved;
         self.moved_shapes = shapes;
         self.moved_prefixes = prefixes;
@@ -1180,7 +1226,7 @@ impl Routes {
         } else {
             method
         };
-        let request: Vec<&str> = path.split('/').collect();
+        let request = Pieces::of(path, self.longest);
         let mut best: Option<(&MovedShape, usize, Captured<'_>)> = None;
         for index in candidates_in(&self.moved_prefixes, &request) {
             if !self.moved[index].verb.eq_ignore_ascii_case(verb) {
@@ -1213,7 +1259,7 @@ impl Routes {
 
     /// Every row whose leading fixed segments are `request`'s own, as indexes
     /// in load order — the only rows [`Route::fill`] could fill.
-    fn candidates(&self, request: &[&str]) -> Vec<usize> {
+    fn candidates(&self, request: &Pieces<'_>) -> Vec<usize> {
         candidates_in(&self.prefixes, request)
     }
 
@@ -1296,6 +1342,11 @@ impl Routes {
     /// own reading of the verb and is what `Core\Request::method` already
     /// answers with; a table that made them different would have the door and
     /// the program disagreeing about which handler a `HEAD` is for.
+    ///
+    /// **What it spends:** the captures of the best row so far beside those of
+    /// the row that replaces it. The captures of one row are parts of the path
+    /// that do not overlap, so that is at most twice the path. A caller whose
+    /// path has no bound asks the memory limit for it first.
     #[must_use]
     pub fn match_request(&self, method: &str, path: &str) -> Option<Match> {
         let verb = if method.eq_ignore_ascii_case("HEAD") {
@@ -1303,30 +1354,32 @@ impl Routes {
         } else {
             method
         };
-        let request: Vec<&str> = path.split('/').collect();
+        let request = Pieces::of(path, self.longest);
         let mut best: Option<(&Vec<u8>, Match)> = None;
         for index in self.candidates(&request) {
             let row = &self.rows[index];
             if !row.verb.eq_ignore_ascii_case(verb) {
                 continue;
             }
+            // Strictly better, so a tie is the row that was loaded first. It is
+            // asked before the fill, which copies the text of each capture.
+            if best
+                .as_ref()
+                .is_some_and(|(best_rank, _)| row.rank >= **best_rank)
+            {
+                continue;
+            }
             let Some(params) = row.fill(&request) else {
                 continue;
             };
-            // Strictly better, so a tie is the row that was loaded first.
-            if best
-                .as_ref()
-                .is_none_or(|(best_rank, _)| row.rank < **best_rank)
-            {
-                best = Some((
-                    &row.rank,
-                    Match {
-                        route: Arc::clone(row),
-                        index,
-                        params,
-                    },
-                ));
-            }
+            best = Some((
+                &row.rank,
+                Match {
+                    route: Arc::clone(row),
+                    index,
+                    params,
+                },
+            ));
         }
         best.map(|(_, matched)| matched)
     }
@@ -1354,25 +1407,27 @@ impl Routes {
     /// either, so naming it in `Allow:` would advertise a method the door
     /// refuses. What the member answers is what the table declares.
     ///
-    /// **What it spends:** the discarded capture `Vec` of every row whose shape
-    /// fits, because it reuses `fill` rather than growing a second shape-only
-    /// walk that would have to agree with it forever. That is on the `405` path
-    /// only, where a response is being built regardless.
+    /// **What it spends:** the discarded captures of each row whose shape fits
+    /// and whose verb is not in the answer yet, because it reuses `fill` rather
+    /// than growing a second shape-only walk that would have to agree with it
+    /// forever. One row's captures are held at a time, which is at most one copy
+    /// of the path. That is on the `405` path only, where a response is being
+    /// built regardless.
     #[must_use]
     pub fn methods_for(&self, path: &str) -> Vec<&str> {
-        let request: Vec<&str> = path.split('/').collect();
+        let request = Pieces::of(path, self.longest);
         let mut verbs: Vec<&str> = Vec::new();
         for index in self.candidates(&request) {
             let row = &self.rows[index];
-            if row.fill(&request).is_none() {
-                continue;
-            }
             // Two rows may claim one path under one verb — a fixed segment and the
             // capture it beat — and `Allow: GET, GET` is not a header.
-            if !verbs
+            if verbs
                 .iter()
                 .any(|verb| verb.eq_ignore_ascii_case(&row.verb))
             {
+                continue;
+            }
+            if row.fill(&request).is_some() {
                 verbs.push(&row.verb);
             }
         }
@@ -1383,6 +1438,46 @@ impl Routes {
 #[cfg(test)]
 mod tests {
     use super::{Capture, CaptureConv, Decimal, Param, Routes};
+
+    /// A path is split one segment past the table's longest one. A rest capture
+    /// still takes every segment to the end, and a longer path is no match.
+    #[test]
+    fn a_path_longer_than_the_table_is_matched_whole() {
+        let row = |path: &str| super::Route::new("Get", path, "A::b", None, vec![]);
+        let table = Routes::new(vec![row("/{a}/{b}"), row("/files/{rest...}")]).with_moved(vec![
+            super::Moved {
+                verb: "Get".to_owned(),
+                from: "/old/deep/down/{rest...}".to_owned(),
+                to: "/files/{rest...}".to_owned(),
+                handler: "A::b".to_owned(),
+            },
+        ]);
+        let text = |path: &str| {
+            let params = table.match_request("GET", path)?.params;
+            match params.last() {
+                Some((_, Param::Text(text))) => Some(text.clone()),
+                _ => None,
+            }
+        };
+        assert_eq!(text("/files/a//b/c/d/").as_deref(), Some("a//b/c/d/"));
+        assert_eq!(text("/files//").as_deref(), Some("/"));
+        assert_eq!(text("/files/"), None, "a rest capture is never empty");
+        assert_eq!(text("/x/y").as_deref(), Some("y"));
+        assert_eq!(text("/x/y/z"), None);
+        assert_eq!(text("/x/y/z/1/2/3/4"), None);
+        assert_eq!(table.methods_for("/files/a/b/c/d/e/f"), ["Get"]);
+        assert!(table.methods_for("/x/y/z/1/2/3/4").is_empty());
+        let moved = |path: &str| {
+            table
+                .match_moved("GET", path)
+                .map(|redirect| redirect.path.clone())
+        };
+        assert_eq!(
+            moved("/old/deep/down/a/b//c/").as_deref(),
+            Some("/files/a/b//c/")
+        );
+        assert_eq!(moved("/old/deep/down/"), None);
+    }
 
     /// A table of the shapes `rule:routing/path-grammar` admits, in a deliberately
     /// unhelpful load order: the capture rows come before the fixed segments

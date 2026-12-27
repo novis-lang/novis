@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Router::match",
+        "Core\\Router::methodsFor"
+      ],
+      "text": "`Core\\Router::match` and `Core\\Router::methodsFor` now check the `memory` limit before they copy a part of the path. Before, a request could use more memory than its limit. A path of 4 MB with only `/` characters used about 200 MB more."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Response::startStream"
       ],

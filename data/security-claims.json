@@ -14593,6 +14593,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/router.rs",
+      "path": "a path of any length is matched with no list of all its segments, and its captures are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/router.rs::a_match_of_a_long_path_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/router.rs",
       "path": "the values of a link to a route are counted against the memory limit while it is built",
       "state": "guarded",
       "guards": [

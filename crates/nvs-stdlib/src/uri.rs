@@ -1469,19 +1469,26 @@ fn decoded(octets: &[u8]) -> HelperResult {
 ///
 /// # Errors
 ///
+/// The `FATAL` of the memory limit, which is asked before the copy that a
+/// segment with an escape needs. A segment with none is borrowed.
+///
 /// A [`Fault::thrown`] naming the capture and the offset of the first byte no
 /// `string` can hold. Unlike this module's own two decoders, a capture has no
 /// `bytes` to answer with — [`crate::router::capture_value`]'s doc owns why —
 /// so the refusal is the answer, and the offset is a position in a path the
 /// peer supplied, which is the one fact that makes it actionable.
-pub(crate) fn decode_capture(text: &str, name: &str) -> Result<String, Fault> {
-    let octets = decode(text, Form::Component);
-    std::str::from_utf8(&octets).map(str::to_owned).map_err(|error| {
+pub(crate) fn decode_capture<'t>(text: &'t str, name: &str) -> Result<Cow<'t, str>, Fault> {
+    if !text.contains('%') {
+        return Ok(Cow::Borrowed(text));
+    }
+    nvs_runtime::affordable(Some(text.len()), "a route capture")?;
+    let octets = decode(text, Form::Component).into_owned();
+    String::from_utf8(octets).map(Cow::Owned).map_err(|error| {
         Fault::thrown(format!(
             "the route capture `{name}` percent-decodes to a byte a `string` cannot hold — byte \
              {} begins a sequence that is not valid UTF-8. A capture binds as a `tainted string`, \
              so a path segment escaping an octet outside UTF-8 has no capture to become",
-            error.valid_up_to()
+            error.utf8_error().valid_up_to()
         ))
     })
 }
