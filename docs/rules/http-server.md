@@ -492,7 +492,7 @@ An `accept` that fails with `EMFILE`/`ENFILE` returns immediately and will fail 
 
 **The loop applies a bounded backoff on a descriptor-exhaustion error and logs once per window**, not once per attempt: the wait doubles to a ceiling and a successful accept puts it back. A shortage of memory for a socket, and the network errors of a new connection that Linux's `accept(2)` says to retry, are waited out the same way, because they clear on their own. `PASSING` in `crates/nvs-server/src/serve.rs` lists them per platform. Every other failure is the listener's own and ends the loop.
 
-A connection that its client reset before the accept is no failure at all, and the next accept follows at once (`lost_in_the_backlog`, `crates/nvs-host/src/net.rs`). macOS reports it as a socket with no address. A line that cannot be written to standard error does not end the loop either. Descriptors are already charged to a request under [`errors/multipart-part-count`](errors.md#errors-multipart-part-count)'s per-request accounting, so the condition is bounded from the other side too; this closes the behaviour when it happens anyway.
+A connection that its client reset before the accept is no failure at all, and the next accept follows at once (`lost_in_the_backlog`, `crates/nvs-host/src/net.rs`). macOS reports it as a socket with no address. A line that cannot be written to standard error does not end the loop either. The parts of an upload are bounded by [`errors/multipart-part-count`](errors.md#errors-multipart-part-count), and what a program opens by its request's share ([`security/isolate-budget-is-the-trees`](security.md#security-isolate-budget-is-the-trees)), so one request alone does not cause the condition. `nvs serve` also raises the process's soft limit to the hard one (the same rule). Many requests together can still reach that, and the backoff is for them.
 
 <sub>See also [`http-server/the-floor-cannot-fill-the-disk`](http-server.md#http-server-the-floor-cannot-fill-the-disk), [`http-server/a-requests-blast-radius-is-bounded-at-four-tiers`](http-server.md#http-server-a-requests-blast-radius-is-bounded-at-four-tiers), [`errors/multipart-part-count`](errors.md#errors-multipart-part-count).</sub>
 
@@ -1350,10 +1350,13 @@ clock per half-lifetime of an active session, and a request that reads a fresh s
 round trip and no write. A refresh that needs a cookie and cannot send its header, because the first
 use was inside `Core\Html::later` or after the response, is skipped, and a later request does it.
 
-The SQLite file deletes its expired rows with one indexed `DELETE … WHERE expires_at <= now`, run
-by a write at most once a minute per core. That sweep bounds the file at O(live sessions) rather
-than O(sessions ever issued). It is driven by time, never by a chance per request, and it is one
-statement on the blocking pool beside the write that ran it. A record with a long-lived value is live
+The SQLite file deletes its expired sessions oldest first, 1,000 at most per sweep, in one short
+transaction on the blocking pool beside the write that ran it. A write sweeps once a minute per core,
+and where a sweep deleted a whole batch, that core's next write sweeps again. A write adds one session
+at most, so the file stays at O(live sessions) rather than O(sessions ever issued). The sweep is
+driven by time, never by a chance per request. **The batch bounds how long the write lock is taken.** A
+client with no login can make many sessions that expire together, and another request's session write
+fails once it has waited five seconds for the lock. A record with a long-lived value is live
 for `long_lived`, so the file holds one row per browser that kept a value within that time: it grows
 with visitors, and the long clock bounds it.
 
@@ -1365,6 +1368,8 @@ with visitors, and the long clock bounds it.
 - **A probabilistic collection, as PHP's `session.gc_probability`.** Which request pays for it is
   chance, and on a quiet site the expired rows stay for days. A sweep by time costs every core the
   same small delete once a minute.
+- **One `DELETE` of every expired session.** For a million of them it took nine seconds per table, so
+  the session writes of every other request failed meanwhile.
 - **A sweep run by a scheduled job.** It would need a `[[schedule]]` entry nobody wrote, so a
   deployment with no configuration would never sweep.
 - **Moving the SQLite store's reads and writes off the core thread.** Each is one indexed statement
