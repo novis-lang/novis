@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Bytes::pack",
+        "Core\\Str::upper",
+        "Core\\Str::wrap"
+      ],
+      "text": "`Core\\Bytes::pack` and the methods of `Core\\Str` that make a longer text now check the `memory` limit for the whole memory that a long result needs. Before, a long result could use more than the limit for a moment."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

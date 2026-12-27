@@ -897,8 +897,8 @@ impl Table {
     /// Both stores an insert grows are counted, because the hash form grows
     /// the order and the index together. Each doubles, so one that is full
     /// moves the balance by what it already holds while one with room moves it
-    /// by nothing: the difference between two sizes that `StrWriter::grow`
-    /// asks against, rather than the whole store.
+    /// by nothing. The old store is there too until the entries have moved. It
+    /// is not asked for, so an array that fits after the move is not refused.
     ///
     /// A write landing on a key already present is priced as the insert it
     /// might be. Telling the two apart costs the lookup the write is about to

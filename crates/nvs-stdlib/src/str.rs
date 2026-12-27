@@ -6796,6 +6796,31 @@ mod tests {
         );
     }
 
+    /// A result longer than its subject grows while it is written. Each growth
+    /// asks for the whole new block, because the old one is there until the
+    /// text has moved.
+    // covers: Core\Str::upper, Core\Str::wrap
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
+    fn a_result_that_grows_stops_at_the_memory_limit() {
+        let marked = OwnedValue::text(&"\u{390}".repeat(3 << 20));
+        let word = OwnedValue::text(&"a".repeat(1 << 20));
+        let line = OwnedValue::text(&"-".repeat(64));
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 2] = [
+            ("upper", super::nvs_core_str_upper::HELPER, &[marked.get()]),
+            (
+                "wrap",
+                super::nvs_core_str_wrap::HELPER,
+                &[word.get(), Value::uint(1), line.get(), Value::bool(true)],
+            ),
+        ];
+        let past = cases.map(|(name, helper, args)| (name, most_past_the_limit(helper, args)));
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
     /// `replaceRange` puts its replacement where `slice` reads its window: an
     /// empty replacement removes exactly that window, an empty window inserts,
     /// and every position counts graphemes, so a letter with a combining accent

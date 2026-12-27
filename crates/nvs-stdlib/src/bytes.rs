@@ -1408,7 +1408,8 @@ fn buffer_field(out: &mut Vec<u8>, data: &[u8], repeat: Repeat, code: char) -> R
              {needed}"
         )));
     }
-    let total = affordable(out.len().checked_add(width), "pack")?;
+    crate::regex::grow_bytes(out, width, PACK)?;
+    let total = out.len() + width;
     out.extend_from_slice(data);
     out.resize(total, pad);
     Ok(())
@@ -1451,8 +1452,8 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
                     ));
                 }
             };
-            let total = affordable(out.len().checked_add(width), "pack")?;
-            out.resize(total, 0);
+            crate::regex::grow_bytes(&mut out, width, PACK)?;
+            out.resize(out.len() + width, 0);
             continue;
         }
 
@@ -1487,7 +1488,7 @@ fn packed(ctx: &nvs_runtime::Ctx, format: &str, arguments: &[Value]) -> Result<V
                 break 'walk;
             }
             let value = consumed(arguments, &mut next, code)?;
-            affordable(out.len().checked_add(width), "pack")?;
+            crate::regex::grow_bytes(&mut out, width, PACK)?;
             if integral(code).is_some() {
                 let number = match value.tag() {
                     Some(Tag::Int) => value.as_int().map(i128::from),
@@ -1580,7 +1581,12 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
 
-        let collected: Vec<Value> = crate::str::Elements::of(values).collect();
+        // The program chooses how many arguments it spreads, so their list asks
+        // for its room once.
+        let count = crate::str::Elements::of(values).count();
+        nvs_runtime::affordable(count.checked_mul(size_of::<Value>()), PACK)?;
+        let mut collected: Vec<Value> = Vec::with_capacity(count);
+        collected.extend(crate::str::Elements::of(values));
 
         produced(&packed(ctx, format, &collected)?)
     }
@@ -2743,8 +2749,44 @@ mod tests {
         }
     }
 
-    /// The property that makes one shared code table worth having: a format
-    /// means the same thing read as it does written.
+    /// Each field asks for the whole block the buffer grows into, because the
+    /// old block is still there while the octets move. The list of the
+    /// arguments asks for its room too.
+    // covers: Core\Bytes::pack
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
+    fn a_packed_buffer_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let list = |count: usize, value: &OwnedValue| {
+            let mut list = NvsArray::new();
+            for _ in 0..count {
+                list.append(value.clone().into_raw());
+            }
+            OwnedValue::from(list)
+        };
+        let text = OwnedValue::text(&"a".repeat(64 << 10));
+        let texts = list(256, &text);
+        let none = list(0, &text);
+        let numbers = list(1 << 20, &OwnedValue::uint(7));
+        let cases = [
+            ("text fields", "a*".repeat(256), &texts),
+            ("padded fields", "a65537".repeat(256), &texts),
+            ("NUL octets", "x65536".repeat(256), &none),
+            ("integers", "J*".to_owned(), &numbers),
+        ];
+        let past = cases.map(|(name, format, values)| {
+            let format = OwnedValue::text(&format);
+            let helper = nvs_core_bytes_pack::HELPER;
+            let args = [format.get(), values.get()];
+            (name, most_past_the_limit(helper, &args))
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
     /// `C*` reads one field per octet, and each field is many times wider than
     /// its octet, so the list stops growing at the memory limit.
     // covers: Core\Bytes::unpack
@@ -2774,6 +2816,8 @@ mod tests {
         drop(format);
     }
 
+    /// The property that makes one shared code table worth having: a format
+    /// means the same thing read as it does written.
     // covers: Core\Bytes::unpack
     #[test]
     fn unpack_is_packs_inverse_over_the_same_format() {

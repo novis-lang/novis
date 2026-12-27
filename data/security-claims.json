@@ -13829,6 +13829,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/bytes.rs",
+      "path": "a packed buffer and the list of its arguments are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/bytes.rs::a_packed_buffer_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cache.rs",
       "path": "each copy of a key of the cache, a limiter and a session, each copy of a session for its store, and each command and reply of the shared store, is counted against the memory limit before it is allocated",
       "state": "guarded",
@@ -14163,6 +14172,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/str.rs",
+      "path": "a string that grows while it is written is counted against the memory limit before each growth",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/str.rs::a_result_that_grows_stops_at_the_memory_limit"
       ]
     },
     {

@@ -1988,9 +1988,9 @@ impl StrWriter<'_> {
     /// and one whose capacity is exact never reaches here at all.
     ///
     /// The second place a string allocation is asked for, so the pre-check
-    /// [`NvsStr::try_alloc_uninit`] makes is made here too — against the
-    /// *difference* between the two layouts, which is what the balance moves by
-    /// when `realloc` answers. Without it a producer whose capacity is a guess
+    /// [`NvsStr::try_alloc_uninit`] makes is made here too. It asks for the
+    /// whole new block, because the old one is there until `realloc` has moved
+    /// the bytes. Without it a producer whose capacity is a guess
     /// could double its way past the ceiling inside one member call, reaching
     /// no poll and no [`crate::run_helper`] question on the way.
     #[cold]
@@ -1998,7 +1998,7 @@ impl StrWriter<'_> {
         let capacity = grown_capacity(self.capacity, needed);
         let bigger = str_layout(self.base + capacity);
         let smaller = str_layout(self.base + self.capacity);
-        if !crate::budget::affords(bigger.size() - smaller.size()) {
+        if !crate::budget::affords(bigger.size()) {
             return false;
         }
         // `realloc` and not an allocate-copy-free of our own, for the reason
