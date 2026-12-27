@@ -41,11 +41,15 @@
 //! step's grade would therefore refuse every plan ever computed against a real
 //! server — which is `rule:core-classes/schema-apply-capability`'s `applySafe` never working once.
 
+use std::collections::HashSet;
+use std::convert::Infallible;
 use std::fmt;
+
+use nvs_runtime::budget::table_bytes;
 
 use crate::catalog;
 use crate::ddl;
-use crate::schema::{Column, Ident, Key, ScalarType, Schema, Table};
+use crate::schema::{Column, ColumnDefault, Ident, Key, ScalarType, Schema, Table};
 use crate::sql::Dialect;
 
 /// `rule:core-classes/schema-plan`'s grades: what a step can cost, at worst.
@@ -418,7 +422,7 @@ impl fmt::Display for Plan {
 /// 1. **Table order.** A read is ordered by whatever the catalog answers and a
 ///    built schema by declaration, so the diff matches tables by name and
 ///    never by position. The same holds of a table's columns.
-/// 2. **A unique constraint's name** — [`same_key`], which is also `rule:core-classes/schema-is-a-value`'s
+/// 2. **A unique constraint's name** — [`identity_of`], which is also `rule:core-classes/schema-is-a-value`'s
 ///    "implicitly created index".
 /// 3. **Every type the dialect spells the same way as another** — [`stored_as`],
 ///    which folds both sides through the emitter's map and the catalog's
@@ -428,7 +432,10 @@ impl fmt::Display for Plan {
 ///    [`crate::ddl::column_type`] altogether.
 #[must_use]
 pub fn diff(want: &Schema, have: &Schema, dialect: Dialect) -> Plan {
-    diff_on(want, have, dialect, None)
+    match diff_on(want, have, dialect, None, |_| Ok::<(), Infallible>(())) {
+        Ok(plan) => plan,
+        Err(never) => match never {},
+    }
 }
 
 /// [`diff`], with each step graded for `server` by [`ddl::step_on`].
@@ -436,82 +443,174 @@ pub fn diff(want: &Schema, have: &Schema, dialect: Dialect) -> Plan {
 /// A caller that holds the connection `have` was read from passes
 /// [`ddl::Server::of`] that connection, so a change whose cost depends on the
 /// server's version is graded for the version this database runs.
-#[must_use]
-pub fn diff_on(
+///
+/// `ask` gets the bytes that the next part of the work may take, before it is
+/// made, at least once per step. A SQLite rebuild writes the whole table into
+/// one step, so a plan may be as large as the columns times the steps. A caller
+/// inside a request asks the memory limit and reads the deadline there.
+///
+/// # Errors
+///
+/// The first error that `ask` returns.
+pub fn diff_on<E>(
     want: &Schema,
     have: &Schema,
     dialect: Dialect,
     server: Option<ddl::Server>,
-) -> Plan {
-    let mut changes: Vec<Change> = Vec::new();
+    ask: impl FnMut(usize) -> Result<(), E>,
+) -> Result<Plan, E> {
+    let mut plan = Drafted {
+        dialect,
+        server,
+        ask,
+        steps: Vec::new(),
+    };
     for table in want.tables() {
         match have.table(table.name()) {
-            Some(current) => diff_table(table, current, dialect, &mut changes),
-            None => changes.push(Change::CreateTable(table.clone())),
+            Some(current) => plan.table(table, current)?,
+            None => plan.step(0, || Change::CreateTable(table.clone()))?,
         }
     }
     for table in have.tables() {
         if want.table(table.name()).is_none() {
-            changes.push(Change::DropTable(table.name().clone()));
+            plan.step(0, || Change::DropTable(table.name().clone()))?;
         }
     }
-    Plan::new(
-        changes
-            .into_iter()
-            .map(|change| ddl::step_on(change, dialect, server))
-            .collect(),
-    )
+    Ok(Plan::new(plan.steps))
 }
 
-/// The differences between one table a program declares and the same table as
-/// the database has it, appended to `out`.
-///
-/// Every change's `table` is `want`, because [`Change`]'s convention is the
-/// table as it should be *after* the change — and that is true of a report
-/// too, whose after-shape is the one the schema already describes.
-fn diff_table(want: &Table, have: &Table, dialect: Dialect, out: &mut Vec<Change>) {
-    for column in want.columns() {
-        match have.column(column.name()) {
-            None => out.push(Change::AddColumn {
-                table: want.clone(),
-                column: column.clone(),
-            }),
-            Some(current) if !same_column(want, current, column, dialect) => {
-                out.push(Change::ChangeColumn {
-                    table: want.clone(),
-                    from: current.clone(),
-                    to: column.clone(),
-                });
+/// The bytes a step takes besides the text of its columns and keys: the
+/// [`Step`] with the room its list grows by, its reason and its fixed words.
+const STEP_ROOM: usize = 4096;
+
+/// A plan while [`diff_on`] makes it.
+struct Drafted<A> {
+    dialect: Dialect,
+    server: Option<ddl::Server>,
+    ask: A,
+    steps: Vec<Step>,
+}
+
+impl<E, A: FnMut(usize) -> Result<(), E>> Drafted<A> {
+    /// Adds the step for `change`, whose own columns and key are written in at
+    /// most `text` bytes. A step that writes the whole table asks for that too.
+    fn step(&mut self, text: usize, change: impl FnOnce() -> Change) -> Result<(), E> {
+        // The copies in the change, and each statement while it is built.
+        (self.ask)(text.saturating_mul(4).saturating_add(STEP_ROOM))?;
+        let change = change();
+        let whole = match &change {
+            Change::CreateTable(table) => Some(table),
+            Change::AddColumn { table, .. }
+            | Change::DropColumn { table, .. }
+            | Change::ChangeColumn { table, .. }
+            | Change::DropKey { table, .. }
+                if ddl::sqlite_rebuilds(&change, self.dialect) =>
+            {
+                Some(table)
             }
-            Some(_) => {}
+            _ => None,
+        };
+        if let Some(table) = whole {
+            // The clauses, their joined text and the statement.
+            (self.ask)(table_text(table).saturating_mul(3))?;
         }
+        self.steps
+            .push(ddl::step_on(change, self.dialect, self.server));
+        Ok(())
     }
-    for (kind, key) in keys(want) {
-        if !keys(have).any(|(other_kind, other)| other_kind == kind && same_key(kind, key, other)) {
-            out.push(Change::AddKey {
-                table: want.clone(),
-                key: key.clone(),
-                kind,
-            });
+
+    /// The differences between one table a program declares and the same table
+    /// as the database has it.
+    ///
+    /// Every change's `table` is `want`, because [`Change`]'s convention is the
+    /// table as it should be *after* the change — and that is true of a report
+    /// too, whose after-shape is the one the schema already describes.
+    fn table(&mut self, want: &Table, have: &Table) -> Result<(), E> {
+        for column in want.columns() {
+            match have.column(column.name()) {
+                None => self.step(column_text(column), || Change::AddColumn {
+                    table: want.clone(),
+                    column: column.clone(),
+                })?,
+                Some(current) if !same_column(want, current, column, self.dialect) => {
+                    let text = column_text(current).saturating_add(column_text(column));
+                    self.step(text, || Change::ChangeColumn {
+                        table: want.clone(),
+                        from: current.clone(),
+                        to: column.clone(),
+                    })?;
+                }
+                Some(_) => {}
+            }
         }
-    }
-    for column in have.columns() {
-        if want.column(column.name()).is_none() {
-            out.push(Change::DropColumn {
-                table: want.clone(),
-                column: column.name().clone(),
-            });
+        let room = |table: &Table| {
+            let count = table.unique_keys().len() + table.indexes().len();
+            table_bytes(count, size_of::<Identity<'_>>())
+        };
+        (self.ask)(room(want).saturating_add(room(have)))?;
+        let wanted: HashSet<Identity<'_>> = keys(want).map(identity_of).collect();
+        let had: HashSet<Identity<'_>> = keys(have).map(identity_of).collect();
+        for (kind, key) in keys(want) {
+            if !had.contains(&identity_of((kind, key))) {
+                self.step(key_text(key), || Change::AddKey {
+                    table: want.clone(),
+                    key: key.clone(),
+                    kind,
+                })?;
+            }
         }
-    }
-    for (kind, key) in keys(have) {
-        if !keys(want).any(|(other_kind, other)| other_kind == kind && same_key(kind, key, other)) {
-            out.push(Change::DropKey {
-                table: want.clone(),
-                key: key.name().clone(),
-                kind,
-            });
+        for column in have.columns() {
+            if want.column(column.name()).is_none() {
+                self.step(0, || Change::DropColumn {
+                    table: want.clone(),
+                    column: column.name().clone(),
+                })?;
+            }
         }
+        for (kind, key) in keys(have) {
+            if !wanted.contains(&identity_of((kind, key))) {
+                self.step(0, || Change::DropKey {
+                    table: want.clone(),
+                    key: key.name().clone(),
+                    kind,
+                })?;
+            }
+        }
+        Ok(())
     }
+}
+
+/// The most bytes that `column` takes in one statement: its clause, and its name
+/// in the two lists of a rebuild. A quoted default may double.
+fn column_text(column: &Column) -> usize {
+    let default = match column.default_value() {
+        Some(ColumnDefault::Text(text) | ColumnDefault::Opaque(text)) => text.len(),
+        Some(ColumnDefault::Decimal(digits)) => digits.as_str().len(),
+        _ => 32,
+    };
+    96_usize
+        .saturating_add(column.name().as_str().len().saturating_mul(4))
+        .saturating_add(default.saturating_mul(2))
+}
+
+/// The most bytes that `key` takes in one statement. A filtered index of SQL
+/// Server names each column twice.
+fn key_text(key: &Key) -> usize {
+    key.columns()
+        .iter()
+        .map(|column| 64 + 2 * column.as_str().len())
+        .fold(256, usize::saturating_add)
+}
+
+/// The most bytes that the statements of a whole table take. **Cost:** one step
+/// per column and per column of a key.
+fn table_text(table: &Table) -> usize {
+    let columns = table.columns().iter().map(column_text);
+    let keys = keys(table).map(|(_, key)| key_text(key));
+    let primary = table.primary_key_columns().len().saturating_mul(96);
+    columns
+        .chain(keys)
+        .fold(primary.saturating_add(1024), usize::saturating_add)
 }
 
 /// `ty` as `dialect` holds it — `rule:core-classes/schema-is-a-value`'s normalisation, and the one function
@@ -587,7 +686,10 @@ fn same_column(table: &Table, have: &Column, want: &Column, dialect: Dialect) ->
         && matches!(want.ty(), ScalarType::Int(_))
 }
 
-/// Whether two keys of one kind are the same key, after `rule:core-classes/schema-is-a-value`'s normalisation.
+/// What a key is compared by: its kind, its name where that counts, and its columns.
+type Identity<'a> = (KeyKind, Option<&'a Ident>, &'a [Ident]);
+
+/// What makes two keys of one kind the same key, after `rule:core-classes/schema-is-a-value`'s normalisation.
 ///
 /// **A unique constraint is its columns.** `rule:core-classes/schema-is-a-value` names "a unique constraint's
 /// implicitly created index" as a normalisation this system lives or dies on,
@@ -603,11 +705,12 @@ fn same_column(table: &Table, have: &Column, want: &Column, dialect: Dialect) ->
 /// **An index is its name and its columns.** Every backend takes the name an
 /// operator wrote for a plain index, keeps it and answers it back, and two
 /// indexes over the same columns are a thing a database legitimately has.
-fn same_key(kind: KeyKind, left: &Key, right: &Key) -> bool {
-    match kind {
-        KeyKind::Unique => left.columns() == right.columns(),
-        KeyKind::Index => left.name() == right.name() && left.columns() == right.columns(),
-    }
+fn identity_of((kind, key): (KeyKind, &Key)) -> Identity<'_> {
+    let name = match kind {
+        KeyKind::Unique => None,
+        KeyKind::Index => Some(key.name()),
+    };
+    (kind, name, key.columns())
 }
 
 /// A table's keys, unique constraints first, each with the kind it is.

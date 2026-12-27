@@ -72,7 +72,32 @@ fn built(node: &nvs_db::schema::Node, member: &str) -> Result<nvs_db::schema::Sc
     nvs_db::schema::Schema::from_array(node).map_err(|why| refused(member, &why))
 }
 
-/// One Novis value as a node of the canonical form.
+/// Where a value is in the array, as a refusal names it. It is a chain of
+/// borrowed steps and becomes text only in a refusal, so the entries under a long
+/// key do not copy the key.
+#[derive(Clone, Copy)]
+enum At<'a> {
+    /// The whole array.
+    Root(&'static str),
+    /// A position of a list.
+    Index(&'a At<'a>, usize),
+    /// A key of a map.
+    Key(&'a At<'a>, &'a str),
+}
+
+/// It calls itself once per level, which [`DEPTH_LIMIT`] bounds.
+impl std::fmt::Display for At<'_> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            At::Root(name) => f.write_str(name),
+            At::Index(above, index) => write!(f, "{above}[{index}]"),
+            At::Key(above, key) => write!(f, "{above}[\"{}\"]", nvs_runtime::quoted(key)),
+        }
+    }
+}
+
+/// One Novis value as a node of the canonical form. It reads the deadline once per
+/// value, which costs one load.
 ///
 /// The vocabulary's own leaves and nothing else: a `decimal`, a `bytes`, an
 /// object or a `null` inside a schema array is refused here rather than
@@ -81,8 +106,15 @@ fn built(node: &nvs_db::schema::Node, member: &str) -> Result<nvs_db::schema::Sc
 /// looks like an omission and is not — `rule:core-classes/schema-vocabulary-is-closed`'s decimal default is *digits*, so
 /// that a value written into a schema file and one written in source are the
 /// same value.
-fn node_of(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node, Fault> {
+fn node_of(
+    ctx: &nvs_runtime::Ctx,
+    value: Value,
+    at: &At<'_>,
+    depth: usize,
+) -> Result<nvs_db::schema::Node, Fault> {
     use nvs_db::schema::Node;
+
+    nvs_runtime::poll_deadline(ctx, READING)?;
 
     let refused = |holds: &str| {
         Fault::thrown_as(
@@ -109,7 +141,7 @@ fn node_of(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node,
                 nvs_runtime::affordable(Some(text.len()), READING)?;
                 Ok(Node::Text(text.to_owned()))
             }),
-        Some(Tag::Array) => array_node(value, at, depth),
+        Some(Tag::Array) => array_node(ctx, value, at, depth),
         Some(Tag::Decimal) => Err(refused(
             "a `decimal`. Write an exact default as its digits in a string",
         )),
@@ -128,7 +160,12 @@ fn node_of(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node,
 /// One `NvsArray` is both of Novis's shapes (`rule:types/arrays`), so the two are told apart exactly as [`crate::json`]'s decode tells
 /// them apart — by asking for the positions. `["tables" => …]` has a count of
 /// one and no index 0, and `[["name" => …]]` has both.
-fn array_node(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node, Fault> {
+fn array_node(
+    ctx: &nvs_runtime::Ctx,
+    value: Value,
+    at: &At<'_>,
+    depth: usize,
+) -> Result<nvs_db::schema::Node, Fault> {
     use nvs_db::schema::Node;
 
     if depth >= DEPTH_LIMIT {
@@ -158,9 +195,7 @@ fn array_node(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::No
                 .ok()
                 .and_then(|position| source.get_index(position))
                 .expect("every position is there, which is what `positioned` just asked");
-            // The path of the entry, whose buffer doubles as it grows.
-            nvs_runtime::affordable(Some(at.len().saturating_mul(3)), READING)?;
-            items.push(node_of(element, &format!("{at}[{index}]"), depth + 1)?);
+            items.push(node_of(ctx, element, &At::Index(at, index), depth + 1)?);
         }
         return Ok(Node::List(items));
     }
@@ -182,11 +217,9 @@ fn array_node(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::No
         let element = source
             .value_at(slot)
             .expect("next_slot only names live entries");
-        // The key, and the path with it, whose buffer doubles as it grows.
-        let copied = at.len().saturating_add(key.len()).saturating_mul(4);
-        nvs_runtime::affordable(Some(copied), READING)?;
+        nvs_runtime::affordable(Some(key.len()), READING)?;
         let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
-        let node = node_of(element, &format!("{at}[\"{key}\"]"), depth + 1)?;
+        let node = node_of(ctx, element, &At::Key(at, &key), depth + 1)?;
         pairs.push((key, node));
     }
     Ok(Node::Map(pairs))
@@ -246,8 +279,8 @@ nvs_runtime::nvs_helper! {
     /// [`nvs_db::schema::Schema::from_array`] reads the form and hands it to
     /// them — so a file cannot say anything a program could not have built, and
     /// this member has no rule of its own to disagree with them about.
-    fn nvs_core_db_schema_from_array(_ctx, args: [1]) {
-        let node = node_of(args[0], "the array", 0)?;
+    fn nvs_core_db_schema_from_array(ctx, args: [1]) {
+        let node = node_of(ctx, args[0], &At::Root("the array"), 0)?;
         let schema = built(&node, "fromArray")?;
         Ok(crate::instance::build(&SCHEMA, [value_of(&schema.to_array())]))
     }
@@ -282,13 +315,18 @@ const APPLY_RISKY: &str = r"Core\Db\Schema::applyIncludingRisky";
 /// above is where that decision lives, and rebuilding here is what it costs.
 /// The refusal is kept rather than made a `fatal` because the alternative is a
 /// panic-shaped answer to a condition a future `from_array` rule could create.
-fn schema_of(receiver: Value, member: &str) -> Result<nvs_db::schema::Schema, Fault> {
+fn schema_of(
+    ctx: &nvs_runtime::Ctx,
+    receiver: Value,
+    member: &str,
+) -> Result<nvs_db::schema::Schema, Fault> {
     let node = node_of(
+        ctx,
         crate::instance::slot(
             crate::instance::receiver(receiver, &SCHEMA, member)?,
             SCHEMA_ARRAY_AT,
         ),
-        "the schema",
+        &At::Root("the schema"),
         0,
     )?;
     built(&node, member)
@@ -543,13 +581,16 @@ fn introspected(
 ///
 /// [`schema_of`]'s and [`introspected`]'s.
 fn planned(ctx: &mut nvs_runtime::Ctx, args: &[Value], named: &str) -> Result<nvs_db::Plan, Fault> {
-    let want = schema_of(args[0], named)?;
+    let want = schema_of(ctx, args[0], named)?;
     let (key, block) = handle_of(args[1], named)?;
     let conn = filed_connection(ctx, key, named)?;
     let dialect = nvs_db::Dialect::of(conn.driver());
     let server = nvs_db::ddl::Server::of(conn);
     let have = introspected(ctx, key, block, named)?;
-    Ok(nvs_db::diff_on(&want, &have, dialect, server))
+    nvs_db::diff_on(&want, &have, dialect, server, |bytes| {
+        nvs_runtime::poll_deadline(ctx, named)?;
+        nvs_runtime::affordable(Some(bytes), named).map(|_| ())
+    })
 }
 
 /// The `[db.<name>]` block a `db.schema` grant is asked about.
@@ -644,6 +685,7 @@ fn run_ddl(
     sql: &str,
     named: &str,
 ) -> Result<(), Fault> {
+    nvs_runtime::affordable(Some(sql.len()), named)?;
     let statement = Statement {
         key,
         block,
@@ -816,6 +858,63 @@ mod tests {
             );
             assert!(past < 256 << 10, "{what}: {past} bytes past the limit");
         }
+    }
+
+    /// A schema of one table `notes` with `columns` columns, each `NOT NULL` and with no default,
+    /// so SQLite adds each one with a rebuild of the whole table.
+    fn wide_schema(columns: usize) -> Value {
+        use nvs_db::schema::{Column, IntWidth, ScalarType, Schema, Table};
+
+        let columns = (0..columns)
+            .map(|at| Column::new(&format!("c{at}"), ScalarType::Int(IntWidth::Big)).unwrap())
+            .collect();
+        let schema = Schema::new(vec![Table::new("notes", columns).unwrap()]).unwrap();
+        crate::instance::build(&SCHEMA, [value_of(&schema.to_array())])
+    }
+
+    /// A step of a plan may write the whole table, so many changed columns write it many times. Each
+    /// step is asked of the memory limit before it is made, and reads the deadline.
+    // covers: Core\Db\Schema::planAgainst
+    #[test]
+    #[cfg_attr(miri, ignore = "SQLite is a C library")]
+    fn a_plan_of_many_steps_stops_at_the_limits() {
+        let want = wide_schema(1_000);
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let connection = crate::db::bind::tests::sqlite_connection(ctx);
+            let args = [want, connection];
+            if let Ok(plan) = nvs_runtime::call(nvs_core_db_schema_plan_against::HELPER, ctx, &args)
+            {
+                released(plan);
+            }
+            released(connection);
+        });
+        assert!(past < 256 << 10, "{past} bytes past the limit");
+        released(want);
+    }
+
+    /// The entries of an array under a long key do not copy the key, and the read of an array
+    /// stops at the deadline.
+    // covers: Core\Db\Schema::fromArray
+    #[test]
+    fn reading_a_long_array_stops_at_the_deadline() {
+        let mut list = NvsArray::new();
+        for _ in 0..2_000 {
+            list.append(Value::int(1));
+        }
+        let mut map = NvsArray::new();
+        map.set(
+            NvsStr::new("k".repeat(4_000).as_bytes()),
+            Value::array(list),
+        );
+        let given = OwnedValue::from(map);
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.expire_deadline();
+        let status = nvs_runtime::call(
+            nvs_core_db_schema_from_array::HELPER,
+            &mut ctx,
+            &[given.get()],
+        );
+        assert_eq!(status.err(), Some(nvs_runtime::FATAL));
     }
 
     /// What a refusal said, for a case that asserts a message rather than a
@@ -1121,7 +1220,7 @@ mod tests {
             wrap.set(NvsStr::new(b"tables"), deep);
             deep = Value::array(wrap);
         }
-        let refused = node_of(deep, "the array", 0)
+        let refused = node_of(&ctx, deep, &At::Root("the array"), 0)
             .expect_err("an array nested past the limit is not a schema");
         let message = said(&refused);
         assert!(

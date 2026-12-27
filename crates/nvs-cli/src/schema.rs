@@ -305,7 +305,9 @@ fn planned(conn: &mut Connection, want: &Schema, named: &str) -> Result<Plan, Ex
     let driver = conn.driver();
     let server = nvs_db::ddl::Server::of(conn);
     let have = introspected(conn, named)?;
-    let plan = nvs_db::diff_on(want, &have, nvs_db::Dialect::of(driver), server);
+    // A command has no memory limit, so there is nothing to ask before a step.
+    let dialect = nvs_db::Dialect::of(driver);
+    let plan = nvs_db::diff_on(want, &have, dialect, server, |_| Ok::<(), ExitCode>(()))?;
     let runnable = plan.runnable().count();
     let safe = plan
         .runnable()

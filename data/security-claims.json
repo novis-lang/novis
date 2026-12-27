@@ -13699,6 +13699,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/plan.rs",
+      "path": "each step of a schema plan is asked of the memory limit and reads the deadline before it is made, and the read of a schema array reads the deadline",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/schema.rs::a_plan_of_many_steps_stops_at_the_limits",
+        "test:crates/nvs-stdlib/src/db/schema.rs::reading_a_long_array_stops_at_the_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/sql.rs",
       "path": "the prepared statements a connection keeps have a bound in bytes, and no request is charged or credited for them",
       "state": "guarded",
@@ -13752,6 +13762,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-host/src/placed.rs::an_answer_past_the_memory_limit_does_not_cross"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/proto.rs",
+      "path": "the attribute names of an LDAP filter are asked of the memory limit before each is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/proto.rs::the_names_of_a_filter_stop_at_the_memory_limit"
       ]
     },
     {

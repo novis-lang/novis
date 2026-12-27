@@ -48,12 +48,24 @@ pub(super) fn plan_value(plan: &nvs_db::Plan) -> Value {
 /// `the_grade_slot_agrees_with_the_registered_enum` rather than by a layout
 /// nothing checks.
 fn step_value(step: &nvs_db::Step) -> Value {
+    let mut lines: Vec<&[u8]> = Vec::with_capacity(step.sql().len() * 2);
+    for statement in step.sql() {
+        if !lines.is_empty() {
+            lines.push(b"\n");
+        }
+        lines.push(statement.as_bytes());
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "each piece is a `String` or a line feed, so the text is UTF-8"
+    )]
+    let sql = Value::str(NvsStr::from_pieces(&lines));
     crate::instance::build(
         &STEP,
         [
             Value::int(grade_case(step.grade())),
             Value::text(step.reason()),
-            Value::text(&step.sql().join("\n")),
+            sql,
             Value::bool(step.is_report()),
         ],
     )

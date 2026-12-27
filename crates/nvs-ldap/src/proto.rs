@@ -11,7 +11,10 @@
 //! can change the filter's structure whatever bytes it holds. [`Filter::to_text`]
 //! renders that form for a log, from the tree, and nothing sends it.
 
+use std::collections::HashSet;
 use std::fmt;
+
+use nvs_runtime::budget::{affords, table_bytes};
 
 use crate::afford::{self, Text};
 use crate::ber::{self, Reader, Writer, tag};
@@ -132,28 +135,68 @@ pub enum Filter {
     Encoded(Vec<u8>),
 }
 
+/// The attribute names of a filter, each once whatever its case.
+#[derive(Default)]
+struct Names {
+    list: Vec<String>,
+    seen: HashSet<String>,
+}
+
+impl Names {
+    /// Adds `name` where it is new, and gives `false` where the request cannot afford it.
+    fn add(&mut self, name: &str) -> bool {
+        if !affords(name.len()) {
+            return false;
+        }
+        let lower = name.to_ascii_lowercase();
+        if self.seen.contains(&lower) {
+            return true;
+        }
+        if self.seen.len() == self.seen.capacity()
+            && !affords(table_bytes(self.seen.len() + 1, size_of::<String>()))
+        {
+            return false;
+        }
+        self.seen.insert(lower);
+        if !afford::grow(&mut self.list, 1) {
+            return false;
+        }
+        let Some(name) = afford::text(name) else {
+            return false;
+        };
+        self.list.push(name);
+        true
+    }
+}
+
 impl Filter {
     /// The names of the attributes the filter tests, each once, in the order
     /// they first appear. An encoded filter that does not decode tests none.
+    ///
+    /// The list ends where the request's memory limit has no room for the next
+    /// name. The refusal is recorded on the request, which ends with it.
+    ///
+    /// **What it spends:** a set with a second copy of each name, for the length
+    /// of the call, so many names do not cost their square.
     #[must_use]
     pub fn attributes(&self) -> Vec<String> {
         // Depth first, left to right, with the filters still to visit on
         // `todo`. An `Encoded` filter decodes to a tree with no `Encoded` in
         // it, so `walk` calls itself at most once.
-        fn walk(root: &Filter, out: &mut Vec<String>) {
+        fn walk(root: &Filter, out: &mut Names) {
             let mut todo = vec![root];
             while let Some(filter) = todo.pop() {
                 if let Some(name) = tested(filter, &mut todo, out)
-                    && !out.iter().any(|seen| seen.eq_ignore_ascii_case(name))
+                    && !out.add(name)
                 {
-                    out.push(name.clone());
+                    return;
                 }
             }
         }
         fn tested<'f>(
             filter: &'f Filter,
             todo: &mut Vec<&'f Filter>,
-            out: &mut Vec<String>,
+            out: &mut Names,
         ) -> Option<&'f String> {
             Some(match filter {
                 Filter::And(list) | Filter::Or(list) => {
@@ -181,9 +224,9 @@ impl Filter {
                 Filter::Extensible { attribute, .. } => return attribute.as_ref(),
             })
         }
-        let mut out = Vec::new();
+        let mut out = Names::default();
         walk(self, &mut out);
-        out
+        out.list
     }
 
     /// Writes the filter's BER encoding.
@@ -1690,6 +1733,29 @@ mod tests {
             ]),
         };
         assert_eq!(answer.window_total().unwrap(), (300, 0));
+    }
+
+    /// The list of names has one `String` per distinct attribute, which is many times the bytes of
+    /// a short name in the filter.
+    #[test]
+    fn the_names_of_a_filter_stop_at_the_memory_limit() {
+        const LIMIT: usize = 1 << 20;
+        let filter = Filter::And(
+            (0..40_000)
+                .map(|at| Filter::Present(format!("a{at}")))
+                .collect(),
+        );
+        assert_eq!(
+            filter.attributes().len(),
+            40_000,
+            "with no limit it has each name"
+        );
+
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+        ctx.set_memory_limit(LIMIT);
+        drop(filter.attributes());
+        let past = ctx.memory_peak().saturating_sub(LIMIT);
+        assert!(past < 64 << 10, "{past} bytes past the limit");
     }
 
     #[test]

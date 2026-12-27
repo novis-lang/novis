@@ -61,7 +61,7 @@
 //! selected attributes alone, so a sync that selects any adds the ones its
 //! filter tests.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
 use std::time::Instant;
@@ -69,6 +69,7 @@ use std::time::Instant;
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
 
+use crate::afford;
 use crate::ber;
 use crate::dn::Dn;
 use crate::error::{Error, Kind};
@@ -946,8 +947,24 @@ impl Cursor {
         // only, and sends a deletion only when `isDeleted` is selected, so
         // each one the filter tests is selected too, and `isDeleted`.
         if !attributes.is_empty() {
-            for name in tested.iter().map(String::as_str).chain(["isDeleted"]) {
-                if !attributes.iter().any(|had| had.eq_ignore_ascii_case(name)) {
+            // `tested` has each name once, so only the caller's own names are
+            // compared with it.
+            let had: HashSet<String> = attributes
+                .iter()
+                .map(|name| name.to_ascii_lowercase())
+                .collect();
+            let deleted = !tested
+                .iter()
+                .any(|name| name.eq_ignore_ascii_case("isDeleted"));
+            for name in tested
+                .iter()
+                .map(String::as_str)
+                .chain(deleted.then_some("isDeleted"))
+            {
+                if !had.contains(&name.to_ascii_lowercase()) {
+                    if !afford::grow(&mut attributes, 1) {
+                        break;
+                    }
                     attributes.push(name);
                 }
             }

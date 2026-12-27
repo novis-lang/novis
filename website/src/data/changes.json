@@ -2,6 +2,23 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Db\\Schema::fromArray",
+        "Core\\Db\\Schema::planAgainst",
+        "Core\\Db\\Schema::applySafe",
+        "Core\\Db\\Schema::applyIncludingRisky"
+      ],
+      "text": "These methods now stop at the `memory` and time limits for a very large schema. Before, a plan could use more memory than the limit. A SQLite table with 1,000 new columns used 147 MB more. The error message of a wrong schema array now shows at most 64 bytes of each key."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Ldap\\Connection::searchChanges"
+      ],
+      "text": "A filter with many thousands of different attribute names now stops at the `memory` limit in this method. Before, it could use more memory than the limit. 40,000 names used 1.8 MB more."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

@@ -73,6 +73,8 @@
 //! grew a bind would be the first place an introspection could be pointed at a
 //! database the caller did not connect to.
 
+use std::collections::{HashMap, HashSet};
+
 use crate::schema::{
     Column, ColumnDefault, DecimalLiteral, FloatWidth, IntWidth, ScalarType, Schema, SchemaError,
     Table,
@@ -1045,14 +1047,16 @@ pub fn assemble(
     dialect: Dialect,
 ) -> Result<Schema, SchemaError> {
     let mut tables = Vec::new();
-    for name in first_seen(columns.iter().map(|row| row.table.as_str())) {
-        let mut rows: Vec<&ColumnRow> = columns.iter().filter(|row| row.table == name).collect();
+    let mut keys: HashMap<&str, Vec<&IndexRow>> = grouped(indexes, |row| row.table.as_str())
+        .into_iter()
+        .collect();
+    for (name, mut rows) in grouped(columns, |row| row.table.as_str()) {
         rows.sort_by_key(|row| row.ordinal);
         let built = rows
             .iter()
             .map(|row| column_of(row, dialect))
             .collect::<Result<Vec<Column>, SchemaError>>()?;
-        let unbounded: Vec<String> = built
+        let unbounded: HashSet<String> = built
             .iter()
             .filter(|column| column.ty().is_unbounded())
             .map(|column| column.name().to_string())
@@ -1063,19 +1067,14 @@ pub fn assemble(
             .filter(|row| row.nullable)
             .map(|row| row.column.as_str())
             .collect();
-        let keys = indexes.iter().filter(|row| row.table == name);
-        for key in first_seen(keys.clone().map(|row| row.index.as_str())) {
-            let mut key_rows: Vec<&IndexRow> =
-                keys.clone().filter(|row| row.index == key).collect();
+        let keys = keys.remove(name).unwrap_or_default();
+        for (key, mut key_rows) in grouped(keys, |row| row.index.as_str()) {
             key_rows.sort_by_key(|row| row.ordinal);
             let names: Vec<&str> = key_rows.iter().map(|row| row.column.as_str()).collect();
             if !predicate_is_the_key_itself(&key_rows, &names, &nullable, dialect) {
                 continue;
             }
-            if names
-                .iter()
-                .any(|name| unbounded.iter().any(|column| column == name))
-            {
+            if names.iter().any(|name| unbounded.contains(*name)) {
                 continue;
             }
             table = if key_rows[0].primary {
@@ -1166,19 +1165,25 @@ fn present_columns(filter: &str) -> Option<Vec<String>> {
     Some(columns)
 }
 
-/// The distinct values of `names`, in the order they first appear.
+/// `rows` in groups of one name each, in the order the names first appear.
 ///
-/// A catalog holds tens of tables and a table tens of columns, so this is a
-/// scan rather than a map: the ordering is part of the answer, and a `HashMap`
-/// would have to have it added back.
-fn first_seen<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
-    let mut seen: Vec<&str> = Vec::new();
-    for name in names {
-        if !seen.contains(&name) {
-            seen.push(name);
-        }
+/// A map finds the group, so a large catalog is read once and not once per
+/// table. The groups are a list, because their order is part of the answer.
+fn grouped<'a, T>(
+    rows: impl IntoIterator<Item = &'a T>,
+    name_of: impl Fn(&'a T) -> &'a str,
+) -> Vec<(&'a str, Vec<&'a T>)> {
+    let mut groups: Vec<(&str, Vec<&T>)> = Vec::new();
+    let mut at: HashMap<&str, usize> = HashMap::new();
+    for row in rows {
+        let name = name_of(row);
+        let group = *at.entry(name).or_insert_with(|| {
+            groups.push((name, Vec::new()));
+            groups.len() - 1
+        });
+        groups[group].1.push(row);
     }
-    seen
+    groups
 }
 
 /// One [`ColumnRow`] through [`Column`]'s builders, in the order they compose.

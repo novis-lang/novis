@@ -1002,7 +1002,7 @@ pub(super) fn batch_of(
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     /// The same agreement for `rule:core-classes/db-error`'s `ErrorKind`, and it fails the same
@@ -1913,7 +1913,7 @@ mod tests {
     }
 
     /// A connection to a SQLite database in memory with one table, filed on `ctx`.
-    fn sqlite_connection(ctx: &mut nvs_runtime::Ctx) -> Value {
+    pub(crate) fn sqlite_connection(ctx: &mut nvs_runtime::Ctx) -> Value {
         let block = nvs_config::tree::Database {
             driver: Some(String::from("sqlite")),
             path: Some(String::from(":memory:")),

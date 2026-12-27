@@ -65,7 +65,11 @@
 //! [`crate::catalog::assemble`]'s own doc to state and is the same answer a
 //! partial index has always had.
 
+use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::fmt;
+use std::hash::{Hash, Hasher};
+use std::sync::Arc;
 
 use crate::conn::ColumnType;
 
@@ -180,6 +184,43 @@ impl PartialEq for Ident {
 }
 
 impl Eq for Ident {}
+
+/// Two names that differ only in case are equal, so they hash alike.
+impl Hash for Ident {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        for byte in self.0.bytes() {
+            state.write_u8(byte.to_ascii_lowercase());
+        }
+        state.write_u8(0xff);
+    }
+}
+
+/// The positions of `0..count` in the order of the names at them, for [`find`].
+///
+/// **What it spends:** one word per name, for as long as the schema value lives.
+fn by_name<'a>(count: usize, name_at: impl Fn(usize) -> &'a Ident) -> Vec<usize> {
+    let mut positions: Vec<usize> = (0..count).collect();
+    positions.sort_by(|left, right| folded(name_at(*left), name_at(*right)));
+    positions
+}
+
+/// The position of `name` among the names that `positions` puts in order.
+fn find<'a>(
+    positions: &[usize],
+    name_at: impl Fn(usize) -> &'a Ident,
+    name: &Ident,
+) -> Option<usize> {
+    positions
+        .binary_search_by(|at| folded(name_at(*at), name))
+        .ok()
+        .map(|at| positions[at])
+}
+
+/// The order of two names, where case does not count.
+fn folded(left: &Ident, right: &Ident) -> Ordering {
+    let left = left.0.bytes().map(|byte| byte.to_ascii_lowercase());
+    left.cmp(right.0.bytes().map(|byte| byte.to_ascii_lowercase()))
+}
 
 impl fmt::Display for Ident {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -637,10 +678,18 @@ impl Key {
 
 /// One table: its columns in declaration order, its primary key, its unique
 /// constraints and its indexes.
+///
+/// A clone shares the parts, because a plan has the table in each of its steps.
 #[derive(Debug, Clone, PartialEq)]
-pub struct Table {
+pub struct Table(Arc<Parts>);
+
+/// What a [`Table`] is made of.
+#[derive(Debug, Clone, PartialEq)]
+struct Parts {
     name: Ident,
     columns: Vec<Column>,
+    /// The positions of `columns` by name, so a lookup is no scan of a wide table.
+    by_name: Vec<usize>,
     primary_key: Vec<Ident>,
     unique: Vec<Key>,
     indexes: Vec<Key>,
@@ -659,8 +708,9 @@ impl Table {
         if columns.is_empty() {
             return Err(SchemaError::NoColumns(name));
         }
-        for (at, column) in columns.iter().enumerate() {
-            if columns[..at].iter().any(|prior| prior.name == column.name) {
+        let mut seen = HashSet::with_capacity(columns.len());
+        for column in &columns {
+            if !seen.insert(&column.name) {
                 return Err(SchemaError::Duplicate {
                     what: "column",
                     name: column.name.clone(),
@@ -670,13 +720,15 @@ impl Table {
         if columns.iter().filter(|column| column.identity).count() > 1 {
             return Err(SchemaError::TwoIdentities(name));
         }
-        Ok(Table {
+        let by_name = by_name(columns.len(), |at| &columns[at].name);
+        Ok(Table(Arc::new(Parts {
             name,
             columns,
+            by_name,
             primary_key: Vec::new(),
             unique: Vec::new(),
             indexes: Vec::new(),
-        })
+        })))
     }
 
     /// The same table with a primary key over `columns`.
@@ -690,12 +742,13 @@ impl Table {
     /// a nullable one — no backend admits null into a primary key, so refusing
     /// here is the same answer arriving before the server is asked.
     pub fn primary_key(mut self, columns: &[&str]) -> Result<Table, SchemaError> {
-        self.primary_key = self.resolve(columns, "primary key")?;
-        for name in &self.primary_key {
+        let key = self.resolve(columns, "primary key")?;
+        for name in &key {
             if self.column(name).is_some_and(Column::is_nullable) {
                 return Err(SchemaError::NullableInKey(name.clone()));
             }
         }
+        Arc::make_mut(&mut self.0).primary_key = key;
         Ok(self)
     }
 
@@ -711,7 +764,7 @@ impl Table {
             name: Ident::new(name)?,
             columns: self.resolve(columns, "unique constraint")?,
         };
-        self.unique.push(key);
+        Arc::make_mut(&mut self.0).unique.push(key);
         Ok(self)
     }
 
@@ -725,69 +778,71 @@ impl Table {
             name: Ident::new(name)?,
             columns: self.resolve(columns, "index")?,
         };
-        self.indexes.push(key);
+        Arc::make_mut(&mut self.0).indexes.push(key);
         Ok(self)
     }
 
     /// The table's name.
     #[must_use]
     pub fn name(&self) -> &Ident {
-        &self.name
+        &self.0.name
     }
 
     /// Its columns, in declaration order — which is the order a `CREATE TABLE`
     /// must reproduce, and so part of the value.
     #[must_use]
     pub fn columns(&self) -> &[Column] {
-        &self.columns
+        &self.0.columns
     }
 
     /// Its primary key's columns, empty for a table that declares none.
     #[must_use]
     pub fn primary_key_columns(&self) -> &[Ident] {
-        &self.primary_key
+        &self.0.primary_key
     }
 
     /// Its unique constraints.
     #[must_use]
     pub fn unique_keys(&self) -> &[Key] {
-        &self.unique
+        &self.0.unique
     }
 
     /// Its non-unique indexes.
     #[must_use]
     pub fn indexes(&self) -> &[Key] {
-        &self.indexes
+        &self.0.indexes
     }
 
     /// The column of that name.
     #[must_use]
     pub fn column(&self, name: &Ident) -> Option<&Column> {
-        self.columns.iter().find(|column| &column.name == name)
+        let columns = &self.0.columns;
+        find(&self.0.by_name, |at| &columns[at].name, name).map(|at| &columns[at])
     }
 
     /// Validate the names in a key against the table's own columns.
     fn resolve(&self, columns: &[&str], what: &'static str) -> Result<Vec<Ident>, SchemaError> {
         if columns.is_empty() {
-            return Err(SchemaError::EmptyKey(self.name.clone()));
+            return Err(SchemaError::EmptyKey(self.0.name.clone()));
         }
         let mut resolved: Vec<Ident> = Vec::with_capacity(columns.len());
+        let mut seen = HashSet::with_capacity(columns.len());
         for name in columns {
             let name = Ident::new(name)?;
             let Some(column) = self.column(&name) else {
                 return Err(SchemaError::UnknownColumn {
-                    table: self.name.clone(),
+                    table: self.0.name.clone(),
                     column: name,
                 });
             };
             if column.ty().is_unbounded() {
                 return Err(SchemaError::UnboundedInKey {
                     what,
-                    table: self.name.clone(),
+                    table: self.0.name.clone(),
                     column: name,
                 });
             }
-            if resolved.contains(&name) {
+            if !seen.insert(&column.name) {
                 return Err(SchemaError::Duplicate { what, name });
             }
             resolved.push(name);
@@ -797,10 +852,10 @@ impl Table {
 
     /// The rules no single builder call can answer.
     fn check(&self) -> Result<(), SchemaError> {
-        let Some(identity) = self.columns.iter().find(|column| column.identity) else {
+        let Some(identity) = self.0.columns.iter().find(|column| column.identity) else {
             return Ok(());
         };
-        if !self.primary_key.contains(&identity.name) {
+        if !self.0.primary_key.contains(&identity.name) {
             return Err(SchemaError::IdentityNotInKey(identity.name.clone()));
         }
         Ok(())
@@ -816,6 +871,8 @@ impl Table {
 #[derive(Debug, Clone, PartialEq)]
 pub struct Schema {
     tables: Vec<Table>,
+    /// The positions of `tables` by name, so a lookup is no scan.
+    by_name: Vec<usize>,
 }
 
 impl Schema {
@@ -830,26 +887,27 @@ impl Schema {
     /// [`SchemaError::IdentityNotInKey`] for an identity column outside its
     /// table's primary key.
     pub fn new(tables: Vec<Table>) -> Result<Schema, SchemaError> {
-        let mut keys: Vec<Ident> = Vec::new();
-        for (at, table) in tables.iter().enumerate() {
+        let mut names = HashSet::with_capacity(tables.len());
+        let mut keys = HashSet::new();
+        for table in &tables {
             table.check()?;
-            if tables[..at].iter().any(|prior| prior.name == table.name) {
+            if !names.insert(table.name()) {
                 return Err(SchemaError::Duplicate {
                     what: "table",
-                    name: table.name.clone(),
+                    name: table.name().clone(),
                 });
             }
-            for key in table.unique.iter().chain(&table.indexes) {
-                if keys.contains(&key.name) {
+            for key in table.unique_keys().iter().chain(table.indexes()) {
+                if !keys.insert(&key.name) {
                     return Err(SchemaError::Duplicate {
                         what: "key",
                         name: key.name.clone(),
                     });
                 }
-                keys.push(key.name.clone());
             }
         }
-        Ok(Schema { tables })
+        let by_name = by_name(tables.len(), |at| tables[at].name());
+        Ok(Schema { tables, by_name })
     }
 
     /// The tables.
@@ -861,7 +919,8 @@ impl Schema {
     /// The table of that name.
     #[must_use]
     pub fn table(&self, name: &Ident) -> Option<&Table> {
-        self.tables.iter().find(|table| &table.name == name)
+        let tables = &self.tables;
+        find(&self.by_name, |at| tables[at].name(), name).map(|at| &tables[at])
     }
 }
 
@@ -1280,14 +1339,14 @@ impl Table {
             Node::List(keys.into_iter().map(Key::to_node).collect())
         };
         Node::Map(vec![
-            pair("name", name_node(&self.name)),
+            pair("name", name_node(self.name())),
             pair(
                 "columns",
-                Node::List(self.columns.iter().map(Column::to_node).collect()),
+                Node::List(self.columns().iter().map(Column::to_node).collect()),
             ),
-            pair("primary_key", name_list(&self.primary_key)),
-            pair("unique", sorted(&self.unique)),
-            pair("indexes", sorted(&self.indexes)),
+            pair("primary_key", name_list(self.primary_key_columns())),
+            pair("unique", sorted(self.unique_keys())),
+            pair("indexes", sorted(self.indexes())),
         ])
     }
 
@@ -1331,7 +1390,7 @@ impl Schema {
     #[must_use]
     pub fn to_array(&self) -> Node {
         let mut tables: Vec<&Table> = self.tables.iter().collect();
-        tables.sort_by(|left, right| left.name.as_str().cmp(right.name.as_str()));
+        tables.sort_by(|left, right| left.name().as_str().cmp(right.name().as_str()));
         Node::Map(vec![pair(
             "tables",
             Node::List(tables.into_iter().map(Table::to_node).collect()),

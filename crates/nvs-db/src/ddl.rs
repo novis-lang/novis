@@ -1134,7 +1134,7 @@ fn sqlite_rebuild(table: &Table, added: Option<&Ident>) -> Vec<String> {
 /// `sqlite_rebuilds_the_table_for_an_alter_it_cannot_express`, which asserts
 /// the agreement over every change in the vocabulary rather than either
 /// answer on its own.
-fn sqlite_rebuilds(change: &Change, dialect: Dialect) -> bool {
+pub(crate) fn sqlite_rebuilds(change: &Change, dialect: Dialect) -> bool {
     dialect == Dialect::Sqlite
         && match change {
             Change::AddColumn { column, .. } => !sqlite_can_add(column),
