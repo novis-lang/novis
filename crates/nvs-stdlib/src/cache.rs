@@ -159,7 +159,7 @@
 use parking_lot::{Mutex, RwLock};
 use std::cell::RefCell;
 use std::collections::{HashMap, VecDeque};
-use std::hash::{DefaultHasher, Hash, Hasher};
+use std::hash::{BuildHasher, RandomState};
 use std::net::SocketAddr;
 use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant};
@@ -1207,15 +1207,27 @@ const SHARDS: usize = 64;
 ///
 /// Creating it names [`held_by_memory`] as the reader of
 /// `nvs_memory_bytes{scope="cache"}`.
-static MEMORY: LazyLock<[Shard; SHARDS]> = LazyLock::new(|| {
+static MEMORY: LazyLock<Memory> = LazyLock::new(|| {
     nvs_runtime::metrics::read_cache_bytes_with(held_by_memory);
-    std::array::from_fn(|_| Shard::new(Entries::default()))
+    Memory {
+        placement: RandomState::new(),
+        shards: std::array::from_fn(|_| Shard::new(Entries::default())),
+    }
 });
+
+/// What [`MEMORY`] is made of.
+struct Memory {
+    /// The random key [`shard_of`] hashes with, made once per process.
+    placement: RandomState,
+    /// The entries, in [`SHARDS`] pieces.
+    shards: [Shard; SHARDS],
+}
 
 /// What the memory tier's entries hold together, as the cap counts them. A read
 /// lock on each shard in turn, taken once per metrics gather.
 fn held_by_memory() -> u64 {
     MEMORY
+        .shards
         .iter()
         .map(|shard| {
             let entries = shard.read();
@@ -1245,12 +1257,15 @@ pub fn arm_memory_tier() {
 /// prefixes — one namespace per feature is the ordinary shape, and every key
 /// here already carries [`scoped`]'s prefix — so slicing would put a whole
 /// namespace, or a whole application, on one lock.
+///
+/// The hash has a random key, because a visitor often writes part of a cache
+/// key, such as the name in a login limit. With a known hash they could choose
+/// keys that all land in the shard of one entry, and evict it by filling one
+/// shard's share of the cap instead of the whole cap.
 fn shard_of(key: &[u8]) -> &'static Shard {
-    let mut hash = DefaultHasher::new();
-    key.hash(&mut hash);
-    let index = usize::try_from(hash.finish() % SHARDS as u64)
+    let index = usize::try_from(MEMORY.placement.hash_one(key) % SHARDS as u64)
         .expect("a remainder under `SHARDS` fits a `usize` on every host");
-    &MEMORY[index]
+    &MEMORY.shards[index]
 }
 
 /// What one shard may hold: the tier's cap, divided evenly.
@@ -4214,6 +4229,7 @@ pub(crate) mod tests {
             WRITES * CHUNK / CAP
         );
         let over = MEMORY
+            .shards
             .iter()
             .filter(|shard| shard.read().held > 3 * CHUNK)
             .count();

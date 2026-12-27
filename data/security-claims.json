@@ -15249,6 +15249,12 @@
     },
     {
       "claim": "Supply chain",
+      "table": "vendor",
+      "path": "vendor/string_cache",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/build.yml",
       "state": "unexamined"

@@ -16,8 +16,10 @@ use selectors::{context::SelectorCaches, parser::Component};
 use smallvec::SmallVec;
 use std::{
     cell::{Cell, OnceCell},
+    collections::HashMap,
     fmt,
     fmt::Formatter,
+    hash::{BuildHasher, RandomState},
     io::Write,
     iter::successors,
 };
@@ -64,9 +66,12 @@ pub(crate) struct Document {
     kept_stylesheets: rustc_hash::FxHashSet<NodeId>,
     /// Whether element indexes are enabled for this document.
     use_indexes: bool,
+    /// Novis patch: the random key of the names in the three indexes below. Upstream hashes them
+    /// with no key, so a document could choose names that all land in one place of the map.
+    index_key: RandomState,
     /// Index: ID attribute value -> `NodeId`s with that ID.
     /// IDs should be unique, but browsers style every duplicate; one is stored inline.
-    /// ID, class, and tag indexes are keyed by `name_key`, so names are not interned.
+    /// ID, class, and tag indexes are keyed by `index_name`, so names are not interned.
     by_id: FxHashMap<u64, SmallVec<[NodeId; 1]>>,
     /// Index: class name -> list of `NodeId`s with that class.
     by_class: FxHashMap<u64, Vec<NodeId>>,
@@ -74,7 +79,8 @@ pub(crate) struct Document {
     by_tag: FxHashMap<u64, Vec<NodeId>>,
     /// Index: attribute name -> list of `NodeId`s with that attribute.
     /// Built on first use, as attribute selectors are rare in emails.
-    by_attribute: OnceCell<FxHashMap<LocalName, Vec<NodeId>>>,
+    /// Novis patch: `std`'s map, whose key is random. A short name's own hash is its bytes.
+    by_attribute: OnceCell<HashMap<LocalName, Vec<NodeId>>>,
     /// Names on the ancestor elements of each node, indexed by `NodeId`.
     /// Built on first use, once enough candidates asked for it to pay for a tree pass.
     ancestor_names: OnceCell<Vec<NameSet>>,
@@ -117,6 +123,7 @@ impl Document {
             linked_stylesheets: Vec::new(),
             kept_stylesheets: rustc_hash::FxHashSet::default(),
             use_indexes,
+            index_key: RandomState::new(),
             by_id: FxHashMap::default(),
             by_class: FxHashMap::default(),
             by_tag: FxHashMap::default(),
@@ -214,12 +221,19 @@ impl Document {
         self.use_indexes
     }
 
+    /// Novis patch: the key of a name in the ID, class and tag indexes.
+    /// A collision only adds candidates, which full selector matching filters out.
+    #[inline]
+    fn index_name(&self, name: &[u8]) -> u64 {
+        self.index_key.hash_one(name)
+    }
+
     /// Index an element by its tag name.
     #[inline]
     pub(super) fn index_by_tag(&mut self, node_id: NodeId) {
         if self.use_indexes {
             if let Some(element) = self[node_id].as_element() {
-                let key = name_key(element.name.local.as_bytes());
+                let key = self.index_name(element.name.local.as_bytes());
                 self.by_tag.entry(key).or_default().push(node_id);
             }
         }
@@ -229,10 +243,8 @@ impl Document {
     #[inline]
     pub(super) fn index_by_id(&mut self, id: &StrTendril, node_id: NodeId) {
         if self.use_indexes && !id.is_empty() {
-            self.by_id
-                .entry(name_key(id.as_bytes()))
-                .or_default()
-                .push(node_id);
+            let key = self.index_name(id.as_bytes());
+            self.by_id.entry(key).or_default().push(node_id);
         }
     }
 
@@ -244,10 +256,8 @@ impl Document {
                 .split(|c: char| c.is_ascii() && is_selector_whitespace(c as u8))
                 .filter(|class| !class.is_empty())
             {
-                self.by_class
-                    .entry(name_key(class.as_bytes()))
-                    .or_default()
-                    .push(node_id);
+                let key = self.index_name(class.as_bytes());
+                self.by_class.entry(key).or_default().push(node_id);
             }
         }
     }
@@ -256,7 +266,7 @@ impl Document {
     #[inline]
     pub(crate) fn get_by_id(&self, id: &str) -> &[NodeId] {
         self.by_id
-            .get(&name_key(id.as_bytes()))
+            .get(&self.index_name(id.as_bytes()))
             .map_or(&[], SmallVec::as_slice)
     }
 
@@ -264,7 +274,7 @@ impl Document {
     #[inline]
     pub(crate) fn get_by_class(&self, class: &str) -> &[NodeId] {
         self.by_class
-            .get(&name_key(class.as_bytes()))
+            .get(&self.index_name(class.as_bytes()))
             .map_or(&[], Vec::as_slice)
     }
 
@@ -272,7 +282,7 @@ impl Document {
     #[inline]
     pub(crate) fn get_by_tag(&self, tag: &str) -> &[NodeId] {
         self.by_tag
-            .get(&name_key(tag.as_bytes()))
+            .get(&self.index_name(tag.as_bytes()))
             .map_or(&[], Vec::as_slice)
     }
 
@@ -281,7 +291,7 @@ impl Document {
     pub(crate) fn get_by_attribute(&self, name: &LocalName) -> &[NodeId] {
         self.by_attribute
             .get_or_init(|| {
-                let mut index: FxHashMap<LocalName, Vec<NodeId>> = FxHashMap::default();
+                let mut index: HashMap<LocalName, Vec<NodeId>> = HashMap::new();
                 let elements = self
                     .elements
                     .iter()
@@ -370,16 +380,16 @@ impl Document {
         selector
             .iter_raw_match_order()
             .all(|component| match component {
-                Component::ID(id) => self.by_id.contains_key(&name_key(id.as_bytes())),
-                Component::Class(class) => self.by_class.contains_key(&name_key(class.as_bytes())),
+                Component::ID(id) => self.by_id.contains_key(&self.index_name(id.as_bytes())),
+                Component::Class(class) => self.by_class.contains_key(&self.index_name(class.as_bytes())),
                 // HTML elements match `lower_name`, foreign ones (e.g. SVG) match `name`
                 Component::LocalName(local_name) => {
                     self.by_tag
-                        .contains_key(&name_key(local_name.name.as_bytes()))
+                        .contains_key(&self.index_name(local_name.name.as_bytes()))
                         || (local_name.name != local_name.lower_name
                             && self
                                 .by_tag
-                                .contains_key(&name_key(local_name.lower_name.as_bytes())))
+                                .contains_key(&self.index_name(local_name.lower_name.as_bytes())))
                 }
                 Component::NonTSPseudoClass(pseudo) => pseudo.can_match(),
                 _ => true,
@@ -417,7 +427,7 @@ impl Document {
                 b')' | b']' => depth = depth.saturating_sub(1),
                 b'.' | b'#' if depth == 0 => {
                     if let Some(name) = extract_identifier(rest) {
-                        let key = name_key(name);
+                        let key = self.index_name(name);
                         let exists = if byte == b'.' {
                             self.by_class.contains_key(&key)
                         } else {
@@ -438,7 +448,7 @@ impl Document {
     /// Whether an element with this tag name may exist.
     /// HTML elements match the lowercase name, foreign ones (e.g. SVG) the exact one.
     fn has_tag(&self, name: &[u8]) -> bool {
-        if self.by_tag.contains_key(&name_key(name)) {
+        if self.by_tag.contains_key(&self.index_name(name)) {
             return true;
         }
         if !name.iter().any(u8::is_ascii_uppercase) {
@@ -451,7 +461,7 @@ impl Document {
         };
         lower.copy_from_slice(name);
         lower.make_ascii_lowercase();
-        self.by_tag.contains_key(&name_key(lower))
+        self.by_tag.contains_key(&self.index_name(lower))
     }
 
     pub(crate) fn detach_node(&mut self, node: NodeId) {
@@ -757,7 +767,7 @@ fn element_names(element: &ElementData, mut names: NameSet) -> NameSet {
     names
 }
 
-/// Index key of an ID, class, or tag name.
+/// Hash of an ID, class, or tag name for its bit in a `NameSet`.
 /// A collision only adds candidates, which full selector matching filters out.
 #[inline]
 fn name_key(name: &[u8]) -> u64 {

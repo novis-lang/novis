@@ -4173,6 +4173,29 @@ mod tests {
         );
     }
 
+    /// `rule:core-classes/html-parsing`: a name HTML does not have is hashed
+    /// with a key of this process. The two numbers are what the published
+    /// `string_cache` gives, whose key is a constant. With it a document can
+    /// choose names that all land in one list, and each lookup walks that list.
+    // covers: Core\Html::parse, Core\Html::sanitize
+    #[test]
+    fn an_unknown_name_is_hashed_with_a_key_of_this_process() {
+        let hashed = |name: &str| html5ever::LocalName::from(name).get_hash();
+        let known = [
+            ("x00000001", 0x4d97_e93d_0216_7c37),
+            ("x00000002", 0x6757_36db_1094_1a34),
+        ];
+        assert!(
+            known.iter().all(|&(name, hash)| hashed(name) != hash),
+            "the names of a document are hashed with upstream's constant key"
+        );
+        assert_eq!(
+            hashed("x00000001"),
+            hashed("x00000001"),
+            "one name has one hash for the whole process"
+        );
+    }
+
     /// `rule:http-server/time-is-bounded-inside-a-helper`: every member that
     /// walks a caller-sized document or list polls the deadline. Under an
     /// expired deadline, `parse`, `sanitize` and `join` are the deadline's

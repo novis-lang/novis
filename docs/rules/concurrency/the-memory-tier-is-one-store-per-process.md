@@ -14,9 +14,10 @@ copied in and copied out by the same graph copy both tiers use
 This is the mutable state the cores share, so the map is sharded behind read/write locks and `get` takes
 a read lock and never a write, which is what keeps a lookup off a `&mut` on the request path. The shard
 count is a fixed constant rather than a directive or a function of `[server] workers`: the map is created
-before the workers exist under `nvs serve`, and there is one worker under `nvs run`. The constant is 64:
-a mask over the one hash the key already needs, so sharding costs no second hash, and 64 covers the core
-counts a serving box plausibly has. Contention here is write-side only, and sharding is invisible to a
+before the workers exist under `nvs serve`, and there is one worker under `nvs run`. The constant is 64,
+which covers the core counts a serving box plausibly has. The shard comes from a hash of its own with a
+random key, which costs one more short hash per operation. A visitor often writes part of a key, and with
+a known hash they could evict one entry, such as the count of a login limit, by filling one shard. Contention here is write-side only, and sharding is invisible to a
 program, so the number can move without anything in this contract changing.
 
 **Its memory is not attributable to a request.** It is the deliberate, bounded exception to the rule

@@ -1563,7 +1563,7 @@ regex-automata = { path = "vendor/regex-automata" }
 # thread. The loops whose length is rules times elements call it once per 4,096 units of work, and
 # the call ends with an error once it returns `true`. A selector deeper than `MAX_SELECTOR_DEPTH`
 # is an error too, because the matcher calls itself once per combinator. Two searches of a list
-# are a hash set and a binary search. `crates/nvs-stdlib/src/mail/css.rs` has the tests. The
+# are a hash set and a binary search. The indexes of a document's names hash with a random key. `crates/nvs-stdlib/src/mail/css.rs` has the tests. The
 # version stays 0.27.0, and upgrading means carrying the patches onto the new release. Upstream's
 # binary, benches and dev-dependencies are not copied, so its unit tests do not build here.
 css-inline = { path = "vendor/css-inline" }
@@ -1575,6 +1575,15 @@ css-inline = { path = "vendor/css-inline" }
 # version stays 0.17.0, and upgrading means carrying the patch onto the new release. Upstream's tests,
 # example and bench are not copied.
 cfb = { path = "vendor/cfb" }
+# The published 0.11.0 with one patch: a name that is not one of HTML's own is hashed with a random
+# key. The set of these names is one per process, and it is 4,096 lists with a lock each. Upstream's
+# key is a constant, so a document could choose names that all land in one list, and reading it cost
+# time in the square of its size (`rule:core-classes/html-parsing`). `html5ever` has its names here.
+# The changes are in `src/atom.rs` and `src/dynamic_set.rs`, each with a `Novis patch` comment, and
+# `crates/nvs-stdlib/src/html.rs` has the test. The version stays 0.11.0, and upgrading means
+# carrying the patch onto the new release. Upstream's test and example are not copied. The PDF
+# component stays on upstream's, because its sandbox ends a long call.
+string_cache = { path = "vendor/string_cache" }
 # The published 0.5.17 with one patch: the lock in each channel's waker is a
 # `parking_lot` mutex. Upstream's is `std`'s, which on macOS allocates its
 # pthread object at the first blocking receive, so a channel's first wait after

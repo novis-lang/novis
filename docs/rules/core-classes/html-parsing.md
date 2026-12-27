@@ -54,6 +54,11 @@ is kept. Each active formatting entry carries an order-independent hash of its n
 keyed at random for each parse so a document cannot be written to collide, and the full comparison
 runs only when two hashes match.
 
+A name that is not one of HTML's own is kept once per process, in a set of 4,096 lists with a lock
+each. The copy in `vendor/string_cache` picks the list with a random key. Upstream's key is a constant,
+so a document could put all its names in one list, and other requests waited for that list's lock. A
+limit on the names of a document is declined, because this parse never fails.
+
 **The tree came first and this parse is written against it**, rather than beside it: the tree and the
 builder interface are one implementation, so whichever was built second would otherwise have been
 shaped by the first. `Core\Html::parse` drives `html5ever` through a tree builder of ours straight
