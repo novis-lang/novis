@@ -2,6 +2,30 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http\\Socket::send",
+        "Core\\Http\\Socket::sendBytes",
+        "Core\\Http\\Client::get",
+        "Core\\Http\\Client::post",
+        "Core\\Http\\Client::openSocket"
+      ],
+      "text": "`Core\\Http\\Socket::send` and `sendBytes` now check the `memory` limit before they copy the message, and `Core\\Http\\Client` checks it before it copies the `headers`. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Test::request",
+        "Core\\Test::run",
+        "Core\\Test::answerHttp",
+        "Core\\Test::answerSocket",
+        "Core\\Test::answerCli"
+      ],
+      "text": "The methods of `Core\\Test` that describe a request, a reply or the input of a command now check the `memory` limit before they copy it. Before, a list with one long text in many entries could use many times the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Test::assertEqualsDeep"
       ],

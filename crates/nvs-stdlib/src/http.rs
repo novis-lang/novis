@@ -3401,7 +3401,9 @@ pub(crate) fn headers_of(
             args[at].tag_byte()
         )));
     };
-    let mut headers = Vec::new();
+    let lengths = crate::str::Entries::of(array)
+        .map(|(name, value)| name.as_bytes().len() + crate::str::octets_len(&value));
+    let mut headers = crate::str::room_for_copies(lengths, member)?;
     for (name, value) in crate::str::Entries::of(array) {
         // An array key is `int|string` and neither can be invalid UTF-8, for
         // the reasons `Core\Str::replaceAll`'s own cursor states in full.
@@ -3870,7 +3872,10 @@ pub(crate) fn spec_body_of(
         }
         return Ok(Some((nvs_runtime::SpecBody::Files(parts), None)));
     }
-    let content_type = args[slots.content_type].as_text().map(str::to_owned);
+    let content_type = args[slots.content_type]
+        .as_text()
+        .map(|text| text_copy_of(text, member))
+        .transpose()?;
     if matches!(args[slots.body].tag(), Some(Tag::Object)) {
         let (bytes, _, part_type) = part_octets(ctx, args[slots.body], member)?;
         // The call's own `contentType` wins over the part's, as in [`body_of`].
@@ -5227,7 +5232,7 @@ fn faked(
         return Err(unanswered(named, &url));
     };
     let status = i64::from(answer.status);
-    let octets = answer.body.clone();
+    let octets = copy_of(&answer.body, named)?;
     let headers = header_map(&answer.headers);
     // The session the row was registered with, if any, as a fresh copy per
     // reply: `Core\Test::tlsSession` described it and nothing negotiated it
@@ -8303,6 +8308,27 @@ mod tests {
         drop(typed);
         drop(from_text);
         drop(from_bytes);
+    }
+
+    /// Many headers may share one text, and the list has a copy for each. So
+    /// the copies are asked for before the first one is made.
+    // covers: Core\Http\Client::get, Core\Http\Client::openSocket
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn the_headers_of_a_call_stop_at_the_memory_limit() {
+        let text = OwnedValue::text(&"a".repeat(256 << 10));
+        let mut map = NvsArray::new();
+        for n in 0..64 {
+            map.set(
+                NvsStr::new(format!("k{n}").as_bytes()),
+                text.clone().into_raw(),
+            );
+        }
+        let map = OwnedValue::from(map);
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(super::headers_of(&[map.get()], 0, r"Core\Http\Client::get"));
+        });
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
     }
 
     /// Many fields of a body may share one text or one part, and the body has

@@ -1503,10 +1503,9 @@ impl Inbound {
 ///
 /// **What it spends:** the request's own bytes, once, in a process that is
 /// building a request — a test runner or `nvs run --request`, never a served
-/// request's path. [`Self::build`] holds the body twice for the length of the
-/// encode where the spelling is one that encodes, since the parts and the
-/// payload they are written into are both resident until the spec is dropped at
-/// the end of that call.
+/// request's path. While a request is built its texts are there twice, in the
+/// spec and in the request, and so is a body whose spelling is one that
+/// encodes. [`Self::build_within`] asks the memory limit for the second copy.
 #[derive(Debug, Clone)]
 pub struct InboundSpec {
     /// The verb, as the two positional arguments of `Core\Test::request` name
@@ -1640,23 +1639,36 @@ impl SpecBody {
 
     /// The octets this body is, and the `Content-Type` the spelling declares —
     /// `None` for the raw one, which declares nothing.
-    fn encode(self) -> (Vec<u8>, Option<String>) {
-        match self {
+    ///
+    /// `ask` is given the bytes of each new buffer before it is made.
+    fn encode<E>(
+        self,
+        ask: &mut impl FnMut(usize) -> Result<(), E>,
+    ) -> Result<(Vec<u8>, Option<String>), E> {
+        Ok(match self {
             Self::Raw(octets) => (octets, None),
-            Self::Form(pairs) => (
-                form_encoded(&pairs),
-                Some("application/x-www-form-urlencoded".to_owned()),
-            ),
+            Self::Form(pairs) => {
+                let length = form_length(&pairs);
+                ask(length)?;
+                (
+                    form_encoded(&pairs, length),
+                    Some("application/x-www-form-urlencoded".to_owned()),
+                )
+            }
             Self::Json(document) => (document, Some("application/json".to_owned())),
             Self::Files(parts) => {
-                let boundary = boundary_for(&parts);
-                let body = multipart(&parts, &boundary);
+                let dashes = boundary_dashes(&parts);
+                let length = multipart_length(&parts, BOUNDARY.len() + dashes);
+                // The boundary is there twice beside the body: alone and in the media type.
+                ask(length.saturating_add(dashes.saturating_mul(2)))?;
+                let boundary = format!("{BOUNDARY}{}", "-".repeat(dashes));
+                let body = multipart(&parts, &boundary, length);
                 (
                     body,
                     Some(format!("multipart/form-data; boundary={boundary}")),
                 )
             }
-        }
+        })
     }
 }
 
@@ -1696,9 +1708,21 @@ impl InboundSpec {
         self.headers.push((name.to_owned(), value.to_vec()));
     }
 
+    /// Takes `headers` as the field lines, in their order, in place of every
+    /// line there is. Nothing is copied.
+    pub fn set_headers(&mut self, headers: Vec<(String, Vec<u8>)>) {
+        self.headers = headers;
+    }
+
     /// Adds one cookie pair to the `cookie` field [`Self::build`] joins.
     pub fn push_cookie(&mut self, name: &str, value: &str) {
         self.cookies.push((name.to_owned(), value.to_owned()));
+    }
+
+    /// Takes `cookies` as the cookie pairs, in their order, in place of every
+    /// pair there is. Nothing is copied.
+    pub fn set_cookies(&mut self, cookies: Vec<(String, String)>) {
+        self.cookies = cookies;
     }
 
     /// Gives the spec its body, in one of the four spellings.
@@ -1746,8 +1770,14 @@ impl InboundSpec {
 
     /// Records the authority the request names, which travels as its `host`
     /// field line.
-    pub fn set_host(&mut self, host: &str) {
-        self.host = Some(host.to_owned());
+    pub fn set_host(&mut self, host: impl Into<String>) {
+        self.host = Some(host.into());
+    }
+
+    /// The authority [`Self::set_host`] recorded, and `None` for none.
+    #[must_use]
+    pub fn host(&self) -> Option<&str> {
+        self.host.as_deref()
     }
 
     /// Records the mount the request is to have come through, on
@@ -1759,9 +1789,9 @@ impl InboundSpec {
     /// `#[Route]` is declared against — so describing a mount adds the prefix
     /// a program reads back through `Core\Request::mount()` and changes
     /// nothing about what the table is matched on.
-    pub fn set_mount(&mut self, prefix: &str, captures: &[String], name: Option<&str>) {
+    pub fn set_mount(&mut self, prefix: &str, captures: Vec<String>, name: Option<&str>) {
         self.mount_prefix = prefix.to_owned();
-        self.mount_captures = captures.to_vec();
+        self.mount_captures = captures;
         self.mount_name = name.map(str::to_owned);
     }
 
@@ -1773,6 +1803,23 @@ impl InboundSpec {
     /// was written by hand.
     #[must_use]
     pub fn build(self) -> Inbound {
+        let Ok(inbound) = self.built(|_| Ok::<(), std::convert::Infallible>(()));
+        inbound
+    }
+
+    /// [`Self::build`] for a program's own request: each new buffer is asked
+    /// for first.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::affordable`]'s, which names `member`.
+    pub fn build_within(self, member: &str) -> Result<Inbound, crate::Fault> {
+        self.built(|bytes| crate::affordable(Some(bytes), member).map(drop))
+    }
+
+    /// The carrier, with `ask` given the bytes of each new buffer before it is
+    /// made.
+    fn built<E>(self, mut ask: impl FnMut(usize) -> Result<(), E>) -> Result<Inbound, E> {
         let Self {
             method,
             path,
@@ -1787,37 +1834,73 @@ impl InboundSpec {
             mount_captures,
             mount_name,
         } = self;
-        let mut inbound = Inbound::new(&method, &path, &query);
-        for (name, value) in &headers {
-            inbound.push_header(name, value);
-        }
-        if let Some(host) = &host
+        let mut derived: Vec<(&str, Vec<u8>)> = Vec::new();
+        if let Some(host) = host
             && !carries(&headers, "host")
         {
-            inbound.push_header("host", host.as_bytes());
+            derived.push(("host", host.into_bytes()));
         }
         if !cookies.is_empty() && !carries(&headers, "cookie") {
-            let pairs: Vec<String> = cookies
-                .iter()
-                .map(|(name, value)| format!("{name}={value}"))
-                .collect();
-            inbound.push_header("cookie", pairs.join("; ").as_bytes());
+            // Three bytes of each pair are its `=` and the `; ` before the next one.
+            let length = cookies.iter().fold(0_usize, |length, (name, value)| {
+                length.saturating_add(name.len() + value.len() + 3)
+            });
+            ask(length)?;
+            let mut line = Vec::with_capacity(length);
+            for (name, value) in &cookies {
+                if !line.is_empty() {
+                    line.extend_from_slice(b"; ");
+                }
+                line.extend_from_slice(name.as_bytes());
+                line.push(b'=');
+                line.extend_from_slice(value.as_bytes());
+            }
+            derived.push(("cookie", line));
         }
+        drop(cookies);
+        let mut buffered = None;
         if let Some(body) = body {
-            let (octets, content_type) = body.encode();
+            let (octets, content_type) = body.encode(&mut ask)?;
             if let Some(content_type) = content_type
                 && !carries(&headers, "content-type")
             {
-                inbound.push_header("content-type", content_type.as_bytes());
+                derived.push(("content-type", content_type.into_bytes()));
             }
             if !carries(&headers, "content-length") {
-                inbound.push_header("content-length", octets.len().to_string().as_bytes());
+                derived.push(("content-length", octets.len().to_string().into_bytes()));
             }
+            buffered = Some(octets);
+        }
+        let lines = || {
+            headers
+                .iter()
+                .map(|(name, value)| (name.as_str(), value.as_slice()))
+                .chain(
+                    derived
+                        .iter()
+                        .map(|(name, value)| (*name, value.as_slice())),
+                )
+        };
+        // A line of the head is its bytes and two offsets, and a capture is its bytes and a
+        // pointer with a length.
+        let head = lines().fold(
+            method.len() + path.len() + query.len(),
+            |bytes, (name, value)| {
+                bytes.saturating_add(name.len() + value.len() + 2 * size_of::<usize>())
+            },
+        );
+        let mount = mount_captures.iter().fold(
+            mount_prefix.len() + mount_name.as_ref().map_or(0, String::len),
+            |bytes, capture| bytes.saturating_add(capture.len() + size_of::<Box<str>>()),
+        );
+        ask(head.saturating_add(mount))?;
+        let mut inbound = Inbound::framed(&method, &path, &query, lines);
+        if let Some(octets) = buffered {
             inbound.set_buffered_body(octets);
         }
         inbound.set_peer(client, scheme);
         inbound.set_mount(&mount_prefix, &mount_captures, mount_name.as_deref());
-        inbound
+        Ok(inbound)
     }
 }
 
@@ -1843,9 +1926,31 @@ fn writable(label: &str, text: &str) -> Result<(), String> {
 /// RFC 3986 § 2.1's recommendation, and the case `Core\Uri::encodeFormValue` writes.
 const HEX: [u8; 16] = *b"0123456789ABCDEF";
 
-/// `pairs` as an `application/x-www-form-urlencoded` payload.
-fn form_encoded(pairs: &[(String, String)]) -> Vec<u8> {
-    let mut out = Vec::new();
+/// How many bytes [`form_encoded`] writes for `pairs`, or a few more: each pair
+/// is counted with an `=` and a `&`.
+fn form_length(pairs: &[(String, String)]) -> usize {
+    let encoded = |text: &str| {
+        text.bytes()
+            .map(|byte| if stands(byte) || byte == b' ' { 1 } else { 3 })
+            .fold(0_usize, usize::saturating_add)
+    };
+    pairs.iter().fold(0, |length, (name, value)| {
+        length
+            .saturating_add(encoded(name))
+            .saturating_add(encoded(value))
+            .saturating_add(2)
+    })
+}
+
+/// Whether a form value carries `byte` as it is.
+fn stands(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.')
+}
+
+/// `pairs` as an `application/x-www-form-urlencoded` payload, in a buffer of
+/// `length` bytes, which [`form_length`] counted.
+fn form_encoded(pairs: &[(String, String)], length: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(length);
     for (name, value) in pairs {
         if !out.is_empty() {
             out.push(b'&');
@@ -1862,9 +1967,7 @@ fn percent(out: &mut Vec<u8>, text: &[u8]) {
     for &byte in text {
         match byte {
             b' ' => out.push(b'+'),
-            _ if byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.') => {
-                out.push(byte);
-            }
+            _ if stands(byte) => out.push(byte),
             _ => out.extend_from_slice(&[
                 b'%',
                 HEX[usize::from(byte >> 4)],
@@ -1874,41 +1977,67 @@ fn percent(out: &mut Vec<u8>, text: &[u8]) {
     }
 }
 
-/// The boundary a `multipart/form-data` body of these parts is framed with.
+/// The word a `multipart/form-data` body is framed with, before the dashes of
+/// [`boundary_dashes`].
 ///
-/// A fixed word rather than a random one, so that a test asserting on the
-/// octets it built asserts on the same octets every run — and lengthened until
-/// no part holds it, which is what keeps the framing honest for the one input
-/// that could break it. Only the parts' own bytes are searched: a delimiter is
-/// a line, and a name that could stand on one is already refused
-/// ([`InboundSpec::set_body`]).
-fn boundary_for(parts: &[SpecPart]) -> String {
-    let mut boundary = String::from("novisFormBoundary");
-    while parts
+/// It is fixed and not random, so a test that asserts on the octets it built
+/// asserts on the same octets in every run.
+const BOUNDARY: &str = "novisFormBoundary";
+
+/// How many dashes follow [`BOUNDARY`] in the boundary of these parts: the
+/// fewest that leave a boundary no part contains.
+///
+/// Only the parts' own bytes are searched. A delimiter is a line, and
+/// [`InboundSpec::set_body`] refuses a name that could stand on one. The cost
+/// is one pass over the parts, whatever number of dashes they contain.
+fn boundary_dashes(parts: &[SpecPart]) -> usize {
+    let word = BOUNDARY.as_bytes();
+    parts
         .iter()
-        .any(|part| holds(&part.bytes, boundary.as_bytes()))
-    {
-        boundary.push('-');
-    }
-    boundary
+        .flat_map(|part| {
+            part.bytes
+                .windows(word.len())
+                .enumerate()
+                .filter(move |(_, window)| *window == word)
+                .map(|(at, _)| {
+                    let after = &part.bytes[at + word.len()..];
+                    1 + after.iter().take_while(|byte| **byte == b'-').count()
+                })
+        })
+        .max()
+        .unwrap_or(0)
 }
 
-/// Whether `haystack` holds `needle` anywhere in it.
-fn holds(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack
-        .windows(needle.len())
-        .any(|window| window == needle)
+/// What [`multipart`] writes between a part's delimiter and its name.
+const PART_HEAD: &[u8] = b"\r\nContent-Disposition: form-data; name=\"";
+
+/// How many bytes [`multipart`] writes for `parts` and a boundary of `boundary`
+/// bytes, or a few more: each part has 64 bytes for its fixed text beside
+/// [`PART_HEAD`].
+fn multipart_length(parts: &[SpecPart], boundary: usize) -> usize {
+    parts
+        .iter()
+        .fold(boundary.saturating_add(6), |length, part| {
+            let named = part.name.len() + part.filename.as_ref().map_or(0, String::len);
+            length
+                .saturating_add(boundary)
+                .saturating_add(PART_HEAD.len() + 64)
+                .saturating_add(named)
+                .saturating_add(part.content_type.as_ref().map_or(0, String::len))
+                .saturating_add(part.bytes.len())
+        })
 }
 
 /// `parts` as a `multipart/form-data` body framed with `boundary`, in RFC 7578's
 /// shape: a delimiter line per part, that part's headers, a blank line, its
-/// octets, and a closing delimiter.
-fn multipart(parts: &[SpecPart], boundary: &str) -> Vec<u8> {
-    let mut out = Vec::new();
+/// octets, and a closing delimiter. The buffer has `length` bytes, which
+/// [`multipart_length`] counted.
+fn multipart(parts: &[SpecPart], boundary: &str, length: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(length);
     for part in parts {
         out.extend_from_slice(b"--");
         out.extend_from_slice(boundary.as_bytes());
-        out.extend_from_slice(b"\r\nContent-Disposition: form-data; name=\"");
+        out.extend_from_slice(PART_HEAD);
         out.extend_from_slice(part.name.as_bytes());
         out.push(b'"');
         if let Some(filename) = &part.filename {
@@ -2866,6 +2995,40 @@ mod tests {
                 "multipart/form-data; boundary=novisFormBoundary-".to_owned()
             )
         );
+    }
+
+    /// The boundary has one dash more than the longest run of dashes after the
+    /// word in any part, and the length counted for each encoded body is the
+    /// room it needs, so no buffer grows.
+    #[test]
+    fn a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows() {
+        let part = |bytes: &[u8]| SpecPart {
+            name: "note".to_owned(),
+            filename: Some("a.txt".to_owned()),
+            content_type: Some("text/plain".to_owned()),
+            bytes: bytes.to_vec(),
+        };
+        for (texts, dashes) in [
+            (vec!["", "novisFormBoundar"], 0),
+            (vec!["novisFormBoundary"], 1),
+            (vec!["novisFormBoundary--x", "novisFormBoundary-"], 3),
+            (vec!["novisFormBoundary-novisFormBoundary---"], 4),
+        ] {
+            let parts: Vec<SpecPart> = texts.iter().map(|text| part(text.as_bytes())).collect();
+            assert_eq!(boundary_dashes(&parts), dashes, "{texts:?}");
+            let boundary = format!("{BOUNDARY}{}", "-".repeat(dashes));
+            let length = multipart_length(&parts, boundary.len());
+            let body = multipart(&parts, &boundary, length);
+            assert!(body.len() <= length, "{} of {length}", body.len());
+        }
+        let pairs = vec![
+            ("a b".to_owned(), "é&=".to_owned()),
+            (String::new(), "-_.~".to_owned()),
+        ];
+        let length = form_length(&pairs);
+        let body = form_encoded(&pairs, length);
+        assert_eq!(body, b"a+b=%C3%A9%26%3D&=-_.%7E");
+        assert!(body.len() <= length, "{} of {length}", body.len());
     }
 
     /// A part name that could frame a part header is refused, and the spec

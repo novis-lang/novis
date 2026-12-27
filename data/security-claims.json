@@ -13968,6 +13968,24 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "the headers of an outbound call ask the memory limit for all copies before the first one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::the_headers_of_a_call_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/socket.rs",
+      "path": "a message to a peer asks the memory limit for its two copies before the first one, and so does the record of a test",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/socket.rs::a_message_stops_at_the_memory_limit_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http/transport.rs",
       "path": "the body of a reply is counted against the memory limit before its buffer grows",
       "state": "guarded",
@@ -14209,6 +14227,16 @@
       "guards": [
         "test:crates/nvs-stdlib/src/test.rs::a_deep_comparison_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/test.rs::a_deep_comparison_stops_at_the_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/test.rs",
+      "path": "a described request, reply, peer or command asks the memory limit for each copy, and its multipart boundary is found in one pass",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/test.rs::a_described_exchange_stops_at_the_memory_limit",
+        "test:crates/nvs-runtime/src/ctx/inbound.rs::a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows"
       ]
     },
     {

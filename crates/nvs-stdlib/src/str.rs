@@ -2175,6 +2175,40 @@ impl Iterator for Elements {
     }
 }
 
+/// An empty list with room for one `T` per item of `lengths` and one more, once
+/// the request can afford the list and the copies its items will keep. An item
+/// of `lengths` is the bytes that one entry copies.
+///
+/// It is the way to read an array argument into owned texts. Many entries may
+/// share one text, so the copies may be many times larger than the array.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit.
+pub(crate) fn room_for_copies<T>(
+    lengths: impl Iterator<Item = usize>,
+    member: &str,
+) -> Result<Vec<T>, Fault> {
+    let (count, bytes) = lengths.fold((0_usize, 0_usize), |(count, bytes), length| {
+        (count + 1, bytes.saturating_add(length))
+    });
+    if count == 0 {
+        return Ok(Vec::new());
+    }
+    let size = (count + 1).saturating_mul(size_of::<T>());
+    nvs_runtime::affordable(Some(size.saturating_add(bytes)), member)?;
+    Ok(Vec::with_capacity(count + 1))
+}
+
+/// The bytes of a `string` or `bytes` value, and `0` for any other value.
+pub(crate) fn octets_len(value: &Value) -> usize {
+    value
+        .as_text()
+        .map(str::len)
+        .or_else(|| value.as_bytes().map(<[u8]>::len))
+        .unwrap_or(0)
+}
+
 /// The key and value of each slot of an `array` argument, in slot order: the
 /// value **borrowed** as [`Elements`] borrows it, and the key **owned**, because
 /// `nvs_array_key_at` hands over a reference of its own, which the [`NvsStr`]

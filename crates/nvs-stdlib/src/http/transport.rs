@@ -397,6 +397,8 @@ impl Body {
     /// [`write_body`]'s, for a file piece that cannot be rewound or read.
     pub(crate) fn collected(&self, member: &str) -> Result<Vec<u8>, Fault> {
         let mut out = Vec::new();
+        let length = usize::try_from(self.length).unwrap_or(usize::MAX);
+        crate::regex::grow_bytes(&mut out, length, member)?;
         match write_body(self, &mut out, member)? {
             None => Ok(out),
             // A `Vec` has no failure to report, so this arm is a bug in this

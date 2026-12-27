@@ -878,6 +878,20 @@ fn written(open: &mut Open, message: tungstenite::Message, member: &str) -> Resu
     }
 }
 
+/// Asks for what one message of `length` bytes holds while it is sent: the
+/// copy that `tungstenite` takes, and the masked bytes it makes for the wire.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit.
+fn affords_message(length: usize, member: &str) -> Result<(), Fault> {
+    nvs_runtime::affordable(
+        Some(length.saturating_mul(2)),
+        &format!("{SOCKET_NAME}::{member}"),
+    )
+    .map(drop)
+}
+
 /// A live conversation that failed, as the class the failure belongs to.
 ///
 /// An expired wait arrives as an ordinary timed-out read, so which bound fired
@@ -1087,11 +1101,13 @@ nvs_runtime::nvs_helper! {
         })?;
         if let Some(key) = crate::instance::slot(receiver, HELD_AT).as_uint() {
             let open = open_at(ctx, key).ok_or_else(|| gone("send"))?;
+            affords_message(text.len(), "send")?;
             written(open, tungstenite::Message::Text(text.into()), "send")?;
             return Ok(Value::null());
         }
+        let copy = super::text_copy_of(text, &format!("{SOCKET_NAME}::send"))?;
         ctx.faked_http_mut()
-            .record_frame(nvs_runtime::SocketFrame::Text(text.to_owned()));
+            .record_frame(nvs_runtime::SocketFrame::Text(copy));
         Ok(Value::null())
     }
 }
@@ -1110,6 +1126,7 @@ nvs_runtime::nvs_helper! {
         })?;
         if let Some(key) = crate::instance::slot(receiver, HELD_AT).as_uint() {
             let open = open_at(ctx, key).ok_or_else(|| gone("sendBytes"))?;
+            affords_message(octets.len(), "sendBytes")?;
             written(
                 open,
                 tungstenite::Message::Binary(octets.to_vec().into()),
@@ -1117,8 +1134,9 @@ nvs_runtime::nvs_helper! {
             )?;
             return Ok(Value::null());
         }
+        let copy = super::copy_of(octets, &format!("{SOCKET_NAME}::sendBytes"))?;
         ctx.faked_http_mut()
-            .record_frame(nvs_runtime::SocketFrame::Bytes(octets.to_vec()));
+            .record_frame(nvs_runtime::SocketFrame::Bytes(copy));
         Ok(Value::null())
     }
 }
@@ -1433,6 +1451,62 @@ mod tests {
 
         drop(open);
         served.join().expect("the origin thread");
+    }
+
+    /// A message is copied once for the frame and once into the bytes for the
+    /// wire. Both copies are asked for before the first one is made, and so is
+    /// the copy that the record of a test keeps.
+    // covers: Core\Http\Socket::send, Core\Http\Socket::sendBytes
+    #[test]
+    #[cfg_attr(miri, ignore = "it opens a socket")]
+    fn a_message_stops_at_the_memory_limit_before_it_is_copied() {
+        let text = Value::text(&"a".repeat(8 << 20));
+        let octets = Value::bytes(nvs_runtime::NvsStr::new(&vec![7; 8 << 20]));
+        let mut past = Vec::new();
+        for live in [false, true] {
+            for (helper, message) in [
+                (super::nvs_core_http_socket_send::HELPER, text),
+                (super::nvs_core_http_socket_send_bytes::HELPER, octets),
+            ] {
+                for limit in [4 << 20, 12 << 20] {
+                    let mut ctx = Ctx::buffered();
+                    let origin = live
+                        .then(|| talking_origin(None, vec![Say::Quiet(Duration::from_secs(60))]));
+                    let held = origin.as_ref().map_or_else(Value::null, |(at, _)| {
+                        Value::uint(ctx.hold_open_socket(Box::new(opened(
+                            *at,
+                            Duration::from_secs(5),
+                            Duration::from_secs(30),
+                            1 << 20,
+                        ))))
+                    });
+                    let socket = crate::instance::build(
+                        &super::SOCKET,
+                        [
+                            Value::text("wss://gateway.example.com/v1"),
+                            Value::null(),
+                            Value::int(0),
+                            Value::bool(false),
+                            held,
+                        ],
+                    );
+                    ctx.set_memory_limit(limit);
+                    if let Ok(sent) = nvs_runtime::call(helper, &mut ctx, &[socket, message]) {
+                        dropped(sent);
+                    }
+                    past.push((live, limit, ctx.memory_peak().saturating_sub(limit)));
+                    dropped(socket);
+                    drop(ctx);
+                    if let Some((_, served)) = origin {
+                        served.join().expect("the origin thread");
+                    }
+                }
+            }
+        }
+        dropped(text);
+        dropped(octets);
+        past.retain(|(_, _, most)| *most >= 256 << 10);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// The close codes, as the frame a program's own `close` sends:

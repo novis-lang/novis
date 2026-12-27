@@ -3133,30 +3133,26 @@ nvs_runtime::nvs_helper! {
 ///
 /// A [`Fault::fatal`] for an element that is not text — unreachable from
 /// source, since the row declares `array<string>` and `E0401` refuses anything
-/// else a phase earlier.
-fn lines_of(value: Value) -> Result<Vec<String>, Fault> {
+/// else a phase earlier. [`crate::str::room_for_copies`]'s, a `FATAL` past the
+/// memory limit.
+fn lines_of(value: Value, member: &str) -> Result<Vec<String>, Fault> {
     let array = value.array_ptr().ok_or_else(|| {
         // Unreachable from source: the row declares `array<string>` here, so
         // `E0401` refuses any other argument a phase before this runs.
         Fault::fatal(format!(
-            "Core\\Test::answerCli expected an `array`, got tag {}",
+            "{member} expected an `array`, got tag {}",
             value.tag_byte()
         ))
     })?;
-    let array = crate::arr::borrowed(array);
-    let mut lines = Vec::new();
-    let mut from = 0_usize;
-    while let Some(slot) = array.next_slot(from) {
-        from = slot + 1;
-        let element = array
-            .value_at(slot)
-            .expect("next_slot only names live entries");
+    let lengths = crate::str::Elements::of(array).map(|line| crate::str::octets_len(&line));
+    let mut lines = crate::str::room_for_copies(lengths, member)?;
+    for element in crate::str::Elements::of(array) {
         let line = element.as_text().ok_or_else(|| {
             // Unreachable from source, for the element as for the array: the
             // declared `array<string>` is what `E0401` checks, so a non-text
             // element never reaches this crate.
             Fault::fatal(format!(
-                "Core\\Test::answerCli expected a `string` answer, got tag {}",
+                "{member} expected a `string` in its list, got tag {}",
                 element.tag_byte()
             ))
         })?;
@@ -3191,8 +3187,14 @@ nvs_runtime::nvs_helper! {
     /// ([`may_replace_the_world`]). A test and a CLI program may call it.
     /// Argument 0 is the prepared word.
     fn nvs_core_test_answer_cli(ctx, args: [2]) {
-        may_replace_the_world(ctx, args[0], "Core\\Test::answerCli")?;
-        ctx.script_answers(lines_of(args[1])?);
+        let member = "Core\\Test::answerCli";
+        may_replace_the_world(ctx, args[0], member)?;
+        let answers = lines_of(args[1], member)?;
+        // The queue at most doubles its room when it grows.
+        let queued = ctx.scripted_answers_left() + answers.len();
+        let room = queued.saturating_mul(2 * size_of::<String>());
+        nvs_runtime::affordable(Some(room), member)?;
+        ctx.script_answers(answers);
         Ok(Value::null())
     }
 }
@@ -3339,7 +3341,8 @@ const JSON_CONTENT_TYPE: &str = "application/json";
 ///
 /// A [`Fault::fatal`] for a bag, an entry or a line that is not what
 /// [`ANSWER`] declares — all of them refused by `E0401` a phase earlier, so
-/// none is reachable from source.
+/// none is reachable from source. [`crate::str::room_for_copies`]'s, a `FATAL`
+/// past the memory limit.
 fn answer_headers_of(bag: Value, member: &str) -> Result<Vec<(String, String)>, Fault> {
     let mistyped = |what: &str, value: Value| {
         Fault::fatal(format!(
@@ -3348,8 +3351,21 @@ fn answer_headers_of(bag: Value, member: &str) -> Result<Vec<(String, String)>, 
         ))
     };
     let array = bag.array_ptr().ok_or_else(|| mistyped("an `array`", bag))?;
+    // One entry per line, and each has a copy of its name.
+    let lengths = crate::str::Entries::of(array).flat_map(|(name, held)| {
+        let name = name.as_bytes().len();
+        let list = held.array_ptr();
+        let alone = list.is_none().then_some(held);
+        let lines = list
+            .into_iter()
+            .flat_map(|list| crate::str::Elements::of(list));
+        alone
+            .into_iter()
+            .chain(lines)
+            .map(move |line| name + crate::str::octets_len(&line))
+    });
+    let mut headers = crate::str::room_for_copies(lengths, member)?;
     let array = crate::arr::borrowed(array);
-    let mut headers = Vec::new();
     let mut from = 0_usize;
     while let Some(slot) = array.next_slot(from) {
         from = slot + 1;
@@ -3474,15 +3490,18 @@ nvs_runtime::nvs_helper! {
                 }
                 document.into_bytes()
             }
-            None => args[3]
-                .as_bytes()
-                .or_else(|| args[3].as_text().map(str::as_bytes))
-                .unwrap_or_default()
-                .to_vec(),
+            None => {
+                let octets = args[3]
+                    .as_bytes()
+                    .or_else(|| args[3].as_text().map(str::as_bytes))
+                    .unwrap_or_default();
+                crate::http::copy_of(octets, member)?
+            }
         };
+        let url = crate::http::text_copy_of(url, member)?;
 
         ctx.faked_http_mut().answer(nvs_runtime::HttpAnswer {
-            url: url.to_owned(),
+            url,
             status: u16::try_from(status).unwrap_or(u16::MAX),
             headers,
             body,
@@ -3554,7 +3573,7 @@ nvs_runtime::nvs_helper! {
 ///
 /// A [`Fault::fatal`] for a list or an element that is not what [`PEER_FRAME`]
 /// declares, both refused by `E0401` a phase earlier and so unreachable from
-/// source.
+/// source. [`crate::str::room_for_copies`]'s, a `FATAL` past the memory limit.
 fn peer_frames_of(list: Value, member: &str) -> Result<Vec<nvs_runtime::SocketFrame>, Fault> {
     let mistyped = |what: &str, value: Value| {
         Fault::fatal(format!(
@@ -3565,14 +3584,9 @@ fn peer_frames_of(list: Value, member: &str) -> Result<Vec<nvs_runtime::SocketFr
     let array = list
         .array_ptr()
         .ok_or_else(|| mistyped("an `array`", list))?;
-    let array = crate::arr::borrowed(array);
-    let mut frames = Vec::new();
-    let mut from = 0_usize;
-    while let Some(slot) = array.next_slot(from) {
-        from = slot + 1;
-        let held = array
-            .value_at(slot)
-            .expect("next_slot only names live entries");
+    let lengths = crate::str::Elements::of(array).map(|frame| crate::str::octets_len(&frame));
+    let mut frames = crate::str::room_for_copies(lengths, member)?;
+    for held in crate::str::Elements::of(array) {
         // `bytes` before `string`, because the two tags are distinct and the
         // octets of a binary frame are not text this has to decide about: what
         // the element was written as is what the peer sends.
@@ -3630,9 +3644,13 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
         let frames = peer_frames_of(args[1], member)?;
-        let protocol = args[2].as_text().map(str::to_owned);
+        let protocol = args[2]
+            .as_text()
+            .map(|text| crate::http::text_copy_of(text, member))
+            .transpose()?;
+        let url = crate::http::text_copy_of(url, member)?;
         ctx.faked_http_mut().answer_socket(nvs_runtime::SocketAnswer {
-            url: url.to_owned(),
+            url,
             protocol,
             frames,
         });
@@ -3869,6 +3887,12 @@ fn verb_of(ordinal: i64) -> Option<String> {
         .map(|(case, _)| case.to_ascii_uppercase())
 }
 
+/// The name `Core\Test::request`'s errors start with.
+const REQUEST_MEMBER: &str = "Core\\Test::request";
+
+/// The argument slot of `Core\Test::request`'s `headers` option.
+const HEADERS_OPTION_SLOT: usize = 2;
+
 /// The request `Core\Test::request`'s `target` and [`REQUEST_OPTIONS`] bag
 /// describe, ready to be built into a carrier.
 ///
@@ -3889,6 +3913,8 @@ fn verb_of(ordinal: i64) -> Option<String> {
 /// `LogicError` for `captures` given without a `mount`, [`captures_of`]'s
 /// for `captures` that are not a list, and [`client_ip_of`]'s and
 /// [`scheme_of`]'s for a peer no trusted-proxy walk could settle on.
+/// [`nvs_runtime::affordable`]'s for a text that does not fit in the memory
+/// limit.
 fn described(
     ctx: &mut Ctx,
     verb: &str,
@@ -3899,20 +3925,28 @@ fn described(
     // query, undecoded, and a target with none has an empty one rather than no
     // query at all.
     let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let mount = args[4].as_text().unwrap_or("");
+    let name = args[13].as_text();
+    let texts = target.len() + mount.len() + name.map_or(0, str::len);
+    nvs_runtime::affordable(Some(texts), REQUEST_MEMBER)?;
     let mut spec = nvs_runtime::InboundSpec::new(verb, path);
     spec.set_query(query);
-    for (name, value) in crate::http::headers_of(args, 2, "Core\\Test::request")? {
-        // The host is the spec's own field, so `build` writes the one `host`
-        // line and the member reads the same value to pick the mount row.
-        if name.eq_ignore_ascii_case("host") {
-            spec.set_host(&value);
-        } else {
-            spec.push_header(&name, value.as_bytes());
-        }
+    let (hosts, headers): (Vec<_>, Vec<_>) =
+        crate::http::headers_of(args, HEADERS_OPTION_SLOT, REQUEST_MEMBER)?
+            .into_iter()
+            .partition(|(name, _)| name.eq_ignore_ascii_case("host"));
+    // The host is the spec's own field, so `build` writes the one `host` line
+    // and the member reads the same value to pick the mount row.
+    if let Some((_, host)) = hosts.into_iter().next_back() {
+        spec.set_host(host);
     }
-    for (name, value) in cookies_of(&args[6])? {
-        spec.push_cookie(&name, &value);
-    }
+    spec.set_headers(
+        headers
+            .into_iter()
+            .map(|(name, value)| (name, value.into_bytes()))
+            .collect(),
+    );
+    spec.set_cookies(cookies_of(&args[6])?);
     spec.set_peer(client_ip_of(&args[7])?, scheme_of(&args[8])?);
     // A body is described only where one was written: a request carrying no
     // body is not one carrying an empty body. `json`, `form` and `multipart`
@@ -3932,7 +3966,6 @@ fn described(
     // `string` and defaults to `""`, so `E0401` refuses the rest a phase
     // earlier — and the path is the mount-stripped one either way, which is
     // what a `#[Route]` is declared against.
-    let mount = args[4].as_text().unwrap_or("");
     let captures = captures_of(&args[5])?;
     if !captures.is_empty() && mount.is_empty() {
         return Err(Fault::thrown_as(
@@ -3942,7 +3975,6 @@ fn described(
                 .to_owned(),
         ));
     }
-    let name = args[13].as_text();
     if name.is_some() && mount.is_empty() {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
@@ -3951,7 +3983,7 @@ fn described(
                 .to_owned(),
         ));
     }
-    spec.set_mount(mount, &captures, name);
+    spec.set_mount(mount, captures, name);
     Ok(spec)
 }
 
@@ -3975,16 +4007,6 @@ fn links_through(
     mounts.links_for(mount, host, handlers)
 }
 
-/// The `host` a test request's `headers` name, as the request wrote it, and
-/// `None` for none. [`links_through`] picks the mount row by it, after
-/// `nvs_config::mount::folded_host` reads it as the server's door does.
-fn host_of(args: &[Value]) -> Result<Option<String>, Fault> {
-    Ok(crate::http::headers_of(args, 2, "Core\\Test::request")?
-        .into_iter()
-        .find(|(name, _)| name.eq_ignore_ascii_case("host"))
-        .map(|(_, value)| value))
-}
-
 /// The `cookies` option as name and value pairs, in the order written.
 ///
 /// # Errors
@@ -3996,6 +4018,7 @@ fn host_of(args: &[Value]) -> Result<Option<String>, Fault> {
 ///
 /// A [`Fault::fatal`] for an argument or a value that is not text,
 /// unreachable from source because the option declares `array<string>`.
+/// [`crate::str::room_for_copies`]'s, a `FATAL` past the memory limit.
 fn cookies_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
     let Some(array) = value.array_ptr() else {
         return Err(Fault::fatal(format!(
@@ -4003,31 +4026,33 @@ fn cookies_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
             value.tag_byte()
         )));
     };
-    crate::str::Entries::of(array)
-        .map(|(name, value)| {
-            // An array key is `int|string`, and neither is invalid UTF-8.
-            let name = String::from_utf8_lossy(name.as_bytes()).into_owned();
-            // Unreachable from source, for the value as for the array: the
-            // option declares `array<string>`, so `E0401` refuses an `int`
-            // value or an `array<mixed>` a phase before this runs.
-            let text = value.as_text().ok_or_else(|| {
-                Fault::fatal(format!(
-                    "Core\\Test::request expected a `string` cookie value, got tag {}",
-                    value.tag_byte()
-                ))
-            })?;
-            if name.contains([';', '=']) || text.contains(';') {
-                return Err(Fault::thrown_as(
-                    ThrownClass::Logic,
-                    format!(
-                        "Core\\Test::request(): the cookie `{name}` has a `;` in its name or its \
-                         value, or a `=` in its name, so the request would send another cookie"
-                    ),
-                ));
-            }
-            Ok((name, text.to_owned()))
-        })
-        .collect()
+    let lengths = crate::str::Entries::of(array)
+        .map(|(name, value)| name.as_bytes().len() + crate::str::octets_len(&value));
+    let mut cookies = crate::str::room_for_copies(lengths, REQUEST_MEMBER)?;
+    for (name, value) in crate::str::Entries::of(array) {
+        // An array key is `int|string`, and neither is invalid UTF-8.
+        let name = String::from_utf8_lossy(name.as_bytes()).into_owned();
+        // Unreachable from source, for the value as for the array: the
+        // option declares `array<string>`, so `E0401` refuses an `int`
+        // value or an `array<mixed>` a phase before this runs.
+        let text = value.as_text().ok_or_else(|| {
+            Fault::fatal(format!(
+                "Core\\Test::request expected a `string` cookie value, got tag {}",
+                value.tag_byte()
+            ))
+        })?;
+        if name.contains([';', '=']) || text.contains(';') {
+            return Err(Fault::thrown_as(
+                ThrownClass::Logic,
+                format!(
+                    "Core\\Test::request(): the cookie `{name}` has a `;` in its name or its \
+                     value, or a `=` in its name, so the request would send another cookie"
+                ),
+            ));
+        }
+        cookies.push((name, text.to_owned()));
+    }
+    Ok(cookies)
 }
 
 /// The `clientIp` option: one IPv4 or IPv6 address, and `None` where it was
@@ -4079,6 +4104,7 @@ fn scheme_of(value: &Value) -> Result<nvs_runtime::Scheme, Fault> {
 /// — `{1}` is the first — so a key would name a position the reader never
 /// sees. A [`Fault::fatal`] for an argument or an element that is not text,
 /// unreachable from source because the option declares `array<string>`.
+/// [`crate::str::room_for_copies`]'s, a `FATAL` past the memory limit.
 fn captures_of(value: &Value) -> Result<Vec<String>, Fault> {
     let Some(pointer) = value.array_ptr() else {
         return Err(Fault::fatal(format!(
@@ -4095,13 +4121,9 @@ fn captures_of(value: &Value) -> Result<Vec<String>, Fault> {
                 .to_owned(),
         ));
     }
-    let mut captures = Vec::with_capacity(array.count());
-    let mut from = 0_usize;
-    while let Some(slot) = array.next_slot(from) {
-        from = slot + 1;
-        let entry = array
-            .value_at(slot)
-            .expect("next_slot only names live entries");
+    let lengths = crate::str::Elements::of(pointer).map(|entry| crate::str::octets_len(&entry));
+    let mut captures = crate::str::room_for_copies(lengths, REQUEST_MEMBER)?;
+    for entry in crate::str::Elements::of(pointer) {
         // Unreachable from source: the option is `array<string>`, so `E0401`
         // refuses any other element before this runs.
         let text = entry.as_text().ok_or_else(|| {
@@ -4158,10 +4180,16 @@ nvs_runtime::nvs_helper! {
         };
         let mount = args[4].as_text().unwrap_or("");
         let spec = described(ctx, &verb, target, args)?;
-        let host = host_of(args)?;
+        // [`links_through`] picks the mount row by it, after
+        // `nvs_config::mount::folded_host` reads it as the server's door does.
+        let host = spec
+            .host()
+            .map(|host| crate::http::text_copy_of(host, REQUEST_MEMBER))
+            .transpose()?;
+        let inbound = spec.build_within(REQUEST_MEMBER)?;
         let answered = match nvs_runtime::inproc::answer(
             ctx,
-            Box::new(spec.build()),
+            Box::new(inbound),
             |mounts, handlers| links_through(mounts, mount, host.as_deref(), handlers),
         ) {
             Ok(answered) => answered,
@@ -4287,9 +4315,16 @@ nvs_runtime::nvs_helper! {
         let body = if verb == "HEAD" {
             Value::bytes(nvs_runtime::NvsStr::new(b""))
         } else {
-            Value::bytes(nvs_runtime::NvsStr::new(
-                &file.unwrap_or_else(|| completion.output.to_bytes().into_owned()),
-            ))
+            let octets = match file {
+                Some(octets) => octets,
+                None => {
+                    // An output of several chunks is joined first, and its
+                    // chunks are there until then.
+                    nvs_runtime::affordable(Some(completion.output.len()), REQUEST_MEMBER)?;
+                    std::mem::take(&mut completion.output).into_bytes()
+                }
+            };
+            Value::bytes(nvs_runtime::NvsStr::new(&octets))
         };
         Ok(crate::instance::build(
             &RESPONSE,
@@ -10074,6 +10109,142 @@ mod tests {
             );
         }
         Value::array(map)
+    }
+
+    /// A list of `many` references to one text of `length` bytes, or a map of
+    /// them where `named`.
+    fn one_text_many_times(many: usize, length: usize, named: bool) -> Value {
+        let text = nvs_runtime::OwnedValue::text(&"a".repeat(length));
+        let mut array = nvs_runtime::NvsArray::new();
+        for at in 0..many {
+            let entry = text.clone().into_raw();
+            if named {
+                array.set(nvs_runtime::NvsStr::new(format!("k{at}").as_bytes()), entry);
+            } else {
+                array.append(entry);
+            }
+        }
+        Value::array(array)
+    }
+
+    /// The members that describe a request, a reply, a peer or a command copy
+    /// each text of their arrays, and many entries may share one text. So each
+    /// asks the memory limit for all copies before it makes the first one.
+    // covers: Core\Test::request, Core\Test::run, Core\Test::answerCli
+    // covers: Core\Test::answerHttp, Core\Test::answerSocket
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_described_exchange_stops_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+
+        /// A unit that frees its request and answers with no body.
+        #[derive(Debug)]
+        struct Silent;
+
+        impl nvs_runtime::inproc::Answering for Silent {
+            fn answer(
+                &self,
+                _ctx: &mut Ctx,
+                _inbound: Box<nvs_runtime::Inbound>,
+                _links: Option<std::sync::Arc<nvs_runtime::ModuleLinks>>,
+            ) -> Result<nvs_runtime::inproc::Answered, String> {
+                Ok(nvs_runtime::inproc::Answered::Door(204))
+            }
+        }
+
+        let list = one_text_many_times(64, 256 << 10, false);
+        let map = one_text_many_times(64, 256 << 10, true);
+        let short = one_text_many_times(1 << 17, 1, false);
+        // Small enough that the first copies fit, so the later ones are measured.
+        let few = one_text_many_times(16, 256 << 10, false);
+        let few_named = one_text_many_times(16, 256 << 10, true);
+        // The map takes the one reference to `list`, and frees it below.
+        let mut lines = nvs_runtime::NvsArray::new();
+        lines.set(nvs_runtime::NvsStr::new(b"set-cookie"), list);
+        let lines = Value::array(lines);
+        let long = Value::text(&format!("/{}", "é".repeat(4 << 20)));
+        let empty = Value::array(nvs_runtime::NvsArray::new());
+        let root = Value::text("/");
+        let shop = Value::text("/shop");
+        let url = Value::text("https://api.example.com/");
+        let null = Value::null();
+
+        let request = |slot: usize, held: Value| {
+            let mut args = [null; 14];
+            args[0] = Value::int(crate::router::method_case("POST").expect("a verb"));
+            args[1] = root;
+            args[2] = empty;
+            args[4] = shop;
+            args[5] = empty;
+            args[6] = empty;
+            args[9] = Value::unset();
+            args[slot] = held;
+            most_past_the_limit_in(|ctx| {
+                nvs_runtime::inproc::scoped(&Silent, || {
+                    if let Ok(answer) = nvs_runtime::call(nvs_core_test_request::HELPER, ctx, &args)
+                    {
+                        dropped(answer);
+                    }
+                });
+            })
+        };
+        let http = |headers: Value, body: Value, url: Value| {
+            let status = Value::uint(200);
+            most_past_the_limit(
+                nvs_core_test_answer_http::HELPER,
+                &[
+                    APPLICATION,
+                    url,
+                    status,
+                    Value::unset(),
+                    body,
+                    headers,
+                    null,
+                ],
+            )
+        };
+        let socket = |frames: Value| {
+            most_past_the_limit(
+                nvs_core_test_answer_socket::HELPER,
+                &[APPLICATION, url, frames, null],
+            )
+        };
+        let cli = |answers: Value| {
+            most_past_the_limit(nvs_core_test_answer_cli::HELPER, &[APPLICATION, answers])
+        };
+        let command = |arguments: Value, input: Value| {
+            most_past_the_limit(run::nvs_core_test_run::HELPER, &[arguments, input])
+        };
+        let past: Vec<(&str, usize)> = [
+            ("a target", request(1, long)),
+            ("headers", request(2, map)),
+            ("captures", request(5, list)),
+            ("short captures", request(5, short)),
+            ("cookies", request(6, map)),
+            ("few headers", request(2, few_named)),
+            ("few captures", request(5, few)),
+            ("few cookies", request(6, few_named)),
+            ("a form", request(10, few_named)),
+            ("a multipart form", request(12, few_named)),
+            ("a reply's headers", http(map, null, url)),
+            ("a reply's lines of one header", http(lines, null, url)),
+            ("a reply's body", http(empty, long, url)),
+            ("a reply's URL", http(empty, null, long)),
+            ("frames", socket(list)),
+            ("answers", cli(list)),
+            ("short answers", cli(short)),
+            ("a command's arguments", command(list, null)),
+            ("a command's input", command(empty, long)),
+        ]
+        .into_iter()
+        .filter(|(_, most)| *most >= 256 << 10)
+        .collect();
+        for value in [
+            map, short, few, few_named, lines, long, empty, root, shop, url,
+        ] {
+            dropped(value);
+        }
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// `assertEqualsDeep` copies no entry of its two arrays, and asks the

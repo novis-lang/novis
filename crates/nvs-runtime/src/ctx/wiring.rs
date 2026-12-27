@@ -1126,6 +1126,12 @@ impl Ctx {
         self.scripted_answers.extend(answers);
     }
 
+    /// How many scripted answers no prompt has taken yet.
+    #[must_use]
+    pub fn scripted_answers_left(&self) -> usize {
+        self.scripted_answers.len()
+    }
+
     /// Whether a prompt asked right now would be answered from the queue rather
     /// than from a terminal.
     ///

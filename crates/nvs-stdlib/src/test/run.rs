@@ -184,12 +184,13 @@ nvs_runtime::nvs_helper! {
     /// A run from inside a run or a request, and a unit with no entry `nvs run`
     /// would run, are mistakes in the test, so each is a `LogicError`.
     fn nvs_core_test_run(ctx, args: [2]) {
-        let arguments = super::lines_of(args[0])?;
-        let stdin = match (args[1].as_bytes(), args[1].as_text()) {
-            (Some(octets), _) => octets.to_vec(),
-            (None, Some(text)) => text.as_bytes().to_vec(),
-            (None, None) => Vec::new(),
-        };
+        let member = "Core\\Test::run";
+        let arguments = super::lines_of(args[0], member)?;
+        let input = args[1]
+            .as_bytes()
+            .or_else(|| args[1].as_text().map(str::as_bytes))
+            .unwrap_or_default();
+        let stdin = crate::http::copy_of(input, member)?;
         let ran = nvs_runtime::inproc::run(ctx, arguments, stdin).map_err(|refusal| match refusal {
             nvs_runtime::inproc::AnswerError::InsideRun
             | nvs_runtime::inproc::AnswerError::NoEntry => {
