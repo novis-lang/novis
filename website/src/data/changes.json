@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse"
+      ],
+      "text": "`Core\\Mail\\Message::parse` now checks the `memory` limit before it decodes the text, the headers and the delivery report of a mail. Before, a long mail from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Bytes::pack",
         "Core\\Str::upper",

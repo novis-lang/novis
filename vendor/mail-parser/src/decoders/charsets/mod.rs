@@ -153,6 +153,11 @@ enum Decoder {
     MultiByte(MultiByte),
 }
 
+/// The bytes the text of `bytes` takes as UTF-8, with each invalid sequence written as U+FFFD.
+pub(crate) fn utf8_lossy_len(bytes: &[u8]) -> usize {
+    utf8::lossy_len(bytes, 0)
+}
+
 impl Charset {
     /// The charset for a MIME or WHATWG label, ASCII case-insensitive;
     /// `None` for an unknown label.

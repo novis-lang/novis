@@ -85,7 +85,7 @@ impl Str {
     }
 
     pub(crate) fn push(pool: &mut String, text: &str) -> Str {
-        Str::push_with(pool, |pool| pool.push_str(text))
+        Str::push_with(pool, |pool| crate::growth::push_str(pool, text))
     }
 
     pub(crate) fn push_with(pool: &mut String, write: impl FnOnce(&mut String)) -> Str {

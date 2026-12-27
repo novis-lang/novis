@@ -8,9 +8,14 @@ use std::{borrow::Cow, char::REPLACEMENT_CHARACTER, ops::RangeInclusive};
 
 use memchr::memchr;
 
+use crate::growth;
+
 use super::ascii::split_ascii;
 
 const SHIFT: u8 = b'+';
+/// The most bytes of text one byte gives. A byte outside a run is a character of up to three, and
+/// and a run of any length gives fewer per byte.
+const MAX_TEXT_PER_BYTE: usize = 2;
 const ABSORBED: u8 = b'-';
 const LEAD_SURROGATES: RangeInclusive<u16> = 0xd800..=0xdbff;
 const TRAIL_SURROGATES: RangeInclusive<u16> = 0xdc00..=0xdfff;
@@ -55,7 +60,9 @@ pub(super) fn decode_append(bytes: &[u8], out: &mut String) {
 }
 
 fn decode_reporting(bytes: &[u8], out: &mut String, report: &mut impl Report) {
-    out.reserve(bytes.len());
+    if !growth::reserve(out, bytes.len().saturating_mul(MAX_TEXT_PER_BYTE)) {
+        return;
+    }
     let mut run: Option<Run> = None;
     for &byte in bytes {
         match run.as_mut() {

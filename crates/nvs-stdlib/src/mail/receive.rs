@@ -698,6 +698,11 @@ pub(crate) fn copy_of(bytes: &[u8]) -> Option<Vec<u8>> {
     affords(bytes.len()).then(|| bytes.to_vec())
 }
 
+/// [`copy_of`] for a text.
+fn text_of(text: &str) -> Option<String> {
+    affords(text.len()).then(|| text.to_owned())
+}
+
 /// Whether the request can hold one more copy of the content of `part`.
 fn fits(part: &MessagePart<'_>) -> bool {
     affords(part.raw_body().len())
@@ -728,8 +733,8 @@ pub(crate) fn headed(root: &MessageRef<'_>) -> Parsed {
                     .filter_map(|mailbox| {
                         let address = mailbox.address().filter(|a| is_address(a))?;
                         Some(Mailbox {
-                            address: address.to_owned(),
-                            name: mailbox.name().unwrap_or_default().to_owned(),
+                            address: text_of(address)?,
+                            name: text_of(mailbox.name().unwrap_or_default())?,
                         })
                     })
                     .take(MAX_LIST)
@@ -744,7 +749,7 @@ pub(crate) fn headed(root: &MessageRef<'_>) -> Parsed {
                 list.iter()
                     .filter(|id| !id.is_empty())
                     .take(MAX_LIST)
-                    .map(str::to_owned)
+                    .map_while(text_of)
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default()
@@ -754,14 +759,16 @@ pub(crate) fn headed(root: &MessageRef<'_>) -> Parsed {
         .find(|field| field.raw_name().eq_ignore_ascii_case("date"))
         .and_then(|field| {
             let at = field.value().as_datetime()?;
-            readable_date(&at, &String::from_utf8_lossy(field.raw_value()))
+            readable_date(&at, field.raw_value())
         });
     let headers: Vec<(String, String)> = fields
         .iter()
-        .map(|field| {
+        .map_while(|field| {
             let parsed = field.parse_as(HeaderForm::Text);
-            let value = parsed.value().as_text().unwrap_or_default().to_owned();
-            (field.raw_name().to_ascii_lowercase(), value)
+            let value = text_of(parsed.value().as_text().unwrap_or_default())?;
+            let mut name = text_of(field.raw_name())?;
+            name.make_ascii_lowercase();
+            Some((name, value))
         })
         .collect();
     Parsed {
@@ -770,15 +777,15 @@ pub(crate) fn headed(root: &MessageRef<'_>) -> Parsed {
                 Some(list) => list.iter().find(|id| !id.is_empty()),
                 None => value.as_text().filter(|id| !id.is_empty()),
             })
-            .map(str::to_owned),
+            .and_then(text_of),
         from: addresses("from").into_iter().next(),
         to: addresses("to"),
         cc: addresses("cc"),
         reply_to: addresses("reply-to"),
         subject: field("subject")
             .and_then(|value| value.as_text())
-            .unwrap_or_default()
-            .to_owned(),
+            .and_then(text_of)
+            .unwrap_or_default(),
         date,
         headers,
         in_reply_to: ids("in-reply-to").into_iter().next(),
@@ -804,7 +811,7 @@ pub(crate) fn is_address(text: &str) -> bool {
 /// again from the field as written.
 fn readable_date(
     at: &mail_parser::DateTime,
-    written: &str,
+    written: &[u8],
 ) -> Option<(mail_parser::DateTime, i32)> {
     if !at.is_valid() || !zone_is_readable(written) {
         return None;
@@ -830,34 +837,43 @@ fn readable_date(
 /// Whether the numeric zone of a `Date` field as `written`, if it has one, is four digits with
 /// an hour under 24 and a minute under 60. A comment in parentheses is not read, and a field
 /// whose last word has no `+` or `-` followed by digits has a zone name or none.
-fn zone_is_readable(written: &str) -> bool {
+///
+/// A sender chooses how long the field is, so it is read once and never copied.
+fn zone_is_readable(written: &[u8]) -> bool {
     let mut depth = 0_usize;
-    let bare: String = written
-        .chars()
-        .filter(|&each| match each {
-            '(' => {
-                depth += 1;
-                false
+    let mut word_ended = false;
+    // The digits after the last sign of the last word: how many there are and the number they
+    // write. `None` where that word has no sign, or something else behind it.
+    let mut zone: Option<(usize, u32)> = None;
+    let characters = written.utf8_chunks().flat_map(|chunk| {
+        let broken = (!chunk.invalid().is_empty()).then_some(char::REPLACEMENT_CHARACTER);
+        chunk.valid().chars().chain(broken)
+    });
+    for each in characters {
+        match each {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ if depth > 0 => {}
+            _ if each.is_whitespace() => word_ended = true,
+            _ => {
+                if std::mem::take(&mut word_ended) {
+                    zone = None;
+                }
+                zone = match (each, zone) {
+                    ('+' | '-', _) => Some((0, 0)),
+                    (_, Some((count, number))) => each.to_digit(10).map(|digit| {
+                        let number = number.saturating_mul(10).saturating_add(digit);
+                        (count.saturating_add(1), number)
+                    }),
+                    (_, None) => None,
+                };
             }
-            ')' => {
-                depth = depth.saturating_sub(1);
-                false
-            }
-            _ => depth == 0,
-        })
-        .collect();
-    let Some(last) = bare.split_whitespace().last() else {
-        return true;
-    };
-    let Some(sign) = last.rfind(['+', '-']) else {
-        return true;
-    };
-    let digits = &last[sign + 1..];
-    if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-        return true;
+        }
     }
-    let number = |range: std::ops::Range<usize>| digits[range].parse::<u8>().unwrap_or(u8::MAX);
-    digits.len() == 4 && number(0..2) < 24 && number(2..4) < 60
+    match zone {
+        None | Some((0, _)) => true,
+        Some((count, number)) => count == 4 && number / 100 < 24 && number % 100 < 60,
+    }
 }
 
 /// One attachment part as a [`Received`]. A part whose transfer encoding is uuencode is decoded
@@ -867,8 +883,11 @@ fn received(part: &MessagePart<'_>) -> Received {
     let media_type = part
         .content_type()
         .and_then(|kind| {
-            let written = format!("{}/{}", kind.ctype(), kind.subtype()?);
-            super::parts::type_name(&written)
+            let (kind, sub) = (kind.ctype(), kind.subtype()?);
+            // A type that is too long to be one is refused below, and it is not copied for that.
+            affords(kind.len().saturating_add(sub.len()).saturating_mul(2))
+                .then(|| super::parts::type_name(&format!("{kind}/{sub}")))
+                .flatten()
         })
         .unwrap_or_else(|| "application/octet-stream".to_owned());
     let mut name = part.attachment_name().and_then(file_name);
@@ -894,7 +913,10 @@ fn received(part: &MessagePart<'_>) -> Received {
 /// when nothing is left or it has a control character.
 pub(crate) fn bare_id(written: &str) -> Option<String> {
     let id = written.trim().trim_start_matches('<').trim_end_matches('>');
-    (!id.is_empty() && !id.chars().any(char::is_control)).then(|| id.to_owned())
+    if id.is_empty() || id.chars().any(char::is_control) {
+        return None;
+    }
+    text_of(id)
 }
 
 /// A received file name, repaired: its last path segment with every control character
@@ -904,7 +926,12 @@ pub(crate) fn bare_id(written: &str) -> Option<String> {
 /// a name cannot reach another folder on any system it is saved to.
 pub(crate) fn file_name(written: &str) -> Option<String> {
     let last = written.rsplit(['/', '\\']).next().unwrap_or_default();
-    let name: String = last.chars().filter(|c| !c.is_control()).collect();
+    // The name is copied without its control characters, and then without the spaces around it.
+    if !affords(last.len().saturating_mul(2)) {
+        return None;
+    }
+    let mut name = String::with_capacity(last.len());
+    name.extend(last.chars().filter(|c| !c.is_control()));
     let name = name.trim();
     match name {
         "" | "." | ".." => None,

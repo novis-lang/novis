@@ -51,6 +51,10 @@ struct Parser {
 }
 
 fn percent_decode_append(bytes: &[u8], out: &mut Vec<u8>) -> bool {
+    // Novis patch: a value that does not fit is not decoded (`crate::growth`).
+    if !crate::growth::reserve_bytes(out, bytes.len()) {
+        return false;
+    }
     match hex::PERCENT.decode_append(bytes, out) {
         Ok(_) => true,
         Err(Error::Truncated { .. }) => {
@@ -646,7 +650,9 @@ impl Parser {
     fn encoded_word(&mut self, ctx: &mut FieldCtx<'_>, at: usize, end: usize) -> Option<usize> {
         let (word, consumed) = EncodedWord::parse(ctx.bytes(at..end))?;
         let mut bytes = ctx.take_bytes_scratch();
-        let decoded = word.decode_append(&mut bytes).is_ok();
+        // Novis patch: a word that does not fit is not decoded (`crate::growth`).
+        let decoded = crate::growth::reserve_bytes(&mut bytes, consumed)
+            && word.decode_append(&mut bytes).is_ok();
         if decoded {
             self.add_partial_value(ctx, None);
             charsets::decode_append(word.charset, &bytes, &mut self.values);
@@ -881,7 +887,7 @@ impl FieldCtx<'_> {
             && leading.clone().next().is_none()
             && let Some(base) = self.params_since(params + index).first()
         {
-            text.push_str(self.resolve(base.value));
+            crate::growth::push_str(text, self.resolve(base.value));
         }
         let sections = leading.chain(continuations);
         let charset = sections
@@ -918,7 +924,7 @@ impl FieldCtx<'_> {
                 Kind::Encoded if percent_decode_append(raw.as_bytes(), bytes) => {}
                 Kind::Encoded | Kind::Plain => {
                     flush_encoded(label, bytes, text);
-                    text.push_str(raw);
+                    crate::growth::push_str(text, raw);
                 }
             }
         }

@@ -186,12 +186,8 @@ fn push_sized<T>(items: &mut Vec<T>, item: T, first: usize) {
 }
 
 pub(crate) fn push_utf8_lossy(out: &mut String, bytes: &[u8]) {
-    for chunk in bytes.utf8_chunks() {
-        out.push_str(chunk.valid());
-        if !chunk.invalid().is_empty() {
-            out.push(char::REPLACEMENT_CHARACTER);
-        }
-    }
+    // Novis patch: the decoder asks for the whole text first (`crate::growth`).
+    crate::decoders::charsets::Charset::Utf8.decode_append(bytes, out);
 }
 
 pub(crate) fn is_fws(byte: u8) -> bool {

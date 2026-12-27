@@ -6,7 +6,7 @@
 
 use std::{borrow::Cow, char::REPLACEMENT_CHARACTER};
 
-use crate::store::validated_string;
+use crate::{growth, store::validated_string};
 use simdutf8::{basic, compat};
 
 const MAX_INCOMPLETE: usize = 3;
@@ -16,8 +16,11 @@ pub(super) fn decode(bytes: &[u8]) -> Cow<'_, str> {
     match compat::from_utf8(bytes) {
         Ok(text) => Cow::Borrowed(text),
         Err(error) => {
-            let mut out = String::with_capacity(bytes.len());
-            push_lossy(bytes, error.valid_up_to(), &mut out);
+            let valid = error.valid_up_to();
+            let Some(mut out) = growth::text_of(lossy_len(bytes, valid)) else {
+                return Cow::Borrowed("");
+            };
+            push_lossy(bytes, valid, &mut out);
             Cow::Owned(out)
         }
     }
@@ -25,10 +28,12 @@ pub(super) fn decode(bytes: &[u8]) -> Cow<'_, str> {
 
 pub(super) fn decode_append(bytes: &[u8], out: &mut String) {
     match compat::from_utf8(bytes) {
-        Ok(text) => out.push_str(text),
+        Ok(text) => growth::push_str(out, text),
         Err(error) => {
-            out.reserve(bytes.len());
-            push_lossy(bytes, error.valid_up_to(), out);
+            let valid = error.valid_up_to();
+            if growth::reserve(out, lossy_len(bytes, valid)) {
+                push_lossy(bytes, valid, out);
+            }
         }
     }
 }
@@ -54,6 +59,20 @@ pub(super) fn decode_owned_checked(bytes: Vec<u8>) -> (String, bool) {
         Ok(text) => (text, false),
         Err(err) => (String::from_utf8_lossy(err.as_bytes()).into_owned(), true),
     }
+}
+
+/// The bytes [`push_lossy`] writes. An invalid byte is written as three, so the text can be longer
+/// than its input.
+pub(super) fn lossy_len(bytes: &[u8], valid_up_to: usize) -> usize {
+    let rest = bytes.get(valid_up_to..).unwrap_or_default();
+    rest.utf8_chunks().fold(valid_up_to, |sum, chunk| {
+        let replaced = if chunk.invalid().is_empty() {
+            0
+        } else {
+            REPLACEMENT_CHARACTER.len_utf8()
+        };
+        sum + chunk.valid().len() + replaced
+    })
 }
 
 fn push_lossy(bytes: &[u8], valid_up_to: usize, out: &mut String) {

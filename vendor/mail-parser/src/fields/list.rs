@@ -204,6 +204,10 @@ impl<'a> ListParser<'a> {
         }
         let (word, consumed) = EncodedWord::parse(self.bytes.get(index..)?)?;
         let split = self.words.len();
+        // Novis patch: a word that does not fit is not decoded (`crate::growth`).
+        if !crate::growth::reserve_bytes(&mut self.words, consumed) {
+            return None;
+        }
         word.decode_append(&mut self.words).ok()?;
         let same_run =
             self.token.is_none() && split > 0 && self.charset.eq_ignore_ascii_case(word.charset);

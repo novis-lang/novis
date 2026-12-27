@@ -99,7 +99,7 @@ fn begin(line: &[u8]) -> Option<Option<String>> {
     if !(3..=4).contains(&mode.len()) || !mode.iter().all(|b| (b'0'..=b'7').contains(b)) {
         return None;
     }
-    let name = String::from_utf8_lossy(name);
+    let name = mail_parser::decoders::charsets::Charset::Utf8.decode(name);
     (!name.trim().is_empty()).then(|| super::file_name(&name))
 }
 

@@ -682,7 +682,12 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
     let text = |id: u16| props.text(id, encoding).filter(|text| !text.is_empty());
     let block = text(TRANSPORT_HEADERS)
         .filter(|headers| affords(headers.len() + 4))
-        .map(|headers| format!("{}\r\n\r\n", headers.trim_end()));
+        .map(|headers| {
+            let mut block = String::with_capacity(headers.len() + 4);
+            block.push_str(headers.trim_end());
+            block.push_str("\r\n\r\n");
+            block
+        });
     let mime = block
         .as_deref()
         .and_then(|block| super::mime_parser().parse(block.as_bytes()));

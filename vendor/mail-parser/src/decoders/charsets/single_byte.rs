@@ -8,6 +8,8 @@ use std::borrow::Cow;
 
 use simdutf8::basic::from_utf8;
 
+use crate::growth;
+
 use super::ascii::{as_ascii_str, ascii_len, non_ascii_count, split_ascii};
 
 const ASCII_LEN: usize = 128;
@@ -67,7 +69,9 @@ impl Table {
             if ascii_len(bytes) == bytes.len() {
                 return Cow::Borrowed(as_ascii_str(bytes));
             }
-            let mut out = String::with_capacity(bytes.len() * MAX_CHAR_LEN);
+            let Some(mut out) = growth::text_of(bytes.len() * MAX_CHAR_LEN) else {
+                return Cow::Borrowed("");
+            };
             self.push_short(bytes, &mut out);
             return Cow::Owned(out);
         }
@@ -75,9 +79,11 @@ impl Table {
             (ascii, []) => Cow::Borrowed(ascii),
             (ascii, rest) => {
                 let non_ascii = non_ascii_count(rest);
-                let mut out = String::with_capacity(
+                let Some(mut out) = growth::text_of(
                     ascii.len() + rest.len() + non_ascii * EXTRA_BYTES_PER_CHAR,
-                );
+                ) else {
+                    return Cow::Borrowed("");
+                };
                 out.push_str(ascii);
                 self.push_decoded(rest, non_ascii, &mut out);
                 Cow::Owned(out)
@@ -87,13 +93,19 @@ impl Table {
 
     pub(super) fn decode_append(&self, bytes: &[u8], out: &mut String) {
         if bytes.len() <= SMALL_CHUNK {
-            out.reserve(bytes.len() * MAX_CHAR_LEN);
-            self.push_short(bytes, out);
+            if growth::reserve(out, bytes.len() * MAX_CHAR_LEN) {
+                self.push_short(bytes, out);
+            }
             return;
         }
         let (ascii, rest) = split_ascii(bytes);
         let non_ascii = non_ascii_count(rest);
-        out.reserve(ascii.len() + rest.len() + non_ascii * EXTRA_BYTES_PER_CHAR);
+        if !growth::reserve(
+            out,
+            ascii.len() + rest.len() + non_ascii * EXTRA_BYTES_PER_CHAR,
+        ) {
+            return;
+        }
         out.push_str(ascii);
         self.push_decoded(rest, non_ascii, out);
     }

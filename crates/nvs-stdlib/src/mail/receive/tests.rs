@@ -1,6 +1,7 @@
 //! The parse: headers, encoded words, the two bodies, attachments, names and bounds.
 
 use super::*;
+use crate::tests::limit::most_past_the_limit_in;
 
 /// `lines` joined with CRLF, as a message is written on the wire.
 fn crlf(lines: &[&str]) -> Vec<u8> {
@@ -445,6 +446,132 @@ fn a_parse_stops_at_the_memory_limit_while_it_reads() {
         );
         assert!(ctx.memory_breach().is_some(), "{what}: nothing was refused");
     }
+}
+
+/// The text of a body can take three times the bytes of the mail, because one byte of
+/// `windows-1252` may be three bytes of UTF-8. The decoder asks the memory limit for the whole text
+/// before it writes any of it.
+#[test]
+#[cfg_attr(miri, ignore = "it parses 3 MB many times")]
+fn the_text_of_a_mail_stops_at_the_memory_limit() {
+    const BODY: usize = 3 << 20;
+    let mut wrong = Vec::new();
+    for (charset, unit) in [
+        ("windows-1252", &b"\x80"[..]),
+        ("utf-8", b"\xff"),
+        ("utf-16be", b"\x30\x42"),
+        ("utf-7", b"+MEIwQjBC-"),
+        ("utf-7", b"\xff"),
+    ] {
+        for kind in ["plain", "html"] {
+            let mut raw =
+                format!("Content-Type: text/{kind}; charset={charset}\r\n\r\n").into_bytes();
+            raw.extend(unit.repeat(BODY / unit.len()));
+            let past = most_past_the_limit_in(|_ctx| drop(parse(&raw)));
+            if past >= 256 << 10 {
+                wrong.push(format!("{kind} {charset} {unit:x?}: {past}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "bytes past the limit: {wrong:#?}");
+}
+
+/// The values of the header lines and a delivery report are copied out of the mail, and each copy
+/// asks the memory limit first.
+#[test]
+#[cfg_attr(miri, ignore = "it parses 3 MB many times")]
+fn the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit() {
+    let long = |unit: &[u8]| unit.repeat((3 << 20) / unit.len());
+    let line = |name: &str, unit: &[u8], end: &str| {
+        [
+            name.as_bytes(),
+            b": ",
+            &long(unit),
+            end.as_bytes(),
+            b"\r\n\r\n",
+        ]
+        .concat()
+    };
+    let report = |encoding: &str, unit: &[u8]| {
+        let head = format!(
+            "Content-Type: multipart/report; report-type=delivery-status; boundary=b\r\n\r\n\
+             --b\r\nContent-Type: message/delivery-status\r\n\
+             Content-Transfer-Encoding: {encoding}\r\n\r\n"
+        );
+        [head.as_bytes(), &long(unit), b"\r\n--b--\r\n"].concat()
+    };
+    let past = [
+        ("subject", line("Subject", b"a", "")),
+        ("other", line("X-Other", b"a", "")),
+        ("name", line("From", b"a", " <a@example.com>")),
+        ("id", line("Message-ID", b"a", "@example.com>")),
+        ("references", line("References", b"<a@b.c> ", "")),
+        (
+            "date",
+            [
+                b"Date: Mon, 1 Jan 2024 10:00:00 +0000 (",
+                &long(b"\xff")[..],
+                b")\r\n\r\n",
+            ]
+            .concat(),
+        ),
+        (
+            "encoded",
+            line(
+                "Subject",
+                b"=?windows-1252?q?\x80\x80\x80\x80\x80\x80?= ",
+                "",
+            ),
+        ),
+        (
+            "one word",
+            line("Subject: =?windows-1252?q?", b"\x80", "?="),
+        ),
+        ("folded", line("Subject", b"aaaaaaaa\r\n ", "")),
+        ("names", line("From", b"\"\xff\" <a@b.c>, ", "")),
+        ("type", line("Content-Type: text/plain; name", b"a", "")),
+        (
+            "file",
+            line(
+                "Content-Disposition: attachment; filename*=windows-1252''",
+                b"%80",
+                "",
+            ),
+        ),
+        (
+            "file word",
+            line(
+                "Content-Type: text/plain; name==?windows-1252?q?",
+                b"\x80",
+                "?=",
+            ),
+        ),
+        (
+            "from word",
+            line("From: =?windows-1252?q?", b"\x80", "?= <a@b.c>"),
+        ),
+        ("from pieces", line("From", b"a (b) \"c\" ", "<a@b.c>")),
+        (
+            "keywords",
+            line("Keywords", b"=?windows-1252?q?\x80\x80?= x, ", ""),
+        ),
+        (
+            "keyword",
+            line("Keywords: =?windows-1252?q?", b"\x80", "?="),
+        ),
+        ("report", report("8bit", b"\xff")),
+        (
+            "report groups",
+            report("8bit", &[&b"a:\r\n".repeat(900)[..], b"\r\n"].concat()),
+        ),
+        ("report lines", report("8bit", b"a:\r\n")),
+        ("encoded report", report("base64", b"////")),
+    ]
+    .map(|(what, raw)| (what, most_past_the_limit_in(|_ctx| drop(parse(&raw)))));
+    assert!(
+        past.iter().all(|(_, most)| *most < 256 << 10),
+        "bytes past the limit: {past:#?}"
+    );
 }
 
 /// Every seed under `fuzz/seeds/mail_parse/` parses without a panic, and its instance's slots

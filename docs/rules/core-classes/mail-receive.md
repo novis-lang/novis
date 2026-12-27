@@ -61,8 +61,10 @@ layer or a decoded block holds its content once more, which is under the size of
 
 **A parse stops at the request's memory limit.** A header line of three bytes takes a record of about 50, and
 each opened S/MIME layer is a copy beside the outer ones. So each table of the parser asks the limit before it
-grows (`vendor/mail-parser/src/growth.rs`), and so does each copy of a part and each uuencoded file. A refusal ends the request with the
-limit's `FATAL`. Declined: a fixed number of header lines, which still passes a small limit.
+grows (`vendor/mail-parser/src/growth.rs`), and so does each copy of a header or a part, each line of a
+delivery report and each uuencoded file. A text can take three times its bytes, because one byte of
+`windows-1252` is up to three bytes of UTF-8. So the charset decoder asks for the whole text before it
+writes. A refusal ends the request with the limit's `FATAL`. Declined: a fixed number of header lines, which still passes a small limit.
 
 **The parser's work is bounded inside it.** One parse reads no clock, so the copy in
 `vendor/mail-parser` keeps its work in step with the message. One written parameter name gives at most one

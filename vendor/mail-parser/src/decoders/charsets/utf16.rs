@@ -7,6 +7,9 @@
 #[cfg(feature = "full_encoding")]
 use encoding_rs::{Encoding, UTF_16BE, UTF_16LE};
 
+#[cfg(not(feature = "full_encoding"))]
+use crate::growth;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Endian {
     Little,
@@ -86,7 +89,9 @@ impl Endian {
 
         let (units, odd) = bytes.as_chunks::<UNIT>();
         let mut malformed = !odd.is_empty();
-        let mut out = String::with_capacity(units.len());
+        let Some(mut out) = growth::text_of(self.text_len(units)) else {
+            return (String::new(), malformed);
+        };
         out.extend(
             decode_utf16(units.iter().map(|&unit| self.unit(unit))).map(|result| {
                 result.unwrap_or_else(|_| {
@@ -99,6 +104,18 @@ impl Endian {
             out.push(REPLACEMENT_CHARACTER);
         }
         (out, malformed)
+    }
+
+    /// The most bytes the text of `units` and of an odd byte behind them takes. Each half of a
+    /// surrogate pair counts as three, because a lone one is written as U+FFFD.
+    #[cfg(not(feature = "full_encoding"))]
+    fn text_len(self, units: &[[u8; UNIT]]) -> usize {
+        units
+            .iter()
+            .fold(std::char::REPLACEMENT_CHARACTER.len_utf8(), |sum, &unit| {
+                let unit = self.unit(unit);
+                sum + 1 + usize::from(unit >= 0x80) + usize::from(unit >= 0x800)
+            })
     }
 
     #[cfg(not(feature = "full_encoding"))]
@@ -131,7 +148,9 @@ impl Endian {
         use std::char::{REPLACEMENT_CHARACTER, decode_utf16};
 
         let (units, odd) = bytes.as_chunks::<UNIT>();
-        out.reserve(units.len());
+        if !growth::reserve(out, self.text_len(units)) {
+            return;
+        }
         out.extend(
             decode_utf16(units.iter().map(|&unit| self.unit(unit)))
                 .map(|result| result.unwrap_or(REPLACEMENT_CHARACTER)),

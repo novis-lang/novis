@@ -39,7 +39,17 @@ impl FieldCtx<'_> {
     fn decode_encoded_text(&mut self, bytes: &[u8]) -> Str {
         let mut scratch = self.take_bytes_scratch();
         let text = self.push_with(|pool| {
-            decode_text_append_with(bytes, charsets::decode_append, &mut scratch, pool);
+            // Novis patch: a text that does not fit is left out (`crate::growth`).
+            // A byte that is no UTF-8 is written as three. An encoded word in base64 gives up to
+            // nine bytes of text for four.
+            let text = charsets::utf8_lossy_len(bytes)
+                .saturating_add(bytes.len())
+                .saturating_add(bytes.len().div_ceil(4));
+            if crate::growth::reserve_bytes(&mut scratch, bytes.len())
+                && crate::growth::reserve(pool, text)
+            {
+                decode_text_append_with(bytes, charsets::decode_append, &mut scratch, pool);
+            }
         });
         self.put_bytes_scratch(scratch);
         text
@@ -94,7 +104,10 @@ impl Shape {
 
 #[inline(never)]
 fn unfold(text: &str, out: &mut String) {
-    out.reserve(text.len());
+    // Novis patch: a text that does not fit is left out (`crate::growth`).
+    if !crate::growth::reserve(out, text.len()) {
+        return;
+    }
     let mut rest = text;
     while let Some((line, tail)) =
         memchr2(b'\n', b'\r', rest.as_bytes()).and_then(|at| rest.split_at_checked(at))

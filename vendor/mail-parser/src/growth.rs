@@ -3,7 +3,8 @@
 //! A header line of three bytes takes a record of about 50, and so do a short address and a
 //! short id, so a parse can take many times the size of its message. [`with`] sets a function for
 //! the parses of this thread. Each table asks it before it grows, and the header block asks it once
-//! per field for the text it decoded.
+//! per field for the text it decoded. A charset decoder asks it for the whole text before it writes,
+//! and gives an empty text after a refusal.
 //!
 //! Once the function has returned `false`, no table grows until [`with`] returns. The parser then
 //! stops at the next field, and the message is cut there. Its caller knows that the function
@@ -57,6 +58,51 @@ pub(crate) fn allows(bytes: usize) -> bool {
         }
         !state.refused
     })
+}
+
+/// An empty text with room for `bytes`, or `None` after a refusal.
+pub(crate) fn text_of(bytes: usize) -> Option<String> {
+    allows(bytes).then(|| String::with_capacity(bytes))
+}
+
+/// Makes room for `bytes` more in `out`, and gives whether it has it. It asks for the whole new
+/// block, because the old block and the new one are both there while the text moves.
+pub(crate) fn reserve(out: &mut String, bytes: usize) -> bool {
+    if out.capacity() - out.len() >= bytes {
+        return true;
+    }
+    let block = out
+        .len()
+        .saturating_add(bytes)
+        .max(out.capacity().saturating_mul(2));
+    let fits = allows(block);
+    if fits {
+        out.reserve(bytes);
+    }
+    fits
+}
+
+/// [`reserve`] for bytes.
+pub(crate) fn reserve_bytes(out: &mut Vec<u8>, bytes: usize) -> bool {
+    if out.capacity() - out.len() >= bytes {
+        return true;
+    }
+    let block = out
+        .len()
+        .saturating_add(bytes)
+        .max(out.capacity().saturating_mul(2));
+    let fits = allows(block);
+    if fits {
+        out.reserve(bytes);
+    }
+    fits
+}
+
+/// Adds `text` to `out`, or nothing after a refusal.
+pub(crate) fn push_str(out: &mut String, text: &str) {
+    if reserve(out, text.len()) {
+        out.push_str(text);
+    }
 }
 
 /// Whether one more item fits in `items`. A full vector asks for the block it doubles to, because

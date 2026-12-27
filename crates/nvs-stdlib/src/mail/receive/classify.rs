@@ -12,7 +12,9 @@
 //! [`MAX_FIELD_BYTES`]. So the work is linear in the report part, which is within the message,
 //! and what is kept per recipient is bounded.
 
+use mail_parser::decoders::charsets::Charset;
 use mail_parser::{MessageParser, MessagePart, MessageRef, PartFlags, PartKind};
+use nvs_runtime::budget::{affords, affords_growth};
 use nvs_runtime::{Fault, NvsArray, Value};
 
 use crate::registry::{
@@ -507,10 +509,10 @@ pub(crate) fn classified(
                     .subtype()
                     .is_some_and(|sub| sub.eq_ignore_ascii_case("report"))
         })
-        .and_then(|kind| kind.attribute("report-type"))
-        .map(str::to_ascii_lowercase);
-    let delivery = report_type.as_deref() == Some("delivery-status");
-    let feedback = report_type.as_deref() == Some("feedback-report");
+        .and_then(|kind| kind.attribute("report-type"));
+    let is_report = |name: &str| report_type.is_some_and(|kind| kind.eq_ignore_ascii_case(name));
+    let delivery = is_report("delivery-status");
+    let feedback = is_report("feedback-report");
     let report = root.filter(|_| delivery).map(report_of);
     let has = |action: Action| {
         report
@@ -532,8 +534,8 @@ pub(crate) fn classified(
     };
     let original = root.filter(|_| delivery || feedback).and_then(original_id);
     let answers = original
-        .or_else(|| in_reply_to.map(str::to_owned))
-        .or_else(|| references.last().cloned());
+        .or_else(|| in_reply_to.and_then(super::text_of))
+        .or_else(|| references.last().and_then(|id| super::text_of(id)));
     Classified {
         kind,
         answers,
@@ -574,6 +576,7 @@ fn report_of(root: &MessageRef<'_>) -> Vec<Recipient> {
             part.is_content_type("message", "delivery-status")
                 || part.is_content_type("message", "global-delivery-status")
         })
+        .filter(super::fits)
         .map(|part| recipients(&part.decoded()))
         .unwrap_or_default()
 }
@@ -586,11 +589,11 @@ fn original_id(root: &MessageRef<'_>) -> Option<String> {
             return nested
                 .message_id()
                 .filter(|id| !id.is_empty())
-                .map(str::to_owned);
+                .and_then(super::text_of);
         }
         let headers_only = part.is_content_type("text", "rfc822-headers")
             || part.is_content_type("message", "global-headers");
-        if !headers_only {
+        if !headers_only || !super::fits(&part) {
             return None;
         }
         let bytes = part.decoded();
@@ -602,7 +605,7 @@ fn original_id(root: &MessageRef<'_>) -> Option<String> {
             .root()
             .message_id()
             .filter(|id| !id.is_empty())
-            .map(str::to_owned)
+            .and_then(super::text_of)
     })
 }
 
@@ -610,8 +613,11 @@ fn original_id(root: &MessageRef<'_>) -> Option<String> {
 /// by a blank line, that has a `Final-Recipient` with an address and an `Action` RFC 3464
 /// defines. The first group is the report's own fields, and it is read like the others: it has
 /// no `Final-Recipient`, so it gives no recipient.
+///
+/// A line of three bytes is a record of about 50, so each line asks the memory limit, and the
+/// lines after a refusal are not read.
 pub(crate) fn recipients(body: &[u8]) -> Vec<Recipient> {
-    let text = String::from_utf8_lossy(body);
+    let text = Charset::Utf8.decode(body);
     let mut groups: Vec<Vec<(String, String)>> = vec![Vec::new()];
     let mut lines = 0_usize;
     for line in text.lines() {
@@ -636,8 +642,16 @@ pub(crate) fn recipients(body: &[u8]) -> Vec<Recipient> {
                 push_bounded(value, line.trim());
             }
         } else if let Some((name, written)) = line.split_once(':') {
-            let mut value = String::new();
-            push_bounded(&mut value, written.trim());
+            let written = written.trim();
+            let room = written.len().min(MAX_FIELD_BYTES);
+            let record = size_of::<(String, String)>();
+            if !affords_growth(group.len(), group.capacity(), 1, record)
+                || !affords(name.len().saturating_add(room))
+            {
+                break;
+            }
+            let mut value = String::with_capacity(room);
+            push_bounded(&mut value, written);
             group.push((name.trim().to_ascii_lowercase(), value));
         }
     }

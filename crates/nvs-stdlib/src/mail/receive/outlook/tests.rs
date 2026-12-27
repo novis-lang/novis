@@ -1122,6 +1122,22 @@ fn an_outlook_file_stops_at_the_memory_limit_while_it_is_read() {
     assert!(wrong.is_empty(), "past a limit of {LIMIT}: {wrong:#?}");
 }
 
+/// The transport headers are copied once with an empty line behind them, and the copy asks the
+/// memory limit for its whole block.
+#[test]
+#[cfg_attr(miri, ignore = "it parses 3 MB many times")]
+fn the_headers_of_an_outlook_file_stop_at_the_memory_limit() {
+    let raw = Fixture {
+        props: vec![(0x007D, text(&format!("X: {}", "a".repeat(3 << 20))))],
+        ..Fixture::default()
+    }
+    .build();
+    let past = crate::tests::limit::most_past_the_limit_in(|_ctx| {
+        drop(crate::mail::receive::parse(&raw));
+    });
+    assert!(past < 256 << 10, "{past} bytes past the limit");
+}
+
 #[test]
 fn rtf_without_fromhtml_gives_no_html() {
     let rtf = decompress(SIMPLE).unwrap();

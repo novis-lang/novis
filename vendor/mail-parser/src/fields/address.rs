@@ -544,6 +544,10 @@ impl<'x> Parser<'x> {
         if self.acc(list).count == 0 {
             self.acc_mut(list).first = piece;
         } else {
+            // Novis patch: a piece that does not fit is left out (`crate::growth`).
+            if !crate::growth::reserve_bytes(&mut self.raw, RECORD_LEN) {
+                return;
+            }
             let at = self.records.min(self.raw.len());
             self.raw.splice(at..at, piece.record(list));
             self.records = at + RECORD_LEN;
@@ -590,6 +594,10 @@ impl<'x> Parser<'x> {
                 pending.list == list && pending.charset.eq_ignore_ascii_case(word.charset)
             });
         let split = self.raw.len();
+        // Novis patch: a word that does not fit is not decoded (`crate::growth`).
+        if !crate::growth::reserve_bytes(&mut self.raw, consumed) {
+            return None;
+        }
         word.decode_append(&mut self.raw).ok()?;
         if !joinable {
             self.flush_word(split);
@@ -660,10 +668,10 @@ impl<'x> Parser<'x> {
     fn write_list(&self, out: &mut String, list: List) {
         for piece in self.pieces(list) {
             if piece.space {
-                out.push(' ');
+                crate::growth::push_str(out, " ");
             }
             match self.piece_text(piece) {
-                PieceText::Text(text) => out.push_str(text),
+                PieceText::Text(text) => crate::growth::push_str(out, text),
                 PieceText::Bytes(bytes) => push_utf8_lossy(out, bytes),
             }
         }
