@@ -18,6 +18,8 @@
 //! [`read_html`] walks the WHATWG parse [`crate::html::parse`] gives, so the plain text a
 //! `Core\Html\Markup` body gets is built from the same tree a browser would build.
 
+use std::collections::HashSet;
+
 use nvs_runtime::{Ctx, Fault, NvsStr, Value};
 
 use crate::registry::{
@@ -726,21 +728,27 @@ pub(super) fn parameter(key: &str, value: &str) -> String {
 ///
 /// A catchable `RuntimeError` naming the first `cid:` with no inline attachment, or the first
 /// inline attachment no `cid:` uses.
+///
+/// The work is linear in the uses plus the attachments. **What it spends:** two
+/// sets of borrowed names for the length of the call, and no memory for a
+/// message with neither.
 pub(super) fn check_cids(used: &[String], parts: &[Part], member: &str) -> Result<(), Fault> {
+    let inline: HashSet<&str> = parts
+        .iter()
+        .filter_map(|part| part.content_id.as_deref())
+        .collect();
     for cid in used {
-        if !parts
-            .iter()
-            .any(|part| part.content_id.as_deref() == Some(cid.as_str()))
-        {
+        if !inline.contains(cid.as_str()) {
             return Err(Fault::thrown(format!(
                 "{member}: the HTML uses `cid:{cid}`, and no inline attachment of this message \
                  has that `src()`. Pass the attachment in `attachments`."
             )));
         }
     }
+    let used: HashSet<&str> = used.iter().map(String::as_str).collect();
     for part in parts {
         if let Some(id) = &part.content_id
-            && !used.iter().any(|cid| cid == id)
+            && !used.contains(id.as_str())
         {
             return Err(Fault::thrown(format!(
                 "{member}: the inline attachment {:?} is not used. Write its `src()` in the \
