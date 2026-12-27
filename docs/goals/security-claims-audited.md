@@ -1916,7 +1916,7 @@ The six new tests ran by name and are green, and clippy over the whole tree is g
 
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last five sessions.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. The last session read its lines on its own four entries alone. It says of the entry on the keys of a session that the behaviour of `setLongLived` and `setShortLived` has not moved.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
