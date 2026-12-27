@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::attributes",
+        "Core\\Html::mergeAttributes"
+      ],
+      "text": "Writing or merging HTML attributes now stops at the `memory` limit before it uses more memory. Before, a long `class` or another long value could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Zip::read",
         "Core\\Zip::entries",
         "Core\\Zip::extract",

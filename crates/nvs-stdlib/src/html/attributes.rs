@@ -20,12 +20,16 @@
 //! one attribute and never the request.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the answer's bytes,
-//! one text per value while it is checked, and for a list the set that finds
-//! a repeated entry. All of it is per call and freed when the call returns.
+//! and for a list its joined text, its entries and the set that finds a
+//! repeated one. All of it is per call and freed when the call returns. Each
+//! asks the request's memory limit before it grows, because an escaped text is
+//! up to six times as long as its value, and one long text may be in many
+//! entries.
 
 use std::borrow::Cow;
 use std::collections::HashSet;
 
+use nvs_runtime::budget::{affords, affords_growth};
 use nvs_runtime::{Fault, NvsArray, NvsStr, SlotKey, Tag, ThrownClass, Value};
 
 use super::{MARKUP, MARKUP_NAME, scheme_allowed};
@@ -181,6 +185,9 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_html_attributes(_ctx, args: [2]) {
         let any_url = args[1].as_bool() == Some(true);
         let text = written(args[0], any_url)?;
+        if !affords(text.len()) {
+            return Err(over(MEMBER));
+        }
         Ok(crate::instance::build(&MARKUP, [Value::text(&text)]))
     }
 }
@@ -206,25 +213,51 @@ fn written(map: Value, any_url: bool) -> Result<String, Fault> {
     let mut from = 0;
     while let Some(slot) = array.next_slot(from) {
         from = slot + 1;
-        let name = match array.slot_key(slot) {
-            Some(SlotKey::Str(key)) => String::from_utf8_lossy(key.as_bytes()).into_owned(),
+        let key = match array.slot_key(slot) {
+            Some(SlotKey::Str(key)) => key,
             Some(SlotKey::Index(index)) => return Err(index_key(index)),
             None => continue,
         };
+        let name = String::from_utf8_lossy(key.as_bytes());
         let value = array.value_at(slot).unwrap_or_else(Value::null);
         attribute(&mut out, &name, value, any_url)?;
     }
     Ok(out)
 }
 
+/// The `FATAL` of a call that the request's memory limit stopped.
+fn over(member: &str) -> Fault {
+    Fault::fatal(format!(
+        "{member}: the attributes do not fit in the request's memory limit"
+    ))
+}
+
+/// Adds `more` to `out`, once the request can afford the block it moves into.
+fn push(out: &mut String, more: &str) -> Result<(), Fault> {
+    if !affords_growth(out.len(), out.capacity(), more.len(), 1) {
+        return Err(over(MEMBER));
+    }
+    out.push_str(more);
+    Ok(())
+}
+
+/// Adds `value` to `values`, as [`push`] adds to a text.
+fn push_value(values: &mut Vec<Value>, value: Value, member: &str) -> Result<(), Fault> {
+    if !affords_growth(values.len(), values.capacity(), 1, size_of::<Value>()) {
+        return Err(over(member));
+    }
+    values.push(value);
+    Ok(())
+}
+
 /// Writes `name` into `out`, after one space when an attribute is already
 /// there, so the answer has no space before its first attribute or after its
 /// last and a template writes `<a <?= … ?>>`.
-fn name_into(out: &mut String, name: &str) {
+fn name_into(out: &mut String, name: &str) -> Result<(), Fault> {
     if !out.is_empty() {
-        out.push(' ');
+        push(out, " ")?;
     }
-    out.push_str(name);
+    push(out, name)
 }
 
 /// The `LogicError` for an integer key in the map.
@@ -232,28 +265,6 @@ fn index_key(index: i64) -> Fault {
     logic(format!(
         "{MEMBER}: the key {index} is not an attribute name. Each key must be a string."
     ))
-}
-
-/// A key of a set `mergeAttributes` reads, as its bytes or its index.
-#[derive(Clone, PartialEq, Eq, Hash)]
-enum Key {
-    Str(Vec<u8>),
-    Index(i64),
-}
-
-/// What one name of the merged map holds while the sets are read.
-enum Merged {
-    /// The later set's value, borrowed from the set it came from.
-    Value(Value),
-    /// The joined entries of `class` or `style`.
-    Joined(Vec<Entry>),
-}
-
-/// One joined entry: a piece of a `class` string, or a value borrowed from a
-/// set as it was given.
-enum Entry {
-    Text(String),
-    Borrowed(Value),
 }
 
 /// Every set of `tail`, the variadic argument, merged into one new map.
@@ -264,13 +275,19 @@ enum Entry {
 /// is not `null`, and `null` adds nothing. Every other name takes the later
 /// set's value, `false` and `null` included. Nothing is checked here: the
 /// result goes to [`written`], which checks every name and value once.
+///
+/// Every value goes straight into the new map, whose writes ask the memory
+/// limit. A joined name gets a `null` there first, which keeps its place, and
+/// its list once every set is read.
 fn merged(tail: Value) -> Result<Value, Fault> {
     let Some(pointer) = tail.array_ptr() else {
         return Err(logic(format!("{MERGE}: the sets must be arrays.")));
     };
     let sets = crate::arr::borrowed(pointer);
-    let mut order: Vec<(Key, Merged)> = Vec::new();
-    let mut places: std::collections::HashMap<Key, usize> = std::collections::HashMap::new();
+    let mut out = NvsArray::new();
+    // Each way to write `class` and `style`, with the values it has in the
+    // sets. Only the letters' case differs, so there are at most 64.
+    let mut joins: Vec<(NvsStr, Vec<Value>)> = Vec::new();
     let mut from = 0;
     while let Some(slot) = sets.next_slot(from) {
         from = slot + 1;
@@ -282,72 +299,59 @@ fn merged(tail: Value) -> Result<Value, Fault> {
         let mut at = 0;
         while let Some(slot) = set.next_slot(at) {
             at = slot + 1;
+            let value = set.value_at(slot).unwrap_or_else(Value::null);
             let key = match set.slot_key(slot) {
-                Some(SlotKey::Str(key)) => Key::Str(key.as_bytes().to_vec()),
-                Some(SlotKey::Index(index)) => Key::Index(index),
+                Some(SlotKey::Str(key)) => key,
+                Some(SlotKey::Index(index)) => {
+                    out.set_index(index, borrowed_copy(value));
+                    continue;
+                }
                 None => continue,
             };
-            let value = set.value_at(slot).unwrap_or_else(Value::null);
-            let joins = matches!(&key, Key::Str(bytes)
-                if bytes.eq_ignore_ascii_case(b"class") || bytes.eq_ignore_ascii_case(b"style"));
-            let place = *places.entry(key.clone()).or_insert_with(|| {
-                order.push((
-                    key,
-                    if joins {
-                        Merged::Joined(Vec::new())
-                    } else {
-                        Merged::Value(Value::null())
-                    },
-                ));
-                order.len() - 1
-            });
-            let class = is_class(&order[place].0);
-            match &mut order[place].1 {
-                Merged::Value(held) => *held = value,
-                Merged::Joined(entries) => joined(entries, value, class),
+            let name = key.as_bytes();
+            if !name.eq_ignore_ascii_case(b"class") && !name.eq_ignore_ascii_case(b"style") {
+                out.set(key, borrowed_copy(value));
+                continue;
             }
+            let known = joins.iter().position(|(known, _)| known.as_bytes() == name);
+            let place = if let Some(place) = known {
+                place
+            } else {
+                out.set(NvsStr::new(name), Value::null());
+                joins.push((key, Vec::new()));
+                joins.len() - 1
+            };
+            push_value(&mut joins[place].1, value, MERGE)?;
         }
     }
-    let mut out = NvsArray::new();
-    for (key, held) in order {
-        let value = match held {
-            Merged::Value(value) => borrowed_copy(value),
-            Merged::Joined(entries) if entries.is_empty() => Value::null(),
-            Merged::Joined(entries) => {
-                let mut list = NvsArray::new();
-                for entry in entries {
-                    list.append(match entry {
-                        Entry::Text(text) => Value::text(&text),
-                        Entry::Borrowed(value) => borrowed_copy(value),
-                    });
-                }
-                Value::array(list)
-            }
-        };
-        match key {
-            Key::Str(bytes) => out.set(NvsStr::new(&bytes), value),
-            Key::Index(index) => out.set_index(index, value),
+    for (key, values) in joins {
+        let class = key.as_bytes().eq_ignore_ascii_case(b"class");
+        let mut list = NvsArray::new();
+        for value in values {
+            join(&mut list, value, class)?;
+        }
+        if !list.is_empty() {
+            out.set(key, Value::array(list));
         }
     }
     Ok(Value::array(out))
 }
 
-/// Whether a joined name is `class`, which cuts a string at each space.
-fn is_class(key: &Key) -> bool {
-    matches!(key, Key::Str(bytes) if bytes.eq_ignore_ascii_case(b"class"))
-}
-
-/// Adds `value`'s entries to the joined `class` or `style` entries.
-fn joined(entries: &mut Vec<Entry>, value: Value, class: bool) {
+/// Adds `value`'s entries to `list`, the joined `class` or `style`.
+///
+/// A write of the list asks the memory limit for the list alone, so the text
+/// of each class asks here.
+fn join(list: &mut NvsArray, value: Value, class: bool) -> Result<(), Fault> {
     match value.tag() {
         None | Some(Tag::Null) => {}
-        Some(Tag::Str) if class => entries.extend(
-            value
-                .as_text()
-                .unwrap_or_default()
-                .split_ascii_whitespace()
-                .map(|token| Entry::Text(token.to_owned())),
-        ),
+        Some(Tag::Str) if class => {
+            for token in value.as_text().unwrap_or_default().split_ascii_whitespace() {
+                if !affords(token.len()) {
+                    return Err(over(MERGE));
+                }
+                list.append(Value::text(token));
+            }
+        }
         Some(Tag::Str)
             if value
                 .as_text()
@@ -356,20 +360,21 @@ fn joined(entries: &mut Vec<Entry>, value: Value, class: bool) {
                 .is_empty() => {}
         Some(Tag::Array) => {
             let Some(pointer) = value.array_ptr() else {
-                return;
+                return Ok(());
             };
-            let list = crate::arr::borrowed(pointer);
+            let entries = crate::arr::borrowed(pointer);
             let mut from = 0;
-            while let Some(slot) = list.next_slot(from) {
+            while let Some(slot) = entries.next_slot(from) {
                 from = slot + 1;
-                let entry = list.value_at(slot).unwrap_or_else(Value::null);
+                let entry = entries.value_at(slot).unwrap_or_else(Value::null);
                 if !matches!(entry.tag(), None | Some(Tag::Null)) {
-                    entries.push(Entry::Borrowed(entry));
+                    list.append(borrowed_copy(entry));
                 }
             }
         }
-        _ => entries.push(Entry::Borrowed(value)),
+        _ => list.append(borrowed_copy(value)),
     }
+    Ok(())
 }
 
 /// A value borrowed from an argument, with a reference of its own so that the
@@ -396,7 +401,7 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
                 (Cow::Borrowed(if set { "true" } else { "false" }), false)
             } else {
                 if set {
-                    name_into(out, name);
+                    name_into(out, name)?;
                 }
                 return Ok(());
             }
@@ -407,23 +412,18 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
                 return Ok(());
             }
             if lower == "style" {
-                (Cow::Owned(style_list(&entries)?), true)
+                (Cow::Owned(style_list(&entries, name)?), true)
             } else {
                 if lower == "class" {
                     for entry in &entries {
-                        checked_class(entry, "a `class` entry", false)?;
+                        let entry = scalar(entry, name)?.unwrap_or_default();
+                        checked_class(&entry, "a `class` entry", false)?;
                     }
                 }
-                let mut seen = HashSet::new();
-                let unique: Vec<&str> = entries
-                    .iter()
-                    .map(String::as_str)
-                    .filter(|entry| seen.insert(*entry))
-                    .collect();
-                (Cow::Owned(unique.join(" ")), true)
+                (Cow::Owned(spaced_once(&entries, name)?), true)
             }
         }
-        _ => match scalar(value, name)? {
+        _ => match scalar(&value, name)? {
             Some(text) => (text, false),
             None => return Ok(()),
         },
@@ -445,11 +445,44 @@ fn attribute(out: &mut String, name: &str, value: Value, any_url: bool) -> Resul
     if !any_url && URL.contains(&lower.as_str()) && !url_kept(&text, &lower) {
         return Ok(());
     }
-    name_into(out, name);
-    out.push_str("=\"");
-    nvs_render::html::escape_into(&text, &mut |piece| out.push_str(piece));
-    out.push('"');
-    Ok(())
+    name_into(out, name)?;
+    push(out, "=\"")?;
+    // The escape has no way to stop, so the pieces after a refused one are
+    // not written.
+    let mut pushed = Ok(());
+    nvs_render::html::escape_into(&text, &mut |piece| {
+        if pushed.is_ok() {
+            pushed = push(out, piece);
+        }
+    });
+    pushed?;
+    push(out, "\"")
+}
+
+/// The entries of a list, joined with one space, each different text once.
+fn spaced_once(entries: &[Value], name: &str) -> Result<String, Fault> {
+    let mut out = String::new();
+    let mut seen: HashSet<Cow<'_, str>> = HashSet::new();
+    for entry in entries {
+        let text = scalar(entry, name)?.unwrap_or_default();
+        if seen.contains(&text) {
+            continue;
+        }
+        if !seen.is_empty() {
+            push(&mut out, " ")?;
+        }
+        push(&mut out, &text)?;
+        // A full set moves into one with twice its buckets, of which it fills
+        // seven of eight. Each bucket has one byte more than its entry.
+        if seen.len() == seen.capacity() {
+            let buckets = (seen.capacity().saturating_mul(16) / 7).max(4);
+            if !affords(buckets.saturating_mul(size_of::<Cow<'_, str>>() + 1)) {
+                return Err(over(MEMBER));
+            }
+        }
+        seen.insert(text);
+    }
+    Ok(out)
 }
 
 /// Whether the URL attribute `lower` keeps `text`: each URL in it names no
@@ -467,11 +500,12 @@ fn url_kept(text: &str, lower: &str) -> bool {
     scheme_allowed(text)
 }
 
-/// The text of a value that is not a list, or `None` for `null`.
-fn scalar(value: Value, name: &str) -> Result<Option<Cow<'static, str>>, Fault> {
+/// The text of a value that is not a list, or `None` for `null`. The text of
+/// a string is not copied.
+fn scalar<'a>(value: &'a Value, name: &str) -> Result<Option<Cow<'a, str>>, Fault> {
     let text = match value.tag() {
         None | Some(Tag::Null) => return Ok(None),
-        Some(Tag::Str) => value.as_text().unwrap_or_default().to_owned(),
+        Some(Tag::Str) => return Ok(Some(Cow::Borrowed(value.as_text().unwrap_or_default()))),
         Some(Tag::Int) => value.as_int().unwrap_or_default().to_string(),
         Some(Tag::Uint) => value.as_uint().unwrap_or_default().to_string(),
         Some(Tag::Float) => nvs_runtime::php_float_to_string(value.as_float().unwrap_or_default()),
@@ -495,8 +529,9 @@ fn scalar(value: Value, name: &str) -> Result<Option<Cow<'static, str>>, Fault> 
     Ok(Some(Cow::Owned(text)))
 }
 
-/// The entries of a list value, in order, with each `null` left out.
-fn entries(list: Value, name: &str) -> Result<Vec<String>, Fault> {
+/// The entries of a list value, in order, with each `null` left out. Every one
+/// has a text that [`scalar`] gives, and is borrowed from the list.
+fn entries(list: Value, name: &str) -> Result<Vec<Value>, Fault> {
     let Some(pointer) = list.array_ptr() else {
         return Ok(Vec::new());
     };
@@ -511,8 +546,8 @@ fn entries(list: Value, name: &str) -> Result<Vec<String>, Fault> {
                 "{MEMBER}: a list entry of `{name}` must be a string or null."
             )));
         }
-        if let Some(text) = scalar(entry, name)? {
-            out.push(text.into_owned());
+        if scalar(&entry, name)?.is_some() {
+            push_value(&mut out, entry, MEMBER)?;
         }
     }
     Ok(out)
@@ -591,12 +626,18 @@ fn checked_id(id: &str, name: &str) -> Result<(), Fault> {
 
 /// A `style` list's text: each entry is checked, its trailing `;` removed, and
 /// the entries joined with `; `.
-fn style_list(entries: &[String]) -> Result<String, Fault> {
-    let mut parts = Vec::with_capacity(entries.len());
+fn style_list(entries: &[Value], name: &str) -> Result<String, Fault> {
+    let mut out = String::new();
     for entry in entries {
-        parts.push(style_entry(entry)?);
+        let text = scalar(entry, name)?.unwrap_or_default();
+        let part = style_entry(&text)?;
+        // No entry is empty, so only the first one finds an empty text.
+        if !out.is_empty() {
+            push(&mut out, "; ")?;
+        }
+        push(&mut out, part)?;
     }
-    Ok(parts.join("; "))
+    Ok(out)
 }
 
 /// One `style` list entry, checked, with its trailing `;` removed.
@@ -1239,5 +1280,71 @@ mod tests {
         ]]);
         assert_eq!(keys, ["class", "title", "open"]);
         assert_eq!(text, "class=\"a b\" title=\"x\" open");
+    }
+
+    /// The most a call holds past its memory limit, over limits from 1 to 16 MiB.
+    fn most_past_the_limit(helper: nvs_runtime::Helper, args: &[Value]) -> usize {
+        let mut most = 0;
+        for limit in (1..=16).map(|step: usize| step << 20) {
+            let mut ctx = nvs_runtime::Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            if let Ok(answer) = nvs_runtime::call(helper, &mut ctx, args) {
+                #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+                drop(unsafe { OwnedValue::from_raw(answer) });
+            }
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// A map with the one entry `name`.
+    fn map_of(name: &str, value: Value) -> OwnedValue {
+        let mut map = NvsArray::new();
+        map.set(NvsStr::new(name.as_bytes()), value);
+        OwnedValue::from(map)
+    }
+
+    // covers: Core\Html::attributes, Core\Html::mergeAttributes
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
+    fn attributes_stop_at_the_memory_limit_while_they_are_written() {
+        let mut sets = NvsArray::new();
+        sets.append(map_of("class", Value::text(&"ab ".repeat(300_000))).into_raw());
+        let sets = OwnedValue::from(sets);
+        let merged = most_past_the_limit(nvs_core_html_merge_attributes::HELPER, &[sets.get()]);
+
+        // One text of 64 KiB in 1,000 entries, and a text of quotes, which are
+        // each written as six bytes.
+        let entry = OwnedValue::text(&format!("--a: {}", "b".repeat(64 << 10)));
+        let mut list = NvsArray::new();
+        for _ in 0..1_000 {
+            list.append(borrowed_copy(entry.get()));
+        }
+        let list = OwnedValue::from(list);
+        let mut past = vec![("merged", merged)];
+        for (name, value) in [
+            ("style", borrowed_copy(list.get())),
+            ("title", Value::text(&"\"".repeat(4 << 20))),
+        ] {
+            let map = map_of(name, value);
+            let args = [map.get(), Value::null()];
+            past.push((
+                name,
+                most_past_the_limit(nvs_core_html_attributes::HELPER, &args),
+            ));
+        }
+        // A stopped merge frees a long list, which itself takes memory, so its
+        // bound is wider.
+        assert!(
+            past.iter().all(|(name, most)| {
+                *most
+                    < if *name == "merged" {
+                        2 << 20
+                    } else {
+                        256 << 10
+                    }
+            }),
+            "bytes past the limit: {past:?}"
+        );
     }
 }

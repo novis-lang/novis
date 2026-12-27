@@ -92,8 +92,9 @@ For every other name the later set's value replaces the earlier one, `false` and
 
 **What it costs** (`rule:programs/memory-priority`). `attributes` is one pass over the map that writes
 the answer's bytes, and the checks are one scan of each name and value. `mergeAttributes` makes one new
-array per call. Both are per request and freed with it; nothing is cached and nothing grows with
-traffic.
+array per call and copies no value but the classes it cuts out of a string. Each asks the memory limit
+before it grows, because an escaped value is up to six times as long as its text. Both are per request
+and freed with it; nothing is cached and nothing grows with traffic.
 
 **Declined:**
 - **A template that tracks HTML positions and checks `href="{$url}"` itself.**
