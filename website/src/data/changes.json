@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ldap\\Connection::search",
+        "Core\\Ldap\\Connection::searchChanges",
+        "Core\\Ldap\\Entries::references",
+        "Core\\Ldap\\Connection::add"
+      ],
+      "text": "The entries, the references and the schema that an LDAP server sends are now counted against the `memory` limit before they are stored or copied. Before, a hostile server could make one search use many megabytes more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap\\Dn::of",
         "Core\\Ldap\\Dn::child",
         "Core\\Ldap\\Dn::isWithin"

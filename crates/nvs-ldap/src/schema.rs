@@ -14,7 +14,11 @@
 //! long, is the caller's decision.
 
 use std::collections::HashMap;
+use std::hash::Hash;
 
+use nvs_runtime::budget::{affords, table_growth};
+
+use crate::afford;
 use crate::conn::{Connection, Cursor, beyond_memory, out_of_memory};
 use crate::error::Error;
 use crate::proto::{Filter, Scope, SearchRequest};
@@ -66,32 +70,48 @@ struct Described {
 impl Schema {
     /// The schema the `attributeTypes` values in `descriptions` declare. A
     /// value that does not read as a description is skipped. The names take
-    /// many times their bytes in the descriptions, so a request past its
-    /// memory limit stops the read, and [`read`] reports it.
+    /// many times their bytes in the descriptions, so each growth asks the
+    /// request's memory limit first. The schema is empty after a refusal, and
+    /// [`read`] reports it.
     #[must_use]
     pub fn parse<'a>(descriptions: impl IntoIterator<Item = &'a [u8]>) -> Self {
-        let described: Vec<Described> = descriptions
-            .into_iter()
-            .filter_map(|value| describe(&String::from_utf8_lossy(value)))
-            .collect();
+        Self::afforded(descriptions).unwrap_or_default()
+    }
+
+    /// [`Schema::parse`], or `None` where the request cannot afford it.
+    fn afforded<'a>(descriptions: impl IntoIterator<Item = &'a [u8]>) -> Option<Self> {
+        let mut described: Vec<Described> = Vec::new();
+        for value in descriptions {
+            let one = match std::str::from_utf8(value) {
+                Ok(text) => describe(text),
+                Err(_) => describe(&lossy(value)),
+            };
+            if out_of_memory() || !afford::grow(&mut described, 1) {
+                return None;
+            }
+            described.extend(one);
+        }
         let mut by_key = HashMap::new();
         for (at, one) in described.iter().enumerate() {
             for key in &one.keys {
-                if out_of_memory() {
-                    return Self::default();
-                }
-                by_key.insert(key.as_str(), at);
+                insert(&mut by_key, key.as_str(), at)?;
             }
         }
         // Each `SUP` is looked up once. A name has any length, so a lookup per
         // step of a chain would read one long name again for every type whose
         // chain passes it.
-        let sups: Vec<Option<usize>> = described
-            .iter()
-            .map(|one| by_key.get(one.sup.as_deref()?).copied())
-            .collect();
-        let mut syntaxes = HashMap::new();
-        for (at, one) in described.iter().enumerate() {
+        let mut sups: Vec<Option<usize>> = Vec::new();
+        let mut found: Vec<Syntax> = Vec::new();
+        if !afford::grow(&mut sups, described.len()) || !afford::grow(&mut found, described.len()) {
+            return None;
+        }
+        sups.extend(
+            described
+                .iter()
+                .map(|one| by_key.get(one.sup.as_deref()?).copied()),
+        );
+        drop(by_key);
+        for at in 0..described.len() {
             // A `SUP` chain is followed a bounded number of steps, so a
             // schema whose types name each other in a loop still parses.
             let mut current = at;
@@ -106,23 +126,23 @@ impl Schema {
                 };
                 current = sup;
             }
-            for key in &one.keys {
-                if out_of_memory() {
-                    return Self::default();
-                }
-                syntaxes.insert(key.clone(), syntax);
+            found.push(syntax);
+        }
+        let mut syntaxes = HashMap::new();
+        for (one, syntax) in described.into_iter().zip(found) {
+            for key in one.keys {
+                insert(&mut syntaxes, key, syntax)?;
             }
         }
-        Self { syntaxes }
+        Some(Self { syntaxes })
     }
 
     /// The syntax of the attribute named `name` or numbered by it, matched
     /// without case, or [`Syntax::Other`] for one the schema does not declare.
     #[must_use]
     pub fn syntax(&self, name: &str) -> Syntax {
-        self.syntaxes
-            .get(&name.to_ascii_lowercase())
-            .copied()
+        afford::lower(name)
+            .and_then(|name| self.syntaxes.get(&name).copied())
             .unwrap_or(Syntax::Other)
     }
 
@@ -137,6 +157,33 @@ impl Schema {
     pub fn is_empty(&self) -> bool {
         self.syntaxes.is_empty()
     }
+}
+
+/// Puts `value` under `key`, or gives `None` where the request cannot afford
+/// the larger table.
+fn insert<K: Eq + Hash, V>(table: &mut HashMap<K, V>, key: K, value: V) -> Option<()> {
+    if !affords(table_growth(
+        table.len(),
+        table.capacity(),
+        size_of::<(K, V)>(),
+    )) {
+        return None;
+    }
+    table.insert(key, value);
+    Some(())
+}
+
+/// `value` as text, with U+FFFD for each part that is not UTF-8. It is empty
+/// where the request cannot afford it.
+fn lossy(value: &[u8]) -> String {
+    let mut out = afford::Text::default();
+    for chunk in value.utf8_chunks() {
+        out.push_str(chunk.valid());
+        if !chunk.invalid().is_empty() {
+            out.push(char::REPLACEMENT_CHARACTER);
+        }
+    }
+    out.into_string()
 }
 
 /// The tokens of one description: `(`, `)`, a quoted string without its
@@ -170,7 +217,7 @@ fn describe(text: &str) -> Option<Described> {
     if tokens.next() != Some("(") {
         return None;
     }
-    let mut keys = vec![tokens.next()?.to_ascii_lowercase()];
+    let mut keys = vec![afford::lower(tokens.next()?)?];
     let mut syntax = None;
     let mut sup = None;
     while let Some(token) = tokens.next() {
@@ -178,22 +225,29 @@ fn describe(text: &str) -> Option<Described> {
             "NAME" => match tokens.next() {
                 Some("(") => {
                     while let Some(name) = tokens.next().filter(|&token| token != ")") {
-                        if out_of_memory() {
+                        if !afford::grow(&mut keys, 1) {
                             return None;
                         }
-                        keys.push(name.to_ascii_lowercase());
+                        keys.push(afford::lower(name)?);
                     }
                 }
-                Some(name) => keys.push(name.to_ascii_lowercase()),
+                Some(name) => {
+                    if !afford::grow(&mut keys, 1) {
+                        return None;
+                    }
+                    keys.push(afford::lower(name)?);
+                }
                 None => {}
             },
             "SYNTAX" => syntax = tokens.next().map(Syntax::of_oid),
-            "SUP" => sup = tokens.next().map(str::to_ascii_lowercase),
+            "SUP" => {
+                sup = match tokens.next() {
+                    Some(name) => Some(afford::lower(name)?),
+                    None => None,
+                }
+            }
             _ => {}
         }
-    }
-    if out_of_memory() {
-        return None;
     }
     Some(Described { keys, syntax, sup })
 }
@@ -244,8 +298,12 @@ fn base_values(
     let mut values = Vec::new();
     // The loop runs to the end so the connection is settled when it returns.
     while let Some(next) = cursor.next(connection) {
-        if let Some(found) = next?.get(attribute) {
-            values = found.to_vec();
+        let found = next?
+            .attributes
+            .into_iter()
+            .find(|found| found.name.eq_ignore_ascii_case(attribute));
+        if let Some(found) = found {
+            values = found.values;
         }
     }
     Ok(values)
@@ -280,6 +338,37 @@ mod tests {
         assert_eq!(schema.syntax("cn"), Syntax::Other);
         assert_eq!(schema.syntax("loopA"), Syntax::Other);
         assert_eq!(schema.syntax("undeclared"), Syntax::Other);
+    }
+
+    /// The server chooses how many names a schema has and how long each is.
+    #[test]
+    fn a_schema_stops_at_the_memory_limit() {
+        let many: Vec<String> = (0..60_000).map(|at| format!("( {at} )")).collect();
+        let names = format!("( 1.1 NAME ( {}) )", "'a' ".repeat(200_000));
+        let long = format!("( 1.1 NAME '{}' )", "a".repeat(3 << 20));
+        let sup = format!("( 1.1 SUP {} )", "a".repeat(3 << 20));
+        let not_text = vec![0xff; 3 << 20];
+        let cases: [(&str, Vec<&[u8]>); 5] = [
+            ("many types", many.iter().map(String::as_bytes).collect()),
+            ("many names", vec![names.as_bytes()]),
+            ("a long name", vec![long.as_bytes()]),
+            ("a long `SUP`", vec![sup.as_bytes()]),
+            ("bytes that are no text", vec![&not_text]),
+        ];
+        let past = cases.map(|(name, descriptions)| {
+            let most = (1..=16).map(|step: usize| {
+                let limit = step << 20;
+                let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+                ctx.set_memory_limit(limit);
+                drop(Schema::parse(descriptions.iter().copied()));
+                ctx.memory_peak().saturating_sub(limit)
+            });
+            (name, most.max())
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < Some(64 << 10)),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     #[test]

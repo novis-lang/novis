@@ -638,7 +638,7 @@ nvs_runtime::nvs_helper! {
         let key = key_in(args[0], &CHANGES_SET, ENTRIES_HANDLE_AT, "cookie")?;
         let id = key_in(args[0], &CHANGES_SET, ENTRIES_SEARCH_AT, "cookie")?;
         match super::cookie(ctx, key, id)? {
-            Some(cookie) => Ok(Value::bytes(NvsStr::new(&cookie))),
+            Some(cookie) => Ok(Value::bytes(NvsStr::new(cookie))),
             None => crate::instance::read_slot(args, &CHANGES_SET, CHANGES_COOKIE_AT, "cookie"),
         }
     }
@@ -668,7 +668,7 @@ nvs_runtime::nvs_helper! {
         }
         let key = key_in(args[0], &ENTRIES, ENTRIES_HANDLE_AT, "references")?;
         let id = key_in(args[0], &ENTRIES, ENTRIES_SEARCH_AT, "references")?;
-        Ok(url_list(&super::references(ctx, key, id)?.unwrap_or_default()))
+        Ok(url_list(super::references(ctx, key, id)?.unwrap_or_default()))
     }
 }
 

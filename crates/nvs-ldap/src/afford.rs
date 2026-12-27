@@ -1,5 +1,6 @@
 //! Growth that asks the request's memory limit first, for what this crate builds from a program's
-//! input: a request's bytes, a filter's tree and text, and a DN's tree and text.
+//! input or a server's answer: a request's bytes, a filter's tree and text, a DN's tree and text,
+//! the lists of a page, and the schema.
 //!
 //! A `Vec` or a `String` asks nobody when it grows, and one short item of a program's text may take
 //! many times its length in a tree. So each builder grows through this module and stops at the first
@@ -34,6 +35,13 @@ pub(crate) fn bytes(octets: &[u8]) -> Option<Vec<u8>> {
 /// A copy of `text`, or `None` where the request cannot afford it.
 pub(crate) fn text(text: &str) -> Option<String> {
     affords_growth(0, 0, text.len(), 1).then(|| text.to_owned())
+}
+
+/// `text` in lower case, or `None` where the request cannot afford the copy.
+pub(crate) fn lower(name: &str) -> Option<String> {
+    let mut lower = text(name)?;
+    lower.make_ascii_lowercase();
+    Some(lower)
 }
 
 /// A text written in pieces, which writes nothing more after a refused growth.

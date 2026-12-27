@@ -1298,6 +1298,52 @@ fn one_entry(id: i64, dn: &str, attributes: &[(&str, &[&str])]) -> Vec<u8> {
     answer.into_bytes()
 }
 
+/// A server chooses how many continuation references a search returns, so a
+/// read of the list and the end of the search make no copy of it.
+#[test]
+fn the_references_of_a_search_are_never_copied() {
+    let url = "x".repeat(64 << 10);
+    let mut answer = Vec::new();
+    for _ in 0..48 {
+        let mut message = Writer::new();
+        message.constructed(tag::SEQUENCE, |msg| {
+            msg.integer(tag::INTEGER, 1);
+            msg.constructed(0x73, |urls| urls.octets(tag::OCTET_STRING, url.as_bytes()));
+        });
+        answer.extend(message.into_bytes());
+    }
+    answer.extend(one_entry(1, BASE, &[]));
+    // What `work` adds to the most memory the request had while it read the page.
+    let added = |work: &dyn Fn(&mut nvs_runtime::Ctx, u64, u64)| {
+        let (port, _) = scripted(vec![answer.clone()]);
+        let mut ctx = ctx_over(&cleartext_corp(port));
+        let key = ldap::connect(&mut ctx, "corp").expect("the peer accepts");
+        let every = Filter::Present("objectClass".to_owned());
+        let id = ldap::search(&mut ctx, key, &everything(&every, 1000, 0))
+            .expect("the search starts")
+            .park(&mut ctx)
+            .expect("the connection is open");
+        let first = ldap::step(&mut ctx, key, id, "test").expect("the page is read");
+        assert!(matches!(first, ldap::Step::Entry(_)), "{first:?}");
+        let before = ctx.memory_peak();
+        work(&mut ctx, key, id);
+        ctx.memory_peak() - before
+    };
+    let added = [
+        added(&|ctx, key, id| {
+            let urls = ldap::references(ctx, key, id).expect("the connection is open");
+            assert_eq!(urls.expect("the search is parked").len(), 48);
+        }),
+        added(
+            &|ctx, key, id| match ldap::step(ctx, key, id, "test").expect("the search ends") {
+                ldap::Step::Ended(urls, _) => assert_eq!(urls.len(), 48),
+                other => panic!("{other:?}"),
+            },
+        ),
+    ];
+    assert!(added.iter().all(|added| *added < 256 << 10), "{added:?}");
+}
+
 /// An anonymous `[ldap.corp]` block over plain LDAP to the peer on `port`,
 /// which the cleartext grant allows.
 fn cleartext_corp(port: u16) -> Arc<nvs_config::Snapshot> {

@@ -13913,6 +13913,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/conn.rs",
+      "path": "the entries and the references of an LDAP page ask the memory limit before their lists grow, and the references are never copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/conn.rs::the_lists_of_a_page_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/tests/ldap.rs::the_references_of_a_search_are_never_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/proto.rs",
       "path": "the attribute names of an LDAP filter are asked of the memory limit before each is copied",
       "state": "guarded",
@@ -13937,6 +13947,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-ldap/src/ranged.rs::a_long_name_of_a_wrong_range_is_cut_in_the_error"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/schema.rs",
+      "path": "each name and each table of an LDAP server's schema asks the memory limit before it is allocated",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/schema.rs::a_schema_stops_at_the_memory_limit"
       ]
     },
     {

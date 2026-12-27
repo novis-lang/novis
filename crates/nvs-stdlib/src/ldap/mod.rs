@@ -269,27 +269,23 @@ impl Held {
         let ended = self.searches.remove(&id);
         match next {
             Some(Err(error)) => Err(error),
-            _ => Ok(ended.map_or_else(
-                || Step::Ended(Vec::new(), Vec::new()),
-                |cursor| Step::Ended(cursor.references().to_vec(), cursor.cookie().to_vec()),
-            )),
+            _ => {
+                let (urls, cookie) = ended.map(nvs_ldap::Cursor::into_ended).unwrap_or_default();
+                Ok(Step::Ended(urls, cookie))
+            }
         }
     }
 
     /// The cookie of the sync parked under `id`, or `None` when no search is
     /// parked under it.
-    fn cookie(&self, id: u64) -> Option<Vec<u8>> {
-        self.searches
-            .get(&id)
-            .map(|cursor| cursor.cookie().to_vec())
+    fn cookie(&self, id: u64) -> Option<&[u8]> {
+        self.searches.get(&id).map(nvs_ldap::Cursor::cookie)
     }
 
     /// The continuation references the search parked under `id` returned so
     /// far, or `None` when no search is parked under it.
-    fn references(&self, id: u64) -> Option<Vec<String>> {
-        self.searches
-            .get(&id)
-            .map(|cursor| cursor.references().to_vec())
+    fn references(&self, id: u64) -> Option<&[String]> {
+        self.searches.get(&id).map(nvs_ldap::Cursor::references)
     }
 }
 
@@ -980,7 +976,7 @@ pub fn step(ctx: &mut Ctx, key: u64, id: u64, member: &str) -> Result<Step, Faul
 /// # Errors
 ///
 /// [`held`]'s.
-pub fn cookie(ctx: &mut Ctx, key: u64, id: u64) -> Result<Option<Vec<u8>>, Fault> {
+pub fn cookie(ctx: &mut Ctx, key: u64, id: u64) -> Result<Option<&[u8]>, Fault> {
     Ok(held(ctx, key, CHANGES_MEMBER)?.cookie(id))
 }
 
@@ -991,7 +987,7 @@ pub fn cookie(ctx: &mut Ctx, key: u64, id: u64) -> Result<Option<Vec<u8>>, Fault
 /// # Errors
 ///
 /// [`held`]'s.
-pub fn references(ctx: &mut Ctx, key: u64, id: u64) -> Result<Option<Vec<String>>, Fault> {
+pub fn references(ctx: &mut Ctx, key: u64, id: u64) -> Result<Option<&[String]>, Fault> {
     Ok(held(ctx, key, ENTRIES_MEMBER)?.references(id))
 }
 

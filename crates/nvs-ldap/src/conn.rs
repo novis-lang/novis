@@ -68,6 +68,7 @@ use std::time::Instant;
 
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_runtime::budget::affords_growth;
 
 use crate::afford;
 use crate::ber;
@@ -1005,6 +1006,18 @@ impl Cursor {
         &self.references
     }
 
+    /// What a search leaves when it ends: its [`Cursor::references`] and its
+    /// [`Cursor::cookie`], moved out and not copied.
+    #[must_use]
+    pub fn into_ended(self) -> (Vec<String>, Vec<u8>) {
+        let cookie = if self.page.is_empty() {
+            self.cookie
+        } else {
+            self.resume
+        };
+        (self.references, cookie)
+    }
+
     /// How many entries of the current page are held and not yet returned.
     #[must_use]
     pub fn held(&self) -> usize {
@@ -1104,10 +1117,17 @@ impl Cursor {
         let result = match incoming.op {
             Op::SearchDone(result) => result,
             Op::SearchEntry(entry) => {
+                let (held, room) = (self.page.len(), self.page.capacity());
+                if !affords_growth(held, room, 1, size_of::<Entry>()) {
+                    return Err(beyond_memory("the search"));
+                }
                 self.page.push_back(entry);
                 return within_memory();
             }
             Op::SearchReference(urls) => {
+                if !afford::grow(&mut self.references, urls.len()) {
+                    return Err(beyond_memory("the search"));
+                }
                 self.references.extend(urls);
                 return within_memory();
             }
@@ -1237,6 +1257,53 @@ mod tests {
             .expect("the references do not fit under the ceiling");
         assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
         assert!(cursor.references().len() < SENT / 10);
+    }
+
+    /// A short entry or reference takes far less than its place in the list,
+    /// so the list's own room is asked for before it grows.
+    #[test]
+    fn the_lists_of_a_page_stop_at_the_memory_limit() {
+        const LIMIT: usize = 1 << 20;
+        let every = proto::Filter::Present("objectClass".to_owned());
+        let past = |sent: &dyn Fn() -> Op| {
+            let mut cursor = Cursor::new(&SearchRequest {
+                base: "DC=example,DC=test",
+                scope: proto::Scope::Subtree,
+                filter: &every,
+                attributes: &[],
+                page_size: 1,
+                size_limit: 0,
+                time_limit: 0,
+                sort: None,
+                window: None,
+                show_deleted: false,
+            });
+            let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+            ctx.set_memory_limit(LIMIT);
+            let error = (0..200_000)
+                .find_map(|_| {
+                    let message = Incoming {
+                        id: 1,
+                        op: sent(),
+                        controls: Vec::new(),
+                    };
+                    cursor.take(message).err()
+                })
+                .expect("the list does not fit under the limit");
+            assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
+            ctx.memory_peak().saturating_sub(LIMIT)
+        };
+        let entry = || {
+            Op::SearchEntry(Entry {
+                dn: String::new(),
+                attributes: Vec::new(),
+            })
+        };
+        let past = [
+            past(&entry),
+            past(&|| Op::SearchReference(vec![String::new()])),
+        ];
+        assert!(past.iter().all(|past| *past < 64 << 10), "{past:?}");
     }
 
     /// A connection whose socket takes no more bytes, and the server's end, which reads nothing.
