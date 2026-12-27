@@ -391,6 +391,14 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**A queue worker opens a new connection after a failed statement** (9d4ab5a3ab, `crates/nvs-cli/src/worker.rs`). It is judged a matter of reliability and no hole, so its entry has no vector:
+by reading, no way was found for a client alone to make a statement fail.
+
+- The worker waits `REOPEN_WAIT`, five seconds, and tries again until it is stopped. It does the same when the database does not open. A block that names nothing to open still ends it.
+- The lookup of the database's host ran on the core that serves requests. It runs on the blocking pool now. That part was read and has no test.
+- `a_worker_whose_statement_failed_opens_a_new_connection_and_runs_the_next_job` is red with the retry removed and green with it. `a_worker_waiting_to_reopen_ends_at_the_drain_and_at_the_stop` is green.
+  Both ran by name on SQLite alone. Clippy is green. No other test ran, and no run lost a real server.
+
 **The copies that `Core\Queue` makes of a job stay within the memory limit** (3f1af403f3). It was a hole, and its entry has a vector.
 
 - On the old code and under a limit of 2 MiB, a text of 4 MiB held 25 MB in `stats` and in `purge` with a tag, 21 MB in `purge` with a
@@ -1567,13 +1575,14 @@ test ran, so the other tests of `nvs-db` have not run on this code. They may be 
 
 What the last session did:
 
-**A queue worker opens a new connection after a failed statement** (9d4ab5a3ab, `crates/nvs-cli/src/worker.rs`). It is judged a matter of reliability and no hole, so its entry has no vector:
-by reading, no way was found for a client alone to make a statement fail.
+**`Core\IO::lines` asks the memory limit for the whole new block of a long line** (8f95e9e11d, `LineReader::fill`, `crates/nvs-stdlib/src/io.rs`). It was a hole, and its entry has a vector.
+It asked for its next 64 KiB, and the buffer then doubled. On the old code a line of 12 MiB held 15.7 MB past the limit.
 
-- The worker waits `REOPEN_WAIT`, five seconds, and tries again until it is stopped. It does the same when the database does not open. A block that names nothing to open still ends it.
-- The lookup of the database's host ran on the core that serves requests. It runs on the blocking pool now. That part was read and has no test.
-- `a_worker_whose_statement_failed_opens_a_new_connection_and_runs_the_next_job` is red with the retry removed and green with it. `a_worker_waiting_to_reopen_ends_at_the_drain_and_at_the_stop` is green.
-  Both ran by name on SQLite alone. Clippy is green. No other test ran, and no run lost a real server.
+**The HTML of a dump asks the memory limit** (ec8c620fa7, `render_nodes_within`, `crates/nvs-render/src/html.rs`, and `append_inline_debug`). `[debug] inline` is off in production, so it is judged a bug and no hole.
+On the old code one dump of 8,000 texts held 66 MB past the limit, and 400 small ones 20 MB.
+
+- `a_long_line_of_a_file_stops_at_the_memory_limit` and `an_inline_dump_stops_at_the_memory_limit` were red on the old code and are green. Two older tests of `Core\IO::lines` ran with them and are green. Clippy and `bun nv security-claims --check` are green. No other test ran, so the tests of `html.rs` in `nvs-render` did not run on the new code.
+- The search for the same cause is not finished. The first item of `### Next` has what it found. The subagent that searched was stopped before it reported.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1590,10 +1599,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
-  - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
-
-  - The HTML of a dump (`render_nodes`, `crates/nvs-render/src/html.rs:343`) and `append_inline_debug` (`crates/nvs-runtime/src/ctx/output.rs`) have no ask. They run only where `[debug] inline` is on. `Out` can take the HTML too.
+- [ ] **First: a buffer that doubles after an ask for its next piece alone.** It is the cause of the hole of `Core\IO::lines`. Each suspect was read and not run. Write each test first.
+  - The body of an HTTP reply: `Incoming::whole` (`crates/nvs-stdlib/src/http/transport.rs:1318`) asks for `READ_STEP`, and `Pending` (`:660`) then doubles through `read_onto` (`:594`). The walks in `http/stream.rs:743` call `pull` with no ask at all. Another host chooses the size.
+    A fix may ask in `Framed::pull` (`:944`) and in the `Under` arm of `Incoming::pull` (`:1275`) for the block that `Pending` grows into, after what `make_room` frees. A refusal under a decoder already travels through `faulted`. Then `whole` needs no ask of its own.
+    A test can use `Incoming::over` with a `Cursor` as the connection, as `parsed` does (`:4562`), but with the body in the cursor, and call `whole` inside `most_past_the_limit_in`.
+  - The window of `Core\Xml::reader`: `grow` (`crates/nvs-stdlib/src/xml.rs:3158`) asks for twice the chunk. `Window::decode` (`:3005`) then doubles `text`, and `raw` may grow too. `regex::grow` and `regex::grow_bytes` before each append would ask for the block. `a_wide_node_stops_at_the_memory_limit_while_it_is_built` (`:4799`) walks a `string` alone, so the new test needs a document in `bytes` with one long text.
+  - `extend` (`crates/nvs-stdlib/src/json/reader.rs:1278`) asks for the difference of the two blocks and not for the new one. So it passes the limit only while the old block is moved.
+  - Read by the session: the hits of a text search for an ask with a constant or a `room`. The other calls of `affords` and `affordable` were not read for this cause.
+- [ ] `Walker` and `skip_patterns` (`crates/nvs-stdlib/src/io.rs:4734`) keep a list of patterns with no ask for the list. `Pattern::parse` asks for each pattern. The program writes the patterns. Read, not run.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
 
@@ -1604,8 +1617,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
-- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/io.rs:1`, past the readers of an open file. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
-  - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. Of `io.rs`, only the readers of an open file are done. `outlook.rs:431` asks for its size first.
+- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:1`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+  - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
     `a_table_of_a_search_stops_at_the_memory_limit` (`str.rs`) is the shape to copy. `OwnedValue` has `text(&str)` and `From<NvsArray>`, and `clone().into_raw()` gives a reference to put into a table.
