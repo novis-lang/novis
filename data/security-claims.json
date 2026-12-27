@@ -13808,7 +13808,8 @@
       "path": "the stacks of open sockets, event streams and waiting requests count toward the server's memory limit",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-host/src/stack.rs::the_stack_of_a_running_program_counts_as_a_requests_memory"
+        "test:crates/nvs-host/src/stack.rs::the_stack_of_a_running_program_counts_as_a_requests_memory",
+        "test:crates/nvs-runtime/src/budget/gauge.rs::a_connection_that_runs_a_program_counts_for_admission"
       ]
     },
     {
@@ -13961,6 +13962,16 @@
         "test:crates/nvs-db/src/pg.rs::a_wire_that_waits_keeps_no_room_of_a_large_message",
         "test:crates/nvs-db/src/mysql.rs::a_wire_that_waits_keeps_no_room_of_a_large_packet",
         "test:crates/nvs-ldap/src/conn.rs::a_connection_that_waits_keeps_no_room_of_a_large_answer"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/admit.rs",
+      "path": "WebSockets and event streams that a client opens one after another leave memory for requests",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::a_flood_of_open_connections_leaves_room_for_requests",
+        "test:crates/nvs-server/src/admit.rs::open_connections_leave_room_for_a_request"
       ]
     },
     {

@@ -24,6 +24,14 @@
 //! would refuse everything by arithmetic, which is the deployment `E0622`
 //! refuses when it is written down.
 //!
+//! **A WebSocket or an event stream is asked for its memory once more, as it
+//! opens** ([`Admission::a_connection_fits`]). The request that opened it gives
+//! its place back while the connection stays, so openings sent one after another
+//! each met no request in flight and were all admitted. An open connection may
+//! stay for hours, so together they leave room for one request at its cap. A
+//! small server whose cap is above half its room gives them half the room
+//! instead, or it would open none.
+//!
 //! **What is admitted can still grow past the room together.** Each request
 //! was given room for its own ceiling, but two admitted against the same
 //! headroom can both grow into it. [`Ceiling::arm`] gives the runtime the same
@@ -323,6 +331,25 @@ impl Admission {
         max_in_flight - usize::try_from(share).unwrap_or(max_in_flight)
     }
 
+    /// Whether the memory every core holds now lets one more WebSocket or
+    /// event stream open: the module doc's *A WebSocket or an event stream is
+    /// asked for its memory once more*. The doors read it before an isolate
+    /// starts.
+    ///
+    /// **What it spends:** a publish and one relaxed load per core, once per
+    /// connection that opens.
+    #[must_use]
+    pub fn a_connection_fits(&self) -> bool {
+        let room = self.room.load(Ordering::Relaxed);
+        if room == NO_BUDGET {
+            return true;
+        }
+        nvs_runtime::budget::publish_held();
+        let used = u64::try_from((self.held)()).unwrap_or(0);
+        let cap = self.per_request.load(Ordering::Relaxed);
+        used < room.saturating_sub(cap).max(room / 2)
+    }
+
     /// Whether the memory every core holds now leaves room for one more
     /// request to reach its cap.
     fn memory_fits(&self) -> bool {
@@ -471,6 +498,36 @@ mod tests {
         assert_eq!(admission.idle_stacks_per_core(8), 2);
         admission.resize(&Ceiling::of(&capacity(10_000, None, None)));
         assert_eq!(admission.idle_stacks_per_core(8), 1_250);
+    }
+
+    /// Open connections leave room for one request at its cap. Where the cap
+    /// is above half the room, they get half of it. No request in flight makes
+    /// no exception, and a host with no budget has no condition.
+    #[test]
+    fn open_connections_leave_room_for_a_request() {
+        static OPEN: AtomicIsize = AtomicIsize::new(0);
+        let opens_at = |admission: &Admission, mib: u64| {
+            OPEN.store(
+                isize::try_from(mib * MIB).expect("a small size"),
+                Ordering::Relaxed,
+            );
+            admission.a_connection_fits()
+        };
+        let budget = Some(ENGINE_RESERVE + 400 * MIB);
+        let of = |cap, budget| Ceiling::of(&capacity(10_000, cap, budget));
+        let admission = Admission::reading(&of(Some(100 * MIB), budget), || {
+            OPEN.load(Ordering::Relaxed)
+        });
+        assert!(opens_at(&admission, 299));
+        assert!(!opens_at(&admission, 300), "no room was left for a request");
+        assert_eq!(admission.in_flight(), 0);
+
+        admission.resize(&of(Some(1_000 * MIB), budget));
+        assert!(opens_at(&admission, 199), "a small server opened none");
+        assert!(!opens_at(&admission, 200));
+
+        admission.resize(&of(Some(100 * MIB), None));
+        assert!(opens_at(&admission, 100_000));
     }
 
     static WAITING: AtomicIsize = AtomicIsize::new(0);

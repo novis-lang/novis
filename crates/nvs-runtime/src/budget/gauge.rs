@@ -39,7 +39,9 @@
 //! **An open connection counts [`CONNECTION_OUTSIDE_HEAP`] beside its heap.** Its stack and what
 //! the kernel keeps for it are in no balance, and a container's memory limit counts both. So
 //! [`open_connection`] adds that figure to [`IDLE`] and to the published sum, for as long as the
-//! connection is open. Admission leaves it out, as it leaves out all of [`IDLE`].
+//! connection is open. Admission leaves it out, as it leaves out all of [`IDLE`], until a WebSocket
+//! or an event stream runs on the connection. Such a connection is not idle, and no shed closes
+//! it, so [`connection_runs_a_program`] takes the figure out of [`IDLE`] for that time.
 //!
 //! **The stack of a running program counts [`PROGRAM_STACK_OUTSIDE_HEAP`].** An open socket, an
 //! event stream and a request that waits each keep a second stack, their program's. It is a
@@ -232,6 +234,18 @@ pub fn open_connection() {
 /// Takes back what [`open_connection`] counted.
 pub fn close_connection() {
     beside(-CONNECTION_OUTSIDE_HEAP);
+}
+
+/// Moves the [`CONNECTION_OUTSIDE_HEAP`] of one open connection on this core into what
+/// [`held_by_cores`] reads where `runs` is `true`, and back out where it is `false`. The server
+/// calls it as a WebSocket or an event stream starts on the connection, and again as it ends and
+/// before [`close_connection`].
+pub fn connection_runs_a_program(runs: bool) {
+    move_idle(if runs {
+        -CONNECTION_OUTSIDE_HEAP
+    } else {
+        CONNECTION_OUTSIDE_HEAP
+    });
 }
 
 /// Counts the stack of one more program on this core at [`PROGRAM_STACK_OUTSIDE_HEAP`]. The
@@ -580,6 +594,33 @@ fn free_gauge() -> &'static Gauge {
 mod tests {
     use super::*;
     use crate::{Ctx, OutputSink};
+
+    /// What a connection takes outside the heap counts for admission while a program runs on it,
+    /// and not before or after.
+    #[test]
+    fn a_connection_that_runs_a_program_counts_for_admission() {
+        std::thread::spawn(|| {
+            let _core = CoreGauge::claim();
+            let held = || {
+                publish_held();
+                GAUGE
+                    .with(Cell::get)
+                    .map_or(0, |gauge| gauge.held.load(Ordering::Relaxed))
+            };
+            open_connection();
+            let idle = held();
+            connection_runs_a_program(true);
+            assert_eq!(held() - idle, CONNECTION_OUTSIDE_HEAP);
+            assert_eq!(idle_here(), 0, "the connection still counts as idle");
+            connection_runs_a_program(false);
+            assert_eq!(held(), idle);
+            assert_eq!(idle_here(), CONNECTION_OUTSIDE_HEAP);
+            close_connection();
+            assert_eq!(held(), idle);
+        })
+        .join()
+        .expect("the case panicked");
+    }
 
     /// What this thread's gauge last published for its connections between requests.
     fn idle_here() -> isize {

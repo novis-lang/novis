@@ -24,7 +24,9 @@ Each bound ends in a **defined close** rather than a reset, and the connection's
 message whose fragments pass the message cap, is closed with `1009`, *message too big*. A WebSocket
 past `max_open` is answered `101` and then closed with `1013`, *try again later*: its place is taken
 when the socket is framed, after the upgrade, and no isolate starts either way, so taking it before
-the `101` buys no safety. A connection that exceeds its
+the `101` buys no safety. A WebSocket that the server's memory has no room for gets the same close,
+and an event stream the same `503` as past `max_open`
+(`rule:http-server/admission-is-arithmetic-not-a-number`). A connection that exceeds its
 memory, CPU or lifetime budget is reported as that and never as an out-of-memory.
 
 **Both doors are bounded, and not by the same bounds.** An event stream has no codec and no peer

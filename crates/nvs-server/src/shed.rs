@@ -24,7 +24,8 @@
 //! **A connection's figure is its heap and what it takes outside it.** The stack and the
 //! kernel's memory of a connection are in no balance, so each one counts
 //! [`nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP`] more, toward the limit while it is listed
-//! here and as freed once it closes.
+//! here and as freed once it closes. While a WebSocket or an event stream runs on the connection,
+//! nothing here closes it, so admission counts the figure too ([`Listed::runs_a_program`]).
 //!
 //! **Each core sheds only its own connections.** A connection never leaves the
 //! core that accepted it (`rule:concurrency/a-wake-never-moves-a-task`), so the
@@ -65,6 +66,8 @@ struct Entry {
     /// The bytes a shed counted this connection as freeing, or `0` while it is
     /// not being closed.
     closing: Cell<isize>,
+    /// Whether a WebSocket or an event stream runs on the connection.
+    runs: Cell<bool>,
     /// The wake of the connection's task, which a shed fires so it closes. The
     /// task runs as the running turn ends, ahead of every task already ready
     /// ([`nvs_host::Wake::wake_next`]): a ready connection that has not run
@@ -99,6 +102,7 @@ impl<'a> Listed<'a> {
             held: Cell::new(None),
             in_head: Cell::new(false),
             closing: Cell::new(0),
+            runs: Cell::new(false),
             wake: nvs_host::Wake::current(),
         });
         WAITING.with(|waiting| {
@@ -119,6 +123,15 @@ impl<'a> Listed<'a> {
             _ => 0,
         }));
         self.entry.in_head.set(in_head);
+    }
+
+    /// Records whether a WebSocket or an event stream runs on the connection now. While one does,
+    /// what the connection takes outside the heap counts for admission. The end of the connection
+    /// takes it back.
+    pub(crate) fn runs_a_program(&self, runs: bool) {
+        if self.entry.runs.replace(runs) != runs {
+            nvs_runtime::budget::connection_runs_a_program(runs);
+        }
     }
 
     /// Takes the connection out of the choice once its drive has ended, so a
@@ -154,6 +167,7 @@ impl Drop for Listed<'_> {
     /// last one, and the connections chosen with this one may not have freed
     /// enough.
     fn drop(&mut self) {
+        self.runs_a_program(false);
         nvs_runtime::budget::close_connection();
         let freed = self.entry.closing.replace(0);
         if freed > 0 {

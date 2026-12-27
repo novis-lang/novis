@@ -3037,14 +3037,16 @@ where
         // An event stream takes its place under `max_open` before its isolate
         // starts, as a WebSocket does at its framing. At the ceiling it is
         // answered admission's `503` with `Retry-After`, and no isolate is
-        // started (`rule:concurrency/connection-bounds-are-finite`).
-        let opened = opened.and_then(|upgrade| match crate::bounds::Slot::take(bounds.max_open) {
-            Some(place) => Some((upgrade, place)),
-            None => {
-                drop(upgrade);
+        // started (`rule:concurrency/connection-bounds-are-finite`). The same
+        // where the server's memory has no room for one more connection
+        // (`crate::admit::Admission::a_connection_fits`).
+        let opened = opened.and_then(|upgrade| {
+            let place = crate::bounds::Slot::take(bounds.max_open)
+                .filter(|_| serving.admission.a_connection_fits());
+            if place.is_none() {
                 answered = crate::admit::over_capacity();
-                None
             }
+            place.map(|place| (upgrade, place))
         });
         if let Some((upgrade, place)) = opened {
             // The body before the isolate that writes it, because the two halves
@@ -3229,6 +3231,14 @@ where
         // the connections it closes run before the next ready connection
         // reads. This connection may be one of them.
         if polled.is_pending() {
+            // An open event stream keeps the connection, so its stack is a
+            // running program's and not an idle connection's.
+            listed.runs_a_program(
+                connection_isolates
+                    .borrow()
+                    .iter()
+                    .any(|isolate| !isolate.finished()),
+            );
             listed.note(
                 ctx.borrow().held_between_requests(),
                 phase.get() == Phase::Head,
@@ -3280,6 +3290,16 @@ where
     let framed = driven.unwrap_or(Ok(()));
     let upgrade = pending_socket.borrow_mut().take();
     let kept = !shed && (upgrade.is_some() || ended_cleanly);
+    // Asked before the socket is framed, because the frame's buffer is the
+    // largest part of what an open socket holds.
+    let upgrade = upgrade.map(|(upgrade, recorded)| {
+        listed.runs_a_program(true);
+        Opening {
+            upgrade,
+            recorded,
+            fits: serving.admission.a_connection_fits(),
+        }
+    });
     // A head `hyper` could not parse was already answered by `hyper` itself
     // (`400`, `414` or `431`), and its bytes are still at the front of the read
     // buffer. A TLS handshake is counted for the accept loop's warning. Only
@@ -3323,6 +3343,17 @@ where
     framed
 }
 
+/// The socket a `101` opened, as [`after_the_drive`] starts it.
+struct Opening {
+    /// The program that will run on the socket, and its argument.
+    upgrade: nvs_runtime::Upgrade,
+    /// What the connection's debug record is written under.
+    recorded: Recorded,
+    /// Whether the server's memory has room for one more connection
+    /// (`crate::admit::Admission::a_connection_fits`).
+    fits: bool,
+}
+
 /// What [`serve_connection`] does once `hyper` has stopped framing requests:
 /// the socket handed to the connection isolate a `101` started, every connection
 /// isolate joined, and a connection that ended cleanly closed. `parts` is what
@@ -3334,7 +3365,7 @@ where
 #[inline(never)]
 fn after_the_drive(
     parts: Option<(ConnectionIo, Bytes)>,
-    upgrade: Option<(nvs_runtime::Upgrade, Recorded)>,
+    upgrade: Option<Opening>,
     ctx: &RefCell<&mut Ctx>,
     connection_isolates: &RefCell<Vec<Box<dyn Running>>>,
     bounds: crate::bounds::Connection,
@@ -3350,7 +3381,11 @@ fn after_the_drive(
     // A connection that upgraded nothing never reaches this, and is closed by
     // [`close_after_the_response`] once its connection isolate is joined.
     let mut closing = None;
-    if let Some((upgrade, recorded)) = upgrade
+    if let Some(Opening {
+        upgrade,
+        recorded,
+        fits,
+    }) = upgrade
         && let Some((io, read_buf)) = parts
     {
         // What `hyper` read past the request head travels with the stream:
@@ -3380,8 +3415,9 @@ fn after_the_drive(
         // buys: a connection the process has no room for is told 1013 and
         // dropped *before* an isolate is allocated for it, which is
         // `crate::admit`'s rule about refusing before allocating applied to the
-        // longer-lived thing.
-        if peer.admitted() {
+        // longer-lived thing. The same close answers a server whose memory has
+        // no room for one more connection.
+        if fits && peer.admitted() {
             let (program, args, narrowing) = upgrade.into_parts();
             // The *argument* had no meaning on the other side, which is the one
             // refusal left at this point and the one place it cannot be
@@ -17748,6 +17784,114 @@ pub(crate) mod tests {
             "the socket's isolate started past the ceiling: {:?}",
             said.borrow()
         );
+    }
+
+    /// `rule:http-server/admission-is-arithmetic-not-a-number`: connections
+    /// opened one after another, with no request in flight beside them, stop
+    /// opening before they fill the server's memory. A socket past that gets
+    /// `1013` and an event stream `503`.
+    #[test]
+    fn a_flood_of_open_connections_leaves_room_for_requests() {
+        if !in_a_process_of_its_own("a_flood_of_open_connections_leaves_room_for_requests") {
+            return;
+        }
+        static OVER: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+        const ROOM: u64 = 16 * MIB;
+        const MOST: usize = 400;
+        fn wait_for_the_end(_conn: &mut Ctx) -> String {
+            while !OVER.load(Ordering::Relaxed) {
+                let _ = nvs_host::sleep(Duration::from_millis(20));
+            }
+            String::new()
+        }
+
+        let _core = nvs_runtime::budget::CoreGauge::claim();
+        for door in [Door::Socket, Door::Sse] {
+            OVER.store(false, Ordering::Relaxed);
+            let ceiling = Ceiling::of(&Capacity {
+                configured: 10_000,
+                per_request: Some(4 * MIB),
+                budget: Some(crate::admit::ENGINE_RESERVE + ROOM),
+            });
+            let serving = Serving::new(
+                Arc::new(Admission::new(&ceiling)),
+                Arc::new(Secure::default()),
+                Arc::new(Trusted::none()),
+                Arc::new(Cors::default()),
+                Arc::default(),
+            );
+            let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+                .expect("the OS refused a port");
+            let addr = listener
+                .local_addr()
+                .expect("a bound listener had no address");
+            let client = std::thread::spawn(move || {
+                let mut open = Vec::new();
+                let mut refused = false;
+                while open.len() < MOST && !refused {
+                    let mut socket =
+                        TcpStream::connect(addr).expect("the loopback refused a connection");
+                    socket
+                        .set_read_timeout(Some(CLIENT_PATIENCE))
+                        .expect("a read timeout");
+                    socket
+                        .write_all(door.opening("/live").as_bytes())
+                        .expect("the opening's write");
+                    let mut seen = String::new();
+                    read_until(&mut socket, "\r\n\r\n", &mut seen);
+                    refused = match door {
+                        Door::Sse => seen.starts_with("HTTP/1.1 503"),
+                        // A socket says nothing until it is closed.
+                        _ => {
+                            socket
+                                .set_read_timeout(Some(Duration::from_millis(20)))
+                                .expect("a read timeout");
+                            let mut close = [0_u8; 4];
+                            socket.read_exact(&mut close).is_ok() && close[2..] == [0x03, 0xF5]
+                        }
+                    };
+                    open.push(socket);
+                }
+                let held = nvs_runtime::budget::held_by_cores();
+                OVER.store(true, Ordering::Relaxed);
+                let opened = open.len();
+                drop(open);
+                end_the_loop(addr);
+                (opened, refused, held)
+            });
+
+            let mut sched = nvs_host::Scheduler::new();
+            let _installed = nvs_host::reactor::install(
+                nvs_host::Reactor::new().expect("the OS refused a poll"),
+            );
+            sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+                serve_on_this_core(
+                    &mut listener,
+                    &upgrade_leaving(door, String::new(), Rc::default(), wait_for_the_end),
+                    Waits::default(),
+                    &serving,
+                    &Draining::detached(),
+                    |_note| {},
+                    || {
+                        if OVER.load(Ordering::Relaxed) {
+                            ControlFlow::Break(())
+                        } else {
+                            ControlFlow::Continue(())
+                        }
+                    },
+                )
+                .expect("the accept loop failed");
+            });
+            nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+            let (opened, refused, held) = client.join().expect("the client thread panicked");
+            assert!(refused, "{opened} connections opened and none was refused");
+            assert!(opened > 10, "only {opened} connections opened");
+            assert!(
+                u64::try_from(held).expect("a balance") < ROOM - 2 * MIB,
+                "{opened} open connections hold {held} bytes of a room of {ROOM}"
+            );
+        }
     }
 
     /// [`an_event_stream_over`], on a named drain rather than one nothing ever
