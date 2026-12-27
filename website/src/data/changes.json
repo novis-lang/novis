@@ -2,6 +2,20 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Regex::matches",
+        "Core\\Regex::match",
+        "Core\\Regex::matchAll",
+        "Core\\Regex::replace",
+        "Core\\Regex::replaceWith",
+        "Core\\Regex::split"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop a single long regex search. Before, a pattern such as `\\w{100,200}@\\w{3}` on a long text could keep a server core busy for seconds after the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "tools:cli/nvs-test"
       ],

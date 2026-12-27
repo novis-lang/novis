@@ -11,7 +11,7 @@ The backtracking tier runs under a bounded step count. Exhausting it throws an o
 value, and never truncates the search — a search that stopped early and a search that found nothing
 are different facts, and one falsy return would conflate them. Per
 `rule:errors/escalation-ladder` this is an ordinary throw rather than a resource-limit fatal, so the
-request may catch it and answer 400. The linear tier has no budget, because it needs none.
+request may catch it and answer 400. The linear tier has no step budget, because it takes no step back.
 
 **The step budget bounds backtracks, and `[limits] cpu_time` bounds the work.** A step is one
 backtrack, and between two backtracks the engine may scan far: a lookahead tried at every position of
@@ -26,9 +26,18 @@ pattern. On this tier a lookahead is atomic and
 a lookbehind is not: `(?<=x|(x))\1` matches `xx`, because the search goes back into the lookbehind and
 takes `(x)` once `\1` fails after `x`. That is the engine's own behaviour, kept so the patches stay
 few. The poll costs one add and one compare per
-instruction, one relaxed load per poll, and one reference count per backtracking call, and no
-memory. The linear tier reads each byte a bounded number of times, so one search needs no poll
-inside it, and the members that search many times poll between two matches.
+instruction, one relaxed load per poll, and one reference count per call, and no
+memory.
+
+**The linear tier polls the deadline inside a search too.** It never goes back, and one search still
+costs up to the pattern's compiled size times the subject's length: `\w{100,200}@` is thousands of
+states, and a megabyte of text takes seconds. The engine is the vendored `regex-automata` with one patch.
+Its lazy automaton polls before each state it builds, and its simulation of the automaton, the engine
+behind it, polls every 4,096 steps. A byte that a cached state reads costs nothing more, so a common
+pattern runs as fast as upstream's. A stopped search looks like "no match", so each member reads the
+deadline once more after its last search, on both tiers, and a stop is the fatal and never an answer. The
+members that search many times also poll between two matches. What it costs is a copy of a large crate
+that each new release of it must be patched into.
 
 A backtracking engine run against a crafted subject is exponential: `(a+)+$` can pin a core for
 minutes. Under thread-per-core that is not one slow request but a lost core, and availability is
@@ -56,6 +65,10 @@ exists to stop.
   to hand-rolled parsing that is more likely to be wrong than the pattern was.
 - **A time limit instead of a step limit.** Easier to configure, but it makes the outcome depend on
   machine speed and load, so the same program is deterministic on one host and not on another.
+- **A limit on the size of a linear pattern or of its subject.** It needs no patch, but the cost is their
+  product, so any limit that bounds it refuses correct programs.
+- **A linear search on another thread.** The core stays free, but the search still runs past the CPU
+  limit, and each call pays for the move.
 - **A per-pattern modifier that opts into backtracking.** The engine already knows the tier, the
   developer would have to keep the annotation in step with the pattern, and a wrong annotation is
   worse than none.

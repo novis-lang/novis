@@ -955,44 +955,24 @@ const CACHE_PATTERN_BYTES: usize = 1 << 20;
 /// answers a different question from the other.
 #[derive(Debug)]
 enum Compiled {
-    /// `rule:core-classes/regex-two-tiers`'s linear tier — no budget, because
-    /// it needs none.
+    /// `rule:core-classes/regex-two-tiers`'s linear tier. It has no step
+    /// budget. The request's deadline bounds its work ([`with_deadline`]).
     Linear(regex::Regex),
     /// That rule's budgeted backtracking tier, reached only because the linear
     /// engine refused this pattern.
-    Backtracking(Backtracker),
-}
-
-/// A backtracking program, run only under a request's deadline.
-///
-/// `rule:http-server/time-is-bounded-inside-a-helper`: one backtracking search
-/// is one helper call, and its step budget bounds backtracks, not work. A
-/// lookahead tried at every position of a long subject spends few steps and
-/// scans the subject at each one. So the vendored engine counts its work and
-/// calls [`deadline_passed`] every 4,096 units (`vendor/fancy-regex/src/vm.rs`).
-/// That function has no context, so [`Self::under`] puts the request's
-/// deadline word in [`DEADLINE`] for the length of the call. A passed
-/// deadline ends the search with `RuntimeError::Interrupted`, and
-/// [`budget_exhausted`] turns it into the CPU or wall-time `FATAL`.
-///
-/// **What it spends:** one reference count and two thread-local writes per
-/// call, one add and one compare per instruction, and one thread-local read
-/// and one relaxed load per poll. No memory.
-#[derive(Debug)]
-struct Backtracker {
-    re: fancy_regex::Regex,
+    Backtracking(fancy_regex::Regex),
 }
 
 thread_local! {
-    /// The deadline word of the request whose backtracking search runs on
-    /// this thread, set by [`Backtracker::under`] for that call only.
+    /// The deadline word of the request whose search runs on this thread, set
+    /// by [`with_deadline`] for that call only.
     static DEADLINE: std::cell::RefCell<Option<std::sync::Arc<std::sync::atomic::AtomicU64>>> =
         const { std::cell::RefCell::new(None) };
 }
 
-/// The poll function the backtracking engine calls: whether the deadline of
-/// the search running on this thread has passed. With no search in
-/// [`Backtracker::under`], it is `false`.
+/// The poll function both engines call: whether the deadline of the search
+/// running on this thread has passed. With no search in [`with_deadline`], it
+/// is `false`.
 fn deadline_passed() -> bool {
     DEADLINE.with(|word| {
         word.borrow()
@@ -1001,28 +981,57 @@ fn deadline_passed() -> bool {
     })
 }
 
-impl Backtracker {
-    /// Runs `search` with this program while the engine's poll reads `ctx`'s
-    /// deadline. An iterator the search returns runs the engine as it is
-    /// read, so it is read to its end inside `search`.
-    fn under<T>(&self, ctx: &Ctx, search: impl FnOnce(&fancy_regex::Regex) -> T) -> T {
-        /// Puts back the word that was there before, on every way out.
-        struct Restore(Option<std::sync::Arc<std::sync::atomic::AtomicU64>>);
-        impl Drop for Restore {
-            fn drop(&mut self) {
-                let before = self.0.take();
-                DEADLINE.with(|word| *word.borrow_mut() = before);
-            }
+/// Runs `search` while the poll of both engines reads `ctx`'s deadline.
+///
+/// `rule:http-server/time-is-bounded-inside-a-helper`: one search is one helper
+/// call, and nothing outside the engine can end it. A linear search costs up to
+/// the pattern's compiled size times the subject's length. A backtracking one
+/// has a step budget, which bounds backtracks and not the bytes read between
+/// two of them. So both engines are patched copies that count their work and
+/// call [`deadline_passed`]: `vendor/regex-automata/src/util/poll.rs` and
+/// `vendor/fancy-regex/src/vm.rs`. That function has no context, so the
+/// deadline word is in [`DEADLINE`] for the length of the call.
+///
+/// An iterator over matches runs the engine as it is read, so it is read to its
+/// end inside `search`. A stopped search looks like "no match", so a member
+/// calls this through [`under`].
+///
+/// **What it spends:** one reference count and four thread-local writes per
+/// call. On the linear engine, one thread-local read and one relaxed load per
+/// new automaton state, and nothing per byte that a cached state reads. On the
+/// backtracking engine, one add and one compare per instruction. No memory.
+fn with_deadline<T>(ctx: &Ctx, search: impl FnOnce() -> T) -> T {
+    /// Puts back the word that was there before, on every way out.
+    struct Restore(Option<std::sync::Arc<std::sync::atomic::AtomicU64>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            DEADLINE.with(|word| *word.borrow_mut() = before);
         }
-        let before = DEADLINE.with(|word| word.replace(Some(ctx.deadline_word())));
-        let _restore = Restore(before);
-        search(&self.re)
     }
+    let _restore = Restore(DEADLINE.with(|word| word.replace(Some(ctx.deadline_word()))));
+    regex_automata::util::poll::with(deadline_passed, search)
+}
 
-    /// Every group's name, indexed by group number. No search runs.
-    fn capture_names(&self) -> fancy_regex::CaptureNames<'_> {
-        self.re.capture_names()
-    }
+/// Runs all searches of one call to `member`, and is the only way a member
+/// runs one.
+///
+/// A search that the deadline stopped looks like "no match", on the linear
+/// engine and on a part of a pattern that the backtracking engine gives to it.
+/// So the deadline is read once more after the last search, and what a stopped
+/// one found is never returned.
+///
+/// # Errors
+///
+/// What `search` returns, or the CPU or wall-time `FATAL` of [`polled`].
+fn under<T>(
+    ctx: &Ctx,
+    member: &str,
+    search: impl FnOnce() -> Result<T, Fault>,
+) -> Result<T, Fault> {
+    let found = with_deadline(ctx, search)?;
+    polled(ctx, member)?;
+    Ok(found)
 }
 
 /// One [`CACHE`] entry: the four things that key a compiled program, what a
@@ -1505,15 +1514,12 @@ fn backtracking(pattern: &str, spelled: &str, budget: Backtrack) -> Result<Compi
         Backtrack::Denied if parsed.is_ok() => return Err(denied(pattern)),
         Backtrack::Denied => BACKTRACK_BUDGET,
     };
-    Ok(Compiled::Backtracking(Backtracker {
-        re: fancy_regex::RegexBuilder::new(spelled)
-            .backtrack_limit(steps)
-            .poll(deadline_passed)
-            .build()
-            .map_err(|err| {
-                format!("`{pattern}` is not a pattern either engine can compile: {err}")
-            })?,
-    }))
+    fancy_regex::RegexBuilder::new(spelled)
+        .backtrack_limit(steps)
+        .poll(deadline_passed)
+        .build()
+        .map(Compiled::Backtracking)
+        .map_err(|err| format!("`{pattern}` is not a pattern either engine can compile: {err}"))
 }
 
 /// Whether the backtracking tier may be built, and with how many steps — the
@@ -1619,7 +1625,6 @@ pub fn search_each_tier(pattern: &str, subject: &str) -> EachTier {
     let backtracking = match backtracking(pattern, &spelled, Backtrack::Within(BACKTRACK_BUDGET)) {
         Ok(Compiled::Backtracking(engine)) => Some(
             engine
-                .re
                 .find(subject)
                 .map(|found| found.map(|m| (m.start(), m.end())))
                 .map_err(|err| err.to_string()),
@@ -1703,7 +1708,7 @@ pub fn prepared_tier(code: i64) -> Option<Tier> {
 /// answer, and this turns it into a `Throwable` the request can catch.
 ///
 /// The request's deadline is asked first. A search the engine's poll stopped
-/// ([`Backtracker`]) ended because the deadline passed, and that is the CPU or
+/// ([`with_deadline`]) ended because the deadline passed, and that is the CPU or
 /// wall-time `FATAL` through [`polled`], never this throw. A deadline that
 /// passed just as the step budget ran out is the `FATAL` too: the request is
 /// over either way.
@@ -2023,12 +2028,13 @@ nvs_runtime::nvs_helper! {
         let given = pattern_of(&args[1], "matches")?;
         let pattern = text(&given.text, "matches", "the pattern")?;
         let budget = Budget::of(ctx);
-        let found = match &*compiled(pattern, given.flags, "matches", &budget)? {
-            Compiled::Linear(re) => re.is_match(subject),
+        let compiled = compiled(pattern, given.flags, "matches", &budget)?;
+        let found = under(ctx, "matches", || match &*compiled {
+            Compiled::Linear(re) => Ok(re.is_match(subject)),
             Compiled::Backtracking(re) => re
-                .under(ctx, |re| re.is_match(subject))
-                .map_err(|err| budget_exhausted(ctx, "matches", pattern, budget.steps(), &err))?,
-        };
+                .is_match(subject)
+                .map_err(|err| budget_exhausted(ctx, "matches", pattern, budget.steps(), &err)),
+        })?;
         Ok(Value::bool(found))
     }
 }
@@ -2064,18 +2070,14 @@ fn kept<'a>(found: &mut Vec<Captured<'a>>, groups: Captured<'a>) -> Result<(), F
     Ok(())
 }
 
-/// One poll of the request's deadline, between two matches of the linear tier.
+/// One poll of the request's deadline, outside the engines.
 ///
-/// What bounds each tier inside one search differs. The linear tier reads
-/// each byte of the subject a bounded number of times and never backtracks,
-/// so one search costs at most the pattern's compiled size times the subject's
-/// length, and both are bounded. It needs no poll inside a search. Between
-/// matches it adds up, so `matchAll`, `replace`, `replaceWith` and `split`
-/// poll here once per match. The backtracking tier is bounded twice: its step
-/// budget, `[limits] max_regex_steps`, bounds backtracks and throws, and the
-/// engine's own poll ([`Backtracker`]) bounds its work by the deadline, inside
-/// one search. A passed deadline is the CPU or wall-time `FATAL` on both
-/// tiers. Cost: one relaxed load per match.
+/// Inside one search both engines poll themselves ([`with_deadline`]). Short
+/// searches never reach a poll there, and many of them add up, so `matchAll`,
+/// `replace`, `replaceWith` and `split` poll here once per match of the linear
+/// tier. [`under`] polls once after the last search of a call. A passed
+/// deadline is the CPU or wall-time `FATAL` on both tiers. Cost: one relaxed
+/// load per match.
 fn polled(ctx: &Ctx, member: &str) -> Result<(), Fault> {
     if ctx.deadline_expired() {
         return nvs_runtime::poll_deadline(ctx, &format!("Core\\Regex::{member}"));
@@ -2217,15 +2219,15 @@ nvs_runtime::nvs_helper! {
         let budget = Budget::of(ctx);
         let compiled = compiled(pattern, given.flags, "match", &budget)?;
         let names = names_of(&compiled);
-        let found = match &*compiled {
-            Compiled::Linear(re) => re
+        let found = under(ctx, "match", || match &*compiled {
+            Compiled::Linear(re) => Ok(re
                 .captures_at(subject, start)
-                .map(|caps| linear_groups(&caps)),
+                .map(|caps| linear_groups(&caps))),
             Compiled::Backtracking(re) => re
-                .under(ctx, |re| re.captures_from_pos(subject, start))
-                .map_err(|err| budget_exhausted(ctx, "match", pattern, budget.steps(), &err))?
-                .map(|caps| backtracking_groups(&caps)),
-        };
+                .captures_from_pos(subject, start)
+                .map(|found| found.map(|caps| backtracking_groups(&caps)))
+                .map_err(|err| budget_exhausted(ctx, "match", pattern, budget.steps(), &err)),
+        })?;
         Ok(found.map_or_else(Value::null, |captured| {
             built_match(&mut DEFAULT.cursor_of(&args[0], subject), &names, &captured)
         }))
@@ -2256,32 +2258,34 @@ nvs_runtime::nvs_helper! {
         let names = names_of(&compiled);
         let mut offsets = DEFAULT.cursor(subject);
         let mut out = NvsArray::new();
-        match &*compiled {
-            // Each `Match` asks for its own strings and its slot in `out`. A
-            // refused one stores nothing, and the search stops at the next
-            // match.
-            Compiled::Linear(re) => {
-                for caps in re.captures_iter(subject) {
-                    if nvs_runtime::budget::refused() {
-                        return Err(over_memory("matchAll"));
+        under(ctx, "matchAll", || {
+            match &*compiled {
+                // Each `Match` asks for its own strings and its slot in `out`. A
+                // refused one stores nothing, and the search stops at the next
+                // match.
+                Compiled::Linear(re) => {
+                    for caps in re.captures_iter(subject) {
+                        if nvs_runtime::budget::refused() {
+                            return Err(over_memory("matchAll"));
+                        }
+                        polled(ctx, "matchAll")?;
+                        out.append(built_match(&mut offsets, &names, &linear_groups(&caps)));
                     }
-                    polled(ctx, "matchAll")?;
-                    out.append(built_match(&mut offsets, &names, &linear_groups(&caps)));
+                }
+                Compiled::Backtracking(re) => {
+                    for caps in re.captures_iter(subject) {
+                        if nvs_runtime::budget::refused() {
+                            return Err(over_memory("matchAll"));
+                        }
+                        let caps = caps.map_err(|err| {
+                            budget_exhausted(ctx, "matchAll", pattern, budget.steps(), &err)
+                        })?;
+                        out.append(built_match(&mut offsets, &names, &backtracking_groups(&caps)));
+                    }
                 }
             }
-            Compiled::Backtracking(re) => re.under(ctx, |re| {
-                for caps in re.captures_iter(subject) {
-                    if nvs_runtime::budget::refused() {
-                        return Err(over_memory("matchAll"));
-                    }
-                    let caps = caps.map_err(|err| {
-                        budget_exhausted(ctx, "matchAll", pattern, budget.steps(), &err)
-                    })?;
-                    out.append(built_match(&mut offsets, &names, &backtracking_groups(&caps)));
-                }
-                Ok(())
-            })?,
-        }
+            Ok(())
+        })?;
         Ok(Value::array(out))
     }
 }
@@ -2420,46 +2424,48 @@ nvs_runtime::nvs_helper! {
         let mut out = String::new();
         let mut matched = false;
         let mut cursor = 0;
-        match &*compiled {
-            Compiled::Linear(re) if !reads_groups => {
-                for whole in re.find_iter(subject).take(count) {
-                    polled(ctx, "replace")?;
-                    first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
-                    let gap = &subject[cursor..whole.start()];
-                    expand(&mut out, gap, &pieces, |number| {
-                        (number == 0).then(|| whole.as_str())
-                    })?;
-                    cursor = whole.end();
+        under(ctx, "replace", || {
+            match &*compiled {
+                Compiled::Linear(re) if !reads_groups => {
+                    for whole in re.find_iter(subject).take(count) {
+                        polled(ctx, "replace")?;
+                        first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
+                        let gap = &subject[cursor..whole.start()];
+                        expand(&mut out, gap, &pieces, |number| {
+                            (number == 0).then(|| whole.as_str())
+                        })?;
+                        cursor = whole.end();
+                    }
+                }
+                Compiled::Linear(re) => {
+                    for caps in re.captures_iter(subject).take(count) {
+                        polled(ctx, "replace")?;
+                        let Some(whole) = caps.get(0) else { continue };
+                        first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
+                        let gap = &subject[cursor..whole.start()];
+                        expand(&mut out, gap, &pieces, |number| {
+                            caps.get(number).map(|group| group.as_str())
+                        })?;
+                        cursor = whole.end();
+                    }
+                }
+                Compiled::Backtracking(re) => {
+                    for caps in re.captures_iter(subject).take(count) {
+                        let caps = caps.map_err(|err| {
+                            budget_exhausted(ctx, "replace", pattern, budget.steps(), &err)
+                        })?;
+                        let Some(whole) = caps.get(0) else { continue };
+                        first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
+                        let gap = &subject[cursor..whole.start()];
+                        expand(&mut out, gap, &pieces, |number| {
+                            caps.get(number).map(|group| group.as_str())
+                        })?;
+                        cursor = whole.end();
+                    }
                 }
             }
-            Compiled::Linear(re) => {
-                for caps in re.captures_iter(subject).take(count) {
-                    polled(ctx, "replace")?;
-                    let Some(whole) = caps.get(0) else { continue };
-                    first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
-                    let gap = &subject[cursor..whole.start()];
-                    expand(&mut out, gap, &pieces, |number| {
-                        caps.get(number).map(|group| group.as_str())
-                    })?;
-                    cursor = whole.end();
-                }
-            }
-            Compiled::Backtracking(re) => re.under(ctx, |re| {
-                for caps in re.captures_iter(subject).take(count) {
-                    let caps = caps.map_err(|err| {
-                        budget_exhausted(ctx, "replace", pattern, budget.steps(), &err)
-                    })?;
-                    let Some(whole) = caps.get(0) else { continue };
-                    first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
-                    let gap = &subject[cursor..whole.start()];
-                    expand(&mut out, gap, &pieces, |number| {
-                        caps.get(number).map(|group| group.as_str())
-                    })?;
-                    cursor = whole.end();
-                }
-                Ok::<(), Fault>(())
-            })?,
-        }
+            Ok(())
+        })?;
         if !matched {
             return crate::str::unchanged(args[0]);
         }
@@ -2560,23 +2566,25 @@ nvs_runtime::nvs_helper! {
         let compiled = compiled(pattern, given.flags, "replaceWith", &budget)?;
         let names = names_of(&compiled);
         let mut found: Vec<Captured<'_>> = Vec::new();
-        match &*compiled {
-            Compiled::Linear(re) => {
-                for caps in re.captures_iter(subject).take(count) {
-                    polled(ctx, "replaceWith")?;
-                    kept(&mut found, linear_groups(&caps))?;
+        under(ctx, "replaceWith", || {
+            match &*compiled {
+                Compiled::Linear(re) => {
+                    for caps in re.captures_iter(subject).take(count) {
+                        polled(ctx, "replaceWith")?;
+                        kept(&mut found, linear_groups(&caps))?;
+                    }
+                }
+                Compiled::Backtracking(re) => {
+                    for caps in re.captures_iter(subject).take(count) {
+                        let caps = caps.map_err(|err| {
+                            budget_exhausted(ctx, "replaceWith", pattern, budget.steps(), &err)
+                        })?;
+                        kept(&mut found, backtracking_groups(&caps))?;
+                    }
                 }
             }
-            Compiled::Backtracking(re) => re.under(ctx, |re| {
-                for caps in re.captures_iter(subject).take(count) {
-                    let caps = caps.map_err(|err| {
-                        budget_exhausted(ctx, "replaceWith", pattern, budget.steps(), &err)
-                    })?;
-                    kept(&mut found, backtracking_groups(&caps))?;
-                }
-                Ok::<(), Fault>(())
-            })?,
-        }
+            Ok(())
+        })?;
 
         // Every piece of the result is asked for by `grow` before it is
         // allocated, as `Core\Regex::replace`'s is. A subject with no match is
@@ -2629,17 +2637,17 @@ fn each_piece<'a>(
     mut each: impl FnMut(&'a str) -> bool,
 ) -> Result<(), Fault> {
     let pieces = pieces.unwrap_or(usize::MAX);
-    match compiled {
-        Compiled::Linear(re) => {
-            for piece in re.splitn(subject, pieces) {
-                polled(ctx, "split")?;
-                if !each(piece) {
-                    break;
+    under(ctx, "split", || {
+        match compiled {
+            Compiled::Linear(re) => {
+                for piece in re.splitn(subject, pieces) {
+                    polled(ctx, "split")?;
+                    if !each(piece) {
+                        break;
+                    }
                 }
             }
-        }
-        Compiled::Backtracking(re) => {
-            re.under(ctx, |re| {
+            Compiled::Backtracking(re) => {
                 for piece in re.splitn(subject, pieces) {
                     if !each(piece.map_err(|err| {
                         budget_exhausted(ctx, "split", pattern, budget.steps(), &err)
@@ -2647,11 +2655,10 @@ fn each_piece<'a>(
                         break;
                     }
                 }
-                Ok::<(), Fault>(())
-            })?
+            }
         }
-    }
-    Ok(())
+        Ok(())
+    })
 }
 
 nvs_runtime::nvs_helper! {
@@ -3164,12 +3171,12 @@ mod tests {
             panic!("a backreference is not a pattern the linear engine expresses")
         };
         assert!(
-            re.re.is_match("aa").is_ok(),
+            re.is_match("aa").is_ok(),
             "a short subject finishes inside the budget"
         );
 
         let subject = format!("{}b", "a".repeat(40));
-        let err = re.re.is_match(&subject).expect_err("exhausts the budget");
+        let err = re.is_match(&subject).expect_err("exhausts the budget");
 
         // The budget the program was built with is the one the throw names,
         // so a message can never quote a bound that is not the enforced one.
@@ -3204,10 +3211,10 @@ mod tests {
         };
         let subject = format!("{}b", "a".repeat(40));
 
-        let predicate = re.re.is_match(&subject);
+        let predicate = re.is_match(&subject);
         assert!(predicate.is_err(), "answered {predicate:?} rather than Err");
-        assert!(re.re.find(&subject).is_err(), "found a first match");
-        assert!(re.re.captures(&subject).is_err(), "captured a first match");
+        assert!(re.find(&subject).is_err(), "found a first match");
+        assert!(re.captures(&subject).is_err(), "captured a first match");
     }
 
     /// A compiled pattern is held, so a loop over one pattern compiles it
@@ -3265,7 +3272,7 @@ mod tests {
 
         let matched = |held: &Compiled, subject: &str| match held {
             Compiled::Linear(re) => re.is_match(subject),
-            Compiled::Backtracking(re) => re.re.is_match(subject).expect("within budget"),
+            Compiled::Backtracking(re) => re.is_match(subject).expect("within budget"),
         };
         assert!(!matched(&plain, "flagged-AAA"));
         assert!(matched(&folded, "flagged-AAA"));
@@ -3291,7 +3298,6 @@ mod tests {
             match &*held {
                 Compiled::Linear(re) => re.find(subject).map(|found| found.as_str().to_owned()),
                 Compiled::Backtracking(re) => re
-                    .re
                     .find(subject)
                     .expect("within budget")
                     .map(|found| found.as_str().to_owned()),
@@ -3996,7 +4002,7 @@ mod tests {
     /// `rule:http-server/time-is-bounded-inside-a-helper`: a backtracking
     /// search reads the request's deadline from inside the engine. With the
     /// deadline passed it stops with the engine's interrupt, and with time
-    /// left the same search runs to its answer. Outside [`Backtracker::under`]
+    /// left the same search runs to its answer. Outside [`with_deadline`]
     /// the poll reads no request.
     #[test]
     #[cfg_attr(miri, ignore = "scans megabytes, which Miri runs for minutes")]
@@ -4009,7 +4015,7 @@ mod tests {
 
         let expired = Ctx::buffered();
         expired.expire_deadline();
-        let stopped = re.under(&expired, |re| re.is_match(&subject));
+        let stopped = with_deadline(&expired, || re.is_match(&subject));
         assert!(
             matches!(
                 stopped,
@@ -4024,7 +4030,7 @@ mod tests {
         let live = Ctx::buffered();
         let short = "a".repeat(4096);
         assert!(matches!(
-            re.under(&live, |re| re.is_match(&short)),
+            with_deadline(&live, || re.is_match(&short)),
             Ok(false)
         ));
     }
@@ -4080,6 +4086,153 @@ mod tests {
             many <= few * 5 + 2,
             "{few} polls, then {many} at twice the length"
         );
+    }
+
+    /// A text of `a` and `-` in no order, so the lazy automaton meets new
+    /// states for as long as it reads.
+    fn mixed_text(length: usize) -> String {
+        let mut seed: u32 = 1;
+        (0..length)
+            .map(|_| {
+                seed = seed.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                if seed >> 31 == 0 { 'a' } else { '-' }
+            })
+            .collect()
+    }
+
+    /// A pattern of the linear tier that finds nothing in [`mixed_text`] and
+    /// makes about one new state per character.
+    const MANY_STATES: &str = "[ab][a-]{40}[bc]";
+
+    /// `rule:http-server/time-is-bounded-inside-a-helper`: each member that
+    /// searches ends as the `FATAL` where the deadline passed in a linear
+    /// search with no match, and never returns what the stopped search found.
+    /// The last pattern is one the backtracking engine gives to the linear one.
+    #[test]
+    #[cfg_attr(miri, ignore = "searches a long text, which Miri runs for minutes")]
+    fn every_member_is_fatal_where_a_search_of_the_linear_engine_stopped() {
+        let text = OwnedValue::text(&mixed_text(1 << 14));
+        let delegated = format!("(?:{MANY_STATES})(?!a)");
+        for pattern in [MANY_STATES, &delegated] {
+            let pattern = OwnedValue::text(pattern);
+            let (text, pattern) = (text.get(), pattern.get());
+            let empty = OwnedValue::text("");
+            let whole = Value::int(i64::MAX);
+            let run = |ctx: &mut Ctx| {
+                [
+                    nvs_runtime::call(nvs_core_regex_matches::HELPER, ctx, &[text, pattern]),
+                    nvs_runtime::call(
+                        nvs_core_regex_match::HELPER,
+                        ctx,
+                        &[text, pattern, Value::int(0)],
+                    ),
+                    nvs_runtime::call(nvs_core_regex_match_all::HELPER, ctx, &[text, pattern]),
+                    nvs_runtime::call(
+                        nvs_core_regex_replace::HELPER,
+                        ctx,
+                        &[text, pattern, empty.get(), Value::uint(u64::MAX)],
+                    ),
+                    nvs_runtime::call(
+                        nvs_core_regex_replace_with::HELPER,
+                        ctx,
+                        &[text, pattern, Value::null(), Value::uint(u64::MAX)],
+                    ),
+                    nvs_runtime::call(
+                        nvs_core_regex_split::HELPER,
+                        ctx,
+                        &[text, pattern, whole, Value::bool(true)],
+                    ),
+                ]
+                .map(|answer| answer.map(|value| drop(owned(value))))
+            };
+            assert_eq!(run(&mut context()), [Ok(()); 6]);
+            let mut expired = context();
+            expired.expire_deadline();
+            assert_eq!(run(&mut expired), [Err(nvs_runtime::FATAL); 6]);
+        }
+    }
+
+    thread_local! {
+        /// The number of polls after which [`stop_later`] says stop.
+        static STOP_AFTER: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+    }
+
+    /// Counts its calls, and says stop on every call after [`STOP_AFTER`].
+    fn stop_later() -> bool {
+        POLLS.with(|polls| {
+            polls.set(polls.get() + 1);
+            polls.get() > STOP_AFTER.with(std::cell::Cell::get)
+        })
+    }
+
+    /// `search` with a stop after `limit` polls: its answer, and its polls.
+    fn stopped_after<T>(limit: usize, search: impl FnOnce() -> T) -> (T, usize) {
+        POLLS.with(|polls| polls.set(0));
+        STOP_AFTER.with(|cell| cell.set(limit));
+        let answer = regex_automata::util::poll::with(stop_later, search);
+        (answer, POLLS.with(std::cell::Cell::get))
+    }
+
+    /// The patch in `vendor/regex-automata`: the lazy automaton polls once per
+    /// new state and the `PikeVM` by its work, and a search ends soon after its
+    /// poll says stop. One that went on would poll thousands of times more.
+    #[test]
+    #[cfg_attr(miri, ignore = "searches a long text, which Miri runs for minutes")]
+    fn a_linear_search_polls_by_its_work_and_ends_at_the_stop() {
+        let text = mixed_text(1 << 16);
+        let lazy = || regex::Regex::new(MANY_STATES).expect("compiles");
+        let re = lazy();
+        let (found, polls) = stopped_after(usize::MAX, || re.is_match(&text));
+        assert!(!found && polls > 1000, "{polls} polls");
+        let re = lazy();
+        let (_, polls) = stopped_after(10, || re.is_match(&text));
+        assert!(polls <= 20, "{polls} polls after a stop at the tenth");
+
+        let vm = regex_automata::nfa::thompson::pikevm::PikeVM::new(MANY_STATES).expect("compiles");
+        let mut cache = vm.create_cache();
+        let (found, polls) = stopped_after(usize::MAX, || vm.is_match(&mut cache, &text));
+        assert!(!found && polls > 100, "{polls} polls");
+        assert_eq!(
+            stopped_after(3, || vm.is_match(&mut cache, &text)),
+            (false, 4)
+        );
+    }
+
+    /// A stop at any poll leaves the program as it was: nothing panics, and the
+    /// next search finds what the first one found. Each pattern takes another
+    /// way through the engine: from the front, from a literal at the end, from
+    /// a literal in the middle, and from the end of the text.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "runs hundreds of searches, which Miri runs for minutes"
+    )]
+    fn a_program_is_right_after_a_stop_at_any_poll() {
+        let text = format!("{}xyz{}", mixed_text(600), mixed_text(600));
+        for pattern in [
+            "([a-])([a-]{12})([xc])",
+            "([a-]{12})+(xyz)",
+            "([a-]{8,12})xyz([a-]{8})",
+            "([a-]{12})[a-]$",
+        ] {
+            let search = |re: &regex::Regex| -> Vec<(usize, usize)> {
+                re.captures_iter(&text)
+                    .map(|caps| caps.get(0).expect("the whole match"))
+                    .map(|whole| (whole.start(), whole.end()))
+                    .collect()
+            };
+            let expected = search(&regex::Regex::new(pattern).expect("compiles"));
+            assert!(!expected.is_empty(), "{pattern}");
+            for limit in 0..60 {
+                let re = regex::Regex::new(pattern).expect("compiles");
+                let _ = stopped_after(limit, || search(&re));
+                assert_eq!(
+                    search(&re),
+                    expected,
+                    "{pattern}, a stop after {limit} polls"
+                );
+            }
+        }
     }
 
     /// `rule:core-classes/regex-two-tiers`'s two endings stay apart. A search
@@ -4185,7 +4338,7 @@ mod tests {
             panic!("a backreference is not a pattern the linear engine expresses")
         };
         assert!(
-            re.re.is_match(&format!("{}b", "a".repeat(40))).is_err(),
+            re.is_match(&format!("{}b", "a".repeat(40))).is_err(),
             "a narrowed budget is the one the engine runs under"
         );
 

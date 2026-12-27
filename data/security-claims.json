@@ -13658,7 +13658,13 @@
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/regex.rs",
       "path": "a pattern's work is bounded",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/regex.rs::a_backtracking_search_stops_at_an_expired_deadline",
+        "test:crates/nvs-stdlib/src/regex.rs::a_linear_search_polls_by_its_work_and_ends_at_the_stop",
+        "test:crates/nvs-stdlib/src/regex.rs::a_program_is_right_after_a_stop_at_any_poll",
+        "test:crates/nvs-stdlib/src/regex.rs::every_member_is_fatal_where_a_search_of_the_linear_engine_stopped"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -15212,6 +15218,12 @@
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/pulldown-cmark",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Supply chain",
+      "table": "vendor",
+      "path": "vendor/regex-automata",
       "state": "unexamined"
     },
     {

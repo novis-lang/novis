@@ -1,0 +1,16 @@
+<?nvs
+// Attack: a pattern with a large repeat count searches a long text and finds nothing.
+// The search takes seconds. It should stop at the CPU time limit.
+// hostile: ends-early 2 FATAL
+
+// 1. The same pattern on a short text. This prints "false".
+string $part = 'abbabaaabbabbbaaaba';
+echo Core\Regex::matches($part, '\w{100,200}@\w{3}') ? 'true' : 'false', "\n";
+
+// 2. Lower the CPU time limit to 200ms, then search 1900000 letters.
+//    The program stops with a fatal error.
+echo "step 2\n";
+Core\Config::set('limits.cpu_time', '200ms');
+string $long = Core\Str::repeat($part, 100000);
+echo Core\Regex::matches($long, '\w{100,200}@\w{3}') ? 'true' : 'false', "\n";
+echo "the search ran to its end\n";
