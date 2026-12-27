@@ -1413,6 +1413,18 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 
 ### What the earlier sessions did
 
+**The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
+
+- `TreeBuilderOpts::ask` (`vendor/html5ever/src/tree_builder/mod.rs`) is `afford` in `options()` of `html.rs`. `ask_for_copies` asks before each copy of a tag, and `ask_and_push` before the lists of formatting elements, template modes and table text grow.
+- `each_copy_of_the_tree_builder_stops_at_the_memory_limit` measures the parse alone. Over the whole member, the array of the attributes passes the limit by its old store, 786,432 bytes for 49,152 attributes. That is the bound that the item on the readers states.
+- The panic at `crates/nvs-runtime/src/abi.rs:1258` was `overshoot_backstop`, the check of a debug build. It reported the same 9.4 MB of table text and no second hole.
+
+**`Core\Process::run` and `spawn` ask before they copy the arguments and the variables.** It is a bug and no hole, because no `tainted` text compiles there. `start_size` (`crates/nvs-runtime/src/capability.rs`) is an estimate of what `std` copies: 16 times the text on Windows and 4 times on Unix. It was read and not measured on Unix.
+
+- `Core\Storage::list` puts each name straight into the array, with no list and no second sort of its own. It has no new test.
+- `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs`) measures a member that needs a grant.
+- Not run: clippy, the other tests of `nvs-runtime`, the tests on Linux and macOS, a release build and a timing.
+
 **An argument that crosses into an extension stops at the memory limit** (e4f2b520d6). It was a hole, and its entry has a vector.
 
 - One text of 512 KiB in 64 entries took 32 MB past the limit, and more entries took more. 200,000 numbers took 13 MB and as many text keys 18 MB. A `bytes` source of a built-in component was copied with no ask too.
@@ -1479,6 +1491,14 @@ From the session before, about the other copies of a mail:
 
 ### State
 
+**`Core\Log::write` asks before each copy of a record** (55c86754d0). It was a hole, and its entry has a vector. The register has its row.
+
+- `record` (`crates/nvs-stdlib/src/log.rs`) asks for the message. `Walk::affords` (`crates/nvs-runtime/src/record.rs`) asks for each text, key and list of a value, and a refusal ends the walk.
+- `Out` (`crates/nvs-render/src/out.rs`) is the buffer that asks before it grows. `json::line_within`, `plain::render_within` and `plain::render_nodes_within` write into it. `key` (`crates/nvs-runtime/src/floor.rs`) hashes the JSON as it is written.
+- `a_record_stops_at_the_memory_limit` was red on the old code in all 12 cases, up to 87 MB past the limit. It is green, and clippy and `bun nv security-claims --check` are green. No other test ran.
+- No test covers the ask of `spool_log` (four times the line), the ask for a syslog datagram, `Core\Debug::dump` and `render`, or the copy that `nvs test` keeps.
+- These may be red, because their code changed: the tests of `nvs-render` for `plain` and `json`, and the tests of `floor.rs`, `record.rs`, `log.rs` and `debug.rs`.
+
 **`echo` and `Core\Cli` ask before they write a text** (7cfb8544b9). It was a hole, and its entry has a vector. The register has its three rows, and one is for the bidi tables of 3a027176a4.
 
 - `Ctx::write_text` (`crates/nvs-runtime/src/ctx/output.rs`) asks for the escaped or substituted text. `append_asked` asks before a capture or a body in memory grows. It asks for the old block and the new one at once, so a large page can meet the limit one doubling sooner than before.
@@ -1486,18 +1506,6 @@ From the session before, about the other copies of a mail:
 - `a_text_written_to_a_sink_stops_at_the_memory_limit` was red on the old code, for a plain `echo` of 4 MiB: 3,145,760 bytes past the limit. It stopped at that first case, so its other cases were not seen red. `each_text_for_the_terminal_stops_at_the_memory_limit` was red with the asks of the two functions off. `the_options_of_a_menu_stop_at_the_memory_limit` was not seen red.
 - `escalate` (`crates/nvs-host/src/ladder.rs`) writes the output of a `[log] handler` inside `Reporting`. It has no test of its own. By reading, the output of a `Core\Task` child (`collect`, `group.rs`) is lost where the parent is past its limit.
 - The three new tests, clippy and `bun nv security-claims --check` are green. No other test ran.
-
-**The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
-
-- `TreeBuilderOpts::ask` (`vendor/html5ever/src/tree_builder/mod.rs`) is `afford` in `options()` of `html.rs`. `ask_for_copies` asks before each copy of a tag, and `ask_and_push` before the lists of formatting elements, template modes and table text grow.
-- `each_copy_of_the_tree_builder_stops_at_the_memory_limit` measures the parse alone. Over the whole member, the array of the attributes passes the limit by its old store, 786,432 bytes for 49,152 attributes. That is the bound that the item on the readers states.
-- The panic at `crates/nvs-runtime/src/abi.rs:1258` was `overshoot_backstop`, the check of a debug build. It reported the same 9.4 MB of table text and no second hole.
-
-**`Core\Process::run` and `spawn` ask before they copy the arguments and the variables.** It is a bug and no hole, because no `tainted` text compiles there. `start_size` (`crates/nvs-runtime/src/capability.rs`) is an estimate of what `std` copies: 16 times the text on Windows and 4 times on Unix. It was read and not measured on Unix.
-
-- `Core\Storage::list` puts each name straight into the array, with no list and no second sort of its own. It has no new test.
-- `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs`) measures a member that needs a grant.
-- Not run: clippy, the other tests of `nvs-runtime`, the tests on Linux and macOS, a release build and a timing.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
@@ -1512,11 +1520,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **`Core\Log::write` never asks, and it takes a `tainted` message.** Start at `record` (`crates/nvs-stdlib/src/log.rs:328`). The message is copied by `Rendered::new`, cloned and rendered once more by `key` (`crates/nvs-runtime/src/floor.rs:684`), and rendered again by `emit_log_record` (`crates/nvs-runtime/src/ctx/output.rs:677`). `spool_log` (`:609`) copies it where the debug store is on.
-  - The test first: a message of 4 MiB of control bytes, and one long key in `fields`, in both formats.
-  - The plan: ask for `text::plan(message).written_len()` and use `Rendered::of`. Let `key` hash the JSON as it is written, with no clone and no string. Give `json::line` and `plain::render` a form whose buffer asks at each growth. `header` of `plain.rs` joins a list of copies.
-  - `record::node` (`crates/nvs-runtime/src/record.rs:236`) cuts each text at 1,024 bytes and a record at 10,000 nodes, and it never cuts a key. `named` (`log.rs:384`) copies each key a second time.
-  - The report of an uncaught error goes through the same `key`. It runs in the reserve of `Reporting`, which refuses nothing, so a huge message of a `Throwable` was not judged.
+- [ ] **What is left of the records.** Start at `uncaught_with` (`crates/nvs-runtime/src/floor.rs:160`). The report of an uncaught error copies the message of the `Throwable` several times. By an earlier session's reading, it runs in the reserve of `Reporting`, which refuses nothing. Judge a message of many megabytes first, with a test. A cut of the message in the record is one way.
+  - `extension_line` (`crates/nvs-stdlib/src/log.rs`) copies the message of an extension's guest with `Rendered::new` and no ask.
+  - The HTML of a dump (`render_nodes`, `crates/nvs-render/src/html.rs:343`) and `append_inline_debug` (`crates/nvs-runtime/src/ctx/output.rs`) have no ask. They run only where `[debug] inline` is on. `Out` can take the HTML too.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:3425`: `paint`, `bar` (`:3444`) and `advance` (`:3523`) copy the label of a progress bar with no ask. `write_diagnostic_text` (`crates/nvs-runtime/src/ctx/output.rs:493`) and `Core\Command::help` (`crates/nvs-stdlib/src/command.rs:275`) substitute with no ask. Each was read and not run.
   - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again. `write` of `session.rs` (`:2148`) copies a key up to three times, and `read_bytes` (`:2032`) copies a value.
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
