@@ -37,7 +37,9 @@ a code span, where no backslash can go, is written as its tags, since `[text]:` 
 reference definition.
 
 **Depth.** The walk follows 128 levels of elements, and past that writes an element's text alone. It
-bounds both the native stack and the copy each level makes of its content, which keeps work linear.
+bounds the copy each level makes of its content, which keeps work linear. A tree that nests more than 16
+levels is walked on a stack of its own, because a program may call the member with little of its task's
+stack left. Such a document alone pays the few system calls that stack costs.
 
 **The writing rules.**
 

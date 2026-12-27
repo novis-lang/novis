@@ -39,8 +39,14 @@
 //! rebuilt tree, and the Markdown, all attributed to the request. Each
 //! container's Markdown is written into a string of its own and then copied
 //! into its parent's, so an element nested `d` deep is copied `d` times.
-//! [`DEPTH`] bounds `d`, which keeps the work linear and the native stack
-//! small: past it, an element's text is written and its markup is not.
+//! [`DEPTH`] bounds `d`, which keeps the work linear: past it, an element's
+//! text is written and its markup is not.
+//!
+//! The walk takes native frames for each level, and the program may have left
+//! only `STACK_RESERVE` of its task's stack. So a tree that nests past
+//! [`SHALLOW`] is walked on a stack of its own ([`nvs_host::on_deep_stack`]),
+//! which costs a few system calls and the pages the walk touches. Any document
+//! costs one pass over the rebuilt tree, which measures how deep it is.
 //!
 //! The tree is held whole, not written one top-level subtree at a time: the
 //! tree builder still changes a node after a later one opens (text fostered
@@ -63,6 +69,11 @@ pub(super) const MEMBER: &str = r"Core\Markdown::fromHtml";
 /// as plain text. Each level is a native frame and a copy of its Markdown,
 /// so this bounds both. No document a person writes nests this deep.
 const DEPTH: usize = 128;
+
+/// How deeply a tree may nest and still be walked on the caller's stack.
+/// `the_deepest_tree_is_written_as_markdown_on_a_small_stack` runs both sides
+/// of it on a debug build.
+pub(super) const SHALLOW: usize = 16;
 
 /// The empty comment that ends a run of text the autolink scan reads.
 const CUT: &str = "<!-- -->";
@@ -89,7 +100,8 @@ fn work(bytes: usize) {
 ///
 /// # Errors
 ///
-/// The memory limit's `FATAL`.
+/// The memory limit's `FATAL`, and a `RuntimeError` where the operating system
+/// refuses the stack a deep tree needs.
 pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
     let tree = if tree.kind == Kind::Document {
         tree
@@ -100,6 +112,39 @@ pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
     };
     let kept = rebuilt(&tree);
     drop(tree);
+    if !nests_past(&kept, SHALLOW) {
+        return document(&kept);
+    }
+    nvs_host::on_deep_stack(|| document(&kept)).map_err(|why| {
+        Fault::thrown(format!(
+            "{MEMBER}(): the conversion could not reserve its stack: {why}"
+        ))
+    })?
+}
+
+/// Whether a node of `tree` is more than `levels` levels under it. The walk
+/// keeps its place on the heap, one entry per level.
+fn nests_past(tree: &Parsed, levels: usize) -> bool {
+    let mut open = vec![tree.children.iter()];
+    while let Some(siblings) = open.last_mut() {
+        match siblings.next() {
+            None => {
+                open.pop();
+            }
+            Some(_) if open.len() > levels => return true,
+            Some(node) => open.push(node.children.iter()),
+        }
+    }
+    false
+}
+
+/// `kept`, the rebuilt document, as Markdown. It recurses up to [`DEPTH`]
+/// levels.
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`.
+fn document(kept: &Parsed) -> Result<String, Fault> {
     let nodes: Vec<&Parsed> = kept.children.iter().collect();
     let notes = match footnotes(&nodes) {
         Some((rule, items)) => written(&nodes[..rule], &items)?,

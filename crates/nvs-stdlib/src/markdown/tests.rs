@@ -1575,6 +1575,40 @@ fn a_heading_nested_far_past_512_is_read_on_a_small_stack() {
     assert_eq!(calls, [format!("heading 1 {text}")]);
 }
 
+/// A member may be called with only `STACK_RESERVE`, 256 KiB, left on its
+/// task's stack. So the deepest tree the walk takes on the caller's stack, one
+/// a level past it and the deepest one of all have to be written in half of
+/// that on a debug build.
+// covers: Core\Markdown::fromHtml
+#[test]
+#[cfg_attr(miri, ignore = "Miri has frames of its own size")]
+fn the_deepest_tree_is_written_as_markdown_on_a_small_stack() {
+    for repeated in [
+        "<ul><li>",
+        "<ul><li><b>",
+        "<blockquote>",
+        "<div>",
+        "<b><i>",
+        "<sup>",
+        "<a href=/x><sup>",
+        "<table><tr><td colspan=2>",
+    ] {
+        let levels = from_html::SHALLOW / repeated.matches('<').count();
+        for count in [levels - 1, levels, levels + 1, 300] {
+            for last in ["bottom", "<table><tr><td colspan=2>bottom"] {
+                let html = repeated.repeat(count) + last;
+                let written = std::thread::Builder::new()
+                    .stack_size(128 << 10)
+                    .spawn(move || crate::fuzz::from_html(&html))
+                    .expect("a thread")
+                    .join()
+                    .expect("no stack overflow");
+                assert!(written.contains("bottom"), "{repeated} {count}: {written}");
+            }
+        }
+    }
+}
+
 /// Asserts that each of `documents`, rendered, written back by `fromHtml` and
 /// rendered again, keeps its meaning, and that `fromHtml` gives the same
 /// Markdown from that Markdown's own HTML.

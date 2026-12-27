@@ -201,3 +201,34 @@ fn ber_lengths_and_tags_past_the_input_give_nothing() {
     }
     assert_eq!(content(&deep), None);
 }
+
+/// A member may be called with only `STACK_RESERVE`, 256 KiB, left on its task's stack. The
+/// deepest chunks that are read take half of that at most on a debug build, and one level
+/// more gives nothing.
+#[test]
+#[cfg_attr(miri, ignore = "Miri has frames of its own size")]
+fn the_deepest_chunks_are_joined_on_a_small_stack() {
+    for (levels, read) in [
+        (MAX_NESTING - 1, true),
+        (MAX_NESTING, false),
+        (2_000, false),
+    ] {
+        let chunks = (0..levels).fold(tlv(OCTETS, b"bottom"), |inner, _| {
+            indefinite(OCTETS_CONSTRUCTED, &inner)
+        });
+        let content = std::thread::Builder::new()
+            .stack_size(128 << 10)
+            .spawn(move || {
+                let octets = Element {
+                    tag: OCTETS_CONSTRUCTED,
+                    contents: &chunks,
+                };
+                let mut out = Vec::new();
+                joined(&octets, &mut out, 0).map(|()| out)
+            })
+            .expect("a thread")
+            .join()
+            .expect("no stack overflow");
+        assert_eq!(content, read.then(|| b"bottom".to_vec()), "{levels}");
+    }
+}

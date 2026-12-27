@@ -261,10 +261,11 @@ pub fn suspendable<I: 'static, Y: 'static, R: 'static>(
 
 /// The address space [`on_deep_stack`] reserves, guard page excluded.
 ///
-/// 8 MiB, the width of `nvs`'s own main thread. The one caller walks a syntax
-/// tree whose depth the parser bounds, and
-/// `a_parse_needs_none_of_its_callers_stack` in `nvs-stdlib` runs the deepest
-/// ones on a debug build, whose frames are several times a release build's.
+/// 8 MiB, the width of `nvs`'s own main thread. Each caller walks a tree whose
+/// depth is bounded. `a_parse_needs_none_of_its_callers_stack` and
+/// `the_deepest_tree_is_written_as_markdown_on_a_small_stack` in `nvs-stdlib`
+/// run the deepest ones on a debug build, whose frames are several times a
+/// release build's.
 const DEEP_STACK_SIZE: usize = 8 << 20;
 
 /// Runs `f` on a stack of its own, wide enough for a native recursion whose
@@ -272,7 +273,8 @@ const DEEP_STACK_SIZE: usize = 8 << 20;
 ///
 /// A task's stack is [`TASK_STACK_SIZE`], and the program may have used most of
 /// it before it calls a member. So a member that recurses many levels deep
-/// cannot count on any part of it. `Core\Ast::parse` is the caller.
+/// cannot count on any part of it. `Core\Ast::parse` calls this, and so does
+/// `Core\Markdown::fromHtml` for a tree that nests deeply.
 ///
 /// `f` must not call compiled Novis code and must not park. The context's
 /// recursion limit is armed for the task's stack, and a task that parks here
