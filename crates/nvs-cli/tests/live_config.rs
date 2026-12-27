@@ -1294,6 +1294,107 @@ fn a_time_limit_stops_a_queue_job_and_the_worker_runs_the_next_one() {
     }
 }
 
+/// `rule:concurrency/a-budget-overrun-is-a-failed-attempt`: under `nvs run` too, a job is stopped
+/// at the limit its push recorded, and the only queue worker then runs the next job. The program
+/// waits for that job, so the run ends only once the endless one is stopped.
+#[test]
+fn a_time_limit_stops_a_queue_job_under_nvs_run() {
+    for (case, limit, script) in NEVER_ENDS {
+        let (key, value) = limit
+            .split_once(" = ")
+            .expect("a limit is a key and a value");
+        let dir = nvs_repo::scratch_private(&format!("run-job-{case}"));
+        let data = dir.join(".nvsdata");
+        let program = format!(
+            r#"<?nvs
+Core\Config::set('limits.{key}', {value});
+Core\Queue::push("jobs/endless.nvs");
+Core\Config::restore('limits.{key}');
+Core\Queue::push("jobs/next.nvs");
+while (!Core\IO::exists("jobs/next.txt")) {{
+    Core\Time::sleep(20ms);
+}}
+echo "the next job ran\n";
+"#
+        );
+        let config = format!(
+            "{}\n[capabilities.fs]\nread = [\"jobs/\"]\nwrite = [\"jobs/\"]\n",
+            queue("5m", 1)
+        );
+        for (path, text) in [
+            ("app.nvs", program.as_str()),
+            ("nvs.toml", config.as_str()),
+            ("jobs/endless.nvs", script),
+            (
+                "jobs/next.nvs",
+                "<?nvs\nCore\\IO::write('next.txt', 'ran');\n",
+            ),
+        ] {
+            write_file(&dir.join(path), text);
+        }
+        let nvs = |args: &[&str]| {
+            let mut command = Command::new(env!("CARGO_BIN_EXE_nvs"));
+            command.arg("--data").arg(&data).args(args);
+            command.current_dir(&*dir).stdin(Stdio::null());
+            command
+        };
+        serve::succeeds(&mut nvs(&["queue", "migrate"]));
+
+        let out = dir.join("said.txt");
+        let file = std::fs::File::create(&out).expect("the output file is created");
+        let mut run = nvs(&["run", "app.nvs"])
+            .stdout(file.try_clone().expect("the output file is shared"))
+            .stderr(file)
+            .spawn()
+            .expect("the `nvs` binary this test was built beside starts");
+        let started = Instant::now();
+        let ended = loop {
+            if let Some(status) = run.try_wait().expect("the run's state is read") {
+                break Some(status);
+            }
+            if started.elapsed() > BOUND {
+                let _ = run.kill();
+                let _ = run.wait();
+                break None;
+            }
+            thread::sleep(POLL);
+        };
+        let said = std::fs::read(&out).expect("the output is read");
+        let said = String::from_utf8_lossy(&said);
+        assert!(
+            ended.is_some_and(|status| status.success()),
+            "{case}: the run ended with {ended:?}; it wrote: {said}"
+        );
+        assert!(said.contains("the next job ran"), "{case}: {said}");
+        assert!(said.contains("time limit"), "{case}: {said}");
+    }
+}
+
+/// `rule:concurrency/a-budget-overrun-is-a-failed-attempt`: a queue worker's own wait has no
+/// `wall_time`. The only worker is idle for longer than the written one, and then runs a job.
+#[test]
+fn an_idle_queue_worker_outlives_a_written_wall_time() {
+    let server = Server::start_after(
+        "idle-worker",
+        &format!(
+            "[server]\nworkers = 1\n\n[limits]\nwall_time = \"1s\"\n\n{}",
+            queue("5m", 1)
+        ),
+        &[
+            ("app.nvs", PUSHING),
+            (
+                "jobs/work.nvs",
+                "<?nvs\nthrow new RuntimeError(\"the late job\");\n",
+            ),
+        ],
+        &["queue", "migrate"],
+    );
+    // The time itself is what the case needs, and no event marks it: three times the limit.
+    thread::sleep(Duration::from_secs(3));
+    assert_eq!(server.get("/").status, 200, "{}", server.said());
+    server.logs("RuntimeError: the late job");
+}
+
 /// A deployment whose scripts may live under `jobs/`, with no `[[schedule]]`
 /// entry until `entry` adds one.
 fn scheduling(entry: &str) -> String {
