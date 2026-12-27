@@ -3825,18 +3825,26 @@ fn source(
                 .array_ptr()
                 .ok_or_else(|| wrong_slot(&NODE, "source", CHILDREN_SLOT, children))?;
             let under = crate::arr::borrowed(under);
-            let mut order = Vec::with_capacity(under.count());
+            let waiting = steps.len();
+            let needed = waiting.saturating_add(under.count());
+            if needed > steps.capacity() {
+                // The whole new block, because the old one is there until the
+                // steps have moved.
+                let grown = needed.max(steps.capacity().saturating_mul(2));
+                nvs_runtime::affordable(grown.checked_mul(size_of::<Step>()), SOURCE_MEMBER)?;
+                steps.reserve_exact(grown - waiting);
+            }
             let mut from = 0usize;
             while let Some(at) = under.next_slot(from) {
                 from = at + 1;
-                order.push(
+                steps.push(Step::Node(
                     under
                         .value_at(at)
                         .expect("next_slot only names live entries"),
-                );
+                ));
             }
             // Reversed, so a pop takes the next child in document order.
-            steps.extend(order.into_iter().rev().map(Step::Node));
+            steps[waiting..].reverse();
         }
     }
     Ok(out)
@@ -5051,6 +5059,34 @@ mod tests {
             past.iter().all(|past| *past < 256 << 10),
             "bytes past the limit for a text, an attribute and `source`: {past:?}"
         );
+    }
+
+    /// The children of a wide node wait in the walk's own list, which is
+    /// counted against the memory limit before it grows.
+    // covers: Core\Xml\Node::source
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes an element of 65,000 children many times")]
+    fn the_children_of_a_wide_node_stop_at_the_memory_limit_while_it_is_written() {
+        let document = OwnedValue::text(&format!("<r>{}<c/></r>", "<b/>".repeat(65_000)));
+        let mut own = Ctx::new(OutputSink::Sink);
+        let tree = call(
+            super::nvs_core_xml_parse::HELPER,
+            &mut own,
+            &[document.get()],
+        )
+        .expect("a well-formed document");
+        let past = most_past_the_limit(|ctx| {
+            if let Ok(text) = call(super::nvs_core_xml_node_source::HELPER, ctx, &[tree]) {
+                assert!(
+                    text.as_text()
+                        .is_some_and(|text| text.ends_with("<b></b><c></c></r>")),
+                    "the children are in document order"
+                );
+                dropped(text);
+            }
+        });
+        dropped(tree);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
     }
 
     /// The deadline is found inside the walk, with elements still open. Each

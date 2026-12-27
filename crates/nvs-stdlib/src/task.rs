@@ -578,15 +578,24 @@ nvs_runtime::nvs_helper! {
         // The keys stay here, borrowed from the subject, because a job is
         // `'static` and cannot hold one; what a job carries is the *rendered*
         // key, and only where the callback declared a parameter for it.
-        let mut keys = Vec::new();
-        let mut jobs: Vec<Job> = Vec::new();
+        //
+        // Both lists and each job's own box are asked of the memory limit
+        // first. A box has what its job captures: the rendered key, the
+        // callback and the element.
+        let count = base.count();
+        let each = size_of::<nvs_runtime::SlotKey>()
+            + size_of::<Job>()
+            + size_of::<(Option<nvs_runtime::NvsStr>, Value, Value)>();
+        nvs_runtime::affordable(count.checked_mul(each), "Core\\Task::map")?;
+        let mut keys = Vec::with_capacity(count);
+        let mut jobs: Vec<Job> = Vec::with_capacity(count);
         let mut from = 0usize;
         let slots = std::iter::from_fn(|| {
             let slot = base.next_slot(from)?;
             from = slot + 1;
             Some(slot)
         });
-        nvs_runtime::bounded_loop(ctx, "Core\\Task::map", slots, |_ctx, slot| {
+        nvs_runtime::bounded_loop(ctx, "Core\\Task::map", slots, |ctx, slot| {
             let value = base
                 .value_at(slot)
                 .expect("next_slot only names live entries");
@@ -597,6 +606,11 @@ nvs_runtime::nvs_helper! {
             // reaches releases it by being dropped — the module doc's own
             // paragraph on what a job owns.
             let rendered = wants_key.then(|| key.to_str().to_owned());
+            // The key of a list is a new text, which asks the memory limit
+            // itself. A refused one is empty, and no callback may see it.
+            if wants_key && let Some(fault) = ctx.memory_breach() {
+                return Err(fault);
+            }
             keys.push(key);
             jobs.push(Box::new(move |ctx: &mut Ctx| {
                 let Some(text) = rendered else {
@@ -614,7 +628,8 @@ nvs_runtime::nvs_helper! {
         })?;
 
         let answers = run_group(ctx, jobs, bounds, "Core\\Task::map")?;
-        let mut out = NvsArray::new();
+        // The whole store at once, so no old one is there beside a new one.
+        let mut out = NvsArray::with_capacity(answers.len());
         for (key, answer) in keys.into_iter().zip(answers) {
             crate::arr::store_at(&mut out, key, answer);
         }
@@ -1198,6 +1213,36 @@ mod tests {
             from = slot + 1;
         }
         entries
+    }
+
+    /// `map` keeps a key and a job per element until the group ends, and each
+    /// is counted against the memory limit before it is made.
+    // covers: Core\Task::map
+    #[test]
+    #[cfg_attr(miri, ignore = "it maps 131,072 elements many times")]
+    fn the_jobs_of_a_long_array_stop_at_the_memory_limit() {
+        let mut subject = NvsArray::new();
+        for value in 0..1_i64 << 17 {
+            subject.append(Value::int(value));
+        }
+        let subject = OwnedValue::from(subject);
+        let _installed = nvs_runtime::host::install(&SERIAL);
+        let past = [callable_of(1, times_ten), callable_of(2, names_the_key)].map(|callback| {
+            let past = crate::tests::limit::most_past_the_limit(
+                super::nvs_core_task_map::HELPER,
+                &[subject.get(), callback, Value::null(), Value::null()],
+            );
+            #[expect(
+                unsafe_code,
+                reason = "the test owns the last reference to the callable"
+            )]
+            drop(unsafe { OwnedValue::from_raw(callback) });
+            past
+        });
+        assert!(
+            past.iter().all(|most| *most < 512 << 10),
+            "bytes past the limit, without and with the key: {past:?}"
+        );
     }
 
     /// `map` answers each callback's result under the subject's own key and in

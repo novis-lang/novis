@@ -13718,6 +13718,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/group.rs",
+      "path": "the places of the children of one group of tasks are counted against the memory limit before the first child starts",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/group.rs::the_places_of_many_children_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/placed.rs",
       "path": "the answer of a child on another core is encoded under the memory limit",
       "state": "guarded",
@@ -13746,6 +13755,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/callable.rs",
+      "path": "a call with `...` reads only as many entries of its array as the callable has parameters",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/callable.rs::a_spread_of_a_long_array_reads_only_the_declared_arguments"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/capability.rs",
       "path": "a path longer than any system opens is refused before a door copies it",
       "state": "guarded",
@@ -13760,6 +13778,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-runtime/src/ctx/output.rs::a_text_written_to_a_sink_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/dispatch.rs",
+      "path": "a long argument list of a call by name is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/dispatch.rs::a_long_argument_list_of_a_call_by_name_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14063,6 +14090,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/decimal.rs",
+      "path": "the shares of an amount are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/decimal.rs::the_shares_of_many_ratios_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/encoding.rs",
       "path": "an encoded and a decoded text is counted against the memory limit before it is built",
       "state": "guarded",
@@ -14114,6 +14150,24 @@
       "guards": [
         "test:crates/nvs-ssh/src/sftp.rs::the_names_of_a_reply_are_read_one_at_a_time",
         "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::a_reply_of_many_short_names_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/heap.rs",
+      "path": "a loop over a heap counts its two copies of the entries against the memory limit before it makes them",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/heap.rs::a_walk_of_a_large_heap_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/heap.rs",
+      "path": "the sort of a loop over a heap reads the deadline once per entry",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/heap.rs::a_walk_of_a_heap_ends_at_the_deadline"
       ]
     },
     {
@@ -14507,6 +14561,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/script.rs",
+      "path": "the names of an `arguments` map are compared with no copy, and the error quotes only the first unknown ones",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/script.rs::the_names_of_a_large_arguments_map_are_not_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/signature.rs",
       "path": "the document and the token of a signature are counted against the memory limit",
       "state": "guarded",
@@ -14557,6 +14620,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/str.rs::a_table_of_a_search_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/task.rs",
+      "path": "the keys and the jobs of a mapped array are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/task.rs::the_jobs_of_a_long_array_stop_at_the_memory_limit"
       ]
     },
     {
@@ -14622,6 +14694,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/xml.rs::an_escaped_text_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "the list of the children that wait to be written is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::the_children_of_a_wide_node_stop_at_the_memory_limit_while_it_is_written"
       ]
     },
     {

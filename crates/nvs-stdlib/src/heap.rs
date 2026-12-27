@@ -586,12 +586,16 @@ fn root(receiver: *mut ObjHeader, member: &str) -> Result<Value, Fault> {
 ///
 /// # Errors
 ///
-/// Whatever the ordering in force throws, plus [`store::borrow`]'s. `pending`
-/// and `out` own what they hold, so every element is released on that edge.
+/// Whatever the ordering in force throws, plus [`store::borrow`]'s, and the
+/// `FATAL` of the memory limit or the deadline. `pending` and `out` own what
+/// they hold, so every element is released on that edge.
 fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
     let member = nvs_runtime::sequence::ITERATE;
     let mut pending = {
         let entries = store::borrow(receiver, ENTRIES, &CLASS, member)?;
+        // Room for `pending` and for `out` below, before either is made.
+        let both = size_of::<OwnedValue>() + size_of::<Value>();
+        nvs_runtime::affordable(entries.count().checked_mul(both), label(member))?;
         let mut pending = Vec::with_capacity(entries.count());
         for index in 0..entries.count() {
             let Some(value) = entries.get_index(at(index)) else {
@@ -608,13 +612,16 @@ fn sorted(ctx: &mut Ctx, receiver: *mut ObjHeader) -> Result<NvsArray, Fault> {
         pending
     };
 
-    let mut out = NvsArray::new();
+    let mut out = NvsArray::with_capacity(pending.len());
     drain_into(ctx, receiver, member, &mut pending, &mut out)?;
     Ok(out)
 }
 
 /// Moves every element of `pending` into `out` in `pop` order, leaving
 /// whatever it has not moved in `pending`.
+///
+/// It reads the deadline once per element, because a heap with no comparator
+/// calls no program code that would. Cost: one relaxed load per element.
 fn drain_into(
     ctx: &mut Ctx,
     receiver: *mut ObjHeader,
@@ -629,6 +636,7 @@ fn drain_into(
         }
     };
     while let Some(last) = pending.pop() {
+        nvs_runtime::poll_deadline(ctx, label(member))?;
         if pending.is_empty() {
             keep(out, last);
             break;
@@ -1043,6 +1051,44 @@ mod tests {
                       compiled caller would do"
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    }
+
+    /// A heap of the ints below `count`.
+    fn heap_of(count: i64) -> Value {
+        let heap = natural();
+        let receiver = heap.obj_ptr().expect("a heap is an object");
+        store::edit(receiver, ENTRIES, &CLASS, "push", |entries| {
+            for value in 0..count {
+                entries.append(Value::int(value));
+            }
+        })
+        .expect("the heap has a store");
+        heap
+    }
+
+    /// A `foreach` copies the entries into two lists, and both are counted
+    /// against the memory limit before they are made.
+    #[test]
+    #[cfg_attr(miri, ignore = "it sorts 131,072 entries many times")]
+    fn a_walk_of_a_large_heap_stops_at_the_memory_limit() {
+        let heap = heap_of(1 << 17);
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let _ = sorted(ctx, heap.obj_ptr().expect("a heap is an object"));
+        });
+        release(heap);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
+    /// A `foreach` over a heap with no comparator calls no program code, so
+    /// the sort reads the deadline itself.
+    #[test]
+    fn a_walk_of_a_heap_ends_at_the_deadline() {
+        let heap = heap_of(64);
+        let mut ctx = Ctx::buffered();
+        ctx.expire_deadline();
+        let walked = sorted(&mut ctx, heap.obj_ptr().expect("a heap is an object"));
+        release(heap);
+        assert!(matches!(walked, Err(Fault::Fatal(_))), "the walk went on");
     }
 
     /// Pushing in the worst order still pops in ascending order — the whole

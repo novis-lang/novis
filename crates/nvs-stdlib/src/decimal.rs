@@ -686,6 +686,10 @@ nvs_runtime::nvs_helper! {
         // ratio written `1.0` would otherwise spend one of the 28 on a digit
         // that carries nothing.
         let magnitude = amount.abs().reduced();
+        nvs_runtime::affordable(
+            parts.checked_mul(size_of::<Decimal>()),
+            "Core\\Decimal::allocate",
+        )?;
         let mut shares: Vec<Decimal> = Vec::with_capacity(parts);
         let mut allocated = Decimal::zero();
         let mut from = 0usize;
@@ -1223,6 +1227,24 @@ mod tests {
             .map(ToString::to_string)
             .collect::<Vec<_>>()
             .join(" ")
+    }
+
+    /// The shares are counted against the memory limit before they are made.
+    // covers: Core\Decimal::allocate
+    #[test]
+    #[cfg_attr(miri, ignore = "it splits an amount into 65,536 parts many times")]
+    fn the_shares_of_many_ratios_stop_at_the_memory_limit() {
+        let mut many = NvsArray::new();
+        for _ in 0..1 << 16 {
+            many.append(decimal("1"));
+        }
+        let many = Value::array(many);
+        let past = crate::tests::limit::most_past_the_limit(
+            nvs_core_decimal_allocate::HELPER,
+            &[decimal("100.00"), many],
+        );
+        released(many);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
     }
 
     /// `rule:types/decimal`'s "splits a sum into parts that add back to it

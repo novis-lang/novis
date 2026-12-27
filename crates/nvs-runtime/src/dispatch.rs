@@ -832,7 +832,12 @@ impl std::fmt::Display for Callee<'_> {
 /// Runs `body` over the live entries of the array at `array`, in slot order,
 /// with the keys left out. Up to [`MAX_INLINE_ARGS`] entries are read into a
 /// stack array, so a call by name with an argument list allocates nothing.
-/// A longer list takes a heap vector.
+/// A longer list takes a heap vector, which is asked of the memory limit first.
+///
+/// # Errors
+///
+/// The `FATAL` of the memory limit for a list it has no room for, and whatever
+/// `body` returns.
 ///
 /// # Safety
 ///
@@ -848,8 +853,8 @@ impl std::fmt::Display for Callee<'_> {
 )]
 pub unsafe fn with_array_entries<R>(
     array: *mut crate::array::ArrayHeader,
-    body: impl FnOnce(&[Value]) -> R,
-) -> R {
+    body: impl FnOnce(&[Value]) -> Result<R, Fault>,
+) -> Result<R, Fault> {
     // SAFETY: the caller owns a reference to this live array. The handle only
     // reads it and must not run its own drop.
     let source = std::mem::ManuallyDrop::new(unsafe { crate::array::NvsArray::from_raw(array) });
@@ -867,7 +872,10 @@ pub unsafe fn with_array_entries<R>(
     if source.next_slot(from).is_none() {
         return body(&inline[..count]);
     }
-    let mut spilled = inline.to_vec();
+    let total = source.count();
+    crate::affordable(total.checked_mul(size_of::<Value>()), "a call by name")?;
+    let mut spilled = Vec::with_capacity(total);
+    spilled.extend_from_slice(&inline);
     while let Some(slot) = source.next_slot(from) {
         from = slot + 1;
         spilled.push(source.value_at(slot).expect("next_slot names a live entry"));
@@ -2178,6 +2186,32 @@ mod tests {
         let mut ctx = Ctx::buffered();
         ctx.set_runtime_error_class(ErrorClass::new(table, id));
         (ctx, kept)
+    }
+
+    /// A call by name reads the whole argument list, so a list longer than the
+    /// stack array is counted against the memory limit before it is copied.
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads 1,048,576 entries many times")]
+    fn a_long_argument_list_of_a_call_by_name_stops_at_the_memory_limit() {
+        let mut long = crate::NvsArray::new();
+        for value in 0..1_i64 << 20 {
+            long.append(Value::int(value));
+        }
+        let long = crate::OwnedValue::from(long);
+        let name = crate::OwnedValue::text("draw");
+        let mut most = 0;
+        for limit in (1..=16).map(|step: usize| step << 20) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            let called = crate::call(
+                nvs_call_erased_method::HELPER,
+                &mut ctx,
+                &[Value::int(1), name.get(), long.get()],
+            );
+            assert!(called.is_err(), "an `int` has no method");
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        assert!(most < 256 << 10, "bytes past the limit: {most}");
     }
 
     #[test]

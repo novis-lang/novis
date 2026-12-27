@@ -1781,17 +1781,25 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run and green: the tests of `graph.rs`, `cldr.rs` and `mail::receive`, and the new test of `row.rs`. Each new test was red before its fix.
 - Not run: every other test. These may be red: a test that copies or encodes a value very near its memory limit, a case with the text of the unknown-column error, and the `mail_parse` fuzz target. The proofs and stamps of the members named in the two change entries may be stale.
 
+**The slice of the eight suspects with the graph copy's cause.** All eight were real, and each new test was red before its fix.
+
+- On the old code, a group of 262,144 jobs held 31 to 38 MB past the limit (`run_as_children`, `crates/nvs-host/src/group.rs`). `Core\Task::map` itself held 8.8 MB for 131,072 elements. It has a vector.
+- The others have no vector, because each passed the limit by less than twice its input: a `foreach` over a heap 1 MB, `Core\Decimal::allocate` 1 MB, `Core\Xml\Node::source` 2 MB, a call by name with 2^20 arguments 24 MB, a call with `...` 1.5 MB, and the names of an `arguments` map 1.5 MB. A `foreach` over a heap with no comparator never read the deadline.
+- The queue of a group is the caller's own list now. The error for unknown names in an `arguments` map quotes the first 16 and counts the rest.
+- Run and green: the nine new tests, all tests of `group.rs`, and the older tests of `Core\Task::map` and `Core\Decimal::allocate` by name. Clippy is green.
+- Not run: every other test. These may be red: a test of a call by name or with `...` near its memory limit, and an allocation count of `Core\Task::map` (`crates/nvs-stdlib/tests/allocation_policy.rs`). The proofs and stamps of the features in the two change entries may be stale. The call with `...` and the start of an isolate have no change entry.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**It searched for the cause of the graph copy's hole, by reading alone, and found eight suspects.** It changed no
-code and ran no test, build or clippy. The first item of `### Next` has each suspect with its fix and its test.
+**The eight suspects with the graph copy's cause are fixed.** They are one commit, and `Core\Task::map` has a vector.
+The figures, the tests and what was not run are at the end of § *The record for the full gate*.
 
-- The session before it made `edc24cd34c`: a copy and an encode of a value, a long date pattern, the error for an
-  unknown column and a long delimiter line of a mail. Its figures are at the end of § *The record for the full gate*.
+- An ask is no reservation. In `Core\Task::map` the rendered keys used the room that was asked for the boxes, so a
+  loop that asks once and then makes other values must also stop at the first refusal.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1807,16 +1815,8 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: test and fix the eight suspects with the graph copy's cause.** Start at `crates/nvs-host/src/group.rs:572`. Each was read and none was run, so write its test red first. One commit may have them all.
-  - [ ] `Core\Task::map`, the largest by reading. `run_as_children` (`group.rs:572`) makes a `Slot`, a queue entry and an `Option<OpenSpawn>` per job with no ask, and `running` grows by one id per child started. Ask for all of them before the first one, and return `Outcome::Fatal` with the message that `refuse_the_rest` (`:726`) builds. Drop `queue` and `running` before `collect` (`:776`), so the list of answers takes room that was freed. A test in `group.rs` needs a `limit`, because each child is charged a stack of 1 MiB.
-  - [ ] The member itself (`crates/nvs-stdlib/src/task.rs:581`) makes `keys`, `jobs` and one box per job with no ask. The host `Serial` of its tests (`:953`) runs a group with no scheduler, so `most_past_the_limit` can measure the member alone.
-  - [ ] A `foreach` over a `Core\Heap` (`sorted`, `crates/nvs-stdlib/src/heap.rs:592`) copies every entry into `pending` with no ask. Make `out` with `NvsArray::with_capacity`, which asks, so no old store is there beside the new one.
-  - [ ] The same walk never reads the deadline where the heap has no comparator (`drain_into`, `heap.rs:618`). One `nvs_runtime::poll_deadline` per root ends it. `Ctx::expire_deadline` is what a test of `regex.rs` uses.
-  - [ ] `Core\Decimal::allocate` (`crates/nvs-stdlib/src/decimal.rs:689`) makes one share per ratio with no ask.
-  - [ ] `Core\Xml\Node::source` (`crates/nvs-stdlib/src/xml.rs:3828`) lists the children of a node in `order` and again in `steps` with no ask. Push them into `steps` and reverse that tail, so `order` goes, and ask for the growth.
-  - [ ] A call with `...`. `nvs_call_callable_array` (`crates/nvs-runtime/src/callable.rs:598`) reads the whole array into a list, and the call uses the first `callable_arity` entries alone. Read at most that many, after `require_callable`. The error for too few arguments keeps its count, because then every entry is read. `with_array_entries` (`crates/nvs-runtime/src/dispatch.rs:849`) does the same for a call by name and for `Core\Reflect`. Its three callers return a `Result`, so it can ask for the list and return the `FATAL`.
-  - Read and safe: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs` except `read_rows`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. `read_rows` (`db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so. Nobody doubted them.
-  - [ ] The start of an isolate. `entry_names_agree` (`crates/nvs-stdlib/src/script.rs:982`) copies each key of the `arguments` map with `NvsArray::keys()` and no ask. Compare the keys in the array instead, through `next_slot` and `slot_key`. The other callers of `NvsArray::keys()` that a search by text found look like tests.
+- [ ] **First: a search for the cause that `Core\Task::map` showed.** Start at `crates/nvs-stdlib/src/arr.rs:1`. An ask for a whole list is followed by a loop that makes other values, and the loop goes on after a refused one. Search each `affordable` with a `checked_mul` in `crates/nvs-stdlib/src` whose loop also makes an `NvsStr`, a `Box` or an object. This search was not made.
+  - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
   - The bytes that `Core\Time` parses with a pattern were not read for a copy with no ask. `render` and `compile` are done.
 - [ ] **Second: what the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/fields/address.rs:1`. They are `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`. The reader found no way from `crates` to `strip_charset_meta`.
 - [ ] **Third: a panic in an accept loop.** Start at `crates/nvs-cli/src/serve.rs:1868`. The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back.

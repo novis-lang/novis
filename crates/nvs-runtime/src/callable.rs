@@ -585,6 +585,11 @@ crate::nvs_helper! {
         let array = args[1].array_ptr().ok_or_else(|| {
             crate::helpers::wrong_tag("nvs_call_callable_array", Tag::Array, args[1])
         })?;
+        // Only the entries the callable declares a parameter for are read, so a
+        // long array costs no copy of it. Where there are fewer, all of them
+        // are read, and the error below has their count.
+        require_callable(args[0])?;
+        let arity = callable_arity(args[0])?;
         #[expect(
             unsafe_code,
             reason = "a Tag::Array argument owns a reference to a live \
@@ -595,9 +600,12 @@ crate::nvs_helper! {
         // subject handle does.
         let entries = unsafe {
             let source = std::mem::ManuallyDrop::new(crate::array::NvsArray::from_raw(array));
-            let mut entries = Vec::new();
+            let mut entries = Vec::with_capacity(arity.min(source.count()));
             let mut from = 0;
-            while let Some(slot) = source.next_slot(from) {
+            while entries.len() < arity {
+                let Some(slot) = source.next_slot(from) else {
+                    break;
+                };
                 from = slot + 1;
                 entries.push(source.value_at(slot).expect("next_slot names a live entry"));
             }
@@ -1393,6 +1401,45 @@ mod tests {
         assert!(
             message.contains("called as a proven callback"),
             "the trap names the proof: {message}"
+        );
+        #[expect(
+            unsafe_code,
+            reason = "the case owns the one reference `one_int_param` made"
+        )]
+        // SAFETY: as the reason says, and the table is dropped after it.
+        unsafe {
+            callable.release();
+        }
+        drop(table);
+    }
+
+    /// A call with `...` reads as many entries of the array as the callable has
+    /// parameters, so a long array costs no copy of it. Too few entries is
+    /// still an error with both counts.
+    #[test]
+    fn a_spread_of_a_long_array_reads_only_the_declared_arguments() {
+        let (table, callable) = one_int_param();
+        let mut long = crate::NvsArray::new();
+        for value in 0..1_i64 << 16 {
+            long.append(Value::int(value));
+        }
+        let long = crate::OwnedValue::from(long);
+        let empty = crate::OwnedValue::from(crate::NvsArray::new());
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(1 << 20);
+        let before = ctx.memory_used();
+        let spread = nvs_call_callable_array::HELPER;
+        let called = crate::call(spread, &mut ctx, &[callable, long.get()]);
+        let held = ctx.memory_peak().saturating_sub(before);
+        assert!(called.is_ok(), "the first entry is the `int` it declares");
+        assert!(held < 64 << 10, "the call held {held} bytes");
+
+        let few = crate::call(spread, &mut ctx, &[callable, empty.get()]);
+        assert!(few.is_err(), "it declares one parameter");
+        let message = ctx.take_pending().expect("the error has a sentence");
+        assert!(
+            message.contains("declares 1 parameter(s), 0 given"),
+            "{message}"
         );
         #[expect(
             unsafe_code,

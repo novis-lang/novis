@@ -116,7 +116,7 @@
 //! runs the child in the body below on any answer but a core.
 
 use std::cell::RefCell;
-use std::collections::VecDeque;
+use std::iter::Enumerate;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
@@ -567,10 +567,31 @@ impl Drop for Child {
 )]
 const STACK_CHARGE: isize = crate::stack::TASK_STACK_SIZE as isize;
 
+/// The jobs of a group that are not started yet, each with its position. It is
+/// the caller's own list, so the queue takes no memory of its own.
+type Queue = Enumerate<std::vec::IntoIter<Job>>;
+
+/// The message of the memory `FATAL` after a refused ask. `affords` recorded
+/// the breach, so the poll finds it.
+fn refusal_message(ctx: &Ctx) -> String {
+    match ctx.memory_breach() {
+        Some(nvs_runtime::Fault::Fatal(message)) => message.into_owned(),
+        _ => "the request's memory limit refused a group of tasks".to_owned(),
+    }
+}
+
 /// The module doc's § *2. The sequence, which is the whole guarantee*, which is
 /// `rule:concurrency/nothing-is-still-running-when-a-call-returns`.
+///
+/// **What it spends:** one slot, one id and one spawn record per job until the
+/// group ends. They are asked of the memory limit before the first child
+/// starts, so a group with too many jobs runs none of them.
 fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>) -> Outcome {
     let count = jobs.len();
+    let place = size_of::<Slot>() + size_of::<TaskId>() + size_of::<Option<OpenSpawn>>();
+    if !nvs_runtime::budget::affords(count.saturating_mul(place)) {
+        return Outcome::Fatal(refusal_message(ctx));
+    }
     let group = Rc::new(RefCell::new(Group {
         slots: (0..count).map(|_| Slot::default()).collect(),
         outstanding: 0,
@@ -578,8 +599,8 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
         fatal: None,
         exited: None,
     }));
-    let mut queue: VecDeque<(usize, Job)> = jobs.into_iter().enumerate().collect();
-    let mut running: Vec<TaskId> = Vec::new();
+    let mut queue: Queue = jobs.into_iter().enumerate();
+    let mut running: Vec<TaskId> = Vec::with_capacity(count);
     let mut spawns: Vec<Option<OpenSpawn>> = (0..count).map(|_| None).collect();
     let limit = bounds
         .limit
@@ -598,7 +619,7 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
     loop {
         // 1. Start what the limit allows.
         while ending.is_none() && group.borrow().outstanding < limit {
-            if queue.is_empty() {
+            if queue.len() == 0 {
                 break;
             }
             // The stack is asked for before the child exists, so a group of
@@ -609,7 +630,7 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
                 ending = Some(Ending::Threw);
                 break;
             }
-            let Some((index, job)) = queue.pop_front() else {
+            let Some((index, job)) = queue.next() else {
                 break;
             };
             // SAFETY: `Ctx::child` requires the parent to outlive the child and
@@ -650,7 +671,7 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
         }
 
         // 2. Are we there?
-        if group.borrow().outstanding == 0 && (ending.is_some() || queue.is_empty()) {
+        if group.borrow().outstanding == 0 && (ending.is_some() || queue.len() == 0) {
             break;
         }
 
@@ -693,11 +714,11 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
         if ending.is_none() && expired {
             ending = Some(Ending::TimedOut);
         }
-        if ending.is_some() && !queue.is_empty() {
+        if ending.is_some() {
             // Dropped rather than run: `rule:concurrency/nothing-is-still-running-when-a-call-returns` has already decided this call's
             // answer, and `Job`'s own docs carry the release obligation that
             // makes dropping one safe.
-            queue.clear();
+            queue.by_ref().for_each(drop);
         }
         if ending.is_some() {
             for id in running.drain(..) {
@@ -717,6 +738,9 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
         let wall = group.borrow().slots[index].wall;
         ctx.close_spawn(open, wall);
     }
+    // The list of answers takes the room these two gave back.
+    drop(queue);
+    drop(running);
     collect(ctx, &group, ending)
 }
 
@@ -726,19 +750,15 @@ fn run_as_children(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds, wake: Rc<Wake>
 fn refuse_the_rest(
     ctx: &Ctx,
     group: &Rc<RefCell<Group>>,
-    queue: &mut VecDeque<(usize, Job)>,
+    queue: &mut Queue,
     running: &mut Vec<TaskId>,
 ) {
     // Dropped unrun, which `Job`'s own docs make safe.
-    queue.clear();
+    queue.by_ref().for_each(drop);
     for id in running.drain(..) {
         cancel_task(id);
     }
-    // `affords` recorded the breach, so the poll finds it.
-    let message = match ctx.memory_breach() {
-        Some(nvs_runtime::Fault::Fatal(message)) => message.into_owned(),
-        _ => "the request's memory limit refused a task's stack".to_owned(),
-    };
+    let message = refusal_message(ctx);
     let mut group = group.borrow_mut();
     if group.fatal.is_none() {
         group.fatal = Some(message);
@@ -856,6 +876,9 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
 /// and nothing is running when it returns — trivially, because nothing ever ran
 /// anywhere but here.
 fn run_here(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds) -> Outcome {
+    if !nvs_runtime::budget::affords(jobs.len().saturating_mul(size_of::<Value>())) {
+        return Outcome::Fatal(refusal_message(ctx));
+    }
     let expires = bounds.deadline.map(|after| Instant::now() + after);
     let mut answers: Vec<Value> = Vec::with_capacity(jobs.len());
     let mut jobs = jobs.into_iter();
@@ -1479,6 +1502,59 @@ mod tests {
         assert!(
             seen.iter().all(|&over| over),
             "a child read only its own stack's bytes, under a ceiling the tree had crossed: {seen:?}"
+        );
+    }
+
+    /// The places of a group's children are counted against the memory limit
+    /// before the first child starts, so a group of many jobs ends there with
+    /// its `FATAL`. No job of it runs, on a scheduler or on the caller's own
+    /// context.
+    #[test]
+    #[cfg_attr(miri, ignore = "it makes a group of 262,144 jobs many times")]
+    fn the_places_of_many_children_stop_at_the_memory_limit() {
+        const JOBS: usize = 1 << 18;
+        const BOUNDS: Bounds = Bounds {
+            limit: Some(1),
+            deadline: None,
+        };
+        let jobs = || -> Vec<Job> {
+            (0..JOBS)
+                .map(|_| Box::new(|_: &mut Ctx| Value::null()) as Job)
+                .collect()
+        };
+        let past = [2_usize, 4, 8].map(|step| {
+            let limit = step << 20;
+            // Made before the context, so the list is not the request's.
+            let made = jobs();
+            let mut parent = ctx();
+            parent.set_memory_limit(limit);
+            let seen = Rc::new(std::cell::Cell::new((false, 0)));
+            let out = Rc::clone(&seen);
+            let mut sched = Scheduler::new();
+            sched.spawn(parent, TaskRoot::Request, move |ctx| {
+                let ended = matches!(group(ctx, made, BOUNDS), Outcome::Fatal(_));
+                out.set((ended, ctx.memory_peak().saturating_sub(limit)));
+            });
+            sched.run();
+            seen.get()
+        });
+        assert!(
+            past.iter().all(|&(ended, most)| ended && most < 256 << 10),
+            "whether each group was a FATAL, and its bytes past the limit: {past:?}"
+        );
+
+        let made = jobs();
+        let limit = 2 << 20;
+        let mut alone = ctx();
+        alone.set_memory_limit(limit);
+        assert!(matches!(
+            run_here(&mut alone, made, BOUNDS),
+            Outcome::Fatal(_)
+        ));
+        let past = alone.memory_peak().saturating_sub(limit);
+        assert!(
+            past < 256 << 10,
+            "bytes past the limit with no task: {past}"
         );
     }
 

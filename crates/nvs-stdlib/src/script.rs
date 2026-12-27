@@ -977,15 +977,16 @@ nvs_runtime::nvs_helper! {
 /// A value that is not an array at all names no parameter, so it reads here as
 /// a map with no keys: `null` is what a spawn with no `arguments:` passes, and
 /// anything else is a value only `Core\Script::arguments()` could have wanted.
+///
+/// The keys are read where the map has them, so a map with many entries costs
+/// no copy of them. The error quotes the first [`UNKNOWN_SHOWN`] unknown names
+/// and counts the rest.
 pub(crate) fn entry_names_agree(site: &str, names: &[String], map: Value) -> Result<(), String> {
-    let keys = match map.array_ptr() {
-        Some(ptr) => crate::arr::borrowed(ptr).keys(),
-        None => Vec::new(),
-    };
+    let map = map.array_ptr().map(crate::arr::borrowed);
     let missing: Vec<&str> = names
         .iter()
         .map(String::as_str)
-        .filter(|name| !keys.iter().any(|key| key.as_slice() == name.as_bytes()))
+        .filter(|name| !map.as_ref().is_some_and(|map| map.has_key(name.as_bytes())))
         .collect();
     if !missing.is_empty() {
         return Err(format!(
@@ -993,19 +994,42 @@ pub(crate) fn entry_names_agree(site: &str, names: &[String], map: Value) -> Res
             missing.join("`, `")
         ));
     }
-    let unknown: Vec<String> = keys
-        .iter()
-        .filter(|key| !names.iter().any(|name| name.as_bytes() == key.as_slice()))
-        .map(|key| nvs_runtime::quoted(&String::from_utf8_lossy(key)).to_string())
-        .collect();
+    let mut unknown: Vec<String> = Vec::new();
+    let mut more = 0usize;
+    if let Some(map) = &map {
+        let mut from = 0usize;
+        while let Some(slot) = map.next_slot(from) {
+            from = slot + 1;
+            let Some(key) = map.key_at(slot) else {
+                continue;
+            };
+            if names.iter().any(|name| name.as_bytes() == key.as_bytes()) {
+                continue;
+            }
+            if unknown.len() == UNKNOWN_SHOWN {
+                more += 1;
+                continue;
+            }
+            let key = String::from_utf8_lossy(key.as_bytes());
+            unknown.push(nvs_runtime::quoted(&key).to_string());
+        }
+    }
     if !unknown.is_empty() {
+        let rest = match more {
+            0 => String::new(),
+            more => format!(" and {more} more"),
+        };
         return Err(format!(
-            "`{site}`: `arguments:` holds `{}`, which the entry does not declare",
+            "`{site}`: `arguments:` holds `{}`{rest}, which the entry does not declare",
             unknown.join("`, `")
         ));
     }
     Ok(())
 }
+
+/// How many names that the entry does not declare the error of
+/// [`entry_names_agree`] quotes.
+const UNKNOWN_SHOWN: usize = 16;
 
 nvs_runtime::nvs_helper! {
     /// `spawn script Class::method with(output: …)` — `rule:security/isolate-shares-nothing`'s
@@ -2189,6 +2213,41 @@ mod tests {
             assert_eq!(NvsObj::refcount_of(object), 1, "the throw's own is left");
         }
         assert_eq!(thrown.message(), "the store said no");
+    }
+
+    /// The names of an `arguments:` map are compared where the map has them, so
+    /// a map with many entries costs no copy of its keys. The error quotes only
+    /// the first of the unknown ones.
+    #[test]
+    fn the_names_of_a_large_arguments_map_are_not_copied() {
+        let agree = |names: &[&str], map: Value| {
+            let names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
+            super::entry_names_agree("spawn script Shop::run", &names, map)
+        };
+        let mut map = nvs_runtime::NvsArray::new();
+        for value in 0..1_i64 << 16 {
+            map.append(Value::int(value));
+        }
+        let map = nvs_runtime::OwnedValue::from(map);
+        let mut ctx = Ctx::buffered();
+        ctx.set_memory_limit(1 << 20);
+        let before = ctx.memory_used();
+        let refused = agree(&["0"], map.get()).expect_err("the entry declares one of the names");
+        let held = ctx.memory_peak().saturating_sub(before);
+        drop(ctx);
+        assert!(held < 64 << 10, "the comparison held {held} bytes");
+        assert!(
+            refused.contains("holds `1`, `2`") && refused.contains("and 65519 more"),
+            "the first names and the count of the rest: {refused}"
+        );
+
+        let missing = agree(&["id"], map.get()).expect_err("the map has no such name");
+        assert!(
+            missing.contains("no entry for parameter(s) `id`"),
+            "{missing}"
+        );
+        assert_eq!(agree(&[], Value::null()), Ok(()));
+        assert!(agree(&["id"], Value::null()).is_err());
     }
 
     /// The layout the report is built against is the one its accessors read —

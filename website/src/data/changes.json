@@ -5,6 +5,25 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Task::map"
+      ],
+      "text": "`Core\\Task::map` now checks the `memory` limit before it starts the first task. Before, a request could use more memory than its limit. An array with 262,144 elements used about 38 MB more."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Heap::pop",
+        "Core\\Decimal::allocate",
+        "Core\\Xml\\Node::source",
+        "Core\\Reflect\\ClassInfo::call"
+      ],
+      "text": "These features now check the `memory` limit before they copy a long list. Before, they could use a few megabytes more than the limit. A `foreach` over a large `Core\\Heap` now also stops at the time limits of the request."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Serialize::encode",
         "Core\\Task::all",
         "Core\\Cache\\Store::put"
