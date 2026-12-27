@@ -456,6 +456,12 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+The full gate of the ticker (f50eb96f50) and of the queue workers that start again may be red in these. None of them ran:
+
+- `data/rules/` for `rule:http-server/containment-does-not-end-at-the-helper` and `rule:config/an-entry-runs-on-a-server-event`.
+- The proofs and stamps of the `[[schedule]]` and `[queue]` pages.
+- The other tests of `nvs-server` and `nvs-cli`, such as the rest of `worker.rs` and `serve_isolation.rs`, and `accept_share.rs`, whose crew follows a reload.
+
 The full gate of the accept loop that starts again (407797ed26) may be red in these. None of them ran:
 
 - The cases of `crates/nvs-cli/tests/serve_isolation.rs`, and each test of a drain, a stop or a reload of `[metrics] listen`, because both loops run inside `kept_accepting` now.
@@ -1894,23 +1900,22 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did. It made one fix in one commit, with one `guarded` row. No input that causes such a panic is known, so it is no hole and has no entry and no vector.
+What the last session did. It made one fix in one commit, and it widened one `guarded` row. No input that causes such a panic is known, so it is no hole and has no entry and no vector.
 
-**A panic ends neither the schedule ticker nor a push of the metrics or the traces.**
+**A panic ends no queue worker, no crew, no sealing of the spool and no freeing of replaced programs.** The row of the ticker and the pushes covers them now.
 
-- `tick_on_this_core` (`crates/nvs-server/src/schedule.rs`) catches a panic per pass. The roster, the `start` entries that ran and the reloads it saw stay, and the next pass starts after 100 ms.
-- A fired run that panics outside its isolate is a failure now, so an `on = "failed"` entry runs for it.
-- `kept_pushing` (`crates/nvs-cli/src/serve/exporters.rs`) starts a push again. The watcher catches a panic of one reload and keeps its exporters. That catch has no test.
-- By reading: a pass that panics while it answers a due entry leaves that entry due. The entries after it wait until the panic ends.
+- `kept_claiming` (`crates/nvs-cli/src/worker.rs`) starts a worker again after five seconds with a new connection, also under `nvs run`. By reading, the job it had claimed is claimed again after `[queue] visibility`.
+- `Crew::keep` catches a panic of one reload, keeps the running workers and tries the same snapshot again after a second.
+- `kept_until_drained` (`crates/nvs-cli/src/serve.rs`) replaces `kept_pushing`. The pushes, `seal_the_spool` and `free_replaced_units` run in it. The last two have no test of their own with a panic.
+- The line "arming N queue workers" uses `announce!`. By reading, a closed standard output could end a core at the start before.
 
-Four new tests ran by name and are green, and so are the other tests of `schedule.rs` and the two of `kept_accepting`. Clippy over the whole tree is green. Not run: every other test of `nvs-server` and `nvs-cli`. These may be red:
+**The reload of `[metrics] listen` with both outputs closed has its test**, `a_closed_standard_output_does_not_stop_the_reloads_of_the_scrape_port`. It was red with `println!` in the line of `scraping`, and it is green. `Server::boot` with `heard` false closes both pipes now.
 
-- `data/rules/` for `rule:http-server/containment-does-not-end-at-the-helper` and `rule:config/an-entry-runs-on-a-server-event`.
-- The proofs and stamps of the `[[schedule]]` pages.
+Three new tests ran by name and are green, and so are the two of the pushes, the two of `kept_accepting`, two older ones of the queue worker and `a_closed_standard_error_does_not_end_the_accept_loop`. Clippy over the whole tree is green. What was not run is in § *What may be red*.
 
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last three sessions.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last four sessions.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1937,10 +1942,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
   - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
-- [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve.rs:1834`.
-  - The ticker, the pushes and the watcher of the exporters are done. A panic in `crew.keep`, `seal_the_spool` or `free_replaced_units` still ends that task on its core. No such panic is known. `kept_running` in the same file is the shape of a fix.
-  - Not read: whether the drop of a `Ctx` can panic outside `catch_unwind`.
-- [ ] **First: what is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:442`.
+- [ ] **First: what is left of the server's long-lived tasks.** Start at `crates/nvs-host/src/worker.rs:1473`.
+  - `receive`, the task that starts placements on a serving core, has no catch. By reading, a panic there ends it while its inbox stays in the set, so a later placement on that core waits and nothing starts it. Its end also cancels every placement it started. No such panic is known. `run_core` in the same file runs it too. `kept_running` (`crates/nvs-cli/src/serve.rs`) is the shape of a fix, and `live` must stay across the panic.
+  - The tasks that `crates/nvs-cli/src/serve.rs` spawns itself are done: the ticker, the pushes, the watcher of the exporters, the crew, its workers, the sealing and the freeing.
+  - Not read: whether the drop of a `Ctx` (`crates/nvs-runtime/src/ctx/mod.rs:1887`) can panic outside `catch_unwind`.
+- [ ] **Second: what is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:442`.
   - Read by an earlier session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
   - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
@@ -2000,9 +2006,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - A test of a refusal of `Core\Markdown\Live`.
   - `mail/css.rs` and `html_block` of `markdown/from_html.rs` use the bounded `source_with` now, with no test of their own.
   - `rule:core-classes/markdown-chunks` was not read for a text that the new asks make wrong.
-- [ ] **Second: a search for the cause of the closed standard error.** Start at `crates/nvs-cli/tests/serve_isolation.rs:112`.
-  - The five lines of `serve/exporters.rs` and the one of `arm_roster` (`serve.rs`) use `announce!` now. A test is missing. `Server::boot` with `heard` false closes standard error alone: let its reader of standard output end too, reload `[metrics] listen` twice, and check that the second port answers.
-  - The other `println!` calls of `serve.rs` were judged to run at the start alone, from a search by text.
 - [ ] **The rest of the search for the event stream's cause, and of the server's reader.** Start at `crates/nvs-stdlib/src/io.rs:1`.
 
   - Settled by the session alone, by reading: a child on another core whose parent left is cancelled and was not seen to escape its request's tree (`Posted::abandon`). A mail account's place goes back in the `Drop` of `Connection`. `captures` of the debug viewer has one thread behind a flag and reads at most 1 MiB per reply. The accept loops of the viewer and of the reload endpoint go on after an error.
@@ -2066,7 +2069,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
 - The error of `Core\Test::assertEqualsDeep` past 64 levels writes the whole path, also the array keys below a `secret` property. Only the values are redacted. Read in the code, not run.
 
-- A panic beneath a queue worker and outside its job ends that worker's task, and `Crew::keep` (`crates/nvs-cli/src/worker.rs`) starts none again before the configuration changes. No such panic is known. Read in the code, not run.
+- The first scrape after a reload that adds `[metrics]` may be a `200` with no series. It was seen once in a test. Whether it is meant was not looked at.
 
 - `outbound_client` (`crates/nvs-stdlib/src/lib.rs:777`) panics with "had already been built" where another test of the same process built the outbound TLS client first. So `an_open_of_a_silent_server_ends_at_the_written_timeout` may be red in a filtered `cargo test`, and it is green alone. Which test builds the client first was not looked for.
 
