@@ -1772,13 +1772,22 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run by name and green: the two new tests and `a_long_url_of_an_image_stops_at_the_memory_limit`. Clippy is green.
 - Not run: every other test of `markdown`, the known-bug catalogue, the parser's own unit tests, of which two in `linklabel.rs` changed, and the Markdown fuzz targets. The proofs and stamps of the three members may be stale.
 
+**The slice of the graph copy, the date pattern, the unknown column and the mail's delimiter line.**
+
+- On the old code, a copy or an encode of a list of 2^20 integers held 32.5 MB past the limit. 262,144 objects held 5.8 to 6.1 MB, and with the arrays of an encode past its own limit 12.4 MB. A key of 6 MiB held 5.2 MB. The walk in `crates/nvs-runtime/src/graph.rs` asks for its two lists, for the table of the objects, for the table of the walked arrays and for the table of the literal keys now. The encoder copies no name before it writes it.
+- On the old code, a date pattern of 1 MiB held 37 MB past the limit and a literal of 6 MiB up to 13.6 MB. The error for an unknown column of a row with 64 names of 64 KiB held 11.5 MB. The program writes the pattern and the names, so both are judged no hole and have no vector.
+- On the old code, a mail of 119 KB with 300 parts read 30 MB for the end of one delimiter line. The memo of `seek` keeps the whole delimiter now. A debug build counts these bytes (`line_bytes`, `vendor/mail-parser/src/growth.rs`).
+- Judged safe: `Filter::toString`, which `a_filter_and_a_write_stop_at_the_memory_limit` runs, and the depth of a PostgreSQL array, which stops at 6 levels (`crates/nvs-db/src/pg.rs:2448`, by reading).
+- Run and green: the tests of `graph.rs`, `cldr.rs` and `mail::receive`, and the new test of `row.rs`. Each new test was red before its fix.
+- Not run: every other test. These may be red: a test that copies or encodes a value very near its memory limit, a case with the text of the unknown-column error, and the `mail_parse` fuzz target. The proofs and stamps of the members named in the two change entries may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**Each text that the Markdown parser builds itself, and the open text of `Core\Markdown::live`, stop at the memory limit.** It is one commit with a vector.
+**A copy and an encode of a value, a long date pattern and the error for an unknown column stop at the memory limit. A long delimiter line of a mail is read once.** It is one commit with two vectors.
 
 - The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
@@ -1797,13 +1806,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the weaker copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/ldap/search.rs:929`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
-  - `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
-  - Not settled: the depth of a PostgreSQL array in `column_value` (`db/column.rs:219`), and the `walked` table of `encode_within` (`crates/nvs-runtime/src/graph.rs:1274`).
-- [ ] **Second: a long delimiter line of a mail is read once per part.** Start at `vendor/mail-parser/src/parser/builder.rs:1058`.
-  - On a memo hit, `seek` calls `delimiter_at`, and `line_after` (`parser/delimiter.rs`) reads to the end of that line. The mail: an outer multipart, a child whose delimiters are mid-line only, with many small parts, and then one line `--outer ` with megabytes and no line feed.
-  - By the reader's trace it costs up to 1,000 parts times the size of the mail, with no charge to `failed_scans`. Not run. A fix may keep the found `Delimiter` in the memo.
-  - The reader found nothing else there, and no way from `crates` to `strip_charset_meta`. It did not read `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`.
+- [ ] **First: a search for the cause of the graph copy's hole.** Start at `crates/nvs-stdlib/src/arr.rs:1`. The walk of `graph.rs` made a `Vec::with_capacity(array.count())` for the keys and the values with no ask. Search `Vec::with_capacity(…count())`, `.collect()` over an array's slots, and `NvsArray::keys()`, which copies each key, in `crates/nvs-stdlib/src` and `crates/nvs-runtime/src`. This search was not made.
+  - The bytes that `Core\Time` parses with a pattern were not read for a copy with no ask. `render` and `compile` are done.
+- [ ] **Second: what the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/fields/address.rs:1`. They are `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`. The reader found no way from `crates` to `strip_charset_meta`.
 - [ ] **Third: a panic in an accept loop.** Start at `crates/nvs-cli/src/serve.rs:1868`. The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back.
   - A panic in the accept loop would end that core's loop, and nothing says so, because `stopped` is set on `Err` alone. The metrics listener (`crates/nvs-server/src/prometheus.rs:131`, `crates/nvs-cli/src/serve/exporters.rs:243`) runs each connection on that loop itself. No panic there is known. A guard that sets `stopped` on an unwind would close it.
   - Not read: `serve.rs` of `nvs-server` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted`, `otlp.rs`, `schedule.rs`, and whether the drop of a `Ctx` can panic outside `catch_unwind`.

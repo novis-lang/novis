@@ -13794,6 +13794,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/graph.rs",
+      "path": "the entries, the records and the keys that a copy or an encode of a value keeps are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/graph.rs::a_copy_and_an_encode_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/helpers.rs",
       "path": "the error of a missing array key quotes only the start of the key",
       "state": "guarded",
@@ -13947,6 +13956,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cldr.rs",
+      "path": "the pieces of a date pattern and the text it renders are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cldr.rs::a_long_pattern_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cli.rs",
       "path": "each row of a live region and the caption of a progress bar are counted against the memory limit before they are copied",
       "state": "guarded",
@@ -14005,6 +14023,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/db/bind.rs::the_bound_values_of_a_statement_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/row.rs",
+      "path": "the error that lists every column of a row is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/row.rs::an_unknown_column_of_a_wide_row_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14246,6 +14273,15 @@
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_recipients_and_the_references_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_composed_and_a_signed_message_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/receive.rs",
+      "path": "a long delimiter line of a mail is read once and not once per part",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/receive/tests.rs::a_long_delimiter_line_is_read_once_and_not_once_per_part"
       ]
     },
     {

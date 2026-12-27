@@ -682,25 +682,47 @@ pub(super) fn column_name<'a>(
 }
 
 /// The throw for an unknown column name, with the names that would have
-/// worked — the one thing a caller holding a misspelling wants next.
+/// worked — the one thing a caller holding a misspelling wants next. It is the
+/// memory limit's `FATAL` where the request has no room for the names, because
+/// a statement may name many columns with long aliases.
 pub(super) fn unknown_column(class: &str, member: &str, name: &[u8], columns: &NvsArray) -> Fault {
-    let known: Vec<String> = columns
-        .keys()
-        .iter()
-        .map(|key| String::from_utf8_lossy(key).into_owned())
-        .collect();
-    Fault::thrown_as(
-        ThrownClass::Logic,
-        format!(
-            "{class}::{member}: no column is named `{}` — this row has {}",
-            nvs_runtime::quoted(&String::from_utf8_lossy(name)),
-            if known.is_empty() {
-                "none at all".to_owned()
-            } else {
-                known.join(", ")
-            }
-        ),
-    )
+    use nvs_runtime::SlotKey;
+
+    let names = || {
+        let mut from = 0;
+        std::iter::from_fn(move || {
+            let slot = columns.next_slot(from)?;
+            from = slot + 1;
+            columns.slot_key(slot)
+        })
+    };
+    let mut message = format!(
+        "{class}::{member}: no column is named `{}` — this row has ",
+        nvs_runtime::quoted(&String::from_utf8_lossy(name)),
+    );
+    let listed = names().fold(0_usize, |sum, key| {
+        sum.saturating_add(match key {
+            // The most digits an `int` has, and its sign.
+            SlotKey::Index(_) => 20 + ", ".len(),
+            SlotKey::Str(name) => name.as_bytes().len() + ", ".len(),
+        })
+    });
+    if let Err(refused) = crate::regex::grow(&mut message, listed, member) {
+        return refused;
+    }
+    for (at, key) in names().enumerate() {
+        if at > 0 {
+            message.push_str(", ");
+        }
+        match key {
+            SlotKey::Index(index) => message.push_str(&index.to_string()),
+            SlotKey::Str(name) => message.push_str(&String::from_utf8_lossy(name.as_bytes())),
+        }
+    }
+    if columns.is_empty() {
+        message.push_str("none at all");
+    }
+    Fault::thrown_as(ThrownClass::Logic, message)
 }
 
 /// The value at one column *position*, counted from zero over the server's own
@@ -1363,6 +1385,23 @@ mod tests {
                       handed, and nothing else holds it"
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    }
+
+    /// The error for an unknown column lists every column of the row, and a statement may name
+    /// them with long aliases.
+    // covers: Core\Db\Row::get
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn an_unknown_column_of_a_wide_row_stops_at_the_memory_limit() {
+        let mut columns = NvsArray::new();
+        for at in 0..64 {
+            let name = format!("{at}{}", "c".repeat(64 << 10));
+            columns.set(NvsStr::new(name.as_bytes()), Value::null());
+        }
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(unknown_column(ROW_NAME, "get", b"missing", &columns));
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
     }
 
     /// **`Core\Db\Column::name` answers the label the server described**, which

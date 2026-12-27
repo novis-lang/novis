@@ -5,6 +5,26 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Serialize::encode",
+        "Core\\Task::all",
+        "Core\\Cache\\Store::put"
+      ],
+      "text": "These methods now check the `memory` limit before they read the entries of a value. Before, a request could use more memory than its limit. A list of 1,000,000 numbers used 32 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse"
+      ],
+      "text": "A mail with a very long line after a part no longer makes the parser read that line once for each part. Before, such a mail could keep a CPU core busy for much longer than its size needs."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtml",
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown::live"

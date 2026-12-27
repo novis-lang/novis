@@ -29,6 +29,24 @@ std::thread_local! {
     static STATE: Cell<State> = const { Cell::new(IDLE) };
 }
 
+#[cfg(debug_assertions)]
+std::thread_local! {
+    static LINE_BYTES: Cell<usize> = const { Cell::new(0) };
+}
+
+/// Adds to [`line_bytes`].
+#[cfg(debug_assertions)]
+pub(crate) fn count_line(bytes: usize) {
+    LINE_BYTES.with(|cell| cell.set(cell.get().saturating_add(bytes)));
+}
+
+/// The bytes this thread read to find the ends of delimiter lines. A debug build counts them for
+/// the test that no long line is read once per part.
+#[cfg(debug_assertions)]
+pub fn line_bytes() -> usize {
+    LINE_BYTES.with(Cell::get)
+}
+
 /// Runs `call`, and stops each parse inside it once `may_grow` returns `false`.
 ///
 /// The state that was there before is back on every way out, so calls may nest.

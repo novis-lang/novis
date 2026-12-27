@@ -45,10 +45,13 @@ struct Encoded {
     resume: Option<Delimiter>,
 }
 
+/// Novis patch: `found` is the whole delimiter and not its line alone. The end of its line may be
+/// megabytes away, and each part that uses the memo would look for it again.
 #[derive(Debug, Clone, Copy)]
 struct SeekMemo {
     from: u32,
     line: u32,
+    found: Option<Delimiter>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -796,6 +799,7 @@ impl<'p, 'd> Builder<'p, 'd> {
         self.seek_memo = Some(SeekMemo {
             from: from as u32,
             line: found.map_or(NONE, |delimiter| delimiter.line as u32),
+            found,
         });
     }
 
@@ -1062,9 +1066,7 @@ impl<'p, 'd> Builder<'p, 'd> {
         if let Some(memo) = self.seek_memo
             && memo.covers(src, from)
         {
-            return (memo.line != NONE)
-                .then(|| self.delimiter_at(src, memo.line as usize))
-                .flatten();
+            return memo.found;
         }
         self.scan_delimiter(src, from)
     }

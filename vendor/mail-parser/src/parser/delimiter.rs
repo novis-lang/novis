@@ -94,9 +94,13 @@ fn strip_boundary<'a>(line: &'a [u8], boundary: &[u8]) -> Option<&'a [u8]> {
 }
 
 fn line_after(raw: &[u8], from: usize) -> usize {
-    raw.get(from..)
+    let next = raw
+        .get(from..)
         .and_then(|tail| memchr(b'\n', tail))
-        .map_or(raw.len(), |pos| from + pos + 1)
+        .map_or(raw.len(), |pos| from + pos + 1);
+    #[cfg(debug_assertions)]
+    crate::growth::count_line(next.saturating_sub(from));
+    next
 }
 
 #[cfg(test)]

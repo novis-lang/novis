@@ -424,6 +424,29 @@ fn broken_multiparts_stop_scanning_after_their_bound() {
     assert_eq!(files(60), 0);
 }
 
+/// The delimiters of the inner multipart are in the middle of a line, so each part asks for the next
+/// one at the start of a line. That is the outer one, and its line is long. The parser reads that
+/// line once and not once per part.
+#[test]
+#[cfg(debug_assertions)]
+fn a_long_delimiter_line_is_read_once_and_not_once_per_part() {
+    const PARTS: usize = 300;
+    const LINE: usize = 100_000;
+    let mut raw = String::from(
+        "Content-Type: multipart/mixed; boundary=outer\r\n\r\n--outer\r\n\
+         Content-Type: multipart/mixed; boundary=inner\r\n\r\n",
+    );
+    for _ in 0..PARTS {
+        raw += "x--inner\r\nContent-Disposition: attachment; filename=f.bin\r\n\r\nx\r\n";
+    }
+    raw += "--outer ";
+    raw += &" ".repeat(LINE);
+    let before = mail_parser::growth::line_bytes();
+    assert_eq!(files_named_f(&raw), PARTS);
+    let read = mail_parser::growth::line_bytes() - before;
+    assert!(read < 4 * raw.len(), "{read} bytes of {} read", raw.len());
+}
+
 /// The parser makes a record of many bytes for each short header line, address and id.
 /// It asks the request's memory limit before each of its tables grows, so the request is stopped
 /// while it parses and not after.

@@ -90,7 +90,7 @@ use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::array::{NvsArray, SlotKey};
-use crate::budget::{ByteWriter, Stopped, affords, affords_growth};
+use crate::budget::{ByteWriter, Stopped, affords, affords_growth, table_growth};
 use crate::decimal::Decimal;
 use crate::object::{ClassDesc, ClassTable, Door, NvsObj, ObjHeader, instance_bytes};
 use crate::string::NvsStr;
@@ -347,6 +347,12 @@ fn refused_growth() -> GraphError {
 /// The identity map: one entry per distinct object reached.
 type Seen<N> = HashMap<*mut ObjHeader, N>;
 
+/// Whether the request can afford the table that the next insert into `map`
+/// makes, which is no new table while the map has room.
+fn affords_insert<K, V>(map: &HashMap<K, V>) -> bool {
+    affords(table_growth(map.len(), map.capacity(), size_of::<(K, V)>()))
+}
+
 /// An array or an object whose entries are not all walked yet.
 struct Holder<'c, N> {
     /// The source, with the reference the walk consumes. An adopted source is
@@ -585,9 +591,18 @@ fn enter<'c, C: Carrier>(
                 release(value);
                 return Ok(Entered::Leaf(carrier.scalar(Value::null())));
             }
+            // The two lists of the holder. They take as much as the array itself,
+            // or twice that for a list.
+            let array = borrow_array(value);
+            let lists = array
+                .count()
+                .saturating_mul(size_of::<SlotKey>() + size_of::<Value>());
+            if !affords(lists) {
+                release(value);
+                return Err(refused_growth());
+            }
             let outer = carrier.enter_array(depth);
             let adopted = carrier.adopt(value);
-            let array = borrow_array(value);
             let mut keys = Vec::with_capacity(array.count());
             let mut values = Vec::with_capacity(array.count());
             let mut slot = 0;
@@ -650,6 +665,10 @@ fn enter<'c, C: Carrier>(
             {
                 release(value);
                 return Err(GraphError(message));
+            }
+            if !affords_insert(seen) {
+                release(value);
+                return Err(refused_growth());
             }
             let adopted = carrier.adopt(value);
             let widened = value.is_widened();
@@ -759,7 +778,7 @@ impl<'a> Live<'a> {
         if let Some(copied) = self.keys.get(&bytes.as_ptr()) {
             return Some(copied.clone());
         }
-        if !crate::budget::affords(bytes.len()) {
+        if !affords(bytes.len()) || !affords_insert(&self.keys) {
             return None;
         }
         let copied = NvsStr::new(bytes);
@@ -1036,6 +1055,8 @@ struct Encode {
     /// so no address is used again. **What it spends:** one entry per array of
     /// a value too large to keep, until the encode ends.
     walked: HashMap<*mut crate::ArrayHeader, u32>,
+    /// Whether the memory ceiling refused the growth of [`Encode::walked`].
+    refused: bool,
     /// The deepest level met since the last [`Carrier::enter_array`].
     deepest: u32,
 }
@@ -1080,8 +1101,7 @@ impl Encode {
             }
             SlotKey::Str(name) => {
                 self.put_byte(1);
-                let name = name.as_bytes().to_vec();
-                self.blob(&name);
+                self.blob(name.as_bytes());
             }
         }
     }
@@ -1167,8 +1187,7 @@ impl Carrier for Encode {
 
     fn open_object(&mut self, class: &ClassDesc, _adopted: Option<Value>) -> usize {
         self.put_byte(node::OBJECT);
-        let name = class.name().as_bytes().to_vec();
-        self.blob(&name);
+        self.blob(class.name().as_bytes());
         let written = written_slots(class);
         self.varint(length(written.clone().count()));
         // Every declared property's name, *before* any of their values — which
@@ -1178,12 +1197,7 @@ impl Carrier for Encode {
         // it builds anything at all. A revocable class's hidden slot is not a
         // property, so it has no name here and no node below.
         for index in written {
-            let field = class
-                .field_name(index)
-                .unwrap_or_default()
-                .as_bytes()
-                .to_vec();
-            self.blob(&field);
+            self.blob(class.field_name(index).unwrap_or_default().as_bytes());
         }
         let id = self.objects;
         self.objects += 1;
@@ -1222,8 +1236,12 @@ impl Carrier for Encode {
 
     fn close_array(&mut self, array: *mut crate::ArrayHeader, depth: u32, outer: u32) {
         if self.out.stopped() == Some(Stopped::Over) {
-            self.walked
-                .insert(array, self.deepest.saturating_sub(depth));
+            if affords_insert(&self.walked) {
+                self.walked
+                    .insert(array, self.deepest.saturating_sub(depth));
+            } else {
+                self.refused = true;
+            }
         }
         self.reach(outer);
     }
@@ -1236,7 +1254,7 @@ impl Carrier for Encode {
     /// Only a refused growth. A payload past the caller's limit still walks to
     /// its end, so a graph [`encode`] refuses is refused there too.
     fn stopped(&self) -> bool {
-        self.out.stopped() == Some(Stopped::Refused)
+        self.refused || self.out.stopped() == Some(Stopped::Refused)
     }
 }
 
@@ -1276,13 +1294,15 @@ pub fn encode_within(value: Value, limit: usize) -> Result<Result<Vec<u8>, Stopp
         out: ByteWriter::within(limit),
         objects: 0,
         walked: HashMap::new(),
+        refused: false,
         deepest: 0,
     };
     carrier.out.put(MAGIC);
     carrier.out.put_byte(VERSION);
     let mut seen = Seen::new();
     if let Err(why) = walk(&mut carrier, value, &mut seen) {
-        if carrier.stopped() {
+        // The walk asks for its own lists and records, which the writer does not see.
+        if carrier.stopped() || crate::budget::refused() {
             return Ok(Err(Stopped::Refused));
         }
         return Err(why);
@@ -2506,6 +2526,72 @@ mod tests {
         });
         assert!(
             past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The walk keeps the entries of each open array and one record per object,
+    /// and an encode past its limit one per array. Each is asked for before it
+    /// is made, and so is the copy of a key.
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn a_copy_and_an_encode_stop_at_the_memory_limit() {
+        let mut table = table();
+        table.define("E", &[] as &[&str], &[]);
+        let id = table.id_of("E").expect("the table defines `E`");
+        let object = || {
+            #[expect(unsafe_code, reason = "the table outlives the object")]
+            let object = unsafe { NvsObj::new(table.desc(id)) };
+            Value::object(object)
+        };
+        let list = |count: usize, item: &dyn Fn() -> Value| {
+            let mut list = NvsArray::new();
+            for _ in 0..count {
+                list.append(item());
+            }
+            Value::array(list)
+        };
+        let mut keyed = NvsArray::new();
+        keyed.set(NvsStr::new("k".repeat(6 << 20).as_bytes()), Value::null());
+        let graphs = [
+            ("one long list", list(1 << 20, &|| Value::int(1))),
+            // Lists of 1,024 entries keep the store that an array moves out of small.
+            ("objects", list(256, &|| list(1 << 10, &object))),
+            (
+                "arrays",
+                list(256, &|| list(1 << 10, &|| Value::array(NvsArray::new()))),
+            ),
+            ("a long key", Value::array(keyed)),
+        ];
+        type Crossing = (&'static str, fn(Value));
+        let doors: [Crossing; 3] = [
+            ("copy", |value| {
+                if let Ok(copied) = copy_graph(value) {
+                    release(copied);
+                }
+            }),
+            ("encode", |value| drop(encode(value))),
+            ("encode past its limit", |value| {
+                drop(encode_within(value, 1 << 10));
+            }),
+        ];
+        let mut past = Vec::new();
+        for (what, value) in graphs {
+            for (door, cross) in doors {
+                let mut most = 0;
+                for limit in (1..=16).step_by(3).map(|step: usize| step << 20) {
+                    let mut ctx = crate::Ctx::new(crate::OutputSink::Buffer(Vec::new()));
+                    ctx.set_memory_limit(limit);
+                    retain(value);
+                    cross(value);
+                    most = most.max(ctx.memory_peak().saturating_sub(limit));
+                }
+                past.push((what, door, most));
+            }
+            release(value);
+        }
+        assert!(
+            past.iter().all(|(_, _, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
     }

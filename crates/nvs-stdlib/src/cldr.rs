@@ -247,6 +247,7 @@ use std::rc::Rc;
 use jiff::ZonedDateTime;
 use jiff::civil;
 use jiff::tz::{Offset, TimeZone};
+use nvs_runtime::budget::affords_growth;
 use nvs_runtime::{Fault, ThrownClass, Value};
 
 use crate::registry::{
@@ -749,7 +750,7 @@ pub(crate) fn compile(pattern: &str) -> Result<Vec<Piece>, String> {
             // `''` outside a quoted run is one apostrophe, which is the same
             // rule as inside one, so both reach here.
             if at < bytes.len() && bytes[at] == b'\'' {
-                push_literal(&mut pieces, "'");
+                push_literal(&mut pieces, "'")?;
                 at += 1;
                 continue;
             }
@@ -758,16 +759,16 @@ pub(crate) fn compile(pattern: &str) -> Result<Vec<Piece>, String> {
                 let Some(length) = pattern[at..].find('\'') else {
                     return Err("a `'` opens a literal that nothing closes".to_owned());
                 };
-                literal.push_str(&pattern[at..at + length]);
+                add_text(&mut literal, &pattern[at..at + length])?;
                 at += length + 1;
                 if bytes.get(at) == Some(&b'\'') {
-                    literal.push('\'');
+                    add_text(&mut literal, "'")?;
                     at += 1;
                     continue;
                 }
                 break;
             }
-            push_literal(&mut pieces, &literal);
+            push_literal(&mut pieces, &literal)?;
             continue;
         }
         if !byte.is_ascii_alphabetic() {
@@ -779,7 +780,7 @@ pub(crate) fn compile(pattern: &str) -> Result<Vec<Piece>, String> {
             while at < bytes.len() && !bytes[at].is_ascii() {
                 at += 1;
             }
-            push_literal(&mut pieces, &pattern[start..at]);
+            push_literal(&mut pieces, &pattern[start..at])?;
             continue;
         }
         let mut count = 0;
@@ -798,7 +799,7 @@ pub(crate) fn compile(pattern: &str) -> Result<Vec<Piece>, String> {
         if let Some(reason) = field.count_refused(count) {
             return Err(reason.to_owned());
         }
-        pieces.push(Piece::Field(field, count));
+        push_piece(&mut pieces, Piece::Field(field, count))?;
     }
     Ok(pieces)
 }
@@ -874,11 +875,47 @@ pub fn week_year_without_week(pattern: &str) -> bool {
 
 /// Appends `text` to the pieces, merging it into a trailing literal so that
 /// `"-"`-separated runs are one piece rather than three.
-fn push_literal(pieces: &mut Vec<Piece>, text: &str) {
-    match pieces.last_mut() {
-        Some(Piece::Literal(held)) => held.push_str(text),
-        _ => pieces.push(Piece::Literal(text.to_owned())),
+///
+/// # Errors
+///
+/// [`TOO_LARGE`] where the request's memory limit has no room for it.
+fn push_literal(pieces: &mut Vec<Piece>, text: &str) -> Result<(), String> {
+    if let Some(Piece::Literal(held)) = pieces.last_mut() {
+        return add_text(held, text);
     }
+    let mut literal = String::new();
+    add_text(&mut literal, text)?;
+    push_piece(pieces, Piece::Literal(literal))
+}
+
+/// Why a pattern that the request's memory limit has no room for is not compiled. The refusal is
+/// recorded, so the request ends with the limit's `FATAL` and no program reads this.
+const TOO_LARGE: &str = "the pattern is too large for the request's memory limit";
+
+/// Appends `text` to `held`, once the request can afford the growth.
+///
+/// # Errors
+///
+/// [`TOO_LARGE`].
+fn add_text(held: &mut String, text: &str) -> Result<(), String> {
+    if !affords_growth(held.len(), held.capacity(), text.len(), 1) {
+        return Err(TOO_LARGE.to_owned());
+    }
+    held.push_str(text);
+    Ok(())
+}
+
+/// Appends `piece`, once the request can afford the growth of the list.
+///
+/// # Errors
+///
+/// [`TOO_LARGE`].
+fn push_piece(pieces: &mut Vec<Piece>, piece: Piece) -> Result<(), String> {
+    if !affords_growth(pieces.len(), pieces.capacity(), 1, size_of::<Piece>()) {
+        return Err(TOO_LARGE.to_owned());
+    }
+    pieces.push(piece);
+    Ok(())
 }
 
 /// Refuses a pattern that names anything a civil **date** does not carry: a
@@ -1052,9 +1089,22 @@ pub(crate) fn render_utc(pieces: &[Piece], at: civil::DateTime) -> String {
 
 /// [`render`] and [`render_utc`] over the three things a field can read: the
 /// civil datetime, the offset, and the zone's name.
+///
+/// The text is empty where the request's memory limit has no room for it. The refusal is recorded
+/// then, and the request ends with the limit's `FATAL`.
 fn render_placed(pieces: &[Piece], at: civil::DateTime, offset: Offset, zone: &str) -> String {
+    /// More than the longest name and the longest number of a field.
+    const LONGEST_FIELD: usize = 32;
     let mut out = String::new();
     for piece in pieces {
+        let most = match piece {
+            Piece::Literal(text) => text.len(),
+            Piece::Field(_, count) => count.saturating_add(zone.len().max(LONGEST_FIELD)),
+        };
+        if !affords_growth(out.len(), out.capacity(), most, 1) {
+            return String::new();
+        }
+        out.reserve(most);
         match piece {
             Piece::Literal(text) => out.push_str(text),
             Piece::Field(field, count) => {
@@ -3328,6 +3378,42 @@ mod tests {
             compiled(&format!("'bounded-{nth}'"), true).expect("a pattern");
         }
         CACHE.with_borrow(|cache| assert!(cache.len() <= CACHE_CAPACITY, "{}", cache.len()));
+    }
+
+    /// A program may build a pattern from outside text, and each letter of it is a piece and a
+    /// rendered field.
+    // covers: Core\Time\DateTime::format, Core\Time\Date::format, Core\Time\TimeOfDay::format
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_pattern_stops_at_the_memory_limit() {
+        let at = civil::date(2024, 3, 1).at(12, 30, 0, 0);
+        let past = [
+            ("fields", "yM".repeat(1 << 19)),
+            ("fields and literals", "y-".repeat(1 << 19)),
+            ("one literal", "-".repeat(6 << 20)),
+            ("one quoted literal", format!("'{}'", "a".repeat(6 << 20))),
+            ("one wide field", "y".repeat(6 << 20)),
+            ("one wide fraction", "S".repeat(6 << 20)),
+        ]
+        .map(|(what, pattern)| {
+            let most = crate::tests::limit::most_past_the_limit_in(|_| {
+                if let Ok(pieces) = compile(&pattern) {
+                    drop(render_utc(&pieces, at));
+                }
+            });
+            (what, most)
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+        // A short pattern has few pieces, and the zone's name makes each one long.
+        let pieces = compile(&"VV-".repeat(1 << 16)).expect("a pattern");
+        let zone = "x".repeat(200);
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(render_placed(&pieces, at, Offset::UTC, &zone));
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
     }
 
     /// The two example patterns in this module's head, which are the shape
