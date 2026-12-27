@@ -926,11 +926,16 @@ pub(super) fn throttles(code: i64, line: &str) -> bool {
                 .is_some_and(|status| status.starts_with("4.7.")))
 }
 
+/// How many refused recipients the message of an error shows with the server's reply. The error's
+/// `rejected` has every address. A reply line is up to [`REPLY_LINE_CEILING`] bytes, so one per
+/// recipient would let the server choose how large the message is.
+const REFUSALS_SHOWN: usize = 20;
+
 /// The recipients a server refused, and the reply that decides the kind of the error.
 struct Refused {
     /// Every refused address, in the order of the envelope.
     addresses: Vec<String>,
-    /// Each refused address with the server's reply, for the message.
+    /// The first [`REFUSALS_SHOWN`] refused addresses, each with the server's reply, for the message.
     said: Vec<String>,
     /// The first 5xx refusal, or the first refusal when none is a 5xx: its code and last line.
     decides: Option<(i64, String)>,
@@ -952,8 +957,12 @@ impl Refused {
             error.kind = Kind::TryLater;
         }
         error.rejected = &self.addresses;
+        let more = match self.addresses.len() - self.said.len() {
+            0 => String::new(),
+            more => format!(", and {more} more"),
+        };
         error.fault(&format!(
-            "{member}: {host} refused {} recipient(s): {}.",
+            "{member}: {host} refused {} recipient(s): {}{more}.",
             self.addresses.len(),
             self.said.join(", ")
         ))
@@ -984,7 +993,9 @@ fn refusals(session: &mut Session, recipients: &[String], member: &str) -> Resul
             refused.closing = Some(line.to_owned());
         }
         refused.addresses.push(recipient.clone());
-        refused.said.push(format!("{recipient} ({line})"));
+        if refused.said.len() < REFUSALS_SHOWN {
+            refused.said.push(format!("{recipient} ({line})"));
+        }
         let hard = (500..=599).contains(&code);
         let decided_hard = refused
             .decides
@@ -1611,6 +1622,24 @@ pub(crate) mod tests {
             assert_eq!(error.code, 550);
             assert_eq!(error.status.as_deref(), Some("5.1.1"));
             assert_eq!(error.rejected, ["bob@example.com", "eve@example.com"]);
+        }
+
+        /// The message names the first refused recipients, and `rejected` has every one.
+        // covers: Core\Mail::send
+        #[test]
+        fn a_long_list_of_refusals_is_cut_in_the_message() {
+            let recipients: Vec<String> = (0..30).map(|n| format!("user{n}@example.com")).collect();
+            let fault = failed(
+                Fake {
+                    answers: &[("RCPT TO", "550 5.1.1 No such user")],
+                    ..Fake::default()
+                },
+                &recipients,
+            );
+            let said = format!("{fault:?}");
+            assert!(said.contains("user19@example.com") && said.contains(", and 10 more"));
+            assert!(!said.contains("user20@example.com"), "{said}");
+            assert_eq!(seen(&fault).rejected, recipients);
         }
 
         /// Refusals that are all 4xx are `TryLater`: each mailbox may accept the mail later.

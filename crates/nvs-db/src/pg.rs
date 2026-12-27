@@ -136,11 +136,11 @@ use postgres_protocol::authentication::sasl::{ChannelBinding, ScramSha256};
 use postgres_protocol::message::{backend, frontend};
 use postgres_protocol::{IsNull, Oid};
 
-use crate::conn::afford_statement;
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, PgConn, ServerError, State,
     written_value,
 };
+use crate::conn::{afford_statement, copy_of_server_text};
 use crate::span::QuerySpan;
 use crate::sql::{Prepared, StatementCache, statement_cache_for, time_zone_for};
 
@@ -1538,16 +1538,20 @@ fn server_error(body: &backend::ErrorResponseBody) -> io::Error {
     loop {
         match fields.next() {
             Ok(Some(field)) => {
-                let value = String::from_utf8_lossy(field.value_bytes()).into_owned();
-                match field.type_() {
+                // The field to fill, which may be long, so its copy is asked for first.
+                let kept = match field.type_() {
                     // 'V' is the non-localized severity and wins over 'S',
                     // which the server translates.
-                    b'V' => severity = value,
-                    b'S' if severity == "ERROR" => severity = value,
-                    b'C' => code = value,
-                    b'M' => message = value,
-                    b'n' => constraint = Some(value),
-                    _ => {}
+                    b'V' => &mut severity,
+                    b'S' if severity == "ERROR" => &mut severity,
+                    b'C' => &mut code,
+                    b'M' => &mut message,
+                    b'n' => constraint.insert(String::new()),
+                    _ => continue,
+                };
+                match copy_of_server_text(field.value_bytes()) {
+                    Ok(text) => *kept = text,
+                    Err(refused) => return refused,
                 }
             }
             Ok(None) => break,
@@ -5368,6 +5372,25 @@ mod tests {
         }
         body.push(0);
         message(b'E', &body)
+    }
+
+    /// The server's sentence is copied once more than the wire holds it, and bytes that are not
+    /// UTF-8 take three times their length in the copy.
+    #[test]
+    fn a_long_sentence_of_a_refusal_stops_at_the_memory_limit() {
+        for byte in [b'v', 0xff] {
+            let mut body = b"SERROR\0C22000\0M".to_vec();
+            body.resize(4 << 20, byte);
+            body.extend_from_slice(b"\0\0");
+            let mut wire = bytes::BytesMut::from(&message(b'E', &body)[..]);
+            let Ok(Some(super::backend::Message::ErrorResponse(body))) =
+                super::backend::Message::parse(&mut wire)
+            else {
+                panic!("the bytes are one `ErrorResponse`");
+            };
+            let past = crate::limit::most_past_the_limit_in(|| drop(super::server_error(&body)));
+            assert!(past < 64 << 10, "{past} bytes past the limit for {byte:#x}");
+        }
     }
 
     /// The tag of every message in one flushed group, in order.

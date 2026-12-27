@@ -1109,6 +1109,18 @@ fn a_reply_line_past_its_bound_is_an_error() {
     assert!(locked(&state).heard.is_empty());
 }
 
+/// A message shows the start of a reply and copies no more of it.
+#[test]
+fn a_long_reply_is_cut_in_a_message() {
+    let reply = super::Reply {
+        code: 550,
+        lines: vec![format!("550-{}", "\u{20ac}".repeat(2000)); 100],
+    };
+    let text = reply.text();
+    assert!(text.len() <= nvs_runtime::SERVER_TEXT_BYTES + '…'.len_utf8());
+    assert!(text.ends_with('…'));
+}
+
 /// A call on the connection while a download is still being read ends the download, and the
 /// connection signs in again for the call. Reading the old download further throws `IOError`.
 #[test]

@@ -178,11 +178,11 @@ use nvs_host::net::NvsUnix;
 use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
 use nvs_runtime::{Decimal, NotDecimal, NvsStr, OwnedValue, Tag, Value};
 
-use crate::conn::afford_statement;
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, MySqlConn, ServerError,
     State, written_value,
 };
+use crate::conn::{afford_statement, copy_of_server_text};
 use crate::span::QuerySpan;
 use crate::sql::{StatementCache, statement_cache_for, time_zone_for};
 
@@ -1530,11 +1530,15 @@ pub(crate) fn server_refusal(
         .map(|s| String::from_utf8_lossy(&s.as_bytes()).into_owned())
         .unwrap_or_else(|| "HY000".to_owned());
     let code = error.error_code();
+    let message = match copy_of_server_text(error.message_ref()) {
+        Ok(message) => message,
+        Err(refused) => return refused,
+    };
     io::Error::other(ServerError {
         kind: (backend.kind_of)(code, &sql_state),
         sql_state,
         severity: String::from("ERROR"),
-        message: error.message_str().into_owned(),
+        message,
         constraint: None,
         // Widened where it is held, not here: MySQL's own field is the `u16`
         // this packet carries and `kind_of` above is keyed on it.
@@ -8443,6 +8447,20 @@ mod tests {
                 && refused.to_string().contains("(SQLSTATE 40001) (code 1213)"),
             "a caller prints the codes and not the server's own sentence: {refused}"
         );
+    }
+
+    /// The server's sentence is copied once more than the packet holds it, and bytes that are
+    /// not UTF-8 take three times their length in the copy.
+    #[test]
+    fn a_long_sentence_of_a_refusal_stops_at_the_memory_limit() {
+        for byte in [b'v', 0xff] {
+            let mut packet = error_packet(1213, "40001", "");
+            packet.resize(4 << 20, byte);
+            let past = crate::limit::most_past_the_limit_in(|| {
+                drop(server_refusal(&MYSQL, &packet, CLIENT_CAPABILITIES));
+            });
+            assert!(past < 64 << 10, "{past} bytes past the limit for {byte:#x}");
+        }
     }
 
     /// The code table, asserted as a table — and the two codes

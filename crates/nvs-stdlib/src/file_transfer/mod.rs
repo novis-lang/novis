@@ -1193,9 +1193,10 @@ pub(crate) fn judge(written: &str, folder: bool, member: &str) -> Result<String,
 }
 
 /// `text` quoted for an error, with a control character written as its escape, so a CR or LF in
-/// a refused path does not break the message into lines.
+/// a refused path does not break the message into lines. A text longer than
+/// [`nvs_runtime::SERVER_TEXT_BYTES`], such as a server's name for a folder, is cut there.
 fn shown(text: &str) -> String {
-    format!("{text:?}")
+    format!("{:?}", nvs_runtime::server_text(text).to_string())
 }
 
 /// `folder` and `name` joined with `/`, where an empty `folder` is the root.
@@ -1543,6 +1544,8 @@ fn walker(ctx: &mut Ctx, key: u64) -> Result<&mut Walker, Fault> {
 fn walk_step(ctx: &mut Ctx, key: u64, member: &str) -> Result<Option<Value>, Fault> {
     if let Some(relative) = walker(ctx, key)?.descend.take() {
         let walk = walker(ctx, key)?;
+        // The server chose each name on the way down, so the path has no bound of its own.
+        nvs_runtime::affordable(Some(walk.start.len() + relative.len() + 1), member)?;
         let (connection, folder) = (walk.connection, joined(&walk.start, &relative));
         if walk.frames.len() > MAX_DEPTH {
             return Err(io(format!(
@@ -1559,6 +1562,9 @@ fn walk_step(ctx: &mut Ctx, key: u64, member: &str) -> Result<Option<Value>, Fau
             walk.frames.pop();
             continue;
         };
+        // `relative`, its copy for the descent, `path` and the entry's own two.
+        let longest = walk.start.len() + prefix.len() + item.name.len() + 2;
+        nvs_runtime::affordable(Some(longest.saturating_mul(5)), member)?;
         let relative = joined(prefix, &item.name);
         // A link is an entry and never a descent.
         if walk.deep && item.kind == Kind::Directory {

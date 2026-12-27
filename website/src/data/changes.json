@@ -5,6 +5,22 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db::connect",
+        "Core\\Db\\Connection::query",
+        "Core\\Ldap::connect",
+        "Core\\Imap::open",
+        "Core\\FileTransfer::open",
+        "Core\\FileTransfer\\Connection::walk",
+        "Core\\Cache\\Store::get",
+        "Core\\Mail::send"
+      ],
+      "text": "A long error text or message from another server now stops at the `memory` limit before it is copied. This applies to PostgreSQL, MySQL, MariaDB and LDAP. Before, a wrong or hostile server could make a request use about twice its limit. An error now shows at most 1,024 bytes of a text from an LDAP, IMAP, FTP, SFTP or cache server. The error of `Core\\Mail::send` shows the first 20 refused recipients, and its `rejected` property has all of them."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Uri::compareTo",
         "Core\\Uri::signed",
         "Core\\Uri::verifySignature",

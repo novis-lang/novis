@@ -13672,6 +13672,24 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/mysql.rs",
+      "path": "the sentence of an error that MySQL or MariaDB sends asks the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/mysql.rs::a_long_sentence_of_a_refusal_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/pg.rs",
+      "path": "the fields of an error that PostgreSQL sends ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/pg.rs::a_long_sentence_of_a_refusal_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/pg.rs",
       "path": "the message that PostgreSQL gets for a statement or a whole batch is counted against the memory limit before it is built",
       "state": "guarded",
@@ -13705,6 +13723,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-host/src/placed.rs::an_answer_past_the_memory_limit_does_not_cross"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/proto.rs",
+      "path": "the copy of an LDAP server's message is asked for before it is decoded, and its diagnostic is cut",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/proto.rs::a_message_with_a_long_value_stops_at_the_memory_ceiling",
+        "test:crates/nvs-ldap/src/proto.rs::a_long_diagnostic_is_cut_when_it_is_read"
       ]
     },
     {
@@ -13897,6 +13925,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cache/redis.rs",
+      "path": "a text of the shared store is cut before a message copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cache/redis.rs::a_long_refusal_is_cut_when_it_is_read"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cli.rs",
       "path": "each row of a live region and the caption of a progress bar are counted against the memory limit before they are copied",
       "state": "guarded",
@@ -13973,6 +14010,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/encoding.rs::every_encoding_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+      "path": "a reply of an FTP server is cut before a message copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_long_reply_is_cut_in_a_message"
       ]
     },
     {
@@ -14131,6 +14177,15 @@
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_recipients_and_the_references_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_composed_and_a_signed_message_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/smtp.rs",
+      "path": "the message of refused recipients shows 20 of them, so the server's replies do not choose its length",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/smtp.rs::a_long_list_of_refusals_is_cut_in_the_message"
       ]
     },
     {

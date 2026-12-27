@@ -94,6 +94,7 @@ use nvs_host::net::NvsTcp;
 #[cfg(unix)]
 use nvs_host::net::NvsUnix;
 use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_runtime::server_text;
 
 use super::{Dial, Target};
 
@@ -778,9 +779,10 @@ struct Failure {
 
 /// The seven reply shapes [`Connection`]'s commands answer with.
 enum Reply {
-    /// `+OK`, and nothing else this client asks for.
+    /// `+OK`, and nothing else this client asks for. Cut as [`Reply::Error`] is.
     Simple(String),
-    /// `-ERR …` — the store refusing, which is not this client failing.
+    /// `-ERR …` — the store refusing, which is not this client failing. At most
+    /// [`nvs_runtime::SERVER_TEXT_BYTES`] of its text, because each layer above copies it.
     Error(String),
     /// `$<n>` and the bytes under it.
     Bulk(Vec<u8>),
@@ -863,8 +865,9 @@ impl Wire<'_> {
         };
         let count: i64 = rest.parse().map_err(|_| {
             format!(
-                "{} sent an array length that is not a number: {rest}",
-                self.target
+                "{} sent an array length that is not a number: {}",
+                self.target,
+                server_text(rest)
             )
         })?;
         if count < 0 {
@@ -921,17 +924,21 @@ impl Wire<'_> {
     fn single(&mut self, head: &str) -> Result<Reply, String> {
         let (marker, rest) = head.split_at(head.chars().next().map_or(0, char::len_utf8));
         match marker {
-            "+" => Ok(Reply::Simple(rest.to_owned())),
-            "-" => Ok(Reply::Error(rest.to_owned())),
-            ":" => rest
-                .parse()
-                .map(Reply::Number)
-                .map_err(|_| format!("{} sent an integer that is not one: {rest}", self.target)),
+            "+" => Ok(Reply::Simple(server_text(rest).to_string())),
+            "-" => Ok(Reply::Error(server_text(rest).to_string())),
+            ":" => rest.parse().map(Reply::Number).map_err(|_| {
+                format!(
+                    "{} sent an integer that is not one: {}",
+                    self.target,
+                    server_text(rest)
+                )
+            }),
             "$" => {
                 let len: i64 = rest.parse().map_err(|_| {
                     format!(
-                        "{} sent a bulk length that is not a number: {rest}",
-                        self.target
+                        "{} sent a bulk length that is not a number: {}",
+                        self.target,
+                        server_text(rest)
                     )
                 })?;
                 if len < 0 {
@@ -947,8 +954,9 @@ impl Wire<'_> {
                 Ok(Reply::Bulk(self.exact(len)?))
             }
             _ => Err(format!(
-                "{} sent a reply this client does not read: {head}",
-                self.target
+                "{} sent a reply this client does not read: {}",
+                self.target,
+                server_text(head)
             )),
         }
     }
@@ -1465,6 +1473,40 @@ pub(crate) mod tests {
             "the store's own text is what an operator acts on: {refused}"
         );
         server.join().expect("the fake store runs to completion");
+    }
+
+    /// A refusal is copied into the text of each layer above, so only its start is kept.
+    #[test]
+    fn a_long_refusal_is_cut_when_it_is_read() {
+        let long = "v".repeat(1 << 20);
+        for line in [format!("-ERR {long}\r\n"), format!("+{long}\r\n")] {
+            let mut stream = line.as_bytes();
+            let (Ok(super::Reply::Error(text)) | Ok(super::Reply::Simple(text))) =
+                read_reply(&mut stream)
+            else {
+                panic!("a line is one reply");
+            };
+            assert!(text.len() <= nvs_runtime::SERVER_TEXT_BYTES + '…'.len_utf8());
+            assert!(text.ends_with('…'));
+        }
+        for marker in [':', '*', '$', '?'] {
+            let line = format!("{marker}{long}\r\n");
+            let refused = read_reply(&mut line.as_bytes())
+                .err()
+                .expect("no reply has that shape");
+            assert!(refused.len() < 2 * nvs_runtime::SERVER_TEXT_BYTES);
+        }
+    }
+
+    /// The one reply that `stream` has.
+    fn read_reply(stream: &mut &[u8]) -> Result<super::Reply, String> {
+        super::Wire {
+            stream,
+            target: &Target::Tcp(SocketAddr::from((Ipv4Addr::LOCALHOST, 6379))),
+            buf: Vec::new(),
+            at: 0,
+        }
+        .reply()
     }
 
     /// An array inside an array is refused at the inner one's first line. Two

@@ -1351,7 +1351,7 @@ pub struct Attribute {
 pub struct LdapResult {
     /// The result code: 0 is success.
     pub code: u32,
-    /// The server's diagnostic message.
+    /// The server's diagnostic message, at most [`nvs_runtime::SERVER_TEXT_BYTES`] of it.
     pub diagnostic: String,
     /// The referral URLs, when the code is `referral`.
     pub referrals: Vec<String>,
@@ -1423,7 +1423,13 @@ fn push<T>(list: &mut Vec<T>, item: T) -> Result<(), Error> {
 /// [`Kind::Protocol`] for anything that is not a well-formed message, and
 /// [`Kind::SizeLimitExceeded`] for one whose decoded lists are larger than the
 /// request's memory limit.
+///
+/// **What it spends:** a second copy of every text and value of the message, asked
+/// for once before any is made. One comparison per message.
 pub fn decode(bytes: &[u8]) -> Result<Incoming, Error> {
+    if !nvs_runtime::budget::affords(bytes.len()) {
+        return Err(beyond_memory("the server's message"));
+    }
     let mut outer = Reader::new(bytes);
     let mut msg = Reader::new(outer.expect(tag::SEQUENCE)?);
     let id = ber::integer(msg.expect(tag::INTEGER)?)?;
@@ -1485,7 +1491,7 @@ fn result(body: &mut Reader<'_>) -> Result<LdapResult, Error> {
     let code = u32::try_from(code)
         .map_err(|_| Error::new(Kind::Protocol, "the server sent a negative result code"))?;
     body.expect(tag::OCTET_STRING)?;
-    let diagnostic = String::from_utf8_lossy(body.expect(tag::OCTET_STRING)?).into_owned();
+    let diagnostic = diagnostic(body.expect(tag::OCTET_STRING)?);
     let mut referrals = Vec::new();
     if let Some(list) = body.optional(REFERRAL)? {
         let mut list = Reader::new(list);
@@ -1498,6 +1504,14 @@ fn result(body: &mut Reader<'_>) -> Result<LdapResult, Error> {
         diagnostic,
         referrals,
     })
+}
+
+/// A server's diagnostic as an error message shows it. Each layer above copies it into a message
+/// of its own, so only its start is kept.
+fn diagnostic(bytes: &[u8]) -> String {
+    // One byte more than is shown, so that a longer text still gets its `…`.
+    let start = &bytes[..bytes.len().min(nvs_runtime::SERVER_TEXT_BYTES + 1)];
+    nvs_runtime::server_text(&String::from_utf8_lossy(start)).to_string()
 }
 
 fn entry(body: &[u8]) -> Result<Entry, Error> {
@@ -1553,6 +1567,58 @@ mod tests {
         ctx.set_memory_limit(CEILING);
         let error = decode(&message).expect_err("the list does not fit");
         assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
+    }
+
+    /// The decoded message is a second copy of the one that was read.
+    #[test]
+    fn a_message_with_a_long_value_stops_at_the_memory_ceiling() {
+        const CEILING: usize = 1 << 20;
+        let mut out = Writer::new();
+        out.constructed(tag::SEQUENCE, |msg| {
+            msg.integer(tag::INTEGER, 1);
+            msg.constructed(SEARCH_ENTRY, |entry| {
+                entry.octets(tag::OCTET_STRING, b"DC=test");
+                entry.constructed(tag::SEQUENCE, |attributes| {
+                    attributes.constructed(tag::SEQUENCE, |attribute| {
+                        attribute.octets(tag::OCTET_STRING, b"photo");
+                        attribute.constructed(tag::SET, |values| {
+                            values.octets(tag::OCTET_STRING, &vec![b'v'; 4 * CEILING]);
+                        });
+                    });
+                });
+            });
+        });
+        let message = out.into_bytes();
+        assert!(decode(&message).is_ok(), "with no ceiling it decodes");
+
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+        ctx.set_memory_limit(CEILING);
+        let Err(error) = decode(&message) else {
+            panic!("the copy does not fit");
+        };
+        assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{error}");
+        assert!(ctx.memory_peak() < CEILING, "nothing was copied");
+    }
+
+    /// Each layer above copies the server's text into a message of its own.
+    #[test]
+    fn a_long_diagnostic_is_cut_when_it_is_read() {
+        let mut out = Writer::new();
+        out.constructed(tag::SEQUENCE, |msg| {
+            msg.integer(tag::INTEGER, 1);
+            msg.constructed(BIND_RESPONSE, |result| {
+                result.integer(tag::ENUMERATED, 49);
+                result.octets(tag::OCTET_STRING, b"");
+                result.octets(tag::OCTET_STRING, &vec![0xff; 1 << 20]);
+            });
+        });
+        let incoming = decode(&out.into_bytes()).expect("a long diagnostic is well formed");
+        let Op::BindResponse(result) = incoming.op else {
+            panic!("a bind response, and not {:?}", incoming.op);
+        };
+        assert_eq!(result.code, 49);
+        assert!(result.diagnostic.ends_with('…'));
+        assert!(result.diagnostic.len() <= nvs_runtime::SERVER_TEXT_BYTES + '…'.len_utf8());
     }
 
     #[test]

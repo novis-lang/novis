@@ -1050,6 +1050,8 @@ fn seen_of(response: &Response<'_>, tag: &str, take: &mut dyn FnMut(&Response<'_
     let ours = |found: &Option<imap_codec::imap_types::core::Tag<'_>>| {
         found.as_ref().is_some_and(|found| found.as_ref() == tag)
     };
+    // Each layer above copies the text into a message of its own, so only its start is kept.
+    let shown = |text: &str| nvs_runtime::server_text(text).to_string();
     match response {
         Response::Status(Status::Ok { tag: found, .. }) if ours(found) => Seen::Done(Ok(())),
         Response::Status(
@@ -1059,8 +1061,8 @@ fn seen_of(response: &Response<'_>, tag: &str, take: &mut dyn FnMut(&Response<'_
             | Status::Bad {
                 tag: found, text, ..
             },
-        ) if ours(found) => Seen::Done(Err(text.as_ref().to_owned())),
-        Response::Status(Status::Bye { text, .. }) => Seen::Bye(text.as_ref().to_owned()),
+        ) if ours(found) => Seen::Done(Err(shown(text.as_ref()))),
+        Response::Status(Status::Bye { text, .. }) => Seen::Bye(shown(text.as_ref())),
         Response::CommandContinuationRequest(_) => Seen::More,
         untagged => {
             take(untagged);

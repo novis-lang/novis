@@ -54,7 +54,7 @@ use nvs_config::file_transfer::{FtpsTls, Protocol};
 use nvs_config::tree::FileTransferBlock;
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls, Resuming};
-use nvs_runtime::{Ctx, Fault};
+use nvs_runtime::{Ctx, Fault, SERVER_TEXT_BYTES, server_text};
 
 use super::{CHUNK, Download, Item, Kind, Transport, Upload, WriteMode, io, joined};
 
@@ -215,14 +215,24 @@ struct Reply {
 }
 
 impl Reply {
-    /// The text after the code, every line joined with a space, for a message.
+    /// The text after the code, every line joined with a space, for a message, which shows
+    /// at most [`SERVER_TEXT_BYTES`] of it.
     fn text(&self) -> String {
-        self.lines
-            .iter()
-            .map(|line| line.get(4..).unwrap_or_default().trim())
-            .filter(|line| !line.is_empty())
-            .collect::<Vec<_>>()
-            .join(" ")
+        let mut text = String::new();
+        for line in &self.lines {
+            let line = line.get(4..).unwrap_or_default().trim();
+            if line.is_empty() {
+                continue;
+            }
+            if !text.is_empty() {
+                text.push(' ');
+            }
+            text.push_str(line);
+            if text.len() > SERVER_TEXT_BYTES {
+                return server_text(&text).to_string();
+            }
+        }
+        text
     }
 
     const fn ok(&self) -> bool {

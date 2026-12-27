@@ -498,11 +498,13 @@ fn refused(verb: &str, path: &str, reply: &Reply, member: &str) -> Fault {
             super::shown(path)
         )),
         Reply::Status { code, message } if *code == status::OP_UNSUPPORTED => io(format!(
-            "{member}: the SFTP server does not support `{verb}`: {message}"
+            "{member}: the SFTP server does not support `{verb}`: {}",
+            nvs_runtime::server_text(message)
         )),
         Reply::Status { code, message } => io(format!(
-            "{member}: the SFTP server refused `{verb}` on {}: {message} (status {code})",
-            super::shown(path)
+            "{member}: the SFTP server refused `{verb}` on {}: {} (status {code})",
+            super::shown(path),
+            nvs_runtime::server_text(message)
         )),
         other => io(format!(
             "{member}: the SFTP server answered `{verb}` on {} with an unexpected reply: {}",

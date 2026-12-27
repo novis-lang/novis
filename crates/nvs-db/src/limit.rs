@@ -33,6 +33,19 @@ impl Read for Sink<'_> {
     }
 }
 
+/// The most bytes that `read` holds past its memory limit, over limits from 1 to 16 MiB. What
+/// `read` borrows was made before the limit, so it counts against none.
+pub(crate) fn most_past_the_limit_in(read: impl Fn()) -> usize {
+    let mut most = 0;
+    for limit in (1..=16).map(|step: usize| step << 20) {
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(limit);
+        read();
+        most = most.max(ctx.memory_peak().saturating_sub(limit));
+    }
+    most
+}
+
 /// The most bytes that `statement` holds past its memory limit, over limits from 64 KiB to 48 MiB.
 ///
 /// `statement` runs one on a new connection to a [`Sink`] that sends `answer`. A statement past

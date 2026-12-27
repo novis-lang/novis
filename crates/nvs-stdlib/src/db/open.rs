@@ -200,7 +200,8 @@ pub(super) fn address_of(
 /// log record per failed connect, on a path that has already failed.
 fn connect_failed(ctx: &mut nvs_runtime::Ctx, said: String, err: &std::io::Error) -> Fault {
     if let Some(server) = nvs_db::ServerError::of(err) {
-        let line = format!("{said}. The server's message: {}", server.message);
+        let shown = nvs_runtime::server_text(&server.message);
+        let line = format!("{said}. The server's message: {shown}");
         let mut record = nvs_render::Record::at(nvs_render::Level::Warn);
         record.envelope.message = Some(nvs_render::Rendered::new(&line));
         ctx.stamp_envelope(&mut record.envelope);

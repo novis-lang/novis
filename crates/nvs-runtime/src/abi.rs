@@ -552,28 +552,55 @@ pub const QUOTED_BYTES: usize = 64;
 /// **What it spends:** nothing; it writes into the message being built.
 #[must_use]
 pub fn quoted(text: &str) -> Quoted<'_> {
-    Quoted(text)
+    Quoted {
+        text,
+        most: QUOTED_BYTES,
+    }
 }
 
-/// [`quoted`]'s value, which writes the excerpt where it is formatted.
+/// How many bytes of a text that a server sent an error message or a log line
+/// shows, at most. It has room for the longest sentence the known servers write.
+pub const SERVER_TEXT_BYTES: usize = 1024;
+
+/// `text`, which a server sent, as an error message or a log line shows it: as
+/// [`quoted`], with [`SERVER_TEXT_BYTES`] as the most.
+///
+/// A reply may be many megabytes long, and each layer that puts it into a
+/// message of its own copies it once more.
+///
+/// **What it spends:** nothing; it writes into the message being built.
+#[must_use]
+pub fn server_text(text: &str) -> Quoted<'_> {
+    Quoted {
+        text,
+        most: SERVER_TEXT_BYTES,
+    }
+}
+
+/// The value of [`quoted`] and [`server_text`], which writes the excerpt where it is formatted.
 ///
 /// `{}` writes the excerpt as it is, and `{:?}` writes it as a Rust string
 /// literal, quotes and escapes included, so a control character in a caller's
 /// text cannot reach a log line raw.
 #[derive(Clone, Copy)]
-pub struct Quoted<'a>(&'a str);
+pub struct Quoted<'a> {
+    /// The whole text.
+    text: &'a str,
+    /// How many bytes of it are shown, at most.
+    most: usize,
+}
 
 impl Quoted<'_> {
     /// The part of the text that is shown, and whether it was cut.
     fn excerpt(&self) -> (&str, bool) {
-        if self.0.len() <= QUOTED_BYTES {
-            return (self.0, false);
+        if self.text.len() <= self.most {
+            return (self.text, false);
         }
-        let mut end = QUOTED_BYTES;
-        while !self.0.is_char_boundary(end) {
+        let mut end = self.most;
+        while !self.text.is_char_boundary(end) {
             end -= 1;
         }
-        (&self.0[..end], true)
+        (&self.text[..end], true)
     }
 }
 

@@ -473,6 +473,35 @@ pub(crate) fn afford_statement(bytes: usize) -> std::io::Result<()> {
     ))
 }
 
+/// A copy of `sent`, a text of a server's error, with each byte that is not UTF-8 as U+FFFD.
+///
+/// The copy may be as long as the message that brought the text, or three times that, so its exact
+/// length is asked of the request's memory limit first. **What it spends:** one walk of the text.
+///
+/// # Errors
+///
+/// `OutOfMemory` when the request cannot afford the copy. The breach is recorded, so the request
+/// ends at its next poll.
+pub(crate) fn copy_of_server_text(sent: &[u8]) -> std::io::Result<String> {
+    let replaced = |invalid: &[u8]| if invalid.is_empty() { "" } else { "\u{fffd}" };
+    let length = sent
+        .utf8_chunks()
+        .map(|chunk| chunk.valid().len() + replaced(chunk.invalid()).len())
+        .sum();
+    if !nvs_runtime::budget::affords(length) {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::OutOfMemory,
+            format!("an error text of {length} bytes is larger than the request's memory limit"),
+        ));
+    }
+    let mut text = String::with_capacity(length);
+    for chunk in sent.utf8_chunks() {
+        text.push_str(chunk.valid());
+        text.push_str(replaced(chunk.invalid()));
+    }
+    Ok(text)
+}
+
 impl State {
     /// Whether a new statement may be written on a connection in this state.
     ///

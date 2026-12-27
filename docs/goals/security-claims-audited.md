@@ -1704,18 +1704,28 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Changed by reading, with no test of the limit: the IMAP directory's filters, the subject of `Core\WebPush::send`, the trace target of a call, `extension_send`, the block names of `[storage]`, `[mail]`, `[imap]` and `[ldap]`, three copies of `markdown.rs`, the key path of `json.rs`, `epsv_port` of `ftp.rs`, and messages of `regex.rs`, `script.rs`, `ast.rs` and `db/`.
 - Not run: every other test. These may be red: a test or a conformance case that compares the whole pattern of the `[regex] backtracking` error, or a column name of more than 64 bytes. The proofs and stamps of the members in the entry may be stale.
 
+**The long texts of another server stop at the memory limit, and a message shows their start.** It has an entry with a vector.
+
+- On the old code, for an error text of 4 MiB: PostgreSQL's and MySQL's each went 3.1 MB past a limit of 1 MiB. An LDAP message of 4 MiB was decoded under a limit of 1 MiB. `copy_of_server_text` (`crates/nvs-db/src/conn.rs`) and `decode` (`crates/nvs-ldap/src/proto.rs`) ask first now.
+- `nvs_runtime::server_text` cuts a server's text at 1,024 bytes. It is used for an LDAP diagnostic, a reply of the shared store, `NO`, `BAD` and `BYE` of IMAP, an FTP reply, an SFTP status, a path in an error of `Core\FileTransfer`, and the log line of a failed `Core\Db::connect`.
+- The error of `Core\Mail::send` shows 20 refused recipients. A walk of a file server asks for its paths.
+- Seven new tests ran by name and are green. The five for PostgreSQL, MySQL, LDAP (two) and the shared store were red first. The two for the FTP reply and the refused recipients did not run on the old code.
+- After its green run, the LDAP test of a long value changed how it reads the error, for clippy. It did not run again.
+- Changed by reading, with no test: the IMAP texts, the SFTP status, the log line of `Core\Db::connect`, and the asks of the walk (`walk_step`, `crates/nvs-stdlib/src/file_transfer/mod.rs`).
+- Not run: every other test. These may be red: a test that compares an error of a file server, LDAP, IMAP or the shared store with a server text of more than 1,024 bytes, a path with a control character, or a mail with more than 20 refused recipients. The proofs and stamps of the members in the entry may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The copies that the search for quotes found ask the memory limit now.** It is one commit with a vector, and the register has three new rows.
+**The long texts that another server sends stop at the memory limit, and an error shows their start.** It is one commit with a vector, and the register has six new rows.
 
-- The hole was in `Core\Uri::compareTo` and `verifySignature`: a list with an entry per `/` or `&`. A search by text for such a list in `nvs-stdlib`, `nvs-runtime`, `nvs-db`, `nvs-ldap` and `nvs-server` found one more, `epsv_port` of `ftp.rs`, and it is fixed. The lists of `routes.rs` are bounded by the request's head.
-- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The three new tests, clippy and `bun nv security-claims --check` are green.
+- PostgreSQL's and MySQL's error text and a whole LDAP message were copied with no ask. The texts of LDAP, IMAP, FTP, SFTP and the shared store were copied again by each layer.
+- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The seven new tests, clippy and `bun nv security-claims --check` are green.
 
-The session before it bounded a long path, a long key and the quoted text of about 80 messages. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+The session before it bounded the copies of `Core\Uri`, of a header and of a wide number. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1731,10 +1741,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the large replies of a server, and what is left of the quotes.** Start at `crates/nvs-ldap/src/ber.rs:46`. None below was run or doubted.
+- [ ] **First: what is left of a server's texts and of the quotes.** Start at `crates/nvs-stdlib/src/http/transport.rs:2984`. A reader listed these, and nobody doubted or ran them.
+  - Copied two to four times with no ask, each bounded: a `Location` and the URL resolved from it (64 KiB, `http/transport.rs` 2254, 2984 to 2997 and 3043), the host of a redirect (`http.rs` 4675 to 4684), a socket's subprotocol (64 KiB, `http/transport.rs:2137`), an SSH error text (256 KiB, `file_transfer/sftp.rs` 310 to 397) and an SMTP reply line (12 KiB). `server_text` is the fix for a message.
+  - Not checked: whether a name in a server's TLS certificate has a bound (`tls_fix.rs:337`). The errors of a JSON reply were not read.
+  - SQL Server's error text is bounded by its token's 16-bit length, by reading.
   - Left whole: `command.rs:808`, which has a word of the command line, and `test.rs` 5332, 5411 and 5465. `http.rs:5290`, `http/socket.rs:497` and `process.rs:945` stay whole, because a developer pastes from them in a test. The name in `Core\Zip::read` is a `string`, so its lookup copies nothing.
   - Not read: whether the context's header list, or `nvs-server` when it writes the head, copies a header value more often than the asks of `response.rs` count.
-  - Bounded by a protocol and large: a Redis error (8 MiB), an FTP reply (1 MiB), an IMAP line (8 MiB), an LDAP diagnostic (64 MiB, `crates/nvs-ldap/src/ber.rs:46`) and a database server's message (16 MiB, `db/open.rs:203`). Whether PostgreSQL's has a bound was not read.
   - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. The other crates were not searched for quotes, except the files of `nvs-runtime` that a script listed.
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
