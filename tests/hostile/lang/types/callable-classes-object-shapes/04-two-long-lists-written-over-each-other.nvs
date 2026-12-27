@@ -1,0 +1,57 @@
+<?nvs
+// Attack: a client sends long JSON lists, and the program writes one over another through a wider type.
+// The write compares the two lists. A plain list should be quick, a deep list should not
+// crash the program, and a slow comparison should stop at the CPU time limit.
+// hostile: ends-early 4 FATAL
+// hostile: timeout-ms 40000
+
+class Box
+{
+    // The type `mixed` is wider than the type of the field, so the write compares the two values.
+    public static function replace(object $target, mixed $value): string
+    {
+        if ($target is {f: mixed}) {
+            try {
+                $target->f = $value;
+                return 'written';
+            } catch (RuntimeError $e) {
+                return 'refused';
+            }
+        }
+        return 'no field';
+    }
+
+    // Returns the text of a JSON list: `$entry` many times, and then `$last`.
+    public static function text(string $entry, string $last): string
+    {
+        return '[' . Core\Str::repeat($entry . ',', 20000) . $last . ']';
+    }
+}
+
+Core\Config::set('limits.cpu_time', '5s');
+
+// 1. Only the last entry of the old list is a string. Every entry of the new list is one.
+var $first = {f: Core\Json::decode(Box::text('1', '"a"'))};
+echo Box::replace($first, Core\Json::decode(Box::text('"b"', '"b"'))), "\n";
+
+// 2. The last entry of the new list has a type that the old list does not have.
+var $second = {f: Core\Json::decode(Box::text('1', '1'))};
+echo Box::replace($second, Core\Json::decode(Box::text('1', '"b"'))), "\n";
+
+// 3. Both values are arrays nested one hundred thousand levels deep.
+array<mixed> $deep = [];
+array<mixed> $other = [];
+for (int $i = 0; $i < 100000; $i++) {
+    $deep = [$deep];
+    $other = [$other];
+}
+var $third = {f: $deep};
+echo Box::replace($third, $other), "\n";
+
+// 4. Each new entry is a list that is compared with 20,000 old lists. Only the last one is like it.
+var $fourth = {f: Core\Json::decode(Box::text('[1]', '["a"]'))};
+mixed $lists = Core\Json::decode(Box::text('["b"]', '["b"]'));
+Core\Config::set('limits.cpu_time', '1s');
+echo "step 4\n";
+echo Box::replace($fourth, $lists), "\n";
+echo "the comparison ran to its end\n";
