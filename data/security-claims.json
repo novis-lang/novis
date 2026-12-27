@@ -13732,6 +13732,24 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/regex.rs",
+      "path": "many short searches of the backtracking engine read the deadline between two matches",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/regex.rs::many_short_backtracking_searches_stop_at_an_expired_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/regex.rs",
+      "path": "the pieces of a replacement and a quoted text are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/regex.rs::a_replacement_and_a_quoted_text_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/str.rs",
       "path": "the tables of a text search are counted against the memory limit",
       "state": "guarded",

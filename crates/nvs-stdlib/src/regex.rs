@@ -1861,7 +1861,28 @@ enum Piece<'a> {
 /// expanders read a bare `$` as the *longest* run of name characters, which is
 /// why neither is handed the template. A name `names` does not have becomes a
 /// group number no match has, so it inserts nothing, as a missing number does.
-fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Vec<Piece<'a>> {
+///
+/// A piece takes many times the bytes of the `$x` it is read from, so the
+/// list asks the request's memory limit before each growth.
+///
+/// # Errors
+///
+/// A `FATAL` where the pieces do not fit in the memory limit.
+fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Result<Vec<Piece<'a>>, Fault> {
+    fn push<'a>(pieces: &mut Vec<Piece<'a>>, piece: Piece<'a>) -> Result<(), Fault> {
+        if !nvs_runtime::budget::affords_growth(
+            pieces.len(),
+            pieces.capacity(),
+            1,
+            size_of::<Piece<'_>>(),
+        ) {
+            return Err(Fault::fatal(
+                "Core\\Regex::replace: the replacement does not fit in the request's memory limit",
+            ));
+        }
+        pieces.push(piece);
+        Ok(())
+    }
     let number = |digits: &str| digits.parse::<usize>().unwrap_or(usize::MAX);
     let bytes = replacement.as_bytes();
     let mut pieces = Vec::new();
@@ -1869,7 +1890,7 @@ fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Vec<Piece<'a>> 
     while let Some(found) = replacement[at..].find('$') {
         let dollar = at + found;
         if dollar > at {
-            pieces.push(Piece::Text(&replacement[at..dollar]));
+            push(&mut pieces, Piece::Text(&replacement[at..dollar]))?;
         }
         let after = &bytes[dollar + 1..];
         let digits = after
@@ -1889,11 +1910,11 @@ fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Vec<Piece<'a>> 
             })
             .filter(|&len| len > 0 && after.get(len + 1) == Some(&b'}'));
         if after.first() == Some(&b'$') {
-            pieces.push(Piece::Text("$"));
+            push(&mut pieces, Piece::Text("$"))?;
             at = dollar + 2;
         } else if digits > 0 {
             let digits = &replacement[dollar + 1..dollar + 1 + digits];
-            pieces.push(Piece::Group(number(digits)));
+            push(&mut pieces, Piece::Group(number(digits)))?;
             at = dollar + 1 + digits.len();
         } else if let Some(close) = braced {
             let name = &replacement[dollar + 2..dollar + 2 + close];
@@ -1905,17 +1926,17 @@ fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Vec<Piece<'a>> 
                     .position(|held| *held == Some(name))
                     .unwrap_or(usize::MAX)
             };
-            pieces.push(Piece::Group(group));
+            push(&mut pieces, Piece::Group(group))?;
             at = dollar + 3 + close;
         } else {
-            pieces.push(Piece::Text("$"));
+            push(&mut pieces, Piece::Text("$"))?;
             at = dollar + 1;
         }
     }
     if at < replacement.len() {
-        pieces.push(Piece::Text(&replacement[at..]));
+        push(&mut pieces, Piece::Text(&replacement[at..]))?;
     }
-    pieces
+    Ok(pieces)
 }
 
 /// Appends `gap`, the text before one match, and that match's expansion of
@@ -2075,10 +2096,9 @@ fn kept<'a>(found: &mut Vec<Captured<'a>>, groups: Captured<'a>) -> Result<(), F
 ///
 /// Inside one search both engines poll themselves ([`with_deadline`]). Short
 /// searches never reach a poll there, and many of them add up, so `matchAll`,
-/// `replace`, `replaceWith` and `split` poll here once per match of the linear
-/// tier. [`under`] polls once after the last search of a call. A passed
-/// deadline is the CPU or wall-time `FATAL` on both tiers. Cost: one relaxed
-/// load per match.
+/// `replace`, `replaceWith` and `split` poll here once per match on both tiers.
+/// [`under`] polls once after the last search of a call. A passed deadline is
+/// the CPU or wall-time `FATAL`. Cost: one relaxed load per match.
 fn polled(ctx: &Ctx, member: &str) -> Result<(), Fault> {
     if ctx.deadline_expired() {
         return nvs_runtime::poll_deadline(ctx, &format!("Core\\Regex::{member}"));
@@ -2281,6 +2301,7 @@ nvs_runtime::nvs_helper! {
                         let caps = caps.map_err(|err| {
                             budget_exhausted(ctx, "matchAll", pattern, budget.steps(), &err)
                         })?;
+                        polled(ctx, "matchAll")?;
                         out.append(built_match(&mut offsets, &names, &backtracking_groups(&caps)));
                     }
                 }
@@ -2416,7 +2437,7 @@ nvs_runtime::nvs_helper! {
 
         let budget = Budget::of(ctx);
         let compiled = compiled(pattern, given.flags, "replace", &budget)?;
-        let pieces = template(replacement, &names_of(&compiled));
+        let pieces = template(replacement, &names_of(&compiled))?;
         let reads_groups = pieces
             .iter()
             .any(|piece| matches!(piece, Piece::Group(number) if *number > 0));
@@ -2455,6 +2476,7 @@ nvs_runtime::nvs_helper! {
                         let caps = caps.map_err(|err| {
                             budget_exhausted(ctx, "replace", pattern, budget.steps(), &err)
                         })?;
+                        polled(ctx, "replace")?;
                         let Some(whole) = caps.get(0) else { continue };
                         first_match(&mut out, &mut matched, subject.len(), "Core\\Regex::replace")?;
                         let gap = &subject[cursor..whole.start()];
@@ -2522,9 +2544,10 @@ fn replacement_for(
         reason = "this frame owns exactly the reference `call_callable` returned"
     )]
     let answered = unsafe { OwnedValue::from_raw(answered?) };
-    let copied = text(&answered.get(), "replaceWith", "the callback's answer").map(str::to_owned);
-    drop(answered);
-    copied
+    let answer = answered.get();
+    let answer = text(&answer, "replaceWith", "the callback's answer")?;
+    nvs_runtime::affordable(Some(answer.len()), "Core\\Regex::replaceWith")?;
+    Ok(answer.to_owned())
 }
 
 nvs_runtime::nvs_helper! {
@@ -2580,6 +2603,7 @@ nvs_runtime::nvs_helper! {
                         let caps = caps.map_err(|err| {
                             budget_exhausted(ctx, "replaceWith", pattern, budget.steps(), &err)
                         })?;
+                        polled(ctx, "replaceWith")?;
                         kept(&mut found, backtracking_groups(&caps))?;
                     }
                 }
@@ -2650,9 +2674,11 @@ fn each_piece<'a>(
             }
             Compiled::Backtracking(re) => {
                 for piece in re.splitn(subject, pieces) {
-                    if !each(piece.map_err(|err| {
+                    let piece = piece.map_err(|err| {
                         budget_exhausted(ctx, "split", pattern, budget.steps(), &err)
-                    })?) {
+                    })?;
+                    polled(ctx, "split")?;
+                    if !each(piece) {
                         break;
                     }
                 }
@@ -2766,7 +2792,19 @@ nvs_runtime::nvs_helper! {
     /// pins wherever a metacharacter sits in the literal.
     fn nvs_core_regex_quote(_ctx, args: [1]) -> Value, owns NvsStr {
         let unescaped = text(&args[0], "quote", "the text")?;
-        produced(&regex::escape(unescaped))
+        // `regex::escape`'s own rule, written straight into the result: its
+        // `String` would be a second copy that no memory limit is asked for.
+        let is_meta = regex_syntax::is_meta_character;
+        let escapes = unescaped.chars().filter(|&c| is_meta(c)).count();
+        crate::str::built(unescaped.len().saturating_add(escapes), |out| {
+            let mut run = 0;
+            for (at, _) in unescaped.char_indices().filter(|&(_, c)| is_meta(c)) {
+                out.push_str(&unescaped[run..at]);
+                out.push_str("\\");
+                run = at;
+            }
+            out.push_str(&unescaped[run..]);
+        })
     } apply(result, _subject) {
         result
     }
@@ -2775,6 +2813,7 @@ nvs_runtime::nvs_helper! {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::tests::limit::most_past_the_limit;
 
     /// A budget of `steps`, whatever any request configured.
     fn fixed(steps: usize) -> Budget<'static> {
@@ -3613,9 +3652,10 @@ mod tests {
     fn replace_reads_a_group_reference_as_php_does_on_both_engines() {
         use Piece::{Group, Text};
         let names = [None, None, Some("name")];
-        assert_eq!(template("plain", &names), [Text("plain")]);
+        let template = |replacement| template(replacement, &names).expect("no memory limit is set");
+        assert_eq!(template("plain"), [Text("plain")]);
         assert_eq!(
-            template("$1st ${name} $$ $a $123 ${nope} $", &names),
+            template("$1st ${name} $$ $a $123 ${nope} $"),
             [
                 Group(1),
                 Text("st "),
@@ -3634,7 +3674,7 @@ mod tests {
         );
         // A `${` with no name and `}` right after it is text, and a complete
         // reference later in the text is still read.
-        let text: String = template("${${}${a b}${é}${name", &names)
+        let text: String = template("${${}${a b}${é}${name")
             .into_iter()
             .map(|piece| match piece {
                 Text(text) => text,
@@ -3643,7 +3683,7 @@ mod tests {
             .collect();
         assert_eq!(text, "${${}${a b}${é}${name");
         assert_eq!(
-            template("${a${name}${2}", &names),
+            template("${a${name}${2}"),
             [Text("$"), Text("{a"), Group(2), Group(2)]
         );
         // `copies` copies of a `matched`-byte match outgrow `memory_limit`
@@ -3684,6 +3724,39 @@ mod tests {
         // class, and the bound under test is the same for either.
         let long = "a".repeat(matched);
         assert_eq!(replace(&long, "a+", &"$0".repeat(copies), u64::MAX), None);
+    }
+
+    /// The pieces of a replacement and the text `quote` writes ask the memory
+    /// limit before they grow. A piece takes many times the bytes of the `$x`
+    /// it is read from.
+    // covers: Core\Regex::replace, Core\Regex::quote
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_replacement_and_a_quoted_text_stop_at_the_memory_limit() {
+        let subject = OwnedValue::text("a");
+        let pattern = OwnedValue::text("a");
+        let replacement = OwnedValue::text(&"$x".repeat(1 << 20));
+        let dots = OwnedValue::text(&".".repeat(4 << 20));
+        let replace = [
+            subject.get(),
+            pattern.get(),
+            replacement.get(),
+            Value::uint(u64::MAX),
+        ];
+        let past = [
+            (
+                "replace",
+                most_past_the_limit(nvs_core_regex_replace::HELPER, &replace),
+            ),
+            (
+                "quote",
+                most_past_the_limit(nvs_core_regex_quote::HELPER, &[dots.get()]),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A one-parameter callable calling `invoke`: the arity and tag slots and
@@ -4165,6 +4238,56 @@ mod tests {
             expired.expire_deadline();
             assert_eq!(run(&mut expired), [Err(nvs_runtime::FATAL); 6]);
         }
+    }
+
+    /// `rule:http-server/time-is-bounded-inside-a-helper`: a member over many
+    /// short searches of the backtracking engine reads the deadline between two
+    /// matches, because no such search reaches a poll of its own. One that goes
+    /// on builds a result past this memory limit, so the breach shows it.
+    // covers: Core\Regex::matchAll, Core\Regex::replace
+    // covers: Core\Regex::replaceWith, Core\Regex::split
+    #[test]
+    #[cfg_attr(miri, ignore = "matches tens of thousands of times")]
+    fn many_short_backtracking_searches_stop_at_an_expired_deadline() {
+        let subject = OwnedValue::text(&"1 ".repeat(1 << 15));
+        let pattern = OwnedValue::text(r"([0-9])(?!\1)");
+        let long = OwnedValue::text(&"$0".repeat(100));
+        let (text, pattern) = (subject.get(), pattern.get());
+        let every = Value::uint(u64::MAX);
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 4] = [
+            (
+                "matchAll",
+                nvs_core_regex_match_all::HELPER,
+                &[text, pattern],
+            ),
+            (
+                "replace",
+                nvs_core_regex_replace::HELPER,
+                &[text, pattern, long.get(), every],
+            ),
+            (
+                "replaceWith",
+                nvs_core_regex_replace_with::HELPER,
+                &[text, pattern, Value::null(), every],
+            ),
+            (
+                "split",
+                nvs_core_regex_split::HELPER,
+                &[text, pattern, Value::int(i64::MAX), Value::bool(true)],
+            ),
+        ];
+        let went_on = cases.map(|(name, helper, args)| {
+            let mut ctx = context();
+            ctx.set_memory_limit(1 << 20);
+            ctx.expire_deadline();
+            let answer = nvs_runtime::call(helper, &mut ctx, args).map(|value| drop(owned(value)));
+            assert_eq!(answer, Err(nvs_runtime::FATAL), "{name}");
+            (name, ctx.memory_breach().is_some())
+        });
+        assert!(
+            went_on.iter().all(|(_, breached)| !breached),
+            "members that went on past the deadline: {went_on:?}"
+        );
     }
 
     thread_local! {

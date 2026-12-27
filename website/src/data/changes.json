@@ -5,6 +5,28 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Regex::replace",
+        "Core\\Regex::replaceWith",
+        "Core\\Regex::matchAll",
+        "Core\\Regex::split"
+      ],
+      "text": "A pattern with a lookahead or a backreference that matches many times now stops at `cpu_time` and `wall_time`. Before, one call with many short matches could run far past both limits."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Regex::replace",
+        "Core\\Regex::quote"
+      ],
+      "text": "Reading a long replacement text and escaping a long text now stop at the `memory` limit. Before, a replacement with many `$` characters could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Str::replaceAll",
         "Core\\Str::replace",
         "Core\\Str::contains",
