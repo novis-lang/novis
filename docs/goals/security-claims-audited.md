@@ -1999,9 +1999,9 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
-**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 35 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
+**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
 
-The last session read the server's connection code and found no hole. It changed one misplaced doc comment in `crates/nvs-server/src/serve.rs`. The build and clippy ran, and no test.
+The last session read the rest of `crates/nvs-server/src/serve.rs` and found no hole there. It then read the queue's row readers and found a likely hole, which is the second item of `### Next`. It changed no code, so no build and no test ran.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -2016,26 +2016,33 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 - [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
-  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the server's reader below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
+  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the queue's `errors` below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
   - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
   - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
   - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
   - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
   - The frames of native helpers below the deepest compiled one are not counted.
   - Delete `.agent-tmp/stackcost/` after these floods.
+- [ ] **`Core\Queue::jobs` copies the `errors` of up to 1,000 rows with no ask.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run, and not confirmed by a test yet.
+  - A row's `errors` has one entry per failed attempt, with at most 1,024 characters of message (`MESSAGE_CAP`, `:1515`). `maximumAttempts` of `push` sets how many. No upper limit of it was seen, and `:4128` was not read whole. So the rows of one call may be much larger than the memory limit.
+  - The copies are at `:6244` (PostgreSQL), `:6377` (MySQL and MariaDB) and `:6501` (SQL Server). `Vec<Read>` grows with no ask too.
+  - SQLite (`:6630`) moves the text and copies nothing. Whether its driver asks for the rows was not read. Look at `crates/nvs-db/src/sqlite.rs:2756`.
+  - `nvs-db` asks for one row's buffer as it reads it (`crates/nvs-db/src/pg.rs:682`, `mysql.rs:858`, `tds/rows.rs:862`). Nothing found asks for the sum of the copies.
+  - `nvs_runtime::affordable(Some(bytes), member)?` (`crates/nvs-runtime/src/abi.rs:690`) is the ask that returns the `FATAL`. `counted_row` (`:6197`) has no member's name to give it. An error there leaves the answer half read, and what the pool does with such a connection was not read.
+  - `most_past_the_limit_in` (`crates/nvs-stdlib/src/tests/limit.rs`) measures a function that is no member, and `queue.rs:10761` and `:11153` use it already.
+  - `status` reads one row, and `last_attempt_error` (`:6879`) asks for its own copy.
 - [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
-- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
-  - Not read in `serve.rs`: 742 to 1603 (`Reply`, `Draining`, `Generations`, `Serving`, `Policy`, `OnCore`) and 4005 to 4667 (the accept loop, `AcceptBackoff`, `OncePerWindow`, `Served`). After those, this item is done.
-  - Read by the last session and safe, with no second reader: `heads.rs` outside its tests, `serve.rs` 360 to 725 and 1604 to 4004, and `Heartbeat` and `EventStream` of `bounds.rs`. A framing that the scanner cannot follow refuses each later request. Each place goes back on every way out, also for a `HEAD` on an event stream, where the dropped body empties the wake's cell.
+- [x] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
+  - `serve.rs` 742 to 1603 and 4005 to 4667, `share.rs` and the accept of `crates/nvs-host/src/net.rs` are read and safe, with no second reader. The listener registers with the poller once, at its first park (`arm`, `net.rs:1603`), so a shortage in a later registration cannot end the accept loop. The `Location` of a moved route names no host (`fill_raw` and `write_raw`, `crates/nvs-runtime/src/routes.rs`).
+  - Read by an earlier session and safe, with no second reader: `heads.rs` outside its tests, `serve.rs` 360 to 725 and 1604 to 4004, and `Heartbeat` and `EventStream` of `bounds.rs`. A framing that the scanner cannot follow refuses each later request. Each place goes back on every way out, also for a `HEAD` on an event stream, where the dropped body empties the wake's cell.
   - `close_after_the_response` reads until its deadline, also from a client that always has bytes ready. `NvsStream` checks the deadline and yields after 16 reads that never park. `a_stream_that_never_runs_dry_ends_at_its_deadline` and `a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task` (`crates/nvs-host/src/net.rs`) hold that.
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
   - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back.
-- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run.
-  - `Core\Queue::jobs` and `status` copy each row's `errors` into a `String` with no ask (`:6244`, `:6377`, `:6501`, `:6630`), for 1,000 rows at most. Whether `nvs-db` bounds a row's bytes was not checked.
+- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:4223`. Read, not run. The copies of `errors` have an item of their own above.
   - `push` asks for the copies of `grants` and not for the JSON text or the two lists beside them (`:4223`, `:4269`, `:5161`).
   - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
-  - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, most of 5440 to 5803, and 6640 to 6737.
+  - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, and most of 5440 to 5803.
   - Not read in `vendor/mail-parser/src`: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `view/serialize.rs`, most of `store/mod.rs`, and in `decoders/` `preview.rs`, `prefix.rs`, `html/entities.rs`, `html/meta.rs` and the tables of `charsets/`.
 - [ ] **What is left of the suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:473`. Bounded by reading, and nothing was changed.
   - A 5xx writes the path into the log twice. The size of the head bounds it.
@@ -2155,6 +2162,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 ### Backlog
+
+- On Windows, one socket's poll request that the system refuses, for example at a shortage of kernel memory, fails the whole poll of its core (`update_sockets_events`, `src/sys/windows/selector.rs` of `mio`). `nvs serve` then ends that core with "the scheduler stopped" (`crates/nvs-cli/src/serve.rs:1962`). A second poll would panic, because `mio` leaves `is_polling` set. So a retry needs a change in `mio`. Read in the code of 1.2.6, while `Cargo.lock` has 1.2.5. Not run, and no way for a client to cause it is known.
 
 - A client that pipelines may take two places of `max_in_flight` for a moment: the next request asks for its place (`crates/nvs-server/src/serve.rs:2414`) before `sending` gives back the last one's. With a very small `max_in_flight` it may get a `503`. It depends on whether `hyper` starts the next request in the same poll. Read in the code, not run.
 
