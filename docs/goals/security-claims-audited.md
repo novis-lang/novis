@@ -391,6 +391,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+- a79be53f7e, the bound of the compiled patterns. Only its own tests and five neighbours of `regex.rs` ran. Every other test of `nvs-stdlib` and any benchmark of `Core\Regex` did not. These may be red: a test or a count guard over `Core\Regex`, `data/rules/` for `rule:core-classes/regex-two-tiers`, and the proofs and stamps of `Core\Regex::quote` and `Core\Regex::compile`.
+
 **A request waits for the program of the streamed answer before it** (c6afeba227). A streamed body can be over while its program runs: for a `HEAD`, once a stated length is all sent, and where the program ends its stream. The next request on the connection then replaced the streamed one in `writing`, so its debug line and its trace were lost. Or it could be counted as idle while it ran. `streamed_before_ended` (`crates/nvs-server/src/serve.rs`) waits now. It is a bug and no hole: the place in flight came back by reading, and one connection had two requests in flight at most. Its entry has no vector.
 
 - `a_request_behind_a_streamed_one_starts_when_its_program_has_ended` was red with the wait switched off, 2 in flight, and is green. Clippy over the whole tree is green. Not run: the lost line, the shed, the end of the wait at a drain, and the other tests of `nvs-server`. A test that sends a request behind a stream may be red.
@@ -1880,24 +1882,23 @@ The build, clippy over the whole tree, `bun nv security-claims --check` and `bun
 
 ### State
 
-What the last session did. It fixed one hole in one commit, with an entry, a vector and two `guarded` rows.
+What the last session did. It fixed one hole in one commit, with an entry, a vector and one `guarded` row.
 
-**A core keeps at most 64 MiB of compiled patterns** (a79be53f7e, `crates/nvs-stdlib/src/regex.rs`). `Core\Regex::quote` takes a `tainted` text and returns one a pattern may contain, so a client chooses what the cache keeps. The cache counted 256 programs and 1 MiB of text.
+**An idle pooled connection keeps no room of a large message** (a67d24ee5e). A PostgreSQL, MySQL, MariaDB or LDAP connection kept the read buffer of the largest message it ever read, until its lifetime ended. A parked LDAP search kept its unread entries until the next use.
 
-- A probe on the old code, no longer in the tree, kept 757 MB on one core after 256 texts of 4,000 characters. Most of it was the tables that the searches filled.
-- An entry counts what its compile allocated and what each search added. The second is `util::poll::grown`, a new patch of `vendor/regex-automata`, which counts where a cache is made, where the lazy automaton adds a state and where the visited set grows.
-- `long_quoted_patterns_take_no_more_memory_than_the_bound` and `a_program_past_the_bound_evicts_itself_alone` are new and green. The first also holds the count within 10% of the real bytes. Neither ran on the old code, because they read the new fields. They replace `the_cache_keeps_at_most_its_bound_in_pattern_text`.
-- The request that evicts an entry still gets its bytes as room under its limit, at most 64 MiB together. The module doc says why.
-- The stacks of the PikeVM and of the bounded backtracker are not counted where they grow in a search. Read in the code, not measured.
+- `HeldConnection::free_spare_room` (`crates/nvs-runtime/src/ctx/held.rs`) is new, and `pool::release` calls it. A buffer past 64 KiB is freed there. The default does nothing.
+- Four new tests ran by name and are green. Those of `pg.rs`, `mysql.rs` and `nvs-ldap` also show that the block stays without the call.
+- No test covers that a release frees the parked LDAP searches (`crates/nvs-stdlib/src/ldap/mod.rs`). `connect` cleared them before, and the release does it now.
+- The vector has `VA:L`, because the room is bounded by the number of idle connections and by each request's limit. No test measured a whole pool.
 
-The build and clippy over the whole tree are green, and so are five neighbour tests of `regex.rs`. Not run: every other test of `nvs-stdlib`, and any benchmark of `Core\Regex`. These may be red:
+Clippy over the whole tree is green. Not run: every other test of `nvs-db`, `nvs-ldap`, `nvs-runtime` and `nvs-stdlib`, and every test with a real server. These may be red:
 
-- A test or a count guard over `Core\Regex`, because each call reads one thread-local twice more, and a program with many large patterns compiles some again.
-- `data/rules/` for `rule:core-classes/regex-two-tiers`, and the proofs and stamps of `Core\Regex::quote` and `Core\Regex::compile`.
+- `crates/nvs-db/tests/pool_reuse.rs` and `crates/nvs-stdlib/tests/ldap.rs`, which release and take connections.
+- `data/rules/` for `rule:security/db-pool-reset-is-a-boundary`, and the proofs and stamps of `Core\Db::connect`, `Core\Db::open`, `Core\Ldap::connect` and `Core\Ldap::open`.
 
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run this time.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last two sessions.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1909,16 +1910,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-db/src/pg.rs:673`.
+- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-server/src/trace.rs:205`.
   - The cause is a store that outlives a request and counts its entries at less than they take, or a table that keeps its room when its entries go.
   - A third form is an entry that grows after it was counted, as the tables of a pattern did. A search by name for a `static` cache in `crates` found one store that nobody read for it: the tokens of `crates/nvs-stdlib/src/mail/oauth.rs:82`.
   - Settled by reading: the series of `metrics.rs`. A label refuses a `tainted` text, and `rule:observability/past-max-series-a-new-series-is-refused` states the 128 KiB of one key. The cache of `cldr.rs` takes only a pattern the compiler prepared. The three idle pools and the OTLP queue have a fixed number of entries. Nobody doubted it.
   - One `Explore` search listed every store in a `static` or a `thread_local!`. The session read `Core\Topic`, `bus.rs`, the inbox of a connection, the writer of `spool.rs` and the mail accounts, and each is bounded. Nobody doubted it.
-  - Not read: whether a pooled connection keeps the room of a large read or write buffer. Start at each `capacity()` of the inbox: `crates/nvs-db/src/pg.rs:673`, `crates/nvs-db/src/mysql.rs:848`, `crates/nvs-stdlib/src/cache/redis.rs:1049` and `crates/nvs-ldap/src/conn.rs:716`. Also the buffers of `http/transport.rs` and of `tds/wire.rs`, and the size of one span in the OTLP queue (`crates/nvs-server/src/otlp.rs:340`).
+  - Settled by reading: the Redis client makes a new buffer per command, an HTTP connection in the pool has none, and a TDS packet has at most 32 KiB. The line buffers of SMTP and FTP are bounded. MySQL and SQL Server make a new buffer per send, and PostgreSQL per statement. Nobody doubted it.
+  - Not read to the end: the size of one span in the OTLP queue. The doc of `QUEUE_CEILING` (`crates/nvs-server/src/otlp.rs:103`) says about 9 MiB, with `SPAN_DETAIL_CEILING` per text. Whether each text of `Span` (`crates/nvs-server/src/trace.rs:205`) is cut to it was not checked. Nor were the buffers inside `nvs-ssh` and `rustls`.
   - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
   - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
 - [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
-  - A search by text for `append`, `extend` and `mem::take` over children, in `nvs-stdlib`, `nvs-render`, `nvs-runtime`, `vendor/html5ever` and `vendor/mail-parser`, was made. Its hits with children are `html.rs:1651`, `:1793`, `:1808` and `:1837`, `xml.rs:1357`, `:1363` and `:2622`, and `close` of `markdown.rs`. Nobody read `html.rs:1651` or the three of `xml.rs` for this cause.
+  - A search by text for `append`, `extend` and `mem::take` over children, in `nvs-stdlib`, `nvs-render`, `nvs-runtime`, `vendor/html5ever` and `vendor/mail-parser`, was made. Its hits with children are `html.rs:1651`, `:1793`, `:1808` and `:1837`, `xml.rs:1357`, `:1363` and `:2622`, and `close` of `markdown.rs`. The session read `html.rs:1651` and the three of `xml.rs`: each moves a list once, so they are linear. Nobody doubted it, and nothing was run.
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
   - Not searched: the CSS inliner, and the walks of the active formatting list that read no name.
