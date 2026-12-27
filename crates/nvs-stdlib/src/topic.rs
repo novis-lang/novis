@@ -1435,6 +1435,39 @@ mod tests {
         drained(&mut second, "room:fanout");
     }
 
+    /// A value whose encoding the memory limit refuses reaches nobody. The
+    /// publishing request ends with its `FATAL`, and no subscriber is queued an
+    /// empty message.
+    // covers: Core\Topic::publish
+    #[test]
+    fn a_publish_past_the_memory_limit_queues_no_message() {
+        let mut subscriber = connected();
+        call(
+            nvs_core_topic_subscribe::HELPER,
+            &mut subscriber,
+            "room:refused",
+        )
+        .expect("it joins");
+
+        // Both arguments are made before the publisher, so they count against
+        // no limit and the encoding is what passes it.
+        let name = nvs_runtime::OwnedValue::text("room:refused");
+        let payload = nvs_runtime::OwnedValue::text(&"x".repeat(2 << 20));
+        let mut publisher = Ctx::buffered();
+        publisher.set_memory_limit(1 << 20);
+        let answered = nvs_runtime::call(
+            nvs_core_topic_publish::HELPER,
+            &mut publisher,
+            &[name.get(), payload.get()],
+        );
+        drop(publisher);
+        assert!(
+            subscriber.take_delivery().is_none(),
+            "the subscriber was queued a message that was never encoded"
+        );
+        assert!(answered.is_err(), "the publish returned a count");
+    }
+
     /// A publish from one core reaches the subscribers on another and answers a
     /// count that includes them — `rule:core-classes/topic`'s "a publish from a connection
     /// on core 3 reaches subscribers on core 0".

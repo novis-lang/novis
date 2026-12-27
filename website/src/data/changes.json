@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Topic::publish",
+        "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived"
+      ],
+      "text": "A value that does not fit in the `memory` limit is no longer published or stored in the session. Before, `publish` could send an empty message, and `receive()` in other connections then threw a `ParseError`."
+    },
+    {
       "kind": "changed",
       "breaking": true,
       "features": [

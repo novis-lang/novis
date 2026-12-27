@@ -1247,10 +1247,13 @@ impl Carrier for Encode {
 /// [`GraphError`], exactly as [`copy_graph_to`] does: the two carriers refuse the
 /// same graphs because they share the walk that decides.
 ///
-/// Where the request's memory ceiling refused the buffer's growth, the result
-/// is empty: the breach is recorded, and the request's next poll stops it.
+/// Also where the request's memory ceiling refused the buffer's growth. The
+/// breach is recorded, so a `Core` member that fails with this error ends with
+/// the memory limit's `FATAL` ([`crate::run_helper`]). It is an error and no
+/// empty payload, because a caller may give the payload to another connection
+/// or store it before the request's next poll.
 pub fn encode(value: Value) -> Result<Vec<u8>, GraphError> {
-    Ok(encode_within(value, usize::MAX)?.unwrap_or_default())
+    encode_within(value, usize::MAX)?.map_err(|_| refused_growth())
 }
 
 /// [`encode`], for a caller that keeps a payload of at most `limit` bytes.
@@ -2384,11 +2387,10 @@ mod tests {
 
         let mut ctx = crate::Ctx::new(crate::OutputSink::Buffer(Vec::new()));
         ctx.set_memory_limit(1 << 20);
-        let bytes = encode(head).expect("the graph is one the walk accepts");
-        assert!(
-            bytes.is_empty(),
-            "a payload of four times the ceiling was written: {} bytes",
-            bytes.len()
+        assert_eq!(
+            encode(head).map(|bytes| bytes.len()),
+            Err(refused_growth()),
+            "a payload of four times the ceiling was written"
         );
         assert!(
             ctx.over_memory_limit(),

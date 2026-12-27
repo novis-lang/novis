@@ -4220,6 +4220,30 @@ mod tests {
         }
     }
 
+    /// A value whose encoding the memory limit refuses leaves the session as it was: the key keeps
+    /// its old bytes, and nothing is marked to be written back.
+    #[test]
+    fn a_set_past_the_memory_limit_keeps_the_old_value() {
+        let key = nvs_runtime::OwnedValue::text("small");
+        let long = nvs_runtime::OwnedValue::text(&"x".repeat(2 << 20));
+        let mut ctx = Ctx::buffered();
+        ctx.open_session(loaded(Entries::from([(b"small".to_vec(), int_bytes(3))])));
+        ctx.set_memory_limit(1 << 20);
+        let answered = nvs_runtime::call(
+            super::nvs_core_session_set_short_lived::HELPER,
+            &mut ctx,
+            &[key.get(), long.get(), Value::null()],
+        );
+        let session = ctx.session().expect("a session");
+        assert_eq!(
+            session.entries.get(b"small".as_slice()).map(Vec::len),
+            Some(int_bytes(3).len()),
+            "the refused value replaced the old one"
+        );
+        assert!(session.touched.is_empty(), "the key was marked as changed");
+        assert!(answered.is_err(), "the set returned normally");
+    }
+
     /// `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`: `get` decodes one key's
     /// value and `set` encodes one. The session holds a large value under `big` whose bytes cannot
     /// be decoded. `get` of `small` still reads, and `set` of `small` leaves `big`'s bytes as they
