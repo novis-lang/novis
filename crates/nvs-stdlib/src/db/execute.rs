@@ -1253,7 +1253,7 @@ pub(super) fn sqlite_rows(
     // connection rather than of the row.
     let zone = sqlite.time_zone();
     let mut answered = sqlite
-        .query(&statement.sql, statement.binds.sqlite())
+        .query(&statement.sql, statement.binds.take_sqlite())
         .map_err(|refused| {
             statement_failure(
                 named,
@@ -1346,7 +1346,7 @@ pub(super) fn sqlite_write(
         span.name(name);
     }
     let mut answered = sqlite
-        .query(&statement.sql, statement.binds.sqlite())
+        .query(&statement.sql, statement.binds.take_sqlite())
         .map_err(|refused| {
             statement_failure(
                 named,
@@ -1731,7 +1731,7 @@ nvs_runtime::nvs_helper! {
             nvs_db::Connection::SqlServer(tds) => {
                 tds_write(tds, &statement, &sending, source, watch, EXECUTE)
             }
-            // As `query`'s: this arm's parameters are [`Binds::sqlite`]'s and
+            // As `query`'s: this arm's parameters are [`Binds::take_sqlite`]'s and
             // `sending` is not what it reads.
             nvs_db::Connection::Sqlite(sqlite) => {
                 sqlite_write(sqlite, &statement, source, watch, EXECUTE)
@@ -1828,7 +1828,7 @@ nvs_runtime::nvs_helper! {
             // on the other four.
             nvs_db::Connection::Sqlite(sqlite) => sqlite.execute_many(
                 &batch.sql,
-                batch.binds.iter().map(Binds::sqlite).collect(),
+                batch.binds.iter().map(Binds::take_sqlite).collect(),
             ),
         }
         .map_err(|refused| {
@@ -2161,7 +2161,7 @@ mod tests {
             key: 0,
             block: Value::null(),
             sql: String::from("select id, text from notes where id >= ? order by id"),
-            binds: crate::db::bind::Binds::Sqlite(vec![nvs_db::SqliteValue::Int(2)]),
+            binds: crate::db::bind::Binds::sqlite(vec![nvs_db::SqliteValue::Int(2)]),
             plain_binds: false,
         };
         let (answered, _) = sqlite_rows(
@@ -2234,7 +2234,7 @@ mod tests {
             key: 0,
             block: Value::null(),
             sql: String::from("select id, text from notes order by id"),
-            binds: crate::db::bind::Binds::Sqlite(Vec::new()),
+            binds: crate::db::bind::Binds::sqlite(Vec::new()),
             plain_binds: false,
         };
         let (answered, _) = sqlite_rows(
@@ -2302,7 +2302,7 @@ mod tests {
                 "with recursive many(n) as (select 1 union all select n + 1 from many \
                  where n < 1000) select n, hex(zeroblob(10000)) as filler from many",
             ),
-            binds: crate::db::bind::Binds::Sqlite(Vec::new()),
+            binds: crate::db::bind::Binds::sqlite(Vec::new()),
             plain_binds: false,
         };
         let read = sqlite_rows(
@@ -2374,7 +2374,7 @@ mod tests {
                 key: 0,
                 block: Value::null(),
                 sql: String::from(sql),
-                binds: crate::db::bind::Binds::Sqlite(Vec::new()),
+                binds: crate::db::bind::Binds::sqlite(Vec::new()),
                 plain_binds: false,
             };
             let (written, _) = sqlite_write(
@@ -2449,7 +2449,7 @@ mod tests {
                 key: 0,
                 block: Value::null(),
                 sql: String::from(sql),
-                binds: crate::db::bind::Binds::Sqlite(Vec::new()),
+                binds: crate::db::bind::Binds::sqlite(Vec::new()),
                 plain_binds: false,
             };
             let (written, _) = sqlite_write(

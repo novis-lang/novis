@@ -464,10 +464,24 @@ pub(super) enum Binds {
     /// is `null`, which is how all four spell it on the wire.
     Wire(Vec<Option<Vec<u8>>>),
     /// SQLite: one storage class per marker, `SqliteValue::Null` among them.
-    Sqlite(Vec<nvs_db::SqliteValue>),
+    /// [`Self::sqlite`] built it.
+    Sqlite {
+        /// The values, until [`Self::take_sqlite`] moves them to the driver.
+        values: std::cell::Cell<Vec<nvs_db::SqliteValue>>,
+        /// Whether there was any value, which is still read after the move.
+        bound: bool,
+    },
 }
 
 impl Binds {
+    /// The binds of a SQLite statement.
+    pub(super) fn sqlite(values: Vec<nvs_db::SqliteValue>) -> Self {
+        Binds::Sqlite {
+            bound: !values.is_empty(),
+            values: std::cell::Cell::new(values),
+        }
+    }
+
     /// The wire drivers' view: one borrowed slice per marker.
     ///
     /// Empty for a SQLite statement, which no caller reads rather than a wrong
@@ -478,27 +492,122 @@ impl Binds {
     pub(super) fn wire(&self) -> Vec<Option<&[u8]>> {
         match self {
             Binds::Wire(rendered) => rendered.iter().map(|one| one.as_deref()).collect(),
-            Binds::Sqlite(_) => Vec::new(),
+            Binds::Sqlite { .. } => Vec::new(),
         }
     }
 
-    /// SQLite's view, cloned because `nvs_db::SqliteConn::query` takes its
-    /// parameters owned — one `Vec` per send, which for a batch is one per set
-    /// and is what its own `execute_many` is handed.
-    pub(super) fn sqlite(&self) -> Vec<nvs_db::SqliteValue> {
+    /// SQLite's values, moved out, because `nvs_db::SqliteConn::query` takes its
+    /// parameters owned. A statement is sent once, so nothing reads them after
+    /// this, and a value of several megabytes is not copied a second time.
+    pub(super) fn take_sqlite(&self) -> Vec<nvs_db::SqliteValue> {
         match self {
-            Binds::Sqlite(values) => values.clone(),
+            Binds::Sqlite { values, .. } => values.take(),
             Binds::Wire(_) => Vec::new(),
         }
     }
 
     /// Whether the statement bound any value — [`statement_failure`]'s
-    /// `bound`, which keeps the server's text off the error when it is true.
+    /// `bound`, which keeps the server's text off the error when it is true. It
+    /// is the same before and after [`Self::take_sqlite`].
     pub(super) fn bound(&self) -> bool {
         match self {
             Binds::Wire(rendered) => !rendered.is_empty(),
-            Binds::Sqlite(values) => !values.is_empty(),
+            Binds::Sqlite { bound, .. } => *bound,
         }
+    }
+}
+
+/// The bytes that one marker of a statement takes besides its value: the
+/// borrowed value, its place in the bind list and its rendered text, with the
+/// room that the last two grow by.
+const MARKER_ROOM: usize = 96;
+
+/// The longest text of a `float`: Rust writes `5e-324` with every zero, and a
+/// denormal has up to 17 digits after them.
+const LONGEST_FLOAT: usize = 344;
+
+/// The bytes that a value with a short text takes: a number, a `decimal` or an
+/// `Instant`.
+const SHORT_VALUE: usize = 48;
+
+/// Asks the request's memory limit for what the rewrite of `sql` allocates:
+/// the new text, and [`MARKER_ROOM`] per value of `params`, where an `inList`
+/// counts once per element. A name in `params` is copied, so its length counts.
+///
+/// A `:name` of a long list that a statement names many times takes more than
+/// this. The program writes that number, and [`afford_values`] counts it.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn afford_markers(sql: &str, params: &NvsArray, named: &str) -> Result<(), Fault> {
+    let mut bytes = sql.len();
+    let mut from = 0usize;
+    while let Some(slot) = params.next_slot(from) {
+        from = slot + 1;
+        let markers = params.value_at(slot).map_or(1, marker_count);
+        bytes = bytes.saturating_add(markers.saturating_mul(MARKER_ROOM));
+        if let Some(nvs_runtime::SlotKey::Str(name)) = params.slot_key(slot) {
+            bytes = bytes.saturating_add(name.as_bytes().len());
+        }
+    }
+    nvs_runtime::affordable(Some(bytes), named).map(drop)
+}
+
+/// How many markers `value` binds: the length of an `inList`, and one for
+/// every other value.
+fn marker_count(value: Value) -> usize {
+    if !crate::instance::is_instance(value, &IN_LIST) {
+        return 1;
+    }
+    value
+        .obj_ptr()
+        .and_then(|list| crate::instance::slot(list, VALUES_AT).array_ptr())
+        .map_or(1, |array| crate::arr::borrowed(array).count())
+}
+
+/// Asks the request's memory limit for the driver's copies of `values`, one per
+/// marker of the statement.
+///
+/// The encoders of `nvs_db` copy each value and never ask, so all of the copies
+/// are asked here before the first one. **Cost:** one addition per marker.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn afford_values(
+    dialect: nvs_db::Dialect,
+    values: impl Iterator<Item = Value>,
+    named: &str,
+) -> Result<(), Fault> {
+    let bytes = values.fold(0usize, |bytes, value| {
+        bytes
+            .saturating_add(size_of::<nvs_db::SqliteValue>())
+            .saturating_add(encoded_len(dialect, value))
+    });
+    nvs_runtime::affordable(Some(bytes), named).map(drop)
+}
+
+/// The most bytes that the encoder of `dialect` allocates for `value`.
+fn encoded_len(dialect: nvs_db::Dialect, value: Value) -> usize {
+    match value.tag() {
+        Some(Tag::Str) => value.as_str_bytes().map_or(0, <[u8]>::len),
+        Some(Tag::Bytes) => {
+            let length = value.as_bytes().map_or(0, <[u8]>::len);
+            match dialect {
+                // Two hexadecimal digits per byte, after `\x`.
+                nvs_db::Dialect::PostgreSql => length.saturating_mul(2).saturating_add(2),
+                // The mark in front of the bytes.
+                nvs_db::Dialect::SqlServer => length.saturating_add(1),
+                nvs_db::Dialect::MySql | nvs_db::Dialect::Sqlite => length,
+            }
+        }
+        Some(Tag::Float) => match value.as_float().unwrap_or_default().abs() {
+            0.0 | 1e-20..1e20 => SHORT_VALUE,
+            _ => LONGEST_FLOAT,
+        },
+        Some(Tag::Null | Tag::Bool) => 0,
+        _ => SHORT_VALUE,
     }
 }
 
@@ -523,7 +632,8 @@ impl Binds {
 /// [`rendering_of`]'s throw for a driver with no statement path yet, a thrown
 /// `LogicError` for a `$params` keyed both ways at once, and whatever
 /// [`statement_failure`] makes of the rewriter's and the encoder's refusals. A
-/// [`Fault::fatal`] for an argument of the wrong tag, which the registry row
+/// [`Fault::fatal`] for a statement whose copies do not fit in the request's
+/// memory limit, and for an argument of the wrong tag, which the registry row
 /// refuses first.
 pub(super) fn statement_of(
     ctx: &mut nvs_runtime::Ctx,
@@ -581,6 +691,7 @@ pub(super) fn statement_in(
     // The refusal is here rather than in the rewriter because an array is
     // the only thing that can be both, and the rewriter is handed one form.
     let held = crate::arr::borrowed(params);
+    afford_markers(sql, &held, named)?;
     let mut positional: Vec<Bound> = Vec::new();
     let mut keys: Vec<(String, Bound)> = Vec::new();
     let mut from = 0usize;
@@ -633,6 +744,9 @@ pub(super) fn statement_in(
     } else {
         keys.iter().map(|(_, bound)| bound).collect()
     };
+    let marked = rewritten.binds.iter();
+    let marked = marked.map(|source| bounds[source.arg].values[source.element]);
+    afford_values(dialect, marked, named)?;
     // A loop per shape rather than one loop with a `match` inside it: the rule
     // is identical and only the vector's type is not, and the refusal a value
     // draws is [`statement_failure`]'s on either side.
@@ -660,7 +774,7 @@ pub(super) fn statement_in(
                 };
                 rendered.push(one.map_err(refused)?);
             }
-            Binds::Sqlite(rendered)
+            Binds::sqlite(rendered)
         }
     };
 
@@ -1746,6 +1860,136 @@ mod tests {
                 .count()
                 >= 4,
             "every statement-running member is on the sweep: {seen:?}"
+        );
+    }
+
+    /// A list of the values given, each with a reference of its own.
+    fn list_of(values: &[Value]) -> Value {
+        let mut list = NvsArray::new();
+        for value in values {
+            #[expect(unsafe_code, reason = "the caller holds each value past this call")]
+            let own = unsafe { OwnedValue::retained(*value) };
+            list.append(own.into_raw());
+        }
+        Value::array(list)
+    }
+
+    /// The most bytes `helper` holds past its memory limit, for one statement on a SQLite
+    /// connection of its own.
+    fn past_on_sqlite(helper: nvs_runtime::Helper, sql: Value, params: Value) -> usize {
+        crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let block = nvs_config::tree::Database {
+                driver: Some(String::from("sqlite")),
+                path: Some(String::from(":memory:")),
+                ..nvs_config::tree::Database::default()
+            };
+            let target = nvs_db::SqliteTarget::resolve(&block).expect("a `sqlite` block resolves");
+            let conn = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+            conn.query("create table notes (body text)", Vec::new())
+                .expect("the schema is applied");
+            let filed = Box::new(nvs_db::Connection::Sqlite(conn));
+            let key = ctx.hold_open_connection(None, None, filed);
+            let slots = [Value::uint(key), Value::text("main")];
+            let connection = crate::instance::build(&CONNECTION, slots);
+            let args = [connection, sql, params, Value::null(), Value::int(0)];
+            if let Ok(answer) = nvs_runtime::call(helper, ctx, &args) {
+                discard(answer);
+            }
+            discard(connection);
+        })
+    }
+
+    /// A statement copies each bound value for its driver, once per marker that names it. All of
+    /// the copies are asked of the memory limit before the first one, and so is the room of the
+    /// markers that a long list expands to.
+    // covers: Core\Db\Connection::executeMany
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn the_bound_values_of_a_statement_stop_at_the_memory_limit() {
+        use crate::db::{execute, stream};
+        const LENGTH: usize = 4 << 20;
+
+        let text = Value::text(&"v".repeat(LENGTH));
+        let octets = Value::bytes(NvsStr::new(&vec![b'v'; LENGTH]));
+        let one = list_of(&[text]);
+        let one_of_bytes = list_of(&[octets]);
+        let sets = list_of(&[one, one, one]);
+        let mut named = NvsArray::new();
+        #[expect(unsafe_code, reason = "this case holds the text until its end")]
+        let body = unsafe { OwnedValue::retained(text) };
+        named.set(NvsStr::new(b"body"), body.into_raw());
+        let named = Value::array(named);
+        let numbers: Vec<Value> = (0..200_000).map(Value::int).collect();
+        let in_list = crate::instance::build(&IN_LIST, [list_of(&numbers)]);
+        let many = list_of(&[in_list]);
+
+        let single = Value::text("select length(?)");
+        let repeated = Value::text("select length(:body) + length(:body) + length(:body)");
+        let listing = Value::text("select 1 where 1 in (?)");
+        let write = Value::text("insert into notes (body) values (?)");
+
+        let query = execute::nvs_core_db_connection_query::HELPER;
+        let one_write = execute::nvs_core_db_connection_execute::HELPER;
+        let batch = execute::nvs_core_db_connection_execute_many::HELPER;
+        let walk = stream::nvs_core_db_connection_query_each::HELPER;
+        let mut past = vec![
+            ("a query", past_on_sqlite(query, single, one)),
+            (
+                "a query of bytes",
+                past_on_sqlite(query, single, one_of_bytes),
+            ),
+            ("a repeated name", past_on_sqlite(query, repeated, named)),
+            ("a long list", past_on_sqlite(query, listing, many)),
+            ("a write", past_on_sqlite(one_write, write, one)),
+            ("a batch", past_on_sqlite(batch, write, sets)),
+            ("a walk", past_on_sqlite(walk, single, one)),
+        ];
+        for (driver, name) in [
+            (nvs_db::Driver::Postgres, "PostgreSQL"),
+            (nvs_db::Driver::MySql, "MySQL"),
+            (nvs_db::Driver::SqlServer, "SQL Server"),
+        ] {
+            let (dialect, encode) = crate::db::pool::rendering_for(driver);
+            for (sql, params) in [
+                (single, one),
+                (single, one_of_bytes),
+                (repeated, named),
+                (listing, many),
+            ] {
+                let args = [Value::null(), sql, params];
+                let most = crate::tests::limit::most_past_the_limit_in(|_| {
+                    drop(statement_in(
+                        dialect,
+                        encode,
+                        0,
+                        0,
+                        Value::null(),
+                        &args,
+                        QUERY,
+                    ));
+                });
+                past.push((name, most));
+            }
+        }
+        for value in [
+            text,
+            octets,
+            one,
+            one_of_bytes,
+            sets,
+            named,
+            in_list,
+            many,
+            single,
+            repeated,
+            listing,
+            write,
+        ] {
+            discard(value);
+        }
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 }

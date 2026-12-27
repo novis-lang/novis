@@ -13851,6 +13851,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/bind.rs",
+      "path": "each copy of a bound value that a statement makes for its driver, and the markers of a long list, are counted against the memory limit before they are allocated",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::the_bound_values_of_a_statement_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/encoding.rs",
       "path": "an encoded and a decoded text is counted against the memory limit before it is built",
       "state": "guarded",

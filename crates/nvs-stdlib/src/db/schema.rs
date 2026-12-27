@@ -260,7 +260,7 @@ fn schema_of(receiver: Value, member: &str) -> Result<nvs_db::schema::Schema, Fa
 /// the driver decodes it, and what comes back is one string-keyed array per row
 /// under the names [`nvs_db::catalog::Read::row`] fixes. There is no parameter
 /// on either query — that module's own doc says why the catalog reads bind
-/// nothing — so the binds are empty on every driver and [`Binds::sqlite`]
+/// nothing — so the binds are empty on every driver and [`Binds::take_sqlite`]
 /// answers the empty vector for the one arm that reads them owned.
 ///
 /// # Errors

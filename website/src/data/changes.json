@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Connection::execute",
+        "Core\\Db\\Connection::executeMany",
+        "Core\\Db\\Connection::queryEach"
+      ],
+      "text": "A database statement now checks the `memory` limit before it copies its bound values. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Cache\\Store::put",
         "Core\\Cache\\Store::get",
         "Core\\Cache\\Store::forget",

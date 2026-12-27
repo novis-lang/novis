@@ -593,7 +593,7 @@ fn open_stream(
             // [`sqlite_rows`] sends them: there is no wire to encode for, so
             // `nvs_db` takes the values themselves.
             let opened = sqlite
-                .stream(&statement.sql, statement.binds.sqlite())
+                .stream(&statement.sql, statement.binds.take_sqlite())
                 .map(drop);
             if let (Ok(()), Some(name)) = (&opened, statement.block.as_text()) {
                 sqlite.name_stream_connection(name);
