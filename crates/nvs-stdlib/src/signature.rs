@@ -134,6 +134,7 @@ use nvs_runtime::{
 use subtle::ConstantTimeEq as _;
 
 use crate::keyring::KEY;
+use crate::regex::{grow, grow_bytes};
 use crate::registry::{
     ClassDoc, CoreClass, CoreField, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual,
     ShapeKeyDoc, TextOrigin,
@@ -719,7 +720,9 @@ const NANOS_PER_SECOND: u32 = 1_000_000_000;
 ///
 /// A `LogicError` for a value with no canonical form — an object, a callable, a
 /// resource — and for a payload nested past [`MAX_DEPTH`], both naming the
-/// path.
+/// path. A `FATAL` for a document past the request's memory limit, asked for
+/// before each growth: many entries may share one text, so a small payload can
+/// have a large document.
 pub(crate) fn document(
     domain: Domain,
     until: Option<Until>,
@@ -727,7 +730,29 @@ pub(crate) fn document(
     who: &str,
     root: &str,
 ) -> Result<Vec<u8>, Fault> {
-    let mut out = vec![VERSION, domain.byte()];
+    let mut out = Vec::with_capacity(SHORT_DOCUMENT);
+    write_document(&mut out, domain, until, payload, who, root)?;
+    Ok(out)
+}
+
+/// The room a document's buffer starts with. A short payload fits in it.
+const SHORT_DOCUMENT: usize = 128;
+
+/// Writes [`document`]'s octets at the end of `out`.
+///
+/// # Errors
+///
+/// [`document`]'s.
+fn write_document(
+    out: &mut Vec<u8>,
+    domain: Domain,
+    until: Option<Until>,
+    payload: &Value,
+    who: &str,
+    root: &str,
+) -> Result<(), Fault> {
+    grow_bytes(out, FIXED_ROOM, who)?;
+    out.extend_from_slice(&[VERSION, domain.byte()]);
     match until {
         None => out.push(lifetime::FOREVER),
         Some(until) => {
@@ -737,8 +762,7 @@ pub(crate) fn document(
         }
     }
     let mut path = String::from(root);
-    write_value(&mut out, payload, 1, &mut path, who)?;
-    Ok(out)
+    write_value(out, payload, 1, &mut path, who)
 }
 
 /// The domain, the lifetime and the payload a document holds, or `None` for
@@ -807,7 +831,8 @@ const TAG_LEN: usize = 32;
 /// # Errors
 ///
 /// Everything [`document`] refuses a payload for, and everything
-/// [`crate::keyring`] refuses a ring for.
+/// [`crate::keyring`] refuses a ring for. The token's text asks the memory
+/// limit too.
 pub(crate) fn mint(
     domain: Domain,
     until: Option<Until>,
@@ -816,13 +841,17 @@ pub(crate) fn mint(
     who: &str,
     root: &str,
 ) -> Result<String, Fault> {
-    let signed = document(domain, until, payload, who, root)?;
+    // The document is written behind the room for its tag, so it is not copied
+    // to put the tag in front.
+    let mut token = Vec::with_capacity(TAG_LEN + SHORT_DOCUMENT);
+    token.resize(TAG_LEN, 0);
+    write_document(&mut token, domain, until, payload, who, root)?;
     let (slot, held) = crate::keyring::newest(ring);
     let key = crate::keyring::key_at(&held, slot, who)?;
 
-    let mut token = Vec::with_capacity(TAG_LEN + signed.len());
-    token.extend_from_slice(&crate::hash::hmac_sha256(key, &signed));
-    token.extend_from_slice(&signed);
+    let (tag, signed) = token.split_at_mut(TAG_LEN);
+    tag.copy_from_slice(&crate::hash::hmac_sha256(key, signed));
+    nvs_runtime::affordable(base64::encoded_len(token.len(), false), who)?;
     Ok(URL_SAFE_NO_PAD.encode(&token))
 }
 
@@ -850,7 +879,8 @@ pub(crate) fn mint(
 /// # Errors
 ///
 /// Only what [`crate::keyring`] refuses a ring for — a program bug, which is
-/// not a way of being unauthentic and is raised whatever the token says.
+/// not a way of being unauthentic and is raised whatever the token says — and a
+/// `FATAL` for a token whose octets do not fit in the request's memory limit.
 pub(crate) fn open(
     token: &str,
     domain: Domain,
@@ -860,6 +890,7 @@ pub(crate) fn open(
     // A token that is not base64 is not a *different* kind of unauthentic, so
     // the ring is still walked and its keys are still checked for shape — the
     // refusal is the caller's one sentence either way.
+    nvs_runtime::affordable(Some(base64::decoded_len_estimate(token.len())), who)?;
     let raw = URL_SAFE_NO_PAD.decode(token).ok();
     let split = raw
         .as_deref()
@@ -897,6 +928,12 @@ fn for_domain(signed: &[u8], domain: Domain) -> Option<(Option<Until>, OwnedValu
 // Writing
 // ============================================================================
 
+/// The room asked for before a value is written. It covers the tag and every
+/// part whose size is fixed: the largest is a `decimal`'s 16 octets, and a
+/// length varint has at most 10. The document's own head, of 15 octets, fits
+/// too.
+const FIXED_ROOM: usize = 32;
+
 /// Writes `value` at `depth`, with `path` naming where it sits in the payload.
 ///
 /// # Errors
@@ -919,6 +956,7 @@ fn write_value(
             ),
         ));
     }
+    grow_bytes(out, FIXED_ROOM, who)?;
     match value.tag() {
         Some(Tag::Null) => out.push(tags::NULL),
         Some(Tag::Bool) => out.push(if value.as_bool().unwrap_or(false) {
@@ -949,11 +987,11 @@ fn write_value(
         }
         Some(Tag::Str) => {
             out.push(tags::STR);
-            write_run(out, value.as_str_bytes().unwrap_or_default());
+            write_run(out, value.as_str_bytes().unwrap_or_default(), who)?;
         }
         Some(Tag::Bytes) => {
             out.push(tags::BYTES);
-            write_run(out, value.as_bytes().unwrap_or_default());
+            write_run(out, value.as_bytes().unwrap_or_default(), who)?;
         }
         Some(Tag::Array) => {
             let raw = value.array_ptr().expect("a `Tag::Array` value is an array");
@@ -1002,16 +1040,19 @@ fn write_array(
     path: &mut String,
     who: &str,
 ) -> Result<(), Fault> {
-    let mut entries: Vec<(Vec<u8>, usize)> = Vec::with_capacity(array.count());
+    // A key is a reference to the array's own, so only the list is new. A
+    // packed array renders each one, and that asks the memory limit itself.
+    let room = array.count().checked_mul(size_of::<(NvsStr, usize)>());
+    nvs_runtime::affordable(room, who)?;
+    let mut entries: Vec<(NvsStr, usize)> = Vec::with_capacity(array.count());
     let mut slot = 0;
     while let Some(live) = array.next_slot(slot) {
         slot = live + 1;
-        let key = array.slot_key(live).expect("a live slot has a key");
-        entries.push((key.to_str().as_bytes().to_vec(), live));
+        entries.push((array.key_at(live).expect("a live slot has a key"), live));
     }
     // An array holds each key once, so ordering by the key alone is total and
     // the sort has nothing to break ties over.
-    entries.sort_unstable_by(|left, right| left.0.cmp(&right.0));
+    entries.sort_unstable_by(|left, right| left.0.as_bytes().cmp(right.0.as_bytes()));
 
     out.push(tags::ARRAY);
     write_varint(
@@ -1020,11 +1061,14 @@ fn write_array(
     );
     let root = path.len();
     for (key, live) in entries {
+        let key = key.as_bytes();
+        grow_bytes(out, FIXED_ROOM, who)?;
         out.push(tags::STR);
-        write_run(out, &key);
+        write_run(out, key, who)?;
         let held = array.value_at(live).expect("a live slot holds a value");
+        grow(path, key.len().saturating_add(2), who)?;
         path.push('[');
-        path.push_str(&String::from_utf8_lossy(&key));
+        path.push_str(&String::from_utf8_lossy(key));
         path.push(']');
         write_value(out, &held, depth + 1, path, who)?;
         path.truncate(root);
@@ -1032,13 +1076,19 @@ fn write_array(
     Ok(())
 }
 
-/// Writes a length varint and then `run`.
-fn write_run(out: &mut Vec<u8>, run: &[u8]) {
+/// Writes a length varint, for which the caller made room, and then `run`.
+///
+/// # Errors
+///
+/// [`grow_bytes`]'s, where `run` does not fit in the memory limit.
+fn write_run(out: &mut Vec<u8>, run: &[u8], who: &str) -> Result<(), Fault> {
     write_varint(
         out,
         u64::try_from(run.len()).expect("a run's length fits a `u64`"),
     );
+    grow_bytes(out, run.len(), who)?;
     out.extend_from_slice(run);
+    Ok(())
 }
 
 /// Writes `value` as an unsigned LEB128, which is minimal by construction —
@@ -1067,14 +1117,14 @@ struct Reader<'a> {
     at: usize,
 }
 
-impl Reader<'_> {
+impl<'a> Reader<'a> {
     /// The next octet.
     fn octet(&mut self) -> Option<u8> {
         Some(self.take(1)?[0])
     }
 
     /// The next `len` octets.
-    fn take(&mut self, len: usize) -> Option<&[u8]> {
+    fn take(&mut self, len: usize) -> Option<&'a [u8]> {
         let end = self.at.checked_add(len)?;
         let run = self.bytes.get(self.at..end)?;
         self.at = end;
@@ -1105,7 +1155,7 @@ impl Reader<'_> {
     }
 
     /// The next length varint's worth of octets.
-    fn run(&mut self) -> Option<&[u8]> {
+    fn run(&mut self) -> Option<&'a [u8]> {
         let len = usize::try_from(self.varint()?).ok()?;
         self.take(len)
     }
@@ -1149,7 +1199,7 @@ impl Reader<'_> {
     fn array(&mut self, depth: u32) -> Option<NvsArray> {
         let count = usize::try_from(self.varint()?).ok()?;
         let mut array = NvsArray::new();
-        let mut previous: Option<Vec<u8>> = None;
+        let mut previous: Option<&[u8]> = None;
         for _ in 0..count {
             let key = self.key()?;
             if previous.is_some_and(|before| before >= key) {
@@ -1158,17 +1208,15 @@ impl Reader<'_> {
             // A failure below drops `array`, whose own `Drop` releases every
             // value already stored in it.
             let held = self.value(depth + 1)?;
-            crate::arr::store_at(&mut array, SlotKey::Str(NvsStr::new(&key)), held);
+            crate::arr::store_at(&mut array, SlotKey::Str(NvsStr::new(key)), held);
             previous = Some(key);
         }
         Some(array)
     }
 
     /// The next array key, which is text and whose octets are its order.
-    fn key(&mut self) -> Option<Vec<u8>> {
-        (self.octet()? == tags::STR)
-            .then(|| self.run().map(<[u8]>::to_vec))
-            .flatten()
+    fn key(&mut self) -> Option<&'a [u8]> {
+        (self.octet()? == tags::STR).then(|| self.run()).flatten()
     }
 }
 
@@ -1505,6 +1553,63 @@ mod tests {
         )
         .expect("a ring of well-formed keys")
         .map(|(until, payload)| (until, payload.into_raw()))
+    }
+
+    /// Each copy of a payload asks the memory limit before it is made: the
+    /// texts and keys of the document, the list its keys are sorted in, the
+    /// path of a refusal, the token's text and the octets of a token that is
+    /// read.
+    // covers: Core\Signature::sign, Core\Signature::verify
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_signature_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let map = |entries: &mut dyn Iterator<Item = (NvsStr, OwnedValue)>| {
+            let mut map = NvsArray::new();
+            for (key, held) in entries {
+                map.set(key, held.into_raw());
+            }
+            OwnedValue::from(map)
+        };
+        let short = |n: usize| NvsStr::new(format!("k{n}").as_bytes());
+        let long = OwnedValue::text(&"a".repeat(512 << 10));
+        let long_key = NvsStr::new("a".repeat(512 << 10).as_bytes());
+
+        let shared = map(&mut (0..64).map(|n| (short(n), long.clone())));
+        let many = map(&mut (0..1 << 16).map(|n| (short(n), OwnedValue::text(""))));
+        let mut nested = OwnedValue::text("x");
+        for _ in 1..MAX_DEPTH {
+            nested = map(&mut std::iter::once((long_key.clone(), nested)));
+        }
+        let wide = map(&mut std::iter::once((
+            NvsStr::new("a".repeat(2 << 20).as_bytes()),
+            OwnedValue::text("x"),
+        )));
+
+        let keys = ring_of(&[&[1_u8; 32]]);
+        let forged = OwnedValue::text(&"A".repeat(8 << 20));
+        let token = OwnedValue::text(&minted(&wide.get(), &keys));
+        let none = Value::null();
+        let sign = nvs_core_signature_sign::HELPER;
+        let verify = nvs_core_signature_verify::HELPER;
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 5] = [
+            (
+                "one text in many entries",
+                sign,
+                &[shared.get(), keys, none],
+            ),
+            ("many entries", sign, &[many.get(), keys, none]),
+            ("one key at each level", sign, &[nested.get(), keys, none]),
+            ("a forged token", verify, &[forged.get(), keys]),
+            ("a token with a long key", verify, &[token.get(), keys]),
+        ];
+        let past = cases.map(|(name, helper, args)| (name, most_past_the_limit(helper, args)));
+        dropped(keys);
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// Stage 2's round trip: what comes back out of a token is the payload

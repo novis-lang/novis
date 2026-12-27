@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Signature::sign",
+        "Core\\Signature::verify"
+      ],
+      "text": "Signing a payload and checking a token now stop at the `memory` limit. Before, a payload with one long text in many entries could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Regex::replace",
         "Core\\Regex::replaceWith",
         "Core\\Regex::matchAll",
@@ -3093,14 +3103,6 @@
     },
     "Core\\Secret::revealBytes": {
       "hash": "6341314fc72ef3ba",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Signature::sign": {
-      "hash": "6ce32057c696571e",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Signature::verify": {
-      "hash": "bd156831c027671f",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Socket::send": {

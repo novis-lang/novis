@@ -13750,6 +13750,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/signature.rs",
+      "path": "the document and the token of a signature are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signature.rs::a_signature_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/str.rs",
       "path": "the tables of a text search are counted against the memory limit",
       "state": "guarded",

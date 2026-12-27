@@ -1981,14 +1981,33 @@ fn expand<'s>(
 /// [`nvs_runtime::affordable`]'s two: a `FATAL` past the limit, and a throw
 /// for a size no process could hold.
 pub(crate) fn grow(out: &mut String, add: usize, member: &str) -> Result<(), Fault> {
-    let needed = out.len().checked_add(add);
-    if needed.is_some_and(|needed| needed <= out.capacity()) {
-        return Ok(());
+    if let Some(size) = grown(out.len(), out.capacity(), add, member)? {
+        out.reserve_exact(size - out.len());
     }
-    let doubled = needed.map(|needed| needed.max(out.capacity().saturating_mul(2)));
-    let size = nvs_runtime::affordable(doubled, member)?;
-    out.reserve_exact(size - out.len());
     Ok(())
+}
+
+/// [`grow`] for a buffer of octets.
+///
+/// # Errors
+///
+/// [`grow`]'s.
+pub(crate) fn grow_bytes(out: &mut Vec<u8>, add: usize, member: &str) -> Result<(), Fault> {
+    if let Some(size) = grown(out.len(), out.capacity(), add, member)? {
+        out.reserve_exact(size - out.len());
+    }
+    Ok(())
+}
+
+/// The capacity a buffer of `len` bytes needs for `add` more, once the
+/// request can afford it, or `None` where `capacity` has the room already.
+fn grown(len: usize, capacity: usize, add: usize, member: &str) -> Result<Option<usize>, Fault> {
+    let needed = len.checked_add(add);
+    if needed.is_some_and(|needed| needed <= capacity) {
+        return Ok(None);
+    }
+    let doubled = needed.map(|needed| needed.max(capacity.saturating_mul(2)));
+    nvs_runtime::affordable(doubled, member).map(Some)
 }
 
 // ============================================================================
