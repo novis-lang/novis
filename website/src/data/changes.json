@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Router::url",
+        "Core\\Router::urlAbsolute",
+        "Core\\Router::urlSigned"
+      ],
+      "text": "Building a link to a route now stops at the `memory` limit. Before, a link with a long value from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Uri::buildQuery",
         "Core\\Uri::withQueryParameter",
         "Core\\Http\\Client::post",
@@ -3080,10 +3091,6 @@
     },
     "Core\\Router::methodsFor": {
       "hash": "518750a4d8fec5a4",
-      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
-    },
-    "Core\\Router::url": {
-      "hash": "1422c84e45a7de78",
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Router\\Match::parameter": {

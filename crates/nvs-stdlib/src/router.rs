@@ -62,15 +62,18 @@
 //! `E0754` before the program runs. So [`CLASS`]'s own link members answer only
 //! a reference passed as a value.
 
+use std::borrow::Cow;
+
 use nvs_runtime::{Fault, HelperResult, NvsArray, NvsStr, OwnedValue, Tag, Value};
 
 use crate::keyring::KEY;
+use crate::regex::grow;
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreEnum, CoreMethod, CoreTy, EnumDoc, ErrorDoc,
     MethodDoc, ParamDoc, Qual, ShapeKeyDoc, TextOrigin,
 };
 use crate::signature::{Confirmed, Domain};
-use crate::uri::{Form, SIG_NAME, encode};
+use crate::uri::{Form, SIG_NAME, encoded_len, push_encoded};
 
 /// `Core\Http\Method`'s fully-qualified name, written once so the registry row
 /// and every message quoting it cannot drift apart.
@@ -1407,23 +1410,26 @@ pub fn segment_converts(ty: &str, segment: &str) -> Option<bool> {
 ///
 /// A `Core\Time` value the matcher converts is its `toIso` text
 /// ([`crate::time::route_iso`]), the text [`capture_text`] writes for it.
-/// Everything else follows [`nvs_runtime::value_to_string`]'s own rules, plus
-/// the release its contract requires: a `Tag::Str` operand comes back as
-/// itself with one fresh reference, so the bytes are copied out and the
-/// reference dropped here.
-fn segment_text(
+/// Everything else follows [`nvs_runtime::value_to_string`]'s own rules.
+///
+/// A `string` is borrowed from `value`, so one long text in many captures is
+/// copied for none of them.
+fn segment_text<'a>(
     ctx: &mut nvs_runtime::Ctx,
-    value: Value,
+    value: &'a Value,
     member: &str,
     key: &str,
-) -> Result<String, Fault> {
-    if let Some(iso) = crate::time::route_iso(value) {
-        return Ok(iso);
+) -> Result<Cow<'a, str>, Fault> {
+    if let Some(text) = value.as_text() {
+        return Ok(Cow::Borrowed(text));
     }
-    if let Some(text) = crate::uri::parses_text(ctx, value, "Core\\Router", member)? {
-        return Ok(text);
+    if let Some(iso) = crate::time::route_iso(*value) {
+        return Ok(Cow::Owned(iso));
     }
-    let text = nvs_runtime::value_to_string(value).map_err(|_| {
+    if let Some(text) = crate::uri::parses_text(ctx, *value, "Core\\Router", member)? {
+        return Ok(Cow::Owned(text));
+    }
+    let text = nvs_runtime::value_to_string(*value).map_err(|_| {
         Fault::thrown(format!(
             "Core\\Router::{member}(): `{key}` holds a value with no text form, so there is \
              nothing a path segment could be built out of it"
@@ -1444,7 +1450,7 @@ fn segment_text(
                   the text has been copied out of it"
     )]
     drop(unsafe { OwnedValue::from_raw(text) });
-    Ok(owned)
+    Ok(Cow::Owned(owned))
 }
 
 /// One [`link::SPELLING`] row, split into the capture it belongs to, the
@@ -1479,10 +1485,14 @@ fn spelling_row(row: &str) -> Result<(&str, &str, &str), Fault> {
 /// program writing `Shelf::Sale` and one writing `"Sale"` build the same link,
 /// and a value the subset does not admit builds the dead link [`substitute`]
 /// says a value outside the set builds.
-fn spelled(rows: &[(&str, &str, &str)], key: &str, text: String) -> String {
-    rows.iter()
+fn spelled<'a>(rows: &[(&str, &str, &'a str)], key: &str, text: Cow<'a, str>) -> Cow<'a, str> {
+    match rows
+        .iter()
         .find(|(capture, value, _)| *capture == key && text == *value)
-        .map_or(text, |(_, _, segment)| (*segment).to_owned())
+    {
+        Some((_, _, segment)) => Cow::Borrowed(segment),
+        None => text,
+    }
 }
 
 /// The prepared path with every capture substituted — the whole of both link
@@ -1506,6 +1516,11 @@ fn spelled(rows: &[(&str, &str, &str)], key: &str, text: String) -> String {
 /// escaping, rather than a second convention a reader would have to learn. The
 /// walk is O(`$params`) whether or not anything is left over; `$params` is a
 /// literal written at the call site and is small.
+///
+/// **Every growth of the path asks the memory limit first**
+/// ([`crate::regex::grow`]), because its values are a visitor's text, one text
+/// may fill many captures, and an escape writes three bytes for one. Each value
+/// is encoded straight into the path.
 ///
 /// The **refusal** half of that rule — a key that is neither a capture nor a declared
 /// `#[Query]` parameter is a compile error — is not here and never will be: it
@@ -1554,6 +1569,7 @@ fn substitute(
         ))
     })?;
     let params = crate::arr::borrowed(raw);
+    let label = format!("Core\\Router::{member}");
     let mut out = String::with_capacity(template.len());
     // Every key the path consumed, in the order the pieces name them — what
     // the query string below is the complement of.
@@ -1580,6 +1596,7 @@ fn substitute(
         let key = std::str::from_utf8(key)
             .map_err(|_| Fault::fatal("a prepared route link is built out of `str`"))?;
         if *tag == link::LITERAL {
+            grow(&mut out, key.len(), &label)?;
             out.push_str(key);
             continue;
         }
@@ -1597,30 +1614,51 @@ fn substitute(
                  captures"
             )));
         };
-        let text = spelled(&spellings, key, segment_text(ctx, value, member, key)?);
-        out.push('/');
+        let text = spelled(&spellings, key, segment_text(ctx, &value, member, key)?);
         if verbatim_segment(value, &text) {
+            grow(&mut out, text.len().saturating_add(1), &label)?;
+            out.push('/');
             out.push_str(&text);
         } else if *tag == link::REST {
-            let encoded = text
-                .split('/')
-                .map(|segment| {
-                    stays_in_its_segment(segment, member, key)?;
-                    Ok(encode(segment.as_bytes(), Form::Component))
-                })
-                .collect::<Result<Vec<String>, Fault>>()?;
-            out.push_str(&encoded.join("/"));
+            for segment in text.split('/') {
+                push_segment(&mut out, segment, member, key, &label)?;
+            }
         } else {
-            stays_in_its_segment(&text, member, key)?;
-            out.push_str(&encode(text.as_bytes(), Form::Component));
+            push_segment(&mut out, &text, member, key, &label)?;
         }
     }
     let query = crate::uri::build(ctx, raw, "Core\\Router", member, &captures)?;
     if !query.is_empty() {
+        grow(&mut out, query.len().saturating_add(1), &label)?;
         out.push('?');
         out.push_str(&query);
     }
     Ok(out)
+}
+
+/// Writes `/` and `segment`, percent-encoded, behind `out`.
+///
+/// # Errors
+///
+/// [`stays_in_its_segment`]'s throw, and [`crate::regex::grow`]'s `FATAL` for a
+/// path past the request's memory limit.
+fn push_segment(
+    out: &mut String,
+    segment: &str,
+    member: &str,
+    key: &str,
+    label: &str,
+) -> Result<(), Fault> {
+    stays_in_its_segment(segment, member, key)?;
+    let bytes = segment.as_bytes();
+    grow(
+        out,
+        encoded_len(bytes, Form::Component).saturating_add(1),
+        label,
+    )?;
+    out.push('/');
+    push_encoded(out, bytes, Form::Component);
+    Ok(())
 }
 
 /// Whether `text`, the segment written for `value`, goes into the path as it
@@ -1659,9 +1697,9 @@ fn stays_in_its_segment(segment: &str, member: &str, key: &str) -> Result<(), Fa
     Ok(())
 }
 
-/// [`substitute`]'s answer under the mount the request came through —
-/// `rule:routing/link-carries-the-mount-prefix`'s prefix in front of the path
-/// every member here writes.
+/// The mount the request came through, which goes in front of
+/// [`substitute`]'s answer — `rule:routing/link-carries-the-mount-prefix`'s
+/// prefix of the path every member here writes.
 ///
 /// **One function for the three of them**, because a link, a signed link and an
 /// absolute link are one path with different things attached, and a prefix
@@ -1674,23 +1712,20 @@ fn stays_in_its_segment(segment: &str, member: &str, key: &str) -> Result<(), Fa
 /// stripped nothing, and for a program run off the command line, which is
 /// mounted nowhere and carries no request at all. Those are one answer here
 /// for `Inbound::mount_prefix`'s own reason, so neither has a branch.
-fn mounted(ctx: &nvs_runtime::Ctx, path: &str) -> String {
-    match ctx.inbound() {
-        Some(inbound) => format!("{}{path}", inbound.mount_prefix()),
-        None => path.to_owned(),
-    }
+fn mount_prefix(ctx: &nvs_runtime::Ctx) -> &str {
+    ctx.inbound().map_or("", |inbound| inbound.mount_prefix())
 }
 
 nvs_runtime::nvs_helper! {
     /// `Core\Router::url` over a name the compiler resolved — see [`link`].
     ///
-    /// [`mounted`] is what puts the request's mount prefix in front of the
-    /// substituted path, which is why the substitution is its own function
-    /// rather than this body.
+    /// The request's [`mount_prefix`] goes in front of the substituted path,
+    /// which is why the substitution is its own function rather than this
+    /// body.
     fn nvs_core_router_link(ctx, args: [2]) {
         let template = link_template(args, "url")?;
         let path = substitute(ctx, template, &args[1], "url")?;
-        produced(&mounted(ctx, &path))
+        produced(&[mount_prefix(ctx), &path])
     }
 }
 
@@ -1711,8 +1746,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_router_link_absolute(ctx, args: [2]) {
         let template = link_template(args, "urlAbsolute")?;
         let path = substitute(ctx, template, &args[1], "urlAbsolute")?;
-        let path = mounted(ctx, &path);
-        with_origin(ctx, &path)
+        with_origin(ctx, mount_prefix(ctx), &path)
     }
 }
 
@@ -1733,7 +1767,7 @@ nvs_runtime::nvs_helper! {
             return Err(no_mount_serves(&args[1], "url"));
         };
         let origin = found.elsewhere.as_deref().map_or("", |at| at.trim_end_matches('/'));
-        produced(&format!("{origin}{}{path}", joined(&found.prefix)))
+        produced(&[origin, joined(&found.prefix), &path])
     }
 }
 
@@ -1752,10 +1786,10 @@ nvs_runtime::nvs_helper! {
         let Some(found) = ctx.module_link(handler) else {
             return Err(no_mount_serves(&args[1], "urlAbsolute"));
         };
-        let path = format!("{}{path}", joined(&found.prefix));
+        let prefix = joined(&found.prefix);
         match found.origin.as_deref() {
-            Some(origin) => produced(&format!("{}{path}", origin.trim_end_matches('/'))),
-            None => with_origin(ctx, &path),
+            Some(origin) => produced(&[origin.trim_end_matches('/'), prefix, &path]),
+            None => with_origin(ctx, prefix, &path),
         }
     }
 }
@@ -1776,17 +1810,17 @@ fn no_mount_serves(handler: &Value, member: &str) -> Fault {
     ))
 }
 
-/// `path` with the unit's configured origin in front — the half of
-/// `urlAbsolute` that the resolved and the unfolded member share.
-fn with_origin(ctx: &nvs_runtime::Ctx, path: &str) -> HelperResult {
+/// `prefix` and `path` with the unit's configured origin in front — the half
+/// of `urlAbsolute` that the resolved and the unfolded member share.
+fn with_origin(ctx: &nvs_runtime::Ctx, prefix: &str, path: &str) -> HelperResult {
     let Some(origin) = ctx.origin() else {
         return Err(Fault::thrown(format!(
-            "Core\\Router::urlAbsolute(): no origin is configured for this unit, so `{path}` \
+            "Core\\Router::urlAbsolute(): no origin is configured for this unit, so `{prefix}{path}` \
              has no absolute form. The origin is never taken from a request header, so give \
              `nvs.toml` an `[[app]] origin`"
         )));
     };
-    produced(&format!("{origin}{path}"))
+    produced(&[origin, prefix, path])
 }
 
 /// `Core\Router::urlSigned`, spelled the way [`crate::keyring`]'s refusals
@@ -1869,7 +1903,7 @@ fn written_form(
             Value::array(written_form(ctx, &value, member)?)
         } else {
             let label = std::str::from_utf8(key.as_bytes()).unwrap_or("<not text>");
-            Value::text(&segment_text(ctx, value, member, label)?)
+            Value::text(&segment_text(ctx, &value, member, label)?)
         };
         out.set(key, written);
     }
@@ -1978,12 +2012,13 @@ fn signed_link(
     // `$params`, so a link minted under one mount verifies under another
     // ([`signed_payload`]).
     let path = substitute(ctx, template, &args[params], MEMBER)?;
-    let mut out = mounted(ctx, &path);
-    out.push(if out.contains('?') { '&' } else { '?' });
-    out.push_str(SIG_NAME);
-    out.push('=');
-    out.push_str(&token);
-    produced(&out)
+    let prefix = mount_prefix(ctx);
+    let joint = if prefix.contains('?') || path.contains('?') {
+        "&"
+    } else {
+        "?"
+    };
+    produced(&[prefix, &path, joint, SIG_NAME, "=", &token])
 }
 
 /// `Core\Router::signedRoute`, spelled the way [`crate::keyring`]'s refusals
@@ -2196,9 +2231,19 @@ fn link_template<'a>(args: &'a [Value], member: &str) -> Result<&'a str, Fault> 
     })
 }
 
-/// A freshly built `string` result.
-fn produced(text: &str) -> HelperResult {
-    Ok(Value::text(text))
+/// A freshly built `string` result: `pieces` end to end, in one allocation that
+/// asks the memory limit. A refused one is an empty string, and the request
+/// ends as the member returns.
+fn produced(pieces: &[&str]) -> HelperResult {
+    let bytes = pieces
+        .iter()
+        .map(|piece| piece.as_bytes())
+        .collect::<Vec<_>>();
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "every piece is a `str`, so the pieces end to end are UTF-8"
+    )]
+    Ok(Value::str(NvsStr::from_pieces(&bytes)))
 }
 
 /// The throw the three unfolded members give for a callable that names no
@@ -2334,8 +2379,10 @@ fn check_value_params(
         let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
         let value = array.value_at(live).expect("a live slot has a value");
         if let Some(capture) = row.captures().iter().find(|c| c.name == key) {
-            let text = segment_text(ctx, value, member, &key)?;
+            let text = segment_text(ctx, &value, member, &key)?;
             let matches = match &capture.conv {
+                // Each takes any segment, and `convert` would copy the text.
+                CaptureConv::Text | CaptureConv::Unconverted | CaptureConv::Parses(_) => true,
                 CaptureConv::Enum { cases, .. } => cases
                     .iter()
                     .any(|(segment, case)| *segment == text || case_text(case) == text),
@@ -2372,7 +2419,7 @@ nvs_runtime::nvs_helper! {
         let row = value_route(ctx, args[0], "url")?;
         check_value_params(ctx, &row, &args[1], "url")?;
         let path = substitute(ctx, &value_template(&row), &args[1], "url")?;
-        produced(&mounted(ctx, &path))
+        produced(&[mount_prefix(ctx), &path])
     }
 }
 
@@ -2387,7 +2434,7 @@ nvs_runtime::nvs_helper! {
         let row = value_route(ctx, args[0], "urlAbsolute")?;
         check_value_params(ctx, &row, &args[1], "urlAbsolute")?;
         let path = substitute(ctx, &value_template(&row), &args[1], "urlAbsolute")?;
-        with_origin(ctx, &mounted(ctx, &path))
+        with_origin(ctx, mount_prefix(ctx), &path)
     }
 }
 
@@ -4820,6 +4867,83 @@ mod tests {
         [template, pattern, params].into_iter().for_each(dropped);
         let (path, query) = link.split_once('?').expect("a signed link carries `_sig`");
         (path.to_owned(), query.to_owned())
+    }
+
+    /// A link writes each value once into one text, which asks the memory limit
+    /// before each growth, and so does the copy that adds the token of a
+    /// signed link.
+    #[test]
+    fn a_link_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+        use nvs_runtime::{NvsArray, NvsStr, OwnedValue};
+
+        let link = super::nvs_core_router_link::HELPER;
+        let signed = super::nvs_core_router_link_signed::HELPER;
+        let template = |captures: &[(u8, &str)]| {
+            let mut text = format!("{}/docs", super::link::LITERAL as char);
+            for (tag, name) in captures {
+                text.push(super::link::PIECE_SEPARATOR);
+                text.push(*tag as char);
+                text.push_str(name);
+            }
+            OwnedValue::text(&text)
+        };
+        let params = |entries: &[(&str, &OwnedValue)]| {
+            let mut map = NvsArray::new();
+            for (key, value) in entries {
+                map.set(NvsStr::new(key.as_bytes()), (*value).clone().into_raw());
+            }
+            OwnedValue::from(map)
+        };
+
+        let slashes = OwnedValue::text(&"/".repeat(1 << 20));
+        let accents = OwnedValue::text(&"é".repeat(1 << 20));
+        let shared = OwnedValue::text(&"a".repeat(512 << 10));
+        let names = (0..32).map(|at| format!("c{at}")).collect::<Vec<_>>();
+        let captures = names
+            .iter()
+            .map(|name| (super::link::REQUIRED, name.as_str()))
+            .collect::<Vec<_>>();
+        let every = names
+            .iter()
+            .map(|name| (name.as_str(), &shared))
+            .collect::<Vec<_>>();
+
+        let rest = template(&[(super::link::REST, "path")]);
+        let required = template(&[(super::link::REQUIRED, "path")]);
+        let many = template(&captures);
+        let none = template(&[]);
+        let ring = crate::keyring::tests::ring_of(&[&[7; 32]]);
+        let pattern = OwnedValue::text("/docs/{path}");
+        let plain = params(&[("path", &shared)]);
+
+        let past = [
+            ("many short segments", &rest, params(&[("path", &slashes)])),
+            ("a long value", &required, params(&[("path", &accents)])),
+            ("one text in many captures", &many, params(&every)),
+            ("a long query", &none, params(&[("q", &accents)])),
+        ]
+        .map(|(name, template, params)| {
+            (
+                name,
+                most_past_the_limit(link, &[template.get(), params.get()]),
+            )
+        });
+        let past_signed = most_past_the_limit(
+            signed,
+            &[
+                required.get(),
+                pattern.get(),
+                plain.get(),
+                ring,
+                Value::null(),
+            ],
+        );
+        dropped(ring);
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10) && past_signed < 256 << 10,
+            "bytes past the limit: {past:?}, and {past_signed} for a signed link"
+        );
     }
 
     /// The property the pair exists for, and the one a signature over the
