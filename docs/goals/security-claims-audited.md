@@ -391,6 +391,14 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**The CSS inliner of a mail stops at the memory limit.** It was a hole, and its entry has a vector. The register has its row.
+
+- `poll::with` (`vendor/css-inline/src/poll.rs`) takes a second function, `crate::html::afford`, and `inline` (`crates/nvs-stdlib/src/mail/css.rs`) runs under `caught`. Each list, index, copy and the output of the engine ask before they grow.
+- `each_buffer_of_the_engine_stops_at_the_memory_limit` has 12 cases. All were red on the old code, from 3.2 MB to 69.9 MB past the limit, and all are green. The other tests of `mail::css` are green, and so is the preview with a `<style>` element in `mail_limit.rs`. Clippy is green.
+- `cssparser` copies a token with an escape or a NUL and cannot ask. So each later ask adds three times the length of such CSS (`headroom`). A selector asks for four components per byte before it is compiled. Both may refuse a mail that would just fit.
+- `html/variables.rs` still has no ask. By reading, `inline` never reaches it, because `resolve_css_variables` is off.
+- Not run: the other tests of `mail`, the fuzz workspace, a release build and a timing of an inlining. The tree is searched for this cause only through the items below.
+
 Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its own list of what may be red here.
 
 ### What may be red
@@ -1464,18 +1472,17 @@ From the session before, about the other copies of a mail:
 
 ### State
 
-**The CSS inliner of a mail stops at the memory limit.** It was a hole, and its entry has a vector. The register has its row.
+**`Core\Markdown::fromHtml` stops at the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
-- `poll::with` (`vendor/css-inline/src/poll.rs`) takes a second function, `crate::html::afford`, and `inline` (`crates/nvs-stdlib/src/mail/css.rs`) runs under `caught`. Each list, index, copy and the output of the engine ask before they grow.
-- `each_buffer_of_the_engine_stops_at_the_memory_limit` has 12 cases. All were red on the old code, from 3.2 MB to 69.9 MB past the limit, and all are green. The other tests of `mail::css` are green, and so is the preview with a `<style>` element in `mail_limit.rs`. Clippy is green.
-- `cssparser` copies a token with an escape or a NUL and cannot ask. So each later ask adds three times the length of such CSS (`headroom`). A selector asks for four components per byte before it is compiled. Both may refuse a mail that would just fit.
-- `html/variables.rs` still has no ask. By reading, `inline` never reaches it, because `resolve_css_variables` is off.
-- Not run: the other tests of `mail`, the fuzz workspace, a release build and a timing of an inlining. The tree is searched for this cause only through the items below.
+- `markdown` (`crates/nvs-stdlib/src/markdown/from_html.rs`) runs under one `caught`. Each text and list asks before it grows (`put`, `repeated`, `extended`, `listed`, `lines`). `encoded_href` asks too, for `toHtml` as well.
+- `parsed_of` (`crates/nvs-stdlib/src/xml.rs`) asks before each copy of a node's tree. The `Drop` of `Parsed` copied all nodes onto one list with no ask. It moves whole lists now.
+- `from_html_of_a_text_stops_at_the_memory_limit` and `from_html_of_a_node_stops_at_the_memory_limit` have 31 documents each. Both were red on the old code, up to 12.6 MB past the limit, and are green. The other `from_html` tests are green, and so are the `the_deepest` tests of `nvs-stdlib`. Clippy is green.
+- Not run: the other tests of `xml`, `html` and `markdown`, a release build, and a timing of `fromHtml` and of the new `Drop`. The tree was not searched for another `Drop` that allocates.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One hole is open, the first item of `### Next`. It was read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+One hole is open, the first item of `### Next`. A test showed it, and that test is not in the tree. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1485,11 +1492,11 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **`Core\Markdown::fromHtml` writes its Markdown with almost no ask.** Start at `crates/nvs-stdlib/src/markdown/from_html.rs:105` (`markdown`). By reading, not run. Only `joined` and the end of `gfm_table` ask.
-  - Plan: run all of `markdown` under one `caught(None, ..., MEMBER)`. A panic in `on_deep_stack` goes on in the caller, so the unwind passes it. Then use `pushed`, `appended`, `roomy` and `copied` of `html.rs`.
-  - The copies of one long text: `pre_text`, `fenced`, `text_content`, `one_line`, `prefixed`, `html_block`, `tags`, `destination`, `quoted_title`, `escape_into`, and `text`, `flush`, `open`, `wrap`, `whole`, `code` and `image` of `Inline`. The lists: `run` of `collect`, `parts`, `items`, `blocks`, `contents` and `written` of `list`.
-  - Test it red first with `most_past_the_limit(nvs_core_markdown_from_html::HELPER, ...)`: a long text in a `p`, a `pre` and a `code`, a long `title`, and many `li`.
-- [ ] **Small copies of the HTML tree builder with no ask.** Start at `vendor/html5ever/src/tree_builder/mod.rs:1790`. `tag.attrs.clone()` there and at `:1036`, `:1069` and `:1257` copies a list of attributes, and `pending_table_text` (`:145`) grows. By reading, not run.
+- [ ] **The HTML tree builder copies attributes and table text with no ask.** It is a confirmed hole, and its fix is not written. Start at `vendor/html5ever/src/tree_builder/mod.rs:49` (`TreeBuilderOpts`).
+  - A test over `nvs_core_html_parse::HELPER` was red, and it is not in the tree. `<table>` and 196,608 times `&amp;` held 9.4 MB past the limit. A `<b>` with 49,152 attributes held 0.8 to 0.9 MB past it.
+  - Write it again in `crates/nvs-stdlib/src/html.rs`, beside `each_buffer_of_the_tokenizer_stops_at_the_memory_limit`, as `each_copy_of_the_tree_builder_stops_at_the_memory_limit`, with the same slack. Its documents, with `{tag}` as that `<b>`: `{tag}x`, `<p>{tag}x</p><p>y</p><p>z`, `{tag}<p>x</b>y`, `<i>{tag}<p>x</i>y`, and the table.
+  - Plan: a field `ask: fn(usize)` in `TreeBuilderOpts`, as `TokenizerOpts` has it, set to `afford` beside the tokenizer's in `html.rs`. Ask before each copy of a `Tag` (`:910`, `:1018`, `:1233`) and of `attrs` (`:1036`, `:1069`, `:1257`, `:1790`), and before the push at `rules.rs:1141`.
+  - The same run printed a second panic, at `crates/nvs-runtime/src/abi.rs:1258`. Its cause was not looked for. Read it first.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/process.rs:786`: `argv_of` and `env_of` (`:941`) copy each text with no ask, for `run` and `spawn`. Read, not run.
   - Not opened by the search: `cli.rs` `options_of` (`:1930`), `log.rs` `named` (`:384`), `db/row.rs`, `db/column.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs`, `session.rs` past `:2047`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
