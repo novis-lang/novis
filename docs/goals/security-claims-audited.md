@@ -1999,7 +1999,9 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
-**WSL did not work when the last session ended, so nothing ran on Linux.** Drive C: had 0 bytes free during the build, and 35 GB a few minutes later. Every command in the distro `novis-test` has given I/O errors since. Docker Desktop has a shell open in that distro, so the session did not stop it. The user was asked to restart it.
+**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 35 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
+
+The last session read the server's connection code and found no hole. It changed one misplaced doc comment in `crates/nvs-server/src/serve.rs`. The build and clippy ran, and no test.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -2022,10 +2024,13 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The frames of native helpers below the deepest compiled one are not counted.
   - Delete `.agent-tmp/stackcost/` after these floods.
 - [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
-- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/heads.rs:1`. Read, not run.
+- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
+  - Not read in `serve.rs`: 742 to 1603 (`Reply`, `Draining`, `Generations`, `Serving`, `Policy`, `OnCore`) and 4005 to 4667 (the accept loop, `AcceptBackoff`, `OncePerWindow`, `Served`). After those, this item is done.
+  - Read by the last session and safe, with no second reader: `heads.rs` outside its tests, `serve.rs` 360 to 725 and 1604 to 4004, and `Heartbeat` and `EventStream` of `bounds.rs`. A framing that the scanner cannot follow refuses each later request. Each place goes back on every way out, also for a `HEAD` on an event stream, where the dropped body empties the wake's cell.
+  - `close_after_the_response` reads until its deadline, also from a client that always has bytes ready. `NvsStream` checks the deadline and yields after 16 reads that never park. `a_stream_that_never_runs_dry_ends_at_its_deadline` and `a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task` (`crates/nvs-host/src/net.rs`) hold that.
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
-  - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back. It did not read `heads.rs`, and `serve.rs` only in parts.
+  - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back.
 - [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run.
   - `Core\Queue::jobs` and `status` copy each row's `errors` into a `String` with no ask (`:6244`, `:6377`, `:6501`, `:6630`), for 1,000 rows at most. Whether `nvs-db` bounds a row's bytes was not checked.
   - `push` asks for the copies of `grants` and not for the JSON text or the two lists beside them (`:4223`, `:4269`, `:5161`).
@@ -2150,6 +2155,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 ### Backlog
+
+- A client that pipelines may take two places of `max_in_flight` for a moment: the next request asks for its place (`crates/nvs-server/src/serve.rs:2414`) before `sending` gives back the last one's. With a very small `max_in_flight` it may get a `503`. It depends on whether `hyper` starts the next request in the same poll. Read in the code, not run.
 
 - With `statement_cache = 0`, MySQL, MariaDB and SQL Server prepare each statement and never close it before the pool's reset, because `commit` records nothing (`cached_statement`, `crates/nvs-db/src/mysql.rs`, and `open_result`, `crates/nvs-db/src/tds/plan.rs`). A long loop may then reach the server's limit of prepared statements. Read in the code, not run.
 
