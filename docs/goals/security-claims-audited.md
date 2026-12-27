@@ -1819,9 +1819,11 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 
 What the last session did:
 
-**A parsed key and a passkey's response stop at the memory limit**, in `Core\Crypto\PublicKey::read`, `Core\Crypto\KeyPair::read`
-and four members of `Core\Passkey`. It has a vector. The figures and what was not run are at the end of
-§ *The record for the full gate*. The comment of `uri.rs` names RFC 3986 now, so `bun nv rules --check` is green.
+**It read code, found no hole and changed no code.** Nothing was built or run, and nobody doubted the reading. What it judged safe:
+
+- The last copies of the search for a copy with no ask. `sign` of `mail/dkim.rs` has about three copies of the head at once and asks for four. `tnef.rs` asks for each value and each property (`Props::insert`). The `collect()` calls of `keyring.rs` and `mail/account.rs` are in tests, and `db/check.rs` runs in the compiler.
+- `fields/{address,content_type,date,id,list,received}.rs` of `vendor/mail-parser`, outside their tests. Each loop is linear, and each table and text asks through `crate::growth`. An encoded word is searched for its end within `MAX_WORD` bytes, and one content type has at most 1,000 parameters. No arithmetic or index there panics on a header's bytes.
+- `eprintln!` in `nvs-cli` is a macro of `crates/nvs-cli/src/main.rs:233` that ignores a failed write. So the lines of `serve/exporters.rs` do not panic on a closed standard error.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1838,17 +1840,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/mail/dkim.rs:1`.
-  - Read by the last session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
-  - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
-  - The `collect()` calls of these files were listed by text, and only a part was read. Not read: those of `db/check.rs`, `keyring.rs` (272 and 313), `mail/account.rs`, `mail/dkim.rs` and `tnef.rs`.
-  - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
-  - The bytes that `Core\Time` parses with a pattern were not read for a copy with no ask. `render` and `compile` are done.
-- [ ] **Second: what the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/fields/address.rs:1`. They are `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`. The reader found no way from `crates` to `strip_charset_meta`.
-- [ ] **Third: a panic in an accept loop.** Start at `crates/nvs-cli/src/serve.rs:1868`. The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back.
-  - A panic in the accept loop would end that core's loop, and nothing says so, because `stopped` is set on `Err` alone. The metrics listener (`crates/nvs-server/src/prometheus.rs:131`, `crates/nvs-cli/src/serve/exporters.rs:243`) runs each connection on that loop itself. No panic there is known. A guard that sets `stopped` on an unwind would close it.
+- [ ] **First: a panic in an accept loop is reported.** Start at `crates/nvs-cli/src/serve.rs:1859`. The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back.
+  - A panic in the accept loop would end that core's loop, and the core never sets `stopped`, because only `Err` does. The metrics listener (`crates/nvs-server/src/prometheus.rs:131`, `crates/nvs-cli/src/serve/exporters.rs:242`) runs each connection on that loop itself. No panic there is known.
+  - The plan, not started: a guard in `serve.rs` for both loops. Its `Drop` writes the listener's name with `say` and sets `stopped`, unless the loop returned or the server drains. A task that is dropped while it waits unwinds too, so `std::thread::panicking()` alone may not tell the two apart. Check first that `say` cannot panic, because a second panic in a `Drop` ends the process.
+  - `stopped` is read only when the core ends (`serve.rs:1974`), so it changes the exit code and restarts nothing. The other cores go on to accept from the same sockets.
+  - The test: a task on a scheduler that has the guard and panics, and one that returns.
   - Not read: `serve.rs` of `nvs-server` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted`, `otlp.rs`, `schedule.rs`, and whether the drop of a `Ctx` can panic outside `catch_unwind`.
   - Seen in passing and not checked: a pipelined request may replace the unfinished streamed response at `serve.rs:2810`, and its log line would be lost.
+- [ ] **What is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/cldr.rs:1340`.
+  - `read` and `read_date` of `cldr.rs`, behind the `parse` members of `Core\Time`, were searched by text alone. The search found error texts and no copy of the input.
+  - Read by an earlier session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
+  - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
+  - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
+- [ ] **`header_name.rs` of the mail parser.** Start at `vendor/mail-parser/src/header_name.rs:361`. Only its list of functions was looked at. The rest of the parser's fields are done.
 - [ ] **What the readers of `crates/nvs-stdlib/src` did not read function by function.** Start at `crates/nvs-stdlib/src/cache.rs:1`. They are `cache.rs`, `session.rs`, `io.rs`, `html.rs`, `xml.rs`, `router.rs`, `time.rs`, `cli.rs`, `reflect.rs`, `db/{mod,span,pool,registry,open,bind,schema}.rs`, `mail/{account,pool}.rs` and `ldap/{registry,write}.rs`. They found no work that grows faster than its input and no unbounded recursion in the rest.
 - [ ] **What a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
   - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
