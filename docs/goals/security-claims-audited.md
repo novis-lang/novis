@@ -1505,10 +1505,6 @@ From the two sessions before, about the records and `echo`:
 - `escalate` (`crates/nvs-host/src/ladder.rs`) writes the output of a `[log] handler` inside `Reporting`. It has no test of its own. By reading, the output of a `Core\Task` child (`collect`, `group.rs`) is lost where the parent is past its limit.
 - The three new tests, clippy and `bun nv security-claims --check` are green. No other test ran.
 
-## Handoff
-
-### State
-
 **The report of an uncaught error stays within the memory limit** (4c1c682cac). It was a hole, and its entry has a vector. The register has its row.
 
 - On the old code a message of 4 MiB held up to 24 MB past the limit, and a property with one text in many places 16 MB. A request at its limit got no report at all, because 55c86754d0 refused the line of the log.
@@ -1519,7 +1515,27 @@ From the two sessions before, about the records and `echo`:
 - These may be red, because their code changed: the tests of `floor.rs`, `record.rs`, `throwable.rs` and `spool.rs` of `nvs-runtime`, and those of `ladder.rs`, `group.rs` and `isolate.rs` of `nvs-host`. A test that gives the floor a message over 16 KiB sees it cut.
 - The search for the same cause was one text search for `thrown.message()` and `floor::note` in `crates`. What it left is in the first item of `### Next`.
 
-The tests that the two changes before this one may turn red are at the end of § *The record for the full gate*.
+## Handoff
+
+### State
+
+**A line that an extension logs stays within the memory limit** (b1edf123e5). It was a hole, and its entry has a vector. The register has its row.
+
+- On the old code 64 lines of 1 MiB held 66 MB past the limit in the list of `Spent`, in a test with no epoch tick. The record of one line of 1 MiB with control characters held 2 MB past it.
+- `Spent::log` (`crates/nvs-cli/src/extensions.rs`) and `extension_line` (`crates/nvs-stdlib/src/log.rs`) ask before they copy. A line with no room is not kept.
+
+**A frame of a live region stays within the memory limit** (937bd108c5). It is judged a bug and no hole, because a live region is for a command line program. Its entry has no vector, and the register has its row.
+
+- On the old code 32 rows of 1 MiB held 66 MB past the limit, 400,000 empty rows 27 MB, and a caption 2 MB.
+- `Core\Cli\Live::set`, `bar` and `advance` (`crates/nvs-stdlib/src/cli.rs`) ask. `Region::paint` asks for the bytes of the screen, and `clamp` cuts a row in its own buffer (`crates/nvs-runtime/src/terminal.rs`).
+- `run_uncaught_handler` (`crates/nvs-runtime/src/ctx/hooks.rs`) frees the error of a handler with no copy of its message.
+
+Three new tests were red on the old code and are green: `a_line_of_an_extension_stops_at_the_memory_limit`, `the_lines_a_guest_logs_stop_at_the_memory_limit` and `a_frame_of_a_region_stops_at_the_memory_limit`. The two changed tests of `clamp` are green. Clippy and `bun nv security-claims --check` are green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `cli.rs` and `log.rs` of `nvs-stdlib`, of `terminal.rs` and `ctx/hooks.rs` of `nvs-runtime`, and of `extensions.rs` of `nvs-cli`. A refusal in `advance` names `Core\Cli\Progress::advance` now, and it was `advance` alone.
+- No new search of the tree for the same cause was made. The items of `### Next` are what the older ones left.
+
+The tests that older changes may turn red are named in § *The record for the full gate*.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
@@ -1534,12 +1550,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the records.** Start at `extension_line` (`crates/nvs-stdlib/src/log.rs:374`). It copies the message of an extension's guest with `Rendered::new` and no ask. `record` in the same file is the shape of the fix.
-  - `Pending::message`, `take_fatal` and `take_pending` (`crates/nvs-runtime/src/ctx/error.rs:203`, `:287`, `:896`) copy the whole message of a thrown error with no ask. Their callers were not read.
+- [ ] **What is left of the records.** Start at `Thrown::frames` (`crates/nvs-runtime/src/throwable.rs:1040`).
+  - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
   - `Thrown::frames` copies each frame of the backtrace with no ask, and nothing but the depth of the stack bounds how many there are. A deep recursion was not measured.
   - The HTML of a dump (`render_nodes`, `crates/nvs-render/src/html.rs:343`) and `append_inline_debug` (`crates/nvs-runtime/src/ctx/output.rs`) have no ask. They run only where `[debug] inline` is on. `Out` can take the HTML too.
-- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:3425`: `paint`, `bar` (`:3444`) and `advance` (`:3523`) copy the label of a progress bar with no ask. `write_diagnostic_text` (`crates/nvs-runtime/src/ctx/output.rs:493`) and `Core\Command::help` (`crates/nvs-stdlib/src/command.rs:275`) substitute with no ask. Each was read and not run.
-  - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again. `write` of `session.rs` (`:2148`) copies a key up to three times, and `read_bytes` (`:2032`) copies a value.
+- [ ] **What is left of the search for a copy with no ask.** Start at `write` (`crates/nvs-stdlib/src/session.rs:2081`): it copies a key up to three times (`:2148`, `:2152`, `:2156`), and `read_bytes` (`:2025`) copies a value. Ask before the first change of the session, so a refusal leaves it as it was.
+  - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
+  - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again.
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
   - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions above. Read `load` (`session.rs:1306`) first.
   - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
