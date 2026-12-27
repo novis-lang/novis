@@ -659,6 +659,10 @@ mod tests {
     /// `#[cfg(test)]`.
     pub(crate) mod vectors;
 
+    /// The server that accepts and sends nothing, for the tests of a block's
+    /// limits. Declared here for the reason above.
+    pub(crate) mod silent;
+
     /// A snapshot built from the text an operator would have written, for the
     /// reason `nvs_runtime::capability`'s own cases state: the boot path
     /// deserializes, so a case that constructed the typed tree directly would

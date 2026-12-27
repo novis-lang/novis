@@ -13954,7 +13954,10 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "ldap.<name>.pool.acquire",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/mod.rs::a_connect_past_the_written_max_is_refused_at_the_written_acquire"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -13975,13 +13978,20 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "ldap.<name>.pool.max",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/mod.rs::a_connect_past_the_written_max_is_refused_at_the_written_acquire",
+        "test:crates/nvs-runtime/src/pool.rs::a_key_at_its_max_admits_nothing_more"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "ldap.<name>.timeout",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/mod.rs::a_connect_to_a_silent_server_ends_at_the_written_timeout"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

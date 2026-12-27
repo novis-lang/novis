@@ -1245,4 +1245,40 @@ mod tests {
             "a later configuration found the schema of an earlier one"
         );
     }
+
+    /// `[ldap.corp]` on the silent server at `port`, with `keys` added to the block.
+    fn corp(port: u16, keys: &str) -> String {
+        format!(
+            "[capabilities.ldap]\nconnect = [\"corp\"]\n\n\
+             [ldap.corp]\nurl = \"ldaps://127.0.0.1:{port}\"\n{keys}"
+        )
+    }
+
+    fn connect_corp(ctx: &mut Ctx) -> String {
+        crate::tests::silent::refusal(connect(ctx, "corp"))
+    }
+
+    /// A block's written `max` and `acquire` are the ones a `connect` is held to.
+    // covers: Core\Ldap::connect
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_connect_past_the_written_max_is_refused_at_the_written_acquire() {
+        crate::tests::silent::refused_at_the_max(connect_corp, |port| {
+            corp(
+                port,
+                "timeout = \"30s\"\n[ldap.corp.pool]\nmax = 1\nidle = 1\nacquire = \"50ms\"\n",
+            )
+        });
+    }
+
+    /// A server that sends nothing ends a `connect` at the block's written `timeout`.
+    // covers: Core\Ldap::connect
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_connect_to_a_silent_server_ends_at_the_written_timeout() {
+        use crate::tests::silent;
+        silent::ends_at_its_timeout(Duration::from_secs(20), connect_corp, |port| {
+            corp(port, &format!("timeout = \"{}\"\n", silent::TIMEOUT))
+        });
+    }
 }
