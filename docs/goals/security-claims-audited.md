@@ -391,6 +391,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+- The share of descriptors of a request. Only `a_request_that_closes_no_file_stops_at_its_share` ran, on Windows. Not run after the change: the same test on Linux and macOS, where the share is a quarter of the system's limit, and every other test of `held.rs`, `limits.rs`, `net.rs`, `process.rs`, `db/open.rs`, `ldap/mod.rs`, `imap/mod.rs`, `http.rs`, `http/socket.rs`, `zip/write.rs` and `file_transfer/`. A served test that has more than a quarter of the system's limit open in one request may be red, and so may a guard on the size of `Ctx`, `TreeState` or `HeldChild`.
+- The schema plan and the names of an LDAP filter (29d7c7843a). Not run after the change: the other tests of `plan.rs`, `schema.rs`, `catalog.rs` and `ddl.rs` of `nvs-db`, those of `db/plan.rs` and `queue.rs` of `nvs-stdlib`, those of `nvs-ldap`, and any test on a server. A test that compares the whole key path of a refused schema array may be red.
 - The repeated `IN` list. Only the new tests and one neighbour ran. Not run after the change: the other tests of `crates/nvs-db/src/sql.rs` and `crates/nvs-stdlib/src/db/bind.rs`, the conformance cases of `Core\Db`, every test against a real server, and any benchmark or count guard of a statement.
 - 48e03ebf88, the limits of a login, a wrong unit and a list of attributes. `crates/nvs-stdlib/tests/ldap.rs` changed and only compiled. Not run after the change: the older tests of `ldap/write.rs`, `html/attributes.rs`, `session.rs`, `xml.rs`, `time.rs` and `duration.rs`.
 - a79be53f7e, the bound of the compiled patterns. Only its own tests and five neighbours of `regex.rs` ran. Every other test of `nvs-stdlib` and any benchmark of `Core\Regex` did not. These may be red: a test or a count guard over `Core\Regex`, `data/rules/` for `rule:core-classes/regex-two-tiers`, and the proofs and stamps of `Core\Regex::quote` and `Core\Regex::compile`.
@@ -1909,14 +1911,13 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did. It took the comparisons of a list of names with itself, and the schema difference. Both are fixed, each with its row and its entry. They are judged no hole, so their entries have no vector: a `tainted` name does not compile there. That was read and not run.
+What the last session did. It took the open files of one request, and found a hole. A program of a served request that opened files in a loop and closed none could fill the process's one table of descriptors. Then no other request opens a file, and the server accepts no connection. It is fixed, with its row and its entry with a vector.
 
-- A plan asks the memory limit and reads the deadline before each step (`diff_on`, `crates/nvs-db/src/plan.rs`). On the old code, 1,000 new columns of a SQLite table went 147 MB past the limit. A clone of a `Table` shares its parts now.
-- `Table`, `Schema`, the keys of a difference and the rows of a catalog find a name through an index, so they do not cost their square.
-- `Core\Db\Schema::fromArray` reads the deadline once per value, and it no longer copies a long key once per child. A refusal shows at most 64 bytes of each key.
-- `Filter::attributes` (`crates/nvs-ldap/src/proto.rs`) asks for each name. 40,000 names went 1.8 MB past the limit on the old code.
+- `TreeState` counts the files, sockets, connections, streamed replies and child pipes that programs of the tree have open (`HandleSlot`, `crates/nvs-runtime/src/ctx/safepoint.rs`). `Ctx::room_for_handle` (`crates/nvs-runtime/src/ctx/limits.rs`) throws an `IOError` past the share: a quarter of the system's limit, and 4,096 at most. A CLI run and a test have none.
+- The share is no configuration key. The rule `security/isolate-budget-is-the-trees` says it with the declined way.
+- A reader with a descriptor of its own says so in `HeldReader::has_descriptor`. A new reader that opens a file must do so too.
 
-The three new tests were red on the old code and are green: `a_plan_of_many_steps_stops_at_the_limits`, `reading_a_long_array_stops_at_the_deadline` and `the_names_of_a_filter_stop_at_the_memory_limit`. Four older tests of the same functions ran by name and are green. Not run: the other tests of `plan.rs`, `schema.rs`, `catalog.rs` and `ddl.rs` of `nvs-db`, those of `db/plan.rs` and `queue.rs` of `nvs-stdlib`, those of `nvs-ldap`, and any test on a server. No test is known to be red. One that compares the whole key path of a refused schema array may be.
+`a_request_that_closes_no_file_stops_at_its_share` (`crates/nvs-runtime/src/capability.rs`) was red with the check switched off and is green. It is the only test that ran, on Windows. Clippy is green there. The Unix half, `descriptor_limit`, was never compiled. No other test is known to be red.
 
 What older changes may turn red is in § *The record for the full gate*.
 
@@ -1939,7 +1940,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
 - [ ] **First: what is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
-  - No limit on the open files of one request was found (`hold_open_file`, `crates/nvs-runtime/src/ctx/held.rs:546`), nor on the pools that `Db::open` makes with different settings (`crates/nvs-stdlib/src/db/open.rs:887`). The other requests share the descriptors of the process. A program must loop over a visitor's input to reach it. Decide whether a limit is needed.
+  - What is left of the descriptors. `Ctx::room_for_handle` asks at each door that was found. Not counted, and not searched: the idle connections that `Db::open` leaves in the pool under different settings after the request ends (`crates/nvs-runtime/src/pool.rs:284`), the files an extension opens in the sandbox, the parts of an upload, and `Db::connect`, `Core\Ldap::connect` and `Core\FileTransfer::open`, which are counted but do not ask, because the pool's `max` bounds each block.
+  - Many requests at once still fill the table of the process together. No code raises the soft limit of the system, 1,024 for a Linux service, although `max_in_flight` is 10,000. Decide whether `nvs serve` raises it, or its unit file sets `LimitNOFILE`.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
   - `Core\Time\Date::range` has no poll in its loop by reading. A test with an expired deadline was green on the old code, so something else reads it. The session did not look what.
