@@ -93,8 +93,9 @@ pub(crate) struct SignIn {
     credentials: Credentials,
     state: State,
     tried: Vec<Method>,
-    /// The server's `server-sig-algs`, once its `EXT_INFO` names them.
-    sig_algs: Option<Vec<String>>,
+    /// The server's `server-sig-algs`, once its `EXT_INFO` names them. It is the list as the
+    /// server sent it, with commas, because a `String` per name may take 24 times the packet.
+    sig_algs: Option<String>,
     info_rounds: u8,
     /// The method and algorithm that signed in, such as `publickey rsa-sha2-512`.
     signed_in_by: Option<String>,
@@ -190,8 +191,7 @@ impl SignIn {
             let name = r.string()?;
             let value = r.string()?;
             if name == b"server-sig-algs" {
-                let text = String::from_utf8_lossy(value);
-                self.sig_algs = Some(text.split(',').map(str::to_owned).collect());
+                self.sig_algs = Some(String::from_utf8_lossy(value).into_owned());
             }
         }
         Ok(())
@@ -202,7 +202,10 @@ impl SignIn {
     fn key_algorithm(&self, key: &PrivateKey) -> Option<&'static str> {
         let wanted = key.algorithms();
         match &self.sig_algs {
-            Some(list) => wanted.iter().copied().find(|a| list.iter().any(|s| s == a)),
+            Some(list) => wanted
+                .iter()
+                .copied()
+                .find(|a| list.split(',').any(|s| s == *a)),
             None => wanted.first().copied(),
         }
     }
@@ -235,7 +238,7 @@ impl SignIn {
                 if accepted.is_empty() {
                     "no method".to_owned()
                 } else {
-                    accepted.join(", ")
+                    crate::wire::shown(accepted.join(", ").as_bytes())
                 }
             )));
         };

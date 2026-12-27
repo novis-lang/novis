@@ -409,7 +409,7 @@ impl Transport {
             MSG_DISCONNECT => {
                 let mut r = Reader::new(&payload[1..]);
                 let reason = r.uint32()?;
-                let description = String::from_utf8_lossy(r.string()?).into_owned();
+                let description = crate::wire::shown(r.string()?);
                 Err(Error::Disconnected {
                     reason,
                     description,

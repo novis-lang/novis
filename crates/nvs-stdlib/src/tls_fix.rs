@@ -18,6 +18,7 @@ use std::io;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use nvs_host::tls::{Diagnosis, Flaw, Upgrade};
+use nvs_runtime::server_text;
 
 /// Where the address and the trust of a failed connection were set.
 #[derive(Debug, Clone, Copy)]
@@ -137,7 +138,8 @@ pub(crate) fn explain(
         Diagnosis::UntrustedCa { issuer } => {
             let what = match issuer {
                 Some(issuer) => format!(
-                    "The server's certificate is signed by `{issuer}`, a CA this host does not trust."
+                    "The server's certificate is signed by `{}`, a CA this host does not trust.",
+                    server_text(issuer)
                 ),
                 None => "The server's certificate is signed by a CA this host does not trust."
                     .to_owned(),
@@ -147,7 +149,8 @@ pub(crate) fn explain(
         Diagnosis::SelfSigned { subject } => format!(
             "The server sent a self-signed certificate for `{subject}`. No CA signed it, so \
              this host does not trust it. {}",
-            trust_self_signed(settings)
+            trust_self_signed(settings),
+            subject = server_text(subject)
         ),
         Diagnosis::MissingIntermediate { issuer } => format!(
             "The server sent only its own certificate, and this host does not trust its issuer \
@@ -155,7 +158,8 @@ pub(crate) fn explain(
              it to a trusted CA. The server's operator must configure the full certificate chain. \
              A browser may still open the site, because browsers download the missing \
              certificate themselves. {}",
-            private_issuer(settings, issuer)
+            private_issuer(settings, issuer),
+            issuer = server_text(issuer)
         ),
         Diagnosis::OtherName(names) => other_name(names, host, settings),
         Diagnosis::Expired { not_after, now } => {
@@ -318,7 +322,10 @@ fn private_issuer(settings: Settings<'_>, issuer: &str) -> String {
             "the program must add its certificate to `tlsCa`".to_owned()
         }
     };
-    format!("If `{issuer}` is a private CA that signs server certificates directly, {fix}.")
+    format!(
+        "If `{}` is a private CA that signs server certificates directly, {fix}.",
+        server_text(issuer)
+    )
 }
 
 /// The most names a message lists before it says how many more there are.
@@ -332,7 +339,7 @@ fn other_name(names: &[String], host: &str, settings: Settings<'_>) -> String {
         let mut listed: Vec<String> = names
             .iter()
             .take(NAMES_SHOWN)
-            .map(|name| format!("`{name}`"))
+            .map(|name| format!("`{}`", server_text(name)))
             .collect();
         if names.len() > NAMES_SHOWN {
             listed.push(format!("{} more", names.len() - NAMES_SHOWN));
@@ -921,6 +928,28 @@ mod tests {
              it, so this host does not trust it. If you trust this server, add the certificate's \
              file to `[tls.client] roots` in this host's `nvs.toml`."
         );
+    }
+
+    /// A certificate may have names of many kilobytes, and a message has the start of each.
+    #[test]
+    fn tls_fix_a_long_name_of_a_certificate_is_shown_by_its_start() {
+        let long = "a".repeat(60 * 1024);
+        for cause in [
+            Diagnosis::UntrustedCa {
+                issuer: Some(long.clone()),
+            },
+            Diagnosis::SelfSigned {
+                subject: long.clone(),
+            },
+            Diagnosis::MissingIntermediate {
+                issuer: long.clone(),
+            },
+            Diagnosis::OtherName(vec![long.clone(); 9]),
+        ] {
+            let said = explain(&cause, "a.example", 443, CALL);
+            assert!(said.contains("aaaa…"), "{said}");
+            assert!(said.len() < 8 * 1024, "{} bytes", said.len());
+        }
     }
 
     /// An error no handshake diagnosed keeps its text, worded as a failure this host did not

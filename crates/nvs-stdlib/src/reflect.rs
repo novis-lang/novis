@@ -3115,12 +3115,18 @@ nvs_runtime::nvs_helper! {
                 ),
             ));
         }
+        // A class that reaches itself allows a path of any length, and a visitor may have sent it.
+        let pairs = path.split('.').count().saturating_mul(size_of::<(&[u8], &[u8])>());
+        nvs_runtime::affordable(Some(pairs), member)?;
         let Some(segments) = nvs_runtime::helpers::property_path_segments(path.as_bytes(), graph.as_bytes())
         else {
             return Err(Fault::fatal(format!("{member} was given `{path}`, which is not a valid path")));
         };
         let mut out = NvsArray::new();
         for (class, segment) in segments {
+            // An object asks for nothing, and the array only where it grows. So a request that is
+            // past its limit stops at the next row.
+            nvs_runtime::affordable(Some(0), member)?;
             let class = String::from_utf8_lossy(class);
             if let Some(ty) = array_step_type(&class, segment) {
                 out.append(crate::instance::build(
@@ -8186,6 +8192,28 @@ mod tests {
             drop(OwnedValue::from_raw(listed));
             drop(OwnedValue::from_raw(info));
         }
+    }
+
+    /// A class that reaches itself gives a path of any length, and each segment is a pair of
+    /// slices and a row. Both are asked for.
+    #[test]
+    fn the_steps_of_a_long_path_stop_at_the_memory_limit() {
+        let mut classes = ClassTable::new();
+        let node = classes.define("N", &["a"], &[]);
+        classes.set_public_fields(node, vec![true]);
+        classes.set_field_types(node, vec!["N".to_owned()]);
+        let classes = described(classes);
+        let path = OwnedValue::text(&format!("a{}", ".a".repeat(1 << 17)));
+        let graph = OwnedValue::text("N\na\t00000000\n\n");
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::clone(&classes), node));
+            let steps = super::nvs_core_reflect_steps::HELPER;
+            if let Ok(rows) = call(steps, ctx, &[path.get(), graph.get()]) {
+                #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+                drop(unsafe { OwnedValue::from_raw(rows) });
+            }
+        });
+        assert!(past < 1 << 20, "{past} bytes past the limit");
     }
 
     /// `steps` walks the encoded graph `nvs_ir` passes beside the path and

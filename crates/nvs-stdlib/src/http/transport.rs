@@ -1475,7 +1475,7 @@ fn sent(call: &Call<'_>, repin: &mut Repin<'_>, bounds: Bounds) -> Result<Stream
         if hops >= call.redirects {
             return Ok(reply);
         }
-        let next = resolved(&url, &location, call.member)?;
+        let next = resolved(&url, location, call.member)?;
         let next_parts = parts(&next, call.member)?;
         let Some(next_hop) = onward(hop, reply.status, same_origin(call, &next_parts)) else {
             return Ok(reply);
@@ -2134,7 +2134,8 @@ pub(crate) fn settled(
         && !protocols.iter().any(|offer| offer == name)
     {
         return Err(Fault::thrown(format!(
-            "{member}: the peer chose the subprotocol `{name}`, which this call never offered"
+            "{member}: the peer chose the subprotocol `{name}`, which this call never offered",
+            name = nvs_runtime::server_text(name)
         )));
     }
     Ok(chosen)
@@ -2253,7 +2254,8 @@ fn refused(call: &Call<'_>, why: tungstenite::Error) -> Fault {
         return Fault::thrown(format!(
             "{}: the peer answered `{status}` pointing at `{location}` — a socket follows no \
              redirect, so this is the answer rather than a hop",
-            call.member
+            call.member,
+            location = nvs_runtime::server_text(location)
         ));
     }
     Fault::thrown(format!(
@@ -2980,8 +2982,10 @@ pub(super) fn judged_field(name: &str, value: &str, member: &str) -> Result<(), 
 /// questions before this module was reached — and both are live for a
 /// `Location` an origin sent.
 fn parts(url: &str, member: &str) -> Result<Parts, Fault> {
-    let reference =
-        UriRef::parse(url).map_err(|_| Fault::thrown(format!("{member}: `{url}` is not a URL")))?;
+    // An origin may have written the URL, so an error shows its start.
+    let shown = nvs_runtime::server_text(url);
+    let reference = UriRef::parse(url)
+        .map_err(|_| Fault::thrown(format!("{member}: `{shown}` is not a URL")))?;
     let scheme = reference.scheme().map(Scheme::as_str).unwrap_or_default();
     // `wss` is `https`'s answer to this question and gets it for the same
     // reason: the roster refusal at the row is what keeps a scheme off the path
@@ -2990,12 +2994,22 @@ fn parts(url: &str, member: &str) -> Result<Parts, Fault> {
     let tls = scheme.eq_ignore_ascii_case("https") || scheme.eq_ignore_ascii_case("wss");
     let authority = reference
         .authority()
-        .ok_or_else(|| Fault::thrown(format!("{member}: `{url}` names no host to connect to")))?;
+        .ok_or_else(|| Fault::thrown(format!("{member}: `{shown}` names no host to connect to")))?;
 
     let port = authority
         .port_to_u16()
-        .map_err(|_| Fault::thrown(format!("{member}: `{url}` names no TCP port number")))?
+        .map_err(|_| Fault::thrown(format!("{member}: `{shown}` names no TCP port number")))?
         .unwrap_or(if tls { 443 } else { 80 });
+
+    // The host is copied twice, the target once, and [`super::span::HttpSpan::at`] keeps a copy
+    // of the path. A visitor or an origin may have written most of the URL, so all are asked for.
+    let path = reference.path().as_str();
+    let path = if path.is_empty() { "/" } else { path };
+    let query = reference.query().map_or(0, |query| query.len() + 1);
+    let length = path.len() + query;
+    let hosts = authority.as_str().len().saturating_mul(2);
+    let copies = length.saturating_add(path.len()).saturating_add(hosts);
+    nvs_runtime::affordable(Some(copies), member)?;
 
     // `Host:` carries what the URL wrote, port and all where there was one, and
     // never the userinfo — an origin routes on the name it was asked for.
@@ -3011,13 +3025,6 @@ fn parts(url: &str, member: &str) -> Result<Parts, Fault> {
         _ => host.to_owned(),
     };
 
-    // The target, and the copy of its path that [`super::span::HttpSpan::at`]
-    // keeps. A visitor may have written most of the URL, so both are asked for.
-    let path = reference.path().as_str();
-    let path = if path.is_empty() { "/" } else { path };
-    let query = reference.query().map_or(0, |query| query.len() + 1);
-    let length = path.len() + query;
-    nvs_runtime::affordable(Some(length.saturating_add(path.len())), member)?;
     let mut target = String::with_capacity(length);
     target.push_str(path);
     if let Some(query) = reference.query() {
@@ -3040,11 +3047,15 @@ fn parts(url: &str, member: &str) -> Result<Parts, Fault> {
 fn resolved(base: &str, location: &str, member: &str) -> Result<String, Fault> {
     let malformed = || {
         Fault::thrown(format!(
-            "{member}: the redirect to `{location}` is not a URL this request can follow"
+            "{member}: the redirect to `{location}` is not a URL this request can follow",
+            location = nvs_runtime::server_text(location)
         ))
     };
     let base = Uri::parse(base).map_err(|_| malformed())?;
     let hop = UriRef::parse(location).map_err(|_| malformed())?;
+    // The resolved URL is built once and copied once into its text.
+    let length = base.as_str().len().saturating_add(location.len());
+    nvs_runtime::affordable(Some(length.saturating_mul(2)), member)?;
     hop.resolve_against(&base)
         .map(|absolute| absolute.to_string())
         .map_err(|_| malformed())
@@ -3066,11 +3077,10 @@ fn same_origin(call: &Call<'_>, hop: &Parts) -> bool {
 }
 
 /// The `Location` of a reply that is a redirect, or `None` for one that is not.
-fn redirect_of(reply: &Streamed) -> Option<String> {
+fn redirect_of(reply: &Streamed) -> Option<&str> {
     matches!(reply.status, 301 | 302 | 303 | 307 | 308)
         .then(|| header(&reply.headers, "location"))
         .flatten()
-        .map(str::to_owned)
 }
 
 /// `rule:http-server/retry-is-opt-in-jittered-and-closed`'s roster, and nothing
@@ -5384,7 +5394,40 @@ pub(crate) mod tests {
     fn a_header_is_found_whatever_case_the_origin_wrote_it_in() {
         let raw = b"HTTP/1.1 301 Moved\r\nLOCATION: /next\r\nContent-Length: 0\r\n\r\n";
         let (reply, _) = parsed(raw).expect("a redirect");
-        assert_eq!(super::redirect_of(&reply).as_deref(), Some("/next"));
+        assert_eq!(super::redirect_of(&reply), Some("/next"));
+    }
+
+    /// A `Location` may fill a reply's whole head, and an error is copied by each layer that
+    /// adds to it, so the error has the start of the `Location` alone.
+    #[test]
+    fn an_error_shows_the_start_of_a_long_location() {
+        let base = "https://api.example/";
+        let long = "a".repeat(60 * 1024);
+        for location in [format!("http://[{long}"), format!("mailto:{long}")] {
+            let refused = super::resolved(base, &location, "test")
+                .and_then(|next| super::parts(&next, "test").map(drop))
+                .expect_err("no URL that a request can follow");
+            let said = format!("{refused:?}");
+            assert!(said.contains(&location[..32]), "{said}");
+            assert!(said.len() < 2048, "{} bytes", said.len());
+        }
+    }
+
+    /// Each copy of a redirect's URL is asked for before it is made.
+    #[test]
+    fn a_long_redirect_stops_at_the_memory_limit() {
+        let base = "https://api.example/";
+        // Longer than an origin can send, so that a copy with no ask shows past the slack.
+        for location in [
+            format!("/{}", "a".repeat(4 << 20)),
+            format!("https://{}/", "a".repeat(4 << 20)),
+        ] {
+            let past = crate::tests::limit::most_past_the_limit_in(|_| {
+                let next = super::resolved(base, &location, "test");
+                drop(next.and_then(|next| super::parts(&next, "test")));
+            });
+            assert!(past < 1 << 20, "{past} bytes past the limit");
+        }
     }
 
     /// Every request offers the three codings this client can undo, and an

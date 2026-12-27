@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Sse::send",
+        "Core\\Reflect::steps",
+        "Core\\Queue::push",
+        "Core\\FileTransfer::open",
+        "Core\\Http\\Client::get"
+      ],
+      "text": "`Core\\Sse::send` and `Core\\Reflect::steps` now check the `memory` limit before they build their result. Before, a text of 1 MiB with only line breaks could make `send` use about 11 MB more than the limit. `Core\\Queue::push` checks the limit before it copies the names in `grants`. An error now shows at most 1,024 bytes of a redirect address, of a name in a certificate and of a text from an SFTP server."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::connect",
         "Core\\Db\\Connection::query",
         "Core\\Ldap::connect",

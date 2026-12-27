@@ -67,6 +67,33 @@ impl Writer {
     }
 }
 
+/// The most names one `name-list` may have. The longest lists that servers send have fewer than
+/// 100. Each name takes 16 bytes here and may be one comma on the wire, so a packet of commas
+/// would grow 16 times.
+const MAX_NAMES: usize = 1024;
+
+/// The most bytes of a text of the peer that an error shows.
+const SHOWN_BYTES: usize = 1024;
+
+/// The start of a text that the peer sent, for an error: at most [`SHOWN_BYTES`] of it, then `…`
+/// where it is longer. A text may fill a packet, and each layer copies the error's text again.
+pub(crate) fn shown(text: &[u8]) -> String {
+    let Some(start) = text
+        .get(..SHOWN_BYTES)
+        .filter(|start| start.len() < text.len())
+    else {
+        return String::from_utf8_lossy(text).into_owned();
+    };
+    // A character that the cut splits is left out, and any other wrong byte becomes U+FFFD.
+    let end = match std::str::from_utf8(start) {
+        Err(why) if why.error_len().is_none() => why.valid_up_to(),
+        _ => start.len(),
+    };
+    let mut cut = String::from_utf8_lossy(&start[..end]).into_owned();
+    cut.push('…');
+    cut
+}
+
 /// Reads the RFC 4251 data types from bytes the peer sent.
 pub(crate) struct Reader<'a> {
     bytes: &'a [u8],
@@ -127,13 +154,19 @@ impl<'a> Reader<'a> {
             .map_err(|_| Error::Protocol("a text field is not UTF-8".into()))
     }
 
+    /// The names of a `name-list`, and an error for more than [`MAX_NAMES`].
     pub(crate) fn name_list(&mut self) -> Result<Vec<&'a str>, Error> {
         let text = self.utf8()?;
-        Ok(if text.is_empty() {
-            Vec::new()
-        } else {
-            text.split(',').collect()
-        })
+        if text.is_empty() {
+            return Ok(Vec::new());
+        }
+        let names: Vec<&str> = text.split(',').take(MAX_NAMES + 1).collect();
+        if names.len() > MAX_NAMES {
+            return Err(Error::Protocol(format!(
+                "a list has more than {MAX_NAMES} names"
+            )));
+        }
+        Ok(names)
     }
 
     /// A non-negative `mpint`, as its big-endian digits with no leading zero.
@@ -155,7 +188,28 @@ impl<'a> Reader<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Reader, Writer};
+    use super::{MAX_NAMES, Reader, SHOWN_BYTES, Writer, shown};
+
+    #[test]
+    fn a_list_of_too_many_names_is_an_error() {
+        let list = |names: usize| {
+            let mut w = Writer::new();
+            w.string(",".repeat(names - 1).as_bytes());
+            Reader::new(&w.0).name_list().map(|names| names.len())
+        };
+        assert_eq!(list(MAX_NAMES), Ok(MAX_NAMES));
+        assert!(list(MAX_NAMES + 1).is_err());
+    }
+
+    #[test]
+    fn a_long_text_of_the_peer_is_shown_by_its_start() {
+        assert_eq!(shown(b"bye"), "bye");
+        assert_eq!(shown(&[b'a'; SHOWN_BYTES]), "a".repeat(SHOWN_BYTES));
+        let long = format!("a{}", "é".repeat(SHOWN_BYTES));
+        let cut = shown(long.as_bytes());
+        assert_eq!(cut, format!("a{}…", "é".repeat((SHOWN_BYTES - 1) / 2)));
+        assert!(shown(&[0xff; 4 * SHOWN_BYTES]).chars().count() <= SHOWN_BYTES + 1);
+    }
 
     #[test]
     fn an_mpint_with_its_top_bit_set_gets_a_zero_byte_and_reads_back() {

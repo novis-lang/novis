@@ -4255,7 +4255,8 @@ fn grants_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
             args[GRANTS_ARG].tag_byte()
         ))
     })?;
-    let mut names = Vec::new();
+    let lengths = crate::str::Elements::of(written).map(|value| crate::str::octets_len(&value));
+    let mut names = crate::str::room_for_copies::<String>(lengths, PUSH)?;
     for value in crate::str::Elements::of(written) {
         let name = value.as_text().ok_or_else(|| {
             Fault::fatal(format!(
@@ -10729,6 +10730,23 @@ mod tests {
             past.iter().all(|(_, past)| *past < 512 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// Many entries of `grants` may share one long text, and each is copied.
+    #[test]
+    fn the_names_of_grants_stop_at_the_memory_limit() {
+        let long = nvs_runtime::OwnedValue::text(&"a".repeat(512 << 10));
+        let mut names = nvs_runtime::NvsArray::new();
+        for _ in 0..64 {
+            names.append(long.clone().into_raw());
+        }
+        let names = nvs_runtime::OwnedValue::from(names);
+        let mut args = [Value::null(); 13];
+        args[super::GRANTS_ARG] = names.get();
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            super::grants_of(ctx, &args).expect_err("no capability has that name");
+        });
+        assert!(past < 512 << 10, "{past} bytes past the limit");
     }
 
     /// The number of rows in the jobs table.

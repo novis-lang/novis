@@ -4644,7 +4644,8 @@ fn tool_hop(
 ) -> Result<Vec<IpAddr>, Fault> {
     if downgrade {
         return Err(Fault::thrown(format!(
-            "{member}: the redirect to `{hop}` leaves HTTPS"
+            "{member}: the redirect to `{hop}` leaves HTTPS",
+            hop = nvs_runtime::server_text(hop)
         )));
     }
     tool_addresses(member, hop, refused)
@@ -4654,14 +4655,16 @@ fn tool_hop(
 /// a fault, so a name that resolves to an internal address among public ones reaches nothing.
 fn tool_addresses(member: &str, url: &str, refused: ToolRefusal<'_>) -> Result<Vec<IpAddr>, Fault> {
     use std::net::ToSocketAddrs as _;
-    let reference =
-        UriRef::parse(url).map_err(|_| Fault::thrown(format!("{member}: `{url}` is not a URL")))?;
+    // A server's redirect may have written the URL, so an error shows its start.
+    let shown = nvs_runtime::server_text(url);
+    let reference = UriRef::parse(url)
+        .map_err(|_| Fault::thrown(format!("{member}: `{shown}` is not a URL")))?;
     let tls = reference
         .scheme()
         .is_some_and(|scheme| scheme.as_str().eq_ignore_ascii_case("https"));
     let authority = reference
         .authority()
-        .ok_or_else(|| Fault::thrown(format!("{member}: `{url}` names no host")))?;
+        .ok_or_else(|| Fault::thrown(format!("{member}: `{shown}` names no host")))?;
     let port = authority
         .port_to_u16()
         .ok()
@@ -4670,18 +4673,19 @@ fn tool_addresses(member: &str, url: &str, refused: ToolRefusal<'_>) -> Result<V
     let host = Authority::host(&authority)
         .trim_start_matches('[')
         .trim_end_matches(']');
+    let named = nvs_runtime::server_text(host);
     let mut addresses: Vec<IpAddr> = (host, port)
         .to_socket_addrs()
-        .map_err(|error| Fault::thrown(format!("{member}: `{host}` does not resolve: {error}")))?
+        .map_err(|error| Fault::thrown(format!("{member}: `{named}` does not resolve: {error}")))?
         .map(|address| address.ip())
         .collect();
     addresses.dedup();
     addresses.truncate(8);
     if addresses.is_empty() {
-        return Err(Fault::thrown(format!("{member}: `{host}` has no address")));
+        return Err(Fault::thrown(format!("{member}: `{named}` has no address")));
     }
     if let Some(why) = addresses.iter().find_map(|address| refused(*address)) {
-        return Err(Fault::thrown(format!("{member}: `{host}` {why}")));
+        return Err(Fault::thrown(format!("{member}: `{named}` {why}")));
     }
     Ok(addresses)
 }

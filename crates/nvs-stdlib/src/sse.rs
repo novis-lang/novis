@@ -780,14 +780,14 @@ nvs_runtime::nvs_helper! {
                 encoded.as_bytes()
             }
         };
-        let frame = Event {
+        let event = Event {
             data,
             event: optional_field(&args[2], "event")?,
             id: optional_field(&args[3], "id")?,
             retry: None,
-        }
-        .frame()
-        .map_err(|refused| {
+        };
+        nvs_runtime::affordable(Some(event.frame_len()), "Core\\Sse::send")?;
+        let frame = event.frame().map_err(|refused| {
             Fault::thrown_as(ThrownClass::Logic, format!("Core\\Sse::send(): {refused}"))
         })?;
         onto_the_wire(ctx, frame, "send")
@@ -1790,5 +1790,23 @@ mod tests {
 
         dropped(data);
         dropped(handle);
+    }
+
+    /// Each line break of a payload is seven bytes of the event, so a text of a
+    /// visitor may grow seven times. The event is asked for before it is built.
+    #[test]
+    fn an_event_of_many_lines_stops_at_the_memory_limit() {
+        let handle = crate::instance::build(&super::CLASS, []);
+        let lines = Value::text(&"\n".repeat(1 << 20));
+        let long = Value::text(&"a".repeat(4 << 20));
+        let send = super::nvs_core_sse_send::HELPER;
+        let no = Value::null();
+        for args in [[handle, lines, no, no], [handle, long, long, long]] {
+            let past = crate::tests::limit::most_past_the_limit(send, &args);
+            assert!(past < 1 << 20, "{past} bytes past the limit");
+        }
+        for value in [lines, long, handle] {
+            dropped(value);
+        }
     }
 }

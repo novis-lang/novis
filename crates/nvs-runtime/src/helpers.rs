@@ -3809,13 +3809,16 @@ fn property_path_miss<'a>(path: &'a [u8], graph: &'a [u8]) -> Option<PathMiss<'a
 /// property segment on it is the shorthand for `@value` and that property, so
 /// its class is the label of the node `@value` leads to. A `@key` or `@value`
 /// segment keeps the array's label.
+///
+/// The list has one pair of slices per segment and is made once, with that room. A caller whose
+/// path came from a visitor asks the memory limit for it first.
 #[must_use]
 pub fn property_path_segments<'a>(
     path: &'a [u8],
     graph: &'a [u8],
 ) -> Option<Vec<(&'a [u8], &'a [u8])>> {
     let mut node = 0;
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(path.split(|&b| b == b'.').count());
     let mut segments = path.split(|&b| b == b'.').peekable();
     while let Some(segment) = segments.next() {
         let (label, step) = path_node_step(graph, node, segment);

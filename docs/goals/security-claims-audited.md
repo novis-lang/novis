@@ -1714,18 +1714,29 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Changed by reading, with no test: the IMAP texts, the SFTP status, the log line of `Core\Db::connect`, and the asks of the walk (`walk_step`, `crates/nvs-stdlib/src/file_transfer/mod.rs`).
 - Not run: every other test. These may be red: a test that compares an error of a file server, LDAP, IMAP or the shared store with a server text of more than 1,024 bytes, a path with a control character, or a mail with more than 20 refused recipients. The proofs and stamps of the members in the entry may be stale.
 
+**An event, the steps of a path and the names of `grants` stop at the memory limit.** It has an entry with a vector, which also names the shorter errors below.
+
+- On the old code: `Core\Sse::send` with 1 MiB of line breaks went 11.5 MB past its limit, `Core\Reflect::steps` with 131,073 segments 11.5 MB, and `Core\Queue::push` with 64 entries of `grants` that share a text of 512 KiB 32.5 MB. The three tests were red and are green.
+- `Event::frame_len` (`crates/nvs-runtime/src/sse.rs`) counts the event before it is built. The helper `framed` of its tests compares the count with the result.
+- An object asks for nothing when it is built. So `steps` asks once per row, which ends a request that is already past its limit.
+- An error shows at most 1,024 bytes of a redirect's URL, a chosen subprotocol, a name in a certificate, and a text of an SSH server. The copies of a redirect's URL ask first. These were bounded before, so they are no hole.
+- A name list of an SSH server has at most 1,024 names. `server-sig-algs` is kept as one text and not as one `String` per name.
+- The new tests of `wire.rs`, `transport.rs` and `tls_fix.rs` are green, and none was run on the old code. Clippy is green.
+- Not run: every other test, also `ssh_auth.rs`, `ssh_interop.rs` and `ssh_transport.rs` of `nvs-ssh`, which reach the changed sign-in. The proofs and stamps of the members in the entry may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The long texts that another server sends stop at the memory limit, and an error shows their start.** It is one commit with a vector, and the register has six new rows.
+**An event, the steps of a path and the names of `grants` stop at the memory limit.** It is one commit with a vector, and the register has six new rows.
 
-- PostgreSQL's and MySQL's error text and a whole LDAP message were copied with no ask. The texts of LDAP, IMAP, FTP, SFTP and the shared store were copied again by each layer.
-- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The seven new tests, clippy and `bun nv security-claims --check` are green.
+- `Core\Sse::send`, `Core\Reflect::steps` and `Core\Queue::push` built their result or copies with no ask.
+- The rest of a server's texts is cut in an error too: a redirect, a certificate's names and an SSH text.
+- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
-The session before it bounded the copies of `Core\Uri`, of a header and of a wide number. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+The session before it bounded the texts of PostgreSQL, MySQL, LDAP, IMAP, FTP, SFTP and the shared store. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1741,16 +1752,26 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of a server's texts and of the quotes.** Start at `crates/nvs-stdlib/src/http/transport.rs:2984`. A reader listed these, and nobody doubted or ran them.
-  - Copied two to four times with no ask, each bounded: a `Location` and the URL resolved from it (64 KiB, `http/transport.rs` 2254, 2984 to 2997 and 3043), the host of a redirect (`http.rs` 4675 to 4684), a socket's subprotocol (64 KiB, `http/transport.rs:2137`), an SSH error text (256 KiB, `file_transfer/sftp.rs` 310 to 397) and an SMTP reply line (12 KiB). `server_text` is the fix for a message.
-  - Not checked: whether a name in a server's TLS certificate has a bound (`tls_fix.rs:337`). The errors of a JSON reply were not read.
+- [ ] **First: members that build an array of objects.** Start at `crates/nvs-stdlib/src/instance.rs:1804`. `build` makes an object and asks for nothing, and an array asks only where it grows. So many objects may land between two growths. That was 9.4 MB of the hole of `Core\Reflect::steps`.
+  - Search for `instance::build` inside a loop whose count comes from an argument or a server's reply. Write the test first, with `most_past_the_limit`. The fix is `nvs_runtime::affordable(Some(0), member)?` once per row.
+  - Weigh one ask inside `NvsObj::new` or `build` instead. It would end the pattern for every member, and it costs one check per object.
+- [ ] **Second: what a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/queue.rs:6865`.
+  - `last_attempt_error` parses the `errors` column into a `serde_json::Value`, about 16 times its bytes. Only a row that somebody else wrote is large. The rows of `Core\Queue::jobs` keep that text too.
+  - `batch_of` (`db/bind.rs:884`): one `Binds` per set, and the values of each set. `afford_values` asks for the values of one set. Many small sets were not measured.
+  - An SFTP `NAME` reply of 256 KiB may have about 21,800 names, by reading (`Reply::decode`, `crates/nvs-ssh/src/sftp.rs`), each with two `Vec`s and its attributes. The names of the server's extensions stay with a pooled connection. Neither was measured.
+  - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
+  - `limits_of` (`queue.rs`) was judged by reading: the value is quoted in the error. Whether a very long value is accepted as a limit was not checked.
+  - The reader found nothing in `objmap.rs`, `objset.rs`, `db/column.rs` and `cache.rs`. It read `queue.rs`, `cache.rs`, `test.rs` and `reflect.rs` only where a search by text hit, and `db/mod.rs` by a search alone.
+- [ ] **What is left of a server's texts and of the quotes.** Start at `crates/nvs-stdlib/src/mail/smtp.rs:419`.
+  - An SMTP reply is kept with no ask, and it has at most 1 MiB. A line of 4 KiB is quoted whole. It was left so.
+  - A certificate's names are bounded by the TLS handshake message, about 64 KiB. That is from memory of `rustls` and was not looked up. The errors of a JSON reply were not read.
   - SQL Server's error text is bounded by its token's 16-bit length, by reading.
   - Left whole: `command.rs:808`, which has a word of the command line, and `test.rs` 5332, 5411 and 5465. `http.rs:5290`, `http/socket.rs:497` and `process.rs:945` stay whole, because a developer pastes from them in a test. The name in `Core\Zip::read` is a `string`, so its lookup copies nothing.
   - Not read: whether the context's header list, or `nvs-server` when it writes the head, copies a header value more often than the asks of `response.rs` count.
   - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. The other crates were not searched for quotes, except the files of `nvs-runtime` that a script listed.
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
-- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
+- [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.

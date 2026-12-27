@@ -152,8 +152,41 @@ impl<'a> Event<'a> {
         }
     }
 
+    /// The length of [`Event::frame`]'s result, where the event can be framed.
+    ///
+    /// Each line of a payload costs seven bytes beside its own, so an event of
+    /// line breaks alone is seven times its payload. A caller whose payload
+    /// came from a visitor asks the memory limit for this first.
+    #[must_use]
+    pub fn frame_len(&self) -> usize {
+        const DATA: usize = "data: \n".len();
+        let given = |name: usize, value: Option<usize>| value.map_or(0, |len| name + 3 + len);
+        let mut out = 1_usize
+            .saturating_add(given("event".len(), self.event.map(<[u8]>::len)))
+            .saturating_add(given("id".len(), self.id.map(<[u8]>::len)))
+            .saturating_add(given(
+                "retry".len(),
+                self.retry.map(|wait| wait.as_millis().to_string().len()),
+            ));
+        // The line that the payload's end closes, then one line per break. A
+        // break's own bytes are not written.
+        out = out.saturating_add(DATA).saturating_add(self.data.len());
+        let mut before = 0;
+        for &byte in self.data {
+            match byte {
+                b'\n' if before == b'\r' => out -= 1,
+                b'\n' | b'\r' => out = out.saturating_add(DATA - 1),
+                _ => {}
+            }
+            before = byte;
+        }
+        out
+    }
+
     /// The bytes this event is: its optional fields, one `data:` line per line
     /// of the payload, and the blank line that dispatches it.
+    ///
+    /// The buffer is made once, with the room [`Event::frame_len`] counts.
     ///
     /// # Errors
     ///
@@ -169,7 +202,7 @@ impl<'a> Event<'a> {
             return Err(Refused::Id);
         }
 
-        let mut out = Vec::with_capacity(self.data.len() + 16);
+        let mut out = Vec::with_capacity(self.frame_len());
         if let Some(name) = self.event {
             field(&mut out, b"event", name);
         }
@@ -283,7 +316,10 @@ mod tests {
     const BOM: &[u8] = &[0xEF, 0xBB, 0xBF];
 
     fn framed(event: Event<'_>) -> Vec<u8> {
-        event.frame().expect("this event is well formed")
+        let counted = event.frame_len();
+        let out = event.frame().expect("this event is well formed");
+        assert_eq!(out.len(), counted, "the length asked for is another one");
+        out
     }
 
     #[test]

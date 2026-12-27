@@ -13859,6 +13859,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ssh/src/wire.rs",
+      "path": "a list of an SSH server has at most 1,024 names, and an error shows the start of the server's text",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ssh/src/wire.rs::a_list_of_too_many_names_is_an_error",
+        "test:crates/nvs-ssh/src/wire.rs::a_long_text_of_the_peer_is_shown_by_its_start"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src",
       "path": "a loop or an allocation that grows with its input is counted against a limit",
       "state": "unexamined"
@@ -14096,6 +14106,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http/transport.rs",
+      "path": "the URL of a redirect asks the memory limit before each copy, and an error shows its start",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_long_redirect_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/http/transport.rs::an_error_shows_the_start_of_a_long_location"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/transport.rs",
       "path": "the body of a reply is counted against the memory limit before its buffer grows",
       "state": "guarded",
       "guards": [
@@ -14264,11 +14284,29 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "the names in `grants` of a job ask the memory limit for all copies before the first one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue.rs::the_names_of_grants_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/random.rs",
       "path": "the slots that a draw from an array keeps beside its result are counted against the memory limit before they are taken",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/random.rs::a_draw_from_a_large_list_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/reflect.rs",
+      "path": "the steps of a property path ask the memory limit for their list before it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/reflect.rs::the_steps_of_a_long_path_stop_at_the_memory_limit"
       ]
     },
     {
@@ -14357,6 +14395,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/sse.rs",
+      "path": "an event of a stream is counted against the memory limit before it is built, with seven bytes per line break",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/sse.rs::an_event_of_many_lines_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/str.rs",
       "path": "a string that grows while it is written is counted against the memory limit before each growth",
       "state": "guarded",
@@ -14391,6 +14438,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/test.rs::a_described_exchange_stops_at_the_memory_limit",
         "test:crates/nvs-runtime/src/ctx/inbound.rs::a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/tls_fix.rs",
+      "path": "an error shows the start of each name in a server's certificate",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/tls_fix.rs::tls_fix_a_long_name_of_a_certificate_is_shown_by_its_start"
       ]
     },
     {

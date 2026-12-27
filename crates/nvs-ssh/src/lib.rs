@@ -90,7 +90,7 @@ pub enum Error {
     Disconnected {
         /// The RFC 4253 § 11.1 reason code.
         reason: u32,
-        /// The peer's text, as it sent it.
+        /// The peer's text, cut after its first 1,024 bytes.
         description: String,
     },
     /// The connection already ended, by an error or by [`Transport::disconnect`].

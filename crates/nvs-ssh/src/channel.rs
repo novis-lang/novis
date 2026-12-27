@@ -205,7 +205,7 @@ impl Channel {
             MSG_CHANNEL_OPEN_FAILURE if self.state == State::Opening => {
                 Self::check_recipient(&mut r)?;
                 let reason = r.uint32()?;
-                let text = String::from_utf8_lossy(r.string()?).into_owned();
+                let text = crate::wire::shown(r.string()?);
                 Err(Error::Channel(format!(
                     "the server did not open a session channel (reason {reason}): {text}"
                 )))
