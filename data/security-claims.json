@@ -14021,6 +14021,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/serve.rs",
+      "path": "the buffers of idle connections do not count as a request's memory, so they refuse no request",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::the_buffers_of_idle_connections_are_not_counted_as_a_requests"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/shed.rs",
       "path": "the stacks and the kernel memory of open connections count toward the server's memory limit",
       "state": "guarded",

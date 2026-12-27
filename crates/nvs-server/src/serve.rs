@@ -2038,6 +2038,10 @@ where
     H: Fn(Request<Incoming>, Origin, &Record) -> Reply,
 {
     let serving = &on_core.serving;
+    // No request is in flight on this connection until its first head arrives.
+    // First, because what the connection holds is measured from here: the
+    // buffers `hyper` makes below are the connection's and not a request's.
+    ctx.between_requests();
     let ctx = RefCell::new(ctx);
     // Borrowed once, here, rather than captured: the service below hands its
     // captures on to a future that outlives the call that made it, and a
@@ -3155,8 +3159,6 @@ where
         .max_buf_size(MAX_HEAD_BYTES)
         .serve_connection(io, service);
     let mut asked_to_close = false;
-    // No request is in flight on this connection until its first head arrives.
-    ctx.borrow_mut().between_requests();
     // This connection's place in its core's list, which `crate::shed` closes
     // connections from once the server's memory is full.
     let listed = crate::shed::Listed::new(&on_core.shed);
@@ -15558,6 +15560,44 @@ pub(crate) mod tests {
         assert!(
             shed,
             "{opened} idle connections stayed open, and their stacks counted toward no limit"
+        );
+    }
+
+    /// What an idle connection holds between requests is not a request's
+    /// memory. Many connections are answered a small request and then wait.
+    /// What admission counts stays almost the same, because `hyper`'s buffers
+    /// are set aside with the rest of the connection.
+    #[test]
+    fn the_buffers_of_idle_connections_are_not_counted_as_a_requests() {
+        if !in_a_process_of_its_own("the_buffers_of_idle_connections_are_not_counted_as_a_requests")
+        {
+            return;
+        }
+        const FIRST: usize = 20;
+        const MORE: usize = 200;
+        // The task of each connection, its context and its open socket.
+        const EACH: isize = 4 * 1024;
+        // One more than it opens, because a core that has served its last
+        // connection closes the idle ones.
+        let Some((addr, worker, _admitted)) = a_core_with_room(256 * MIB, FIRST + MORE + 1) else {
+            return;
+        };
+        let mut idle = Vec::with_capacity(FIRST + MORE);
+        // Each request publishes what its core holds as it ends, so both reads
+        // are exact but for the last connection.
+        idle.extend((0..FIRST).map(|_| an_idle_connection(addr, 256)));
+        let before = nvs_runtime::budget::held_by_cores();
+        idle.extend((0..MORE).map(|_| an_idle_connection(addr, 256)));
+        let grew = nvs_runtime::budget::held_by_cores() - before;
+        drop(idle);
+        use_up(addr, 1);
+        worker.join().expect("the core panicked");
+        nvs_runtime::budget::set_process_limit(None);
+
+        let each = grew / isize::try_from(MORE).expect("a small count");
+        assert!(
+            each <= EACH,
+            "admission counts {each} bytes for each idle connection"
         );
     }
 

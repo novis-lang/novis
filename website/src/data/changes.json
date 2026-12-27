@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "Idle connections to `nvs serve` no longer use up the memory for requests. Before, the server counted about 14 KB of each idle connection as memory of a request. So many idle connections could make a small server return the status `503` too early."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "tools:server/nvs-serve"
