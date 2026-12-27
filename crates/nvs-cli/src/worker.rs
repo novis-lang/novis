@@ -74,6 +74,16 @@
 //! whose worker died before writing it back. One path serves every driver, because a ring is a
 //! call this process makes after its own statement and never a message a database sends.
 //!
+//! ## What a failed statement does
+//!
+//! It ends the connection and never the worker. A connection is only usable at a message boundary,
+//! on every driver, and a failed statement is not one, so the worker drops it, waits one
+//! [`REOPEN_WAIT`] and opens a new one ([`Workers::wait_to_reopen`]). A connection that does not open
+//! is waited out the same way, so a restart of the database costs a queue that wait and not its
+//! workers. The same holds for a claim the schema refuses: the worker takes jobs again after
+//! `nvs queue migrate`. Only a `[db.<name>]` block that names nothing to open ends the worker, because
+//! no wait changes a block and a reload starts new workers.
+//!
 //! ## What a job's grants are
 //!
 //! A claimed job is `rule:concurrency/a-job-runs-as-a-root-isolate`'s root isolate, and an
@@ -95,8 +105,8 @@
 //!
 //! ## What it spends
 //!
-//! One connection per worker in whichever driver `[db.<name>]` names, opened once and held for the
-//! run, plus one roster statement each time an idle worker asks and nothing beyond it, since a
+//! One connection per worker in whichever driver `[db.<name>]` names, held until a statement on it
+//! fails, plus one roster statement each time an idle worker asks and nothing beyond it, since a
 //! roster with no due work claims nothing. An idle worker asks once per [`IDLE_WAIT`] and once
 //! per ring, and holds a wake registration on the bell, and one on the drain under `nvs serve`,
 //! for as long as it waits. A turn that *does* claim costs a transaction's worth of round trips on
@@ -160,10 +170,17 @@ mod snapshot;
 ///
 /// Much shorter than [`crate::queue`]'s own connect deadline, and for the opposite reason: that
 /// command exists to reach the server and has nothing else to do, while a worker is a passenger on
-/// a run whose script may finish in milliseconds. An unreachable server costs a worker this much
-/// and then stops costing it anything. It costs the run nothing past its script's end, because
-/// [`Workers::stop`] cancels a worker that is still connecting.
+/// a run whose script may finish in milliseconds. The lookup of the host's name is inside it. An
+/// unreachable server costs a worker this much once per [`REOPEN_WAIT`]. It costs the run nothing
+/// past its script's end, because [`Workers::stop`] cancels a worker that is still connecting.
 const CONNECT_DEADLINE: Duration = Duration::from_secs(2);
+
+/// How long a worker waits after its connection failed before it opens a new one.
+///
+/// It bounds how late the queue starts again once its database is back, and it is what a database
+/// that stays down costs: one handshake per worker per wait. A push does not end it early, because a
+/// claim that always fails would then cost one handshake per push.
+const REOPEN_WAIT: Duration = Duration::from_secs(5);
 
 /// How long a worker that found no due work waits before it asks again, when nothing wakes it.
 ///
@@ -198,8 +215,8 @@ const RETURN_POLL: Duration = Duration::from_millis(10);
 ///
 /// Three orders of magnitude above a healthy claim's round trip, which is milliseconds against a
 /// server on the same host or the same rack. What it costs is the other side of that: a worker
-/// whose server went away mid-statement ends after this rather than at once, so a drain arriving in
-/// that window waits this long.
+/// whose server went away mid-statement gives its connection up after this rather than at once, so a
+/// drain arriving in that window waits this long.
 const STATEMENT_DEADLINE: Duration = Duration::from_secs(10);
 
 /// The root every worker task takes.
@@ -248,12 +265,16 @@ pub(crate) struct Workers {
     bell: Bell,
     /// How long that worker waits when nothing wakes it: [`IDLE_WAIT`] from both constructors.
     idle: Duration,
-    /// The tasks of the workers on this switch that are still opening their connection, which
-    /// [`Workers::stop`] cancels (the module doc's *A worker still opening its connection*).
+    /// How long a worker whose connection failed waits before it opens another: [`REOPEN_WAIT`] from
+    /// both constructors.
+    reopen: Duration,
+    /// The tasks of the workers on this switch that have no connection, because they are opening one
+    /// or waiting to open the next, which [`Workers::stop`] cancels (the module doc's *A worker
+    /// still opening its connection*).
     ///
     /// Each worker adds itself through [`Workers::connecting`] and the guard that returns removes
-    /// it, on the way out of the handshake and on the teardown that cancels it alike. So the list
-    /// holds at most `[queue] workers` ids, and only while those workers connect.
+    /// it, on the way out of the handshake or the wait and on the teardown that cancels it alike. So
+    /// the list holds at most `[queue] workers` ids, and only while those workers have no connection.
     connecting: Rc<RefCell<Vec<nvs_host::TaskId>>>,
     /// Where `nvs serve` counts each job a worker on this switch moved to the dead-letter table,
     /// which an `on = "failed"` entry runs on (`rule:config/an-entry-runs-on-a-server-event`).
@@ -286,6 +307,7 @@ impl Workers {
             draining: None,
             bell: Bell::process(),
             idle: IDLE_WAIT,
+            reopen: REOPEN_WAIT,
             connecting: Rc::new(RefCell::new(Vec::new())),
             events: None,
             seat: None,
@@ -319,8 +341,8 @@ impl Workers {
         }
     }
 
-    /// Records the running worker as one still opening its connection, until the guard returned
-    /// is dropped. `None` where no task is running, which only a unit case reaches.
+    /// Records the running worker as one with no connection, until the guard returned is dropped.
+    /// `None` where no task is running, which only a unit case reaches.
     fn connecting(&self) -> Option<Connecting> {
         let id = nvs_host::current_task()?;
         self.connecting.borrow_mut().push(id);
@@ -386,6 +408,29 @@ impl Workers {
                 || self.stopping()
                 || Instant::now() >= deadline
             {
+                return woken;
+            }
+        }
+    }
+
+    /// Waits [`Workers::reopen`] after a connection failed, reporting how the wait ended.
+    ///
+    /// The worker holds no job here, so [`Workers::stop`] cancels it as it does one that is still
+    /// connecting. A drain ends the wait too, and the caller reads [`Workers::stopping`]. A push does
+    /// not, for [`REOPEN_WAIT`]'s reason.
+    fn wait_to_reopen(&self) -> Woken {
+        #[cfg(test)]
+        tests::REOPEN_WAITS.with(|waits| waits.set(waits.get() + 1));
+        let _connecting = self.connecting();
+        let deadline = Instant::now() + self.reopen;
+        let _drained = self
+            .draining
+            .as_ref()
+            .and_then(|draining| nvs_host::wake_at_drain(draining.bit()));
+        // A resume is a hint, as in [`Workers::wait_for_work`], so the reasons are read again.
+        loop {
+            let woken = nvs_host::wait_until_past(deadline, nvs_host::PastWallTime::ServerTask);
+            if woken == Woken::Cancelled || self.stopping() || Instant::now() >= deadline {
                 return woken;
             }
         }
@@ -667,12 +712,8 @@ impl Crew {
     }
 }
 
-/// One worker's whole life: open the connection, then take turns until the run ends.
-///
-/// A statement that fails ends the worker rather than being retried. A connection is only usable at
-/// a message boundary — on every driver — and a failed statement is not one, so the honest recovery
-/// is a new connection, which is the next run's, since this one is by then within a few milliseconds
-/// of its own end.
+/// One worker's whole life: open a connection, take turns on it until one fails, and open the next
+/// after a wait, until the run ends (the module doc's *What a failed statement does*).
 fn claim_until_stopped(
     ctx: &mut nvs_runtime::Ctx,
     workers: &Workers,
@@ -681,39 +722,64 @@ fn claim_until_stopped(
     current: &nvs_config::Current,
     visibility: Duration,
 ) {
-    // Asked before the connection is opened and not only at the top of a turn: this task is
-    // spawned after the script's, so an ordinary CLI run has already finished by the time a worker
-    // is first polled, and the module doc's *What a run pays* section is what that buys.
-    if workers.stopping() {
-        return;
-    }
-    // The limits hold each job and never the worker, whose claims and waits would all end once one
-    // was passed ([`round`]).
-    ctx.reroot_for_a_worker();
-    // Cancellable while the handshake runs, and only then: from the first turn on, a stop is a
-    // flag read between turns, so a claimed job is always written back.
-    let opened = {
-        let _connecting = workers.connecting();
-        open(name, block)
-    };
-    let Some(mut conn) = opened else {
-        return;
-    };
-    // A worker that stops on a failed statement says so, on the stream [`open`]'s own refusals use.
-    // The failure this is written for is a claim naming a column the table has not got, which is
-    // every deployment between a schema gaining one and `nvs queue migrate` being run: the worker
-    // ends, the queue silently never drains, and a program polling `stats` sees a counter that
-    // stays at zero with nothing anywhere to say why. Warning rather than fatal for
-    // `rule:errors/escalation-ladder`'s reason — the run's own script is not this task's to end.
     let events = workers.events.as_deref();
     let seat = workers.seat.as_ref();
-    let mut hot = Hot::default();
-    if let Err(refused) = take_turns(workers, || {
-        // The debug viewer's queue snapshot, at most once a minute, before the turn's claims.
-        snapshot::write_if_due(&mut conn, name);
-        turn(ctx, &mut conn, current, visibility, events, seat, &mut hot)
-    }) {
-        eprintln!("warning: the queue worker on `[db.{name}]` stopped: {refused}");
+    // Whether the outage in force was reported, so that it is one line and not one per attempt.
+    let mut reported = false;
+    // Asked before a connection is opened and not only at the top of a turn: this task is
+    // spawned after the script's, so an ordinary CLI run has already finished by the time a worker
+    // is first polled, and the module doc's *What a run pays* section is what that buys.
+    while !workers.stopping() {
+        // The limits hold each job and never the worker, whose claims and waits would all end once
+        // one was passed ([`round`]).
+        ctx.reroot_for_a_worker();
+        // Cancellable while the handshake runs and while the wait after a failure does, and only
+        // then: during a turn a stop is a flag read afterwards, so a claimed job is always written
+        // back.
+        let opened = {
+            let _connecting = workers.connecting();
+            open(name, block)
+        };
+        // A failure is said on standard error, because a queue that silently never drains shows a
+        // program polling `stats` a counter at zero and nothing else. A warning and not fatal for
+        // `rule:errors/escalation-ladder`'s reason: the run's own script is not this task's to end.
+        let failed = match opened {
+            Ok(mut conn) => {
+                let mut hot = Hot::default();
+                let ended = take_turns(workers, || {
+                    // The debug viewer's queue snapshot, at most once a minute, before the turn's
+                    // claims.
+                    snapshot::write_if_due(&mut conn, name);
+                    let claimed =
+                        turn(ctx, &mut conn, current, visibility, events, seat, &mut hot)?;
+                    if std::mem::take(&mut reported) {
+                        eprintln!("note: the queue worker on `[db.{name}]` takes jobs again");
+                    }
+                    Ok(claimed)
+                });
+                match ended {
+                    Ok(()) => return,
+                    Err(refused) => {
+                        format!("the queue worker on `[db.{name}]` stopped: {refused}")
+                    }
+                }
+            }
+            Err(Unopened::Block(why)) => {
+                eprintln!("warning: no queue worker started: {why}");
+                return;
+            }
+            Err(Unopened::Server(why)) => format!("no queue worker started: {why}"),
+        };
+        if !reported {
+            reported = true;
+            eprintln!(
+                "warning: {failed}. The worker tries a new connection every {} seconds",
+                workers.reopen.as_secs()
+            );
+        }
+        if workers.wait_to_reopen() == Woken::Cancelled {
+            return;
+        }
     }
 }
 
@@ -2210,67 +2276,59 @@ fn pause(length: Duration) -> Woken {
 ///
 /// **A macro for [`crate::queue`]'s `open_and_apply` reason** — the arms differ in names and
 /// not in shape, and `rule:core-classes/db-drivers-are-an-enum` makes the drivers an enum rather than a trait, so there is no type parameter to write this as
-/// a generic function over. It is not that macro because every refusal here is a `warning:` that
-/// returns no worker where that one is an `error:` that returns an exit code.
+/// a generic function over. It is not that macro because every refusal here is an [`Unopened`] the
+/// worker reports where that one is an `error:` that returns an exit code.
+///
+/// The name is looked up through [`nvs_runtime::capability::resolve_host`], which hands the lookup
+/// to the blocking pool, because a worker under `nvs serve` shares its core with requests
+/// (`rule:http-server/a-core-is-never-blocked-on-a-syscall`).
 macro_rules! open_as {
     ($target:ty, $conn:ty, $port:path, $wire:path, $name:expr, $block:expr) => {{
-        let target = match <$target>::resolve($block) {
-            Ok(target) => target,
-            Err(refused) => {
-                eprintln!(
-                    "warning: no queue worker started: {}",
-                    refused.refusal($name)
-                );
-                return None;
-            }
-        };
-        let Some(address) = crate::queue::address_of(target.host, $block.port, $port) else {
-            eprintln!(
-                "warning: no queue worker started: `[db.{}]` names the host `{}`, which resolves \
-                 to no address",
-                $name, target.host
-            );
-            return None;
-        };
-        match <$conn>::connect(address, &target, Some(Instant::now() + CONNECT_DEADLINE)) {
-            Ok(conn) => Some($wire(conn)),
-            Err(err) => {
-                eprintln!(
-                    "warning: no queue worker started: `[db.{}]` at {address} did not open: {err}",
-                    $name
-                );
-                None
-            }
-        }
+        let target = <$target>::resolve($block)
+            .map_err(|refused| Unopened::Block(refused.refusal($name).to_string()))?;
+        let deadline = Some(Instant::now() + CONNECT_DEADLINE);
+        let host = nvs_runtime::capability::resolve_host(target.host, "[queue]", deadline)
+            .map_err(|_| {
+                Unopened::Server(format!(
+                    "`[db.{}]` names the host `{}`, which resolves to no address",
+                    $name, target.host
+                ))
+            })?;
+        let address = std::net::SocketAddr::new(host, $block.port.unwrap_or($port));
+        <$conn>::connect(address, &target, deadline)
+            .map($wire)
+            .map_err(|err| {
+                Unopened::Server(format!("`[db.{}]` at {address} did not open: {err}", $name))
+            })
     }};
 }
 
-/// The worker's connection, or a note on standard error and no worker at all.
-///
-/// **Reported rather than swallowed**, because a queue that never claims is the failure mode
-/// `nvs_config::queue`'s module doc calls the expensive one: an operator learns it from the work
-/// that did not happen, days later. One line per run and never per turn — a worker that cannot open
-/// its connection returns instead of retrying, since the run it is a passenger on is measured in
-/// milliseconds and a second attempt would land inside the same outage.
+/// Why [`open`] gave no connection, each with the sentence that says so.
+#[derive(Debug)]
+enum Unopened {
+    /// The `[db.<name>]` block names nothing this binary can open. Another attempt reads the same
+    /// block, so the worker ends.
+    Block(String),
+    /// The database did not open. The next attempt may find it back.
+    Server(String),
+}
+
+/// The worker's connection, or why there is none, which [`claim_until_stopped`] reports.
 ///
 /// **The driver is read before anything is resolved**, where `nvs queue migrate` reads it to pick a
 /// migration list: a `[db.<name>]` block belongs to exactly one backend, and a target resolver
 /// asked about a block written for another one refuses over the `driver` field rather than over
 /// anything a worker could act on.
-fn open(name: &str, block: &Database) -> Option<Wire> {
+fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
     let Some(written) = block.driver.as_deref() else {
-        eprintln!(
-            "warning: no queue worker started: `[db.{name}]` names no `driver`, so it is not \
-             openable at all"
-        );
-        return None;
+        return Err(Unopened::Block(format!(
+            "`[db.{name}]` names no `driver`, so it is not openable at all"
+        )));
     };
     let Some(driver) = nvs_db::Driver::from_config_name(written) else {
-        eprintln!(
-            "warning: no queue worker started: `[db.{name}]` names the `{written}` driver, which \
-             Novis has no backend for"
-        );
-        return None;
+        return Err(Unopened::Block(format!(
+            "`[db.{name}]` names the `{written}` driver, which Novis has no backend for"
+        )));
     };
     match driver {
         nvs_db::Driver::Postgres => open_as!(
@@ -2317,35 +2375,24 @@ fn open(name: &str, block: &Database) -> Option<Wire> {
 /// Every arm that macro writes resolves a host, picks a port and connects under
 /// [`CONNECT_DEADLINE`]; a SQLite block names a path this process opens, so there is no address to
 /// fail to resolve and no handshake to time out. What survives of that shape is the two refusals
-/// below, each a `warning:` that returns no worker rather than an `error:` that returns an exit
-/// code.
-fn sqlite_wire(name: &str, block: &Database) -> Option<Wire> {
-    let target = match nvs_db::SqliteTarget::resolve(block) {
-        Ok(target) => target,
-        Err(refused) => {
-            eprintln!(
-                "warning: no queue worker started: {}",
-                refused.refusal(name)
-            );
-            return None;
-        }
-    };
-    match nvs_db::sqlite::open(&target) {
-        Ok(sqlite) => Some(Wire::Sqlite(sqlite)),
-        Err(err) => {
-            eprintln!(
-                "warning: no queue worker started: `[db.{name}]` at `{}` did not open: {err}",
+/// below.
+fn sqlite_wire(name: &str, block: &Database) -> Result<Wire, Unopened> {
+    let target = nvs_db::SqliteTarget::resolve(block)
+        .map_err(|refused| Unopened::Block(refused.refusal(name).to_string()))?;
+    nvs_db::sqlite::open(&target)
+        .map(Wire::Sqlite)
+        .map_err(|err| {
+            Unopened::Server(format!(
+                "`[db.{name}]` at `{}` did not open: {err}",
                 target.path.display()
-            );
-            None
-        }
-    }
+            ))
+        })
 }
 
 /// The worker's connection, in the driver `[db.<name>]` named.
 ///
 /// **Owned, with an arm per driver, where [`Dialect`] is borrowed and narrower.** A worker holds
-/// its connection for the whole run — the module doc's *What it spends* section owns why it is not
+/// its connection until a statement fails — the module doc's *What it spends* section owns why it is not
 /// out of `rule:security/db-pool-reset-is-a-boundary`'s pool — so there has to be a value that *is* the connection, and it has one arm
 /// per driver this can open. What every statement below then branches on is the dialect instead,
 /// and [`Wire::dialect`] is the one place a driver narrows to one.
@@ -2976,15 +3023,15 @@ mod tests {
         );
     }
 
-    /// A turn that failed is handed back, so [`super::claim_until_stopped`] has something to say on
-    /// its way out.
+    /// A turn that failed is handed back, so [`super::claim_until_stopped`] has something to say
+    /// before it opens a new connection.
     ///
     /// The failure this guards is the one that costs the most to diagnose: a claim naming a column
     /// the table has not got — a deployment whose `nvs queue migrate` has not been run since the
-    /// schema grew — ends the worker, and a worker that ended without a word leaves a queue that
-    /// never drains and a `stats` counter stuck at zero with nothing anywhere pointing at the
-    /// database. Asserted here rather than on the message, because the loop is the half a case can
-    /// drive without a server.
+    /// schema grew — fails every turn, and a worker that said nothing leaves a queue that never
+    /// drains and a `stats` counter stuck at zero with nothing anywhere pointing at the database.
+    /// Asserted here rather than on the message, because the loop is the half a case can drive
+    /// without a server.
     #[test]
     fn a_turn_that_fails_is_handed_back_rather_than_swallowed() {
         let workers = super::Workers::new();
@@ -2995,13 +3042,104 @@ mod tests {
                 "column \"errors\" does not exist at character 8",
             ))
         });
-        let refused = stopped.expect_err("a worker stops on a failed turn and says what failed");
+        let refused = stopped.expect_err("the turns stop on a failed one and say what failed");
         assert_eq!(
             (turns, refused.to_string().contains("\"errors\"")),
             (1, true),
-            "the worker ended on the first failing turn, and the refusal it ended on is the one the \
+            "the turns ended on the first failing one, and the refusal they ended on is the one the \
              server sent"
         );
+    }
+
+    thread_local! {
+        /// How often a worker on this thread began to wait for its next connection. Opening a
+        /// connection parks the worker too, so [`super::Workers`]'s list of connecting workers does
+        /// not say that a statement failed.
+        pub(super) static REOPEN_WAITS: Cell<u32> = const { Cell::new(0) };
+    }
+
+    /// Whether a worker on this thread has waited, or waits now, for its next connection.
+    fn waits_to_reopen() -> bool {
+        REOPEN_WAITS.with(|waits| waits.get() > 0)
+    }
+
+    /// A worker whose statement failed opens a new connection and runs the jobs that wait
+    /// (`rule:concurrency/one-process-serves-requests-schedules-and-jobs`).
+    ///
+    /// The queue's tables do not exist when the worker starts, so its first statement fails. They
+    /// and one job are made only once the worker waits to open its next connection.
+    #[test]
+    fn a_worker_whose_statement_failed_opens_a_new_connection_and_runs_the_next_job() {
+        let (block, dir) = a_queue_file("a-statement-that-failed");
+        let drain = nvs_server::Draining::detached();
+        let (mut workers, _bell) = switch(Some(drain.clone()), super::IDLE_WAIT);
+        workers.reopen = Duration::from_millis(50);
+        let current = granting();
+        let mut sched = nvs_host::Scheduler::new();
+        super::start(&mut sched, &workers, &bounds(1), &block, &current);
+
+        let ended = Rc::new(Cell::new(None));
+        let answer = Rc::clone(&ended);
+        let seeding = block.clone();
+        let script = from_root("examples/isolate/hello.nvs");
+        sched.spawn(
+            nvs_runtime::Ctx::stdout(),
+            nvs_runtime::TaskRoot::Request,
+            move |_| {
+                until(waits_to_reopen);
+                let seeded = converged(&seeding);
+                let id = pushed(&seeded, &script);
+                until(|| state(&seeded, id) == Some(SUCCEEDED));
+                answer.set(state(&seeded, id));
+                drain.begin();
+            },
+        );
+        let compiler = crate::script::Compiler::default();
+        nvs_runtime::script::scoped(&compiler, || served(&mut sched));
+
+        assert_eq!(
+            ended.get(),
+            Some(SUCCEEDED),
+            "the job pushed after the failed statement did not run"
+        );
+        drop(dir);
+    }
+
+    /// A drain and a stop each end the wait for the next connection, so a database that is down
+    /// does not hold a shutdown or a run's end.
+    #[test]
+    fn a_worker_waiting_to_reopen_ends_at_the_drain_and_at_the_stop() {
+        for served_instance in [true, false] {
+            run_to_its_end(move || {
+                let (block, dir) = a_queue_file(&format!("a-wait-to-reopen-{served_instance}"));
+                let drain = nvs_server::Draining::detached();
+                let (mut workers, _bell) =
+                    switch(served_instance.then(|| drain.clone()), super::IDLE_WAIT);
+                // Longer than the case may take, so only a wake ends the wait.
+                workers.reopen = Duration::from_secs(60 * 60);
+                let current = granting();
+                let mut sched = nvs_host::Scheduler::new();
+                super::start(&mut sched, &workers, &bounds(1), &block, &current);
+                sched.spawn(
+                    nvs_runtime::Ctx::stdout(),
+                    nvs_runtime::TaskRoot::Request,
+                    move |_| {
+                        until(waits_to_reopen);
+                        if served_instance {
+                            drain.begin();
+                        } else {
+                            workers.stop();
+                        }
+                    },
+                );
+                served(&mut sched);
+                drop(dir);
+                assert!(
+                    waits_to_reopen(),
+                    "the worker never waited for its next connection"
+                );
+            });
+        }
     }
 
     /// One [`super::start`] over one [`super::Workers`], and the binaries differ in which end of it
@@ -3653,6 +3791,7 @@ mod tests {
             draining,
             bell: bell.clone(),
             idle,
+            reopen: super::REOPEN_WAIT,
             connecting: Rc::default(),
             events: None,
             seat: None,

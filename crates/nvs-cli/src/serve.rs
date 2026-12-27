@@ -2188,10 +2188,10 @@ pub(crate) fn queue_storage_refusal(
 /// the core that arms the workers and before it has an accept loop; no request path reaches any of
 /// it, and a queue nobody arms never opens a socket at all.
 ///
-/// **A block that cannot be opened is refused here too**, where `worker::open` warns and
-/// starts no worker. That is the right answer for a connection lost after a boot that once
-/// succeeded, and the wrong one for the boot itself: a server that came up having silently armed
-/// nothing is the deployment this whole question exists to stop.
+/// **A block that cannot be opened is refused here too**, where a worker warns and tries again.
+/// That is the right answer for a connection lost after a boot that once succeeded, and the wrong
+/// one for the boot itself: a server that came up with a queue nothing drains is the deployment
+/// this whole question exists to stop.
 fn queue_storage_is_current(
     name: &str,
     block: &nvs_config::tree::Database,

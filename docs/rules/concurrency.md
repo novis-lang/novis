@@ -1923,8 +1923,13 @@ out-of-memory — the job is the unit torn down, and the worker keeps claiming.
 
 Each job runs in a request tree of its own, which the core's watchdog reads, so its `cpu_time` and
 `wall_time` count from its start. The worker's own statements and its wait for the next job run in
-another tree, which has no `wall_time`: a limit bounds a job and never the worker. It costs two tree
-states per job, one at a time.
+another tree, which has no `wall_time`, no `cpu_time` and no `memory` limit: a limit bounds a job and
+never the worker. Under the last job's `memory`, a larger job would end the worker at its claim, stay
+pending and end every other worker. It costs two tree states per job, one at a time, and one claimed row
+per worker that no limit of the worker bounds. The `memory` of the program that pushed the job bounded it.
+
+A payload that does not fit in the job's `memory`, or that cannot be read, is a failed attempt. The
+script never runs without the payload it was pushed with.
 
 A fatal error inside a job follows the ordinary escalation ladder
 ([`errors/escalation-ladder`](errors.md#errors-escalation-ladder)) with the job as that unit, so a job whose script does not resolve at
@@ -2145,6 +2150,15 @@ end. A worker still opening its connection holds no job, so that stop cancels it
 waits out a handshake with a database that is down. The two commands differ in that one predicate, which is what keeps moving work between them an
 operational decision ([`concurrency/who-runs-a-job-is-configuration`](concurrency.md#concurrency-who-runs-a-job-is-configuration)).
 
+**A failed statement ends a worker's connection and never the worker.** The worker waits five seconds
+and opens a new connection, and it does the same when the database does not open. So a queue runs
+again by itself after a restart of its database, and after `nvs queue migrate` on a schema that was
+behind. It writes one warning per outage and one note when it takes jobs again. A stop and the drain
+end the wait at once, and a push does not end it: a claim that always fails would then cost one
+handshake per push. A database that stays down costs one handshake per worker per five seconds. A
+`[db.<name>]` block that names nothing to open ends its workers, because only a reload changes a
+block, and a reload starts new workers.
+
 **The command is still `serve`, and its help names all three subsystems.** The operator's picture of
 one process is what stops them looking for a second one. `service` is the service-manager namespace
 beside it, and its argv is written into units on disk ([`packaging/a-service-is-one-stored-argv`](packaging.md#packaging-a-service-is-one-stored-argv)).
@@ -2159,8 +2173,8 @@ back, so a core running jobs takes fewer new connections
 ([`http-server/the-accept-fan-out-is-one-worker-per-core`](http-server.md#http-server-the-accept-fan-out-is-one-worker-per-core)). `nvs run` arms every worker on its
 one core.
 
-- **Memory:** one database connection per worker, on the instance that arms them, held for the life
-  of the process, and one crew task per core. That is per instance and not per request, and it is what
+- **Memory:** one database connection per worker, on the instance that arms them, held until a
+  statement fails, and one crew task per core. That is per instance and not per request, and it is what
   the same workers cost under `nvs run`.
 - **Latency:** workers share the cores the server is already turning, so a busy server and a busy
   queue contend. Spread over every core, a CPU-heavy job no longer always lands on the core that runs

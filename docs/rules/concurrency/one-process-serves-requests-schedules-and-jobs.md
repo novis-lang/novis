@@ -38,6 +38,15 @@ end. A worker still opening its connection holds no job, so that stop cancels it
 waits out a handshake with a database that is down. The two commands differ in that one predicate, which is what keeps moving work between them an
 operational decision (`rule:concurrency/who-runs-a-job-is-configuration`).
 
+**A failed statement ends a worker's connection and never the worker.** The worker waits five seconds
+and opens a new connection, and it does the same when the database does not open. So a queue runs
+again by itself after a restart of its database, and after `nvs queue migrate` on a schema that was
+behind. It writes one warning per outage and one note when it takes jobs again. A stop and the drain
+end the wait at once, and a push does not end it: a claim that always fails would then cost one
+handshake per push. A database that stays down costs one handshake per worker per five seconds. A
+`[db.<name>]` block that names nothing to open ends its workers, because only a reload changes a
+block, and a reload starts new workers.
+
 **The command is still `serve`, and its help names all three subsystems.** The operator's picture of
 one process is what stops them looking for a second one. `service` is the service-manager namespace
 beside it, and its argv is written into units on disk (`rule:packaging/a-service-is-one-stored-argv`).
@@ -52,8 +61,8 @@ back, so a core running jobs takes fewer new connections
 (`rule:http-server/the-accept-fan-out-is-one-worker-per-core`). `nvs run` arms every worker on its
 one core.
 
-- **Memory:** one database connection per worker, on the instance that arms them, held for the life
-  of the process, and one crew task per core. That is per instance and not per request, and it is what
+- **Memory:** one database connection per worker, on the instance that arms them, held until a
+  statement fails, and one crew task per core. That is per instance and not per request, and it is what
   the same workers cost under `nvs run`.
 - **Latency:** workers share the cores the server is already turning, so a busy server and a busy
   queue contend. Spread over every core, a CPU-heavy job no longer always lands on the core that runs

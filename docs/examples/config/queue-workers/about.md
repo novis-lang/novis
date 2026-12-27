@@ -13,6 +13,9 @@ one core.
 A worker with no job checks the queue once every second. A job that this instance adds starts at
 once. A job that another instance adds can start up to one second late.
 
+If the database is not available, each worker tries a new connection every five seconds. It continues
+with the waiting jobs when the database is back.
+
 A program cannot change this setting. The server applies a new value while it runs, and starts or
 stops workers. A worker that stops first puts its current job back in the queue.
 
