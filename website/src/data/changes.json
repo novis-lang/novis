@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ldap\\Connection::searchChanges"
+      ],
+      "text": "`Core\\Ldap\\Connection::searchChanges` now checks the `memory` limit before it copies the `cookie` and the names in `select`. Before, a cookie of 3 MB could use 5 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtml",
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown::live",

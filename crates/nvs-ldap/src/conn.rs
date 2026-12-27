@@ -939,11 +939,20 @@ impl Cursor {
     #[must_use]
     pub fn changes(request: &SearchRequest<'_>, cookie: &[u8]) -> Self {
         let tested = request.filter.attributes();
-        let mut attributes = request.attributes.to_vec();
+        let mut attributes = Vec::new();
+        if afford::grow(&mut attributes, request.attributes.len()) {
+            attributes.extend_from_slice(request.attributes);
+        }
         // Samba matches a DirSync filter against the selected attributes
         // only, and sends a deletion only when `isDeleted` is selected, so
         // each one the filter tests is selected too, and `isDeleted`.
-        if !attributes.is_empty() {
+        //
+        // `had` has a copy of each name, and its table has at most 16 places for 7 of them.
+        let names = attributes
+            .iter()
+            .map(|name| name.len().saturating_add(3 * size_of::<String>()))
+            .fold(0, usize::saturating_add);
+        if !attributes.is_empty() && affords_growth(0, 0, names, 1) {
             // `tested` has each name once, so only the caller's own names are
             // compared with it.
             let had: HashSet<String> = attributes
@@ -968,8 +977,9 @@ impl Cursor {
         }
         Self {
             mode: Mode::Sync,
-            cookie: cookie.to_vec(),
-            resume: cookie.to_vec(),
+            // A refused copy is empty, and `affordable_message` sends nothing after a refusal.
+            cookie: afford::bytes(cookie).unwrap_or_default(),
+            resume: afford::bytes(cookie).unwrap_or_default(),
             ..Self::new(&SearchRequest {
                 attributes: &attributes,
                 ..*request
@@ -1302,6 +1312,44 @@ mod tests {
         let past = [
             past(&entry),
             past(&|| Op::SearchReference(vec![String::new()])),
+        ];
+        assert!(past.iter().all(|past| *past < 64 << 10), "{past:?}");
+    }
+
+    /// A program chooses the cookie a sync starts from and the attributes it
+    /// selects, and both are copied before the first message is built.
+    #[test]
+    fn a_sync_stops_at_the_memory_limit() {
+        const LIMIT: usize = 1 << 20;
+        let every = proto::Filter::Present("objectClass".to_owned());
+        let past = |attributes: &[&str], cookie: &[u8]| {
+            let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+            ctx.set_memory_limit(LIMIT);
+            let cursor = Cursor::changes(
+                &SearchRequest {
+                    base: "DC=example,DC=test",
+                    scope: proto::Scope::Subtree,
+                    filter: &every,
+                    attributes,
+                    page_size: 1,
+                    size_limit: 0,
+                    time_limit: 0,
+                    sort: None,
+                    window: None,
+                    show_deleted: false,
+                },
+                cookie,
+            );
+            // Nothing is sent after a refusal, because `affordable_message` reads it.
+            assert!(nvs_runtime::budget::refused());
+            drop(cursor);
+            ctx.memory_peak().saturating_sub(LIMIT)
+        };
+        let long = "a".repeat(3 << 20);
+        let past = [
+            past(&[], long.as_bytes()),
+            past(&[&long], &[]),
+            past(&vec!["a"; 100_000], &[]),
         ];
         assert!(past.iter().all(|past| *past < 64 << 10), "{past:?}");
     }

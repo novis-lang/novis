@@ -13914,6 +13914,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/conn.rs",
+      "path": "the cookie and the attribute names that start an LDAP sync ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/conn.rs::a_sync_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/conn.rs",
       "path": "the entries and the references of an LDAP page ask the memory limit before their lists grow, and the references are never copied",
       "state": "guarded",
       "guards": [
