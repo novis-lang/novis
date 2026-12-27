@@ -1569,11 +1569,7 @@ test ran, so the other tests of `nvs-db` have not run on this code. They may be 
 - These may be red, because their code changed: the other tests of `worker.rs`, the tests of `Crew` in `serve.rs`, and `crates/nvs-cli/tests/live_config.rs`.
 - A program that parks while its queue's database is down now keeps a worker that tries again. So a test or a proof that counts connections or reads standard error there may change.
 
-## Handoff
-
-### State
-
-What the last session did:
+**The long line and the HTML of a dump** (8f95e9e11d, ec8c620fa7).
 
 **`Core\IO::lines` asks the memory limit for the whole new block of a long line** (8f95e9e11d, `LineReader::fill`, `crates/nvs-stdlib/src/io.rs`). It was a hole, and its entry has a vector.
 It asked for its next 64 KiB, and the buffer then doubled. On the old code a line of 12 MiB held 15.7 MB past the limit.
@@ -1582,7 +1578,24 @@ It asked for its next 64 KiB, and the buffer then doubled. On the old code a lin
 On the old code one dump of 8,000 texts held 66 MB past the limit, and 400 small ones 20 MB.
 
 - `a_long_line_of_a_file_stops_at_the_memory_limit` and `an_inline_dump_stops_at_the_memory_limit` were red on the old code and are green. Two older tests of `Core\IO::lines` ran with them and are green. Clippy and `bun nv security-claims --check` are green. No other test ran, so the tests of `html.rs` in `nvs-render` did not run on the new code.
-- The search for the same cause is not finished. The first item of `### Next` has what it found. The subagent that searched was stopped before it reported.
+
+## Handoff
+
+### State
+
+What the last session did:
+
+**A buffer that doubled after an ask for its next piece alone.** Six readers ask for the whole new block now, through `grow_bytes` of `regex.rs` or `affords_growth`. The commit is "fix(stdlib): a buffer that grows asks the memory limit for its whole new block".
+The figures are bytes past the limit on the old code, for a document of about 12 MB:
+
+- The body of an HTTP reply, 24 MB (`Pending::make_room`, `crates/nvs-stdlib/src/http/transport.rs`). A hole, with a vector.
+- `Core\Csv::parse`, 36 MB, and `Core\Csv::rows`, 36 MB. `parse` made a buffer as long as the document with no ask, and it is one slice of input now. A hole, with a vector.
+- `Core\Xml::reader`, 5 MB, and `Core\Markdown::toHtmlEach`, 8 MB. Both have a vector.
+- A long string of the JSON reader, 3 MB, only while the old block is moved. It is judged a bug.
+
+The four new tests and the new row of `a_walk_stops_at_the_memory_limit` were red on the old code and are green. All 25 tests of `csv.rs` and 12 older tests, run by name before the fix of `csv.rs`, are green too. Clippy is green. Nothing else ran.
+
+- These may be red: the other tests of `transport.rs`, `http.rs`, `stream.rs`, `xml.rs`, `json/` and `markdown/`, and a test that counts allocations of them. The proofs and stamps of the named members may be stale.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1599,13 +1612,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a buffer that doubles after an ask for its next piece alone.** Start at `crates/nvs-stdlib/src/http/transport.rs:1318`. It is the cause of the hole of `Core\IO::lines`. Each suspect was read and not run. Write each test first.
-  - The body of an HTTP reply: `Incoming::whole` (`crates/nvs-stdlib/src/http/transport.rs:1318`) asks for `READ_STEP`, and `Pending` (`:660`) then doubles through `read_onto` (`:594`). The walks in `http/stream.rs:743` call `pull` with no ask at all. Another host chooses the size.
-    A fix may ask in `Framed::pull` (`:944`) and in the `Under` arm of `Incoming::pull` (`:1275`) for the block that `Pending` grows into, after what `make_room` frees. A refusal under a decoder already travels through `faulted`. Then `whole` needs no ask of its own.
-    A test can use `Incoming::over` with a `Cursor` as the connection, as `parsed` does (`:4562`), but with the body in the cursor, and call `whole` inside `most_past_the_limit_in`.
-  - The window of `Core\Xml::reader`: `grow` (`crates/nvs-stdlib/src/xml.rs:3158`) asks for twice the chunk. `Window::decode` (`:3005`) then doubles `text`, and `raw` may grow too. `regex::grow` and `regex::grow_bytes` before each append would ask for the block. `a_wide_node_stops_at_the_memory_limit_while_it_is_built` (`:4799`) walks a `string` alone, so the new test needs a document in `bytes` with one long text.
-  - `extend` (`crates/nvs-stdlib/src/json/reader.rs:1278`) asks for the difference of the two blocks and not for the new one. So it passes the limit only while the old block is moved.
-  - Read by the session: the hits of a text search for an ask with a constant or a `room`. The other calls of `affords` and `affordable` were not read for this cause.
+- [ ] **First: what is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/bytes.rs:1395`. Each was read and not run. Write each test first.
+  - `Core\Bytes::pack` (`buffer_field` and the loop of `pack`) asks for the new length. The `Vec` then doubles, so it may pass the limit by its old length. The program writes the format.
+  - `StrWriter::grow` (`crates/nvs-runtime/src/string.rs:2001`) asks for the difference of the two blocks, as the JSON reader did. Its comment says that the balance moves by that much, but `realloc` (`budget.rs:2806`) counts the new block before it takes the old one off. Many members write through it, so judge what a stricter ask refuses first.
+  - `Core\Path::split` (`path.rs:1228`) and `parse_query` (`uri.rs:3536`) ask per entry, and the array asks for its own growth.
+  - Read and safe: `cache/redis.rs`, `request.rs`, `multipart.rs`, `compress.rs`, `byte_source.rs`, `cli.rs`, `grow_packet` of `mysql.rs`, `append_asked` of `output.rs` and `Core\Html::join`.
+  - The other hits of a text search for `affords(` and `affordable(` were seen as single lines and not read, such as those of `mail/`, `str.rs`, `jwt.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`.
 - [ ] `Walker` and `skip_patterns` (`crates/nvs-stdlib/src/io.rs:4734`) keep a list of patterns with no ask for the list. `Pattern::parse` asks for each pattern. The program writes the patterns. Read, not run.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
