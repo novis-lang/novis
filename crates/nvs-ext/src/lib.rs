@@ -61,6 +61,8 @@ pub mod grants;
 #[cfg(feature = "engine")]
 pub mod handle;
 #[cfg(feature = "engine")]
+mod lifted;
+#[cfg(feature = "engine")]
 pub mod load;
 pub mod manifest;
 #[cfg(feature = "pack")]

@@ -2017,6 +2017,12 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - The stamps of `Core\Request::cookie`, `Core\Db::connect`, `Core\Db\Connection::query` and `tools:server/behind-a-proxy-trusted-proxies` were not looked at.
 - `cargo check -p nvs-db -p nvs-ldap` ran once by mistake, so `target/debug` may have a second copy of some crates' metadata.
 
+**The values that wasmtime makes of a dynamic result are bounded, and SQLite's errors have their kind.** `lifted.rs`, `call.rs`, `sqlite.rs`.
+
+- Green: `a_result_that_crosses_stops_at_the_memory_limit` with its two new lists and a bound of 256 KiB, the two tests of `lifted.rs`, `a_syntax_error_with_a_place_has_its_kind_and_not_the_statement`, `a_long_word_of_a_refused_statement_is_cut_in_the_error` and `an_unrunnable_statement_is_section_8s_syntax_kind`, clippy over the whole tree, `rules --check` and `security-claims --check`. The changed and new tests were not run on the old code. The list of records was measured there before, at 12.9 MB past the limit.
+- Not run: every other test of `nvs-ext`, `nvs-db` and `nvs-cli`, and the conformance corpus. A test of a third-party extension with a memory limit and a returned list may be red, because such a list has a quarter of the fuel or less. So may a case that expects `kind` to be `null`, or the old text, for a syntax error of SQLite. None is known.
+- The stamps of `Core\Db\Connection::query` were not looked at.
+
 ## Handoff
 
 ### State
@@ -2025,11 +2031,12 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. Five sessions looked once each and did not stop the distro. A command gives `getpwuid(1000) failed 5`. Decision d41 asks the user who restarts it, and it is open.
 
-**The result of an extension asks the memory limit before each list, shape and name of it is converted, and the message of an extension's error is moved** (`Crossing::afford`, `crates/nvs-ext/src/convert.rs`, and `Failure::outcome`, `crates/nvs-ext/src/call.rs`). A list of 131,072 entries passed the limit by 13.2 MB, and an error text of 4 MiB by 3.3 MB. They are 2.2 MB to 2.8 MB and 0 bytes now. An error about a value of the wrong type names its kind and never writes the value.
+**The result of an extension asks the memory limit before each list, shape and name of it is converted, and the message of an extension's error is moved** (`Crossing::afford`, `crates/nvs-ext/src/convert.rs`, and `Failure::outcome`, `crates/nvs-ext/src/call.rs`). A list of 131,072 entries passed the limit by 13.2 MB, and an error text of 4 MiB by 3.3 MB. They are under 256 KiB now. An error about a value of the wrong type names its kind and never writes the value.
 
-- `a_result_that_crosses_stops_at_the_memory_limit` (`crates/nvs-cli/src/extensions.rs`) was red on the old code and is green now, and so is the test of the arguments.
-- The hole is not closed in full. The rest is the first item of `### Next` that needs no Linux.
+- wasmtime's own form of a result is bounded too. A dynamic call divides its fuel by the most host bytes that one unit stands for in the result's type (`crates/nvs-ext/src/lifted.rs`). Before, a list of 65,536 records passed the limit by 12.9 MB. What is left is the first item of `### Next` that needs no Linux.
 - The tests of `nvs-ext` were built by clippy and did not run, and neither did the conformance cases of extensions. `crates/nvs-ext/tests/failure.rs` changed with `outcome`, which takes the failure now. None is expected to be red.
+
+**A syntax error of SQLite has its kind and its code, and the message has no whole statement** (`server_error`, `crates/nvs-db/src/sqlite.rs`). `rusqlite` gives another error where the engine knows the place, and its text had the whole SQL. It is judged a bug and no hole, because the program chooses the SQL, so its entry has no vector. `rusqlite` itself still copies the statement once into its error.
 
 **A client's cookies make a table of at most 1,024 pairs, and `X-Forwarded-For` makes no list** (`COOKIE_TABLE_PAIRS`, `crates/nvs-runtime/src/ctx/inbound.rs`, and `chain`, `crates/nvs-server/src/forwarded.rs`). A read of a head with more cookies walks it. A line of 400 KB of `=;` passed the memory limit by 10.4 MB, and a chain of 400 KB behind a trusted proxy took 6.3 MB.
 
@@ -2069,14 +2076,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
   - The frames of native helpers below the deepest compiled one are not counted.
   - Delete `.agent-tmp/stackcost/` after these floods.
-- [ ] **Second: the guest's own form of a result passes the memory limit.** Start at `crates/nvs-ext/src/call.rs:1` (the function `fuel`, and `run`, which asks `memory_spent` only after the lift).
-  - Measured: a method that returns a list of 65,536 records of two `s64` passes the limit by 12.9 MB, before and after the last fix. A list of 131,072 `s64` passes it by 2.2 MB.
-  - Not checked: the cause. The guess is that wasmtime's hostcall fuel counts less than the `Val`s take on the host, such as the name of each field of each record. The module doc and `rule:packaging/a-guest-runs-under-the-requests-budget` say that it counts the host size. Read `Val`'s lift in the installed wasmtime first.
-  - It is the dynamic path alone, so a third-party extension. The built-in ones are called typed (`crates/nvs-ext/src/typed.rs`), and their lift was not measured.
-  - The test is `a_result_that_crosses_stops_at_the_memory_limit` (`crates/nvs-cli/src/extensions.rs`). Add a method `points` that returns `array<{x: int, y: int}>`, and lower its bound of 3 MiB. A smaller fuel, by the largest ratio of the two sizes, is one way. It would refuse some results that fit. The fix has the entry and the vector of the last one.
-- [ ] **Third: an error of SQLite has the whole statement.** Start at `crates/nvs-db/src/sqlite.rs:2853` (`server_error`). Read, not run.
-  - `rusqlite` 0.43 gives `SqlInputError` for a syntax error with a position, and its text is the message, then the whole SQL. `server_error` takes it as no refusal of the engine, so `error.to_string()` copies the statement with no ask. The error then may also have no `kind`. Look at what the feature `modern_sqlite` turns on, because `bundled` includes it.
-  - The same function clones the engine's message, which may name a long column, and `authorize` (`:1090`) copies the name of a refused pragma. `nvs_runtime::quoted` and `server_text` are the fixes. `most_past_the_limit_in` (`crates/nvs-db/src/limit.rs`) measures it.
+- [ ] **Second: a text that a guest returns as UTF-16.** Start at `crates/nvs-ext/src/lifted.rs:46` (`repeated`) and `check` in `crates/nvs-ext/src/load.rs`. Read in wasmtime 51.0.2, not run.
+  - A component may lift a string with `string-encoding=utf16`. wasmtime counts two bytes per unit then, and `decode_utf16` (`src/runtime/component/func/typed.rs`) collects up to three bytes per unit into a `String` that doubles. So a text may take about 4.5 times its fuel. `lifted.rs` counts a text at its size.
+  - First add a method to `a_result_that_crosses_stops_at_the_memory_limit` (`crates/nvs-cli/src/extensions.rs`) that returns 1 MiB of such units, and see it red. The type of a function does not name the encoding. One fix is that the loader refuses a component with another encoding than UTF-8. `wasmparser` is a dependency already.
+  - Not measured: the lists that the built-in extensions return typed (`crates/nvs-ext/src/typed.rs`), and the lists that a guest passes to a host import. wasmtime collects a typed `Vec` in the same way, by reading.
+  - The divided fuel also counts for each import that the guest calls during a dynamic call, because the store has one value. So one write of a large `list<u8>` through `wasi:http` may end at the memory limit sooner. By reading, not run.
 - [x] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. An ask there would check nothing, and none was added.
   - The claim and the write-back run with no limits on purpose (`reroot_for_a_worker`), so that a large job of one application cannot end the worker of the others.
   - A worker has one claimed row at a time. `push` bounds `args`, `grants` and `limits` by the memory limit of the request that calls it. `errors` had no bound, and it has one now.

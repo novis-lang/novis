@@ -13794,6 +13794,17 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ext/src/lifted.rs",
+      "path": "the values that wasmtime makes of a dynamic result are bounded by what they take on the host",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::a_result_that_crosses_stops_at_the_memory_limit",
+        "test:crates/nvs-ext/src/lifted.rs::a_list_is_counted_at_the_room_its_entries_take",
+        "test:crates/nvs-ext/src/lifted.rs::a_result_with_no_list_is_counted_at_its_size"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",

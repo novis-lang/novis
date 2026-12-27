@@ -40,7 +40,9 @@
 //! **What crosses is the request's memory too.** wasmtime lifts a value from the guest into
 //! [`Val`]s, one per element of a list, and bounds each crossing by the store's hostcall fuel.
 //! The fuel is [`Budget::left`] when the call starts, so a crossing allocates no more on the host
-//! than the request could afford then, and running out is [`Limit::Memory`]. wasmtime gives the
+//! than the request could afford then, and running out is [`Limit::Memory`]. wasmtime counts less
+//! for a list of [`Val`]s than the host takes, so a dynamic call divides its fuel by the bound
+//! that `crate::lifted` reads from the type of the export's result. wasmtime gives the
 //! epoch callback no way to set it, so it is not refreshed at a tick. That loses no bound: a guest
 //! can grow its memory by any amount between two ticks, so the fuel never tracked that growth.
 //! Every host byte a crossing allocates is counted once, by the request's allocator, as any other
@@ -112,6 +114,7 @@ use std::{fmt, future};
 
 use parking_lot::Mutex;
 use rand::Rng;
+use wasmtime::component::types::ComponentItem;
 use wasmtime::component::{ComponentExportIndex, Instance, InstancePre, Linker, ResourceAny, Val};
 use wasmtime::{
     AsContextMut, Config, Engine, InstanceAllocationStrategy, PoolingAllocationConfig,
@@ -125,7 +128,7 @@ use crate::grants::{self, Caller};
 use crate::handle::{self, Handles};
 use crate::load::Extension;
 use crate::manifest::{Method, Settings};
-use crate::{typed, wasi, world};
+use crate::{lifted, typed, wasi, world};
 
 /// How often the ticker advances the engine's epoch, which is how often a running guest checks
 /// its request's CPU deadline and yields to the other tasks on its core.
@@ -896,6 +899,9 @@ impl fmt::Debug for Prepared {
 struct Resolved {
     pre: InstancePre<Guest>,
     interface: ComponentExportIndex,
+    /// For each method of the manifest, in its order, the most host bytes one unit of fuel stands
+    /// for in the export's result ([`lifted::bytes_per_fuel`]).
+    bytes_per_fuel: Box<[usize]>,
 }
 
 /// The process's half: the engine, the linker every instance is made with, and the epoch ticker.
@@ -1340,7 +1346,11 @@ impl Request {
             Ok(_) if self.budget.memory_spent() => Err(Failure::Limit(Limit::Memory)),
             Ok(args) => {
                 self.crossings.fetch_add(1, Ordering::Relaxed);
-                match live.call(at, &declared.name, args).await {
+                let ratio = match &args {
+                    Sent::Dynamic(_) => extension.bytes_per_fuel(declared),
+                    Sent::Typed(_) => 1,
+                };
+                match live.call(at, &declared.name, args, ratio).await {
                     Ok(_) if self.budget.memory_spent() => Err(Failure::Limit(Limit::Memory)),
                     Ok(out) => results(&mut live.store, out, at),
                     Err(failure) => Err(failure),
@@ -1506,19 +1516,34 @@ impl Request {
             .linker
             .instantiate_pre(&extension.component)
             .map_err(Resolving::Linker)?;
+        let engine = &self.host.shared.engine;
+        let ty = extension.component.component_type();
+        let (name, export) = ty
+            .exports(engine)
+            .find(|(name, _)| crate::load::export_names(name, &extension.manifest.interface))
+            .ok_or(Resolving::NoInterface)?;
         let interface = extension
             .component
-            .component_type()
-            .exports(&self.host.shared.engine)
-            .map(|(name, _)| name)
-            .find(|name| crate::load::export_names(name, &extension.manifest.interface))
-            .and_then(|name| extension.component.get_export_index(None, name))
+            .get_export_index(None, name)
             .ok_or(Resolving::NoInterface)?;
+        let ComponentItem::ComponentInstance(exports) = export.ty else {
+            return Err(Resolving::NoInterface);
+        };
+        // A method with no export has no result, and its call says that there is none.
+        let ratio = |method: &Method| match exports
+            .get_export(engine, &method.export_name())
+            .map(|export| export.ty)
+        {
+            Some(ComponentItem::ComponentFunc(func)) => lifted::bytes_per_fuel(&func),
+            _ => 1,
+        };
+        let bytes_per_fuel = extension.manifest.methods.iter().map(ratio).collect();
         // Two cores resolving at once make equal values, and the first one kept is the one used.
-        Ok(extension
-            .prepared
-            .0
-            .get_or_init(|| Resolved { pre, interface }))
+        Ok(extension.prepared.0.get_or_init(|| Resolved {
+            pre,
+            interface,
+            bytes_per_fuel,
+        }))
     }
 }
 
@@ -1528,6 +1553,23 @@ enum Resolving {
     Linker(wasmtime::Error),
     /// The component exports no interface under the manifest's name.
     NoInterface,
+}
+
+impl Extension {
+    /// The most host bytes one unit of fuel stands for in the result of `declared`, a method of
+    /// this extension's manifest. Every call makes an instance first, so the table exists.
+    fn bytes_per_fuel(&self, declared: &Method) -> usize {
+        let index = self
+            .manifest
+            .methods
+            .iter()
+            .position(|method| std::ptr::eq(method, declared));
+        let table = self.prepared.0.get().map(|made| &made.bytes_per_fuel);
+        index
+            .zip(table)
+            .and_then(|(index, table)| table.get(index).copied())
+            .unwrap_or(1)
+    }
 }
 
 /// The method `method` of `extension`'s manifest, matched as a Novis method name is.
@@ -1555,14 +1597,21 @@ impl Live {
         dropped
     }
 
-    /// Calls the export `at` names with `args`, which it drops once they have crossed.
-    async fn call(&mut self, at: At<'_>, method: &str, args: Sent) -> Result<Got, Failure> {
+    /// Calls the export `at` names with `args`, which it drops once they have crossed. One unit
+    /// of fuel stands for at most `ratio` host bytes of the result.
+    async fn call(
+        &mut self,
+        at: At<'_>,
+        method: &str,
+        args: Sent,
+        ratio: usize,
+    ) -> Result<Got, Failure> {
         let func = self
             .instance
             .get_export_index(&mut self.store, Some(&self.interface), at.export)
             .and_then(|index| self.instance.get_func(&mut self.store, index))
             .ok_or_else(|| Failure::NoMethod(method.to_owned()))?;
-        let fuel = fuel(&*self.store.data().budget);
+        let fuel = fuel(&*self.store.data().budget) / ratio;
         self.store.set_hostcall_fuel(fuel);
         let args = match args {
             Sent::Dynamic(args) => args,
@@ -1767,8 +1816,8 @@ pub(crate) fn afford(budget: &dyn Budget, what: &'static str, bytes: u64) -> was
 const FUEL_EXHAUSTED: &str = "fuel allocated for hostcalls has been exhausted";
 
 /// The hostcall fuel a crossing starts with: the bytes `budget` has left, or no bound for a
-/// request with no memory limit. wasmtime counts a lifted value at its host size, so what one
-/// crossing allocates on the host is at most what the request can still afford.
+/// request with no memory limit. wasmtime counts a lifted text at its host size. A dynamic call
+/// divides the fuel by [`lifted::bytes_per_fuel`], because a list takes more than it is counted as.
 fn fuel(budget: &dyn Budget) -> usize {
     budget.left().map_or(usize::MAX, |left| {
         usize::try_from(left).unwrap_or(usize::MAX)

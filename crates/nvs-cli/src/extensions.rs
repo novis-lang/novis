@@ -2536,13 +2536,18 @@ mod tests {
     /// The message of a guest's error is moved and never copied.
     #[test]
     fn a_result_that_crosses_stops_at_the_memory_limit() {
-        // 1. Two lists over the same zeros, and an error with a text of 4 MiB of them.
+        // 1. Four lists over the same zeros, and an error with a text of 4 MiB of them. The list
+        //    `odd` is one entry past a power of two, where the host's list has the most free room.
         const RESULTS: &str = r#"(component
   (core module $m
     (memory (export "memory") 66)
     (data (i32.const 0) "\00\01\00\00\00\00\02\00")
     (data (i32.const 32) "\01\00\00\00\00\00\00\00\02\00\00\00\00\01\00\00\00\00\40\00")
+    (data (i32.const 64) "\00\01\00\00\00\00\01\00")
+    (data (i32.const 96) "\00\01\00\00\01\00\01\00")
     (func (export "numbers") (result i32) (i32.const 0))
+    (func (export "points") (result i32) (i32.const 64))
+    (func (export "odd") (result i32) (i32.const 96))
     (func (export "fails") (result i32) (i32.const 32)))
   (core instance $i (instantiate $m))
   (alias core export $i "memory" (core memory $mem))
@@ -2552,11 +2557,17 @@ mod tests {
   (export $error "error" (type $error'))
   (func $numbers (result (list s64)) (canon lift (core func $i "numbers") (memory $mem)))
   (func $levels (result (list $level)) (canon lift (core func $i "numbers") (memory $mem)))
+  (type $point' (record (field "x" s64) (field "y" s64)))
+  (export $point "point" (type $point'))
+  (func $points (result (list $point)) (canon lift (core func $i "points") (memory $mem)))
+  (func $odd (result (list s64)) (canon lift (core func $i "odd") (memory $mem)))
   (func $fails (result (result s64 (error $error)))
     (canon lift (core func $i "fails") (memory $mem)))
   (instance $api
     (export "numbers" (func $numbers))
     (export "levels" (func $levels))
+    (export "points" (func $points))
+    (export "odd" (func $odd))
     (export "fails" (func $fails)))
   (export "shop:results/api" (instance $api)))"#;
         let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Results",
@@ -2564,6 +2575,8 @@ mod tests {
   "methods": [
     {"name": "numbers", "returns": "array<int>"},
     {"name": "levels", "returns": "array<Level>"},
+    {"name": "points", "returns": "array<{x: int, y: int}>"},
+    {"name": "odd", "returns": "array<int>"},
     {"name": "fails", "returns": "int"}]}"#;
         let process = super::host().expect("the process's host starts");
         let mut set = Set::default();
@@ -2573,7 +2586,7 @@ mod tests {
 
         // 2. Each call of the guest, under each of the limits.
         let mut most = Vec::new();
-        for method in ["numbers", "levels", "fails"] {
+        for method in ["numbers", "levels", "points", "odd", "fails"] {
             let past = most_past_the_limit(|ctx| {
                 let called = nvs_runtime::extension::Extensions::call(
                     &served,
@@ -2588,9 +2601,8 @@ mod tests {
             });
             most.push((method, past));
         }
-        // The guest's own form of a list of 131,072 entries is made before the first ask.
         assert!(
-            most.iter().all(|(_, past)| *past < 3 << 20),
+            most.iter().all(|(_, past)| *past < 256 << 10),
             "bytes past the limit: {most:?}"
         );
     }
