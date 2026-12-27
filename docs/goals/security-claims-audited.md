@@ -426,13 +426,22 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     - A handler that fills its memory did end, and the floor wrote the record. The next request waited 5 seconds for it.
   - The cause, by reading: the handler shares the failed request's tree. The tree's stop flags are still raised after a CPU-time or wall-time stop, so the handler ends at its first poll. After another failure nothing publishes the
     tree, so the watchdog reads no ceiling and the slice clock never asks the handler to yield.
-  - The fix that was designed, and not built:
-    - `handler_isolate` (`crates/nvs-runtime/src/ctx/isolate.rs:881`) keeps the tree and the deadline that `in_trace` made (`ctx/wiring.rs:245`). So `isolate_in_trace` (`:689`) needs a private form that skips the deadline's clone and
-      `share_safepoint_with`. After `hold_to_tree` it calls `publish_cpu_limit` and `publish_wall_time`. A written `wall_time` then counts from the handler's start.
-    - `Isolate::start` (`crates/nvs-host/src/isolate.rs:876`, `:981`) and `Parts::run` (`:1259`) call `publish_here` for `Charge::EngineReserve` too, as they do for a connection.
-    - `off_the_request` (`crates/nvs-host/src/ladder.rs:209`) builds the argument on the handler's own task, so its bytes are not charged to the connection's tree. The module docs of `ladder.rs`, the docs of `handler_isolate` and
-      `rule:errors/handler-script` say that the tree is shared or give the old cost, so they change too.
-    - To judge: a joined handler's output is allocated on its own tree and freed on the program's, so `nvs run` may count too few bytes after it.
+  - The session after the probe read all of this code and built nothing. The design below is complete, by reading alone. Write it first, before any more reading:
+    - `crates/nvs-runtime/src/ctx/isolate.rs:689`: split `isolate_in_trace`. A private `copied_to_isolate(output, trace)` has the `in_trace` call and every copied field up to `core_classes`, and keeps the tree and
+      the deadline that `in_trace` made. `isolate_in_trace` calls it, then does what it does today: the deadline's clone, `share_safepoint_with`, `fatal_reserve` and `hold_to_tree`.
+    - `handler_isolate` (`:881`) calls `copied_to_isolate`, sets `script_depth` to 0, calls `hold_to_tree`, then `publish_cpu_limit` and `publish_wall_time`. `sharing` (`ctx/wiring.rs:280`) already sets `tree_root` and
+      `on_root_core`, so both write. A written `wall_time` then counts from the handler's start.
+    - `Isolate::start` (`crates/nvs-host/src/isolate.rs:876`): a new `own_tree = connection || charge == Charge::EngineReserve` replaces `connection` in the `publish_here` at `:981`, in `start_as_task`, in the field
+      of `Parts` and in `Parts::run` (`:1263`). `connection` itself stays for `root_a_connection` and `record_the_connection`.
+    - `off_the_request` (`crates/nvs-host/src/ladder.rs:209`): build the argument inside the task's body, in its own `Reporting` bracket. The program, the record's copy and the slot are still allocated on the connection's
+      turn and freed on the handler's, so a keep-alive connection would gain a small charge per failure. Read `budget::live_bytes()` before and after they are made, and give the difference to the new context.
+    - For that, `Made` (`crates/nvs-runtime/src/ctx/limits.rs:21`) gets a field `taken: usize`, a public `Ctx::takes_over(bytes)` adds to it, and `hand_over_its_making` (`:462`) adds it to the credited bytes. It then has the
+      same conditions as the rest. `ctx/wiring.rs:260` makes the only `Made`.
+    - Docs to change: the module docs of `ladder.rs` (*What it spends* says that the failing tree is kept alive), the docs of `handler_isolate`, the paragraph of `arm_memory_ceiling` (`limits.rs:334`) that says that the handler
+      arms nothing, and `rule:errors/handler-script` (its memory paragraph, and that the handler has a tree of its own).
+    - Still to judge: a joined handler's output is allocated on its own tree and freed on the program's, in `hand_over` (`crates/nvs-host/src/isolate.rs:1183`). So `nvs run` counts too few bytes after it, up to the handler's
+      output per failing `spawn script`. `budget::credit_turn` with a negative number is one way to charge it.
+    - Not covered by the fix: `handler_reserve_time` is CPU time, so a handler that only waits is ended by a written `wall_time` alone. It keeps one of the four places of its core, and the floor writes the records past them.
   - Tests: the endless handler under `nvs serve` and `nvs run`, a handler after a `cpu_time` and a `wall_time` stop, and one that passes `handler_reserve_memory`. `Server::serving` of `crates/nvs-cli/tests/serve_isolation.rs:100`
     and `run_in` of `crates/nvs-cli/tests/run_command.rs` start them. They are the guards of `log.handler_reserve_time` and `log.handler_reserve_memory`.
   - It is a hole by `SECURITY.md` § *What counts*: a limit that does not hold, and other requests stop. The proposed vector is `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N`. The entry names
