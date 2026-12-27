@@ -1505,6 +1505,21 @@ fn question_of(value: &Value, member: &str) -> Result<Shown, Fault> {
     neutral_copy(text, member).map(Shown)
 }
 
+/// [`question_of`] with the answers `confirm` takes behind it. The memory limit
+/// is asked for the longer text too, because both are there while it grows.
+///
+/// # Errors
+///
+/// [`question_of`]'s.
+fn confirm_question(value: &Value, answers: &str) -> Result<Shown, Fault> {
+    let mut question = question_of(value, "confirm")?;
+    let length = question.0.len().saturating_add(answers.len());
+    nvs_runtime::affordable(Some(length), "confirm")?;
+    question.0.reserve_exact(answers.len());
+    question.0.push_str(answers);
+    Ok(question)
+}
+
 /// `text` as the terminal sink writes it, for a member that needs it as a
 /// value. The request's memory limit is asked for the written text before it
 /// is allocated, because it can be three times as long as `text`. Text that
@@ -1742,8 +1757,7 @@ nvs_runtime::nvs_helper! {
             (true, true) => " [Y/n] ",
             (true, false) => " [y/N] ",
         };
-        let mut question = question_of(&args[0], "confirm")?;
-        question.0.push_str(shown);
+        let question = confirm_question(&args[0], shown)?;
         loop {
             let answer = match ask_terminal(ctx, &question, Echo::Shown) {
                 Answer::Line(line) => line,
@@ -3635,6 +3649,10 @@ mod tests {
                 (
                     "question",
                     most_past_the_limit_in(|_| drop(question_of(&text.get(), "ask"))),
+                ),
+                (
+                    "question of confirm",
+                    most_past_the_limit_in(|_| drop(confirm_question(&text.get(), " [y/n] "))),
                 ),
                 (
                     "menu",

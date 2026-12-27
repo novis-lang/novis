@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Reflect\\ClassInfo::call",
+        "Core\\Cli::confirm"
+      ],
+      "text": "The error for a method that a class does not have now shows at most 64 bytes of the method's name. Before, `Core\\Reflect\\ClassInfo::call` with a name of 4 MiB could use about 11 MB more than the `memory` limit. `Core\\Cli::confirm` now checks the `memory` limit before it adds `[y/n]` to a long question."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Queue::push",
         "Core\\Config::set",
         "Core\\Socket::upgrade",

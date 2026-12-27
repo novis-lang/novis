@@ -7970,7 +7970,8 @@ fn read_erased_property_hinted(
 ) -> crate::HelperResult {
     let Some(ptr) = receiver.obj_ptr() else {
         return Err(Fault::thrown(format!(
-            "attempt to read property `{name}` on {}",
+            "attempt to read property `{}` on {}",
+            crate::quoted(name),
             receiver.tag().map_or("a malformed value", Tag::describe)
         )));
     };
@@ -8030,8 +8031,9 @@ fn read_erased_property_hinted(
         SlotState::Absent => match absent {
             AbsentField::Null => Ok(Value::null()),
             AbsentField::Throws => Err(Fault::thrown(format!(
-                "`{}` has no field `{name}`",
-                desc.name()
+                "`{}` has no field `{}`",
+                desc.name(),
+                crate::quoted(name)
             ))),
         },
         // `rule:classes/an-unwritten-property-read-throws`: a slot that was
@@ -8368,7 +8370,8 @@ fn write_held_property(
 ) -> Result<Value, Fault> {
     let Some(ptr) = receiver.obj_ptr() else {
         return Err(Fault::thrown(format!(
-            "attempt to assign property `{name}` on {}",
+            "attempt to assign property `{}` on {}",
+            crate::quoted(name),
             receiver.tag().map_or("a malformed value", Tag::describe)
         )));
     };
@@ -8471,8 +8474,9 @@ fn write_held_property(
     }
     let Some(slot) = found else {
         return Err(Fault::thrown(format!(
-            "`{}` has no field `{name}`",
-            desc.name()
+            "`{}` has no field `{}`",
+            desc.name(),
+            crate::quoted(name)
         )));
     };
     // `rule:classes/readonly-is-written-once`: the property is written once,

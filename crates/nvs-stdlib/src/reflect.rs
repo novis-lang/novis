@@ -4533,6 +4533,50 @@ mod tests {
         (ctx, subject)
     }
 
+    /// The error for a name that no member has quotes the start of the name, so a long name is not
+    /// copied into the message.
+    #[test]
+    fn an_unknown_member_name_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 1 << 22;
+        let name = "a".repeat(LENGTH);
+        let (_table, object) = vault();
+        let mut found = Vec::new();
+        for (kind, on) in [("an object", object), ("an int", Value::int(1))] {
+            for (what, past) in [
+                (
+                    "call",
+                    most_past_the_limit_in(|ctx| {
+                        assert!(nvs_runtime::call_erased_method(ctx, on, &name, &[]).is_err());
+                    }),
+                ),
+                (
+                    "read",
+                    most_past_the_limit_in(|ctx| {
+                        assert!(nvs_runtime::read_erased_property_owned(ctx, on, &name).is_err());
+                    }),
+                ),
+                (
+                    "write",
+                    most_past_the_limit_in(|ctx| {
+                        let one = Value::int(1);
+                        assert!(
+                            nvs_runtime::write_erased_property(ctx, on, &name, 0, true, one)
+                                .is_err()
+                        );
+                    }),
+                ),
+            ] {
+                if past > LENGTH / 16 {
+                    found.push(format!("{what} on {kind}: {past}"));
+                }
+            }
+        }
+        #[expect(unsafe_code, reason = "`vault` gave this test the one reference")]
+        drop(unsafe { OwnedValue::from_raw(object) });
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
+    }
+
     /// `rule:security/reflection-enforces-visibility`'s headline rule, asked as an **agreement** rather than as a
     /// sentence: a reflective call to a `private` method and an ordinary
     /// out-of-class call to the same method have to fail *the same way*, so

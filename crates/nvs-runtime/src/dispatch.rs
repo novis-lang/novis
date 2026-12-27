@@ -647,7 +647,8 @@ fn call_erased_unchecked(
         return Err(Fault::thrown_as(
             crate::ThrownClass::Logic,
             format!(
-                "cannot call `{name}()` on {}, which is not an object",
+                "cannot call `{}()` on {}, which is not an object",
+                crate::quoted(name),
                 receiver
                     .tag()
                     .map_or("a value of no representation", crate::Tag::describe)
@@ -709,16 +710,17 @@ fn call_erased_unchecked(
             return Err(Fault::thrown_as(
                 crate::ThrownClass::Logic,
                 format!(
-                    "`{class}::{name}` cannot be called through a `mixed` receiver: a `Core` \
+                    "`{class}::{}` cannot be called through a `mixed` receiver: a `Core` \
                      member borrows its receiver where a compiled method owns its parameters, \
                      and no signature for one reaches the runtime — convert the receiver to \
-                     `{class}` first"
+                     `{class}` first",
+                    crate::quoted(name)
                 ),
             ));
         }
         return Err(Fault::thrown_as(
             crate::ThrownClass::Logic,
-            format!("`{class}` has no method `{name}()`"),
+            format!("`{class}` has no method `{}()`", crate::quoted(name)),
         ));
     };
     // Formatted only by a refusal, so a call that succeeds builds no string.

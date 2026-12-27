@@ -13917,6 +13917,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/dispatch.rs",
+      "path": "the error of a method or a property name that a class does not have quotes only the start of the name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/reflect.rs::an_unknown_member_name_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/floor.rs",
       "path": "the report of an uncaught error has a bounded message, and a small form where the memory limit has no room for the rest",
       "state": "guarded",
