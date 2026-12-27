@@ -13960,6 +13960,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "the URL and the head of an outbound call ask the memory limit before each copy, and a host past 254 bytes is refused",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_long_url_and_the_head_of_a_call_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http.rs",
       "path": "the body of an outbound request is counted against the memory limit while it is built",
       "state": "guarded",
       "guards": [
@@ -13982,6 +13991,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/http/socket.rs::a_message_stops_at_the_memory_limit_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/socket.rs",
+      "path": "the reason of a close and the offered subprotocols ask the memory limit before the first copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/socket.rs::a_close_and_the_offered_protocols_stop_at_the_memory_limit"
       ]
     },
     {
@@ -14119,6 +14137,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/process.rs",
+      "path": "the bytes for the input of a child ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/process.rs::a_write_to_a_child_stops_at_the_memory_limit_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/queue.rs",
       "path": "the copies that a member of the queue makes of a payload, a script, a queue, a key and a tag are counted against the memory limit before the first one",
       "state": "guarded",
@@ -14199,6 +14226,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/socket.rs",
+      "path": "a frame to a visitor asks the memory limit for its two copies before the first one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/socket.rs::a_frame_stops_at_the_memory_limit_before_it_is_copied"
       ]
     },
     {

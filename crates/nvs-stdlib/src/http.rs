@@ -513,6 +513,14 @@ fn pin(
     nvs_runtime::capability::pin_host_addresses(ctx, &host, member, Some(until))
 }
 
+/// The most bytes the host of a URL may have. A DNS name has at most 253
+/// characters and a dot at its end (RFC 1035 § 2.3.4), and an address is
+/// shorter.
+const LONGEST_HOST: usize = 254;
+
+/// How many bytes of a refused scheme the error quotes.
+const QUOTED_SCHEME: usize = 64;
+
 /// Which of `rule:http-server/allow-url-pins-the-address`'s four schemes the
 /// caller speaks.
 ///
@@ -558,7 +566,8 @@ impl Roster {
 /// # Errors
 ///
 /// A thrown `RuntimeError` for a text that is not a URL, a scheme outside the
-/// roster, a URL that names no host, or a port past `65535`.
+/// roster, a URL that names no host or one past [`LONGEST_HOST`], or a port
+/// past `65535`.
 fn judged_host(text: &str, member: &str, roster: Roster) -> Result<String, Fault> {
     let reference = UriRef::parse(text).map_err(|_| {
         Fault::thrown(format!(
@@ -568,8 +577,10 @@ fn judged_host(text: &str, member: &str, roster: Roster) -> Result<String, Fault
 
     // Case-insensitively, because a scheme is: `HTTP://` is the same URL, and a
     // roster compared byte for byte would be one a caller can step around by
-    // shouting.
+    // shouting. A visitor may have written it, so a refusal quotes its start
+    // alone. No scheme of a roster is as long as the cut.
     let scheme = reference.scheme().map(Scheme::as_str).unwrap_or_default();
+    let scheme = scheme.get(..QUOTED_SCHEME).unwrap_or(scheme);
     let folded = scheme.to_ascii_lowercase();
     if !roster.admits(&folded) {
         // One whole sentence per arm rather than a roster spelled into a shared
@@ -602,6 +613,14 @@ fn judged_host(text: &str, member: &str, roster: Roster) -> Result<String, Fault
     let host = Authority::host(&authority);
     if host.is_empty() {
         return Err(no_host());
+    }
+    // Every step after this one copies the host, and so does each refusal. No
+    // name or address is this long, so the lookup is not asked either.
+    if host.len() > LONGEST_HOST {
+        return Err(Fault::thrown(format!(
+            "{member}: the URL's host is longer than {LONGEST_HOST} bytes, so it is no host name \
+             and no address"
+        )));
     }
     // A port past `65535` is refused here as well as by the connection's own
     // reading, so a call a test answers from its table fails as a real one does,
@@ -3204,7 +3223,7 @@ fn relaxing_text(
             args[at].tag_byte()
         ))
     })?;
-    Ok(Some(text.to_owned()))
+    text_copy_of(text, member).map(Some)
 }
 
 /// `tlsPin`'s one pin or list of them, flattened to the list a policy holds.
@@ -3223,7 +3242,7 @@ fn pins_of(args: &[Value], member: &str, slots: Relaxing) -> Result<Vec<String>,
         return Ok(Vec::new());
     }
     if let Some(one) = args[at].as_text() {
-        return Ok(vec![one.to_owned()]);
+        return Ok(vec![text_copy_of(one, member)?]);
     }
     let Some(array) = args[at].array_ptr() else {
         return Err(Fault::fatal(format!(
@@ -3231,7 +3250,8 @@ fn pins_of(args: &[Value], member: &str, slots: Relaxing) -> Result<Vec<String>,
             args[at].tag_byte()
         )));
     };
-    let mut pins = Vec::new();
+    let lengths = crate::str::Elements::of(array).map(|pin| crate::str::octets_len(&pin));
+    let mut pins = crate::str::room_for_copies(lengths, member)?;
     for value in crate::str::Elements::of(array) {
         let pin = value.as_text().ok_or_else(|| {
             Fault::fatal(format!(
@@ -3630,29 +3650,26 @@ fn addresses_of(object: *mut nvs_runtime::ObjHeader) -> Option<Vec<IpAddr>> {
 /// # Errors
 ///
 /// A [`Fault::fatal`] for an argument of another shape or a target whose slots
-/// this crate did not write, both unreachable from source.
+/// this crate did not write, both unreachable from source, and
+/// [`text_copy_of`]'s.
 fn given_url(args: &[Value], member: &str) -> Result<String, Fault> {
     if !matches!(args[0].tag(), Some(Tag::Object)) {
-        return Ok(args[0]
-            .as_text()
-            .ok_or_else(|| {
-                Fault::fatal(format!(
-                    "{member} expected a `string` or a `Core\\Http\\Target`, got tag {}",
-                    args[0].tag_byte()
-                ))
-            })?
-            .to_owned());
+        let url = args[0].as_text().ok_or_else(|| {
+            Fault::fatal(format!(
+                "{member} expected a `string` or a `Core\\Http\\Target`, got tag {}",
+                args[0].tag_byte()
+            ))
+        })?;
+        return text_copy_of(url, member);
     }
     let target = crate::instance::receiver(args[0], &TARGET, member)?;
     let url = crate::instance::slot(target, TARGET_URL_SLOT);
-    Ok(url
-        .as_text()
-        .ok_or_else(|| {
-            Fault::fatal(format!(
-                "{member} found a `Core\\Http\\Target` it cannot read"
-            ))
-        })?
-        .to_owned())
+    let url = url.as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{member} found a `Core\\Http\\Target` it cannot read"
+        ))
+    })?;
+    text_copy_of(url, member)
 }
 
 /// `rule:http-server/an-outbound-request-carries-one-body`'s body, framed: which
@@ -3728,7 +3745,8 @@ fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transpo
         // explicit key is the program saying what it means this time.
         let content_type = args[CONTENT_TYPE]
             .as_text()
-            .map(str::to_owned)
+            .map(|text| text_copy_of(text, member))
+            .transpose()?
             .or(part.content_type);
         return Ok(Some(transport::Body {
             content_type,
@@ -3738,7 +3756,10 @@ fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transpo
     }
     if let Some(octets) = octets_of(&args[BODY]) {
         return Ok(Some(held(
-            args[CONTENT_TYPE].as_text().map(str::to_owned),
+            args[CONTENT_TYPE]
+                .as_text()
+                .map(|text| text_copy_of(text, member))
+                .transpose()?,
             copy_of(octets, member)?,
         )));
     }
@@ -4725,7 +4746,8 @@ pub fn extension_send(
     let began = Instant::now();
     let addresses = pin(ctx, url, &named, Roster::Request, began + within)?;
     let resolve = began.elapsed();
-    let mut call = call_of(ctx, &args, &named, verb, url.to_owned(), addresses, resolve)?;
+    let url = text_copy_of(url, &named)?;
+    let mut call = call_of(ctx, &args, &named, verb, url, addresses, resolve)?;
     call.headers = headers;
     call.body = body.map(|octets| held(None, octets));
     let until = call.deadline;
@@ -4788,7 +4810,7 @@ pub(crate) fn push_send(
         }
         ctx.faked_http_mut().record(nvs_runtime::HttpSent {
             verb: "POST".to_owned(),
-            url: url.to_owned(),
+            url: text_copy_of(url, member)?,
             headers,
             body,
         });
@@ -4808,7 +4830,7 @@ pub(crate) fn push_send(
         &args,
         member,
         "POST",
-        url.to_owned(),
+        text_copy_of(url, member)?,
         addresses,
         resolve,
     )?;
@@ -4880,7 +4902,10 @@ fn call_of<'a>(
             "http.client.retry_backoff",
             DEFAULT_BACKOFF,
         )?,
-        idempotency_key: args[RETRY_KEY].as_text().map(str::to_owned),
+        idempotency_key: args[RETRY_KEY]
+            .as_text()
+            .map(|key| text_copy_of(key, named))
+            .transpose()?,
         body: None,
         pool: pool_of(ctx),
         compress: crate::compress::Bound::ceiling(ctx),
@@ -5193,10 +5218,10 @@ fn faked(
     judge_attempts(args, named)?;
     judge_verb(args, verb, named)?;
 
-    let mut headers: Vec<(String, String)> = headers_of(args, HEADERS, named)?
-        .into_iter()
-        .map(|(name, value)| (name.to_ascii_lowercase(), value))
-        .collect();
+    let mut headers = headers_of(args, HEADERS, named)?;
+    for (name, _) in &mut headers {
+        name.make_ascii_lowercase();
+    }
     // A header a real call refuses before it connects is refused here before
     // it is recorded, so a test sees the same error and no record of a call
     // production never makes.
@@ -5215,7 +5240,8 @@ fn faked(
             if let Some(content_type) = &body.content_type
                 && !headers.iter().any(|(name, _)| name == CONTENT_TYPE_HEADER)
             {
-                headers.push((CONTENT_TYPE_HEADER.to_owned(), content_type.clone()));
+                let content_type = text_copy_of(content_type, named)?;
+                headers.push((CONTENT_TYPE_HEADER.to_owned(), content_type));
             }
             body.collected(named)?
         }
@@ -5223,7 +5249,7 @@ fn faked(
     };
     ctx.faked_http_mut().record(nvs_runtime::HttpSent {
         verb: verb.to_owned(),
-        url: url.clone(),
+        url: text_copy_of(&url, named)?,
         headers,
         body: octets,
     });
@@ -8329,6 +8355,125 @@ mod tests {
             drop(super::headers_of(&[map.get()], 0, r"Core\Http\Client::get"));
         });
         assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
+    /// A long URL is copied for the parse, for the request line and for the
+    /// trace event, and the head of a request has a copy of every header. So a
+    /// call asks the memory limit for those copies before it makes them, also
+    /// where it opens a socket or a test answers it.
+    // covers: Core\Http\Client::get, Core\Http\Client::openSocket, Core\Http::allowUrl
+    #[test]
+    #[cfg_attr(miri, ignore = "it opens a socket and reads many megabytes")]
+    fn a_long_url_and_the_head_of_a_call_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_each_limit;
+        use std::io::{Read, Write};
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
+        let at = listener.local_addr().expect("its own address");
+        let over = std::sync::Arc::new(AtomicBool::new(false));
+        let ending = std::sync::Arc::clone(&over);
+        let served = std::thread::spawn(move || {
+            let mut buffer = vec![0_u8; 256 << 10];
+            while let Ok((mut stream, _)) = listener.accept() {
+                if ending.load(Ordering::SeqCst) {
+                    return;
+                }
+                let mut tail = Vec::new();
+                while !tail.ends_with(b"\r\n\r\n") {
+                    match stream.read(&mut buffer) {
+                        Ok(0) | Err(_) => break,
+                        Ok(read) => {
+                            tail.extend_from_slice(&buffer[..read]);
+                            tail.drain(..tail.len().saturating_sub(4));
+                        }
+                    }
+                }
+                stream
+                    .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                    .ok();
+            }
+        });
+
+        let config = granting(REACHABLE);
+        let long = "a".repeat(8 << 20);
+        let path = OwnedValue::text(&format!("http://{at}/{long}"));
+        let query = OwnedValue::text(&format!("http://{at}/?q={long}"));
+        let host = OwnedValue::text(&format!("http://{long}/"));
+        let short = OwnedValue::text(&format!("http://{at}/"));
+        let peer = OwnedValue::text(&format!("ws://{at}/{long}"));
+        let shared = OwnedValue::text(&"a".repeat(256 << 10));
+        let mut map = NvsArray::new();
+        for n in 0..32 {
+            map.set(
+                NvsStr::new(format!("k{n}").as_bytes()),
+                shared.clone().into_raw(),
+            );
+        }
+        let map = OwnedValue::from(map);
+
+        let mut past = Vec::new();
+        for (name, url, headers) in [
+            ("a long path", &path, None),
+            ("a long query", &query, None),
+            ("a long host", &host, None),
+            ("many headers", &short, Some(&map)),
+        ] {
+            for armed in [false, true] {
+                let (_none, asked) = asking(url.get());
+                let mut args = [Value::null(); REQUEST_ARITY + 1];
+                args[..REQUEST_ARITY].copy_from_slice(&asked);
+                if let Some(headers) = headers {
+                    args[HEADERS] = headers.get();
+                }
+                let most = most_past_each_limit(Some(&config), |ctx| {
+                    if armed {
+                        ctx.faked_http_mut().answer(nvs_runtime::HttpAnswer {
+                            url: "http*".to_owned(),
+                            status: 204,
+                            body: Vec::new(),
+                            headers: Vec::new(),
+                            tls: None,
+                        });
+                    }
+                    drop(owned_call(
+                        super::nvs_core_http_client_get::HELPER,
+                        ctx,
+                        &args,
+                    ));
+                });
+                past.push((name, armed, most));
+            }
+        }
+        for (name, url) in [("a laundered path", &path), ("a laundered host", &host)] {
+            let most = most_past_each_limit(Some(&config), |ctx| {
+                drop(owned_call(
+                    super::nvs_core_http_allow_url::HELPER,
+                    ctx,
+                    &[url.get()],
+                ));
+            });
+            past.push((name, false, most));
+        }
+        let mut args = [Value::null(); SOCKET_ARITY];
+        let none = OwnedValue::from(NvsArray::new());
+        args[0] = peer.get();
+        args[SOCKET_HEADERS] = none.get();
+        args[super::SOCKET_PROTOCOLS] = none.get();
+        let most = most_past_each_limit(Some(&config), |ctx| {
+            drop(owned_call(
+                super::socket::nvs_core_http_client_open_socket::HELPER,
+                ctx,
+                &args,
+            ));
+        });
+        past.push(("a socket's path", false, most));
+
+        over.store(true, Ordering::SeqCst);
+        drop(std::net::TcpStream::connect(at));
+        served.join().expect("the origin thread");
+        past.retain(|(_, _, most)| *most >= 512 << 10);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// Many fields of a body may share one text or one part, and the body has

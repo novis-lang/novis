@@ -662,19 +662,15 @@ fn framing_of(cap: usize) -> tungstenite::protocol::WebSocketConfig {
 /// header, so a comma or a space inside one is a list the peer reads
 /// differently from the one the program wrote, and a control byte would end
 /// the line. The refusal is here rather than at the header so a socket a test
-/// answered refuses the same offer a live one does.
+/// answered refuses the same offer a live one does. A `FATAL` for names whose
+/// copies pass the memory limit, because many offers may share one text.
 fn offers(args: &[Value]) -> Result<Vec<String>, Fault> {
     let Some(array) = args[SOCKET_PROTOCOLS].array_ptr() else {
         return Ok(Vec::new());
     };
-    let array = crate::arr::borrowed(array);
-    let mut names = Vec::new();
-    let mut from = 0_usize;
-    while let Some(slot) = array.next_slot(from) {
-        from = slot + 1;
-        let offer = array
-            .value_at(slot)
-            .expect("next_slot only names live entries");
+    let lengths = crate::str::Elements::of(array).map(|offer| crate::str::octets_len(&offer));
+    let mut names = crate::str::room_for_copies(lengths, MEMBER)?;
+    for offer in crate::str::Elements::of(array) {
         if let Some(name) = offer.as_text() {
             let token =
                 |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte);
@@ -1157,6 +1153,9 @@ nvs_runtime::nvs_helper! {
     /// never answers is closed anyway, and the connection is gone either way.
     fn nvs_core_http_socket_close(ctx, args: [3]) {
         let receiver = crate::instance::receiver(args[0], &SOCKET, "close")?;
+        // The connection stays the request's until this ask is answered, and
+        // the request's end closes it where the answer is no.
+        affords_message(crate::str::octets_len(&args[2]), "close")?;
         crate::instance::set_slot(receiver, CLOSED_AT, Value::bool(true));
         if let Some(key) = crate::instance::slot(receiver, HELD_AT).as_uint()
             && let Some(mut held) = ctx.take_open_socket(key)
@@ -1506,6 +1505,67 @@ mod tests {
         dropped(text);
         dropped(octets);
         past.retain(|(_, _, most)| *most >= 256 << 10);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// The reason of a close is copied for the frame and for the wire, and many
+    /// offered subprotocols may share one text. Each asks the memory limit
+    /// before the first copy.
+    // covers: Core\Http\Socket::close, Core\Http\Client::openSocket
+    #[test]
+    #[cfg_attr(miri, ignore = "it opens a socket")]
+    fn a_close_and_the_offered_protocols_stop_at_the_memory_limit() {
+        let reason = Value::text(&"a".repeat(8 << 20));
+        let mut past = Vec::new();
+        for limit in [4 << 20, 12 << 20] {
+            let mut ctx = Ctx::buffered();
+            let (at, served) = talking_origin(None, Vec::new());
+            let held = Value::uint(ctx.hold_open_socket(Box::new(opened(
+                at,
+                Duration::from_secs(5),
+                Duration::from_secs(30),
+                1 << 20,
+            ))));
+            let socket = crate::instance::build(
+                &super::SOCKET,
+                [
+                    Value::text("wss://gateway.example.com/v1"),
+                    Value::null(),
+                    Value::int(0),
+                    Value::bool(false),
+                    held,
+                ],
+            );
+            ctx.set_memory_limit(limit);
+            let closed = nvs_runtime::call(
+                super::nvs_core_http_socket_close::HELPER,
+                &mut ctx,
+                &[socket, Value::null(), reason],
+            );
+            if let Ok(closed) = closed {
+                dropped(closed);
+            }
+            past.push(("a reason", ctx.memory_peak().saturating_sub(limit)));
+            dropped(socket);
+            drop(ctx);
+            served.join().expect("the origin thread");
+        }
+        dropped(reason);
+
+        let name = nvs_runtime::OwnedValue::text(&"a".repeat(256 << 10));
+        let mut list = nvs_runtime::NvsArray::new();
+        for _ in 0..64 {
+            list.append(name.clone().into_raw());
+        }
+        let list = nvs_runtime::OwnedValue::from(list);
+        let mut args = [Value::null(); super::SOCKET_ARITY];
+        args[super::SOCKET_PROTOCOLS] = list.get();
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(super::offers(&args));
+        });
+        past.push(("protocols", most));
+
+        past.retain(|(_, most)| *most >= 256 << 10);
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 

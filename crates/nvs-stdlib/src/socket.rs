@@ -1304,6 +1304,7 @@ nvs_runtime::nvs_helper! {
                 args[1].tag_byte()
             ))
         })?;
+        affords_frame(text.len(), r"Core\Socket::send")?;
         send_frame(ctx, args[0], PeerFrame::Text(text.to_owned()), "send")
     }
 }
@@ -1320,8 +1321,19 @@ nvs_runtime::nvs_helper! {
                 args[1].tag_byte()
             ))
         })?;
+        affords_frame(octets.len(), r"Core\Socket::sendBytes")?;
         send_frame(ctx, args[0], PeerFrame::Binary(octets.to_vec()), "sendBytes")
     }
+}
+
+/// Asks for what one frame of `length` bytes holds while it is sent: the copy
+/// the framing layer owns, and the bytes it writes to the connection from.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit.
+fn affords_frame(length: usize, member: &str) -> Result<(), Fault> {
+    nvs_runtime::affordable(Some(length.saturating_mul(2)), member).map(drop)
 }
 
 nvs_runtime::nvs_helper! {
@@ -1863,6 +1875,33 @@ mod tests {
         dropped(text);
         dropped(octets);
         dropped(conn);
+    }
+
+    /// A frame is copied for the peer. The copy is asked for before it is made,
+    /// so a message that a visitor sent and the program sends back stops at the
+    /// memory limit.
+    // covers: Core\Socket::send, Core\Socket::sendBytes
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn a_frame_stops_at_the_memory_limit_before_it_is_copied() {
+        let text = Value::text(&"a".repeat(24 << 20));
+        let octets = Value::bytes(NvsStr::new(&vec![7; 24 << 20]));
+        for (helper, frame) in [
+            (nvs_core_socket_send::HELPER, text),
+            (nvs_core_socket_send_bytes::HELPER, octets),
+        ] {
+            let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+                ctx.set_peer(Box::new(Peer::default()));
+                let conn = nvs_runtime::call(nvs_core_socket_current::HELPER, ctx, &[])
+                    .expect("a connection isolate answers `current()`");
+                // A send returns `null`, so there is nothing to free.
+                let _ = nvs_runtime::call(helper, ctx, &[conn, frame]);
+                dropped(conn);
+            });
+            assert!(past < 256 << 10, "bytes past the limit: {past}");
+        }
+        dropped(text);
+        dropped(octets);
     }
 
     /// A socket that failed under a wait is a throw as well, and for the same

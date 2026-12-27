@@ -1462,7 +1462,7 @@ type Repin<'a> = dyn FnMut(&str, bool) -> Result<Vec<IpAddr>, Fault> + 'a;
 /// not HTTP or a body that is not text, and whatever `repin` refuses a hop
 /// with.
 fn sent(call: &Call<'_>, repin: &mut Repin<'_>, bounds: Bounds) -> Result<Streamed, Fault> {
-    let mut url = call.url.clone();
+    let mut url = super::text_copy_of(&call.url, call.member)?;
     let mut addresses = call.addresses.clone();
     let mut tls = parts(&url, call.member)?.tls;
     let mut hop = Hop::of(call);
@@ -2149,15 +2149,26 @@ pub(crate) fn settled(
 ///
 /// # Errors
 ///
-/// Whatever [`field`] refuses — a header a request would not carry is not one a
-/// handshake carries either — and a `RuntimeError` for a URL no request can be
-/// built from, which the roster and [`parts`] have already ruled out.
+/// Whatever [`judged_field`] refuses — a header a request would not carry is
+/// not one a handshake carries either — a `RuntimeError` for a URL no request
+/// can be built from, which the roster and [`parts`] have already ruled out,
+/// and a `FATAL` for a handshake past the request's memory limit.
 fn asked(
     call: &Call<'_>,
     protocols: &[String],
 ) -> Result<tungstenite::handshake::client::Request, Fault> {
     use tungstenite::client::IntoClientRequest;
 
+    // Every text is held twice while the handshake is sent: in the request
+    // here, and in the bytes `tungstenite` writes. The offers are joined first.
+    let offers = protocols
+        .iter()
+        .fold(0_usize, |size, offer| size.saturating_add(offer.len() + 2));
+    let held = header_lines(&call.headers)
+        .saturating_add(call.url.len())
+        .saturating_mul(2)
+        .saturating_add(offers.saturating_mul(3));
+    nvs_runtime::affordable(Some(held), call.member)?;
     let mut request = call.url.as_str().into_client_request().map_err(|why| {
         Fault::thrown(format!(
             "{}: `{}` is not a URL a handshake can be built from — {why}",
@@ -2166,10 +2177,8 @@ fn asked(
     })?;
     // Every field goes through the judgement an outbound header line already
     // passes, so one refused at a request is refused here in the same words.
-    // What it writes is thrown away: the line itself is `http`'s to write.
-    let mut judged = String::new();
     for (name, value) in &call.headers {
-        field(&mut judged, name, value, call.member)?;
+        judged_field(name, value, call.member)?;
         request.headers_mut().append(
             header_name(name, call.member)?,
             header_value(value, call.member)?,
@@ -2177,7 +2186,7 @@ fn asked(
     }
     if !protocols.is_empty() {
         let offered = protocols.join(", ");
-        field(&mut judged, "Sec-WebSocket-Protocol", &offered, call.member)?;
+        judged_field("Sec-WebSocket-Protocol", &offered, call.member)?;
         request.headers_mut().insert(
             HeaderName::from_static("sec-websocket-protocol"),
             header_value(&offered, call.member)?,
@@ -2724,13 +2733,32 @@ fn reusable(head: &[u8], headers: &[(String, String)], frame: Frame) -> bool {
 /// That is header injection and it is refused for security: a value holding
 /// `\r\n` is a second request the caller did not write, and there is no
 /// escaping that makes one safe, only a rejection that makes it visible.
+/// A `FATAL` for a head past the request's memory limit, asked for before the
+/// first byte is written: many headers may share one text.
 fn compose(call: &Call<'_>, hop: Hop<'_>, parts: &Parts) -> Result<String, Fault> {
-    let mut out = format!(
-        "{verb} {target} HTTP/1.1\r\nHost: {authority}\r\n",
-        verb = hop.verb,
-        target = parts.target,
-        authority = parts.authority,
-    );
+    let content_type = hop.body.and_then(|body| body.content_type.as_deref());
+    let written = [
+        Some(parts.target.as_str()),
+        Some(parts.authority.as_str()),
+        call.idempotency_key.as_deref(),
+        content_type,
+    ];
+    // The room for the lines this module writes itself.
+    let own = 512_usize;
+    let size = written
+        .into_iter()
+        .flatten()
+        .map(str::len)
+        .fold(own, usize::saturating_add)
+        .saturating_add(header_lines(&call.headers));
+    nvs_runtime::affordable(Some(size), call.member)?;
+    let mut out = String::with_capacity(size);
+    out.push_str(hop.verb);
+    out.push(' ');
+    out.push_str(&parts.target);
+    out.push_str(" HTTP/1.1\r\nHost: ");
+    out.push_str(&parts.authority);
+    out.push_str("\r\n");
     out.push_str(concat!(
         "User-Agent: novis/",
         env!("CARGO_PKG_VERSION"),
@@ -2899,6 +2927,15 @@ fn write_body(
     Ok(None)
 }
 
+/// The bytes `headers` take as header lines.
+fn header_lines(headers: &[(String, String)]) -> usize {
+    headers.iter().fold(0, |size, (name, value)| {
+        size.saturating_add(name.len())
+            .saturating_add(value.len())
+            .saturating_add(": \r\n".len())
+    })
+}
+
 /// One header line, refused by [`judged_field`] first.
 fn field(out: &mut String, name: &str, value: &str, member: &str) -> Result<(), Fault> {
     judged_field(name, value, member)?;
@@ -2964,8 +3001,15 @@ fn parts(url: &str, member: &str) -> Result<Parts, Fault> {
         _ => host.to_owned(),
     };
 
+    // The target, and the copy of its path that [`super::span::HttpSpan::at`]
+    // keeps. A visitor may have written most of the URL, so both are asked for.
     let path = reference.path().as_str();
-    let mut target = if path.is_empty() { "/" } else { path }.to_owned();
+    let path = if path.is_empty() { "/" } else { path };
+    let query = reference.query().map_or(0, |query| query.len() + 1);
+    let length = path.len() + query;
+    nvs_runtime::affordable(Some(length.saturating_add(path.len())), member)?;
+    let mut target = String::with_capacity(length);
+    target.push_str(path);
     if let Some(query) = reference.query() {
         target.push('?');
         target.push_str(query.as_str());

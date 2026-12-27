@@ -1773,20 +1773,20 @@ nvs_runtime::nvs_helper! {
     /// suspending until the child has taken them.
     fn nvs_core_process_handle_write_stdin(ctx, args: [2]) {
         let (key, path) = handle_of(args[0], "writeStdin")?;
-        let data = args[1]
-            .as_bytes()
-            .ok_or_else(|| {
-                Fault::fatal(format!(
-                    "{HANDLE_NAME}::writeStdin expected a `bytes`, got tag {}",
-                    args[1].tag_byte()
-                ))
-            })?
-            .to_vec();
+        let data = args[1].as_bytes().ok_or_else(|| {
+            Fault::fatal(format!(
+                "{HANDLE_NAME}::writeStdin expected a `bytes`, got tag {}",
+                args[1].tag_byte()
+            ))
+        })?;
         let child = live_child(ctx, key, "writeStdin")?;
         if child.answered.is_some() {
             // An answered child reads nothing, so the octets are discarded.
             return Ok(Value::null());
         }
+        // The thread that writes owns its bytes, so it gets a copy. The input
+        // is taken after it, so a refused copy leaves the handle whole.
+        let data = crate::http::copy_of(data, &format!("{HANDLE_NAME}::writeStdin"))?;
         let Some(pipe) = child.stdin.take() else {
             return Err(failed(
                 "writeStdin",
@@ -2492,6 +2492,33 @@ mod tests {
         let _ = ctx.take_pending();
         drop(late);
         drop(result);
+        drop(handle);
+    }
+
+    /// The bytes of a `writeStdin` are copied for the thread that writes them. The copy is asked
+    /// for before it is made. The child runs no test and exits, so a write that is made anyway
+    /// ends with a closed pipe and the test never waits on it.
+    // covers: Core\Process\Handle::writeStdin
+    #[cfg_attr(miri, ignore = "starts a process, which Miri cannot do")]
+    #[test]
+    fn a_write_to_a_child_stops_at_the_memory_limit_before_it_is_copied() {
+        const LIMIT: usize = 4 << 20;
+
+        let data = OwnedValue::bytes(NvsStr::new(&vec![b'a'; 8 << 20]));
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(granting("[capabilities.process]\nexec = true\n"));
+        #[expect(unsafe_code, reason = "this scope owns the handle `spawn` built")]
+        let handle =
+            unsafe { OwnedValue::from_raw(spawn_on(&mut ctx, &["--exact", "no-such-test"])) };
+        ctx.set_memory_limit(LIMIT);
+        let written = nvs_runtime::call(
+            super::nvs_core_process_handle_write_stdin::HELPER,
+            &mut ctx,
+            &[handle.get(), data.get()],
+        );
+        let past = ctx.memory_peak().saturating_sub(LIMIT);
+        assert!(written.is_err(), "a copy past the limit was made");
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
         drop(handle);
     }
 
