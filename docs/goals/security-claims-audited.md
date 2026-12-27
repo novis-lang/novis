@@ -1909,12 +1909,14 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did. It took the first item, the named `IN` list that a statement uses more than once. It was a hole, and it is fixed with its entry and its row.
+What the last session did. It took the comparisons of a list of names with itself, and the schema difference. Both are fixed, each with its row and its entry. They are judged no hole, so their entries have no vector: a `tainted` name does not compile there. That was read and not run.
 
-- `rewrite` (`crates/nvs-db/src/sql.rs`) asks the memory limit for each use of a list. The old code went 34 MB past the limit. It finds a name through a table where there are more than 16, because 40,000 names took about 6 seconds per statement on the debug build.
-- `$params` counts the real size of its entries, and `executeMany` reads the deadline once per set.
+- A plan asks the memory limit and reads the deadline before each step (`diff_on`, `crates/nvs-db/src/plan.rs`). On the old code, 1,000 new columns of a SQLite table went 147 MB past the limit. A clone of a `Table` shares its parts now.
+- `Table`, `Schema`, the keys of a difference and the rows of a catalog find a name through an index, so they do not cost their square.
+- `Core\Db\Schema::fromArray` reads the deadline once per value, and it no longer copies a long key once per child. A refusal shows at most 64 bytes of each key.
+- `Filter::attributes` (`crates/nvs-ldap/src/proto.rs`) asks for each name. 40,000 names went 1.8 MB past the limit on the old code.
 
-The three new tests ran by name and are green, and so is `the_bound_values_of_a_statement_stop_at_the_memory_limit`. The two of `bind.rs` were red on the old code. `many_names_bind_as_few_names_do` compares the table with the search and was not run there. Clippy over the whole tree is green.
+The three new tests were red on the old code and are green: `a_plan_of_many_steps_stops_at_the_limits`, `reading_a_long_array_stops_at_the_deadline` and `the_names_of_a_filter_stop_at_the_memory_limit`. Four older tests of the same functions ran by name and are green. Not run: the other tests of `plan.rs`, `schema.rs`, `catalog.rs` and `ddl.rs` of `nvs-db`, those of `db/plan.rs` and `queue.rs` of `nvs-stdlib`, those of `nvs-ldap`, and any test on a server. No test is known to be red. One that compares the whole key path of a refused schema array may be.
 
 What older changes may turn red is in § *The record for the full gate*.
 
@@ -1935,12 +1937,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
   - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
-- [ ] **First: what the readers reported and nobody ran.** Start at `crates/nvs-db/src/plan.rs:472`.
-  - The search for the cause of the repeated `IN` list named these. Each compares a list of names with itself, and none was run:
-    - `Filter::attributes` (`crates/nvs-ldap/src/proto.rs:143`) and `changes` (`crates/nvs-ldap/src/conn.rs:942`), in the distinct names that a filter tests. A `tainted` name does not compile there, so by reading a visitor chooses values alone.
-    - `Table::new`, `Schema::new` and the names of a key (`crates/nvs-db/src/schema.rs:657`, `:775`, `:832`), and the indexes that a server's catalog lists (`crates/nvs-db/src/catalog.rs:1066`, `:1177`).
-    - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask.
-  - The schema difference clones the whole table once per changed column, with no ask. `Table::new`, `Schema::new` and `diff_on` compare names by a scan. `Schema::fromArray` copies a long key once per child (`crates/nvs-stdlib/src/db/schema.rs:162`).
+- [ ] **First: what is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
+  - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
   - No limit on the open files of one request was found (`hold_open_file`, `crates/nvs-runtime/src/ctx/held.rs:546`), nor on the pools that `Db::open` makes with different settings (`crates/nvs-stdlib/src/db/open.rs:887`). The other requests share the descriptors of the process. A program must loop over a visitor's input to reach it. Decide whether a limit is needed.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
