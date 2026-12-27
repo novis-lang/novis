@@ -1430,23 +1430,23 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 - Not run after the bounded body readers (02740172b7): a served request, a release build, Linux and macOS. The ask for the list of form fields, which also stops many long field names, has no test.
   `formFields` was not shown red on the old code. The two tests that freed a body stream twice were not run on the code before that fix.
 - Not run after the bounded file readers and draws: the tests of `compress.rs`, the other tests of `nvs-stdlib`, a package or an extension that reads a file, the conformance cases, a served request, a release build, a timing, Linux and macOS.
+- Not run after the bounded copies into an extension (e4f2b520d6): the other tests of `extensions.rs` and of `nvs-ext`, the conformance cases of extensions, a built-in component with a large `bytes` source, a release build, a timing, Linux and macOS.
 
 ## Handoff
 
 ### State
 
-**The readers of an open file and the draws of `Core\Random` stop at the memory limit.**
+**An argument that crosses into an extension stops at the memory limit** (e4f2b520d6). It was a hole, and its entry has a vector.
 
-- `File::read`, `readBytes` and `readLine` passed the limit by up to 3.1 MB with a file of 6 MB. A range of a file and a pipe read whole passed it by up to 7.3 MB. Each asked for the next piece while its `Vec` doubled.
-- `read_up_to` (`byte_source.rs`) is the one reader now. It asks for the whole new block, and sizes the second block from the file. `readLine` uses `regex::grow_bytes`.
-- `shuffle` and `sample` had no ask for their slots and passed the limit by up to 5.2 MB with 400,000 numbers. `slots`, `sample_from` and `drawn` (`random.rs`) ask now.
-- Both are judged no hole: the limit or the array bounds each pass, and no request keeps the memory. So neither entry has a vector. The register has two new guarded rows.
-- `a_read_of_a_large_file_stops_at_the_memory_limit`, `a_reader_of_an_open_file_stops_at_the_memory_limit` and `a_draw_from_a_large_list_stops_at_the_memory_limit` were red on the old code.
-- **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow took 1.1 MB past the limit in `drawn`. So a builder asks with `affordable` first and stops there.
-- Green: the tests of `byte_source.rs`, `io.rs`, `zip.rs`, `storage.rs`, `mime.rs`, `hash.rs` and `random.rs`, the build, clippy and `bun nv security-claims --check`.
-- `bun nv site --check changes` was not run. An earlier session saw it red with 120 older lines, which the goal's end settles.
+- One text of 512 KiB in 64 entries took 32 MB past the limit, and more entries took more. 200,000 numbers took 13 MB and as many text keys 18 MB. A `bytes` source of a built-in component was copied with no ask too.
+- `crossed`, `key_of`, `room_for` and `read_sources` (`crates/nvs-cli/src/extensions.rs`) ask before each copy. `lowered` counts the lists in the form the guest is given, and the call asks for them once. A `bytes` source is asked for twice its size, as a file is.
+- `value.as-string` and `value.key` (`crates/nvs-ext/src/handle.rs`) ask before they copy a text for the guest. `Spent::reads` needs no ask: `bytes_from` asks for the length of a lent range first.
+- `an_argument_that_crosses_stops_at_the_memory_limit` and `a_text_and_a_key_larger_than_the_memory_left_are_refused_before_they_are_copied` were red on the old code and are green. Clippy was green before the second test and `cargo fmt` were added. That test compiled and ran.
+- **The search for the same cause was partial.** It named mail and process, the first item of `### Next`. `labels_of` (`metrics.rs:434`) is safe: it bounds the count and each length. The search did not open the files that item names.
+- **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
+- `bun nv site --check changes` is red with lines about older entries, which the goal's end settles. It has none about the new entry. Two name `Core\Random\Seeded::sample` and `shuffle` in the entry of bf2638097e, "whose behaviour has not moved since v0.0.9".
 
-No confirmed hole is open. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No confirmed hole is open. The mail copies below are read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. This session looked, and that commit is not on `origin/main`. So the sweep names the run until a push.
 
@@ -1456,8 +1456,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The copies that cross into an extension never ask.** Start at `crates/nvs-cli/src/extensions.rs:1354`. By reading, `crossed` copies each argument, text, `bytes` and array with no ask, and the guest then has its own copy.
-  `read_sources` (`:1270`) does the same for a `bytes` source, while a file there is asked for twice its size. `reads` (`:879`) copies the range a guest names of a lent `bytes` value, after `memory_spent` alone. None was run. Write the test first. `tests/limit.rs` is of `nvs-stdlib`, so `nvs-cli` needs a loop of its own.
+- [ ] **A mail copies its attachments and its body with no ask.** Start at `crates/nvs-stdlib/src/mail/mod.rs:1177`. By reading, one attachment in many entries is one copy per entry, as in the extension's hole. None was run.
+  - Test first, with `most_past_the_limit(nvs_core_mail_preview::HELPER, [body, text, attachments])`. `preview` and `send` share `message_of`. `parts::built` makes an attachment. Take 64 entries of one of 512 KiB, and a body of 4 MiB.
+  - No ask: `part_of` (`mail/parts.rs:676`, `data.to_vec()`), `body_of` (`mail/mod.rs:1136`), the `to_owned` in `css::inline` (`mail/css.rs:75`), `texts_of` (`mail/mod.rs:1035`) and the display name in `mailbox_of` (`:1008`).
+  - `compose` (`mail/compose.rs:429`) has no `Result`. `multipart` grows its `String` while every encoded part is alive, and `compose` then copies the whole entity. Plan: give `multipart` its exact capacity, and ask in `send` (`mail/mod.rs:1396`) for twice the encoded size, 78 bytes per 57, before it composes.
+  - `dkim::sign` (`mail/dkim.rs:216`) copies the body in `relaxed_body`, with one `String` per line, and then the whole message.
+  - `argv_of` and `env_of` (`crates/nvs-stdlib/src/process.rs:786`, `:941`) copy each text with no ask, for `run` and `spawn`.
+  - Not opened by the search: `cli.rs` `options_of` (`:1930`), `log.rs` `named` (`:384`), `db/row.rs`, `db/column.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs`, `session.rs` past `:2047`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
