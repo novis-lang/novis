@@ -227,6 +227,10 @@ takes. `rule:config/a-refused-set-returns-false` has the reason.
 **A job keeps the errors of its newest 100 failed attempts.** Nothing else bounds the array, and the worker that writes it has no memory limit. It costs a
 job with more failures its oldest errors. `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` has the reason and the declined ways.
 
+**A request with more than 1,024 cookies is read with no table.** Each read then walks the head once, at most about 400 KB. Declined: a limit that ignores or refuses
+the cookies past it, because a hidden second `__Host-` cookie would then count as the only one, and an ask of the memory limit, because the server's CSRF check reads a cookie before
+the request has a limit. It costs a program that reads many names of such a head one walk per name.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -2000,19 +2004,35 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - On the old code 60,000 moves went 15 MB past the limit. `a_loop_of_new_identifiers_stops_at_the_memory_limit` was red with 60,000 moves and is green with 10,000. It was not run on the old code with 10,000. Clippy and `bun nv security-claims --check` are green.
 - Not run: every other test of `session.rs` and `response.rs`, and `bun nv site --check`. The stamp of `Core\Session::regenerate`.
 
+**The error of an unknown method or property name quotes at most 64 bytes of the name** (605fe938e6). `call_erased_unchecked` in `crates/nvs-runtime/src/dispatch.rs`, the read and the write by name in `object.rs`, and `confirm_question` in `cli.rs`.
+
+- `an_unknown_member_name_stops_at_the_memory_limit` (`reflect.rs`) and the new case of `each_text_for_the_terminal_stops_at_the_memory_limit` (`cli.rs`) were red on the old code and are green.
+- Not run: the other tests of `nvs-runtime` and `nvs-stdlib`, and the conformance corpus. A test or a case that expects a whole name longer than 64 bytes in such an error would be red. None is known.
+
+**A client's cookies and forwarded hops make no large table, and a driver's error quotes the start of a name.** `inbound.rs`, `forwarded.rs`, `sql.rs`, `mysql.rs`, `maria.rs`, `pg.rs`, `conn.rs`, `tls.rs`, `ranged.rs`.
+
+- Red on the old code and green now: `a_line_of_many_empty_cookies_stays_in_the_memory_limit`, `a_chain_of_many_hops_takes_no_memory_of_its_own`, `a_long_name_in_an_error_stops_at_the_memory_limit`, `a_long_name_of_a_login_method_stops_at_the_memory_limit`, `a_long_pin_takes_no_memory_of_its_own` and `a_long_name_of_a_wrong_range_is_cut_in_the_error`. `a_head_past_the_cookie_table_reads_the_same_cookies` was written with its fix.
+- Green too: the older tests with `cookie`, `forwarded`, `sql::`, `pin`, `ranged`, `db::bind` and `db::check` in their names, clippy over the whole tree, `rules --check` and `security-claims --check`.
+- Not run: every other test of these crates, the conformance corpus, and the tests against a real database or LDAP server. No test covers the changed error of a `LOCAL INFILE` request, of the login methods that PostgreSQL offers, or of a PostgreSQL column that does not decode. A test that expects a name over 64 bytes, or a server's name over 1 KiB, whole in such an error would be red. None is known.
+- The stamps of `Core\Request::cookie`, `Core\Db::connect`, `Core\Db\Connection::query` and `tools:server/behind-a-proxy-trusted-proxies` were not looked at.
+- `cargo check -p nvs-db -p nvs-ldap` ran once by mistake, so `target/debug` may have a second copy of some crates' metadata.
+
 ## Handoff
 
 ### State
 
 **Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
-**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. Three sessions looked once each and did not stop the distro. A command gives `getpwuid(1000) failed 5`. Decision d41 asks the user who restarts it, and it is open.
+**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. Four sessions looked once each and did not stop the distro. A command gives `getpwuid(1000) failed 5`. Decision d41 asks the user who restarts it, and it is open.
 
-**The error of an unknown method or property name quotes at most 64 bytes of the name** (`call_erased_unchecked` in `crates/nvs-runtime/src/dispatch.rs`, the read and the write by name in `object.rs`). A name of 4 MiB passed the memory limit by 11.5 MB. By reading, a program reaches it through `Core\Reflect\ClassInfo::call`. `Core\Cli::confirm` asks before its question grows (`confirm_question`, `cli.rs`), which passed the limit by up to 2.6 MB for a text of 512 KiB.
+**A client's cookies make a table of at most 1,024 pairs, and `X-Forwarded-For` makes no list** (`COOKIE_TABLE_PAIRS`, `crates/nvs-runtime/src/ctx/inbound.rs`, and `chain`, `crates/nvs-server/src/forwarded.rs`). A read of a head with more cookies walks it. A line of 400 KB of `=;` passed the memory limit by 10.4 MB, and a chain of 400 KB behind a trusted proxy took 6.3 MB.
 
-- `an_unknown_member_name_stops_at_the_memory_limit` (`reflect.rs`) and the new case of `each_text_for_the_terminal_stops_at_the_memory_limit` (`cli.rs`) were red on the old code and are green now.
-- The build of the test binaries, clippy, `rules --check` and `security-claims --check` are green. The other tests of `nvs-runtime` and `nvs-stdlib` and the conformance corpus did not run. A test or a case that expects a whole name longer than 64 bytes in such an error would be red. None is known.
-- The second search for the same cause is open, in the item of the quotes.
+- The second search for this cause, by one `Explore`, named no other table of a client's head outside `grouped_fields` and the line list of the head. Nobody doubted it, and it read the code by text search alone.
+
+**The errors of the database drivers, of a key pin and of an LDAP range quote only the start of a name, and `rewrite` asks before its first copy of a statement** (`crates/nvs-db/src/sql.rs`). A name of 4 MiB in a statement passed the limit by 11.5 MB, and a login method's name by 53 MB. It is judged a bug and no hole, because the program or the operator's own server chooses the text, so the entry has no vector.
+
+- What ran for both is at the end of § *The record for the full gate*. No test is known to be red.
+- The second search for the cause of the quotes is done, except the suspects that the item of the quotes lists.
 
 **A value of `Core\Config::set` has a length bound, and a list of `grants` is read with no copy.** A size, a duration or a count has at most 64 bytes, in a file too (`QUANTITY_BYTES`, `crates/nvs-config/src/value.rs`). Any other value of `set` has at most 16 KiB (`VALUE_BYTES`, `request.rs`). `push` accepts a `tainted` limit, and a size of 4 MiB with zeros at its start was valid and took 20 MB past the memory limit.
 
@@ -2039,7 +2059,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
 - [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
-  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the second search of the item of the quotes, then the table of cookies (`crates/nvs-runtime/src/ctx/inbound.rs:655`). Neither needs Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
+  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the suspects of the extensions in the item of the quotes (`crates/nvs-ext/src/convert.rs:503`), which need no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
   - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
   - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
   - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
@@ -2089,7 +2109,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Left whole: `command.rs:808`, which has a word of the command line, and `test.rs` 5332, 5411 and 5465. `http.rs:5290`, `http/socket.rs:497` and `process.rs:945` stay whole, because a developer pastes from them in a test. The name in `Core\Zip::read` is a `string`, so its lookup copies nothing.
   - Not read: whether the context's header list, or `nvs-server` when it writes the head, copies a header value more often than the asks of `response.rs` count.
   - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. 
-  - **Take this first in this item: the second search for the cause of the unknown method name.** Its `Explore` search was stopped before it reported. Look for a text of the running program or of a server that goes whole into an error or a log line. The crates are `nvs-db`, `nvs-ldap`, `nvs-ext`, `nvs-config` and `nvs-host`. In `nvs-runtime` the files are `callable.rs`, `string.rs`, `array.rs`, `terminal.rs`, `logfile.rs`, `routes.rs` and `revoke.rs`. Start at `crates/nvs-ext/src/call.rs:727`, which writes a method name whole. Where that name comes from was not looked at.
+  - **Take this first in this item: the errors of the extensions.** `mismatch` and `wit_mismatch` (`crates/nvs-ext/src/convert.rs:503`), `key_from_wit` (`:493`), and `mismatch` and the array keys of `crates/nvs-ext/src/typed.rs` (`:690`, `:430`, `:168`) write a value whole with `{:?}`. The message of a guest's own `err` is cloned with no ask (`dynamic_results`, `crates/nvs-ext/src/call.rs:1581`). Read, not run. Whether a value of the wrong type can reach them past the checker and wasmtime was not looked at.
+  - What else the search named, and nobody read: `crates/nvs-config/src/capture.rs:85` and `:343` (record names of a remote debug request), `crates/nvs-db/src/sqlite.rs:1090` (a pragma's name), `crates/nvs-host/src/tls/diagnosis.rs:287`, `crates/nvs-runtime/src/callable.rs:1014`, and the texts of a panic (`crates/nvs-host/src/worker.rs:1506`, `placed.rs:436`). The method name of `call.rs:727` comes from the compiled source, so it is safe.
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. The store of a sole array that is full (the known moment) was measured once, 0.5 MB in `Core\Ldap\Entry::sids`. `chunk` stops at the limit, by one run of a test that is not in the tree.
@@ -2136,7 +2157,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
   - `Peer::drop` in an unwind (`crates/nvs-server/src/serve.rs:1663`) is covered by 596a453f5e.
   - One reader read `mount.rs`, `trace.rs`, `forwarded.rs`, `cors.rs` and `route.rs`, and the handler (1351 to 1660) and the accept loop of `crates/nvs-cli/src/serve.rs`. It found no way for a client to end the process or to pass a bound. Nobody doubted it. The size of the head (417,792 bytes) and its 100 lines bound most of it.
-  - Its one open point: a `Cookie` header of `=;` pairs makes a table of about 200,000 pairs, 5 to 6 MB per request that reads a cookie (`crates/nvs-runtime/src/ctx/inbound.rs:655`). By reading, `cookie_pairs` never asks the memory limit. Write its test with `most_past_the_limit_in`, or bound the pairs. Not run.
+  - Its one open point, the table of cookies, is fixed, as `### State` says.
   - Not read by it: the compile cache for a repeated request of a broken `.nvs` file, `otlp.rs`, the scrape listener, `mounts::Local` and `jiff`'s cache of time zones, which a zone in a `DateTime` capture may reach.
   - Not read: `io.rs`.
 - [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/file_transfer/pool.rs:1`, `db/mod.rs`, `db/check.rs`, `ldap/sid.rs` and `markdown/live.rs`. Two readers were sent for the first two points and stopped before they reported, so both are as open as before. The second one's files were `file_transfer/pool.rs`, `db/mod.rs`, `db/check.rs`, `db/bind.rs`, `db/column.rs`, `ldap/sid.rs`, `markdown/live.rs`, `reflect.rs`, `process.rs`, `net.rs` and `sse.rs`:

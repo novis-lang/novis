@@ -709,8 +709,7 @@ const SCANNED_NAMES: usize = 16;
 ///   opposite answers.
 pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<Statement> {
     let bytes = sql.as_bytes();
-    let mut out = String::with_capacity(sql.len() + 16);
-    let mut binds: Vec<Source> = Vec::new();
+    let room = sql.len().saturating_add(16);
     let names = match params {
         Params::Named(list) => list,
         Params::Positional(_) => &[],
@@ -726,8 +725,11 @@ pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<St
             names
                 .len()
                 .saturating_mul(size_of::<Option<Range<usize>>>()),
-        ),
+        )
+        .saturating_add(room),
     )?;
+    let mut out = String::with_capacity(room);
+    let mut binds: Vec<Source> = Vec::new();
     let table = table.then(|| {
         let mut table = HashMap::with_capacity(names.len());
         for (arg, (name, _)) in names.iter().enumerate() {
@@ -1059,8 +1061,9 @@ fn named_against_a_list(name: &str) -> io::Error {
     io::Error::new(
         io::ErrorKind::InvalidInput,
         format!(
-            "the statement binds `:{name}` but its arguments are a list. Give the array string \
-             keys, or write `?` in the SQL"
+            "the statement binds `:{}` but its arguments are a list. Give the array string \
+             keys, or write `?` in the SQL",
+            nvs_runtime::quoted(name)
         ),
     )
 }
@@ -1119,6 +1122,7 @@ pub(crate) fn unbindable(value: nvs_runtime::Value) -> io::Error {
 
 /// A `:name` that no argument answers to.
 fn unbound_name(name: &str) -> io::Error {
+    let name = nvs_runtime::quoted(name);
     io::Error::new(
         io::ErrorKind::InvalidInput,
         format!("the statement binds `:{name}` and no argument is keyed `{name}`"),
@@ -1128,6 +1132,7 @@ fn unbound_name(name: &str) -> io::Error {
 /// An argument no `:name` ever asked for — a misspelling on one side or the
 /// other, and never something the server could report.
 fn unused_name(name: &str) -> io::Error {
+    let name = nvs_runtime::quoted(name);
     io::Error::new(
         io::ErrorKind::InvalidInput,
         format!("the argument keyed `{name}` is never bound: the statement has no `:{name}`"),
@@ -2013,6 +2018,26 @@ mod tests {
 
             let unused = refused("select :n0", Params::Named(&list));
             assert!(unused.contains("keyed `n1` is never bound"), "{unused}");
+        }
+    }
+
+    /// The name of a placeholder or of an argument may be as long as the program likes, and each
+    /// error about it quotes the start alone.
+    #[test]
+    fn a_long_name_in_an_error_stops_at_the_memory_limit() {
+        let name = "n".repeat(4 << 20);
+        let sql = format!("select :{name}");
+        let keyed = [(name.as_str(), Binding::One)];
+        let calls = [
+            (sql.as_str(), Params::Positional(&[Binding::One])),
+            (sql.as_str(), Params::Named(&[("other", Binding::One)])),
+            ("select 1", Params::Named(&keyed)),
+        ];
+        for (sql, params) in calls {
+            let past = crate::limit::most_past_the_limit_in(|| {
+                let _ = rewrite(sql, params, Dialect::PostgreSql).map(drop);
+            });
+            assert!(past < 64 << 10, "{past} bytes past the limit");
         }
     }
 

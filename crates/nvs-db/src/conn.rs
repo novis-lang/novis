@@ -502,6 +502,15 @@ pub(crate) fn copy_of_server_text(sent: &[u8]) -> std::io::Result<String> {
     Ok(text)
 }
 
+/// The start of `sent`, a name a server sent, for the driver's own error about it. It has at most
+/// [`nvs_runtime::SERVER_TEXT_BYTES`], so no copy grows with the server's packet.
+pub(crate) fn start_of_server_text(sent: &[u8]) -> String {
+    // The longest character has four bytes, so a cut one is past the part that is shown.
+    let start = sent.len().min(nvs_runtime::SERVER_TEXT_BYTES + 4);
+    let text = String::from_utf8_lossy(&sent[..start]);
+    nvs_runtime::server_text(&text).to_string()
+}
+
 /// The most room a wire driver's inbox keeps while its connection waits in the
 /// pool. It fits four reads, so the usual connection frees and allocates
 /// nothing at a release.

@@ -362,19 +362,20 @@ pub fn walk(arrival: Arrival, trusted: &Trusted, headers: &HeaderMap) -> Result<
             ignored_address_header: false,
         });
     }
-    let chain = chain(headers);
+    let mut from_peer = chain(headers).rev().peekable();
     // A trusted peer that forwarded no address did not act as a proxy for this
     // request: it is a client on a trusted address, so its scheme is not read.
-    let (client, scheme) = if chain.is_empty() {
-        (peer, Scheme::Http)
+    let forwarded = from_peer.peek().is_some();
+    let (client, scheme) = if forwarded {
+        (untrusted_in(from_peer, trusted)?, asserted(headers))
     } else {
-        (untrusted_in(&chain, trusted)?, asserted(headers))
+        (peer, Scheme::Http)
     };
     Ok(Origin {
         peer,
         client,
         scheme,
-        ignored_address_header: chain.is_empty() && named_elsewhere(headers),
+        ignored_address_header: !forwarded && named_elsewhere(headers),
     })
 }
 
@@ -392,13 +393,15 @@ fn named_elsewhere(headers: &HeaderMap) -> bool {
 /// what this means and `rule:http-server/x-forwarded-for-is-the-only-address-header`
 /// calls it *unusual* rather than *ambiguous*. Empty
 /// tokens are dropped, because a trailing comma is punctuation and not a hop.
-fn chain(headers: &HeaderMap) -> Vec<&str> {
-    let mut tokens = Vec::new();
-    for line in headers.get_all(X_FORWARDED_FOR) {
-        let line = line.to_str().unwrap_or(NOT_TEXT);
-        tokens.extend(line.split(',').map(str::trim).filter(|hop| !hop.is_empty()));
-    }
-    tokens
+///
+/// It makes no list of them: a client writes the start of the chain, and an
+/// entry of a list would take many times the bytes of a short token.
+fn chain(headers: &HeaderMap) -> impl DoubleEndedIterator<Item = &str> {
+    let lines = headers.get_all(X_FORWARDED_FOR).iter();
+    lines.flat_map(|line| {
+        let tokens = line.to_str().unwrap_or(NOT_TEXT).split(',');
+        tokens.map(str::trim).filter(|hop| !hop.is_empty())
+    })
 }
 
 /// The rightmost entry that is not itself trusted, walking left from the peer,
@@ -409,9 +412,14 @@ fn chain(headers: &HeaderMap) -> Vec<&str> {
 /// request started at is the honest remaining answer. Falling back to the peer
 /// instead would report the nearest proxy as the client, which is the failure
 /// the walk's one `Warn` exists to catch elsewhere.
-fn untrusted_in(chain: &[&str], trusted: &Trusted) -> Result<Option<IpAddr>, Unusable> {
+///
+/// `from_peer` gives the chain from its right end.
+fn untrusted_in<'a>(
+    from_peer: impl Iterator<Item = &'a str>,
+    trusted: &Trusted,
+) -> Result<Option<IpAddr>, Unusable> {
     let mut leftmost = None;
-    for token in chain.iter().rev() {
+    for token in from_peer {
         match hop(token) {
             Hop::At(ip) if trusted.holds(ip) => leftmost = Some(ip),
             Hop::At(ip) => return Ok(Some(ip)),
@@ -771,6 +779,24 @@ mod tests {
         let blank = head(&[("X-Forwarded-For", " , "), ("X-Forwarded-Proto", "https")]);
         let answered = walk(from("127.0.0.1"), &trusted, &blank).expect("no refusal");
         assert_eq!(answered.scheme(), Scheme::Http);
+    }
+
+    /// A client writes the start of the chain, so the walk makes no list of its
+    /// hops. Two bytes per hop would be sixteen in one.
+    #[test]
+    fn a_chain_of_many_hops_takes_no_memory_of_its_own() {
+        let trusted = proxies(&["10.0.0.0/8"]);
+        let hops = "x,".repeat(200_000);
+        let headers = head(&[
+            ("X-Forwarded-For", &hops),
+            ("X-Forwarded-For", "203.0.113.9, 10.0.0.7,"),
+        ]);
+        let ctx = nvs_runtime::Ctx::buffered();
+        let before = ctx.memory_peak();
+        let answered = walk(from("10.0.0.7"), &trusted, &headers).expect("no refusal");
+        let taken = ctx.memory_peak() - before;
+        assert_eq!(answered.client(), Some(ip("203.0.113.9")));
+        assert!(taken < 4 << 10, "the walk took {taken} bytes");
     }
 
     /// `rule:http-server/a-forwarded-token-is-read-withheld-or-refused`'s two conforming

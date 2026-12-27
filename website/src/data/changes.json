@@ -2,6 +2,24 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Db\\Connection::query",
+        "Core\\Db::connect"
+      ],
+      "text": "An error about a `:name` in a statement now shows at most 64 bytes of the name. Each statement is counted against the `memory` limit before it is copied. The `tlsPin` option no longer decodes a text that is too long to be a pin."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Request::cookie",
+        "tools:server/behind-a-proxy-trusted-proxies"
+      ],
+      "text": "A request with a very large number of cookies no longer uses extra memory. Before, a `Cookie` header of 400 KB could use about 10 MB when the program read a cookie. A long `X-Forwarded-For` header could use about 6 MB behind a trusted proxy."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [

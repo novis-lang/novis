@@ -5581,6 +5581,19 @@ pub(crate) mod tests {
         );
     }
 
+    /// A `Cookie` line of the smallest pairs a client can send takes no memory
+    /// past its own bytes that matters: a read makes no table of so many pairs.
+    #[test]
+    fn a_line_of_many_empty_cookies_stays_in_the_memory_limit() {
+        let line = "=;".repeat(200_000) + "last=here";
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            let inbound = carrying(&[("cookie", &line)]);
+            assert_eq!(cookie_of(&inbound, b"last"), Some(&b"here"[..]));
+            assert_eq!(cookie_of(&inbound, b"missing"), None);
+        });
+        assert!(past < 64 << 10, "{past} bytes past the memory limit");
+    }
+
     /// The parse follows the field's own grammar and stops there: pairs are
     /// separated by `;`, the delimiter's padding is not part of a name, a value
     /// is every byte after the first `=` and is decoded by nothing, and a pair

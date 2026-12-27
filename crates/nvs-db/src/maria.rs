@@ -204,7 +204,7 @@ pub(crate) fn plugin_or_refuse(name: &[u8]) -> io::Result<AuthPlugin<'static>> {
                 "the server asked to authenticate with `{}`, and this driver answers \
                  `{MYSQL_NATIVE_PASSWORD}`, `{CLIENT_ED25519}` and `{PARSEC}` only: those \
                  are the three MariaDB plugins that send a proof rather than the password",
-                String::from_utf8_lossy(name)
+                crate::conn::start_of_server_text(name)
             ),
         )),
     }

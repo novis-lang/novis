@@ -234,9 +234,10 @@ fn slice_of(answer: Entry, plain: &str, from: u64) -> Result<Option<Slice>, Erro
             return Err(Error::new(
                 Kind::Protocol,
                 format!(
-                    "the server answered `{plain};range={from}-*` with `{}`, which does not \
+                    "the server answered `{};range={from}-*` with `{}`, which does not \
                      continue the range",
-                    attribute.name
+                    nvs_runtime::quoted(plain),
+                    nvs_runtime::quoted(&attribute.name)
                 ),
             ));
         }
@@ -270,6 +271,21 @@ mod tests {
         let error = complete_with(sent, |_, _, from| panic!("asked from {from}"))
             .expect_err("no index follows the largest one");
         assert_eq!(error.kind(), Kind::Protocol);
+    }
+
+    /// A server may answer with an attribute name as long as its message, and the error quotes the
+    /// start.
+    #[test]
+    fn a_long_name_of_a_wrong_range_is_cut_in_the_error() {
+        let plain = "a".repeat(1 << 20);
+        let sent = entry(&[&format!("{plain};range=5-6")]);
+        let error = slice_of(sent, &plain, 1).err();
+        let error = error.expect("the range starts at another index");
+        assert_eq!(error.kind(), Kind::Protocol);
+        assert!(
+            error.to_string().len() < 512,
+            "the error has the whole name"
+        );
     }
 
     #[test]

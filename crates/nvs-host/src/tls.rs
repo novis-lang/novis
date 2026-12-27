@@ -1887,18 +1887,30 @@ pub fn classical_provider() -> CryptoProvider {
 ///
 /// The spelling lives with the verifier that implements it rather than with the
 /// caller that accepts it, so there is one reading of a pin in the tree. Every
-/// refusal quotes the value, because the reader is the programmer who wrote it
-/// into the call.
+/// refusal quotes the start of the value, because the reader is the programmer
+/// who wrote it into the call. A value too long to be a pin is never decoded,
+/// so a check takes no memory that grows with it.
 fn pinned_key(spelled: &str) -> io::Result<[u8; 32]> {
+    /// How many characters the base64 of 32 bytes has.
+    const ENCODED: usize = 44;
     let refused = |why: &dyn std::fmt::Display| {
         io::Error::new(
             io::ErrorKind::InvalidInput,
-            format!("`{spelled}` is not a public key pin: {why}"),
+            format!(
+                "`{}` is not a public key pin: {why}",
+                nvs_runtime::quoted(spelled)
+            ),
         )
     };
     let encoded = spelled.strip_prefix("sha256//").ok_or_else(|| {
         refused(&"a pin is `sha256//` and the base64 of a SHA-256 hash, as `curl --pinnedpubkey` spells it")
     })?;
+    if encoded.len() > ENCODED {
+        return Err(refused(&format!(
+            "the base64 of a SHA-256 hash has {ENCODED} characters and this has {}",
+            encoded.len()
+        )));
+    }
     let raw = STANDARD
         .decode(encoded)
         .map_err(|err| refused(&format!("its base64 {err}")))?;
@@ -2866,6 +2878,21 @@ mod tests {
             io::ErrorKind::InvalidInput,
             "a misspelled pin came back as {misspelled}"
         );
+    }
+
+    /// A program may pass a text of any length as a pin. The error quotes its
+    /// start, and the base64 of one that is too long is never decoded.
+    #[test]
+    fn a_long_pin_takes_no_memory_of_its_own() {
+        let long = "A".repeat(4 << 20);
+        for pin in [long.clone(), format!("sha256//{long}")] {
+            let ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+            let before = ctx.memory_peak();
+            let refused = super::pinned_key(&pin).expect_err("no hash is so long");
+            let taken = ctx.memory_peak() - before;
+            assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+            assert!(taken < 4 << 10, "the check took {taken} bytes");
+        }
     }
 
     /// `tlsVerifyHost: false` is `SSL_VERIFYHOST=0`: the name is skipped and

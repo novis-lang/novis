@@ -505,11 +505,22 @@ pub struct Inbound {
     /// [`Self::push_header`] empties it, because a new line may be a `Cookie`
     /// line.
     ///
+    /// It is `None` for a head with more than [`COOKIE_TABLE_PAIRS`] pairs, and
+    /// each read then walks the head.
+    ///
     /// **What it spends:** nothing for a request that reads no cookie, and one
     /// allocation of three words per pair for one that does, freed with the
-    /// request.
-    cookies: std::cell::OnceCell<Box<[CookiePair]>>,
+    /// request. That is at most 24 KiB.
+    cookies: std::cell::OnceCell<Option<Box<[CookiePair]>>>,
 }
+
+/// The most cookie pairs a head's table has.
+///
+/// A client chooses the pairs, and a pair of two bytes takes three words of the
+/// table, so a table of any size would take many times the memory of the head.
+/// A browser sends far fewer pairs. The walk that replaces the table finds the
+/// same pair, and it costs one pass over the head per read.
+const COOKIE_TABLE_PAIRS: usize = 1024;
 
 /// One cookie pair of a head: the name is `bytes[start..equals]` and the value
 /// is `bytes[equals + 1..end]`, in [`Head`]'s buffer.
@@ -652,16 +663,15 @@ impl Head {
     /// A pair with no `=` is skipped (RFC 6265 § 5.4). The `"; "` delimiter's
     /// padding belongs to the delimiter, so only the leading side of a pair is
     /// trimmed: after the `=` is the value.
-    fn cookie_pairs(&self) -> Vec<CookiePair> {
+    fn cookie_pairs(&self) -> impl Iterator<Item = CookiePair> {
         let count = (self.ends.len() - REQUEST_LINE_PARTS) / 2;
-        let mut pairs = Vec::new();
-        for line in 0..count {
-            let name = REQUEST_LINE_PARTS + 2 * line;
-            if !self.text(name).eq_ignore_ascii_case("cookie") {
-                continue;
-            }
-            let line_end = self.ends[name + 1];
-            let mut at = self.ends[name];
+        let names = (0..count).map(|line| REQUEST_LINE_PARTS + 2 * line);
+        let cookies = names.filter(|name| self.text(*name).eq_ignore_ascii_case("cookie"));
+        cookies.flat_map(|name| self.line_pairs(self.ends[name], self.ends[name + 1]))
+    }
+    /// The cookie pairs of the one line `bytes[at..line_end]`.
+    fn line_pairs(&self, mut at: usize, line_end: usize) -> impl Iterator<Item = CookiePair> {
+        std::iter::from_fn(move || {
             while at <= line_end {
                 let pair_end = self.bytes[at..line_end]
                     .iter()
@@ -675,20 +685,20 @@ impl Head {
                         .iter()
                         .position(|byte| *byte != b' ' && *byte != b'\t')
                         .unwrap_or(pair.len());
+                at = pair_end + 1;
                 if let Some(offset) = self.bytes[start..pair_end]
                     .iter()
                     .position(|byte| *byte == b'=')
                 {
-                    pairs.push(CookiePair {
+                    return Some(CookiePair {
                         start,
                         equals: start + offset,
                         end: pair_end,
                     });
                 }
-                at = pair_end + 1;
             }
-        }
-        pairs
+            None
+        })
     }
 }
 
@@ -1112,7 +1122,9 @@ impl Inbound {
     /// wins, which RFC 6265 § 5.4 makes the most specific one.
     ///
     /// The first call splits the head into a table sorted by name
-    /// ([`Self::cookies`]), and every call is a binary search of it.
+    /// ([`Self::cookies`]), and every call is a binary search of it. A head with
+    /// more than [`COOKIE_TABLE_PAIRS`] pairs has no table, and every call walks
+    /// it in arrival order.
     #[must_use]
     pub fn cookie(&self, name: &[u8]) -> Option<&[u8]> {
         const HOST_PREFIX: &[u8] = b"__Host-";
@@ -1124,13 +1136,25 @@ impl Inbound {
         let bytes = &self.head.bytes;
         let name_of = |pair: &CookiePair| &bytes[pair.start..pair.equals];
         let table = self.cookies.get_or_init(|| {
-            let mut pairs = self.head.cookie_pairs();
+            let most = COOKIE_TABLE_PAIRS + 1;
+            let mut pairs: Vec<_> = self.head.cookie_pairs().take(most).collect();
+            if pairs.len() == most {
+                return None;
+            }
             pairs.sort_by(|a, b| name_of(a).cmp(name_of(b)));
-            pairs.into_boxed_slice()
+            Some(pairs.into_boxed_slice())
         });
-        let at = table.partition_point(|pair| name_of(pair) < name);
-        let first = table.get(at).filter(|pair| name_of(pair) == name)?;
-        if host_locked && table.get(at + 1).is_some_and(|pair| name_of(pair) == name) {
+        let named = |pair: &CookiePair| name_of(pair) == name;
+        let (first, twice) = if let Some(table) = table {
+            let at = table.partition_point(|pair| name_of(pair) < name);
+            let first = table.get(at).copied().filter(named)?;
+            (first, host_locked && table.get(at + 1).is_some_and(named))
+        } else {
+            let mut found = self.head.cookie_pairs().filter(named);
+            let first = found.next()?;
+            (first, host_locked && found.next().is_some())
+        };
+        if twice {
             return None;
         }
         Some(&bytes[first.equals + 1..first.end])
@@ -3115,6 +3139,29 @@ mod tests {
         );
         inbound.push_header("cookie", b"added=1");
         assert_eq!(inbound.cookie(b"added"), Some(&b"1"[..]));
+    }
+
+    /// A head with one pair more than the table may have gives the same answers
+    /// as one that fills the table, and keeps no table.
+    #[test]
+    fn a_head_past_the_cookie_table_reads_the_same_cookies() {
+        const RULES: &str = "a=first; bare; __Host-id=one; __Host-id=two; __Host-own=1; a=late";
+        for (filler, has_table) in [
+            (COOKIE_TABLE_PAIRS - 5, true),
+            (COOKIE_TABLE_PAIRS - 4, false),
+        ] {
+            let mut inbound = Inbound::new("GET", "/", "");
+            inbound.push_header("cookie", "=;".repeat(filler).as_bytes());
+            inbound.push_header("cookie", RULES.as_bytes());
+            assert_eq!(inbound.cookie(b"__Host-own"), None, "plain HTTP hides it");
+            inbound.set_peer(None, Scheme::Https);
+            assert_eq!(inbound.cookie(b"a"), Some(&b"first"[..]));
+            assert_eq!(inbound.cookie(b"bare"), None);
+            assert_eq!(inbound.cookie(b"__Host-id"), None);
+            assert_eq!(inbound.cookie(b"__Host-own"), Some(&b"1"[..]));
+            assert_eq!(inbound.cookie(b"missing"), None);
+            assert_eq!(inbound.cookies.get().map(Option::is_some), Some(has_table));
+        }
     }
 
     /// Every cookie a spec names travels as the one `cookie` field line a peer

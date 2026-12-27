@@ -164,8 +164,8 @@ use mysql_common::constants::{
 use mysql_common::io::ParseBuf;
 use mysql_common::packets::{
     AuthMoreData, AuthPlugin, AuthSwitchRequest, Column, ComStmtExecuteRequestBuilder,
-    CommonOkPacket, ErrPacket, HandshakePacket, HandshakeResponse, LocalInfilePacket,
-    OkPacketDeserializer, ResultSetTerminator, SslRequest, StmtPacket,
+    CommonOkPacket, ErrPacket, HandshakePacket, HandshakeResponse, OkPacketDeserializer,
+    ResultSetTerminator, SslRequest, StmtPacket,
 };
 use mysql_common::proto::codec::PacketCodec;
 use mysql_common::proto::codec::error::PacketCodecError;
@@ -1304,7 +1304,7 @@ fn plugin_or_refuse(name: &[u8]) -> io::Result<AuthPlugin<'static>> {
                 "the server asked to authenticate with `{}`, and this driver answers \
                  `{CACHING_SHA2_PASSWORD}` and `{MYSQL_NATIVE_PASSWORD}` only: those are \
                  the two that send a proof rather than the password",
-                String::from_utf8_lossy(name)
+                crate::conn::start_of_server_text(name)
             ),
         )),
     }
@@ -1757,9 +1757,8 @@ pub(crate) fn read_answer<S: Read + Write>(
         }
         Some(0xFF) => Err(server_refusal(wire.backend, &packet, capabilities)),
         Some(0xFB) => {
-            let named = LocalInfilePacket::deserialize((), &mut ParseBuf(&packet))
-                .map(|request| request.file_name_str().into_owned())
-                .unwrap_or_else(|_| "an unreadable path".to_owned());
+            // The path is the whole packet behind its first byte.
+            let named = crate::conn::start_of_server_text(&packet[1..]);
             // The empty packet is the protocol's end-of-transfer, and it is the
             // whole of what this client sends: no path was opened and no byte
             // of one is on the wire.
@@ -8493,6 +8492,18 @@ mod tests {
                 drop(server_refusal(&MYSQL, &packet, CLIENT_CAPABILITIES));
             });
             assert!(past < 64 << 10, "{past} bytes past the limit for {byte:#x}");
+        }
+    }
+
+    /// A server may name a login method as long as its packet, and each error quotes the start.
+    #[test]
+    fn a_long_name_of_a_login_method_stops_at_the_memory_limit() {
+        let name = vec![0xff; 4 << 20];
+        for refuse in [super::plugin_or_refuse, crate::maria::plugin_or_refuse] {
+            let past = crate::limit::most_past_the_limit_in(|| {
+                let _ = refuse(&name).map(drop);
+            });
+            assert!(past < 64 << 10, "{past} bytes past the limit");
         }
     }
 

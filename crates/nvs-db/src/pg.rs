@@ -1385,18 +1385,24 @@ fn authenticate<S: Read + Write>(wire: &mut Wire<S>, target: &PgTarget<'_>) -> i
                 ));
             }
             backend::Message::AuthenticationSasl(body) => {
-                let mut offered = Vec::new();
+                // The names are for the error alone. A server chooses how many
+                // it sends, so the list stops once it is long enough to read.
+                let mut offered = String::new();
+                let mut known = false;
                 let mut mechanisms = body.mechanisms();
                 while let Some(name) = mechanisms.next()? {
-                    offered.push(name.to_owned());
+                    known |= name == SCRAM_SHA_256;
+                    if offered.len() < nvs_runtime::SERVER_TEXT_BYTES {
+                        let comma = if offered.is_empty() { "" } else { ", " };
+                        offered.push_str(&format!("{comma}{}", nvs_runtime::quoted(name)));
+                    }
                 }
-                if !offered.iter().any(|name| name == SCRAM_SHA_256) {
+                if !known {
                     return Err(io::Error::new(
                         io::ErrorKind::ConnectionRefused,
                         format!(
-                            "the server offers {}, and this driver authenticates with \
-                             {SCRAM_SHA_256} only",
-                            offered.join(", ")
+                            "the server offers {offered}, and this driver authenticates with \
+                             {SCRAM_SHA_256} only"
                         ),
                     ));
                 }
@@ -2508,7 +2514,7 @@ impl PgColumn {
                         io::ErrorKind::OutOfMemory,
                         format!(
                             "column \"{}\": an array larger than the request's memory limit",
-                            self.name
+                            nvs_runtime::quoted(&self.name)
                         ),
                     ));
                 }
@@ -2954,7 +2960,8 @@ impl PgColumn {
                 format!(
                     "column {:?} of type OID {} holds more precision than a `decimal` does — 96 \
                      mantissa bits and a scale of 28 — so the column's own type is what narrows",
-                    self.name, self.type_oid
+                    nvs_runtime::quoted(&self.name),
+                    self.type_oid
                 ),
             ),
             NotDecimal::Unreadable => self.malformed("a decimal"),
@@ -2974,7 +2981,8 @@ impl PgColumn {
             io::ErrorKind::InvalidData,
             format!(
                 "column {:?} of type OID {} did not decode as {wanted}",
-                self.name, self.type_oid
+                nvs_runtime::quoted(&self.name),
+                self.type_oid
             ),
         )
     }

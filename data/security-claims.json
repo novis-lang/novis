@@ -13737,6 +13737,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/sql.rs",
+      "path": "the error of a placeholder or an argument that does not match, and of a server's login method, quotes only the start of the name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sql.rs::a_long_name_in_an_error_stops_at_the_memory_limit",
+        "test:crates/nvs-db/src/mysql.rs::a_long_name_of_a_login_method_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/sql.rs",
       "path": "the prepared statements a connection keeps have a bound in bytes, and no request is charged or credited for them",
       "state": "guarded",
       "guards": [
@@ -13835,6 +13845,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/tls.rs",
+      "path": "a text that is too long to be a key pin is not decoded, and its error quotes only the start",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/tls.rs::a_long_pin_takes_no_memory_of_its_own"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/proto.rs",
       "path": "the attribute names of an LDAP filter are asked of the memory limit before each is copied",
       "state": "guarded",
@@ -13850,6 +13869,15 @@
       "guards": [
         "test:crates/nvs-ldap/src/proto.rs::a_message_with_a_long_value_stops_at_the_memory_ceiling",
         "test:crates/nvs-ldap/src/proto.rs::a_long_diagnostic_is_cut_when_it_is_read"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ldap/src/ranged.rs",
+      "path": "the error of a wrong range quotes only the start of the attribute's name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/ranged.rs::a_long_name_of_a_wrong_range_is_cut_in_the_error"
       ]
     },
     {
@@ -13877,6 +13905,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/ctx/inbound.rs",
+      "path": "the table of a request's cookies has a bounded size, and a head with more cookies is read with no table",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/request.rs::a_line_of_many_empty_cookies_stays_in_the_memory_limit",
+        "test:crates/nvs-runtime/src/ctx/inbound.rs::a_head_past_the_cookie_table_reads_the_same_cookies"
       ]
     },
     {
@@ -14028,6 +14066,15 @@
         "test:crates/nvs-server/src/serve.rs::a_stalled_body_is_closed_at_the_body_wait",
         "test:crates/nvs-stdlib/src/multipart.rs::the_part_count_cap_is_asserted_at_the_last_accepted_and_the_first_refused",
         "test:crates/nvs-stdlib/src/multipart.rs::a_part_header_block_one_byte_over_its_limit_is_refused"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/forwarded.rs",
+      "path": "the hops of X-Forwarded-For are read with no list of them",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/forwarded.rs::a_chain_of_many_hops_takes_no_memory_of_its_own"
       ]
     },
     {
