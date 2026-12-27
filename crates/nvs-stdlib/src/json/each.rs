@@ -27,8 +27,8 @@
 //! **What it spends:** per walk in flight, the source's own chunk
 //! (`crate::byte_source`'s cost) and the coroutine's copy of it, the
 //! reader's scratch buffer, the coroutine's stack (`nvs_host::suspendable`'s
-//! cost), one frame per open level on the pointer's path, one element as a
-//! value, and for a typed walk the same element as `T`. A typed element is
+//! cost), one copy of the pointer's text and one frame per open level on its
+//! path, one element as a value, and for a typed walk the same element as `T`. A typed element is
 //! built twice, once as a value and once as `T`, which is time spent per
 //! element in place of a second decoder that runs compiled code across
 //! suspensions. Nothing grows with the document.
@@ -192,7 +192,15 @@ impl Walker<'_, '_> {
 }
 
 /// One container on the pointer's path that [`toward`] has open.
-enum Frame {
+struct Frame {
+    /// Where the pointer's step into this container starts.
+    step: usize,
+    /// Which container it is, and how far it is read.
+    open: Container,
+}
+
+/// What a [`Frame`] is a level of.
+enum Container {
     /// An array: the index of its next element, and the index the path names,
     /// if the step is an index at all.
     List { at: usize, wanted: Option<usize> },
@@ -205,30 +213,29 @@ enum Frame {
 /// was found.
 ///
 /// A loop over the reader's events. `frames` keeps the containers on the path
-/// that are open, at most one per step of `path`. Every value off the path is
-/// skipped. A key on the path written twice would make the walk read two
+/// that are open, at most one per step of `path` and never more than the
+/// reader's `maximumDepth`. Every value off the path is skipped. A key on the path written twice would make the walk read two
 /// arrays as one, so it is refused as `decode` refuses it.
 fn toward(
     reader: &mut Reader<'_>,
-    path: &[String],
+    path: &Pointer,
     walker: Walker<'_, '_>,
 ) -> Result<bool, reader::Error> {
-    let mut frames: Vec<Frame> = Vec::with_capacity(path.len());
+    let mut frames: Vec<Frame> = Vec::new();
     let mut found = false;
-    // Whether the next event is a value on the path, at level `frames.len()`.
+    // Whether the next event is a value on the path, inside the last frame.
     let mut on_path = true;
     loop {
         walker.polled(reader)?;
-        let level = frames.len();
         if !on_path {
-            match frames.last_mut() {
-                None => {
-                    // The reader gives `None` only at the text's end, and
-                    // refuses anything but whitespace after the document.
-                    reader.next()?;
-                    return Ok(found);
-                }
-                Some(Frame::List { at, wanted }) => {
+            let Some(top) = frames.last_mut() else {
+                // The reader gives `None` only at the text's end, and
+                // refuses anything but whitespace after the document.
+                reader.next()?;
+                return Ok(found);
+            };
+            match &mut top.open {
+                Container::List { at, wanted } => {
                     let next = *at;
                     *at += 1;
                     if Some(next) == *wanted {
@@ -237,57 +244,58 @@ fn toward(
                         frames.pop();
                     }
                 }
-                Some(Frame::Map { taken }) => {
-                    let taken_before = *taken;
-                    let step = &path[level - 1];
-                    let on_step = match reader.next()? {
-                        Some(Event::Key(key)) => Some(key == step.as_str()),
-                        _ => None,
-                    };
-                    match on_step {
+                Container::Map { taken } => {
+                    let Some(Event::Key(key)) = reader.next()? else {
                         // The object's end.
-                        None => {
-                            frames.pop();
-                        }
-                        Some(true) if taken_before => {
-                            return Err(reader.refuse(Code::Repeated(step.as_str().into())));
-                        }
-                        Some(true) => {
-                            if let Some(Frame::Map { taken }) = frames.last_mut() {
-                                *taken = true;
-                            }
-                            on_path = true;
-                        }
-                        Some(false) => {
-                            walker.skip(reader)?;
-                        }
+                        frames.pop();
+                        continue;
+                    };
+                    if !names(path.step(top.step), key) {
+                        walker.skip(reader)?;
+                    } else if *taken {
+                        let repeated = Code::repeated(key);
+                        return Err(reader.refuse(repeated));
+                    } else {
+                        *taken = true;
+                        on_path = true;
                     }
                 }
             }
             continue;
         }
         on_path = false;
-        match reader.next()? {
+        // The step into the value read next, if the path goes on.
+        let step = match frames.last() {
+            None => path.first(),
+            Some(top) => path.after(top.step),
+        };
+        match (reader.next()?, step) {
             // An array that ends before the index the path names.
-            Some(Event::EndArray | Event::EndObject) => {
+            (Some(Event::EndArray | Event::EndObject), _) => {
                 frames.pop();
             }
-            Some(Event::StartArray) if level == path.len() => {
+            (Some(Event::StartArray), None) => {
                 found = true;
                 each_element(reader, walker)?;
             }
-            Some(Event::StartObject) if level == path.len() => {
+            (Some(Event::StartObject), None) => {
                 return Err(reader.refuse(Code::NotAnArray));
             }
-            Some(Event::StartArray) => frames.push(Frame::List {
-                at: 0,
-                wanted: index_of(&path[level]),
+            (Some(Event::StartArray), Some(step)) => frames.push(Frame {
+                step,
+                open: Container::List {
+                    at: 0,
+                    wanted: index_of(path.step(step)),
+                },
             }),
-            Some(Event::StartObject) => frames.push(Frame::Map { taken: false }),
+            (Some(Event::StartObject), Some(step)) => frames.push(Frame {
+                step,
+                open: Container::Map { taken: false },
+            }),
             // A scalar, where the path ends without an array: the walk reports
             // that once the document is read. `None` is unreachable, since the
             // reader refuses a text that ends where a value belongs.
-            Some(_) | None => {}
+            (Some(_) | None, _) => {}
         }
     }
 }
@@ -319,44 +327,75 @@ fn index_of(token: &str) -> Option<usize> {
     token.parse().ok()
 }
 
-/// The reference tokens of a JSON Pointer (RFC 6901), decoded: `~1` is `/`
-/// and `~0` is `~`. `''` is the document itself and has none.
+/// A JSON Pointer (RFC 6901) that [`Pointer::new`] checked: `''`, the document
+/// itself, or a `/` before each step.
 ///
-/// # Errors
-///
-/// A `LogicError` for a pointer that does not start with `/`, or that has a
-/// `~` not followed by `0` or `1`.
-fn tokens_of(pointer: &str) -> Result<Vec<String>, Fault> {
-    if pointer.is_empty() {
-        return Ok(Vec::new());
+/// The steps are read from the text one at a time, and none is kept on its
+/// own, so a pointer of many short steps costs its text alone. A step is named
+/// by the byte its text starts at.
+struct Pointer(String);
+
+impl Pointer {
+    /// The pointer `text` writes.
+    ///
+    /// **What it spends:** one copy of `text`, asked from the request's budget
+    /// first. The parse reads it across `advance()` calls.
+    ///
+    /// # Errors
+    ///
+    /// A `LogicError` for a pointer that does not start with `/`, or that has a
+    /// `~` not followed by `0` or `1`, and the memory limit's `FATAL`.
+    fn new(text: &str) -> Result<Self, Fault> {
+        let bad = |why: &str| {
+            Fault::thrown_as(
+                ThrownClass::Logic,
+                format!(
+                    "{MEMBER}(): the pointer {:?} {why}",
+                    nvs_runtime::quoted(text)
+                ),
+            )
+        };
+        if !text.is_empty() && !text.starts_with('/') {
+            return Err(bad("does not start with `/`"));
+        }
+        if text
+            .split('~')
+            .skip(1)
+            .any(|after| !after.starts_with(['0', '1']))
+        {
+            return Err(bad("has a `~` that is not `~0` or `~1`"));
+        }
+        nvs_runtime::affordable(Some(text.len()), MEMBER)?;
+        Ok(Self(text.to_owned()))
     }
-    let bad = |why: &str| {
-        Fault::thrown_as(
-            ThrownClass::Logic,
-            format!("{MEMBER}(): the pointer {pointer:?} {why}"),
-        )
-    };
-    let Some(rest) = pointer.strip_prefix('/') else {
-        return Err(bad("does not start with `/`"));
-    };
-    rest.split('/')
-        .map(|token| {
-            let mut out = String::with_capacity(token.len());
-            let mut chars = token.chars();
-            while let Some(c) = chars.next() {
-                if c != '~' {
-                    out.push(c);
-                    continue;
-                }
-                match chars.next() {
-                    Some('0') => out.push('~'),
-                    Some('1') => out.push('/'),
-                    _ => return Err(bad("has a `~` that is not `~0` or `~1`")),
-                }
-            }
-            Ok(out)
-        })
-        .collect()
+
+    /// Where the first step starts. `None` for `''`, which has none.
+    fn first(&self) -> Option<usize> {
+        (!self.0.is_empty()).then_some(1)
+    }
+
+    /// The step that starts at `from`, as the pointer writes it.
+    fn step(&self, from: usize) -> &str {
+        let rest = &self.0[from..];
+        rest.split_once('/').map_or(rest, |(step, _)| step)
+    }
+
+    /// Where the step after the one at `from` starts. `None` after the last.
+    fn after(&self, from: usize) -> Option<usize> {
+        let end = from + self.step(from).len();
+        (end < self.0.len()).then_some(end + 1)
+    }
+}
+
+/// Whether the pointer's step `step` names the key `key`: `~1` is `/` and `~0`
+/// is `~`. It stops at the first character that differs.
+fn names(step: &str, key: &str) -> bool {
+    let mut left = step.chars();
+    let decoded = std::iter::from_fn(|| match left.next()? {
+        '~' => Some(if left.next() == Some('1') { '/' } else { '~' }),
+        plain => Some(plain),
+    });
+    decoded.eq(key.chars())
 }
 
 /// A byte offset as the message gives it.
@@ -367,7 +406,7 @@ fn offset(byte: usize) -> u64 {
 /// The coroutine's body: the whole read of one source.
 fn read_source(
     yielder: &Yielder<Down, Up>,
-    path: &[String],
+    path: &Pointer,
     lines: bool,
     max: u32,
     typed: bool,
@@ -472,9 +511,15 @@ fn next_element(
             // also polls once every 256 values inside the chunk.
             CoroutineResult::Yield(Up::Need) => {
                 nvs_runtime::poll_deadline(ctx, MEMBER)?;
-                input = source
-                    .next_chunk(ctx, holder)?
-                    .map(|chunk| chunk.bytes().to_vec());
+                // A chunk of the program's own may be a whole document, so
+                // the copy is asked from the request's budget first.
+                input = match source.next_chunk(ctx, holder)? {
+                    Some(chunk) => {
+                        nvs_runtime::affordable(Some(chunk.bytes().len()), MEMBER)?;
+                        Some(chunk.bytes().to_vec())
+                    }
+                    None => None,
+                };
             }
             CoroutineResult::Yield(Up::Element(value, lists)) => break Some((value, lists)),
             CoroutineResult::Return(Ok(())) => break None,
@@ -592,11 +637,11 @@ nvs_runtime::nvs_helper! {
         let pointer = args[4].as_text().ok_or_else(|| {
             Fault::fatal(format!("{MEMBER} expected a string for `at`, got tag {}", args[4].tag_byte()))
         })?;
-        let path = tokens_of(pointer)?;
+        let path = Pointer::new(pointer)?;
         let lines = args[5].as_bool().ok_or_else(|| {
             Fault::fatal(format!("{MEMBER} expected a bool for `lines`, got tag {}", args[5].tag_byte()))
         })?;
-        if lines && !path.is_empty() {
+        if lines && path.first().is_some() {
             return Err(Fault::thrown_as(
                 ThrownClass::Logic,
                 format!("{MEMBER}(): JSON Lines has no document to point into, so `at` must be ''"),
@@ -777,6 +822,55 @@ mod tests {
         );
         assert!(read < gap, "{read} elements were read after the deadline");
         released(elements);
+    }
+
+    /// The pointer's steps, the open levels on its path and the copy of a chunk
+    /// are asked from the request's limit before they are made.
+    // covers: Core\Json::decodeEach
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "the walk's coroutine stack maps a guard page, which Miri does not emulate"
+    )]
+    fn a_walk_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        let walked = |text: &str, at: &str| {
+            // Made before the context, so the arguments are not on its balance.
+            let args = [
+                Value::null(),
+                Value::bool(false),
+                Value::null(),
+                chunks(text, text.len()),
+                Value::text(at),
+                Value::bool(false),
+                Value::uint(u64::from(super::super::DEFAULT_MAX_DEPTH_U32)),
+            ];
+            let most = most_past_the_limit_in(|ctx| {
+                if let Ok(elements) = call(super::nvs_core_json_decode_each::HELPER, ctx, &args) {
+                    while let Ok(Some(element)) = next(ctx, elements) {
+                        released(element);
+                    }
+                    released(elements);
+                }
+            });
+            for arg in args {
+                released(arg);
+            }
+            most
+        };
+        let long = "k".repeat(3 << 20);
+        let spaces = format!("[1]{}", " ".repeat(3 << 20));
+        let past = [
+            ("many steps", walked("[1]", &"/".repeat(3 << 20))),
+            ("one long step", walked("[1]", &format!("/{long}"))),
+            ("no pointer", walked("[1]", &long)),
+            ("a bad escape", walked("[1]", &format!("/{long}~2"))),
+            ("one large chunk", walked(&spaces, "")),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The message and class of a thrown fault.

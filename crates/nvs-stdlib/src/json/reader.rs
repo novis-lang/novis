@@ -342,7 +342,8 @@ pub(crate) enum Code {
     /// A negative integer literal below `i64::MIN`, for a caller that builds
     /// an `int`.
     TooSmall(Digits),
-    /// A key written twice in one object.
+    /// A key written twice in one object: the start of the key, which
+    /// [`Code::repeated`] cuts.
     Repeated(Box<str>),
     /// `Core\Json::decodeEach`'s pointer names an object where it needs an
     /// array.
@@ -350,6 +351,17 @@ pub(crate) enum Code {
     /// The request's deadline passed during the read. Nobody reads the
     /// message: the caller reports the deadline's own error.
     Stopped,
+}
+
+impl Code {
+    /// [`Code::Repeated`] for `key`. The document chooses the key's length and
+    /// the message quotes only its start, so only that much is copied: one
+    /// character more than [`nvs_runtime::quoted`] shows, which tells it that
+    /// the key was cut.
+    pub(crate) fn repeated(key: &str) -> Self {
+        let end = key.floor_char_boundary(nvs_runtime::QUOTED_BYTES + char::MAX_LEN_UTF8);
+        Self::Repeated(key[..end].into())
+    }
 }
 
 impl fmt::Display for Code {

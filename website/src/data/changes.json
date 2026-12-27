@@ -2,6 +2,24 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Json::decodeEach"
+      ],
+      "text": "A long path in the second argument of `Core\\Json::decodeEach` now uses memory for its text alone, and the call stops at the `memory` limit. Before, a path from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Json::decode",
+        "Core\\Json::decodeAs",
+        "Core\\Json::isValid"
+      ],
+      "text": "Reading JSON with very many keys or lists now stops at the `memory` limit sooner. Before, one call could pass the limit once, by a few times the size of the JSON text."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Serialize::decode"
       ],

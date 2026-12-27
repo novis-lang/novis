@@ -2653,11 +2653,11 @@ fn validate(text: &str, max: u32, deadline: Option<&Deadline>) -> Result<(), rea
                     return Err(reader.refuse(Code::KeyMustBeAString));
                 };
                 let place = key.len().saturating_add(2 * size_of::<Box<str>>());
-                if !nvs_runtime::budget::affords(place) {
+                if !nvs_runtime::budget::affords(place.saturating_add(set_growth(keys))) {
                     return Err(reader.refuse(Code::OverMemory));
                 }
                 if !keys.insert(Box::from(key)) {
-                    let name = Code::Repeated(key.into());
+                    let name = Code::repeated(key);
                     return Err(reader.refuse(name));
                 }
                 continue;
@@ -2836,6 +2836,9 @@ fn build_in<S: reader::Source>(
                     // Unreachable: the reader closes only what it opened.
                     return Err(reader.refuse(Code::TrailingCharacters));
                 };
+                if done.list && lists.is_some_and(|lists| !lists.affords_note()) {
+                    return Err(reader.refuse(Code::OverMemory));
+                }
                 let value = Value::array(done.array);
                 if done.list
                     && let Some(lists) = lists
@@ -2880,8 +2883,9 @@ fn build_in<S: reader::Source>(
         // refusal of a repeat can name it.
         let name = key.clone();
         if top.array.replace(key, value) {
+            // The key came from the reader as text, so this borrows it.
             let name = String::from_utf8_lossy(name.as_bytes());
-            return Err(reader.refuse(Code::Repeated(name.into())));
+            return Err(reader.refuse(Code::repeated(&name)));
         }
     }
 }
@@ -2930,6 +2934,13 @@ fn stopped(deadline: Option<&Deadline>) -> bool {
 pub(crate) struct Lists(std::cell::RefCell<std::collections::HashSet<usize>>);
 
 impl Lists {
+    /// Whether the request can afford one more [`Lists::note`]. The ask is in
+    /// front of the set's growth, and is never zero.
+    fn affords_note(&self) -> bool {
+        let grow = set_growth(&self.0.borrow());
+        nvs_runtime::budget::affords(size_of::<usize>().saturating_add(grow))
+    }
+
     /// Notes `value`, an array the parse just built from a JSON list.
     fn note(&self, value: Value) {
         if let Some(ptr) = value.array_ptr() {
@@ -3562,6 +3573,23 @@ fn affords_push<T>(items: &Vec<T>) -> bool {
     nvs_runtime::budget::affords(size_of::<T>().saturating_add(grow))
 }
 
+/// The bytes the next insert into `set` allocates for the set itself: `0`
+/// while it has room, and otherwise its whole new table, which is built beside
+/// the old one. The standard library keeps an entry and one control byte per
+/// bucket, a power of two of them at most seven eighths full, and one group of
+/// control bytes more.
+fn set_growth<T>(set: &std::collections::HashSet<T>) -> usize {
+    const GROUP: usize = 16;
+    if set.len() < set.capacity() {
+        return 0;
+    }
+    let buckets = (set.capacity() + 1).max(4).saturating_mul(8).div_ceil(7);
+    buckets
+        .next_power_of_two()
+        .saturating_mul(size_of::<T>() + 1)
+        .saturating_add(GROUP)
+}
+
 /// How many open levels [`Levels`] holds inline before it allocates.
 const LEVELS_INLINE: usize = 4;
 
@@ -3838,7 +3866,7 @@ fn fill<'a, S: reader::Source>(
                     // dropping `found` releases what it read.
                     if fill_slot(&mut builder.slots[*base + index], found) {
                         let key = contract.fields()[index].key.as_str();
-                        return Err(reader.refuse(Code::Repeated(key.into())).into());
+                        return Err(reader.refuse(Code::repeated(key)).into());
                     }
                 }
                 Next::Undeclared(key) => {
@@ -3848,19 +3876,14 @@ fn fill<'a, S: reader::Source>(
                     drop(found);
                     let seen = undeclared.get_or_insert_with(std::collections::HashSet::new);
                     if seen.contains(&key) {
-                        return Err(reader.refuse(Code::Repeated(key)).into());
+                        return Err(reader.refuse(Code::repeated(&key)).into());
                     }
                     // The entry, and the set's growth when it is full, are
                     // asked for in front of the insert that allocates them.
-                    let grow = if seen.len() == seen.capacity() {
-                        seen.capacity().max(4).saturating_mul(size_of::<Box<str>>())
-                    } else {
-                        0
-                    };
                     if !nvs_runtime::budget::affords(
                         size_of::<Box<str>>()
                             .saturating_add(key.len())
-                            .saturating_add(grow),
+                            .saturating_add(set_growth(seen)),
                     ) {
                         return Err(reader.refuse(Code::OverMemory).into());
                     }
@@ -10318,6 +10341,91 @@ pub(crate) mod tests {
                 drop(unsafe { OwnedValue::from_raw(argument) });
             }
         }
+    }
+
+    /// [`set_growth`] is never less than the table the next insert makes.
+    #[cfg_attr(miri, ignore = "it reads the balance of the counting allocator")]
+    #[test]
+    fn the_growth_of_a_set_is_asked_for_whole() {
+        let mut set = std::collections::HashSet::new();
+        let base = nvs_runtime::budget::live_bytes();
+        for entry in 0..5_000_u64 {
+            let grow = set_growth(&set);
+            let room = set.capacity();
+            set.insert(entry);
+            if set.capacity() == room {
+                assert_eq!(grow, 0, "entry {entry} made no table");
+                continue;
+            }
+            let table = usize::try_from(nvs_runtime::budget::live_bytes() - base)
+                .expect("the set is the one block made since");
+            assert!(table > 0 && table <= grow, "{table} bytes, {grow} asked");
+        }
+    }
+
+    /// A document from a visitor chooses how many keys and lists it has and how
+    /// long a key is. The key set of `isValid` and of a typed decode, the notes
+    /// of a typed read's lists, and the name that a repeated key's error quotes
+    /// each stay inside the request's limit.
+    // covers: Core\Json::isValid
+    // covers: Core\Json::decode
+    // covers: Core\Json::decodeAs
+    #[cfg_attr(miri, ignore = "it reads megabytes under many limits")]
+    #[test]
+    fn a_read_of_many_keys_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        let many: String = (0..100_000).map(|n| format!("\"{n}\":0,")).collect();
+        let many = format!("{{{many}\"k\":0}}");
+        let long = "k".repeat(3 << 20);
+        let twice = format!("{{\"{long}\":0,\"{long}\":0}}");
+        // Lists of 1,024 entries keep the store that an array moves out of small,
+        // because a growing array does not ask for its old store.
+        let inner = format!("[{}[]]", "[],".repeat(1023));
+        let lists = format!("[{}{inner}]", format!("{inner},").repeat(199));
+        let (class, shape) = listed_shape_class();
+
+        let valid = |text: &str| {
+            most_past_the_limit_in(|_| {
+                let _ = validate(text, 16, None);
+            })
+        };
+        let marked = |text: &str| {
+            most_past_the_limit_in(|_| {
+                if let Ok(value) = read_marked(text, 16, &Lists::default()) {
+                    #[expect(unsafe_code, reason = "the read gave this test the one reference")]
+                    drop(unsafe { OwnedValue::from_raw(value) });
+                }
+            })
+        };
+        let typed = |text: &str| {
+            most_past_the_limit_in(|ctx| {
+                #[expect(
+                    unsafe_code,
+                    reason = "every helper here keeps its table, so both addresses outlive the \
+                              decode"
+                )]
+                let read = unsafe {
+                    let member = r"Core\Json::decodeAs";
+                    decode_as(ctx, class, Some(shape), text, 16, false, member)
+                };
+                if let Ok(value) = read {
+                    #[expect(unsafe_code, reason = "the decode gave this test the one reference")]
+                    drop(unsafe { OwnedValue::from_raw(value) });
+                }
+            })
+        };
+        let past = [
+            ("isValid, many keys", valid(&many)),
+            ("isValid, a repeated key", valid(&twice)),
+            ("decode, a repeated key", marked(&twice)),
+            ("a marked read, many lists", marked(&lists)),
+            ("decodeAs, many keys", typed(&many)),
+            ("decodeAs, a repeated key", typed(&twice)),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A field of `secret_classes`, keyed `key` in slot `slot`.

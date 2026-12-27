@@ -13767,6 +13767,17 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/json.rs",
+      "path": "the pointer of a JSON walk, its copy of a chunk, and the sets of keys and lists that a JSON read keeps are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/json/each.rs::a_walk_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/json.rs::a_read_of_many_keys_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/json.rs::the_growth_of_a_set_is_asked_for_whole"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/jwe.rs",
       "path": "each copy of a payload or of a segment of a token is counted against the memory limit before it is made",
       "state": "guarded",
