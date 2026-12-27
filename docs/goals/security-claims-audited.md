@@ -1427,28 +1427,28 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 - The search for a value freed after its classes read the other owners of a program or a class table in `nvs-host`, `nvs-cli`, `nvs-server` and `nvs-runtime` and found no more. The class table keeps the code pages
   (`ClassTable::keep_code`), so after-response work runs on mapped code. `nvs-server/src/schedule.rs` and the I/O files of `nvs-host` were not read for it. Not shown to be red on older code: parts 1, 2 and 4 of the case of the lent property, the guest's hole in the compile cache, a large alignment or addend in a cache entry, and the earlier tests that count references. No test runs a copied key the whole way with a server and two reloads. **CI runs no conformance case under ASAN**, and Miri runs with its leak report off. So a leak is red under ASAN alone, in the tests of `nvs-runtime`, `nvs-stdlib` and `nvs-codegen`.
 - Not run after the bounded copies of `crypto.rs`, `signed_cookie.rs`, `jwe.rs` and `graph.rs`: most other tests of `crypto.rs`, the tests of `cache.rs`, `session.rs` and `topic.rs`, `crates/nvs-codegen/tests/hidden_slot.rs`, the conformance cases and attacks of `Core\Serialize` and `Core\Jwe`, the fuzz targets, a comparison with bytes that the old XChaCha20 code wrote, a release build, a timing, Linux and macOS.
+- Not run after the bounded body readers (02740172b7): a served request, a release build, Linux and macOS. The ask for the list of form fields, which also stops many long field names, has no test.
+  `formFields` was not shown red on the old code. The two tests that freed a body stream twice were not run on the code before that fix.
+- Not run after the bounded file readers and draws: the tests of `compress.rs`, the other tests of `nvs-stdlib`, a package or an extension that reads a file, the conformance cases, a served request, a release build, a timing, Linux and macOS.
 
 ## Handoff
 
 ### State
 
-**The readers that keep a request body in memory stop at the memory limit, and the red XML test is green.**
+**The readers of an open file and the draws of `Core\Random` stop at the memory limit.**
 
-- `body`, `formField`, `formFields`, `Part::readAll`, both `peek` and the readers of a whole part or stream asked only `[limits] request_body`. With a body of 6 MB they passed small limits by 7.3 to 13.6 MB.
-  It is judged no hole: `request_body` (8 MB by default) bounds the buffer, and `readAll` takes no `max` over the memory limit. So the entry has no vector. The register has one new guarded row.
-- `Failure::Memory` (`multipart.rs`) and `Pulled` (`request.rs`) carry the refusal, and `first_of` copies a prefix. `a_body_kept_in_memory_stops_at_the_memory_limit` (`request.rs`) was red on the old code for seven readers.
-  The eighth, `formFields`, was added after the fix and was not shown red. The ask for the list of form fields, which also stops many long field names, has no test.
-- **The XML test was red because the ask was too large.** `afford_char` (`xml.rs`) asked for a doubled buffer where fewer than 4 bytes were free, also for a character of one byte. It asks by the size of the character now. The test's limit is unchanged.
-- **The leak of `hashed_mut` was a hole, and it is fixed since 69eabcc258.** With the old body of the function and no debug assertion, its test left 699 KB in the process after its small requests. The entry for `lang:types/array-t` has a vector.
-- `a_body_stream_gives_its_start_without_being_consumed` and `body_stream_peek_gives_the_first_bytes_and_the_loop_still_gives_all_of_them` freed one stream twice, and are fixed. By reading, that is a fault of the tests alone. They were not run on the code before this session.
-- An upload is never written to disk by the parse: `multipart.rs` was read, and it has one buffer of a wire chunk.
-- Green: all tests with `request::`, `multipart::`, `byte_source::`, `xml::` and `mime::` of `nvs-stdlib`, the build, clippy and `bun nv security-claims --check`.
-- Not run: the other tests of `nvs-stdlib`, a served request, a release build, Linux and macOS.
-- `bun nv site --check changes` is red with 120 older lines, which the goal's end settles. It names neither new entry.
+- `File::read`, `readBytes` and `readLine` passed the limit by up to 3.1 MB with a file of 6 MB. A range of a file and a pipe read whole passed it by up to 7.3 MB. Each asked for the next piece while its `Vec` doubled.
+- `read_up_to` (`byte_source.rs`) is the one reader now. It asks for the whole new block, and sizes the second block from the file. `readLine` uses `regex::grow_bytes`.
+- `shuffle` and `sample` had no ask for their slots and passed the limit by up to 5.2 MB with 400,000 numbers. `slots`, `sample_from` and `drawn` (`random.rs`) ask now.
+- Both are judged no hole: the limit or the array bounds each pass, and no request keeps the memory. So neither entry has a vector. The register has two new guarded rows.
+- `a_read_of_a_large_file_stops_at_the_memory_limit`, `a_reader_of_an_open_file_stops_at_the_memory_limit` and `a_draw_from_a_large_list_stops_at_the_memory_limit` were red on the old code.
+- **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow took 1.1 MB past the limit in `drawn`. So a builder asks with `affordable` first and stops there.
+- Green: the tests of `byte_source.rs`, `io.rs`, `zip.rs`, `storage.rs`, `mime.rs`, `hash.rs` and `random.rs`, the build, clippy and `bun nv security-claims --check`.
+- `bun nv site --check changes` was not run. An earlier session saw it red with 120 older lines, which the goal's end settles.
 
 No confirmed hole is open. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
-The nightly run 51927159047 is on `7d05d59a4c`, and its one red test is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 is recorded to fix it on the local `main`, which was not pushed when an earlier session looked. So the sweep names the run until a push.
+The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. This session looked, and that commit is not on `origin/main`. So the sweep names the run until a push.
 
 What earlier sessions did and did not run is in § *The record for the full gate*, which the pack does not print. Stage 10 reads it.
 
@@ -1456,12 +1456,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/random.rs:861`.
-  - `sample_from` and `slots` (`:677`) of `random.rs`: by reading, each is smaller than its array. `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`)
-    by the node it reads. None was run, and each is likely no hole. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
-  - Not searched: `Vec::with_capacity` with no ask outside `arr.rs`, and hash tables in the other crates.
+- [ ] **The copies that cross into an extension never ask.** Start at `crates/nvs-cli/src/extensions.rs:1354`. By reading, `crossed` copies each argument, text, `bytes` and array with no ask, and the guest then has its own copy.
+  `read_sources` (`:1270`) does the same for a `bytes` source, while a file there is asked for twice its size. `reads` (`:879`) copies the range a guest names of a lent `bytes` value, after `memory_spent` alone. None was run. Write the test first. `tests/limit.rs` is of `nvs-stdlib`, so `nvs-cli` needs a loop of its own.
+- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
+  - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
+  - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
-- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/byte_source.rs:400`: `keep` and `range_of` for a file that cannot seek and for `bytes` were not checked for an ask. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/storage.rs:604`: `Core\Storage::list` keeps each name of a folder with no ask. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+  - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. Of `io.rs`, only the readers of an open file are done. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
     `a_table_of_a_search_stops_at_the_memory_limit` (`str.rs`) is the shape to copy. `OwnedValue` has `text(&str)` and `From<NvsArray>`, and `clone().into_raw()` gives a reference to put into a table.
