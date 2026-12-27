@@ -2826,9 +2826,12 @@ impl LineReader {
             if limit != 0 && held >= limit {
                 return Err(LinesStop::Over(held.saturating_add(1)));
             }
-            if !nvs_runtime::budget::affords(LINES_CHUNK) {
+            // The whole new block, because the old one is there until its bytes are moved.
+            let grown = (held + LINES_CHUNK).max(self.buffer.capacity().saturating_mul(2));
+            if !nvs_runtime::budget::affords(grown) {
                 return Err(LinesStop::Memory);
             }
+            self.buffer.reserve_exact(grown - held);
         }
         self.buffer.resize(held + LINES_CHUNK, 0);
         let read = loop {
@@ -7685,6 +7688,34 @@ mod tests {
             text < 1 << 20 && bytes < 1 << 20 && line < 1 << 20,
             "past the limit: `read` {text} bytes, `readBytes` {bytes}, `readLine` {line}"
         );
+    }
+
+    /// `Core\IO::lines` asks for the block its buffer grows into, not for the next read alone. So
+    /// a file of one long line ends the walk at the memory limit.
+    // covers: Core\IO::lines
+    #[cfg_attr(miri, ignore = "reads megabytes 16 times")]
+    #[test]
+    fn a_long_line_of_a_file_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        let (_dir, path) = scratch("lines-limit.txt");
+        std::fs::write(&path, vec![b'x'; 12 << 20]).expect("a file of one long line");
+        let past = most_past_the_limit_in(|ctx| {
+            let key = ctx.hold_open_reader(Box::new(LineReader {
+                file: std::fs::File::open(&path).expect("the file opens"),
+                path: path.clone(),
+                buffer: Vec::new(),
+                start: 0,
+                searched: 0,
+                offset: 0,
+                ended: false,
+            }));
+            if let Ok(Some(line)) = lines_step(ctx, key) {
+                let_go(line);
+            }
+            drop(ctx.take_open_reader(key));
+        });
+        assert!(past < 1 << 20, "past the limit: {past} bytes");
     }
 
     /// `Core\IO\File::readLine` on `handle`: the line it returned, `None` at the end of the

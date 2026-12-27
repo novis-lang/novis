@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\IO::lines"
+      ],
+      "text": "`Core\\IO::lines` now checks the `memory` limit for the whole memory that a long line needs. Before, a file from a visitor with one very long line could make a request use about twice its limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Queue::push"
       ],

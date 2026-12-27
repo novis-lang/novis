@@ -13932,6 +13932,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/io.rs",
+      "path": "the line that a walk over the lines of a file keeps is counted against the memory limit before its buffer grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/io.rs::a_long_line_of_a_file_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/json.rs",
       "path": "the pointer of a JSON walk, its copy of a chunk, and the sets of keys and lists that a JSON read keeps are counted against the memory limit before they grow",
       "state": "guarded",
