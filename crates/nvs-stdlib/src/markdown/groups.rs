@@ -26,17 +26,19 @@
 //!
 //! # A later group is parsed where the whole one was
 //!
-//! The whole document's parse reads a later group in body mode, after its
-//! first group fixed the quirks mode. [`Written`] parses each later group
-//! behind the first group's leading doctype and a `<body>` tag, so the parser
-//! is in the same mode, and rebuilds it with
-//! [`crate::html::rebuilt_in_body`], which keeps its leading whitespace. A
-//! group the rebuild leaves empty, such as a lone declaration, does not count
+//! The whole document's parse reads a later group in body mode. [`Written`]
+//! parses each later group behind a `<body>` tag, so the parser is in the same
+//! mode, and [`settled`] keeps its leading whitespace. A group needs no copy
+//! of the document's doctype, because the sanitizer's parse is in no-quirks
+//! mode whatever a doctype says. One copy per group would cost the length of
+//! the doctype times the number of groups.
+//!
+//! A group the rebuild leaves empty, such as a lone declaration, does not count
 //! as the first: the whole parse drops whitespace up to its first element, so
 //! the group after it is written as the document's start.
 //!
 //! **What it spends:** past `toHtml`'s own state, one group's tree and source,
-//! the raw HTML tokenizer's open element names, and the first group's doctype.
+//! and the raw HTML tokenizer's open element names.
 
 use nvs_runtime::Fault;
 
@@ -522,15 +524,12 @@ fn tag(text: &str, from: usize, scan: &mut Scan) -> Option<(String, usize, bool)
 }
 
 /// How each group's tree is written: up to the first one that writes
-/// anything, as `toHtml` writes a whole document, and each later one behind
-/// the first doctype.
+/// anything, as `toHtml` writes a whole document, and each later one as text
+/// that goes on from it.
 #[derive(Clone, Default)]
 pub(super) struct Written {
     /// Whether a group has written any HTML.
     started: bool,
-    /// The first doctype a group's source starts with, after whitespace and
-    /// comments, before any group wrote HTML, or nothing.
-    doctype: String,
 }
 
 impl Written {
@@ -548,13 +547,8 @@ impl Written {
         member: &str,
     ) -> Result<String, Fault> {
         let out = source_with(tree, rebuild);
-        let first = !self.started;
-        if first && self.doctype.is_empty() {
-            leading_doctype(&out).clone_into(&mut self.doctype);
-        }
         let html = if rebuild {
-            let head = (!first).then_some(self.doctype.as_str());
-            trusted.spliced(settled(&out, head, member)?)
+            trusted.spliced(settled(&out, self.started, member)?)
         } else {
             trusted.spliced(out)
         };
@@ -563,29 +557,6 @@ impl Written {
         // document's parse drops the whitespace that follows such a group.
         self.started |= !html.is_empty();
         Ok(html)
-    }
-}
-
-/// The doctype `source` starts with, after whitespace and comments, which is
-/// the one that sets the parser's quirks mode. Empty when there is none.
-fn leading_doctype(source: &str) -> &str {
-    let mut rest = source;
-    loop {
-        rest = rest.trim_start_matches(['\t', '\n', '\u{C}', '\r', ' ']);
-        if let Some(comment) = rest.strip_prefix("<!--") {
-            let Some(end) = comment_end(comment) else {
-                return "";
-            };
-            rest = &comment[end..];
-            continue;
-        }
-        let doctype = rest
-            .get(..9)
-            .is_some_and(|start| start.eq_ignore_ascii_case("<!doctype"));
-        if !doctype {
-            return "";
-        }
-        return rest.find('>').map_or("", |end| &rest[..=end]);
     }
 }
 

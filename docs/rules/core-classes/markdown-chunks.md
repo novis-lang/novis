@@ -12,8 +12,9 @@ header only after a paragraph, and alone it would be indented code. A document t
 opened, and an end tag closes only the innermost one it names. A `script` is read with the parser's
 escape states, so a `</script>` after `<!--` and a nested `<script>` does not end it. A comment, a raw-text element or a tag
 left unfinished when Markdown output follows ends every later boundary. A group after the first is
-rebuilt behind the first group's leading doctype and a `<body>` tag, with its leading whitespace kept,
-so the parser reads it in the mode and place the whole document's parse did. The tokenizer keeps a
+rebuilt behind a `<body>` tag, with its leading whitespace kept, so the parser reads it in the place the
+whole document's parse did. It gets no copy of the document's doctype: the sanitizer's parse is in
+no-quirks mode for every document, and a copy per group would cost the doctype's length each time. The tokenizer keeps a
 group open after a `<p>` and every other element the parser closes on its own, so a document with
 many unclosed `<p>` tags in raw HTML is one group: correct, and costing that document its whole text.
 

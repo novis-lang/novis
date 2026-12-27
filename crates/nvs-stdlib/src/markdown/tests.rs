@@ -1552,6 +1552,29 @@ fn a_list_nested_far_past_512_renders_on_a_small_stack() {
     assert!(depth(&parse(&out)) <= OPEN_ELEMENTS_CAP);
 }
 
+/// The text a `heading` callback gets is read out of a tree that nothing has
+/// flattened yet, so reading it must not recurse either.
+#[test]
+#[cfg_attr(miri, ignore = "renders 20,000 levels, which Miri takes minutes for")]
+fn a_heading_nested_far_past_512_is_read_on_a_small_stack() {
+    let calls = std::thread::Builder::new()
+        .stack_size(1 << 20)
+        .spawn(|| {
+            let mut hooks = Hooks {
+                heading: Some(Box::new(|_, _| Answer::Null)),
+                ..Hooks::default()
+            };
+            let markdown = format!("# {}x{}\n", "_a ".repeat(20_000), " a_".repeat(20_000));
+            rendered_by(&markdown, &mut hooks);
+            hooks.calls
+        })
+        .expect("a thread")
+        .join()
+        .expect("no stack overflow");
+    let text = format!("{}x{}", "a ".repeat(20_000), " a".repeat(20_000));
+    assert_eq!(calls, [format!("heading 1 {text}")]);
+}
+
 /// Asserts that each of `documents`, rendered, written back by `fromHtml` and
 /// rendered again, keeps its meaning, and that `fromHtml` gives the same
 /// Markdown from that Markdown's own HTML.

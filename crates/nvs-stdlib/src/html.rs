@@ -2620,16 +2620,17 @@ const SETTLING_PASSES: usize = 3;
 /// open is copied into each block. [`most_copied`] bounds the copies of each
 /// pass by the length of `document`, so the answer grows in proportion to it.
 ///
-/// With `head`, `document` continues one written before it: each pass parses
-/// `head`, `<body>` and the text, and the whitespace the text starts with is
-/// kept. `Core\Markdown::toHtmlEach` rebuilds each block group after the
-/// first this way.
+/// With `continued`, `document` goes on from one written before it: each pass
+/// parses `<body>` and the text, and the whitespace the text starts with is
+/// kept. The doctype of that earlier text is not needed, because this parse is
+/// in no-quirks mode whatever a doctype says. `Core\Markdown::toHtmlEach`
+/// rebuilds each block group after the first this way.
 ///
 /// # Errors
 ///
 /// A [`Fault::Fatal`] naming `member` when a tree would pass the limit.
-pub(crate) fn settled(document: &str, head: Option<&str>, member: &str) -> Result<String, Fault> {
-    settled_with(None, document, head, member)
+pub(crate) fn settled(document: &str, continued: bool, member: &str) -> Result<String, Fault> {
+    settled_with(None, document, continued, member)
 }
 
 /// [`settled`], polling `ctx`'s deadline in every parse where there is one.
@@ -2641,20 +2642,24 @@ pub(crate) fn settled(document: &str, head: Option<&str>, member: &str) -> Resul
 fn settled_with(
     ctx: Option<&nvs_runtime::Ctx>,
     document: &str,
-    head: Option<&str>,
+    continued: bool,
     member: &str,
 ) -> Result<String, Fault> {
-    let mut text = match head {
-        Some(head) => format!("{head}<body>{document}"),
-        None => document.to_owned(),
+    let placed = |text: String| {
+        if continued {
+            format!("<body>{text}")
+        } else {
+            text
+        }
     };
+    let mut text = placed(document.to_owned());
     let copies = most_copied(text.len());
     let mut pass = 1;
     loop {
         let (tree, moved) = caught(ctx, || parsed_in_page_noting(ctx, &text, copies), member)?;
         let (mut built, unwrapped) = rebuilt_noting(&tree);
         drop(tree);
-        if head.is_none() {
+        if !continued {
             without_leading_whitespace(&mut built);
         }
         let out = source(&built);
@@ -2662,10 +2667,7 @@ fn settled_with(
             return Ok(out);
         }
         pass += 1;
-        text = match head {
-            Some(head) => format!("{head}<body>{out}"),
-            None => out,
-        };
+        text = placed(out);
     }
 }
 
@@ -2729,7 +2731,7 @@ nvs_runtime::nvs_helper! {
     /// been bypassed was.
     fn nvs_core_html_sanitize(ctx, args: [1]) {
         let document = crate::string_arg(&args[0], r"`Core\Html::sanitize`'s `$document`")?;
-        let out = settled_with(Some(&*ctx), document, None, r"Core\Html::sanitize")?;
+        let out = settled_with(Some(&*ctx), document, false, r"Core\Html::sanitize")?;
         Ok(crate::instance::build(
             &MARKUP,
             [Value::text(&out)],
@@ -2866,7 +2868,7 @@ mod tests {
             (blank.clone(), ""),
         ] {
             assert_eq!(
-                settled(&document, None, "a test").ok().as_deref(),
+                settled(&document, false, "a test").ok().as_deref(),
                 Some(cleaned)
             );
         }
@@ -4105,7 +4107,7 @@ mod tests {
         // in the answer itself.
         const WRAPPER: &[&str] = &["html", "head", "body"];
 
-        let cleaned = |document: &str| settled(document, None, "the corpus").expect("no limit");
+        let cleaned = |document: &str| settled(document, false, "the corpus").expect("no limit");
 
         // What failed rather than what printed: a crate the language server
         // links may write to neither stream, so the detail a counting test owes
@@ -4506,8 +4508,8 @@ mod tests {
                 format!("{divs}<table><td><table><td>x"),
                 format!("{divs}<table><caption>x<col><tr><th>y"),
             ] {
-                let once = settled(&document, None, "a test").expect("no memory limit");
-                let again = settled(&once, None, "a test").expect("no memory limit");
+                let once = settled(&document, false, "a test").expect("no memory limit");
+                let again = settled(&once, false, "a test").expect("no memory limit");
                 assert!(
                     once == again,
                     "{open} open and then {}",
@@ -4527,7 +4529,7 @@ mod tests {
         let title = "t".repeat(4 * BLOCKS);
         for block in ["<p>x", "<p>x</b>", "<p><i>x</b>"] {
             let document = format!("<b title={title}>{}", block.repeat(BLOCKS));
-            let clean = settled(&document, None, "a test").expect("no memory limit");
+            let clean = settled(&document, false, "a test").expect("no memory limit");
             // A block's own tags are at most 14 bytes, and the copies are bounded.
             let most = document.len() + 14 * BLOCKS + 3 * most_copied(document.len());
             assert!(
@@ -4540,7 +4542,7 @@ mod tests {
         }
         // A short document is far from the limit: each paragraph keeps the title.
         let short = format!("<p><b title=a>x</p>{}", "<p>x</p>".repeat(20));
-        let clean = settled(&short, None, "a test").expect("no memory limit");
+        let clean = settled(&short, false, "a test").expect("no memory limit");
         assert_eq!(clean, "<p><b title=\"a\">x</b></p>".repeat(21));
     }
 
@@ -4555,8 +4557,8 @@ mod tests {
                 "<a href=\"/a\">{}x<a href=\"/b\">y</a> <a href=\"/c\">z</a>",
                 "<div>".repeat(blocks)
             );
-            let clean = settled(&document, None, "a test").expect("no memory limit");
-            let again = settled(&clean, None, "a test").expect("no memory limit");
+            let clean = settled(&document, false, "a test").expect("no memory limit");
+            let again = settled(&clean, false, "a test").expect("no memory limit");
             assert_eq!(again, clean, "{blocks} blocks");
             assert!(clean.contains("<a href=\"/b\">y</a>"), "{clean}");
         }

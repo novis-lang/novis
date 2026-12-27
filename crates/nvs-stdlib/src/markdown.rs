@@ -1590,11 +1590,20 @@ impl<'a, 'h> Renderer<'a, 'h> {
 
 /// The character data under `node`, appended to `out`. A [`RAW_SOURCE`]
 /// node is markup, so it adds nothing.
+///
+/// The open nodes are on the heap. A heading may nest as many elements as its
+/// text has marks, and nothing has flattened them yet, so a call per level
+/// would overflow the stack and end the process.
 fn text_of(node: &Parsed, out: &mut String) {
-    for child in &node.children {
+    let mut open = vec![node.children.iter()];
+    while let Some(children) = open.last_mut() {
+        let Some(child) = children.next() else {
+            open.pop();
+            continue;
+        };
         match child.kind {
             Kind::Text if child.name.is_empty() => out.push_str(&child.text),
-            Kind::Element | Kind::Document => text_of(child, out),
+            Kind::Element | Kind::Document => open.push(child.children.iter()),
             _ => {}
         }
     }
@@ -1690,7 +1699,7 @@ pub(crate) fn rendered_with(
         return Ok(trusted.spliced(out));
     }
     drop(tree);
-    let out = settled(&out, None, member)?;
+    let out = settled(&out, false, member)?;
     hooks.poll_deadline(member)?;
     Ok(trusted.spliced(out))
 }

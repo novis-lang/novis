@@ -1,0 +1,11 @@
+<?nvs
+// Attack: a Markdown text starts with a very long doctype, and many short parts with HTML follow.
+// The time to convert it should grow in step with its length, so it should finish quickly.
+
+string $text = '<!DOCTYPE ' . Core\Str::repeat('a', 160000) . ">\n\n" . Core\Str::repeat("<b>x</b>\n\n", 16000);
+array<bytes> $pieces = [$text as bytes];
+uint $parts = 0;
+foreach (Core\Markdown::toHtmlEach($pieces) as Core\Html\Markup $part) {
+    $parts = $parts + 1;
+}
+echo $parts > 15000 ? "converted\n" : "too few parts\n";

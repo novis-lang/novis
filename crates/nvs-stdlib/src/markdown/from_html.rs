@@ -1233,7 +1233,7 @@ fn html_block(node: &Parsed) -> Result<String, Fault> {
     if let Some(end) = end {
         out.push_str(&end);
     }
-    let out = one_line(&settled(&out, None, MEMBER)?);
+    let out = one_line(&settled(&out, false, MEMBER)?);
     work(out.len());
     Ok(out)
 }
