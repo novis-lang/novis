@@ -370,7 +370,9 @@ fn record(
 ///
 /// # Errors
 ///
-/// Whatever [`Ctx::write_bounded_record`] returns for a configured target that fails.
+/// Whatever [`Ctx::write_bounded_record`] returns for a configured target that fails, and
+/// `OutOfMemory` where the request's memory limit refuses the copy of `message`. The request then
+/// stops at its next poll.
 pub fn extension_line(
     ctx: &mut Ctx,
     level: Level,
@@ -381,7 +383,11 @@ pub fn extension_line(
         return Ok(());
     }
     let mut record = Record::at(level);
-    record.envelope.message = Some(Rendered::new(message));
+    let plan = nvs_render::text::plan(message);
+    if !nvs_runtime::budget::affords(plan.written_len()) {
+        return Err(std::io::ErrorKind::OutOfMemory.into());
+    }
+    record.envelope.message = Some(Rendered::of(&plan));
     record.envelope.fields = vec![(
         "channel".to_owned(),
         Node::Scalar(nvs_render::Scalar::Str {
@@ -1290,6 +1296,30 @@ mod tests {
                 });
                 if past > LENGTH / 16 {
                     found.push(format!("{name}, {format}: {past}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
+    }
+
+    /// The copy of an extension's log line asks the memory limit first. A
+    /// control character is written three times as long as it is.
+    #[test]
+    fn a_line_of_an_extension_stops_at_the_memory_limit() {
+        const LENGTH: usize = 1 << 20;
+        let mut found = Vec::new();
+        for format in ["json", "text"] {
+            let config = crate::tests::granting(&format!("[log]\nformat = \"{format}\"\n"));
+            for character in ["a", "\u{1}", "\""] {
+                let message = character.repeat(LENGTH);
+                let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+                    ctx.set_diagnostic_sink(OutputSink::Sink);
+                    // A record of the last second is not written again.
+                    floor::expire_log_windows();
+                    let _ = super::extension_line(ctx, Level::Error, "Shop\\Lists", &message);
+                });
+                if past > LENGTH / 16 {
+                    found.push(format!("{character:?}, {format}: {past}"));
                 }
             }
         }

@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "A line that an extension writes to the log now checks the `memory` limit before it is copied. Before, an extension that logs long texts from a visitor could make a request use more memory than its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "lang:errors/an-uncaught-throw",
         "directive:log.handler"
       ],

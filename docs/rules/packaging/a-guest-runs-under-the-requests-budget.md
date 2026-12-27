@@ -22,7 +22,8 @@ memory limit, and nothing is allocated.
 its ceiling — a logged line it holds until the call returns, a crossing value, an import that
 allocated — the next tick ends the call at the memory limit. So every import, present and future, is
 bounded without a charge of its own: between two ticks of 1 ms a guest makes the host allocate at
-most what its imports allocate in that time, which for the log is the lines it writes in 1 ms. A
+most what its imports allocate in that time, and a logged line
+asks first, so one past the limit is not kept. A
 send or a read the guest asks for after the crossing is answered with a failure and does nothing,
 and that answer wakes the guest, so a guest waiting on the host meets the same tick. Each
 instance's resource table holds at most `nvs_ext::handle::MOST` streams, pollables and descriptors,

@@ -13642,6 +13642,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-cli/src/extensions.rs",
+      "path": "each line that a guest logs is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::the_lines_a_guest_logs_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/log.rs::a_line_of_an_extension_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",

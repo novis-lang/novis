@@ -952,10 +952,19 @@ impl Budget for Spent {
         nvs_runtime::budget::headroom().map(|bytes| u64::try_from(bytes).unwrap_or(u64::MAX))
     }
 
+    /// A line the request has no room for is not kept. The refusal is recorded, so the next epoch
+    /// tick ends the guest's call as the memory limit.
     fn log(&self, level: Level, channel: &str, message: &str) {
-        self.lines
-            .lock()
-            .push((level, channel.to_owned(), message.to_owned()));
+        let mut lines = self.lines.lock();
+        // A full list moves to a block of twice its size.
+        let list = if lines.len() == lines.capacity() {
+            lines.capacity().max(4) * 2 * size_of::<(Level, String, String)>()
+        } else {
+            0
+        };
+        if nvs_runtime::budget::affords(list + channel.len() + message.len()) {
+            lines.push((level, channel.to_owned(), message.to_owned()));
+        }
     }
 
     fn wall_clock(&self) -> Duration {
@@ -2396,6 +2405,23 @@ mod tests {
             past
         };
         (1..=16).map(|step| past(step << 20)).max().unwrap_or(0)
+    }
+
+    /// `rule:packaging/a-guest-runs-under-the-requests-budget`: each line a guest logs waits in
+    /// the budget until the call returns, so its copy asks the request's memory limit first.
+    #[test]
+    fn the_lines_a_guest_logs_stop_at_the_memory_limit() {
+        let long = "a".repeat(1 << 20);
+        for (message, count) in [(long.as_str(), 64), ("", 400_000)] {
+            let past = most_past_the_limit(|ctx| {
+                let spent = Spent::of(ctx);
+                for _ in 0..count {
+                    spent.log(super::Level::Debug, "Shop\\Lists", message);
+                }
+                assert!(spent.memory_spent(), "the next tick ends the guest's call");
+            });
+            assert!(past < 64 << 10, "{past} bytes past the memory limit");
+        }
     }
 
     /// `rule:packaging/a-guest-runs-under-the-requests-budget`: every copy of an argument that
