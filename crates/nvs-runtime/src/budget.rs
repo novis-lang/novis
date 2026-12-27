@@ -2023,6 +2023,29 @@ pub fn affords(bytes: usize) -> bool {
     false
 }
 
+/// [`affords`] for the store of an array, which grows piece by piece: `false`
+/// too for a request that was already refused an allocation, where `bytes` is
+/// not zero.
+///
+/// An array asks for the difference between its new store and its old one. So
+/// an array that was refused its whole room at once could still afford each
+/// small growth, and it would copy its entries until the old store beside the
+/// new one passed the ceiling.
+///
+/// [`Reporting`]'s reserve, a [`Detached`] bracket and an uncapped request are
+/// exempt, as they are from [`affords`]. The cost is one thread-local read for
+/// each growth, and nothing for a write into room that is there.
+#[must_use]
+pub(crate) fn affords_store(bytes: usize) -> bool {
+    if !affords(bytes) {
+        return false;
+    }
+    bytes == 0
+        || !refused()
+        || REPORTING.with(Cell::get)
+        || with_counters(|c| c.ceiling.get() == 0 || c.detaching.get())
+}
+
 /// Whether the running request can afford the block a vector of `len` items
 /// moves into when `more` items of `size` bytes are added to it, and [`affords`]'
 /// refusal where it cannot. `true` with no question where they fit `capacity`.

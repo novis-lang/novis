@@ -3,6 +3,22 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:types/array-t"
+      ],
+      "text": "When Novis frees an array with string keys, it no longer uses extra memory. Before, a large array could go past the `memory` limit for a moment while it was freed."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Arr::slice",
+        "Core\\Arr::flip",
+        "Core\\Arr::replaceRange"
+      ],
+      "text": "`Core\\Arr::slice`, `flip` and `replaceRange` now stop when their result does not fit the `memory` limit. Before, they continued to copy and could use more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\IO::walk"
       ],
       "text": "`Core\\IO::walk` now checks the `memory` limit before it reads the patterns of `skip`. Before, a very long list could use more than the limit."

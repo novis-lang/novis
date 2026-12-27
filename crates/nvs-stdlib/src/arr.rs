@@ -4367,7 +4367,7 @@ nvs_runtime::nvs_helper! {
     ///
     /// A sole subject takes its old keys as values and the new keys in its
     /// own storage, and its index is rebuilt in the same table.
-    fn nvs_core_arr_flip(_ctx, args: [1])-> Vec<NvsStr>, owns NvsArray {
+    fn nvs_core_arr_flip(_ctx, args: [1])-> (Vec<NvsStr>, Vec<Value>), owns NvsArray {
         // Unreachable from source: an `array<int|uint|string>` parameter, refused
         // at the checker — [`nvs_core_arr_count`]'s guard states the
         // judgement. The *element* rule is a different question and the guard
@@ -4381,9 +4381,12 @@ nvs_runtime::nvs_helper! {
         })?;
         let subject = borrowed(array);
 
-        // The new keys, and the old ones that `apply` keeps beside them.
+        // The new keys, and the old ones that `apply` keeps beside them. Both
+        // lists are made here, because the text of the new keys may use the
+        // room that was asked for. `old` stays empty until `apply`.
         let kept = size_of::<NvsStr>() + size_of::<Value>();
         ask(subject.count().saturating_mul(kept), "flip")?;
+        let old = Vec::with_capacity(subject.count());
         let mut keys = Vec::with_capacity(subject.count());
         let mut from = 0usize;
         while let Some(slot) = subject.next_slot(from) {
@@ -4393,11 +4396,11 @@ nvs_runtime::nvs_helper! {
             keys.push(NvsStr::new(&key_bytes(&value, "flip")?));
             from = slot + 1;
         }
-        Ok(keys)
-    } apply(keys, subject) {
+        Ok((keys, old))
+    } apply(plan, subject) {
         // The old keys become the values. Each `key_at` gives a fresh
         // reference, which the array takes over.
-        let mut old = Vec::with_capacity(keys.len());
+        let (keys, mut old) = plan;
         let mut at = subject.next_slot(0);
         while let Some(slot) = at {
             #[expect(clippy::disallowed_methods, reason = "an array key is a `string`")]
@@ -11781,5 +11784,47 @@ mod tests {
             ("sort", sort, &[list, none, ascending, none, no]),
             ("sort by", sort, &[list, by, ascending, none, no]),
         ]);
+    }
+
+    /// Calls the members that build a result of a known size from `subject`.
+    /// The test shares it, so none of them changes it in place.
+    fn a_refused_result_stops_at_the_limit(subject: Value) {
+        let (none, yes) = (Value::null(), Value::bool(true));
+        let (one, two) = (Value::int(1), Value::int(2));
+        let slice = super::nvs_core_arr_slice::HELPER;
+        let replace = super::nvs_core_arr_replace_range::HELPER;
+        let reverse = super::nvs_core_arr_reverse::HELPER;
+        each_stops_at_the_limit(&[
+            ("slice", slice, &[subject, one, none, yes]),
+            ("flip", super::nvs_core_arr_flip::HELPER, &[subject]),
+            ("replaceRange", replace, &[subject, one, two, subject]),
+            ("keys", super::nvs_core_arr_keys::HELPER, &[subject]),
+            ("values", super::nvs_core_arr_values::HELPER, &[subject]),
+            ("reverse", reverse, &[subject, yes]),
+        ]);
+    }
+
+    /// A result whose room the memory limit refused does not grow piece by
+    /// piece afterwards, where the subject is a list.
+    // covers: Core\Arr::slice, Core\Arr::flip, Core\Arr::replaceRange
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_refused_result_of_a_list_stops_at_the_memory_limit() {
+        let (numbers, _) = numbers_and_a_namer();
+        a_refused_result_stops_at_the_limit(numbers.get());
+    }
+
+    /// The same where the subject is a map with string keys.
+    // covers: Core\Arr::slice, Core\Arr::flip, Core\Arr::replaceRange
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_refused_result_of_a_map_stops_at_the_memory_limit() {
+        let mut named = NvsArray::new();
+        for entry in 0..1 << 16 {
+            let key = NvsStr::new(format!("k{entry}").as_bytes());
+            named.set(key, Value::int(entry));
+        }
+        let named = OwnedValue::from(named);
+        a_refused_result_stops_at_the_limit(named.get());
     }
 }

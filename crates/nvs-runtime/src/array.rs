@@ -1101,7 +1101,7 @@ impl Table {
     }
 
     /// Empties the table, handing back every value it held for the caller to
-    /// release — [`dismantle`]'s half of freeing an array. Each key is an
+    /// store again or release, as [`Table::rekey`] does. Each key is an
     /// ordinary string owning no Novis value, so dropping the storage frees the
     /// keys directly.
     fn take_values(&mut self) -> Vec<Value> {
@@ -2238,7 +2238,9 @@ impl NvsArray {
     ///
     /// The ask is made whatever it costs, zero included: a balance already
     /// past the ceiling is a request that is over, and a write it makes after
-    /// that is one it is not entitled to however little it would take.
+    /// that is one it is not entitled to however little it would take. For the
+    /// same reason a request that was refused once grows no array
+    /// ([`crate::budget::affords_store`]).
     #[must_use]
     pub fn affords_write(&self) -> bool {
         let table = self.header().table.borrow();
@@ -2247,7 +2249,7 @@ impl NvsArray {
         } else {
             size_of::<ArrayHeader>().saturating_add(table.separation_cost().saturating_mul(2))
         };
-        crate::budget::affords(ask)
+        crate::budget::affords_store(ask)
     }
 
     /// [`Self::affords_write`] for a write from Rust, asked only where the
@@ -3514,7 +3516,12 @@ pub(crate) unsafe fn drop_one(ptr: *mut ArrayHeader) -> bool {
 /// held to `work` rather than releasing it here — see [`crate::release`].
 ///
 /// Each entry's *key* is an ordinary string, which owns no Novis value, so
-/// dropping the entry vector frees the keys directly.
+/// dropping the entry frees the key directly.
+///
+/// The values are read out of the store itself, so freeing an array allocates
+/// nothing for them. A copy beside the store would be 16 bytes for each entry
+/// of a map, taken at the moment a request at its memory limit gives memory
+/// back.
 ///
 /// # Safety
 ///
@@ -3539,8 +3546,8 @@ pub(crate) unsafe fn dismantle(ptr: *mut ArrayHeader, work: &mut crate::release:
                   allocation; it was produced by `Box::leak` in `NvsArray::new`"
     )]
     let boxed = unsafe { Box::from_raw(ptr) };
-    let values = boxed.table_mut().take_values();
-    for value in values {
+    let shape = std::mem::replace(&mut boxed.table_mut().shape, Shape::Packed(VecDeque::new()));
+    let mut step = |value: Value| {
         #[expect(
             unsafe_code,
             reason = "the array owned exactly one reference to each value it \
@@ -3548,6 +3555,14 @@ pub(crate) unsafe fn dismantle(ptr: *mut ArrayHeader, work: &mut crate::release:
         )]
         if let Some(dying) = unsafe { crate::release::step_field(value) } {
             work.push(dying);
+        }
+    };
+    match shape {
+        Shape::Packed(values) => values.into_iter().for_each(&mut step),
+        Shape::Hashed(hashed) => {
+            for entry in hashed.entries.into_iter().flatten() {
+                step(entry.value);
+            }
         }
     }
 }
@@ -6417,6 +6432,52 @@ mod tests {
             drop(current);
         }
         assert!(refused > 1, "some limits stopped the spread");
+    }
+
+    /// Freeing a map or a list makes no second store for its values, so an
+    /// array freed at the memory limit does not pass it.
+    #[test]
+    fn freeing_an_array_allocates_nothing() {
+        let mut map = NvsArray::new();
+        let mut list = NvsArray::new();
+        for at in 0..100 {
+            map.set(key(&format!("name{at}")), Value::text("a stored string"));
+            list.append(Value::text("a stored string"));
+        }
+        let before = allocated_bytes();
+        drop(map);
+        drop(list);
+        assert_eq!(allocated_bytes(), before);
+    }
+
+    /// After a refusal an array takes a write into room it has and never grows,
+    /// however small the growth is. A report and a store of the process still
+    /// grow theirs, because neither is the request's to be refused.
+    #[test]
+    fn an_array_of_a_refused_request_grows_only_for_a_report_or_a_store() {
+        let mut ctx = crate::Ctx::buffered();
+        ctx.set_memory_limit(1 << 20);
+        let mut roomy = NvsArray::with_capacity(4);
+        let mut refused = NvsArray::with_capacity(1 << 20);
+        assert!(crate::budget::refused(), "the room is past the limit");
+
+        roomy.append(Value::int(1));
+        refused.append(Value::int(1));
+        assert_eq!((roomy.count(), refused.count()), (1, 0));
+
+        {
+            let _report = crate::budget::Reporting::begin();
+            refused.append(Value::int(1));
+        }
+        assert_eq!(refused.count(), 1, "a report grows its array");
+
+        let mut stored = NvsArray::new();
+        {
+            let _process = crate::budget::Detached::begin();
+            stored.append(Value::int(1));
+            assert_eq!(stored.count(), 1, "a store grows its array");
+            drop(stored);
+        }
     }
 
     /// `$a = [...$a, 9]`: an owned spread of a list with no other holder is
