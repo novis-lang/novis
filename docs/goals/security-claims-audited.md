@@ -1679,11 +1679,22 @@ The session before it:
 
 Four new tests ran by name and are green: `a_described_exchange_stops_at_the_memory_limit`, `a_message_stops_at_the_memory_limit_before_it_is_copied`, `the_headers_of_a_call_stop_at_the_memory_limit` and `a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows`. The first three were red on the old code. The last one has no red run, because it tests new functions.
 
+**A received frame, a refused offer and a long path of a file transfer.** All are judged bugs and no holes, so their entry has no vector: a message from a visitor went past the limit once, by less than `max_message`, and the program writes the other two.
+
+- `Framed::receive_or` (`crates/nvs-server/src/socket.rs`) asks before it copies a message out of the codec, and `Core\Socket::receive` ends with the limit's `FATAL`. On the old code a message of 1 MiB went 524,206 bytes past a limit with room for half of the copy. `a_received_message_stops_at_the_memory_limit_before_it_is_copied` was red and is green.
+- The error of `offers` quotes at most 64 bytes, through `nvs_runtime::quoted`. `judge` (`file_transfer/mod.rs`) refuses a path over 4,096 bytes. The new row "a refused protocol" of `a_close_and_the_offered_protocols_stop_at_the_memory_limit` and `a_path_over_the_longest_one_is_refused_before_it_is_copied` are green. Neither ran on the old code.
+- The lines that a reload prints go through the new macro `announce!` of `nvs-cli`, which ignores a failed write. This has no test: only the build and clippy checked it.
+- Three older tests ran by name and are green: the two bounds of a frame and a message, and `receive_reports_a_failed_socket_as_a_throw`. Not run: every other test. No test is known to be red. `changed_metrics_and_trace_blocks_rebuild_their_exporters` (`live_config.rs`) and the conformance cases of file transfers reach the changed code. The proofs and stamps of the named members may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
+
+**A received frame, a refused offer and a long file-transfer path are bounded.** All three are judged bugs and no holes. The details, the tests and what was not run are at the end of § *The record for the full gate*. The three new or changed tests, clippy and `bun nv security-claims --check` are green. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+
+The session before it:
 
 **A sent frame, a long URL and the input of a child ask before they are copied.** It ended the search in `http/socket.rs` and `http.rs` for the cause of the socket's hole.
 
@@ -1705,11 +1716,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the rest of the search for the cause of the socket's hole**, a text of the program copied by `to_owned`, `to_vec` or `into` for another crate. Start at `crates/nvs-server/src/socket.rs:439`. Each was read in part and not run.
-  - A frame from a visitor is copied once more by `to_owned` and `to_vec` there, and again into its value. The size of one message has a limit, and whether each copy is counted before it is made was not checked.
-  - An error that quotes an argument whole builds its text with no ask, and `{name:?}` makes control characters longer. One is `offers` (`crates/nvs-stdlib/src/http/socket.rs`). A text search found about 680 lines with a `{…:?}` in `crates/nvs-stdlib/src`, and none of them was read for this.
-  - `kept` (`crates/nvs-stdlib/src/log.rs:271`) copies a message for the store of a test. `answered_tls` and `chain_of` (`http.rs`) copy for the answer table of a test. The builder at `crates/nvs-stdlib/src/imap/mod.rs:1040` copies the folder's name.
-  - `answered_headers` (`crates/nvs-stdlib/src/test.rs`) compares each header of a response with each name before it, so many distinct names cost their square with no poll.
+- [ ] **First: the errors that quote a whole text**, and the rest of the search for the cause of the socket's hole. Start at `crates/nvs-stdlib/src/io.rs:5137`.
+  - `nvs_runtime::quoted` (`crates/nvs-runtime/src/abi.rs:554`) is the fix. It writes at most 64 bytes, and `{:?}` of it escapes them. Few files use it: `bigint.rs`, `cldr.rs`, `command.rs`, `json/each.rs`, `json/reader.rs`, `reflect.rs`, `regex.rs`, `response.rs`, `time.rs`, and `http/socket.rs`.
+  - The lines of `crates/nvs-stdlib/src` that contain a `{…:?}` outside tests were listed by a script and judged from that one line each, except the ones named here. Left to judge: `candidate` of `Core\IO::within` (`io.rs:5137`), which the system's path limit may bound. Read and bounded: `mail/parts.rs:478` and `:499`, `mail/smtp.rs:82`, `json/reader.rs:404` and `json/each.rs:353`. `shown` of `file_transfer` gets a judged path, or a reply of the server of at most 1 MiB (`ftp.rs:543`).
+  - **Not searched: an error that quotes a text with `{name}` or `{}`.** It copies the text once or twice. A `reader` was started for it, over `Fault::thrown` and `format!`, and it was stopped before it reported.
+  - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
+  - Settled by the session alone, by reading: `kept` (`log.rs`), `answered_tls`, `chain_of` and `answered_headers` run in a test alone, so no client reaches them. The builder of `imap/mod.rs` copies one folder name.
   - `room_for_copies` is the ask to use, and `text_copy_of` and `copy_of` (`http.rs`) are the ones for a single text.
   - One `Explore` search named `writeStdin`, and that is fixed. It called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
@@ -1754,7 +1766,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - A test of a refusal of `Core\Markdown\Live`.
   - `mail/css.rs` and `html_block` of `markdown/from_html.rs` use the bounded `source_with` now, with no test of their own.
   - `rule:core-classes/markdown-chunks` was not read for a text that the new asks make wrong.
-- [ ] **Second: a search for the cause of the closed standard error.** Start at `crates/nvs-cli/src/serve/exporters.rs:253`. `println!` there and in `:281` runs in a reload, so a closed standard output may end that task. A client does not cause it. Look for another panic that a client can cause in a task that serves more than one connection.
+- [ ] **Second: a search for the cause of the closed standard error.** Start at `crates/nvs-cli/tests/serve_isolation.rs:112`.
+  - The five lines of `serve/exporters.rs` and the one of `arm_roster` (`serve.rs`) use `announce!` now. A test is missing. `Server::boot` with `heard` false closes standard error alone: let its reader of standard output end too, reload `[metrics] listen` twice, and check that the second port answers.
+  - The other `println!` calls of `serve.rs` were judged to run at the start alone, from a search by text.
+  - Look for another panic that a client can cause in a task that serves more than one connection.
 - [ ] **The rest of the search for the event stream's cause, and of the server's reader.** Start at `crates/nvs-stdlib/src/io.rs:1`.
 
   - Settled by the session alone, by reading: a child on another core whose parent left is cancelled and was not seen to escape its request's tree (`Posted::abandon`). A mail account's place goes back in the `Drop` of `Connection`. `captures` of the debug viewer has one thread behind a flag and reads at most 1 MiB per reply. The accept loops of the viewer and of the reload endpoint go on after an error.
