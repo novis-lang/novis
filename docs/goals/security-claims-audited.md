@@ -1837,11 +1837,7 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Not run: every other test, also those of `crypto.rs` and `jwt.rs`. `verifySignIn` uses the same `read_json` and was not measured. `bun nv site --check changes` says that the entries of `Core\Passkey::credentialId` and `Core\Passkey\Credential::of` under `unseen` are stale. The proofs and stamps of the six members may be stale too.
 - The search for the same cause was one search by text for JSON, DER, PEM and CBOR readers in `crates`, outside `nvs-cli` and `nvs-config`. The earlier search had missed `read_jwk` and `Credential::of`, which have no cap. Left with no ask, by reading: `token_of` (`mail/oauth.rs`, a reply of 64 KiB at most from the operator's token server), `read_subscription` (`webpush.rs`, 8 KiB), the headers of `jwt.rs` and `jwe.rs`, and `last_error` and `narrowing` (`queue.rs`), which read the queue's own rows.
 
-## Handoff
-
-### State
-
-What the last session did. It fixed three holes, and each has an entry with a vector and a `guarded` row.
+**The slices of the long path and of the two HTML walks.** Three holes, each with a vector and a `guarded` row.
 
 **A match of a long path stops at the memory limit** (c6fa24f73f). `Pieces` (`crates/nvs-runtime/src/routes.rs`) splits one segment more than the table's longest path has, and a rest capture is a slice. `Core\Router::match` and `methodsFor` ask for the captures' copies.
 
@@ -1854,6 +1850,28 @@ What the last session did. It fixed three holes, and each has an entry with a ve
 - `end_tags_that_close_nothing_stop_at_an_expired_deadline` and `children_under_many_unwrapped_elements_are_moved_no_level_at_a_time` were red on the old code and are green. In the first, only the part of `sanitize` was red, because `parse` also reads the deadline after the parse.
 
 Clippy over the whole tree is green for both. Not run: the other tests of `routes.rs`, `router.rs`, `uri.rs` and `html.rs`, the Markdown tests, the conformance cases and attacks of `Core\Router` and `Core\Html`, and any benchmark. No test is known to be red from it. The proofs and stamps of the four members may be red.
+
+## Handoff
+
+### State
+
+What the last session did. It fixed two holes in one commit, and each has an entry with a vector and a `guarded` row.
+
+**The memory cache stays below `max_size`** (`crates/nvs-stdlib/src/cache.rs`). An entry counts about 430 bytes and not 64, the most its tables take. `Entries::fitted` makes the tables smaller when entries go.
+
+- `small_entries_take_no_more_memory_than_the_cap` was red on the old code, with 3,974,592 bytes under a cap of 1 MiB, and 4,639,904 once large entries replaced the small ones. It is green.
+- It costs small entries: the default cap keeps at most about 78,000 of them. The rule has the reason and the declined ways.
+- `cache-memory-tier-evicts-past-its-cap-and-never-fails-a-put.nvst` has a cap of 128K and values of 1,024 bytes now, because an entry of the old case may be larger than a shard's share of 64K. **The changed case did not run.** `bun nv try` takes no case with an `nvs.toml`, and `bun nv suite` takes no such path.
+
+**Four members copy no long text without an ask.** `elected` (`cache.rs`) and `Core\Html::later` ask first. `Core\Session::openWithIdentifier` judges the id before it copies it, and `check_value_params` (`router.rs`) copies no key.
+
+- `a_fill_of_a_long_key_asks_the_memory_limit_for_its_copy`, `a_long_identifier_of_a_session_is_not_copied` and `the_fragments_of_a_later_slot_stop_at_the_memory_limit` were red and are green. `a_long_key_of_a_link_is_not_copied` is green and did not run on the old code.
+- `segment_text` (`router.rs`) needs no ask at its copy of `value_to_string`: `parses_text` takes every object before it, so only short texts reach it. By reading.
+
+The build, clippy over the whole tree, `bun nv security-claims --check` and `bun nv rules --check` are green. Not run: every other test of `cache.rs`, `ratelimit.rs`, `session.rs`, `html.rs` and `router.rs`, the cases and attacks of these classes, and any benchmark. These may be red:
+
+- A test or an attack that counts how many entries a small `max_size` keeps.
+- The proofs and stamps of the six members and of the page of `[cache.memory]`, whose `about.md` changed, `docs/ground-rules.md` and `data/rules/` for the changed rule, and a doc link.
 
 What older changes may turn red is in § *The record for the full gate*.
 
@@ -1869,14 +1887,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the second reader's list. Nobody doubted or ran it.** Start at `crates/nvs-stdlib/src/cache.rs:826`.
-  - The memory cache counts 64 bytes per entry beside the key and the value (`crates/nvs-stdlib/src/cache.rs:826`), and the reader estimates about 200. So many tiny entries may take 2 to 3 times `max_size`.
-  - One copy with no ask each: `cache.rs:1555` (the key in `FILLS`), `session.rs:1731` (the id, before its length is checked), `router.rs:1446` and `:2380`, and `option_bytes` of `html.rs`.
+- [ ] **First: the search for the cause of the cache's hole.** Start at `crates/nvs-stdlib/src/cache.rs:826`.
+  - The cause is a store that outlives a request and counts its entries at less than their tables take, or a table that keeps its room when its entries go. Nobody searched for it yet.
+  - Places to look: `crates/nvs-runtime/src/spool.rs:1833`, the statement caches of `crates/nvs-db`, the pools, the metrics' series and `Core\Topic`.
   - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
 - [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
+  - A search by text for `append`, `extend` and `mem::take` over children, in `nvs-stdlib`, `nvs-render`, `nvs-runtime`, `vendor/html5ever` and `vendor/mail-parser`, was made. Its hits with children are `html.rs:1651`, `:1793`, `:1808` and `:1837`, `xml.rs:1357`, `:1363` and `:2622`, and `close` of `markdown.rs`. Nobody read `html.rs:1651` or the three of `xml.rs` for this cause.
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
-  - Not searched: `extend` with `drain` or `mem::take`, the mail parser, the CSS inliner, and the walks of the active formatting list that read no name.
+  - Not searched: the CSS inliner, and the walks of the active formatting list that read no name.
 - [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve/exporters.rs:263`.
   - A panic in the schedule ticker (`crates/nvs-cli/src/serve.rs:1767`), the watcher of the exporters or the two pushes ends that task, and nothing starts it again. No such panic is known. `kept_accepting` is the shape of a fix.
   - A panic in a fired run of a schedule gives its counters back and skips `failed()`, so an entry with `on = "failed"` does not run (`crates/nvs-server/src/schedule.rs:1415`). By reading.
