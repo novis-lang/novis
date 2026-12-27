@@ -224,8 +224,10 @@ impl<T> std::fmt::Debug for Worker<T> {
 /// allocation per lookup against a call that costs a network round trip.
 ///
 /// A lookup still running at `deadline` is left to finish on its pool thread,
-/// and the caller reads a `TimedOut` error ([`blocking::run_until`]). The lookup
-/// waits for a name server, so it runs [`blocking::outside_the_bound`].
+/// and the caller reads a `TimedOut` error ([`blocking::run_until`]). While too many
+/// such lookups still run, a lookup with a deadline is not started and the caller
+/// reads a `ResourceBusy` error. The lookup waits for a name server, so it runs
+/// [`blocking::outside_the_bound`].
 fn resolve_off_core(
     host: &str,
     deadline: Option<std::time::Instant>,
@@ -237,8 +239,7 @@ fn resolve_off_core(
     };
     match deadline {
         None => blocking::run(lookup),
-        Some(at) => blocking::run_until(at, lookup)
-            .unwrap_or_else(|| Err(std::io::ErrorKind::TimedOut.into())),
+        Some(at) => blocking::run_until(at, lookup)?,
     }
 }
 

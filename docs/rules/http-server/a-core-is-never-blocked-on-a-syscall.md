@@ -12,8 +12,16 @@ The runtime is one single-threaded scheduler pinned per core, and a request neve
 waiting when the deadline passes, and marks the job abandoned. The pool thread reads that mark before
 it runs the job: an abandoned job frees what it holds, releases its thread and sends its wake, and its
 body never runs. So a queue of abandoned work does not hold the pool's threads past the requests that
-queued it. A job that has started still runs to its end, which the bound covers. What it spends: one
-uncontended lock per job on the pool thread.
+queued it. A job that has started still runs to its end. What it spends: one uncontended lock per job
+on the pool thread.
+
+**At most 128 jobs per worker run on after their task left.** A name lookup cannot be stopped, so one
+whose caller reached its time limit keeps its thread until the system's resolver gives up. Its request
+may have ended, so no bound of requests counts it. While a worker has 128 of them, `run_until` starts no
+job. A lookup with a time limit then throws a `RuntimeError` at once that says why. A lookup with no
+time limit still runs, because its request waits for it and is counted. What it spends: at most 128
+thread stacks per worker, those of the lookups in flight when the count was reached, and one
+uncontended lock per call with a deadline.
 
 The bound is stated because the default it replaces is not: an unbounded pool of threads that each reserve a stack is a footprint that grows with a workload's blocking fan-out rather than with its concurrency. What the pool spends, per `rule:programs/memory-priority`: at most that many OS thread stacks per worker, resident only in what a job touches, plus one boxed Rust `FnOnce` per job in flight.
 
@@ -33,6 +41,10 @@ such job, and one thread stack for each one that waits while the pool is full. A
 more than the thread that waits for it, and it runs before the wait starts.
 
 **Declined:**
+- **An abandoned lookup counts inside the bound again.** A slow name server would then take every thread
+  of the bound, and every file read of the worker would wait for it.
+- **A lookup past the 128 waits for a place.** Its request would wait for a name server that already
+  does not reply. An error at once lets the program go on.
 - **A larger fixed bound for the kept threads.** It moves the point where they fill the pool. It does
   not remove it.
 - **A SQLite statement leaves the bound only once it meets a lock.** SQLite calls a busy handler at that

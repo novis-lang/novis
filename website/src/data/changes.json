@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "Core\\Http\\Client::get",
+        "Core\\Http::allowUrl",
+        "Core\\Net::connect",
+        "Core\\Db::open",
+        "Core\\Ldap::open"
+      ],
+      "text": "A DNS lookup can continue in the background after its time limit. A server worker now has at most 128 of them. While it has that many, a call that needs a DNS lookup throws a `RuntimeError` at once."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",

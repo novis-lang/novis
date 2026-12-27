@@ -13632,6 +13632,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/blocking.rs",
+      "path": "name lookups that run on after their request are bounded",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/blocking.rs::jobs_left_running_at_their_deadline_are_bounded",
+        "test:crates/nvs-runtime/src/capability.rs::a_lookup_that_was_not_started_says_why"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "connections and waiting requests of a client with no login are bounded",
       "state": "guarded",

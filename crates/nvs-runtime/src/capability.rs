@@ -567,7 +567,8 @@ pub const PINNED_ADDRESSES: usize = 8;
 ///
 /// The instant is the latest the caller waits, by `rule:http-server/time-is-bounded-inside-a-helper`:
 /// a lookup still running then is left to finish on its own thread, and the caller reads an error.
-/// `None` waits for the answer.
+/// `None` waits for the answer. A `ResourceBusy` error is a lookup that was not started, because
+/// too many earlier ones are still running that way.
 pub type Resolver = fn(&str, Option<std::time::Instant>) -> std::io::Result<Vec<std::net::IpAddr>>;
 
 thread_local! {
@@ -627,7 +628,9 @@ fn lookup_inline(
 /// # Errors
 ///
 /// A `RuntimeError` when the name answers no address, which is also what a resolver's own failure
-/// looks like from here. A `TimeoutError` when the lookup is still running at `deadline`.
+/// looks like from here. It is one too when the resolver started no lookup, because too many earlier
+/// ones still run past their time limit. A `TimeoutError` when the lookup is still running at
+/// `deadline`.
 pub fn resolve_addresses(
     host: &str,
     member: &str,
@@ -657,6 +660,12 @@ pub fn resolve_addresses(
                 crate::ThrownClass::Timeout,
                 format!("{member} ran out of time while it resolved {host}"),
             ));
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::ResourceBusy => {
+            return Err(Fault::thrown(format!(
+                "{member} did not look up {host}: too many earlier name lookups still wait for a \
+                 name server after their time limit"
+            )));
         }
         Err(_) => Vec::new(),
     };
@@ -2447,6 +2456,23 @@ mod tests {
         assert_eq!(GIVEN.with(std::cell::Cell::get), Some(wall));
         class_at(&ctx, None);
         assert_eq!(GIVEN.with(std::cell::Cell::get), Some(wall));
+    }
+
+    /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: a lookup that the resolver did not
+    /// start says so, and does not say that the name has no address.
+    #[test]
+    fn a_lookup_that_was_not_started_says_why() {
+        install_resolver(|_, _| Err(std::io::ErrorKind::ResourceBusy.into()));
+        let refused = super::resolve_addresses("names.test", "Core\\Net::connect", None)
+            .expect_err("no address was given");
+        let Fault::Thrown(class, message) = refused else {
+            panic!("a lookup that was not started is catchable: {refused:?}");
+        };
+        assert_eq!(class, crate::ThrownClass::Runtime);
+        assert!(
+            format!("{message:?}").contains("too many earlier name lookups"),
+            "{message:?}"
+        );
     }
 
     /// `rule:http-server/an-outbound-call-tries-every-approved-address`: a name answering one

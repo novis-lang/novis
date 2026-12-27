@@ -3138,8 +3138,7 @@ impl std::io::Read for StdinUntil {
             let got = std::io::Read::read(&mut std::io::stdin().lock(), &mut chunk)?;
             chunk.truncate(got);
             Ok::<_, std::io::Error>(chunk)
-        })
-        .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::TimedOut))??;
+        })??;
         buf[..chunk.len()].copy_from_slice(&chunk);
         Ok(chunk.len())
     }

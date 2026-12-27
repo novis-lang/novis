@@ -60,6 +60,8 @@
 //! rather than a generous one. Each [`pin`] and each job that called
 //! [`outside_the_bound`] adds one thread to the most the pool may have, until it
 //! ends. That is O(walks and waits open at once) and so still O(in-flight).
+//! A job whose task stopped waiting is not in flight any more, and
+//! [`MOST_LEFT_RUNNING`] bounds those.
 //! A pool with nothing to do ends at its core's rest, threads and all
 //! ([`collect_idle_threads`]). A pool that runs a job at the rest ends when it
 //! has nothing to do, and its last job's thread wakes the core to end it
@@ -119,6 +121,19 @@ pub fn bound() -> usize {
     process_cpus().len().max(1) * 2
 }
 
+/// How many jobs one worker's pool may have running whose task stopped waiting.
+/// While it has that many, [`run_until`] starts no other job.
+///
+/// Such a job is a name lookup in almost every case, and nothing can stop it: its
+/// thread stays until the system's resolver gives up, which can take many seconds.
+/// Its request may have ended by then, so no bound of requests counts it. Without
+/// this number a slow name server would start threads at the rate of the requests.
+///
+/// It is large, because a full count makes the worker's other lookups fail too. It
+/// spends at most this many thread stacks per worker, resident only in what a
+/// lookup touches.
+const MOST_LEFT_RUNNING: usize = 128;
+
 /// What the pool's threads and their feeder share.
 struct Shared {
     queue: Mutex<Queue>,
@@ -164,6 +179,9 @@ struct Queue {
     /// job frees its thread. A thread that then looks for work ends if the pool has
     /// too many.
     pinned: usize,
+    /// How many running jobs have a task that stopped waiting at its deadline
+    /// ([`run_until`]). It goes up as the task leaves and down as the job ends.
+    left_running: usize,
     /// How many threads are running a job. A thread that is not busy is free:
     /// parked on [`Shared::work`], or about to look at the queue again. A job
     /// pushed when there are more jobs queued than free threads is the whole
@@ -221,6 +239,8 @@ impl Queue {
 pub struct BlockingPool {
     shared: Arc<Shared>,
     bound: usize,
+    /// [`MOST_LEFT_RUNNING`], or a smaller number in a test.
+    most_left_running: usize,
 }
 
 impl std::fmt::Debug for BlockingPool {
@@ -261,6 +281,7 @@ impl BlockingPool {
                     jobs: VecDeque::new(),
                     threads: 0,
                     pinned: 0,
+                    left_running: 0,
                     busy: 0,
                     shutdown: false,
                     collects: 0,
@@ -270,6 +291,7 @@ impl BlockingPool {
                 core: reactor::poke_this_core(),
             }),
             bound: bound.max(1),
+            most_left_running: MOST_LEFT_RUNNING,
         }
     }
 
@@ -536,7 +558,8 @@ thread_local! {
 /// **What it spends**: one uncontended lock per call, and one thread stack for each
 /// job that waits while the pool is full. The caller's own limit caps how many
 /// there are: a child process is started before anything waits for it, and
-/// `[db.<name>.pool] max` caps the statements.
+/// `[db.<name>.pool] max` caps the statements. A job whose task left at a deadline
+/// is capped by [`MOST_LEFT_RUNNING`].
 pub fn outside_the_bound() {
     MINE.with_borrow(|mine| {
         let Some((shared, bound)) = mine else {
@@ -795,8 +818,32 @@ enum Charge {
     Process,
 }
 
-/// [`run`], waiting no later than `deadline`: `Some` with what `f` returned,
-/// or `None` once the deadline has passed with the job still running.
+/// Why [`run_until`] has no answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoAnswer {
+    /// The deadline passed first.
+    Late,
+    /// The job was not started, because too many jobs of this worker still run
+    /// after their tasks stopped waiting.
+    TooManyLeft,
+}
+
+impl From<NoAnswer> for std::io::Error {
+    /// `TimedOut` for a deadline that passed, and `ResourceBusy` for a job that
+    /// was not started.
+    fn from(why: NoAnswer) -> Self {
+        match why {
+            NoAnswer::Late => std::io::ErrorKind::TimedOut.into(),
+            NoAnswer::TooManyLeft => std::io::Error::new(
+                std::io::ErrorKind::ResourceBusy,
+                "too many earlier calls are still running after their time limit",
+            ),
+        }
+    }
+}
+
+/// [`run`], waiting no later than `deadline`: `Ok` with what `f` returned,
+/// or [`NoAnswer::Late`] once the deadline has passed with the job still running.
 ///
 /// At the deadline the task stops waiting and the job finishes on its pool
 /// thread. Its answer is freed there, and nothing reaches the task. That
@@ -808,22 +855,32 @@ enum Charge {
 ///
 /// A job abandoned while still in the queue never runs: the pool thread reads
 /// its slot before it calls `f`, at one uncontended lock per job. A job that
-/// has started runs to its end, which the pool's thread bound covers.
+/// has started runs to its end. While a worker has 128 of those, this call
+/// returns [`NoAnswer::TooManyLeft`] at once and never runs `f`.
 ///
 /// Off a core `f` runs on this thread, and the deadline is not read.
 ///
-/// What the bound costs: one timer armed and disarmed per call.
+/// What the bound costs: one timer armed and disarmed and one uncontended lock
+/// per call.
+///
+/// # Errors
+///
+/// [`NoAnswer`], whose two cases are above.
 ///
 /// # Panics
 ///
 /// As [`run`], when the answer lands before the deadline. A job that panics
 /// after the task stopped waiting is dropped with its answer.
-pub fn run_until<T, F>(deadline: Instant, f: F) -> Option<T>
+pub fn run_until<T, F>(deadline: Instant, f: F) -> Result<T, NoAnswer>
 where
     F: FnOnce() -> T + Send + 'static,
     T: Send + 'static,
 {
-    handed_off(Some(deadline), Charge::Caller, f)
+    // Off a core this thread's pool has no job, so the count is zero there.
+    if with_pool(|pool| pool.shared.queue.lock().left_running >= pool.most_left_running) {
+        return Err(NoAnswer::TooManyLeft);
+    }
+    handed_off(Some(deadline), Charge::Caller, f).ok_or(NoAnswer::Late)
 }
 
 /// The answer a pool thread hands back: what `f` returned or the panic it
@@ -832,9 +889,12 @@ type Answer<T> = (std::thread::Result<T>, isize, Duration);
 
 /// Where a job's answer is passed from the pool thread to its task.
 enum Slot<T> {
-    /// The job is running and the task is waiting for it.
+    /// The job is queued and the task is waiting for it.
     Waiting,
+    /// The job is running and the task is waiting for it.
+    Running,
     /// The task stopped waiting at its deadline, so the answer is not wanted.
+    /// [`Queue::left_running`] counts the job if it was running by then.
     Abandoned,
     /// The answer, until the task takes it.
     Done(Answer<T>),
@@ -861,7 +921,15 @@ where
     with_pool(|pool| {
         pool.submit_releasing(move |release: &Release<'_>| {
             let before = nvs_runtime::budget::live_bytes();
-            if matches!(*answer.lock(), Slot::Abandoned) {
+            let abandoned = {
+                let mut slot = answer.lock();
+                let abandoned = matches!(*slot, Slot::Abandoned);
+                if !abandoned {
+                    *slot = Slot::Running;
+                }
+                abandoned
+            };
+            if abandoned {
                 // The task stopped waiting while the job sat in the queue, so
                 // `f` never runs. The thread goes back to the pool, what `f`
                 // holds is freed here with its charge put back, and the wake
@@ -881,6 +949,7 @@ where
             let mut published = answer.lock();
             if matches!(*published, Slot::Abandoned) {
                 drop(published);
+                release.shared.queue.lock().left_running -= 1;
                 release.release();
                 // Freed here, where it was charged. The balance then moves back
                 // to where it stood before the job, so an abandoned job leaves
@@ -936,6 +1005,11 @@ where
                 };
             }
             if deadline.is_some_and(|at| Instant::now() >= at) {
+                if matches!(*published, Slot::Running) {
+                    // The slot's lock is held, so the job counts itself out
+                    // after this and never before.
+                    with_pool(|pool| pool.shared.queue.lock().left_running += 1);
+                }
                 *published = Slot::Abandoned;
                 return None;
             }
@@ -1375,9 +1449,7 @@ mod tests {
                         suspend_current(Waiting::Yielded);
                     }
                 }
-                into.set(run_until(Instant::now() + Duration::from_secs(50), || {
-                    3_u32
-                }));
+                into.set(run_until(Instant::now() + Duration::from_secs(50), || 3_u32).ok());
                 drop(end);
             });
             // Runs once the task above has queued its job and parked.
@@ -1428,9 +1500,7 @@ mod tests {
         let answer = Rc::new(Cell::new(None));
         let into = Rc::clone(&answer);
         sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
-            into.set(run_until(Instant::now() + Duration::from_secs(60), || {
-                3_u32
-            }));
+            into.set(run_until(Instant::now() + Duration::from_secs(60), || 3_u32).ok());
         });
         run_until_idle(&mut sched).expect("the loop failed");
         assert_eq!(answer.get(), Some(3), "the open pins kept every thread");
@@ -1671,7 +1741,7 @@ mod tests {
         });
 
         run_until_idle(&mut sched).expect("the loop failed");
-        assert_eq!(answers.get(), (Some(None), Some(3)));
+        assert_eq!(answers.get(), (Some(Err(NoAnswer::Late)), Some(3)));
         assert_eq!(
             ran.load(Ordering::SeqCst),
             0,
@@ -1760,16 +1830,67 @@ mod tests {
                 "a started job did not run to its end, or a skipped one ran"
             );
             let prompt = run_until(Instant::now() + Duration::from_secs(60), || 2_u32);
-            into.set((late, prompt));
+            into.set((late.err(), prompt.ok()));
         });
 
         let report = run_until_idle(&mut sched).expect("the loop failed");
         assert_eq!(report.finished, 1);
         assert_eq!(
             seen.get(),
-            (None, Some(2)),
+            (Some(NoAnswer::Late), Some(2)),
             "the deadline did not end the wait"
         );
+    }
+
+    /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`: jobs whose tasks
+    /// stopped waiting never grow with the calls made. The pool may have three of
+    /// them here. Each job waits for the test, as a lookup waits for a name server
+    /// that never replies. Once three run on, no later call starts one, a call with
+    /// no deadline still runs, and a call works again after the three ended.
+    #[test]
+    fn jobs_left_running_at_their_deadline_are_bounded() {
+        const MOST: usize = 3;
+        bound_this_core(1);
+        with_pool(|pool| pool.most_left_running = MOST);
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+        let started = Arc::new(AtomicUsize::new(0));
+        let (count, seen) = (Arc::clone(&started), Rc::new(Cell::new(None)));
+        let into = Rc::clone(&seen);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            let (end, ends) = crossbeam_channel::unbounded::<()>();
+            let leave_one = || {
+                let (ends, count) = (ends.clone(), Arc::clone(&count));
+                run_until(Instant::now() + Duration::from_millis(20), move || {
+                    outside_the_bound();
+                    count.fetch_add(1, Ordering::SeqCst);
+                    let _ = ends.recv_timeout(Duration::from_secs(60));
+                })
+            };
+            // A call whose job no thread took in time leaves nothing running, so
+            // the calls go on until the jobs have started.
+            while count.load(Ordering::SeqCst) < MOST {
+                let _ = leave_one();
+            }
+            let refused = (0..10)
+                .filter(|_| leave_one() == Err(NoAnswer::TooManyLeft))
+                .count();
+            let unbounded = run(|| 3_u32);
+            drop(end);
+            while with_pool(|pool| pool.shared.queue.lock().left_running) != 0 {
+                std::thread::yield_now();
+            }
+            let again = run_until(Instant::now() + Duration::from_secs(60), || 4_u32);
+            into.set(Some((refused, unbounded, again)));
+        });
+        run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(
+            started.load(Ordering::SeqCst),
+            MOST,
+            "a call past the bound started a job"
+        );
+        assert_eq!(seen.get(), Some((10, 3, Ok(4))));
+        the_pool_is_idle_with_at_most(1);
     }
 
     /// `run`'s charge: the answer is on the caller's balance from the moment
