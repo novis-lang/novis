@@ -8993,20 +8993,22 @@ impl SlotCheck {
             Self::AnyOf(arms) => {
                 // An arm that fails may have flagged a part of the value as
                 // widened. The flag only refuses more writes, so it stays.
-                if arms
-                    .iter()
-                    .any(|arm| arm.admits_at(value, arguments).is_ok())
-                {
-                    Ok(())
-                } else {
-                    // The deepest reason is the useful one when one arm came
-                    // close, so a `?array<Dog>` names the element.
-                    Err(arms
-                        .iter()
-                        .find(|arm| !matches!(arm, Self::Tag(Tag::Null)))
-                        .and_then(|arm| arm.admits_at(value, arguments).err())
-                        .unwrap_or_else(|| describe_value(value)))
+                //
+                // The error is the first arm's that is not `null`, so a
+                // `?array<Dog>` names the element. It is kept from the one run
+                // of that arm: a second run would double the work at each
+                // level of a union inside a union.
+                let mut reason = None;
+                for arm in arms {
+                    match arm.admits_at(value, arguments) {
+                        Ok(()) => return Ok(()),
+                        Err(why) if !matches!(arm, Self::Tag(Tag::Null)) => {
+                            reason.get_or_insert(why);
+                        }
+                        Err(_) => {}
+                    }
                 }
+                Err(reason.unwrap_or_else(|| describe_value(value)))
             }
         }
     }
@@ -9961,6 +9963,31 @@ mod tests {
         let yes = SlotCheck::Values(Tag::Bool, vec![1]);
         assert!(yes.admits(Value::bool(true)).is_ok());
         assert!(yes.admits(Value::bool(false)).is_err());
+    }
+
+    /// A check of `?array<?array<...>>` runs each arm once. With two runs of a
+    /// failed arm, these 40 levels would take 2^40 steps.
+    #[test]
+    fn a_failed_union_runs_each_arm_once_and_names_the_element() {
+        let mut check = SlotCheck::Tag(Tag::Int);
+        let mut value = Value::bool(true);
+        let mut reason = check.admits(value).expect_err("a bool is no int");
+        for _ in 0..40 {
+            check = SlotCheck::AnyOf(vec![
+                SlotCheck::Tag(Tag::Null),
+                SlotCheck::Array(Box::new(check)),
+            ]);
+            let mut array = NvsArray::new();
+            array.append(value);
+            value = Value::array(array);
+            reason = format!("an array holding {reason}");
+        }
+        assert_eq!(check.admits(value), Err(reason));
+        #[expect(
+            unsafe_code,
+            reason = "the outer array was made here and has one reference"
+        )]
+        drop(unsafe { crate::OwnedValue::from_raw(value) });
     }
 
     #[test]
