@@ -403,6 +403,13 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+The full gate of `echo` and `Core\Cli` (7cfb8544b9) may be red in these. None of them ran:
+
+- A test that writes a large page or capture under a small `memory` limit, because a growing body asks for the whole new block.
+- A test that counts the allocations of `echo`, or reads which part of a program met the memory limit.
+- The other tests of `output.rs`, `helpers.rs`, `cli.rs` and `ladder.rs`, the tests of `nvs-render` and the tests of the prompts.
+- The proofs and website stamps of `echo` and of the members of `Core\Cli`.
+
 The full gate of the sealed message and of the cookie may be red in these. None of them ran:
 
 - The other tests of `crypto.rs`, `cache.rs`, `session.rs` and `jwe.rs`, the cases `tests/conformance/core/crypto-*` and `signed-cookie-*`, and a test that counts the allocations of a seal, which makes one block fewer.
@@ -1472,12 +1479,13 @@ From the session before, about the other copies of a mail:
 
 ### State
 
-**The bidi predicate keeps one bit per three bytes of text.** Before, `echo` and each escape of a text of open directional controls built tables of offsets, by reading about 20 times the size of the text, with no ask.
+**`echo` and `Core\Cli` ask before they write a text** (7cfb8544b9). It was a hole, and its entry has a vector. The register has its three rows, and one is for the bidi tables of 3a027176a4.
 
-- `unterminated` (`crates/nvs-render/src/bidi.rs`) walks from the end with two counts. `the_walk_from_the_end_agrees_with_the_two_stacks` compares it with the old rule.
-- `text::plan` and `escape_planned` (`crates/nvs-render/src`) give the written length before anything is written, so a caller can ask first. `Rendered::of` takes a plan.
-- No test showed the old tables pass the memory limit, so it has no register row, no `changes.json` entry and no vector yet. The first item of `### Next` owes them.
-- Not run: the other tests of `nvs-render` and of every crate that uses it.
+- `Ctx::write_text` (`crates/nvs-runtime/src/ctx/output.rs`) asks for the escaped or substituted text. `append_asked` asks before a capture or a body in memory grows. It asks for the old block and the new one at once, so a large page can meet the limit one doubling sooner than before.
+- `neutralized` and `neutral_copy` (`crates/nvs-stdlib/src/cli.rs`) ask for each text of `Core\Cli`. `menu_of`, `options_of` and `rendered_at` ask before they grow.
+- `a_text_written_to_a_sink_stops_at_the_memory_limit` was red on the old code, for a plain `echo` of 4 MiB: 3,145,760 bytes past the limit. It stopped at that first case, so its other cases were not seen red. `each_text_for_the_terminal_stops_at_the_memory_limit` was red with the asks of the two functions off. `the_options_of_a_menu_stop_at_the_memory_limit` was not seen red.
+- `escalate` (`crates/nvs-host/src/ladder.rs`) writes the output of a `[log] handler` inside `Reporting`. It has no test of its own. By reading, the output of a `Core\Task` child (`collect`, `group.rs`) is lost where the parent is past its limit.
+- The three new tests, clippy and `bun nv security-claims --check` are green. No other test ran.
 
 **The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
@@ -1494,7 +1502,7 @@ From the session before, about the other copies of a mail:
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-Two suspected holes are open, both read and not run: the first two items of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+One suspected hole is open, read and not run: the first item of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1504,17 +1512,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **`echo` escapes a text with no ask.** Start at `write_rendered` (`crates/nvs-runtime/src/helpers.rs:3353`): `escape` and `substitute` allocate the written text, up to 6 times the text for `"`, and nothing asks. `write_body` (`crates/nvs-runtime/src/ctx/output.rs:319`) does the same in a capture or a child, also for bytes that are not UTF-8.
-  - The test first: `nvs_echo_str` of 4 MiB of `"`, and of 4 MiB of `U+202E`, under limits from 1 to 16 MiB on an `OutputSink::Body`. `most_past_the_limit` is in `nvs-stdlib` and makes a context with a plain buffer, so the sink needs a form of its own.
-  - The fix: ask `budget::affords` for `Planned::escaped_len()` or `Plan::written_len()`, and only then call `text()`.
-  - The same at `Core\Cli::write` (`crates/nvs-stdlib/src/cli.rs:1278`, `:1300`) and the other calls of `text::substitute` in `cli.rs`.
-  - Then the register's row and one `changes.json` entry with a vector, for this and for the bidi tables.
-- [ ] **`Core\Log::write` never asks, and it takes a `tainted` message.** Start at `record` (`crates/nvs-stdlib/src/log.rs:328`). The message is copied by `Rendered::new`, cloned and rendered once more by `key` (`crates/nvs-runtime/src/floor.rs:684`), and rendered again by `emit_log_record` (`crates/nvs-runtime/src/ctx/output.rs:650`). `spool_log` (`:582`) copies it where the debug store is on.
+- [ ] **`Core\Log::write` never asks, and it takes a `tainted` message.** Start at `record` (`crates/nvs-stdlib/src/log.rs:328`). The message is copied by `Rendered::new`, cloned and rendered once more by `key` (`crates/nvs-runtime/src/floor.rs:684`), and rendered again by `emit_log_record` (`crates/nvs-runtime/src/ctx/output.rs:677`). `spool_log` (`:609`) copies it where the debug store is on.
   - The test first: a message of 4 MiB of control bytes, and one long key in `fields`, in both formats.
   - The plan: ask for `text::plan(message).written_len()` and use `Rendered::of`. Let `key` hash the JSON as it is written, with no clone and no string. Give `json::line` and `plain::render` a form whose buffer asks at each growth. `header` of `plain.rs` joins a list of copies.
   - `record::node` (`crates/nvs-runtime/src/record.rs:236`) cuts each text at 1,024 bytes and a record at 10,000 nodes, and it never cuts a key. `named` (`log.rs:384`) copies each key a second time.
   - The report of an uncaught error goes through the same `key`. It runs in the reserve of `Reporting`, which refuses nothing, so a huge message of a `Throwable` was not judged.
-- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:1930`: `options_of` copies the values of a menu into a `Vec` with no ask, 16 bytes each, also where nobody can answer. The array is there for the whole call, so the members can read it by slot. `menu_of` (`:1780`) grows a `String` with no ask.
+- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:3425`: `paint`, `bar` (`:3444`) and `advance` (`:3523`) copy the label of a progress bar with no ask. `write_diagnostic_text` (`crates/nvs-runtime/src/ctx/output.rs:493`) and `Core\Command::help` (`crates/nvs-stdlib/src/command.rs:275`) substitute with no ask. Each was read and not run.
   - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again. `write` of `session.rs` (`:2148`) copies a key up to three times, and `read_bytes` (`:2032`) copies a value.
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
   - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions above. Read `load` (`session.rs:1306`) first.
