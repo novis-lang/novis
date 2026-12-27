@@ -56,7 +56,7 @@
 //! # What it spends
 //!
 //! One node per value reached, bounded by [`Caps`], plus one recursion frame
-//! and one [`Seen`] entry per level of nesting. All of it is released with the
+//! and one entry of [`Walk`] per level of nesting. All of it is released with the
 //! record it built, so nothing here grows with records written.
 
 use nvs_render::{Caps, Elision, Node, Rendered, Scalar};
@@ -82,7 +82,33 @@ use crate::value::{Tag, Value};
     clippy::arithmetic_side_effects
 )]
 pub fn node(value: Value) -> Node {
-    node_of(value, &Caps::default(), 0, &mut Seen::default())
+    let caps = Caps::default();
+    node_of(value, &caps, 0, &mut Walk::new(&caps))
+}
+
+/// One node per entry of the array `values`, or `None` where it is no array:
+/// the nodes of a record with several values, such as `Core\Debug::dump`'s.
+///
+/// The values share one [`Caps::nodes`], because they are one record. Each
+/// value adds one to it, so a scalar is shown however many come before it.
+#[must_use]
+pub fn nodes(values: Value) -> Option<Vec<Node>> {
+    let caps = Caps::default();
+    let array = borrowed(values.array_ptr()?);
+    let mut walk = Walk::new(&caps);
+    let mut nodes = Vec::with_capacity(array.count());
+    let mut from = 0usize;
+    while let Some(slot) = array.next_slot(from) {
+        from = slot + 1;
+        walk.left = walk.left.saturating_add(1);
+        nodes.push(node_of(
+            array.value_at(slot).unwrap_or_else(Value::null),
+            &caps,
+            0,
+            &mut walk,
+        ));
+    }
+    Some(nodes)
 }
 
 /// What [`property`] and [`element`] read.
@@ -153,41 +179,66 @@ pub fn element(value: Value, key: Key<'_>) -> Read {
     found.map_or(Read::Missing, Read::Value)
 }
 
-/// The objects this walk has already entered, so a graph that points back at
-/// one becomes a [`Node::Cycle`] rather than an infinite traversal.
-///
-/// Keyed by the allocation's address, which is [`crate::identity`]'s own answer
-/// for an object (`rule:expressions/equality-semantics` lowers object equality
-/// to it) — so the id a `Cycle` names is an identity rather than a position,
-/// which is what lets the HTML rendering link the repeat.
-#[derive(Default)]
-struct Seen(Vec<usize>);
+/// What one walk keeps while it builds a record's nodes: the objects it is
+/// inside, and how many nodes it may still make.
+struct Walk {
+    /// The objects this walk has already entered, so a graph that points back at
+    /// one becomes a [`Node::Cycle`] rather than an infinite traversal.
+    ///
+    /// Keyed by the allocation's address, which is [`crate::identity`]'s own answer
+    /// for an object (`rule:expressions/equality-semantics` lowers object equality
+    /// to it) — so the id a `Cycle` names is an identity rather than a position,
+    /// which is what lets the HTML rendering link the repeat.
+    entered: Vec<usize>,
+    /// How many more nodes the record takes, from [`Caps::nodes`]. An array or
+    /// an object may be an entry of many others at no cost, so the depth and
+    /// the entries of a value do not bound the paths through it.
+    left: usize,
+}
 
-impl Seen {
+impl Walk {
+    /// A walk that has entered nothing and may make [`Caps::nodes`] nodes.
+    fn new(caps: &Caps) -> Self {
+        Self {
+            entered: Vec::new(),
+            left: caps.nodes,
+        }
+    }
+
+    /// Takes `nodes` off what is left, and returns whether anything was left.
+    fn spend(&mut self, nodes: usize) -> bool {
+        let any = self.left > 0;
+        self.left = self.left.saturating_sub(nodes);
+        any
+    }
+
     /// The record-local id of `address` if this walk is already inside it, or
     /// `None` having recorded it as entered.
     fn enter(&mut self, address: usize) -> Option<usize> {
-        if let Some(index) = self.0.iter().position(|seen| *seen == address) {
+        if let Some(index) = self.entered.iter().position(|seen| *seen == address) {
             return Some(index + 1);
         }
-        self.0.push(address);
+        self.entered.push(address);
         None
     }
 
     /// Leaves the object entered last — a *sibling* that repeats an object is
     /// not a cycle, only an ancestor is.
     fn leave(&mut self) {
-        self.0.pop();
+        self.entered.pop();
     }
 
     /// The id the object entered last was given.
     fn depth(&self) -> usize {
-        self.0.len()
+        self.entered.len()
     }
 }
 
 /// One value as a node, at `depth` levels of container below the record's root.
-fn node_of(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
+fn node_of(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
+    if !walk.spend(1) {
+        return Node::Elided(Elision::Full);
+    }
     match value.tag() {
         None | Some(Tag::Null) | Some(Tag::Unset) => Node::Scalar(Scalar::Null),
         Some(Tag::Bool) => Node::Scalar(Scalar::Bool(value.as_bool() == Some(true))),
@@ -205,8 +256,8 @@ fn node_of(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
         Some(Tag::Class) => Node::Class {
             name: value.named_class().unwrap_or_default().to_owned(),
         },
-        Some(Tag::Array) => array_node(value, caps, depth, seen),
-        Some(Tag::Object) => object_node(value, caps, depth, seen),
+        Some(Tag::Array) => array_node(value, caps, depth, walk),
+        Some(Tag::Object) => object_node(value, caps, depth, walk),
     }
 }
 
@@ -254,6 +305,10 @@ fn bytes_node(bytes: &[u8], caps: &Caps) -> Node {
     })
 }
 
+/// How many entries a walk reads without showing them for the price of one node
+/// of [`Caps::nodes`].
+const SCANNED_PER_NODE: usize = 1024;
+
 /// An `array`, as `rule:errors/diagnostic-record`'s Sequence or Map.
 ///
 /// The two shapes are one runtime type, so which one this is is decided from
@@ -261,7 +316,12 @@ fn bytes_node(bytes: &[u8], caps: &Caps) -> Node {
 /// and renders by position, and anything else renders by key. That is the same
 /// reading `Core\Json::encode` already makes of the same value, so a dump and
 /// an encode do not disagree about what an array *is*.
-fn array_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
+///
+/// Every key says which shape it is, so the keys past the kept entries are read
+/// too, until one is no position. [`SCANNED_PER_NODE`] of them count as a node,
+/// and so does each [`Caps::text`] bytes of a kept key: a record that meets one
+/// large array in many places reads it a bounded number of times.
+fn array_node(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
     let Some(ptr) = value.array_ptr() else {
         return Node::Scalar(Scalar::Null);
     };
@@ -269,31 +329,38 @@ fn array_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node 
         return Node::Elided(Elision::Depth);
     }
     let array = borrowed(ptr);
+    let total = array.count();
+    let packed = array.is_packed_list();
     let mut entries = Vec::new();
     let mut is_list = true;
-    let mut total = 0usize;
+    let mut index = 0usize;
     let mut from = 0usize;
     while let Some(slot) = array.next_slot(from) {
         from = slot + 1;
-        let index = total;
-        total += 1;
+        let kept = index < caps.entries && walk.left > 0;
+        if !kept && (packed || !is_list) {
+            break;
+        }
         let Some(key) = array.key_at(slot) else {
             continue;
         };
-        let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
-        if key != index.to_string() {
+        if !packed && key.as_bytes() != index.to_string().as_bytes() {
             is_list = false;
         }
-        if index >= caps.entries {
+        index += 1;
+        if !kept {
             continue;
         }
+        walk.spend(key.as_bytes().len() / caps.text.max(1));
+        let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
         let element = array
             .value_at(slot)
             .map_or(Node::Scalar(Scalar::Null), |element| {
-                node_of(element, caps, depth + 1, seen)
+                node_of(element, caps, depth + 1, walk)
             });
         entries.push((key, element));
     }
+    walk.spend(index.saturating_sub(entries.len()) / SCANNED_PER_NODE);
     let cut = total.saturating_sub(entries.len());
     let mut node = if is_list {
         Node::Sequence(entries.into_iter().map(|(_, value)| value).collect())
@@ -348,26 +415,26 @@ fn append_cut(node: Node, total: usize, cut: usize) -> Node {
 /// Never a `toString` result and never a customization hook: a dump shows a
 /// class's real declared properties and their real current values, with the
 /// record's transformations and nothing else.
-fn object_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
+fn object_node(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
     let Some(ptr) = value.obj_ptr() else {
         return Node::Scalar(Scalar::Null);
     };
-    if let Some(id) = seen.enter(ptr as usize) {
+    if let Some(id) = walk.enter(ptr as usize) {
         return Node::Cycle { id };
     }
-    let node = object_body(value, ptr, caps, depth, seen);
-    seen.leave();
+    let node = object_body(value, ptr, caps, depth, walk);
+    walk.leave();
     node
 }
 
-/// [`object_node`]'s body, split out so the [`Seen::leave`] above pairs with
-/// its [`Seen::enter`] on every path this takes.
+/// [`object_node`]'s body, split out so the [`Walk::leave`] above pairs with
+/// its [`Walk::enter`] on every path this takes.
 fn object_body(
     value: Value,
     ptr: *mut ObjHeader,
     caps: &Caps,
     depth: usize,
-    seen: &mut Seen,
+    walk: &mut Walk,
 ) -> Node {
     #[expect(
         unsafe_code,
@@ -377,7 +444,7 @@ fn object_body(
     )]
     let object = std::mem::ManuallyDrop::new(unsafe { NvsObj::from_raw(ptr) });
     let class = object.class_name().to_owned();
-    let id = Some(seen.depth());
+    let id = Some(walk.depth());
 
     // `rule:types/implicit-capture` gives a callable no user-visible state at
     // all — the fields are its captures, and a dump that showed them would be
@@ -427,7 +494,7 @@ fn object_body(
     Node::Object {
         class,
         id,
-        properties: properties_of(value, &object, desc, caps, depth, seen, first),
+        properties: properties_of(value, &object, desc, caps, depth, walk, first),
     }
 }
 
@@ -445,7 +512,7 @@ fn properties_of(
     desc: &ClassDesc,
     caps: &Caps,
     depth: usize,
-    seen: &mut Seen,
+    walk: &mut Walk,
     first: usize,
 ) -> Vec<(String, Node)> {
     let mut properties = Vec::new();
@@ -461,9 +528,9 @@ fn properties_of(
         let node = if desc.field_is_secret(slot) {
             Node::Redacted
         } else if keys_private {
-            store_node(object.field(slot), caps, depth + 1, seen)
+            store_node(object.field(slot), caps, depth + 1, walk)
         } else {
-            node_of(object.field(slot), caps, depth + 1, seen)
+            node_of(object.field(slot), caps, depth + 1, walk)
         };
         properties.push((name, node));
     }
@@ -473,9 +540,9 @@ fn properties_of(
 /// A slot of an instance whose store keys are the store's own
 /// ([`ClassDesc::store_keys_private`]): an array is shown as the list of its
 /// values, because its keys never leave it. Any other value is shown as it is.
-fn store_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node {
+fn store_node(value: Value, caps: &Caps, depth: usize, walk: &mut Walk) -> Node {
     let Some(ptr) = value.array_ptr() else {
-        return node_of(value, caps, depth, seen);
+        return node_of(value, caps, depth, walk);
     };
     #[expect(
         unsafe_code,
@@ -499,8 +566,9 @@ fn store_node(value: Value, caps: &Caps, depth: usize, seen: &mut Seen) -> Node 
             listed.append(entry);
         }
     }
+    walk.spend(store.count() / SCANNED_PER_NODE);
     let listed = Value::array(listed);
-    let node = node_of(listed, caps, depth, seen);
+    let node = node_of(listed, caps, depth, walk);
     #[expect(
         unsafe_code,
         reason = "the list was made above and is owned by this call alone"
@@ -531,15 +599,8 @@ pub fn properties_past(value: Value, first: usize) -> Vec<(String, Node)> {
                   outlives every instance of the class it describes"
     )]
     let desc: &ClassDesc = unsafe { &*object.class() };
-    properties_of(
-        value,
-        &object,
-        desc,
-        &Caps::default(),
-        0,
-        &mut Seen::default(),
-        first,
-    )
+    let caps = Caps::default();
+    properties_of(value, &object, desc, &caps, 0, &mut Walk::new(&caps), first)
 }
 
 #[cfg(test)]
@@ -594,6 +655,74 @@ mod tests {
                 cut: 2
             })
         );
+    }
+
+    /// How many nodes `node` is, itself included.
+    fn size(node: &Node) -> usize {
+        1 + match node {
+            Node::Sequence(items) => items.iter().map(size).sum(),
+            Node::Map(entries) => entries.iter().map(|(_, node)| size(node)).sum(),
+            Node::Object { properties, .. } => properties.iter().map(|(_, node)| size(node)).sum(),
+            _ => 0,
+        }
+    }
+
+    /// An array of eight levels, where each level has the one below it in a
+    /// hundred places, has 100^8 paths. The record stops at its node cap, and a
+    /// scalar after it in the same record is still shown.
+    #[test]
+    fn a_value_whose_arrays_are_shared_makes_a_bounded_record() {
+        let mut value = crate::OwnedValue::from(NvsArray::new());
+        for _ in 0..8 {
+            let mut level = NvsArray::new();
+            for _ in 0..100 {
+                level.append(value.clone().into_raw());
+            }
+            value = crate::OwnedValue::from(level);
+        }
+        let caps = Caps::default();
+        // Each open level adds at most the node that names its cut.
+        let most = caps.nodes + caps.depth + 1;
+        assert!(size(&node(value.get())) <= most);
+
+        let mut values = NvsArray::new();
+        values.append(value.into_raw());
+        values.append(Value::int(7));
+        let values = crate::OwnedValue::from(values);
+        let shown = nodes(values.get()).expect("an array has entries");
+        assert!(shown.iter().map(size).sum::<usize>() <= most + 2);
+        assert_eq!(shown.last(), Some(&Node::Scalar(Scalar::Int(7))));
+    }
+
+    /// The keys past the kept entries still say whether an array is a list,
+    /// and a cut names the whole length in both forms.
+    #[test]
+    fn a_cut_array_is_a_list_only_where_every_key_is_its_position() {
+        let mut list = NvsArray::new();
+        for at in 0..150 {
+            list.set(
+                crate::NvsStr::new(at.to_string().as_bytes()),
+                Value::int(at),
+            );
+        }
+        let mut map = list.clone();
+        map.set(crate::NvsStr::new(b"name"), Value::int(1));
+        let cut = |total: usize| {
+            Node::Elided(Elision::Entries {
+                total,
+                cut: total - 100,
+            })
+        };
+        let (list, map) = (crate::OwnedValue::from(list), crate::OwnedValue::from(map));
+        let Node::Sequence(items) = node(list.get()) else {
+            panic!("every key is its position");
+        };
+        assert_eq!((items.len(), items.last()), (101, Some(&cut(150))));
+        let Node::Map(entries) = node(map.get()) else {
+            panic!("the last key is a name");
+        };
+        assert_eq!(entries.len(), 101);
+        assert_eq!(entries.last().map(|(_, node)| node), Some(&cut(151)));
     }
 
     /// A record borrows the value it walks: every count is the same afterwards,

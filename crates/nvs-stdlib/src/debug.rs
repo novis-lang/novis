@@ -840,28 +840,13 @@ fn record_of(source: Option<Source>, tail: &Value) -> Result<Record, Fault> {
     // so `nvs_ir::lower::lower_call_args` builds this `array<mixed>` rather
     // than any source expression supplying it — the same judgement as
     // `crate::path`'s `join`, which states it in full.
-    let array = tail.array_ptr().ok_or_else(|| {
+    record.nodes = nvs_runtime::record::nodes(*tail).ok_or_else(|| {
         Fault::fatal(format!(
             "Core\\Debug::dump expected {:?} for its arguments, got tag {}",
             Tag::Array,
             tail.tag_byte()
         ))
     })?;
-    let values = crate::arr::borrowed(array);
-    let mut from = 0usize;
-    while let Some(slot) = values.next_slot(from) {
-        // Unreachable from source: this is `next_slot`/`value_at`'s shared
-        // post-condition rather than a boundary. Both answer off the same
-        // predicate in both shapes — `slot < values.len()` packed, `hashed.at`
-        // hashed — and nothing runs between the two calls that could shorten
-        // the array, so a slot the first answered is one the second has. The
-        // same pair, and the same judgement, in `crate::path`'s `join`.
-        let value = values.value_at(slot).ok_or_else(|| {
-            Fault::fatal("Core\\Debug::dump read an empty slot the array reported as live")
-        })?;
-        record.nodes.push(node(value));
-        from = slot + 1;
-    }
     Ok(record)
 }
 

@@ -1,5 +1,5 @@
 --TEST--
-`Core\Test::assertEqualsDeep` walks a pair of objects reached along many paths once, so a graph of shared nodes sixty levels deep compares in linear time and a difference below it is still found -- `rule:testing/assertions-are-typed`
+`Core\Test::assertEqualsDeep` walks a pair of objects or arrays reached along many paths once, so a graph of shared nodes sixty levels deep compares in linear time and a difference below it is still found -- `rule:testing/assertions-are-typed`
 --FILE--
 <?nvs
 // covers: Core\Test::assertEqualsDeep
@@ -60,9 +60,28 @@ try {
 } catch (Core\Test\Failure $failure) {
     echo "the second copy differs\n";
 }
+
+// An array may be an entry of many others in the same way.
+array<mixed> $first = [1];
+array<mixed> $second = [1];
+array<mixed> $other = [2];
+for (int $i = 0; $i < 40; $i++) {
+    $first = [$first, $first];
+    $second = [$second, $second];
+    $other = [$other, $other];
+}
+Core\Test::assertEqualsDeep($first, $second);
+echo "forty shared arrays are equal\n";
+try {
+    Core\Test::assertEqualsDeep($first, $other);
+} catch (Core\Test\Failure $failure) {
+    echo "forty shared arrays differ at the bottom\n";
+}
 --EXPECT--
 sixty shared levels are equal
 sixty shared levels differ at the bottom
 Core\Test::assertEqualsDeep failed: the two differ at `$actual->left->left->value`: `$actual` is 1, `$expected` is 2
 a shared child equals two copies
 the second copy differs
+forty shared arrays are equal
+forty shared arrays differ at the bottom

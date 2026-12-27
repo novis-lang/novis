@@ -15,6 +15,9 @@ An array shows its first 100 entries, then `[elided: 200 of 300 entries]` for th
 eight levels, and a deeper value is `[elided: below the depth cap]`. An object that was already shown
 higher up is `[cycle -> #1]`, with the number of that object.
 
+One call shows at most about ten thousand values. After that, the rest of an array is cut as above,
+and another value is `[elided: the record is full]`.
+
 `Core\Debug::dump()` with no value writes nothing. Output from `dump` inside `Core\Out::capture` is
 not captured. It still goes to standard error.
 

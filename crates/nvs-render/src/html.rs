@@ -545,6 +545,7 @@ fn write_scalar(out: &mut String, scalar: &Scalar) {
 fn write_elision(out: &mut String, elision: &Elision) {
     match elision {
         Elision::Depth => span(out, "nvs-elided", "[elided: below the depth cap]"),
+        Elision::Full => span(out, "nvs-elided", "[elided: the record is full]"),
         Elision::Entries { total, cut } => span(
             out,
             "nvs-elided",

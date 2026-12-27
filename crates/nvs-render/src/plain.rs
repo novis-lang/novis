@@ -298,6 +298,7 @@ fn scalar_line(scalar: &Scalar) -> (&'static str, String) {
 fn write_elision(out: &mut String, elision: &Elision, colour: Colour) {
     match elision {
         Elision::Depth => colour.paint(out, ink::MARKER, "[elided: below the depth cap]"),
+        Elision::Full => colour.paint(out, ink::MARKER, "[elided: the record is full]"),
         Elision::Entries { total, cut } => {
             colour.paint(
                 out,
@@ -414,6 +415,10 @@ mod tests {
         assert_eq!(
             line(Node::Elided(Elision::Depth)),
             "[elided: below the depth cap]"
+        );
+        assert_eq!(
+            line(Node::Elided(Elision::Full)),
+            "[elided: the record is full]"
         );
         assert_eq!(
             line(Node::Elided(Elision::Entries {

@@ -6,7 +6,7 @@ rendering sees it. Every rendering therefore inherits identical answers and none
 | Redaction | a property whose *declared* type carries `secret` becomes a Redacted node |
 | Control bytes | C0 except `LF`/`TAB` becomes its U+2400 Control Picture, `DEL` becomes `␡`, a C1 code point becomes `�` |
 | Bidi | an unterminated directional control becomes `�`; a balanced one passes through |
-| Elision | depth and per-node length caps, replacing what is cut with an Elided node naming how much |
+| Elision | depth, per-node length and whole-record node caps, replacing what is cut with an Elided node naming how much |
 
 Substitution applies to the JSON rendering too, where framing already makes it unnecessary for
 safety. Uniformity is the point: a value must not read differently depending on which rendering
@@ -20,7 +20,9 @@ human-readable target existing at all.
 
 Elision belongs to the model precisely so the renderings agree on what was cut. A cut made per
 formatter, as PHP and Python make it, leaves one value complete in one output and cut in another,
-and no reader can tell which. A cycle is an
+and no reader can tell which. The depth and length caps multiply, so a value that has one array in
+many places would pass any size within them. A record therefore stops at ten thousand nodes, which is
+what one record spends at most. A cycle is an
 identity rather than a `*RECURSION*` marker, so the HTML rendering can link the repeat and the JSON
 rendering can emit a reference.
 

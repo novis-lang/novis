@@ -353,6 +353,7 @@ impl Serialize for AsElision<'_> {
         let mut map = ser.serialize_map(None)?;
         match self.0 {
             Elision::Depth => map.serialize_entry("cut", "depth")?,
+            Elision::Full => map.serialize_entry("cut", "full")?,
             Elision::Entries { total, cut } => {
                 map.serialize_entry("cut", "entries")?;
                 map.serialize_entry("total", total)?;

@@ -1,0 +1,30 @@
+<?nvs
+// Attack: thirty small arrays have more than a billion paths through them.
+// Storing or showing them should be quick. A query string of them should stop
+// at the CPU time limit.
+// hostile: ends-early 4 FATAL
+
+// 1. Each step puts the same array into a new array twice.
+array<mixed> $shared = [];
+for (int $i = 0; $i < 30; $i++) {
+    $shared = [$shared, $shared];
+}
+Core\Config::set('limits.cpu_time', '5s');
+echo "step 1\n";
+
+// 2. The value is too large for the memory cache, so the cache does not keep it.
+Core\Cache::memory()->put('shared', $shared);
+echo "step 2\n";
+
+// 3. Eight levels with one hundred entries each. The output is cut short.
+array<mixed> $wide = [];
+for (int $level = 0; $level < 8; $level++) {
+    $wide = Core\Arr::fill(100, $wide);
+}
+echo Core\Str::length(Core\Debug::render($wide)->text()) > 0 ? 'shown' : 'empty', "\n";
+
+// 4. Write a query string. The program stops with a fatal error.
+Core\Config::set('limits.cpu_time', '200ms');
+echo "step 4\n";
+echo Core\Uri::buildQuery(['a' => $shared]), "\n";
+echo "the walk ran to its end\n";

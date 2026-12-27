@@ -511,6 +511,11 @@ Tests of one class share what the setup wrote, so a test that writes to it runs 
 order of the tests matters again, which is what an isolate per test exists to prevent
 ([`testing/isolate-per-test`](testing.md#testing-isolate-per-test)).
 
+Each hook, the build of a class's fixtures and their release each run under `[limits]` like one test:
+`cpu_time` and `wall_time` count from its own start. A `#[BeforeClass]` or a fixture that a limit
+stopped fails its tests as one that throws does. It costs two request trees, one at a time, and one
+registration with the watchdog per call.
+
 A hook that writes a static property in its own body is refused where it is written. Every test runs
 in its own isolate and reads the static's declared initial value, so the write would look like setup
 and set up nothing.
@@ -1163,7 +1168,9 @@ tree's, so a request it answers, and every connection that request upgrades, hol
 `[capabilities]` the run's configuration names, as a request `Core\Test::request` sends does. A
 served request runs on a fresh context that copies nothing from the test's, so the listener hands
 each one the run's snapshot and app folder; without them an app that opens its database could not be
-tested over the wire at all. **What it spends:** two reference counts per request. The two
+tested over the wire at all. Each request it answers is a request tree of its own that the watchdog
+reads, so `cpu_time` and `wall_time` stop it as they stop a served one. **What it spends:** two
+reference counts and one publication per request. The two
 mechanisms are both kept because they answer measurably different questions: the in-process path
 never builds a response head, so the wire is not something it can be asked about.
 

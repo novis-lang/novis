@@ -312,7 +312,10 @@ pub enum Scalar {
 pub enum Elision {
     /// The subtree below [`Caps::depth`] was cut.
     Depth,
-    /// A container held more entries than [`Caps::entries`]: this node stands
+    /// The record already has [`Caps::nodes`] nodes, so this value was not read.
+    Full,
+    /// A container held more entries than [`Caps::entries`], or the record had
+    /// no room for the rest of them ([`Caps::nodes`]): this node stands
     /// after the ones that were kept and names how many were not.
     Entries {
         /// How many entries the container has in all.
@@ -468,6 +471,11 @@ pub enum Node {
 /// * `text` — 1024 bytes. Long enough to recognise a rendered SQL statement or
 ///   a JSON body, short enough that a megabyte upload does not become the
 ///   whole output.
+/// * `nodes` — ten thousand, over the whole record. The other caps multiply: a
+///   value that has one array in many places passes a hundred to the power of
+///   eight nodes within them, and nothing asks the request's memory limit while
+///   a record is built. **What it spends:** at most this many nodes per record,
+///   freed with it.
 ///
 /// **They bound the record, not the rendering.** A cut is decided once and
 /// every rendering shows the same cut, which is the property
@@ -483,6 +491,9 @@ pub struct Caps {
     /// How many bytes of one text or `bytes` scalar it carries before the rest
     /// becomes [`Elision::Text`].
     pub text: usize,
+    /// How many nodes the whole record carries before the rest becomes
+    /// [`Elision::Full`], or [`Elision::Entries`] inside an array.
+    pub nodes: usize,
 }
 
 impl Default for Caps {
@@ -491,6 +502,7 @@ impl Default for Caps {
             depth: 8,
             entries: 100,
             text: 1024,
+            nodes: 10_000,
         }
     }
 }

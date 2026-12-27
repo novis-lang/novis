@@ -5678,17 +5678,18 @@ fn difference(
 /// How deep [`difference`] descends before it refuses to answer.
 const MAX_DEPTH: usize = 64;
 
-/// The pairs of objects one [`difference`] walk has already found equal, by
-/// address.
+/// The pairs of objects, and of arrays where one has a second owner, that one
+/// [`difference`] walk has already found equal, by address.
 ///
 /// Two graphs that each reach one node along many paths — a node whose two
 /// properties hold the same child, repeated down [`MAX_DEPTH`] levels — would
 /// otherwise be walked once per path, which is exponential in the depth and
-/// hangs the assertion. With this set each pair of objects is walked once. It
-/// costs one entry per pair of objects found equal, for the length of one
+/// hangs the assertion. An array may be an entry of many others in the same way.
+/// With this set each such pair is walked once. It costs one entry per pair
+/// found equal, for the length of one
 /// assertion call. An address is a sound key here because both arguments own
 /// their graphs for the whole walk and the walk runs no program code, so no
-/// object is freed and no address is reused while the set is alive. Only a
+/// object or array is freed and no address is reused while the set is alive. Only a
 /// finished comparison is recorded, so a cycle still reaches the depth cap.
 type Proven = std::collections::HashSet<(usize, usize)>;
 
@@ -5721,6 +5722,17 @@ fn array_difference(
     path: &str,
     proven: &mut Proven,
 ) -> Result<Option<Diff>, Fault> {
+    let (Some(mine), Some(theirs)) = (actual.array_ptr(), expected.array_ptr()) else {
+        return Ok(leaf(actual, expected, path));
+    };
+    // An array with one owner is reached again only through a pair that is met
+    // again itself, so it needs no entry of its own.
+    let shared =
+        crate::arr::borrowed(mine).refcount() > 1 || crate::arr::borrowed(theirs).refcount() > 1;
+    let pair = (mine.addr(), theirs.addr());
+    if shared && proven.contains(&pair) {
+        return Ok(None);
+    }
     let (Some(left), Some(right)) = (entries(actual), entries(expected)) else {
         return Ok(leaf(actual, expected, path));
     };
@@ -5743,6 +5755,9 @@ fn array_difference(
         if let Some(diff) = difference(mine, theirs, depth + 1, &at, proven)? {
             return Ok(Some(diff));
         }
+    }
+    if shared {
+        proven.insert(pair);
     }
     Ok(None)
 }

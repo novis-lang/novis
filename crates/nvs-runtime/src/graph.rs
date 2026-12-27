@@ -310,6 +310,25 @@ trait Carrier {
     /// Give up a half-built holder, because a node beneath it was refused.
     fn discard(&mut self, node: Self::Node);
 
+    /// The walk met a node at `depth`.
+    fn reach(&mut self, _depth: u32) {}
+
+    /// Whether the walk may leave out `array`, met at `depth`, because it was
+    /// walked before and a second walk could neither add to the copy nor find
+    /// a refusal. Only [`Encode`] says so, past its limit.
+    fn leaves_out(&mut self, _array: *mut crate::ArrayHeader, _depth: u32) -> bool {
+        false
+    }
+
+    /// An array at `depth`, before any of its entries is walked. The result is
+    /// the `outer` of its [`Carrier::close_array`].
+    fn enter_array(&mut self, _depth: u32) -> u32 {
+        0
+    }
+
+    /// `array`, met at `depth`, now that every entry of it has been walked.
+    fn close_array(&mut self, _array: *mut crate::ArrayHeader, _depth: u32, _outer: u32) {}
+
     /// Whether the request's memory ceiling refused a growth this carrier
     /// made. The walk then returns at once, so a graph that shares one array
     /// many times costs no further visits once nothing more can be built.
@@ -343,6 +362,7 @@ fn walk<C: Carrier>(
             "the graph nests deeper than the limit of {MAX_DEPTH}"
         )));
     }
+    carrier.reach(depth);
     let tag = value.tag().ok_or_else(|| {
         GraphError(
             "a value of an unknown type has no meaning on the other side of a copy boundary"
@@ -389,6 +409,14 @@ fn walk<C: Carrier>(
             Ok(node)
         }
         Tag::Array => {
+            let ptr = value
+                .array_ptr()
+                .expect("an `Array` value carries an array header");
+            if carrier.leaves_out(ptr, depth) {
+                release(value);
+                return Ok(carrier.scalar(Value::null()));
+            }
+            let outer = carrier.enter_array(depth);
             let adopt = carrier.adopt(value);
             let array = borrow_array(value);
             let mut keys = Vec::with_capacity(array.count());
@@ -429,6 +457,7 @@ fn walk<C: Carrier>(
                     return Err(refused_growth());
                 }
             }
+            carrier.close_array(ptr, depth, outer);
             if !adopt {
                 release(value);
             }
@@ -873,6 +902,17 @@ struct Encode {
     out: ByteWriter,
     /// How many objects have been opened — the index a back-reference names.
     objects: usize,
+    /// Each array walked to its end past the limit, by address, with how many
+    /// levels are below it. The walk goes on there only to find a refusal, and
+    /// an array may be an entry of many others: `$a = [$a, $a]` repeated is few
+    /// arrays and very many paths. Every object below a walked array has been
+    /// met, so a second walk of it can only meet the depth limit, and no array
+    /// is walked a third time. The graph keeps each array for the whole walk,
+    /// so no address is used again. **What it spends:** one entry per array of
+    /// a value too large to keep, until the encode ends.
+    walked: HashMap<*mut crate::ArrayHeader, u32>,
+    /// The deepest level met since the last [`Carrier::enter_array`].
+    deepest: u32,
 }
 
 impl Encode {
@@ -1035,6 +1075,34 @@ impl Carrier for Encode {
         // The child appended itself in walk order, so there is nothing to join.
     }
 
+    fn reach(&mut self, depth: u32) {
+        self.deepest = self.deepest.max(depth);
+    }
+
+    fn leaves_out(&mut self, array: *mut crate::ArrayHeader, depth: u32) -> bool {
+        let Some(below) = self.walked.get(&array) else {
+            return false;
+        };
+        let deepest = depth.saturating_add(*below);
+        if deepest > MAX_DEPTH {
+            return false;
+        }
+        self.reach(deepest);
+        true
+    }
+
+    fn enter_array(&mut self, depth: u32) -> u32 {
+        std::mem::replace(&mut self.deepest, depth)
+    }
+
+    fn close_array(&mut self, array: *mut crate::ArrayHeader, depth: u32, outer: u32) {
+        if self.out.stopped() == Some(Stopped::Over) {
+            self.walked
+                .insert(array, self.deepest.saturating_sub(depth));
+        }
+        self.reach(outer);
+    }
+
     fn discard(&mut self, _node: usize) {
         // A refusal throws the whole buffer away, so a half-written node in it
         // is never read.
@@ -1065,8 +1133,8 @@ pub fn encode(value: Value) -> Result<Vec<u8>, GraphError> {
 /// **Consumes one reference to `value`.**
 ///
 /// [`Stopped::Over`] is a payload longer than `limit`. The walk still runs to
-/// its end, so a graph [`encode`] refuses is refused here too, but nothing past
-/// the limit is written or allocated. The memory cache passes its size limit,
+/// its end, so a graph [`encode`] refuses is refused here too. Nothing past the
+/// limit is written, and an array met again there is not walked again. The memory cache passes its size limit,
 /// so a value it could never keep costs no copy of its bytes.
 ///
 /// [`Stopped::Refused`] is a growth the request's memory ceiling refused. The
@@ -1079,6 +1147,8 @@ pub fn encode_within(value: Value, limit: usize) -> Result<Result<Vec<u8>, Stopp
     let mut carrier = Encode {
         out: ByteWriter::within(limit),
         objects: 0,
+        walked: HashMap::new(),
+        deepest: 0,
     };
     carrier.out.put(MAGIC);
     carrier.out.put_byte(VERSION);
@@ -2178,6 +2248,42 @@ mod tests {
             encode(Value::text("short")).expect("a string crosses")
         );
         release(text);
+    }
+
+    /// Past its limit an encode still looks for a refusal, and it walks each
+    /// array once for that. Sixty levels with the level below in two places
+    /// have 2^60 paths. A graph that nests too deep only through its second
+    /// place is still refused.
+    #[test]
+    fn an_encode_past_its_limit_walks_a_shared_array_once() {
+        let doubled = |levels: u32| {
+            let mut value = crate::OwnedValue::from(NvsArray::new());
+            for _ in 0..levels {
+                let mut level = NvsArray::new();
+                level.append(value.clone().into_raw());
+                level.append(value.into_raw());
+                value = crate::OwnedValue::from(level);
+            }
+            value
+        };
+        assert_eq!(
+            encode_within(doubled(60).into_raw(), 1 << 10).expect("arrays cross any boundary"),
+            Err(Stopped::Over),
+        );
+
+        let shared = doubled(60);
+        let mut deep = shared.clone();
+        for _ in 0..200 {
+            let mut level = NvsArray::new();
+            level.append(deep.into_raw());
+            deep = crate::OwnedValue::from(level);
+        }
+        let mut both = NvsArray::new();
+        both.append(shared.into_raw());
+        both.append(deep.into_raw());
+        let why = encode_within(crate::OwnedValue::from(both).into_raw(), 1 << 10)
+            .expect_err("the second place is past the depth limit");
+        assert!(why.0.contains("nests deeper"), "{}", why.0);
     }
 
     /// `rule:classes/serialize-is-a-closed-format`: a payload that does not carry Novis's marker and

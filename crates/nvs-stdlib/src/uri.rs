@@ -2644,10 +2644,15 @@ pub(crate) fn parses_text(
 /// a capture is a whole `$params` key, and `a[b]` is a nested value of the key
 /// `a` rather than a name of its own.
 ///
+/// The walk reads the deadline at each step, one relaxed load. An array may be
+/// an entry of many others, so `$a = [$a, $a]` repeated is few arrays and very
+/// many steps, and where the innermost one is empty the text never grows.
+///
 /// # Errors
 ///
 /// [`scalar_text`]'s, for a value with no text form, and
-/// [`crate::regex::grow`]'s `FATAL` for a text past the request's memory limit.
+/// [`crate::regex::grow`]'s `FATAL` for a text past the request's memory limit,
+/// and [`nvs_runtime::poll_deadline`]'s.
 pub(crate) fn build(
     ctx: &mut nvs_runtime::Ctx,
     root: *mut nvs_runtime::ArrayHeader,
@@ -2664,6 +2669,7 @@ pub(crate) fn build(
         prefix: 0,
     }];
     while let Some(level) = stack.last_mut() {
+        nvs_runtime::poll_deadline(ctx, &label)?;
         let Some(live) = level.array.next_slot(level.slot) else {
             stack.pop();
             continue;

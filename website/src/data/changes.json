@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Uri::buildQuery",
+        "Core\\Cache::memory",
+        "lang:errors/inspecting-a-value",
+        "Core\\Log::write",
+        "Core\\Test::assertEqualsDeep"
+      ],
+      "text": "An array that has the same nested array in many places no longer keeps a server core busy after `cpu_time`. `Core\\Uri::buildQuery` now stops at the limit. A dump or a log record now shows at most about ten thousand values."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Arr::flattenDeep",
         "Core\\Arr::unique",
         "Core\\Arr::difference",
