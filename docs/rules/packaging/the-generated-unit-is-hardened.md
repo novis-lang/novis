@@ -79,8 +79,7 @@ configuration the service reads (`127.0.0.1:8000` when it writes none), unless t
 `serve` a `--listen`, which replaces the whole set with one TCP address, or a `--port`, which keeps each
 entry's host and turns a socket into `127.0.0.1` on that port. Either flag therefore leaves no socket
 folder. An argument of
-`run` spelled `--port` is the program's and is not read. `MemoryMax` is derived from the config's
-`[limits]` rather than invented. `Type=notify` means `READY=1` after the listener binds — so
+`run` spelled `--port` is the program's and is not read. `Type=notify` means `READY=1` after the listener binds — so
 `systemctl start` does not return before the port accepts — plus `RELOADING=1`/`STOPPING=1` at the
 transitions and a `WATCHDOG=1` ping for as long as
 `rule:http-server/a-wedged-core-is-detected-by-its-deadline`'s detector says a core is still turning.
@@ -111,6 +110,12 @@ socket on an address no entry names stops the start, naming that address: `[serv
 `Boot`-class, and under activation a changed set also needs `nvs service install` again, so that
 refusal is the one place the mismatch can be seen. The protocol is two variables and a run of
 descriptors, so it needs no `libsystemd` either. Elsewhere nothing is passed and nothing changes.
+
+**The unit has no `MemoryMax=`.** `[limits] memory` is what one request may hold, and no key says what the
+whole server may take. The server keeps itself under the machine's memory
+(`rule:http-server/admission-is-arithmetic-not-a-number`). An operator who wants less writes `MemoryMax=`
+in a drop-in, and the server reads it as its budget at the next start. Declined: `MemoryMax` from
+`[limits] memory`. A server under it has room for one request at a time, or is ended by the kernel.
 
 **Cost.** One descriptor per address, held for the life of the process; nothing per request. Declined:
 `AmbientCapabilities=CAP_NET_BIND_SERVICE` for a privileged port, because a capability the

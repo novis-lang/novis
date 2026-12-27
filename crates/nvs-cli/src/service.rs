@@ -516,9 +516,6 @@ pub(crate) struct Host {
     /// Whether this binary is an `rule:packaging/nvs-build-compile-appends-the-program-to-a-copy-of-the-host` bundle (`rule:programs/bundle-trust-domain`).
     ///
     pub(crate) from_a_bundle: bool,
-    /// `[limits] memory`, which `rule:packaging/the-generated-unit-is-hardened` derives `MemoryMax` from rather than
-    /// inventing one.
-    pub(crate) memory_max: Option<String>,
     /// The TCP addresses the server binds, as `host:port`. One with a
     /// privileged port is the only condition under which
     /// `rule:packaging/the-generated-unit-is-hardened` writes a socket unit
@@ -562,7 +559,6 @@ pub(crate) struct Plan {
     /// The argv as stored, with `--config` added where the request named none.
     argv: Vec<String>,
     account: Option<String>,
-    memory_max: Option<String>,
     /// [`Host::tcp`].
     tcp: Vec<String>,
     /// [`Host::sockets`].
@@ -739,7 +735,6 @@ pub(crate) fn plan(request: &Request<'_>, host: &Host) -> Result<Plan, Diagnosti
         exe: host.exe.clone(),
         argv,
         account: request.account.map(str::to_owned),
-        memory_max: host.memory_max.clone(),
         tcp: host.tcp.clone(),
         sockets: host.sockets.clone(),
         socket_mode: host.socket_mode,
@@ -917,8 +912,8 @@ pub(crate) fn image_path(plan: &Plan) -> String {
 /// in that section: when the addresses the server binds include a privileged
 /// port ([`listeners`]), the unit `Requires=` the [`socket_unit`] that binds
 /// them and is ordered after it, so the service itself never holds
-/// `CAP_NET_BIND_SERVICE`. `MemoryMax` is derived from `[limits]` rather than
-/// invented.
+/// `CAP_NET_BIND_SERVICE`. It has no `MemoryMax=`, because no key of the
+/// configuration says what the whole server may take.
 ///
 /// `ReadWritePaths=` is the write half of [`registration::grants`] and the
 /// folder of each socket outside `/run`, `RuntimeDirectory=` the folder of
@@ -957,9 +952,6 @@ pub(crate) fn unit(plan: &Plan) -> String {
     out.push_str("WatchdogSec=30\n");
     if let Some(account) = &plan.account {
         out.push_str(&format!("User={account}\n"));
-    }
-    if let Some(memory) = &plan.memory_max {
-        out.push_str(&format!("MemoryMax={memory}\n"));
     }
     out.push_str("NoNewPrivileges=true\n");
     let grants = registration::grants(plan);
@@ -5456,12 +5448,6 @@ fn describe_host(
         .and_then(toml::Value::as_table)
         .and_then(|log| log.get("target"))
         .and_then(toml::Value::as_str);
-    let memory_max = table
-        .get("limits")
-        .and_then(toml::Value::as_table)
-        .and_then(|limits| limits.get("memory"))
-        .and_then(toml::Value::as_str)
-        .map(str::to_owned);
     let server = table.get("server").and_then(toml::Value::as_table);
     let listen = server.and_then(|server| server.get("listen"));
     let socket_mode = server
@@ -5488,7 +5474,6 @@ fn describe_host(
     Ok(Host {
         exe,
         from_a_bundle: crate::bundle::embedded().is_some(),
-        memory_max,
         tcp,
         sockets,
         socket_mode,
@@ -5670,7 +5655,6 @@ mod tests {
         Host {
             exe: PathBuf::from(absolute("bin/nvs")),
             from_a_bundle: false,
-            memory_max: Some("512M".to_owned()),
             tcp: Vec::new(),
             sockets: Vec::new(),
             socket_mode: DEFAULT_SOCKET_MODE,
@@ -6194,7 +6178,6 @@ mod tests {
                 exe: PathBuf::from(absolute("bin/nvs")),
                 argv: argv.clone(),
                 account: None,
-                memory_max: None,
                 tcp: Vec::new(),
                 sockets: Vec::new(),
                 socket_mode: DEFAULT_SOCKET_MODE,
@@ -6228,7 +6211,6 @@ mod tests {
             exe: PathBuf::from(absolute("bin/nvs")),
             argv: argv(),
             account: Some("nvs-web".to_owned()),
-            memory_max: Some("512M".to_owned()),
             tcp: Vec::new(),
             sockets: Vec::new(),
             socket_mode: DEFAULT_SOCKET_MODE,
@@ -6244,7 +6226,6 @@ mod tests {
             "Type=notify",
             "WatchdogSec=30",
             "User=nvs-web",
-            "MemoryMax=512M",
             "NoNewPrivileges=true",
             "ProtectSystem=strict",
             "ProtectHome=true",
@@ -6264,6 +6245,8 @@ mod tests {
         assert!(!text.contains("ReadWritePaths="), "{text}");
         // No socket, so no folder is created for one.
         assert!(!text.contains("RuntimeDirectory"), "{text}");
+        // The limit of one request is not the limit of the whole server.
+        assert!(!text.contains("MemoryMax"), "{text}");
 
         // Printed, and written only on install: the printing delivery has no
         // destination at all, so a directory it was pointed at is still empty
@@ -6648,7 +6631,6 @@ mod tests {
             exe: PathBuf::from(exe),
             argv,
             account: None,
-            memory_max: None,
             tcp: Vec::new(),
             sockets: Vec::new(),
             socket_mode: DEFAULT_SOCKET_MODE,

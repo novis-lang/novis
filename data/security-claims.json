@@ -13681,6 +13681,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-config/src/server.rs",
+      "path": "the server's memory budget is the smallest limit of the control groups above the process",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::the_smallest_limit_of_the_groups_above_the_process_is_its_budget"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/mysql.rs",
       "path": "the packets that MySQL and MariaDB get for a statement or a window of a batch are counted against the memory limit before the first copy of a value",
       "state": "guarded",

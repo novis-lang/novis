@@ -7,6 +7,22 @@
       "features": [
         "tools:server/nvs-serve"
       ],
+      "text": "`nvs serve` now respects a memory limit that systemd sets, such as `MemoryMax`. Before, it used the memory of the whole machine as its limit there. So many requests or connections could end the server."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "tools:server/nvs-service"
+      ],
+      "text": "`nvs service` no longer writes `MemoryMax` into the systemd unit. It used `[limits] memory`, which is the limit of one request and too small for a whole server. Run `nvs service install` again to update a service."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
       "text": "`nvs serve` now keeps less memory after many connections close at once. Before, a busy server could keep about 270 MB that its memory limit did not count. In a small container, that could end the server."
     },
     {

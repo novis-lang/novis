@@ -91,7 +91,7 @@ request that waits for a slow query.
 
 The server starts a new request only when its memory has room for it. It takes the memory of the
 machine and keeps `128M` for itself. In a container, the server uses the memory limit of the
-container.
+container. As a systemd service, it uses the `MemoryMax` of the service, if you set one.
 
 Then it counts the memory that the running requests use now. A new request starts when that memory,
 plus the memory limit of one request, fits in the rest. When `[limits.hard] memory` is set, the

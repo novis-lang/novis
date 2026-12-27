@@ -1019,6 +1019,10 @@ fn per_request_cap(
 /// away its whole purpose — keeping the out-of-memory killer from being the real admission
 /// control. That is why this reads the cgroup files before `/proc/meminfo`.
 ///
+/// **The limit of every group above the process counts too** ([`group_limit`]). A container sees its
+/// own group as the root, and a process of a systemd unit sees the host's tree, where the unit's
+/// `MemoryMax` is on a group below the root. The smallest limit wins, the machine's memory included.
+///
 /// `None` is not a failure: it is a host this function has no question for, and admission treats
 /// it as an absent bound rather than as a zero. Every path here is read once at boot and at each
 /// reload, and never on a request.
@@ -1027,26 +1031,69 @@ pub fn memory_budget() -> Option<u64> {
     platform::memory_budget()
 }
 
+/// The smallest memory limit of the control groups in `groups`, the text of `/proc/self/cgroup`,
+/// under the hierarchy mounted at `mount`. `None` where no group has one.
+///
+/// Each line is `<id>:<controllers>:<path>`. cgroup v2's one line has no controllers, and its limit
+/// is `memory.max`, a decimal number or the word `max`. cgroup v1's line names `memory`, its
+/// hierarchy is the folder `memory`, and its limit is `memory.limit_in_bytes`, a decimal number with
+/// [`NO_LIMIT`]'s sentinel for no limit. A group is held to the limit of each group above it, so
+/// every folder from `mount` down to the group is read.
+///
+/// A container may name its group by the host's path, whose folders it cannot see. Those reads fail
+/// and the root's own file has its limit. A `..` names a group outside the process's namespace, so
+/// the walk ends there.
+#[cfg(any(unix, test))]
+fn group_limit(groups: &str, mount: &std::path::Path) -> Option<u64> {
+    let limit = |file: &std::path::Path| -> Option<u64> {
+        let bytes: u64 = std::fs::read_to_string(file).ok()?.trim().parse().ok()?;
+        (bytes > 0 && bytes < NO_LIMIT).then_some(bytes)
+    };
+    let mut least: Option<u64> = None;
+    for line in groups.lines() {
+        let mut parts = line.splitn(3, ':').skip(1);
+        let (Some(controllers), Some(path)) = (parts.next(), parts.next()) else {
+            continue;
+        };
+        let (mut folder, file) = if controllers.is_empty() {
+            (mount.to_path_buf(), "memory.max")
+        } else if controllers.split(',').any(|name| name == "memory") {
+            (mount.join("memory"), "memory.limit_in_bytes")
+        } else {
+            continue;
+        };
+        least = least.into_iter().chain(limit(&folder.join(file))).min();
+        for name in path.split('/').filter(|name| !name.is_empty()) {
+            if name == ".." {
+                break;
+            }
+            folder.push(name);
+            least = least.into_iter().chain(limit(&folder.join(file))).min();
+        }
+    }
+    least
+}
+
+/// Anything at or above this is a sentinel and not a limit: cgroup v1 writes "no limit" as a number
+/// near `u64::MAX` rounded down to a page, and no machine has four exabytes.
+#[cfg(any(unix, test))]
+const NO_LIMIT: u64 = 1 << 62;
+
 #[cfg(unix)]
 mod platform {
-    //! The sources a Unix host answers with, in the order a container makes correct.
+    //! The sources a Unix host answers with.
     //!
-    //! cgroup v2's `memory.max` is a decimal number or the word `max`, cgroup v1's
-    //! `memory.limit_in_bytes` is a decimal number with [`NO_LIMIT`]'s sentinel for the same thing,
+    //! [`super::group_limit`] reads the control groups,
     //! and `/proc/meminfo` states `MemTotal` in kibibytes. A host with none of those files — macOS
     //! and the BSDs — is asked `sysconf` for its physical page count and page size, which every
     //! Unix answers, so the memory half of the admission ceiling binds there too.
 
-    /// Anything at or above this is a sentinel rather than a limit: cgroup v1 spells "no limit" as
-    /// a number near `u64::MAX` rounded down to a page, and no machine has four exabytes.
-    const NO_LIMIT: u64 = 1 << 62;
-
-    /// The first of them that answers.
+    /// The smaller of the groups' limit and the machine's memory.
     pub(super) fn memory_budget() -> Option<u64> {
-        cgroup("/sys/fs/cgroup/memory.max")
-            .or_else(|| cgroup("/sys/fs/cgroup/memory/memory.limit_in_bytes"))
-            .or_else(mem_total)
-            .or_else(physical_pages)
+        let groups = std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default();
+        let limit = super::group_limit(&groups, std::path::Path::new("/sys/fs/cgroup"));
+        let machine = mem_total().or_else(physical_pages);
+        limit.into_iter().chain(machine).min()
     }
 
     /// The installed physical memory as `sysconf` states it: a page count times the page size,
@@ -1064,12 +1111,6 @@ mod platform {
             .ok()?
             .checked_mul(u64::try_from(size).ok()?)?;
         (bytes > 0).then_some(bytes)
-    }
-
-    /// One cgroup limit file: a decimal count of bytes, `max`, or the v1 sentinel.
-    fn cgroup(path: &str) -> Option<u64> {
-        let bytes: u64 = std::fs::read_to_string(path).ok()?.trim().parse().ok()?;
-        (bytes > 0 && bytes < NO_LIMIT).then_some(bytes)
     }
 
     /// `/proc/meminfo`'s `MemTotal`, which is stated in kibibytes.
@@ -1205,6 +1246,40 @@ mod tests {
                 "for {written:?}"
             );
         }
+    }
+
+    /// A process of a systemd unit sees the host's tree, whose root has no limit file, so its limit
+    /// is on its own group or on one above it. The smallest one is its budget. A container sees its
+    /// group as the root, under the path `/` or under a host's path that is not there.
+    #[test]
+    fn the_smallest_limit_of_the_groups_above_the_process_is_its_budget() {
+        let mount = nvs_repo::scratch("cgroup");
+        let write = |file: &str, text: &str| {
+            let file = mount.join(file);
+            std::fs::create_dir_all(file.parent().expect("a folder")).expect("the group's folder");
+            std::fs::write(file, text).expect("the group's limit");
+        };
+        write("system.slice/memory.max", "max\n");
+        write("system.slice/web.service/memory.max", "536870912\n");
+        let unit = "0::/system.slice/web.service\n";
+        assert_eq!(group_limit(unit, &mount), Some(512 << 20), "the unit's own");
+
+        write("system.slice/memory.max", "268435456\n");
+        assert_eq!(group_limit(unit, &mount), Some(256 << 20), "the slice's");
+        assert_eq!(group_limit("0::/other.slice\n", &mount), None, "no limit");
+        let outside = "0::/../system.slice/web.service\n";
+        assert_eq!(group_limit(outside, &mount), None, "outside the namespace");
+
+        write("memory.max", "134217728\n");
+        for groups in ["0::/\n", "0::/docker/abc\n"] {
+            assert_eq!(group_limit(groups, &mount), Some(128 << 20), "{groups}");
+        }
+
+        write("memory/memory.limit_in_bytes", "9223372036854771712\n");
+        write("memory/web/memory.limit_in_bytes", "67108864\n");
+        let v1 = "5:cpu,cpuacct:/web\n4:memory:/web\n";
+        assert_eq!(group_limit(v1, &mount), Some(64 << 20), "version 1");
+        assert_eq!(group_limit("4:memory:/\n", &mount), None, "the sentinel");
     }
 
     /// Every host the server builds for answers a budget, so admission's memory condition binds on

@@ -14,6 +14,9 @@ account would not accept a file, `install` stops with `E0607` and changes nothin
 A port from 1 to 1023 is a privileged port. For a server on one, `install` on Linux also writes a
 systemd socket unit. systemd listens for the server, so the service needs no extra permission.
 
+On Linux, the service has no memory limit of its own. To set one, run `systemctl edit` with the name of
+the service and add `MemoryMax=` under `[Service]`. The server uses that limit after a restart.
+
 **Good to know:** a service has no terminal. Set `[log] target` in `nvs.toml` to the file
 for the server's log.
 
