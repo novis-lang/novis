@@ -1982,7 +1982,10 @@ impl Clone for Regex {
         let imp = Arc::clone(&self.imp);
         let pool = {
             let strat = Arc::clone(&imp.strat);
-            let create: CachePoolFn = Box::new(move || strat.create_cache());
+            // Novis patch: the cache is counted.
+            let create: CachePoolFn = Box::new(move || {
+                crate::util::poll::counted(|| strat.create_cache())
+            });
             Pool::with_capacity(
                 self.imp.info.config().get_pool_capacity(),
                 create,
@@ -3732,7 +3735,10 @@ impl Builder {
         let strat = strategy::new(&info, &hirs)?;
         let pool = {
             let strat = Arc::clone(&strat);
-            let create: CachePoolFn = Box::new(move || strat.create_cache());
+            // Novis patch: the cache is counted.
+            let create: CachePoolFn = Box::new(move || {
+                crate::util::poll::counted(|| strat.create_cache())
+            });
             Pool::with_capacity(self.config.get_pool_capacity(), create)
         };
         Ok(Regex { imp: Arc::new(RegexI { strat, info }), pool })

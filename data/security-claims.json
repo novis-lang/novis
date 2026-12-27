@@ -14615,6 +14615,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/regex.rs",
+      "path": "the compiled patterns a core keeps have a bound in bytes, with the tables their searches filled",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/regex.rs::long_quoted_patterns_take_no_more_memory_than_the_bound",
+        "test:crates/nvs-stdlib/src/regex.rs::a_program_past_the_bound_evicts_itself_alone"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/regex.rs",
       "path": "the pieces of a replacement and a quoted text are counted against the memory limit",
       "state": "guarded",
       "guards": [

@@ -54,13 +54,18 @@
 //! its flags alone, observable only as speed.
 //!
 //! **What it spends:** one compiled program per distinct pattern per core,
-//! bounded at [`CACHE_CAPACITY`] entries and [`CACHE_PATTERN_BYTES`] of
-//! pattern text, which is O(cache) rather than O(requests served). A miss on a full cache evicts the one entry used least recently,
-//! so a program's hot patterns survive a stream of one-off ones. What that
-//! costs a hit is one counter written into the entry the hit already read;
-//! the scan for the oldest entry runs on a miss only, beside a compile that
-//! costs far more. Each entry spends one `usize` and one `u64` on that
-//! bookkeeping.
+//! bounded at [`CACHE_CAPACITY`] entries and [`CACHE_BYTES`], which is
+//! O(cache) rather than O(requests served). A full cache evicts the entry used
+//! least recently, so a program's hot patterns survive a stream of one-off
+//! ones. What that costs a hit is one counter written into the entry the hit
+//! already read; the scan for the oldest entry runs beside a compile, or
+//! where a search made its program larger. Each entry spends two `usize` and
+//! one `u64` on that bookkeeping.
+//!
+//! **The bytes are counted and not guessed.** A program keeps the tables its
+//! searches filled, which take up to megabytes and grow with the subject. So
+//! an entry counts what its compile allocated and, after each call, what the
+//! engine added to its tables (`regex_automata::util::poll::grown`).
 //!
 //! **A hit answers what a miss would.** Each entry keeps the capture-table
 //! bytes [`search_cost`] priced when it was built, and every use asks the
@@ -74,18 +79,19 @@
 //! one whose miss evicts an entry is credited with the program an earlier
 //! request paid for: its `Ctx::memory_used` reading falls by that much, and
 //! the `[limits] memory` ceiling armed against that reading gives it that much
-//! extra headroom, bounded each time by one of the programs this core holds.
+//! extra headroom. All of it together is at most [`CACHE_BYTES`], and the core
+//! holds no more than before, because the evicted bytes are free.
 //! No accounting bracket takes that away. [`CACHE`]
 //! hands out an `Rc` the calling request holds too, so
 //! `nvs_runtime::budget::Detached` — which asks a store for symmetry, the
 //! allocation and the release on one balance — has no pair to take, and
 //! bracketing the compile the way `Core\Cache`'s tier is bracketed would leave
 //! the last `Rc`'s drop the request's, which is the same credit with no bound
-//! on it at all. What is never at stake is who wrote the text: a pattern is a
-//! sink taking the plain `string` (`rule:security/regex-pattern-is-a-sink`), so
-//! the set a core caches is the program's own and never one a request composed.
-//! [`crate::cldr`]'s prepared-pattern cache is this same store one grammar
-//! along, under this same bound.
+//! on it at all.
+//!
+//! **A client may choose what is cached.** `Core\Regex::quote` takes a
+//! `tainted` text and returns one a pattern may contain, so a search box makes
+//! a new program per search. [`CACHE_BYTES`] is there for that.
 //!
 //! # The callback that is not `($value, $key)`
 //!
@@ -938,15 +944,17 @@ impl<'a> Budget<'a> {
 /// and one compile there takes about a second.
 const CACHE_CAPACITY: usize = if cfg!(miri) { 8 } else { 256 };
 
-/// How many bytes of pattern text one core's cache keeps, beside
-/// [`CACHE_CAPACITY`]. A miss evicts the least recently used entries until the
-/// new pattern fits, and a pattern longer than this alone is compiled for its
-/// call and not kept.
+/// How many bytes one core's cache keeps, beside [`CACHE_CAPACITY`]: the
+/// compiled programs, the tables their searches filled and the pattern texts.
+/// The least recently used entries leave until the rest fits, and a program
+/// larger than this alone is not kept.
 ///
-/// An assembled pattern has no length limit of its own, so without this the
-/// cache's text is 256 times the longest pattern a program builds. 1 MiB is
-/// 4 KiB for each of the 256 entries, far past a pattern written by hand.
-const CACHE_PATTERN_BYTES: usize = 1 << 20;
+/// A quoted text of 4,000 characters from a client takes about 3 MB, so 256 of
+/// them took about 750 MB on each core with no bound. 64 MiB is 256 KiB for
+/// each of the 256 entries, and a pattern written by hand takes less.
+///
+/// **What it spends:** at most this much per core.
+const CACHE_BYTES: usize = 64 << 20;
 
 /// One compiled pattern, in whichever tier `rule:core-classes/regex-two-tiers` placed it.
 ///
@@ -1024,12 +1032,22 @@ fn with_deadline<T>(ctx: &Ctx, search: impl FnOnce() -> T) -> T {
 /// # Errors
 ///
 /// What `search` returns, or the CPU or wall-time `FATAL` of [`polled`].
+///
+/// `compiled` is the program that `search` runs. What the searches added to
+/// its tables is counted on its cache entry, also where they failed.
 fn under<T>(
     ctx: &Ctx,
+    compiled: &Compiled,
     member: &str,
     search: impl FnOnce() -> Result<T, Fault>,
 ) -> Result<T, Fault> {
-    let found = with_deadline(ctx, search)?;
+    let before = regex_automata::util::poll::grown();
+    let found = with_deadline(ctx, search);
+    let grown = regex_automata::util::poll::grown().wrapping_sub(before);
+    if grown > 0 {
+        CACHE.with_borrow_mut(|cache| cache.grew(compiled, grown));
+    }
+    let found = found?;
     polled(ctx, member)?;
     Ok(found)
 }
@@ -1051,6 +1069,9 @@ struct Cached {
     forced: bool,
     /// [`search_cost`] of the program, asked of every request that uses it.
     cost: usize,
+    /// What the entry takes: its text, its program and the tables of the
+    /// searches so far.
+    bytes: usize,
     /// [`Cache::clock`] at the entry's last use, which picks what a full
     /// cache evicts.
     used: u64,
@@ -1065,11 +1086,47 @@ struct Cached {
 struct Cache {
     /// At most [`CACHE_CAPACITY`] entries, in no order.
     entries: Vec<Cached>,
-    /// The bytes of [`Cached::pattern`] over every entry, at most
-    /// [`CACHE_PATTERN_BYTES`].
-    pattern_bytes: usize,
+    /// [`Cached::bytes`] over every entry, at most [`CACHE_BYTES`].
+    bytes: usize,
     /// The number of uses so far on this core.
     clock: u64,
+}
+
+impl Cache {
+    /// Removes the least recently used entries until `count` more entries of
+    /// `bytes` together fit.
+    fn make_room(&mut self, count: usize, bytes: usize) {
+        while (self.entries.len() + count > CACHE_CAPACITY || self.bytes + bytes > CACHE_BYTES)
+            && let Some(oldest) = (0..self.entries.len()).min_by_key(|&at| self.entries[at].used)
+        {
+            self.remove(oldest);
+        }
+    }
+
+    /// Removes the entry at `at`.
+    fn remove(&mut self, at: usize) {
+        let evicted = self.entries.swap_remove(at);
+        self.bytes -= evicted.bytes;
+    }
+
+    /// Counts `bytes` more on the entry of `compiled`, which a search added to
+    /// its tables. An entry that is too large alone leaves, and otherwise the
+    /// least recently used ones do. A program no entry has is not counted.
+    fn grew(&mut self, compiled: &Compiled, bytes: usize) {
+        let found = self
+            .entries
+            .iter()
+            .position(|entry| std::ptr::eq(&raw const *entry.compiled, compiled));
+        let Some(at) = found else {
+            return;
+        };
+        self.entries[at].bytes += bytes;
+        self.bytes += bytes;
+        if self.entries[at].bytes > CACHE_BYTES {
+            self.remove(at);
+        }
+        self.make_room(0, 0);
+    }
 }
 
 thread_local! {
@@ -1097,7 +1154,7 @@ thread_local! {
     static CACHE: RefCell<Cache> = const {
         RefCell::new(Cache {
             entries: Vec::new(),
-            pattern_bytes: 0,
+            bytes: 0,
             clock: 0,
         })
     };
@@ -1234,26 +1291,25 @@ fn compiled_prepared(
     // Asked before either engine parses the text, because a parse is one
     // call that cannot be stopped partway.
     nvs_runtime::affordable(Some(compile_cost(pattern)), "Core\\Regex")?;
+    let before = nvs_runtime::budget::live_bytes();
     let built = build(pattern, flags, prepared, allowed)
         .map_err(|why| Fault::thrown(format!("Core\\Regex::{member}(): {why}")))?;
+    let program = nvs_runtime::budget::live_bytes().wrapping_sub(before);
     let cost = search_cost(&built, &effective(pattern, flags));
     // Asked before the program is cached, so a refused request leaves nothing
     // behind.
     nvs_runtime::affordable(Some(cost), "Core\\Regex")?;
 
     let built = Rc::new(built);
-    if pattern.len() > CACHE_PATTERN_BYTES {
+    let bytes = usize::try_from(program)
+        .unwrap_or(0)
+        .saturating_add(pattern.len());
+    if bytes > CACHE_BYTES {
         return Ok(built);
     }
     CACHE.with_borrow_mut(|cache| {
-        while (cache.entries.len() >= CACHE_CAPACITY
-            || cache.pattern_bytes + pattern.len() > CACHE_PATTERN_BYTES)
-            && let Some(oldest) = (0..cache.entries.len()).min_by_key(|&at| cache.entries[at].used)
-        {
-            let evicted = cache.entries.swap_remove(oldest);
-            cache.pattern_bytes -= evicted.pattern.len();
-        }
-        cache.pattern_bytes += pattern.len();
+        cache.make_room(1, bytes);
+        cache.bytes += bytes;
         let used = cache.clock;
         cache.entries.push(Cached {
             pattern: pattern.to_owned(),
@@ -1261,6 +1317,7 @@ fn compiled_prepared(
             budget,
             forced,
             cost,
+            bytes,
             used,
             compiled: Rc::clone(&built),
         });
@@ -2071,7 +2128,7 @@ nvs_runtime::nvs_helper! {
         let pattern = text(&given.text, "matches", "the pattern")?;
         let budget = Budget::of(ctx);
         let compiled = compiled(pattern, given.flags, "matches", &budget)?;
-        let found = under(ctx, "matches", || match &*compiled {
+        let found = under(ctx, &compiled, "matches", || match &*compiled {
             Compiled::Linear(re) => Ok(re.is_match(subject)),
             Compiled::Backtracking(re) => re
                 .is_match(subject)
@@ -2260,7 +2317,7 @@ nvs_runtime::nvs_helper! {
         let budget = Budget::of(ctx);
         let compiled = compiled(pattern, given.flags, "match", &budget)?;
         let names = names_of(&compiled);
-        let found = under(ctx, "match", || match &*compiled {
+        let found = under(ctx, &compiled, "match", || match &*compiled {
             Compiled::Linear(re) => Ok(re
                 .captures_at(subject, start)
                 .map(|caps| linear_groups(&caps))),
@@ -2299,7 +2356,7 @@ nvs_runtime::nvs_helper! {
         let names = names_of(&compiled);
         let mut offsets = DEFAULT.cursor(subject);
         let mut out = NvsArray::new();
-        under(ctx, "matchAll", || {
+        under(ctx, &compiled, "matchAll", || {
             match &*compiled {
                 // Each `Match` asks for its own strings and its slot in `out`. A
                 // refused one stores nothing, and the search stops at the next
@@ -2466,7 +2523,7 @@ nvs_runtime::nvs_helper! {
         let mut out = String::new();
         let mut matched = false;
         let mut cursor = 0;
-        under(ctx, "replace", || {
+        under(ctx, &compiled, "replace", || {
             match &*compiled {
                 Compiled::Linear(re) if !reads_groups => {
                     for whole in re.find_iter(subject).take(count) {
@@ -2610,7 +2667,7 @@ nvs_runtime::nvs_helper! {
         let compiled = compiled(pattern, given.flags, "replaceWith", &budget)?;
         let names = names_of(&compiled);
         let mut found: Vec<Captured<'_>> = Vec::new();
-        under(ctx, "replaceWith", || {
+        under(ctx, &compiled, "replaceWith", || {
             match &*compiled {
                 Compiled::Linear(re) => {
                     for caps in re.captures_iter(subject).take(count) {
@@ -2682,7 +2739,7 @@ fn each_piece<'a>(
     mut each: impl FnMut(&'a str) -> bool,
 ) -> Result<(), Fault> {
     let pieces = pieces.unwrap_or(usize::MAX);
-    under(ctx, "split", || {
+    under(ctx, compiled, "split", || {
         match compiled {
             Compiled::Linear(re) => {
                 for piece in re.splitn(subject, pieces) {
@@ -3420,34 +3477,65 @@ mod tests {
         });
     }
 
-    /// The cache keeps at most [`CACHE_PATTERN_BYTES`] of pattern text: long
-    /// patterns evict the oldest entries to fit, and one longer than the bound
-    /// is compiled and not kept. A verbose-mode comment makes the text long
-    /// and the program small.
-    #[test]
-    #[cfg_attr(miri, ignore = "fills the fixed pattern-text cap, too slow for Miri")]
-    fn the_cache_keeps_at_most_its_bound_in_pattern_text() {
-        let long = |nth: usize| format!("(?x)long-{nth} # {}", "c".repeat(CACHE_PATTERN_BYTES / 3));
-        for nth in 0..6 {
-            built(&long(nth), NO_FLAGS, "matches").expect("compiles");
-        }
-        CACHE.with_borrow(|cache| {
-            let text: usize = cache.entries.iter().map(|entry| entry.pattern.len()).sum();
-            assert_eq!(
-                text, cache.pattern_bytes,
-                "the count drifted from the entries"
-            );
-            assert!(
-                text <= CACHE_PATTERN_BYTES,
-                "the cache keeps {text} bytes of text"
-            );
-            assert!(cache.entries.iter().any(|entry| entry.pattern == long(5)));
-        });
+    /// The text a client types into a search box, different for each `nth`.
+    fn typed(nth: usize) -> String {
+        let letter = |at: usize| b"abcdefghijklmnopqrstuvwxyz"[(at * 7 + nth * (at / 26 + 1)) % 26];
+        (0..4000)
+            .map(|at| char::from(letter(at)))
+            .chain(nth.to_string().chars())
+            .collect()
+    }
 
-        let huge = format!("(?x)huge # {}", "c".repeat(CACHE_PATTERN_BYTES));
-        built(&huge, NO_FLAGS, "matches").expect("compiles");
+    /// A client chooses the text of a quoted pattern, so the cache is bounded
+    /// in what its programs take and not only in their number. The tables a
+    /// search fills count too, also where every later search is a hit.
+    #[test]
+    #[cfg_attr(miri, ignore = "fills the cache's bound, too slow for Miri")]
+    fn long_quoted_patterns_take_no_more_memory_than_the_bound() {
+        const SEARCHES: usize = 40;
+        let mut ctx = Ctx::buffered();
+        let bound = CACHE_BYTES.cast_signed();
+        let start = nvs_runtime::budget::live_bytes();
+        for own_text in [false, true] {
+            for nth in 0..SEARCHES {
+                let typed = typed(nth);
+                let subject = OwnedValue::text(&if own_text {
+                    format!("x {typed} {typed}")
+                } else {
+                    "the quick brown fox ".repeat(300)
+                });
+                let pattern = OwnedValue::text(&format!(r"(?i)\b{typed}\b"));
+                let args = [subject.get(), pattern.get()];
+                let found = nvs_runtime::call(nvs_core_regex_matches::HELPER, &mut ctx, &args)
+                    .expect("the search runs");
+                assert_eq!(found.as_bool(), Some(own_text));
+            }
+            let kept = nvs_runtime::budget::live_bytes() - start;
+            let counted = CACHE.with_borrow(|cache| {
+                let sum: usize = cache.entries.iter().map(|entry| entry.bytes).sum();
+                assert_eq!(sum, cache.bytes, "the count drifted from the entries");
+                assert!(!cache.entries.is_empty());
+                sum.cast_signed()
+            });
+            assert!(kept <= bound, "{SEARCHES} long patterns keep {kept} bytes");
+            assert!(
+                (kept - counted).abs() <= kept / 10,
+                "{kept} bytes are kept, and the entries count {counted}"
+            );
+        }
+    }
+
+    /// A program that is larger than the whole bound leaves alone, and the
+    /// others stay.
+    #[test]
+    fn a_program_past_the_bound_evicts_itself_alone() {
+        let small = built("small", NO_FLAGS, "matches").expect("compiles");
+        let large = built("large", NO_FLAGS, "matches").expect("compiles");
+        CACHE.with_borrow_mut(|cache| cache.grew(&large, CACHE_BYTES));
         CACHE.with_borrow(|cache| {
-            assert!(cache.entries.iter().all(|entry| entry.pattern != huge));
+            assert_eq!(cache.entries.len(), 1);
+            assert!(Rc::ptr_eq(&cache.entries[0].compiled, &small));
+            assert_eq!(cache.bytes, cache.entries[0].bytes);
         });
     }
 

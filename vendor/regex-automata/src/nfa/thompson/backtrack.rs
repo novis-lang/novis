@@ -1866,7 +1866,13 @@ impl Visited {
             *block = 0;
         }
         if needed_blocks > self.bitset.len() {
+            // Novis patch: the room it takes is counted.
+            let before = self.bitset.capacity();
             self.bitset.resize(needed_blocks, 0);
+            let more = self.bitset.capacity() - before;
+            if more > 0 {
+                crate::util::poll::grew(more * core::mem::size_of::<usize>());
+            }
         }
         Ok(())
     }

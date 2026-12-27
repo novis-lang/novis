@@ -31,13 +31,19 @@ memory.
 
 **The linear tier polls the deadline inside a search too.** It never goes back, and one search still
 costs up to the pattern's compiled size times the subject's length: `\w{100,200}@` is thousands of
-states, and a megabyte of text takes seconds. The engine is the vendored `regex-automata` with one patch.
+states, and a megabyte of text takes seconds. The engine is the vendored `regex-automata` with two patches.
 Its lazy automaton polls before each state it builds, and its simulation of the automaton, the engine
 behind it, polls every 4,096 steps. A byte that a cached state reads costs nothing more, so a common
 pattern runs as fast as upstream's. A stopped search looks like "no match", so each member reads the
 deadline once more after its last search, on both tiers, and a stop is the fatal and never an answer. The
 members that search many times also poll between two matches. What it costs is a copy of a large crate
 that each new release of it must be patched into.
+
+**A core keeps at most 64 MiB of compiled patterns, and at most 256 of them.** `Core\Regex::quote` lets a
+client's text into a pattern, so a client chooses how many programs there are and how large each one is.
+A program also keeps the tables that its searches filled, which the second patch of `regex-automata`
+counts where they grow. The least recently used patterns leave first. It costs nothing on a search over
+cached states, and a program with more hot patterns than fit compiles some of them again.
 
 A backtracking engine run against a crafted subject is exponential: `(a+)+$` can pin a core for
 minutes. Under thread-per-core that is not one slow request but a lost core, and availability is
@@ -67,6 +73,8 @@ exists to stop.
   machine speed and load, so the same program is deterministic on one host and not on another.
 - **A limit on the size of a linear pattern or of its subject.** It needs no patch, but the cost is their
   product, so any limit that bounds it refuses correct programs.
+- **A bound on the length of the cached pattern texts.** A program takes up to 2,500 bytes for each byte of
+  its text, so a safe bound on the text would refuse to keep a long pattern written by hand.
 - **A linear search on another thread.** The core stays free, but the search still runs past the CPU
   limit, and each call pays for the move.
 - **A per-pattern modifier that opts into backtracking.** The engine already knows the tier, the

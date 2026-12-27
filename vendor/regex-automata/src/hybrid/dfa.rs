@@ -1841,6 +1841,9 @@ pub struct Cache {
     /// of heap. Tracking this as we add states makes it possible to compute
     /// the total amount of memory used by the determinizer in constant time.
     memory_usage_state: usize,
+    /// Novis patch: the most bytes this cache had allocated so far, which is
+    /// what it added to `util::poll::grown`.
+    most_allocated: usize,
     /// The number of times the cache has been cleared. When a minimum cache
     /// clear count is set, then the cache will return an error instead of
     /// clearing the cache if the count has been exceeded.
@@ -1883,6 +1886,7 @@ impl Cache {
             scratch_state_builder: StateBuilderEmpty::new(),
             state_saver: StateSaver::none(),
             memory_usage_state: 0,
+            most_allocated: 0,
             clear_count: 0,
             bytes_searched: 0,
             progress: None,
@@ -2035,6 +2039,22 @@ impl Cache {
         + self.scratch_state_builder.capacity()
         // Heap memory used by 'State' in both 'states' and 'states_to_id'.
         + self.memory_usage_state
+    }
+
+    /// Novis patch: the bytes the tables that grow with each state have
+    /// allocated, with the room that has no entry yet. `memory_usage` counts
+    /// entries, and each table doubles, so it may say half of this.
+    fn allocated(&self) -> usize {
+        const ID_SIZE: usize = size_of::<LazyStateID>();
+        const STATE_SIZE: usize = size_of::<State>();
+
+        self.trans.capacity() * ID_SIZE
+            + self.states.capacity() * STATE_SIZE
+            // A hash table has 8 buckets for 7 entries, a control byte each.
+            + self.states_to_id.capacity() / 7
+                * 8
+                * (size_of::<(State, LazyStateID)>() + 1)
+            + self.memory_usage_state
     }
 }
 
@@ -2326,6 +2346,12 @@ impl<'i, 'c> Lazy<'i, 'c> {
         self.cache.memory_usage_state += state.memory_usage();
         self.cache.states.push(state.clone());
         self.cache.states_to_id.insert(state, id);
+        // Novis patch: what the new state made the cache take is counted.
+        let allocated = self.cache.allocated();
+        if allocated > self.cache.most_allocated {
+            crate::util::poll::grew(allocated - self.cache.most_allocated);
+            self.cache.most_allocated = allocated;
+        }
         Ok(id)
     }
 

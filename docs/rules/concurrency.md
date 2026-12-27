@@ -683,7 +683,9 @@ and kept off every request's reading by the balance
 than failing a write.** A `put` that crosses it forgets the entry written longest ago and succeeds, so a
 program never sees a store fail because it was full, which is the whole point of a store whose contract
 already says any entry may be absent. Each shard evicts against an even share of the cap, so the
-largest entry the tier holds is that share. An expired entry is not swept by a timer: a sweep is a timer
+largest entry the tier holds is that share. An entry counts as its key, its payload and about 430 bytes,
+the most that the tables take per entry. A visitor may choose how many entries there are, so the worst
+case is counted and not the average. The tables get smaller when their entries go. An expired entry is not swept by a timer: a sweep is a timer
 and a write pass over a shard, and what it would buy, memory returned slightly sooner, the cap already
 buys.
 
@@ -699,7 +701,7 @@ Nothing leaves the process, no name is resolved and no file is opened. What is b
 footprint, and the cap is the instrument for that.
 
 - **Memory:** at most `[cache.memory] max_size` bytes, once per process, on the detached balance:
-  O(working set), never O(requests served). An entry's lifetime is governed by its TTL and the cap,
+  O(working set), never O(requests served). While a table of one shard moves, its old one is there too. An entry's lifetime is governed by its TTL and the cap,
   never by how much traffic has passed through. On top of it, 64 locks and 64 empty maps, allocated
   once at process start.
 
@@ -709,6 +711,10 @@ footprint, and the cap is the instrument for that.
   below the granularity at which footprint is worth a directive.
 - **A sweeper thread for expired entries.** The cap already evicts, and a sweep is a timer and a write
   pass over a shard for memory returned slightly sooner.
+- **Counting an entry at its average size.** The default cap would keep about twice as many small
+  entries, such as the counts of a limiter, and a visitor who writes many keys would pass it.
+- **Counting the real size of the tables.** A table doubles in one step, so one write would evict most
+  of its shard.
 - **A capability key for this tier.** It has no door to an effect, so there is nothing for a grant to
   check ([`core-api/two-cache-tiers`](core-api.md#core-api-two-cache-tiers)).
 - **Failing a `put` once the cap is reached.** It turns a full cache into an error every caller has to

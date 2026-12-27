@@ -1547,7 +1547,9 @@ pulldown-cmark = { path = "vendor/pulldown-cmark" }
 # `Cargo.lock` pins them, at the versions this lockfile holds for the crates both
 # share. Nothing it adds reaches the binary.
 fancy-regex = { path = "vendor/fancy-regex" }
-# The published 0.4.19 with one patch, for
+# The published 0.4.19 with two patches. `util::poll::grown` counts the bytes
+# that search caches take, so `Core\Regex`'s cache of patterns has a bound
+# (`rule:core-classes/regex-two-tiers`). The other is for
 # `rule:http-server/time-is-bounded-inside-a-helper`: `util::poll::with` sets a
 # function for the searches of a thread. The lazy DFA calls it before each state
 # it builds and the PikeVM once per 4,096 steps, and a search ends once it

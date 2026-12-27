@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Regex::quote",
+        "Core\\Regex::compile"
+      ],
+      "text": "Each processor core now keeps at most 64 MiB of compiled patterns for `Core\\Regex`. Before, it kept 256 patterns of any size. Many long search texts in `Core\\Regex::quote` could leave about 750 MB on each core. A program that uses more patterns than fit compiles some of them again."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Db::inList"
