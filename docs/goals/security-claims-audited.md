@@ -1444,21 +1444,25 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 
 ### State
 
-**A mail stops at the memory limit, but for two cases of HTML.** It was a hole, and its entry has a vector.
+**The parse of HTML stops at the memory limit, and a mail with a `<style>` element still passes it.** The first was a hole, and its entry has a vector.
+
+- The nested list was no fault of the mail. `converted` (`crates/nvs-stdlib/src/html.rs`) made the tree out of the arena and never asked for a list of children. `read_html` and `report` both held 2,685,776 bytes past the limit. The case is in the test now and is green. So `Core\Html::parse`, `sanitize` and `Core\Markdown` had the hole too. Their own tests did not run after the fix.
+- For the `<style>` case on the old code, `inline` alone held 1,755,942 bytes past the limit, and the parse 366,824. `inline` was not measured again.
+
+From the session before, about the other copies of a mail:
 
 - On the old code a preview with one attachment of 512 KiB in 64 entries held 32.5 MB past the limit, 2^17 small attachments 18.9 MB, and HTML of 4 MiB 19.9 MB.
 - `part_of`, `mailbox_of`, `message_ids_of`, the kept message and the envelope ask before each copy (`mail/mod.rs`, `mail/parts.rs`). A plain body and the `text` option are borrowed and not copied.
 - `compose` writes the message into one buffer of its full size and asks for it first. `dkim::sign` hashes the body with no copy of it. `read_html` and `report` run under `caught`, so they also stop at the deadline.
 - `html::bounded` and `bounded_polled` ask for the document's length first. That also changes `Core\Html\Document` and `Core\Markdown`, whose tests did not run after it.
-- **Two cases still pass the limit, and the cause is not known.** Both were measured on the new code before `bounded_polled` got its ask, and they are not in the test. They are the first item of `### Next`.
 - The three tests of `mail/tests/mail_limit.rs` are green. Only the first ran on the old code, where it was red. The tests of `mail::compose`, `dkim`, `css`, `parts` and `mail::tests` were green just before that last ask and before a test's two cases were removed. Clippy is green.
 - Not tested: the asks of `capture::spool` and of the kept message.
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One hole is open in part: the two cases above. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+Two holes are open, the first two items of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
-The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. This session looked, and that commit is not on `origin/main`. So the sweep names the run until a push.
+The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
 What earlier sessions did and did not run is in § *The record for the full gate*, which the pack does not print. Stage 10 reads it.
 
@@ -1466,10 +1470,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **Two HTML bodies of a mail still pass the memory limit.** Start at `crates/nvs-stdlib/src/mail/parts.rs:1114` (`read_html`) and `crates/nvs-stdlib/src/mail/css.rs:70` (`inline`).
-  - Add both cases to `the_body_and_the_attachments_stop_at_the_memory_limit` first, and measure `read_html`, `inline` and `preview` apart with `most_past_the_limit_in`.
-  - 400 times `<ul>` and then 2^14 times `<li>a a a</li>` held 2,685,794 bytes past the limit. The plain text indents each item by the lists around it.
-  - `<style>p { color: red }</style>` and 2^12 times `<p>a</p>` held 795,112 bytes past it. A guess: `css_inline` reads the limit only once per 4,096 units of its work.
+- [ ] **The sanitizer's second tree never asks the memory limit.** Start at `crates/nvs-stdlib/src/html.rs:2677`: `rebuilt_noting` pushes onto `children` with no ask, and `verdict` (`:2594`) copies each text and attribute with none. By reading, not run.
+  - Use `pushed`, `copied` and `afford`. They unwind, so each caller must run under `caught`. `settled_with` calls `rebuilt_noting` outside it, and `format!("<body>{text}")` there has no ask. `markdown/from_html.rs:113` and `:721` call `rebuilt`, and whether they run under `caught` was not read.
+  - Test `Core\Html::sanitize` red first, with `most_past_the_limit` and many siblings in one parent.
+- [ ] **`css-inline` allocates with no ask.** Start at `vendor/css-inline/src/poll.rs:43` and `crates/nvs-stdlib/src/mail/css.rs:71` (`inline`).
+  - Plan: `poll::with` takes a second function, `ask(bytes)`, which is `crate::html::afford`, and `inline` runs under `caught`. `State` and both `Restore` guards are safe in an unwind.
+  - Ask before these grow. In `src/lib.rs`: the output (`allocate_output_buffer` and a `Write` that asks), `css_buffer.raw`, `declarations`, `rule_list`, `usages`, the `styles` vector of one entry per node (`:1231`, by reading the largest), `append_rule` and `render`.
+  - Also `push_node`, the three indexes and `collect_ancestor_names` of `html/document.rs`, `spans`, `rules` and `declarations` of `parser.rs`, and `data` and `cache_data` of `html/variables.rs`, where one value may be 2 MiB.
+  - Add the case to `the_body_and_the_attachments_stop_at_the_memory_limit`: `<style>p { color: red }</style>` and 2^12 times `<p>a</p>`. Measure `inline` alone with `most_past_the_limit_in`.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/process.rs:786`: `argv_of` and `env_of` (`:941`) copy each text with no ask, for `run` and `spawn`. Read, not run.
   - Not opened by the search: `cli.rs` `options_of` (`:1930`), `log.rs` `named` (`:384`), `db/row.rs`, `db/column.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs`, `session.rs` past `:2047`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
