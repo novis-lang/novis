@@ -141,6 +141,8 @@
 //! failure mode in it — a library that reads its own arguments to pick a
 //! default goes on working when the same code is reached from a handler.
 
+use std::borrow::Cow;
+
 use nvs_runtime::terminal::{Answer, ColorDepth, Echo, Stream};
 use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, Value};
 
@@ -1274,10 +1276,12 @@ nvs_runtime::nvs_helper! {
                 // and this member never reads.
                 let rendered =
                     rendered_at(crate::instance::slot(receiver, TEXT_RUNS), depth_of(stream))?;
-                if page {
-                    nvs_render::html::escape(&rendered).into_owned().into_bytes()
-                } else {
-                    rendered.into_bytes()
+                match nvs_render::html::escape_planned(&rendered) {
+                    Some(planned) if page => {
+                        nvs_runtime::affordable(Some(planned.escaped_len()), "Core\\Cli::write")?;
+                        planned.text().into_bytes()
+                    }
+                    _ => rendered.into_bytes(),
                 }
             }
             // Every other tag, and not just `Tag::Str`.
@@ -1297,16 +1301,31 @@ nvs_runtime::nvs_helper! {
                 // followed by a `push` allocates a second time, because a
                 // `String` built from a borrow has no room left in it.
                 let rendered = if page {
-                    nvs_render::html::escape(text)
+                    match nvs_render::html::escape_planned(text) {
+                        Some(planned) => {
+                            nvs_runtime::affordable(
+                                Some(planned.escaped_len()),
+                                "Core\\Cli::write",
+                            )?;
+                            Cow::Owned(planned.text())
+                        }
+                        None => Cow::Borrowed(text),
+                    }
                 } else {
-                    nvs_render::text::substitute(text)
+                    neutralized(text, "Core\\Cli::write")?
                 };
-                let mut bytes = Vec::with_capacity(rendered.len() + usize::from(newline));
+                let size = rendered.len() + usize::from(newline);
+                nvs_runtime::affordable(Some(size), "Core\\Cli::write")?;
+                let mut bytes = Vec::with_capacity(size);
                 bytes.extend_from_slice(rendered.as_bytes());
                 bytes
             }
         };
         if newline {
+            if bytes.len() == bytes.capacity() {
+                nvs_runtime::affordable(Some(bytes.len() + 1), "Core\\Cli::write")?;
+                bytes.reserve_exact(1);
+            }
             bytes.push(b'\n');
         }
         match stream {
@@ -1369,7 +1388,7 @@ nvs_runtime::nvs_helper! {
                 args[0].tag_byte()
             ))
         })?;
-        Ok(Value::text(&nvs_render::text::substitute(text)))
+        Ok(Value::text(&neutralized(text, "Core\\Cli::escape")?))
     } apply(result, _subject) {
         result
     }
@@ -1434,7 +1453,8 @@ nvs_runtime::nvs_helper! {
         // because it is a property of the target rather than of the call. It
         // is the price of not writing a cast the lints this crate denies would
         // need a silence for, not a boundary a program can reach.
-        let columns = u64::try_from(nvs_runtime::terminal::display_width(text))
+        let shown = neutralized(text, "Core\\Cli::displayWidth")?;
+        let columns = u64::try_from(nvs_runtime::terminal::shown_width(&shown))
             .map_err(|_| Fault::fatal("Core\\Cli::displayWidth counted past `uint`"))?;
         Ok(Value::uint(columns))
     }
@@ -1482,7 +1502,35 @@ fn question_of(value: &Value, member: &str) -> Result<Shown, Fault> {
             value.tag_byte()
         ))
     })?;
-    Ok(Shown(nvs_render::text::substitute(text).into_owned()))
+    neutral_copy(text, member).map(Shown)
+}
+
+/// `text` as the terminal sink writes it, for a member that needs it as a
+/// value. The request's memory limit is asked for the written text before it
+/// is allocated, because it can be three times as long as `text`. Text that
+/// does not change is borrowed, with no ask.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn neutralized<'a>(text: &'a str, member: &str) -> Result<Cow<'a, str>, Fault> {
+    let plan = nvs_render::text::plan(text);
+    if plan.changes() {
+        nvs_runtime::affordable(Some(plan.written_len()), member)?;
+    }
+    Ok(plan.text())
+}
+
+/// [`neutralized`] for a member that keeps the text, so a text that does not
+/// change is asked for and copied too.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn neutral_copy(text: &str, member: &str) -> Result<String, Fault> {
+    let plan = nvs_render::text::plan(text);
+    nvs_runtime::affordable(Some(plan.written_len()), member)?;
+    Ok(plan.text().into_owned())
 }
 
 /// Whether this call has anyone to ask — `rule:tooling/a-prompt-is-a-core-member`'s "with no controlling
@@ -1749,7 +1797,8 @@ nvs_runtime::nvs_helper! {
             };
         }
 
-        let mut menu = menu_of(ctx, &options, labels)?;
+        let mut menu = menu_of(ctx, &options, labels, "select")?;
+        crate::regex::grow(&mut menu.0, question.0.len() + 1, "select")?;
         menu.0.push_str(&question.0);
         menu.0.push(' ');
 
@@ -1777,14 +1826,23 @@ nvs_runtime::nvs_helper! {
 /// One builder for both, because the numbering a caller types against is the
 /// same numbering — a second copy is how the two would come to disagree about
 /// what `2` means, which is the one thing a menu cannot afford.
-fn menu_of(ctx: &mut nvs_runtime::Ctx, options: &[Value], labels: Value) -> Result<Shown, Fault> {
+///
+/// The menu asks the request's memory limit at each growth, because one long
+/// text can be in many options.
+fn menu_of(
+    ctx: &mut nvs_runtime::Ctx,
+    options: &[Value],
+    labels: Value,
+    member: &str,
+) -> Result<Shown, Fault> {
     let mut menu = String::new();
     for (at, option) in options.iter().enumerate() {
-        menu.push_str(&format!(
-            "{}) {}\n",
-            at + 1,
-            label_of(ctx, labels, *option)?
-        ));
+        let label = label_of(ctx, labels, *option, member)?;
+        let number = format!("{}) ", at + 1);
+        crate::regex::grow(&mut menu, number.len() + label.len() + 1, member)?;
+        menu.push_str(&number);
+        menu.push_str(&label);
+        menu.push('\n');
     }
     Ok(Shown(menu))
 }
@@ -1857,10 +1915,11 @@ nvs_runtime::nvs_helper! {
             return Err(not_interactive("selectMany"));
         }
 
-        let mut menu = menu_of(ctx, &options, labels)?;
+        let mut menu = menu_of(ctx, &options, labels, "selectMany")?;
+        let range = format!(" [1-{}, comma-separated] ", options.len());
+        crate::regex::grow(&mut menu.0, question.0.len() + range.len(), "selectMany")?;
         menu.0.push_str(&question.0);
-        menu.0
-            .push_str(&format!(" [1-{}, comma-separated] ", options.len()));
+        menu.0.push_str(&range);
 
         loop {
             let answer = match ask_terminal(ctx, &menu, Echo::Shown) {
@@ -1935,7 +1994,8 @@ fn options_of(value: Value, member: &str) -> Result<Vec<Value>, Fault> {
         ))
     })?;
     let array = crate::arr::borrowed(array);
-    let mut options = Vec::new();
+    nvs_runtime::affordable(array.count().checked_mul(size_of::<Value>()), member)?;
+    let mut options = Vec::with_capacity(array.count());
     let mut from = 0_usize;
     while let Some(slot) = array.next_slot(from) {
         from = slot + 1;
@@ -1955,7 +2015,12 @@ fn options_of(value: Value, member: &str) -> Result<Vec<Value>, Fault> {
 /// object option renders through `rule:classes/stringable`'s `toString` — a menu of
 /// `Core\Time\Zone`s should read as its zones, and a class with no renderer
 /// throws here rather than printing a placeholder nobody can choose between.
-fn label_of(ctx: &mut nvs_runtime::Ctx, labels: Value, option: Value) -> Result<String, Fault> {
+fn label_of(
+    ctx: &mut nvs_runtime::Ctx,
+    labels: Value,
+    option: Value,
+    member: &str,
+) -> Result<String, Fault> {
     let rendered = if given(labels) {
         let answered = nvs_runtime::call_callable(ctx, labels, &[option])?;
         #[expect(
@@ -1976,9 +2041,8 @@ fn label_of(ctx: &mut nvs_runtime::Ctx, labels: Value, option: Value) -> Result<
                   release once the bytes are copied out of it"
     )]
     let rendered = unsafe { OwnedValue::from_raw(rendered) };
-    let line = rendered.get().as_text().unwrap_or_default().to_owned();
-    drop(rendered);
-    Ok(nvs_render::text::substitute(&line).to_string())
+    let line = rendered.get();
+    neutral_copy(line.as_text().unwrap_or_default(), member)
 }
 
 // ------------------------------------------------------------------ the carrier
@@ -2200,7 +2264,10 @@ fn rendered_at(runs: Value, depth: ColorDepth) -> Result<String, Fault> {
             runs.tag_byte()
         ))
     })?;
-    let held: Vec<Value> = crate::str::Elements::of(array).collect();
+    let count = crate::arr::borrowed(array).count();
+    nvs_runtime::affordable(count.checked_mul(size_of::<Value>()), NAME)?;
+    let mut held: Vec<Value> = Vec::with_capacity(count);
+    held.extend(crate::str::Elements::of(array));
     let mut rendered = String::new();
     for run in held.chunks(2) {
         let body = run[0].as_text().ok_or_else(|| {
@@ -2224,8 +2291,11 @@ fn rendered_at(runs: Value, depth: ColorDepth) -> Result<String, Fault> {
             String::new()
         };
         if opening.is_empty() {
+            crate::regex::grow(&mut rendered, body.len(), NAME)?;
             rendered.push_str(body);
         } else {
+            // The reset below is four bytes.
+            crate::regex::grow(&mut rendered, opening.len() + body.len() + 4, NAME)?;
             // One reset closes everything the opening sequence set, so a run
             // never leaks its own styling into the one written after it.
             rendered.push_str(&opening);
@@ -2296,7 +2366,8 @@ nvs_runtime::nvs_helper! {
                 args[0].tag_byte()
             ))
         })?;
-        Ok(built(OwnedValue::text(&nvs_render::text::substitute(text))))
+        let text = neutralized(text, "Core\\Cli\\Text::plain")?;
+        Ok(built(OwnedValue::text(&text)))
     }
 }
 
@@ -3158,8 +3229,9 @@ nvs_runtime::nvs_helper! {
                 args[0].tag_byte()
             ))
         })?;
+        let text = neutralized(text, "Core\\Cli\\Text::styled")?;
         let mut runs = NvsArray::new();
-        runs.append(Value::text(&nvs_render::text::substitute(text)));
+        runs.append(Value::text(&text));
         #[expect(
             unsafe_code,
             reason = "the run keeps a reference of its own to the style this \
@@ -3471,7 +3543,7 @@ nvs_runtime::nvs_helper! {
         // `advance()` inside a counting loop cheap to write.
         let label = match args[2].as_text() {
             Some(given) => {
-                let written = nvs_render::text::substitute(given).into_owned();
+                let written = neutral_copy(given, "advance")?;
                 crate::instance::set_slot(
                     receiver,
                     PROGRESS_LABEL,
@@ -3512,6 +3584,83 @@ mod tests {
         assert_eq!(TEXT.slot("text"), nvs_runtime::CARRIER_TEXT_SLOT);
         assert_eq!(TEXT.slot("runs"), TEXT_RUNS);
         assert!(nvs_runtime::is_carrier(NAME));
+    }
+
+    /// Each copy of a text these members make for a terminal or a page asks the memory limit
+    /// first. The text is written three times as long as it is for a control character, and six
+    /// times for a quote on a page. A menu repeats one long option.
+    #[test]
+    fn each_text_for_the_terminal_stops_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+        const LENGTH: usize = 1 << 19;
+        const OUT: i64 = 1;
+        let mut found = Vec::new();
+        for (name, character) in [("plain", "a"), ("quotes", "\""), ("controls", "\u{1}")] {
+            let text = OwnedValue::text(&character.repeat(LENGTH));
+            let write = [text.get(), Value::int(OUT), Value::bool(true)];
+            for (member, past) in [
+                (
+                    "write",
+                    most_past_the_limit(nvs_core_cli_write::HELPER, &write),
+                ),
+                (
+                    "write to a page",
+                    most_past_the_limit_in(|ctx| {
+                        ctx.begin_capture();
+                        let mut page = ctx.isolate(nvs_runtime::OutputSink::Body(Vec::new()));
+                        let _ = nvs_runtime::call(nvs_core_cli_write::HELPER, &mut page, &write);
+                    }),
+                ),
+                (
+                    "escape",
+                    most_past_the_limit(nvs_core_cli_escape::HELPER, &write[..1]),
+                ),
+                (
+                    "displayWidth",
+                    most_past_the_limit(nvs_core_cli_display_width::HELPER, &write[..1]),
+                ),
+                (
+                    "plain",
+                    most_past_the_limit(nvs_core_cli_text_plain::HELPER, &write[..1]),
+                ),
+                (
+                    "styled",
+                    most_past_the_limit(
+                        nvs_core_cli_text_styled::HELPER,
+                        &[text.get(), Value::null()],
+                    ),
+                ),
+                (
+                    "question",
+                    most_past_the_limit_in(|_| drop(question_of(&text.get(), "ask"))),
+                ),
+                (
+                    "menu",
+                    most_past_the_limit_in(|ctx| {
+                        drop(menu_of(ctx, &[text.get(); 8], Value::null(), "select"));
+                    }),
+                ),
+            ] {
+                if past > LENGTH / 16 {
+                    found.push(format!("{name}, {member}: {past}"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
+    }
+
+    /// The list of a menu's options asks the memory limit before it is made.
+    #[test]
+    fn the_options_of_a_menu_stop_at_the_memory_limit() {
+        let mut options = NvsArray::new();
+        for option in 0..200_000 {
+            options.append(Value::int(option));
+        }
+        let options = OwnedValue::from(options);
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(options_of(options.get(), "select"));
+        });
+        assert!(past < 64 << 10, "{past} bytes past the memory limit");
     }
 
     /// In a request the output is a page, so `Core\Cli::write` escapes its text as `echo` does. A

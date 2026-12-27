@@ -3346,8 +3346,8 @@ enum Raw {
 /// **Which transform runs is the sink's, not the operand's.**
 /// `rule:tooling/echo-always-has-a-sink`'s table is a column of carriers and a
 /// column of renderings, and [`crate::Ctx::carrier`] is already the first of
-/// them — so the second is read off the same answer rather than off a second
-/// switch that could come to disagree with it. An HTTP request's sink escapes
+/// them — so [`crate::Ctx::write_text`] reads the second off the same answer
+/// rather than off a second switch that could come to disagree with it. An HTTP request's sink escapes
 /// (`rule:core-classes/html-auto-escape`), every other sink substitutes
 /// (`rule:tooling/terminal-output-is-a-sink`), and neither is a rule any call
 /// site states.
@@ -3363,18 +3363,9 @@ fn write_rendered(
     let bytes = rendered
         .as_str_bytes()
         .ok_or_else(|| wrong_tag(who, Tag::Str, rendered))?;
-    let carrier = ctx.carrier();
     match raw {
         Raw::Yes => ctx.write_output(bytes),
-        Raw::No => {
-            let text = String::from_utf8_lossy(bytes);
-            let written = if carrier == crate::CARRIER_HTML_MARKUP {
-                nvs_render::html::escape(&text)
-            } else {
-                nvs_render::text::substitute(&text)
-            };
-            ctx.write_output(written.as_bytes())
-        }
+        Raw::No => ctx.write_text(&String::from_utf8_lossy(bytes)),
     }
     .map_err(|error| Fault::fatal(format!("could not write output: {error}")))
 }

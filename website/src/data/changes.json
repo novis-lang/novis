@@ -2,6 +2,28 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:statements/echo-print-unset-exit-yield",
+        "Core\\Cli::write",
+        "Core\\Cli::escape",
+        "Core\\Cli::displayWidth",
+        "Core\\Cli\\Text::plain",
+        "Core\\Cli\\Text::styled"
+      ],
+      "text": "`echo` and these methods now check the `memory` limit before they write or escape a text. Before, one long text from a visitor could use more memory than the limit, and a text of many quotes or text direction characters could use many times its size."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Cli::select",
+        "Core\\Cli::selectMany"
+      ],
+      "text": "`Core\\Cli::select` and `Core\\Cli::selectMany` now check the `memory` limit before they build the menu. Before, a menu with many long choices could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Process::run",
         "Core\\Process::spawn"

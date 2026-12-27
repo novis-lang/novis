@@ -990,7 +990,13 @@ const TAB_STOP: usize = 8;
 /// one, and it does its own escape scan for exactly that reason.
 #[must_use]
 pub fn display_width(text: &str) -> usize {
-    let shown = nvs_render::text::substitute(text);
+    shown_width(&nvs_render::text::substitute(text))
+}
+
+/// [`display_width`] of text the sink's substitution already ran over, for a
+/// caller that asked the request's memory limit for that text first.
+#[must_use]
+pub fn shown_width(shown: &str) -> usize {
     shown.split('\n').map(row_width).max().unwrap_or(0)
 }
 

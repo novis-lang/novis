@@ -252,21 +252,10 @@ impl Ctx {
         // `rule:security/capture-answers-the-carrier`: while a `Core\Out::capture` is in force, the innermost
         // one takes the bytes and the sink below sees nothing.
         //
-        // A growth asks the request's budget for the whole new block, as
-        // `crate::budget::ByteWriter::put` does, because a reallocation holds
-        // the old block and the new one at once. A refused growth writes
-        // nothing: the breach is recorded, and the request's next poll stops
-        // it. One comparison per write that fits.
+        // A capture and a body in memory grow through `append_asked`, so a
+        // refused growth writes nothing and the request's next poll stops it.
         if let Some(capture) = self.captures.last_mut() {
-            let needed = capture.len().saturating_add(bytes.len());
-            if needed > capture.capacity() {
-                let grown = needed.max(capture.capacity().saturating_mul(2));
-                if !crate::budget::affords(grown) {
-                    return Ok(());
-                }
-                capture.reserve_exact(grown - capture.len());
-            }
-            capture.extend_from_slice(bytes);
+            append_asked(capture, bytes);
             return Ok(());
         }
         // `[limits] max_output` is bytes written to the *response*, so the
@@ -285,7 +274,43 @@ impl Ctx {
         // otherwise write past the ceiling until it ended. An uncapped context
         // pays one compare.
         self.charge_output(bytes.len());
-        write_to(&mut self.output, bytes)
+        match &mut self.output {
+            OutputSink::Buffer(buffer) | OutputSink::Body(buffer) => {
+                append_asked(buffer, bytes);
+                Ok(())
+            }
+            sink => write_to(sink, bytes),
+        }
+    }
+
+    /// Writes `text` as `echo` writes a `string`: escaped where the sink's
+    /// carrier is markup (`rule:core-classes/html-auto-escape`), and
+    /// substituted under every other sink
+    /// (`rule:tooling/terminal-output-is-a-sink`).
+    ///
+    /// The written text can be six times as long as `text`, so the request's
+    /// memory limit is asked for it before it is allocated. A refused one
+    /// writes nothing, as a refused growth of the sink does. Text that does
+    /// not change is written from where it is, with no ask and no copy.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::write_output`]'s.
+    pub fn write_text(&mut self, text: &str) -> io::Result<()> {
+        if self.carrier() == crate::CARRIER_HTML_MARKUP {
+            let Some(planned) = nvs_render::html::escape_planned(text) else {
+                return self.write_output(text.as_bytes());
+            };
+            if !crate::budget::affords(planned.escaped_len()) {
+                return Ok(());
+            }
+            return self.write_output(planned.text().as_bytes());
+        }
+        let plan = nvs_render::text::plan(text);
+        if plan.changes() && !crate::budget::affords(plan.written_len()) {
+            return Ok(());
+        }
+        self.write_output(plan.text().as_bytes())
     }
 
     /// Charges `bytes` of response body to `[limits] max_output`, and raises
@@ -330,26 +355,21 @@ impl Ctx {
         if self.run_kind() != RunKind::Isolate && self.captures.is_empty() {
             return self.write_output(bytes);
         }
-        let html = self.carrier() == crate::CARRIER_HTML_MARKUP;
         if let Ok(text) = std::str::from_utf8(bytes) {
-            let rendered = if html {
-                nvs_render::html::escape(text)
-            } else {
-                nvs_render::text::substitute(text)
-            };
-            return self.write_output(rendered.as_bytes());
+            return self.write_text(text);
         }
-        let mut rendered = Vec::with_capacity(bytes.len());
+        let html = self.carrier() == crate::CARRIER_HTML_MARKUP;
+        let mut rendered = crate::budget::ByteWriter::new();
         for &byte in bytes {
             match (html, byte) {
-                (true, b'&') => rendered.extend_from_slice(b"&amp;"),
-                (true, b'<') => rendered.extend_from_slice(b"&lt;"),
-                (true, b'>') => rendered.extend_from_slice(b"&gt;"),
-                (true, b'"') => rendered.extend_from_slice(b"&quot;"),
-                (true, b'\'') => rendered.extend_from_slice(b"&#39;"),
+                (true, b'&') => rendered.put(b"&amp;"),
+                (true, b'<') => rendered.put(b"&lt;"),
+                (true, b'>') => rendered.put(b"&gt;"),
+                (true, b'"') => rendered.put(b"&quot;"),
+                (true, b'\'') => rendered.put(b"&#39;"),
                 // `nvs_render::text`'s table for one byte: every C0 but `LF` and
                 // `TAB` as its Control Picture, and `DEL` as `␡`.
-                (false, b'\n' | b'\t') => rendered.push(byte),
+                (false, b'\n' | b'\t') => rendered.put_byte(byte),
                 (false, 0x00..=0x1F | 0x7F) => {
                     let picture = if byte == 0x7F {
                         0x2421
@@ -358,12 +378,16 @@ impl Ctx {
                     };
                     let picture = char::from_u32(picture).unwrap_or('\u{FFFD}');
                     let mut buffer = [0; 4];
-                    rendered.extend_from_slice(picture.encode_utf8(&mut buffer).as_bytes());
+                    rendered.put(picture.encode_utf8(&mut buffer).as_bytes());
                 }
-                _ => rendered.push(byte),
+                _ => rendered.put_byte(byte),
             }
         }
-        self.write_output(&rendered)
+        // The writer has no limit of its own, so it stops only where the
+        // request's memory limit refused it. Nothing is written then.
+        rendered
+            .finish()
+            .map_or(Ok(()), |rendered| self.write_output(&rendered))
     }
 
     /// [`Self::write_body`] for a body its writer built in a buffer of its own,
@@ -430,6 +454,9 @@ impl Ctx {
                 OutputSink::Buffer(buffer) | OutputSink::Body(buffer) if buffer.is_empty()
             );
         if !unchanged_into_empty {
+            if !crate::budget::affords(chunks.iter().map(Vec::len).sum()) {
+                return Ok(());
+            }
             return self.write_body(&chunks.concat());
         }
         self.charge_output(chunks.iter().map(Vec::len).sum());
@@ -1577,6 +1604,25 @@ fn rendered(format: LogFormat, record: &Record) -> String {
     }
 }
 
+/// Appends `bytes` to a buffer of the request's, or nothing where its memory
+/// limit refuses the growth.
+///
+/// A growth asks for the whole new block, as [`crate::budget::ByteWriter::put`]
+/// does, because a reallocation holds the old block and the new one at once.
+/// The refusal records the breach, and the request's next poll stops it. A
+/// write that fits costs one comparison.
+fn append_asked(buffer: &mut Vec<u8>, bytes: &[u8]) {
+    let needed = buffer.len().saturating_add(bytes.len());
+    if needed > buffer.capacity() {
+        let grown = needed.max(buffer.capacity().saturating_mul(2));
+        if !crate::budget::affords(grown) {
+            return;
+        }
+        buffer.reserve_exact(grown - buffer.len());
+    }
+    buffer.extend_from_slice(bytes);
+}
+
 /// Writes `bytes` to one sink — the body [`Ctx::write_output`] and
 /// [`Ctx::write_diagnostic`] share, so a sink variant added later cannot be
 /// handled at one channel and forgotten at the other.
@@ -1754,6 +1800,62 @@ mod tests {
             child.take_buffered_output().as_deref(),
             Some(&b"&lt;b&gt;"[..])
         );
+    }
+
+    /// The most bytes `write` holds past the memory limit of the context `sink`
+    /// makes, over limits from 1 to 8 MiB.
+    fn most_past_the_limit(sink: impl Fn() -> Ctx, write: impl Fn(&mut Ctx)) -> usize {
+        let mut most = 0;
+        for limit in (1..=8).map(|step: usize| step << 20) {
+            let mut ctx = sink();
+            ctx.set_memory_limit(limit);
+            write(&mut ctx);
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// A text is written longer than it is, up to six times for a quote on a
+    /// page. `echo` and a body asks for the written text and for the room in
+    /// the response before it allocates either. What is left is the table of
+    /// the directional controls, one bit per three bytes of the text.
+    #[test]
+    fn a_text_written_to_a_sink_stops_at_the_memory_limit() {
+        const LENGTH: usize = 1 << 19;
+        let page = || Ctx::new(OutputSink::Body(Vec::new()));
+        let captured = || {
+            let mut ctx = Ctx::buffered();
+            ctx.begin_capture();
+            ctx
+        };
+        for (name, character) in [
+            ("plain", "a"),
+            ("quotes", "\""),
+            ("controls", "\u{1}"),
+            ("directional", "\u{202E}"),
+        ] {
+            let text = character.repeat(LENGTH / character.len());
+            let value = crate::OwnedValue::text(&text);
+            let echo = |ctx: &mut Ctx| {
+                let _ = crate::call(crate::helpers::nvs_echo_str::HELPER, ctx, &[value.get()]);
+            };
+            let body = |ctx: &mut Ctx| ctx.write_body(text.as_bytes()).expect("a buffer");
+            let mut ill_formed = text.clone().into_bytes();
+            ill_formed.push(0xFF);
+            let bytes = |ctx: &mut Ctx| ctx.write_body(&ill_formed).expect("a buffer");
+            for (way, past) in [
+                ("echo to a page", most_past_the_limit(page, echo)),
+                ("echo to a buffer", most_past_the_limit(Ctx::buffered, echo)),
+                ("echo in a capture", most_past_the_limit(captured, echo)),
+                ("a body in a capture", most_past_the_limit(captured, body)),
+                ("bytes in a capture", most_past_the_limit(captured, bytes)),
+            ] {
+                assert!(
+                    past <= LENGTH / 16,
+                    "{name}, {way}: {past} bytes past the memory limit"
+                );
+            }
+        }
     }
 
     /// The terminal sink's row of the same table: a child's body takes the

@@ -183,7 +183,12 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     // buffer grew by is told apart from the bytes that crossed.
     let written = std::mem::take(&mut completion.output).into_bytes();
     let unwritten = nvs_runtime::budget::live_bytes();
+    // The failing request can be past its memory limit already, so its buffer
+    // grows inside the reserve. Otherwise the refused growth would lose the
+    // handler's output. The handler's own allotment bounds how much there is.
+    let reporting = nvs_runtime::budget::Reporting::begin();
     let _ = ctx.write_output(&written);
+    drop(reporting);
     let kept = nvs_runtime::budget::live_bytes().wrapping_sub(unwritten);
     let ok = completion.ok;
     drop((written, completion));

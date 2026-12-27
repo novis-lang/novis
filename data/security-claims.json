@@ -13661,6 +13661,24 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-render/src/bidi.rs",
+      "path": "the table of the directional controls of a text is small beside the text, so it needs no ask",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/output.rs::a_text_written_to_a_sink_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/ctx/output.rs",
+      "path": "the text echo and a body write, and the response or the capture they grow, are counted against the memory limit before they are allocated",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/ctx/output.rs::a_text_written_to_a_sink_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/graph.rs",
       "path": "a value whose encoding the memory limit refuses is not published and not stored in the session",
       "state": "guarded",
@@ -13751,6 +13769,16 @@
       "guards": [
         "test:crates/nvs-stdlib/src/byte_source.rs::a_read_of_a_large_file_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/io.rs::a_reader_of_an_open_file_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cli.rs",
+      "path": "each text and each menu that Core\\Cli makes for a terminal or a page is counted against the memory limit before it is allocated",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::each_text_for_the_terminal_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/cli.rs::the_options_of_a_menu_stop_at_the_memory_limit"
       ]
     },
     {
