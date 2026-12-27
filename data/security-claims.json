@@ -13748,6 +13748,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/metrics.rs",
+      "path": "one metric write keeps a bounded number of labels, each of a bounded length",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/metrics.rs::a_call_with_more_labels_than_the_bound_throws_and_records_nothing",
+        "test:crates/nvs-stdlib/src/metrics.rs::a_metric_name_past_the_key_bound_throws_without_quoting_it"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/path.rs",
       "path": "a path of many parts is counted against the memory limit",
       "state": "guarded",

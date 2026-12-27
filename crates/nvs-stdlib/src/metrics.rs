@@ -215,11 +215,14 @@ const NAME_DESC: &str = "The series name, `[a-z][a-z0-9_]*`. A name written dire
 /// What every one of the three cards says about `labels`.
 const LABELS_DESC: &str = "The label values of this series, with the label name as the key. A \
                            `tainted` or `secret` value is not allowed. Use an enum case, a value \
-                           converted with `as`, or a route name.";
+                           converted with `as`, or a route name. One call can have at most 64 \
+                           labels.";
 
 /// What every one of the three cards says about a kind mismatch.
 const MISMATCH_DESC: &str = "The name is already a different kind of metric, or it already has \
                              other label names. The message shows the first call and this one. \
+                             More than 64 labels, or a name or a label longer than 1024 bytes, \
+                             also throws this error. \
                              A new series above the `max_series` limit is **not** an error. \
                              Novis does not record that series, but counts how many it did not \
                              record. The call returns normally.";
@@ -425,26 +428,40 @@ fn mismatch(member: &str, name: &str, refusal: &Refused, here: Option<&str>) -> 
 ///
 /// # Errors
 ///
-/// [`within_key_bound`]'s, for a label name or value past [`KEY_BYTES`],
-/// before that label is copied.
+/// A `LogicError` for more than [`MAX_LABELS`] labels, before one is copied, and
+/// [`within_key_bound`]'s for a label name or value past [`KEY_BYTES`], before
+/// that label is copied.
 fn labels_of(value: Value, member: &str) -> Result<Vec<(String, String)>, Fault> {
     let Some(pointer) = value.array_ptr() else {
         return Ok(Vec::new());
     };
     let array = crate::arr::borrowed(pointer);
+    if array.count() > MAX_LABELS {
+        return Err(Fault::thrown_as(
+            ThrownClass::Logic,
+            format!(
+                "Core\\Metrics::{member}(): a metric has at most {MAX_LABELS} labels, \
+                 and this call has {}",
+                array.count()
+            ),
+        ));
+    }
     let mut written = Vec::with_capacity(array.count());
-    for key in array.keys() {
-        let Some(held) = array.get(&key) else {
+    let mut from = 0;
+    while let Some(slot) = array.next_slot(from) {
+        from = slot + 1;
+        let (Some(key), Some(held)) = (array.key_at(slot), array.value_at(slot)) else {
             continue;
         };
         let Some(text) = held.as_text() else {
             continue;
         };
+        let key = key.as_bytes();
         if key.len() > KEY_BYTES {
             return Err(too_long("label name", key.len(), member));
         }
         within_key_bound(text, "label value", member)?;
-        written.push((String::from_utf8_lossy(&key).into_owned(), text.to_owned()));
+        written.push((String::from_utf8_lossy(key).into_owned(), text.to_owned()));
     }
     Ok(written)
 }
@@ -457,6 +474,15 @@ fn labels_of(value: Value, member: &str) -> Result<Vec<(String, String)>, Fault>
 ///
 /// **What it spends:** one length comparison per name and per label.
 pub(crate) const KEY_BYTES: usize = 1 << 10;
+
+/// The most labels one write takes.
+///
+/// With [`KEY_BYTES`] it bounds what one call copies and what one series keeps
+/// for the life of the process, each to about 128 KiB. A series that a
+/// dashboard can use has a handful of labels, so 64 is far past one.
+///
+/// **What it spends:** one comparison per write.
+pub(crate) const MAX_LABELS: usize = 64;
 
 /// `text`, refused when it is longer than [`KEY_BYTES`].
 ///
@@ -485,7 +511,7 @@ fn too_long(what: &str, len: usize, member: &str) -> Fault {
 #[cfg(test)]
 mod tests {
     use nvs_runtime::metrics::{self, Refused, Written};
-    use nvs_runtime::{Ctx, Fault, ThrownClass, Value};
+    use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, Value};
 
     use super::{
         CLASS, NAME, mismatch, nvs_core_metrics_increment, nvs_core_metrics_observe,
@@ -544,6 +570,63 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    /// A call with more than [`super::MAX_LABELS`] labels throws before it
+    /// copies one and records nothing, and a call at the bound is recorded.
+    // covers: Core\Metrics::increment, Core\Metrics::observe, Core\Metrics::setGauge
+    #[test]
+    fn a_call_with_more_labels_than_the_bound_throws_and_records_nothing() {
+        let mut ctx = Ctx::buffered();
+        let labels = |count: usize| {
+            let mut bag = NvsArray::new();
+            for n in 0..count {
+                bag.set(
+                    NvsStr::new(format!("k{n}").as_bytes()),
+                    Value::text("shared"),
+                );
+            }
+            OwnedValue::from(bag)
+        };
+        let past = labels(super::MAX_LABELS + 1);
+        let at_bound = labels(super::MAX_LABELS);
+        for (member, name, value) in [
+            (
+                nvs_core_metrics_increment::HELPER,
+                "wide_total",
+                Value::uint(1),
+            ),
+            (
+                nvs_core_metrics_observe::HELPER,
+                "wide_seconds",
+                Value::float(1.0),
+            ),
+            (
+                nvs_core_metrics_set_gauge::HELPER,
+                "wide_level",
+                Value::float(1.0),
+            ),
+        ] {
+            let written = OwnedValue::text(name);
+            let mut call = |bag: &OwnedValue| {
+                nvs_runtime::call(
+                    member,
+                    &mut ctx,
+                    &[Value::null(), written.get(), value, bag.get()],
+                )
+                .map_err(|_| ctx.take_pending().expect("a throw is pending"))
+            };
+            let message = call(&past).expect_err("one label past the bound throws");
+            assert!(
+                message.contains("at most 64 labels, and this call has 65"),
+                "{message}"
+            );
+            // A refused call that had fixed the label names would make this
+            // one throw for its other names.
+            call(&at_bound).expect("a call at the bound is recorded");
+        }
+        let registry = metrics::on_this_core().expect("the first write built this thread's one");
+        assert_eq!(registry.labels("wide_total").map(<[_]>::len), Some(64));
     }
 
     /// `rule:observability/metrics-three-members`: `setGauge` *sets* the level, so

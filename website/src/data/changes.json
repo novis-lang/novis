@@ -1,6 +1,17 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "breaking": true,
+      "features": [
+        "Core\\Metrics::increment",
+        "Core\\Metrics::observe",
+        "Core\\Metrics::setGauge"
+      ],
+      "text": "One call can now have at most 64 labels. More throws a `LogicError`. Before, there was no limit, and the server kept every label until it stopped.",
+      "instead": "Use fewer labels, or split the metric into several metrics with their own names."
+    },
+    {
       "kind": "fixed",
       "features": [
         "Core\\Encoding::encodeText",

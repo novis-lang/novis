@@ -8,7 +8,7 @@ for `_bytes`.
 
 After the first call, this name is a histogram. Calling `increment` or `setGauge` with the same
 name later throws a `LogicError`. Labels split one histogram into several, for example one per
-database table.
+database table. One call can have at most 64 labels. More throws a `LogicError`.
 
 **Good to know:** a program cannot read the histogram back. The call returns nothing. All
 applications of one server share the metric names. Start each name with the name of your

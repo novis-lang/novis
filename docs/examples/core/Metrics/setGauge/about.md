@@ -7,7 +7,8 @@ metrics, it sees the last value that was set. The name is written in lower case 
 same name later throws a `LogicError`.
 
 Labels split one gauge into several, for example one per database. A label value from a request is
-not allowed, because every different value makes a new series.
+not allowed, because every different value makes a new series. One call can have at most
+64 labels. More throws a `LogicError`.
 
 **Good to know:** a program cannot read the value back. The call returns nothing. All applications
 of one server share the metric names. Start each name with the name of your application, such as
