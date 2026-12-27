@@ -146,6 +146,8 @@ impl<'a> Tokens<'a> {
     /// unreportable one.
     fn characters(&mut self, characters: usize, what: &'static str) -> io::Result<String> {
         let bytes = self.take(characters * 2, what)?;
+        // The units, and at most three bytes of UTF-8 for each of them.
+        afford_answer(characters.saturating_mul(5))?;
         let units: Vec<u16> = bytes
             .as_chunks::<2>()
             .0
@@ -344,6 +346,7 @@ impl<'a> Tokens<'a> {
                  result set has"
             )));
         }
+        afford_answer(usize::from(count).saturating_mul(size_of::<TdsColumn>()))?;
         let mut columns = Vec::with_capacity(usize::from(count));
         for _ in 0..count {
             let user_type = self.long("COLMETADATA")?;
@@ -439,7 +442,9 @@ impl<'a> Tokens<'a> {
             }
             Length::Partial => return self.partial(),
         };
-        Ok(Some(self.take(length, WHAT)?.to_vec()))
+        let value = self.take(length, WHAT)?;
+        afford_answer(length)?;
+        Ok(Some(value.to_vec()))
     }
 
     /// A `PLP` value: a declared total or a sentinel, then chunks until an empty
@@ -463,7 +468,9 @@ impl<'a> Tokens<'a> {
             if chunk == 0 {
                 break;
             }
-            out.extend_from_slice(self.take(as_usize(chunk)?, WHAT)?);
+            let chunk = self.take(as_usize(chunk)?, WHAT)?;
+            afford_answer_growth(out.len(), out.capacity(), chunk.len(), 1)?;
+            out.extend_from_slice(chunk);
         }
         let read = out.len() as u64;
         if total != PLP_UNKNOWN && read != total {

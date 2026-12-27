@@ -561,6 +561,9 @@ impl<S: Read + Write> Walk<'_, S> {
     /// retry per packet would read a large token again for each byte of it. The
     /// wait never delays a token of fewer than eight packets.
     ///
+    /// **`OutOfMemory` is never retried.** The request is over then, and more
+    /// bytes would only need more memory.
+    ///
     /// Rows never reach here: [`TdsRows::step`] reads the type byte first, and
     /// a row is the one token whose extent needs the column list.
     fn token(&mut self) -> io::Result<Option<Token>> {
@@ -582,7 +585,9 @@ impl<S: Read + Write> Walk<'_, S> {
                     return Ok(Some(token));
                 }
                 Ok(None) if self.reading.last => return Ok(None),
-                Err(e) if self.reading.last => return Err(e),
+                Err(e) if self.reading.last || e.kind() == io::ErrorKind::OutOfMemory => {
+                    return Err(e);
+                }
                 _ => wanted = retry_length(unread),
             }
         }
@@ -759,7 +764,8 @@ impl<S: Read + Write> Walk<'_, S> {
     /// whose last packet left a token unfinished, and for a single token past
     /// [`MAX_MESSAGE`] — the same ceiling [`Wire::read_message`] holds a whole
     /// message to, and here it bounds one token rather than the answer, since a
-    /// row's values leave the buffer as they arrive.
+    /// row's values leave the buffer as they arrive. `OutOfMemory` for a token
+    /// the request cannot afford.
     fn fill(&mut self) -> io::Result<()> {
         if self.reading.last {
             return Err(malformed(String::from(
@@ -784,6 +790,8 @@ impl<S: Read + Write> Walk<'_, S> {
                 "a TDS token grew past this driver's {MAX_MESSAGE}-byte ceiling"
             )));
         }
+        let (held, room) = (self.reading.buffer.len(), self.reading.buffer.capacity());
+        afford_answer_growth(held, room, packet.payload.len(), 1)?;
         self.reading.buffer.extend_from_slice(&packet.payload);
         Ok(())
     }
@@ -1351,6 +1359,42 @@ mod tests {
         assert_eq!(rows.span().rows(), 3);
         assert_eq!(rows.affected(), Some(3));
         assert!(rows.span().duration() > std::time::Duration::ZERO);
+    }
+
+    /// A token stays in the buffer until all of it is there, and a message is joined from its
+    /// packets. Each may have 16 MiB.
+    #[test]
+    fn a_long_token_or_message_stops_at_the_memory_limit() {
+        let one = column(
+            &char_type(TY_BIGVARCHAR, 4),
+            &"n".repeat(255),
+            COLUMN_NULLABLE,
+        );
+        let columns = col_metadata(&vec![one; MAX_COLUMNS]);
+        let mut inbound = Vec::new();
+        for part in columns.chunks(32_000) {
+            inbound.extend(packet(PacketType::TabularResult, Status::NORMAL, 1, part));
+        }
+        let end = done_token(DONE_COUNT, 0);
+        inbound.extend(packet(PacketType::TabularResult, Status::EOM, 1, &end));
+
+        let read = Cell::new(false);
+        let token = crate::limit::most_past_the_limit_in(|| {
+            let mut wire = Wire::new(crate::limit::Sink::of(&inbound));
+            let state = Cell::new(State::Executing);
+            match read_rows(&mut wire, &state, span()) {
+                Ok(_) => read.set(true),
+                Err(error) => assert_eq!(error.kind(), io::ErrorKind::OutOfMemory, "{error}"),
+            }
+        });
+        assert!(read.get(), "the columns are read under a larger limit");
+        let message = crate::limit::most_past_the_limit_in(|| {
+            let _ = Wire::new(crate::limit::Sink::of(&inbound)).read_message();
+        });
+        assert!(
+            token.max(message) < 128 << 10,
+            "bytes past the limit: {token} for a token, {message} for a message"
+        );
     }
 
     #[test]

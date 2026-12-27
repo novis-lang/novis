@@ -182,7 +182,7 @@ use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, MySqlConn, ServerError,
     State, written_value,
 };
-use crate::conn::{afford_statement, copy_of_server_text};
+use crate::conn::{afford_answer, afford_answer_growth, afford_statement, copy_of_server_text};
 use crate::span::QuerySpan;
 use crate::sql::{StatementCache, statement_cache_for, time_zone_for};
 
@@ -1179,6 +1179,9 @@ pub(crate) fn read_greeting<S: Read + Write>(
             "the server's greeting gives its challenge a length no challenge has",
         ));
     }
+    // The challenge, the name of the login method and the version are copied, and a byte of the
+    // version that is not UTF-8 takes three.
+    afford_answer(packet.len().saturating_mul(4))?;
     let handshake = HandshakePacket::deserialize((), &mut ParseBuf(&packet))?;
     let capabilities = handshake.capabilities();
     let missing = required.difference(capabilities);
@@ -1426,6 +1429,7 @@ pub(crate) fn authenticate<S: Read + Write>(
             // `AuthSwitchRequest`: the server names a different plugin, and the
             // gate applies again — this is the packet the module doc is about.
             Some(0xFE) => {
+                afford_answer(packet.len())?;
                 let switch = AuthSwitchRequest::deserialize((), &mut ParseBuf(&packet))?;
                 let named = (login.roster)(switch.auth_plugin().as_bytes())?;
                 let challenge = switch.plugin_data().to_vec();
@@ -1438,6 +1442,7 @@ pub(crate) fn authenticate<S: Read + Write>(
             // `0x01` the server escapes binary data with already stripped by
             // the deserializer — `ChallengeResponsePlugin::run` requires that.
             Some(0x01) => {
+                afford_answer(packet.len())?;
                 let more = AuthMoreData::deserialize((), &mut ParseBuf(&packet))?;
                 let challenge = more.data().to_vec();
                 let step = exchange.run(context, &challenge).map_err(auth_failed)?;
@@ -1806,17 +1811,26 @@ pub(crate) fn read_answer<S: Read + Write>(
 ///
 /// # Errors
 ///
-/// `InvalidData` for a packet that is not a column definition, and whatever the
-/// stream reported.
+/// `InvalidData` for a packet that is not a column definition, `OutOfMemory`
+/// for a list the request cannot afford, and whatever the stream reported.
 pub(crate) fn read_columns<S: Read + Write>(
     wire: &mut Wire<S>,
     count: u16,
 ) -> io::Result<Vec<Column>> {
+    /// More than a definition takes beside its texts: the shared block of six
+    /// short strings that each `Column` points to.
+    const PER_COLUMN: usize = 512;
+
     // The count is the server's claim, so the room for it is reserved up to the
     // 4096 columns a table can have, and past that it grows with what arrives.
-    let mut columns = Vec::with_capacity(usize::from(count).min(4096));
+    let room = usize::from(count).min(4096);
+    afford_answer(room.saturating_mul(size_of::<Column>()))?;
+    let mut columns = Vec::with_capacity(room);
     for _ in 0..count {
         let packet = wire.read_packet()?;
+        // The texts of the definition are copied out of its packet.
+        afford_answer(packet.len().saturating_add(PER_COLUMN))?;
+        afford_answer_growth(columns.len(), columns.capacity(), 1, size_of::<Column>())?;
         columns.push(Column::deserialize((), &mut ParseBuf(&packet))?);
     }
     Ok(columns)
@@ -2554,7 +2568,7 @@ fn read_text_cell<S: Read + Write>(
     }
     read_columns(wire, 1)?;
     wire.owed = Owed::Rows;
-    let row = wire.read_packet()?;
+    let mut row = wire.read_packet()?;
     match row.first() {
         Some(0xFF) => return Err(server_refusal(wire.backend, &row, capabilities)),
         // A text row whose one value is a length-encoded string, or `0xFB` for
@@ -2589,11 +2603,11 @@ fn read_text_cell<S: Read + Write>(
         }
         _ => return Err(unexpected()),
     };
-    let cell = &row[width..];
-    if u64::try_from(cell.len()).ok() != Some(length) {
+    if u64::try_from(row.len() - width).ok() != Some(length) {
         return Err(unexpected());
     }
-    Ok(Some(cell.to_vec()))
+    row.drain(..width);
+    Ok(Some(row))
 }
 
 /// The statement that activates the roles the session logged in with, which
@@ -8493,6 +8507,37 @@ mod tests {
             });
             assert!(past < 64 << 10, "{past} bytes past the limit for {byte:#x}");
         }
+    }
+
+    /// Each column definition is copied out of its packet, and the list has one entry per column.
+    #[test]
+    fn the_columns_of_an_answer_stop_at_the_memory_limit() {
+        // The name of the column has a three-byte length, and every other text is empty.
+        let mut long = b"\x03def\0\0\0\xfd".to_vec();
+        long.extend_from_slice(&(4_u32 << 20).to_le_bytes()[..3]);
+        long.resize(long.len() + (4 << 20), b'n');
+        long.push(0);
+        long.extend_from_slice(&[0x0c, 45, 0, 0, 0, 0, 0, 0xfd, 0, 0, 0, 0, 0]);
+        let mut many = Vec::new();
+        for seq in 0..60_000_u32 {
+            many.extend_from_slice(&packet(seq.to_le_bytes()[0], &column_def("a")));
+        }
+        let mut past = Vec::new();
+        for (count, answer) in [(1, packet(0, &long)), (60_000, many)] {
+            let read = Cell::new(false);
+            past.push(crate::limit::most_past_the_limit_in(|| {
+                let mut wire = Wire::new(crate::limit::Sink::of(&answer));
+                match super::read_columns(&mut wire, count) {
+                    Ok(_) => read.set(true),
+                    Err(error) => assert_eq!(error.kind(), io::ErrorKind::OutOfMemory, "{error}"),
+                }
+            }));
+            assert!(read.get(), "{count} columns are read under a larger limit");
+        }
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A server may name a login method as long as its packet, and each error quotes the start.

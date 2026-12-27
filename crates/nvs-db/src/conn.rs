@@ -473,7 +473,52 @@ pub(crate) fn afford_statement(bytes: usize) -> std::io::Result<()> {
     ))
 }
 
-/// A copy of `sent`, a text of a server's error, with each byte that is not UTF-8 as U+FFFD.
+/// Asks the request's memory limit for `bytes`, a copy or a decoded form of what a server sent.
+///
+/// The wire already has room for the message, and that ask does not count a second copy of it.
+///
+/// # Errors
+///
+/// `OutOfMemory` when the request cannot afford them. The breach is recorded, so the request ends
+/// at its next poll.
+pub(crate) fn afford_answer(bytes: usize) -> std::io::Result<()> {
+    if nvs_runtime::budget::affords(bytes) {
+        return Ok(());
+    }
+    Err(answer_refused(bytes))
+}
+
+/// [`afford_answer`] for a list or a buffer that grows with what a server sent: `len` entries of
+/// `size` bytes in room for `capacity`, and `more` to come. It asks nothing where they fit.
+///
+/// # Errors
+///
+/// [`afford_answer`]'s.
+pub(crate) fn afford_answer_growth(
+    len: usize,
+    capacity: usize,
+    more: usize,
+    size: usize,
+) -> std::io::Result<()> {
+    if nvs_runtime::budget::affords_growth(len, capacity, more, size) {
+        return Ok(());
+    }
+    Err(answer_refused(
+        len.saturating_add(more).saturating_mul(size),
+    ))
+}
+
+/// The error for `bytes` of an answer that the request's memory limit has no room for.
+fn answer_refused(bytes: usize) -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::OutOfMemory,
+        format!(
+            "an answer of the server needs {bytes} bytes, more than the request's memory limit"
+        ),
+    )
+}
+
+/// A copy of `sent`, a text of a server, with each byte that is not UTF-8 as U+FFFD.
 ///
 /// The copy may be as long as the message that brought the text, or three times that, so its exact
 /// length is asked of the request's memory limit first. **What it spends:** one walk of the text.
@@ -488,12 +533,7 @@ pub(crate) fn copy_of_server_text(sent: &[u8]) -> std::io::Result<String> {
         .utf8_chunks()
         .map(|chunk| chunk.valid().len() + replaced(chunk.invalid()).len())
         .sum();
-    if !nvs_runtime::budget::affords(length) {
-        return Err(std::io::Error::new(
-            std::io::ErrorKind::OutOfMemory,
-            format!("an error text of {length} bytes is larger than the request's memory limit"),
-        ));
-    }
+    afford_answer(length)?;
     let mut text = String::with_capacity(length);
     for chunk in sent.utf8_chunks() {
         text.push_str(chunk.valid());

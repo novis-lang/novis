@@ -13691,6 +13691,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/mysql.rs",
+      "path": "each column definition that MySQL or MariaDB sends, and the list of them, ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/mysql.rs::the_columns_of_an_answer_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/mysql.rs",
       "path": "the packets that MySQL and MariaDB get for a statement or a window of a batch are counted against the memory limit before the first copy of a value",
       "state": "guarded",
       "guards": [
@@ -13704,6 +13713,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-db/src/mysql.rs::a_long_sentence_of_a_refusal_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/pg.rs",
+      "path": "a value of PostgreSQL that is decoded into a buffer, a column's name and a statement's tag ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/pg.rs::a_long_value_that_is_decoded_stops_at_the_memory_limit",
+        "test:crates/nvs-db/src/pg.rs::a_long_name_or_tag_of_an_answer_stops_at_the_memory_limit"
       ]
     },
     {
@@ -13781,6 +13800,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-db/src/tds/plan.rs::the_request_of_a_statement_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/tds/rows.rs",
+      "path": "a token and a message of SQL Server ask the memory limit as they are joined from their packets",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/tds/rows.rs::a_long_token_or_message_stops_at_the_memory_limit"
       ]
     },
     {

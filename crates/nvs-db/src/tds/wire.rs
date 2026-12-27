@@ -277,7 +277,7 @@ impl<S: Read + Write> Wire<S> {
     /// As [`Wire::read_packet`], plus `InvalidData` for a continuation packet
     /// whose type disagrees with the message's — which is the stream out of
     /// sync rather than a message worth parsing — and for a message past
-    /// [`MAX_MESSAGE`].
+    /// [`MAX_MESSAGE`]. `OutOfMemory` for one the request cannot afford.
     pub fn read_message(&mut self) -> io::Result<Message> {
         let first = self.read_packet()?;
         let kind = first.kind;
@@ -298,6 +298,7 @@ impl<S: Read + Write> Wire<S> {
                     "a TDS message grew past this driver's {MAX_MESSAGE}-byte ceiling"
                 )));
             }
+            afford_answer_growth(payload.len(), payload.capacity(), next.payload.len(), 1)?;
             payload.extend_from_slice(&next.payload);
             status = next.status;
         }

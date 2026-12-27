@@ -2077,12 +2077,20 @@ always divided by at least five, for its imports too. A refusal of such componen
 
 `Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`). The arms of MySQL, MariaDB and SQL Server have the same call as PostgreSQL's and did not run.
 
+**What a database sends asks the memory limit before each copy of it** (`afford_answer` and `afford_answer_growth`, `crates/nvs-db/src/conn.rs`). On the old code a PostgreSQL `bytea` of 8 MiB of text passed the limit by 7.3 MB, an array element with an escape and a `money` by 15.7 MB, a long column name by 3.1 MB, and the columns and a token of SQL Server by 5.2 MB. The column list of MySQL passed it by 3.1 MB for a long name.
+
+- Four new tests were red on the old code and are green: `a_long_value_that_is_decoded_stops_at_the_memory_limit` and `a_long_name_or_tag_of_an_answer_stops_at_the_memory_limit` (`pg.rs`), `the_columns_of_an_answer_stop_at_the_memory_limit` (`mysql.rs`) and `a_long_token_or_message_stops_at_the_memory_limit` (`tds/rows.rs`).
+- Fixed by reading, with no test: the greeting and the login packets of MySQL, the version and the SCRAM message of PostgreSQL, and `value` and `partial` of `tds/stream.rs`.
+- Not run: the other 468 tests of `nvs-db`, and every test on a real server. The readers of `bytea`, of an escaped array element and of `own_text_cell` changed their form, so their tests matter most. None is expected to be red.
+- No second search for the cause was made outside `nvs-db`. The next item of the handoff is that search.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **What a database sends asks the memory limit before each copy of it** (`afford_answer`, `crates/nvs-db/src/conn.rs`).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
 - **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
@@ -2105,11 +2113,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the crates below `nvs-stdlib`, from `crates/nvs-db/src/mysql.rs:837`. Ask which `Vec`, `String` or hash table grows with a server's data or a program's argument with no ask.
+**Take first:** the crates below `nvs-stdlib`, from `crates/nvs-ssh/src/sftp.rs:537`. Ask which `Vec`, `String` or hash table grows with a server's data or a program's argument with no ask.
 
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-db/src/mysql.rs:837`. Two readers were sent, one for `nvs-db` and one for `nvs-runtime`, `nvs-host`, `nvs-ssh`, `nvs-ldap` and `nvs-render`. Both were stopped before they reported, so all of it is open.
-  - The inboxes of `pg.rs` and `mysql.rs`, `elements` of `pg.rs` and `expand` of `sql.rs` ask. The rest of `nvs-db` was not read.
-  - For the header copies, start at `crates/nvs-runtime/src/ctx/output.rs:1531`.
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ssh/src/sftp.rs:537`. The session reads it alone, by a text search for each growth and then the function.
+  - `nvs-ssh` has no ask at all. Its places that grow with a server's bytes: `sftp.rs` 415, 503 to 511, 537 and 561, `transport.rs:203`, `channel.rs` 245 and 311, `wire.rs:85` and `auth.rs:194`. Look first whether a packet's or a window's bound makes each small. None was read.
+  - `nvs-ldap` asks in most places. Not read: `conn.rs` 945 to 975 and 1115, `proto.rs` 1006 and 1092, `schema.rs` 76 to 113 and 184, and `dn.rs:144`.
+  - `nvs-db` is read where the wire's bytes are copied. Not read there: `catalog.rs`, `direct.rs`, `ddl.rs`, `plan.rs`, `schema.rs`, `maria.rs` and `span.rs`.
+  - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
+  - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
+  - The header copies: `DeclaredHeaders` (`crates/nvs-runtime/src/ctx/output.rs:1531`) has the name twice and the value once. The callers in `response.rs` ask (1549, 1610 and 2009). Not read: `sse.rs:675` and `zip/write.rs:788`.
+  - `nvs-host`, `nvs-render` and the rest of `nvs-runtime` were not read.
 - [x] **The files of `nvs-stdlib` that no session had read for a missing ask.** Read by the session alone. No hole was found, and nothing was run or changed. Nobody doubted it.
   - Safe where each function that allocates was read: `file_transfer/pool.rs`, `file_transfer/directory.rs`, the listings of `ftp.rs` and `sftp.rs`, `net.rs`, `markdown/live.rs`, `db/check.rs`, `db/bind.rs` and `db/column.rs`.
   - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).

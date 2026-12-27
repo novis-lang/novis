@@ -140,7 +140,7 @@ use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, PgConn, ServerError, State,
     written_value,
 };
-use crate::conn::{afford_statement, copy_of_server_text};
+use crate::conn::{afford_answer, afford_answer_growth, afford_statement, copy_of_server_text};
 use crate::span::QuerySpan;
 use crate::sql::{Prepared, StatementCache, statement_cache_for, time_zone_for};
 
@@ -1427,6 +1427,8 @@ fn authenticate<S: Read + Write>(wire: &mut Wire<S>, target: &PgTarget<'_>) -> i
                     )
                 })?;
                 check_scram_iterations(body.data())?;
+                // The exchange copies the whole message, and the nonce in it twice more.
+                afford_answer(body.data().len().saturating_mul(4))?;
                 client.update(body.data())?;
                 frontend::sasl_response(client.message(), &mut out)?;
                 wire.send(&mut out)?;
@@ -1472,7 +1474,7 @@ fn authenticate<S: Read + Write>(wire: &mut Wire<S>, target: &PgTarget<'_>) -> i
             // whether the server agreed with itself.
             backend::Message::ParameterStatus(body) => {
                 if body.name()? == "server_version" {
-                    version = Some(body.value()?.to_owned());
+                    version = Some(copy_of_server_text(body.value()?.as_bytes())?);
                 }
             }
             backend::Message::NoticeResponse(_) => {}
@@ -2435,6 +2437,7 @@ impl PgColumn {
             _ => text,
         };
 
+        afford_answer(self.name.len())?;
         let column = PgColumn {
             name: self.name.clone(),
             type_oid: element,
@@ -2500,7 +2503,13 @@ impl PgColumn {
                     Cow::Borrowed(body) => self.scalar(Some(body.as_bytes()))?,
                     // The unescaped body is this call's own buffer, so the one
                     // row that would borrow it takes it over instead.
-                    Cow::Owned(body) => self.scalar(Some(body.as_bytes()))?.into_owned(),
+                    Cow::Owned(body) => {
+                        let other = match self.scalar(Some(body.as_bytes()))? {
+                            PgScalar::Text(_) => None,
+                            other => Some(other.into_owned()),
+                        };
+                        other.unwrap_or(PgScalar::Text(Cow::Owned(body)))
+                    }
                 },
                 _ => self.unquoted(text, at)?,
             };
@@ -2540,7 +2549,7 @@ impl PgColumn {
     /// Borrowed wherever the quotes hold no escape at all, which is every
     /// element but those carrying a `"` or a `\` — and a `bytea`, whose whole
     /// rendering starts `\x`, is the common one of those rather than an exotic
-    /// one.
+    /// one. The buffer of the others asks the request's budget as it grows.
     fn quoted<'a>(&self, text: &'a str, at: &mut usize) -> io::Result<Cow<'a, str>> {
         let bytes = text.as_bytes();
         let open = *at + 1;
@@ -2555,6 +2564,8 @@ impl PgColumn {
                     *at = cursor + 1;
                     return Ok(match owned {
                         Some(mut buffer) => {
+                            let rest = cursor - start;
+                            afford_answer_growth(buffer.len(), buffer.capacity(), rest, 1)?;
                             buffer.push_str(&text[start..cursor]);
                             Cow::Owned(buffer)
                         }
@@ -2569,6 +2580,8 @@ impl PgColumn {
                         return Err(self.malformed("an array"));
                     };
                     let buffer = owned.get_or_insert_with(String::new);
+                    let more = cursor - start + escaped.len_utf8();
+                    afford_answer_growth(buffer.len(), buffer.capacity(), more, 1)?;
                     buffer.push_str(&text[start..cursor]);
                     buffer.push(escaped);
                     cursor += 1 + escaped.len_utf8();
@@ -2853,6 +2866,7 @@ impl PgColumn {
             (1..=2).contains(&fraction)
         });
 
+        afford_answer(text.len() + 2)?;
         let mut digits = String::with_capacity(text.len() + 2);
         if negative {
             digits.push('-');
@@ -2883,20 +2897,22 @@ impl PgColumn {
     /// allocation. The hex form's length is exactly known and could fill one
     /// directly; the escape form's is not, and one path for two renderings is
     /// worth a `memcpy` on the one column type where nothing else in the row
-    /// is bigger.
+    /// is bigger. The request's budget is asked for the `Vec` here, and the
+    /// string asks for itself.
     ///
     /// # Errors
     ///
     /// `InvalidData` for a hex body of odd length or with a non-hex digit in
     /// it, and for an escape body whose backslash is not followed by another
-    /// backslash or by three octal digits.
+    /// backslash or by three octal digits. `OutOfMemory` for octets the
+    /// request cannot afford.
     fn bytea(&self, body: &[u8]) -> io::Result<Vec<u8>> {
-        let mut out = Vec::with_capacity(body.len());
-
         if let Some(hex) = body.strip_prefix(br"\x") {
             if hex.len() % 2 != 0 {
                 return Err(self.malformed("a hex-format bytea"));
             }
+            afford_answer(hex.len() / 2)?;
+            let mut out = Vec::with_capacity(hex.len() / 2);
             for pair in hex.as_chunks::<2>().0 {
                 let (Some(high), Some(low)) = (hex_digit(pair[0]), hex_digit(pair[1])) else {
                     return Err(self.malformed("a hex-format bytea"));
@@ -2906,6 +2922,8 @@ impl PgColumn {
             return Ok(out);
         }
 
+        afford_answer(body.len())?;
+        let mut out = Vec::with_capacity(body.len());
         let mut at = 0;
         while at < body.len() {
             if body[at] != b'\\' {
@@ -2954,6 +2972,9 @@ impl PgColumn {
     ///
     /// `InvalidData` either way, and neither message carries the value.
     fn decimal(&self, text: &str) -> io::Result<Decimal> {
+        // The reader copies the digits into a text that grows, whose old and
+        // new block are there at once.
+        afford_answer(text.len().saturating_mul(3))?;
         Decimal::read(text).map_err(|why| match why {
             NotDecimal::PastRange => io::Error::new(
                 io::ErrorKind::InvalidData,
@@ -3251,10 +3272,7 @@ fn next_row_of<S: Read + Write>(
                 return Ok(Some(row));
             }
             backend::Message::CommandComplete(body) => {
-                let tag = body
-                    .tag()
-                    .inspect_err(|_| state.set(State::Poisoned))?
-                    .to_owned();
+                let tag = tag_of(&body).inspect_err(|_| state.set(State::Poisoned))?;
                 reading.span.finished(affected_rows(&tag));
                 reading.tag = Some(tag);
                 drain_to_ready(wire, state)?;
@@ -4210,15 +4228,27 @@ fn drain_to_ready<S: Read + Write>(wire: &mut Wire<S>, state: &Cell<State>) -> i
     }
 }
 
+/// The tag that a `CommandComplete` ends a statement with.
+///
+/// # Errors
+///
+/// `InvalidData` for a tag that is not UTF-8, and `OutOfMemory` for one the request cannot afford.
+fn tag_of(body: &backend::CommandCompleteBody) -> io::Result<String> {
+    copy_of_server_text(body.tag()?.as_bytes())
+}
+
 /// The columns a row description names.
 ///
 /// # Errors
 ///
-/// `InvalidData` for a description whose field count and body disagree.
+/// `InvalidData` for a description whose field count and body disagree, and `OutOfMemory` for
+/// names or a list that the request cannot afford.
 fn columns_of(body: &backend::RowDescriptionBody) -> io::Result<Vec<PgColumn>> {
     let mut columns = Vec::new();
     let mut fields = body.fields();
     while let Some(field) = fields.next()? {
+        afford_answer_growth(columns.len(), columns.capacity(), 1, size_of::<PgColumn>())?;
+        afford_answer(field.name().len())?;
         columns.push(PgColumn {
             name: field.name().to_owned(),
             type_oid: field.type_oid(),
@@ -5437,6 +5467,62 @@ mod tests {
             let past = crate::limit::most_past_the_limit_in(|| drop(super::server_error(&body)));
             assert!(past < 64 << 10, "{past} bytes past the limit for {byte:#x}");
         }
+    }
+
+    /// The names of a result's columns and the tag that ends a statement are copied out of the
+    /// message that brought them, and a server chooses how long that message is.
+    #[test]
+    fn a_long_name_or_tag_of_an_answer_stops_at_the_memory_limit() {
+        use super::backend::Message;
+
+        let mut long = vec![b'n'; 4 << 20];
+        let described = row_description(&long, 25);
+        long.push(0);
+        let ended = message(b'C', &long);
+        for answer in [described, ended] {
+            let mut wire = bytes::BytesMut::from(&answer[..]);
+            let past = match Message::parse(&mut wire) {
+                Ok(Some(Message::RowDescription(body))) => {
+                    crate::limit::most_past_the_limit_in(|| drop(super::columns_of(&body)))
+                }
+                Ok(Some(Message::CommandComplete(body))) => {
+                    crate::limit::most_past_the_limit_in(|| drop(super::tag_of(&body)))
+                }
+                _ => panic!("the bytes are one of the two messages"),
+            };
+            assert!(past < 64 << 10, "{past} bytes past the limit");
+        }
+    }
+
+    /// A `bytea`, a number and an array element with an escape are each decoded into a buffer of
+    /// their own before the value is made.
+    #[test]
+    fn a_long_value_that_is_decoded_stops_at_the_memory_limit() {
+        let mut hex = br"\x".to_vec();
+        hex.resize(8 << 20, b'0');
+        let mut escaped = br#"{"\""#.to_vec();
+        escaped.resize(8 << 20, b'v');
+        escaped.extend_from_slice(br#""}"#);
+        let long = PgColumn {
+            name: "n".repeat(4 << 20),
+            type_oid: 1009,
+            type_modifier: -1,
+        };
+        let past = [
+            (column(super::oid::BYTEA, -1), &hex[..]),
+            (column(super::oid::MONEY, -1), &hex[..]),
+            (column(super::oid::NUMERIC, -1), &hex[2..]),
+            // `text[]`: an element with an escape, and a long name of the column.
+            (column(1009, -1), &escaped[..]),
+            (long, b"{a}"),
+        ]
+        .map(|(column, body)| {
+            crate::limit::most_past_the_limit_in(|| drop(column.scalar(Some(body))))
+        });
+        assert!(
+            past.iter().all(|past| *past < 64 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The tag of every message in one flushed group, in order.
