@@ -43,7 +43,7 @@
 use nvs_runtime::Fault;
 
 use super::callbacks::{Callbacks, Trusted};
-use crate::html::{appended, pushed, settled_with, source_with};
+use crate::html::{appended, copied, pushed, settled_with, source_with};
 use crate::xml::Parsed;
 
 /// The elements whose content the HTML tokenizer reads as text up to their
@@ -489,7 +489,8 @@ fn tag(text: &str, from: usize, scan: &mut Scan) -> Option<(String, usize, bool)
                 scan.part = Part::Attributes;
             }
             Part::Attributes if byte == b'>' => {
-                let name = text[from..scan.name_end].to_ascii_lowercase();
+                let mut name = copied(&text[from..scan.name_end]);
+                name.make_ascii_lowercase();
                 return Some((name, scan.at + 1, scan.last == b'/'));
             }
             Part::Attributes => {
@@ -616,6 +617,21 @@ mod tests {
             }
             assert_eq!(format!("{pieces:?}"), format!("{whole:?}"), "{text:?}");
         }
+    }
+
+    /// The name of a tag is copied to be compared with its end tag, and a document
+    /// may have one name of many megabytes.
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn a_long_name_of_a_tag_stops_at_the_memory_limit() {
+        let name = "a".repeat(3 << 20);
+        let past = [format!("<{name}>"), format!("</{name}>")].map(|text| {
+            crate::tests::limit::most_past_the_limit_in(|_| {
+                let mut balance = Balance::default();
+                drop(crate::html::caught(None, || balance.feed(&text), "a test"));
+            })
+        });
+        assert!(past.iter().all(|past| *past < 64 << 10), "{past:?}");
     }
 
     /// A tag that goes on for many lines is read once: after each line, the

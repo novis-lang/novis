@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown::live",
+        "Core\\Markdown\\Live::push",
+        "Core\\Markdown\\Live::finish"
+      ],
+      "text": "The name of an HTML tag in a Markdown document is now counted against the `memory` limit before it is copied. Before, a tag with a name of 3 MB could use up to 2 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
       "text": "`await` on a `spawn script` now checks the `memory` limit before it copies the output of the other script. Before, a script that ended with a large `Core\\Response::sendJson` could use many megabytes more than the limit."

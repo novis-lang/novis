@@ -14878,6 +14878,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/groups.rs",
+      "path": "the name of a tag in a Markdown document's HTML is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/groups.rs::a_long_name_of_a_tag_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown/live.rs",
       "path": "a live document that meets the memory limit ends and frees its text",
       "state": "guarded",
