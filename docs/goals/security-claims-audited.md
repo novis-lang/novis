@@ -1805,21 +1805,28 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Not run: every other test, the fuzz target `mail_parse`, and the unit tests inside `vendor/cfb`, which are no part of the workspace's run. The proofs and stamps of `Core\Mail\Message::parse` and of the two members of `Core\Imap\Folder` may be stale.
 - The search for the same cause, a crate that builds a tree from a whole outside input with no ask, was one `Explore` search by text. It named `passkey.rs`, `jwt.rs`, `jwe.rs`, `webpush.rs` and `mail/oauth.rs`. The session read their caps: 64 KiB at most for `passkey.rs` and `oauth.rs`, 8 KiB and 4 KiB for the headers of `jwt.rs` and `jwe.rs`, and `MAX_SUBSCRIPTION` for `webpush.rs`. So none was changed. It did not settle whether an ask stands in front of the key parsers of `crypto.rs:2155`, and it skipped the transports of SSH, FTP and HTTP.
 
+**The slice of the parsed keys and passkeys.**
+
+- On the old code, `Core\Crypto\PublicKey::read` held 99,615,410 bytes past the limit for a JWK of 2 MB with a list of numbers, and 46,662,322 bytes for one of 460 KB with a list of objects. `Core\Passkey\Credential::of` held 200,278,048 bytes for a key of 3 MiB. A response of 64 KiB held 5,344,520 bytes in `Core\Passkey::credentialId`, and 2.3 MB in each of the two trees inside a registration. `Core\Crypto\KeyPair::read` held 7,864,416 bytes for a PEM text of 3 MiB. A peer chooses a JWK, so it is judged a hole and has a vector.
+- Each parse asks first: `parse_bound` (`jwt.rs`) for JSON, and 128 bytes per byte for CBOR (`CBOR_PER_BYTE`, `passkey.rs`). The CBOR ask is also for the bytes of a long certificate, so a real response of 5 KB asks for about 0.6 MB.
+- `an_encoded_key_stops_at_the_memory_limit` (`crypto.rs`) and `a_response_and_a_stored_key_stop_at_the_memory_limit` (`passkey.rs`) were red and are green. Every test of `passkey.rs` and clippy are green.
+- Not run: every other test, also those of `crypto.rs` and `jwt.rs`. `verifySignIn` uses the same `read_json` and was not measured. `bun nv site --check changes` says that the entries of `Core\Passkey::credentialId` and `Core\Passkey\Credential::of` under `unseen` are stale. The proofs and stamps of the six members may be stale too.
+- The search for the same cause was one search by text for JSON, DER, PEM and CBOR readers in `crates`, outside `nvs-cli` and `nvs-config`. The earlier search had missed `read_jwk` and `Credential::of`, which have no cap. Left with no ask, by reading: `token_of` (`mail/oauth.rs`, a reply of 64 KiB at most from the operator's token server), `read_subscription` (`webpush.rs`, 8 KiB), the headers of `jwt.rs` and `jwe.rs`, and `last_error` and `narrowing` (`queue.rs`), which read the queue's own rows.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The directory and the sector tables of an Outlook file stop at the memory limit**, for the file that is read and for
-the embedded message that is written. It has a vector. The figures and what was not run are at the end of
-§ *The record for the full gate*.
+**A parsed key and a passkey's response stop at the memory limit**, in `Core\Crypto\PublicKey::read`, `Core\Crypto\KeyPair::read`
+and four members of `Core\Passkey`. It has a vector. The figures and what was not run are at the end of
+§ *The record for the full gate*. The comment of `uri.rs` names RFC 3986 now, so `bun nv rules --check` is green.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
-- `bun nv rules --check` is red with one line: `crates/nvs-stdlib/src/uri.rs:2027` has a section mark that names no
-  document. b0466d72f9 wrote it. Name RFC 3986 there.
+
 
 **No confirmed overrun is open.** The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1831,9 +1838,10 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the copies with no ask.** Before it, fix the comment at `crates/nvs-stdlib/src/uri.rs:2027` that `### State` names. Start at `crates/nvs-stdlib/src/csv.rs:994`.
+- [ ] **First: what is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/mail/dkim.rs:1`.
+  - Read by the last session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
   - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
-  - The `collect()` calls of these files were listed by text, and only a part was read. Not read: those of `command.rs` 987 to 1331, `db/check.rs`, `keyring.rs`, `mail/account.rs`, `mail/dkim.rs`, `passkey.rs`, `queue.rs`, `reflect.rs` and `tnef.rs`.
+  - The `collect()` calls of these files were listed by text, and only a part was read. Not read: those of `db/check.rs`, `keyring.rs` (272 and 313), `mail/account.rs`, `mail/dkim.rs` and `tnef.rs`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
   - The bytes that `Core\Time` parses with a pattern were not read for a copy with no ask. `render` and `compile` are done.
 - [ ] **Second: what the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/fields/address.rs:1`. They are `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`. The reader found no way from `crates` to `strip_charset_meta`.

@@ -5,6 +5,20 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Crypto\\PublicKey::read",
+        "Core\\Crypto\\KeyPair::read",
+        "Core\\Passkey::credentialId",
+        "Core\\Passkey::verifyRegistration",
+        "Core\\Passkey::verifySignIn",
+        "Core\\Passkey\\Credential::of"
+      ],
+      "text": "Reading a public key or a passkey now checks the `memory` limit before the data is parsed. Before, a request could use more memory than its limit. A public key of 2 MB in the JWK format used about 100 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Mail\\Message::parse",
         "Core\\Imap\\Folder::fetch",
         "Core\\Imap\\Folder::search"

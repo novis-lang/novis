@@ -3532,6 +3532,14 @@ nvs_runtime::nvs_helper! {
         let encoded = key_octets(args, 0, PUBLIC_KEY_NAME, "read")?;
         let kind = key_kind_of(args, 1, PUBLIC_KEY_NAME, "read")?;
         let format = key_format_of(args, 2, "read")?;
+        // A JWK is parsed whole, and whoever sent it chose its members. The
+        // document's length once more is for the member that is decoded.
+        if matches!(format, KeyFormat::Jwk) {
+            nvs_runtime::affordable(
+                Some(crate::jwt::parse_bound(encoded).saturating_add(encoded.len())),
+                "Core\\Crypto\\PublicKey::read",
+            )?;
+        }
         let key = PublicKey::read(encoded, kind, format).map_err(|refusal| key_refused(&refusal))?;
         public_key_instance(&key, "Core\\Crypto\\PublicKey::read")
     }
@@ -4134,6 +4142,12 @@ nvs_runtime::nvs_helper! {
         let stored = key_octets(args, 0, KEY_PAIR_NAME, "read")?;
         let kind = key_kind_of(args, 1, KEY_PAIR_NAME, "read")?;
         let refused = || pair_refused(stored, kind);
+        // [`pkcs8_der`] copies the body of a PEM block into a text that doubles,
+        // and then decodes it.
+        nvs_runtime::affordable(
+            Some(stored.len().saturating_mul(3)),
+            "Core\\Crypto\\KeyPair::read",
+        )?;
         let der = pkcs8_der(stored).ok_or_else(refused)?;
         PrivateKey::read(&der, kind).ok_or_else(refused)?;
         nvs_runtime::affordable(Some(der.len()), "Core\\Crypto\\KeyPair::read")?;
@@ -5136,6 +5150,52 @@ mod tests {
             );
         }
         released_all([message, key]);
+    }
+
+    /// A JWK is parsed whole, and the sender chooses its members. So the tree of
+    /// the parse asks the memory limit first, and so do the copies of a key file.
+    // covers: Core\Crypto\PublicKey::read, Core\Crypto\KeyPair::read
+    #[cfg_attr(miri, ignore = "it reads megabytes under many limits")]
+    #[test]
+    fn an_encoded_key_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let bytes = |octets: &[u8]| Value::bytes(NvsStr::new(octets));
+        let jwk = |key_ops: &str| {
+            format!(r#"{{"kty":"OKP","crv":"Ed25519","x":"AA","key_ops":[{key_ops}0]}}"#)
+        };
+        let numbers = bytes(jwk(&"0,".repeat(1 << 20)).as_bytes());
+        let objects = bytes(jwk(&r#"{"":0},"#.repeat(1 << 16)).as_bytes());
+        let der = bytes(&vec![0x30; 3 << 20]);
+        let pem = bytes(
+            format!(
+                "{PEM_PRIVATE_KEY_HEADER}\n{}\n{PEM_PRIVATE_KEY_FOOTER}",
+                "A".repeat(3 << 20)
+            )
+            .as_bytes(),
+        );
+        let kind = Value::int(KeyKind::Ed25519.tag());
+        // `KEY_FORMAT`'s `Jwk`.
+        let format = Value::int(2);
+        let public = |encoded| {
+            most_past_the_limit(
+                nvs_core_crypto_public_key_read::HELPER,
+                &[encoded, kind, format],
+            )
+        };
+        let pair =
+            |encoded| most_past_the_limit(nvs_core_crypto_key_pair_read::HELPER, &[encoded, kind]);
+        let past = [
+            ("numbers", public(numbers)),
+            ("objects", public(objects)),
+            ("der", pair(der)),
+            ("pem", pair(pem)),
+        ];
+        released_all([numbers, objects, der, pem]);
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// AES-256-GCM against the vectors published with the mode — McGrew and

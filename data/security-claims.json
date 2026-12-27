@@ -14036,6 +14036,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/crypto.rs",
+      "path": "the tree of a parsed JWK and the copies of a private key's file are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/crypto.rs::an_encoded_key_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/csv.rs",
       "path": "a field of a CSV document and the copy of a chunk are counted against the memory limit before they grow",
       "state": "guarded",
@@ -14430,6 +14439,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/metrics.rs::a_call_with_more_labels_than_the_bound_throws_and_records_nothing",
         "test:crates/nvs-stdlib/src/metrics.rs::a_metric_name_past_the_key_bound_throws_without_quoting_it"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/passkey.rs",
+      "path": "the JSON and CBOR trees of a browser's response and of a stored public key are counted against the memory limit before they are made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/passkey.rs::a_response_and_a_stored_key_stop_at_the_memory_limit"
       ]
     },
     {

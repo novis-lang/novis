@@ -166,6 +166,13 @@ const EXTENSIONS: u8 = 0x80;
 /// every real response and bounds the reader's stack by the response's shape.
 const CBOR_DEPTH: usize = 16;
 
+/// The most bytes `ciborium` builds for one byte of the CBOR it reads.
+///
+/// An item takes at least one byte, and its value is 32 bytes. A list is a `Vec` that starts with
+/// room for four and doubles, so an item costs 128 bytes alone in its list and 96 in a long one,
+/// with the old store beside the new one. A map's pair is two items and costs twice that.
+const CBOR_PER_BYTE: usize = 128;
+
 /// The slots of a [`CREDENTIAL`], in order.
 const ID_SLOT: usize = 0;
 /// The credential's COSE key.
@@ -838,6 +845,32 @@ fn take_challenge(ctx: &mut Ctx, key: &str, member: &str) -> Result<Vec<u8>, Fau
     Ok(challenge.to_vec())
 }
 
+/// What a parse that the memory limit refused returns. The member then reports the breach the
+/// refusal recorded, so no program reads this sentence.
+fn unaffordable() -> String {
+    "the request is past its memory limit.".to_owned()
+}
+
+/// `json` parsed whole, or `not_json` for text that is not JSON. The tree is asked of the
+/// request's memory limit first, because a client chooses how many values the text has.
+fn read_json(json: &[u8], not_json: &str) -> Result<serde_json::Value, String> {
+    if !nvs_runtime::budget::affords(crate::jwt::parse_bound(json)) {
+        return Err(unaffordable());
+    }
+    serde_json::from_slice(json).map_err(|_| not_json.to_owned())
+}
+
+/// The one CBOR item at the front of `reader`, which moves past it, or `not_cbor`. The item nests
+/// at most [`CBOR_DEPTH`] levels. Its tree is asked of the request's memory limit first, at
+/// [`CBOR_PER_BYTE`] for each byte that is left.
+fn read_cbor(reader: &mut &[u8], not_cbor: &str) -> Result<Cbor, String> {
+    if !nvs_runtime::budget::affords(reader.len().saturating_mul(CBOR_PER_BYTE)) {
+        return Err(unaffordable());
+    }
+    ciborium::de::from_reader_with_recursion_limit(reader, CBOR_DEPTH)
+        .map_err(|_| not_cbor.to_owned())
+}
+
 /// The octets base64url `field` of `object` decodes to.
 fn decoded(object: &serde_json::Value, field: &str) -> Result<Vec<u8>, String> {
     let text = object
@@ -854,8 +887,7 @@ fn decoded(object: &serde_json::Value, field: &str) -> Result<Vec<u8>, String> {
 /// The challenge is compared in constant time. It is not a secret once the options are sent, but
 /// a comparison that stops at the first difference is a habit nothing here needs.
 fn client_data(encoded: &[u8], kind: &str, challenge: &[u8], origin: &str) -> Result<(), String> {
-    let data: serde_json::Value =
-        serde_json::from_slice(encoded).map_err(|_| "the client data is not JSON.".to_owned())?;
+    let data = read_json(encoded, "the client data is not JSON.")?;
     let text = |field: &str| data.get(field).and_then(serde_json::Value::as_str);
 
     if text("type") != Some(kind) {
@@ -883,10 +915,10 @@ fn client_data(encoded: &[u8], kind: &str, challenge: &[u8], origin: &str) -> Re
 /// The `authData` of an attestation object. The format and the statement are read only far
 /// enough to be a text and a map, because attestation is not verified.
 fn attestation_auth_data(object: &[u8]) -> Result<Vec<u8>, String> {
-    let not_one = || "the attestation object is not a WebAuthn attestation object.".to_owned();
+    const NOT_ONE: &str = "the attestation object is not a WebAuthn attestation object.";
+    let not_one = || NOT_ONE.to_owned();
     let mut reader = object;
-    let value: Cbor = ciborium::de::from_reader_with_recursion_limit(&mut reader, CBOR_DEPTH)
-        .map_err(|_| not_one())?;
+    let value = read_cbor(&mut reader, NOT_ONE)?;
     if !reader.is_empty() {
         return Err(not_one());
     }
@@ -968,14 +1000,17 @@ fn attested<'a>(auth: &AuthData<'a>) -> Result<Attested<'a>, String> {
 
     // `ciborium` reads exactly one item from a slice and advances it, so what it consumed is the
     // key's own octets.
-    let not_cbor = || "the passkey's public key is not CBOR.".to_owned();
     let mut reader = after;
-    let _: Cbor = ciborium::de::from_reader_with_recursion_limit(&mut reader, CBOR_DEPTH)
-        .map_err(|_| not_cbor())?;
+    drop(read_cbor(
+        &mut reader,
+        "the passkey's public key is not CBOR.",
+    )?);
     let key = &after[..after.len() - reader.len()];
     if auth.flags & EXTENSIONS != 0 {
-        let _: Cbor = ciborium::de::from_reader_with_recursion_limit(&mut reader, CBOR_DEPTH)
-            .map_err(|_| "the authenticator data's extensions are not CBOR.".to_owned())?;
+        drop(read_cbor(
+            &mut reader,
+            "the authenticator data's extensions are not CBOR.",
+        )?);
     }
     if !reader.is_empty() {
         return Err("the authenticator data has bytes after the new passkey.".to_owned());
@@ -992,10 +1027,10 @@ fn attested<'a>(auth: &AuthData<'a>) -> Result<Attested<'a>, String> {
 /// The octets are read here to [`CBOR_DEPTH`] and not by `CoseKey::from_slice`, whose reader goes
 /// 256 levels deep. `Credential::of` passes octets that no registration has read.
 fn key_point(cose: &[u8]) -> Result<(Algorithm, Vec<u8>), String> {
-    let not_one = || "the public key is not a COSE key.".to_owned();
+    const NOT_ONE: &str = "the public key is not a COSE key.";
+    let not_one = || NOT_ONE.to_owned();
     let mut reader = cose;
-    let value: Cbor = ciborium::de::from_reader_with_recursion_limit(&mut reader, CBOR_DEPTH)
-        .map_err(|_| not_one())?;
+    let value = read_cbor(&mut reader, NOT_ONE)?;
     if !reader.is_empty() {
         return Err(not_one());
     }
@@ -1059,8 +1094,7 @@ fn registration(
     rp_id: &str,
     origin: &str,
 ) -> Result<Registered, String> {
-    let response: serde_json::Value =
-        serde_json::from_str(response).map_err(|_| "the response is not JSON.".to_owned())?;
+    let response = read_json(response.as_bytes(), "the response is not JSON.")?;
     if response.get("type").and_then(serde_json::Value::as_str) != Some("public-key") {
         return Err("the response's `type` is not `public-key`.".to_owned());
     }
@@ -1118,8 +1152,7 @@ fn sign_in(
     rp_id: &str,
     origin: &str,
 ) -> Result<u32, String> {
-    let response: serde_json::Value =
-        serde_json::from_str(response).map_err(|_| "the response is not JSON.".to_owned())?;
+    let response = read_json(response.as_bytes(), "the response is not JSON.")?;
     if response.get("type").and_then(serde_json::Value::as_str) != Some("public-key") {
         return Err("the response's `type` is not `public-key`.".to_owned());
     }
@@ -1397,8 +1430,7 @@ nvs_runtime::nvs_helper! {
                 response.len()
             )));
         }
-        let id = serde_json::from_str(response)
-            .map_err(|_| "the response is not JSON.".to_owned())
+        let id = read_json(response.as_bytes(), "the response is not JSON.")
             .and_then(|response| claimed_id(&response))
             .map_err(|why| Fault::thrown(format!("{who}(): {why}")))?;
         nvs_runtime::affordable(Some(id.len()), who)?;
@@ -1702,6 +1734,81 @@ mod tests {
         let (open, close) = ("[".repeat(126), "]".repeat(126));
         let rest = text.strip_prefix('{').expect("an object");
         format!("{{\"deep\":{open}{close},{rest}")
+    }
+
+    /// A browser's response and a stored key are parsed whole, and a value of a few bytes takes
+    /// many times that in the tree. So each parse asks the memory limit first.
+    // covers: Core\Passkey::credentialId, Core\Passkey::verifyRegistration
+    // covers: Core\Passkey\Credential::of
+    #[cfg_attr(miri, ignore = "it reads megabytes under many limits")]
+    #[test]
+    fn a_response_and_a_stored_key_stop_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+
+        let bytes = |octets: &[u8]| Value::bytes(NvsStr::new(octets));
+        let challenge = [9_u8; CHALLENGE_LEN];
+        let id = [3_u8; 20];
+        let padded = |size: usize| format!("[{}0]", r#"{"":0},"#.repeat(size / 7));
+
+        let dense = format!(
+            r#"{{"id":"AwMD","type":"public-key","p":{}}}"#,
+            padded(65_000)
+        );
+        let client = format!(
+            r#"{{"type":"webauthn.create","p":{}}}"#,
+            padded(MAX_RESPONSE / 2)
+        );
+        let client = wrapped(client.as_bytes(), &[], "none", Cbor::Map(Vec::new()), &id);
+        let created = serde_json::json!({
+            "type": "webauthn.create",
+            "challenge": URL_SAFE_NO_PAD.encode(challenge),
+            "origin": ORIGIN,
+        })
+        .to_string();
+        // A list of maps, each with one pair of one-byte items.
+        let maps = vec![Cbor::Map(vec![(Cbor::from(0), Cbor::from(0))]); MAX_RESPONSE / 6];
+        let statement = Cbor::Map(vec![(Cbor::from("x5c"), Cbor::Array(maps))]);
+        let attestation = wrapped(created.as_bytes(), &[], "none", statement, &id);
+        for sent in [&dense, &client, &attestation] {
+            assert!(sent.len() <= MAX_RESPONSE, "{} bytes", sent.len());
+        }
+
+        // A list of 3 Mi zeros, where one byte is one value.
+        let mut key = vec![0x9a];
+        key.extend_from_slice(&(3_u32 << 20).to_be_bytes());
+        key.resize(key.len() + (3 << 20), 0);
+        let (short, key, sent) = (bytes(&id), bytes(&key), Value::text(&dense));
+        let register = |sent: &str| {
+            most_past_the_limit_in(|_| {
+                registration(sent, &challenge, RP_ID, ORIGIN).expect_err("nothing here verifies");
+            })
+        };
+        let past = [
+            (
+                "credentialId",
+                most_past_the_limit(nvs_core_passkey_credential_id_of::HELPER, &[sent]),
+            ),
+            ("client data", register(&client)),
+            ("attestation", register(&attestation)),
+            (
+                "stored key",
+                most_past_the_limit(
+                    nvs_core_passkey_credential_of::HELPER,
+                    &[short, key, Value::int(1), Value::int(0)],
+                ),
+            ),
+        ];
+        for value in [short, key, sent] {
+            #[expect(
+                unsafe_code,
+                reason = "this test made the value and has its one reference"
+            )]
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+        }
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// Every reader of a response recurses, and the client chooses the depth. Each one runs here

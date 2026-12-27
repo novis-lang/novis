@@ -960,7 +960,7 @@ const PARSE_PER_OBJECT: usize = 640;
 /// A flat factor of the text was declined: a factor large enough for a list
 /// of small numbers refused `sign`'s own round trip of a 32 MB single claim.
 /// A visitor that builds no tree was declined as more code for the same bound.
-fn parse_bound(json: &[u8]) -> usize {
+pub(crate) fn parse_bound(json: &[u8]) -> usize {
     let mut values = 1_usize;
     let mut objects = 0_usize;
     // Where the open string starts, and whether it has an escape so far.
