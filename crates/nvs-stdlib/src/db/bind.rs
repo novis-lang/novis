@@ -533,10 +533,11 @@ impl Binds {
     }
 }
 
-/// The bytes that one marker of a statement takes besides its value: the
-/// borrowed value, its place in the bind list and its rendered text, with the
-/// room that the last two grow by.
-const MARKER_ROOM: usize = 96;
+/// The bytes that one entry of `$params` takes in [`statement_in`] besides its
+/// name and its values: its [`Bound`], and its places in the two lists that the
+/// rewrite and the encoding read.
+const PARAM_ROOM: usize =
+    size_of::<(String, Bound)>() + size_of::<(&str, nvs_db::Binding)>() + size_of::<&Bound>();
 
 /// The longest text of a `float`: Rust writes `5e-324` with every zero, and a
 /// denormal has up to 17 digits after them.
@@ -547,11 +548,12 @@ const LONGEST_FLOAT: usize = 344;
 const SHORT_VALUE: usize = 48;
 
 /// Asks the request's memory limit for what the rewrite of `sql` allocates:
-/// the new text, and [`MARKER_ROOM`] per value of `params`, where an `inList`
-/// counts once per element. A name in `params` is copied, so its length counts.
+/// the new text, [`PARAM_ROOM`] per entry of `params`, and one borrowed value
+/// per element of an `inList`. A name in `params` is copied, so its length
+/// counts.
 ///
-/// A `:name` of a long list that a statement names many times takes more than
-/// this. The program writes that number, and [`afford_values`] counts it.
+/// [`nvs_db::rewrite`] asks for the markers itself, and [`afford_values`] for
+/// the driver's copies of the values.
 ///
 /// # Errors
 ///
@@ -562,7 +564,9 @@ fn afford_markers(sql: &str, params: &NvsArray, named: &str) -> Result<(), Fault
     while let Some(slot) = params.next_slot(from) {
         from = slot + 1;
         let markers = params.value_at(slot).map_or(1, marker_count);
-        bytes = bytes.saturating_add(markers.saturating_mul(MARKER_ROOM));
+        bytes = bytes
+            .saturating_add(PARAM_ROOM)
+            .saturating_add(markers.saturating_mul(size_of::<Value>()));
         if let Some(nvs_runtime::SlotKey::Str(name)) = params.slot_key(slot) {
             bytes = bytes.saturating_add(name.as_bytes().len());
         }
@@ -721,8 +725,16 @@ pub(super) fn statement_in(
             .slot_key(slot)
             .expect("next_slot only names live entries")
         {
-            nvs_runtime::SlotKey::Index(_) if keys.is_empty() => positional.push(bound),
+            nvs_runtime::SlotKey::Index(_) if keys.is_empty() => {
+                if positional.is_empty() {
+                    positional.reserve_exact(held.count());
+                }
+                positional.push(bound);
+            }
             nvs_runtime::SlotKey::Str(name) if positional.is_empty() => {
+                if keys.is_empty() {
+                    keys.reserve_exact(held.count());
+                }
                 // A key is a Novis `string` and so is UTF-8 by `rule:types/bytes`;
                 // the lossy read is the spelling that needs no unreachable
                 // arm to say so.
@@ -891,9 +903,13 @@ pub(super) struct Batch {
 /// this refuses them on the text, which is the thing the count stands for and
 /// can name in the message.
 ///
+/// Each set reads the request's deadline once, which costs one load, because
+/// each one rewrites the whole statement.
+///
 /// # Errors
 ///
-/// A thrown `LogicError` for two sets that do not rewrite alike, plus whatever
+/// A `FATAL` once the deadline has passed, and a thrown `LogicError` for two
+/// sets that do not rewrite alike, plus whatever
 /// [`statement_in`] throws for any one of them and [`rendering_of`]'s throw for
 /// a driver with no statement path yet. A [`Fault::fatal`] for an argument of
 /// the wrong tag, which the registry row refuses first.
@@ -932,6 +948,7 @@ pub(super) fn batch_of(
     let mut from = 0usize;
     while let Some(slot) = held.next_slot(from) {
         from = slot + 1;
+        nvs_runtime::poll_deadline(ctx, named)?;
         let set = held
             .value_at(slot)
             .expect("next_slot only names live entries");
@@ -1895,29 +1912,110 @@ mod tests {
         Value::array(list)
     }
 
+    /// A connection to a SQLite database in memory with one table, filed on `ctx`.
+    fn sqlite_connection(ctx: &mut nvs_runtime::Ctx) -> Value {
+        let block = nvs_config::tree::Database {
+            driver: Some(String::from("sqlite")),
+            path: Some(String::from(":memory:")),
+            ..nvs_config::tree::Database::default()
+        };
+        let target = nvs_db::SqliteTarget::resolve(&block).expect("a `sqlite` block resolves");
+        let conn = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
+        conn.query("create table notes (body text)", Vec::new())
+            .expect("the schema is applied");
+        let filed = Box::new(nvs_db::Connection::Sqlite(conn));
+        let key = ctx.hold_open_connection(None, None, filed);
+        let slots = [Value::uint(key), Value::text("main")];
+        crate::instance::build(&CONNECTION, slots)
+    }
+
     /// The most bytes `helper` holds past its memory limit, for one statement on a SQLite
     /// connection of its own.
     fn past_on_sqlite(helper: nvs_runtime::Helper, sql: Value, params: Value) -> usize {
         crate::tests::limit::most_past_the_limit_in(|ctx| {
-            let block = nvs_config::tree::Database {
-                driver: Some(String::from("sqlite")),
-                path: Some(String::from(":memory:")),
-                ..nvs_config::tree::Database::default()
-            };
-            let target = nvs_db::SqliteTarget::resolve(&block).expect("a `sqlite` block resolves");
-            let conn = nvs_db::sqlite::open(&target).expect("an in-memory database opens");
-            conn.query("create table notes (body text)", Vec::new())
-                .expect("the schema is applied");
-            let filed = Box::new(nvs_db::Connection::Sqlite(conn));
-            let key = ctx.hold_open_connection(None, None, filed);
-            let slots = [Value::uint(key), Value::text("main")];
-            let connection = crate::instance::build(&CONNECTION, slots);
+            let connection = sqlite_connection(ctx);
             let args = [connection, sql, params, Value::null(), Value::int(0)];
             if let Ok(answer) = nvs_runtime::call(helper, ctx, &args) {
                 discard(answer);
             }
             discard(connection);
         })
+    }
+
+    /// A statement that names one list many times gets the markers of the list each time. The text
+    /// and the places of the values are asked of the memory limit at each of them. A statement with
+    /// many names asks for its table of names too.
+    // covers: Core\Db::inList
+    #[test]
+    fn a_list_that_a_statement_names_many_times_stops_at_the_memory_limit() {
+        let numbers: Vec<Value> = (0..50_000).map(Value::int).collect();
+        let mut one = NvsArray::new();
+        one.set(
+            NvsStr::new(b"ids"),
+            crate::instance::build(&IN_LIST, [list_of(&numbers)]),
+        );
+        let one = OwnedValue::from(one);
+        let often = OwnedValue::text(&format!("select 1{}", " or 1 in :ids".repeat(40)));
+
+        let mut many = NvsArray::new();
+        let mut names = String::from("select 1");
+        for at in 0..40_000 {
+            many.set(NvsStr::new(format!("n{at}").as_bytes()), Value::int(at));
+            names.push_str(&format!(" or :n{at}"));
+        }
+        let many = OwnedValue::from(many);
+        let names = OwnedValue::text(&names);
+
+        let mut past = Vec::new();
+        for driver in [
+            nvs_db::Driver::Postgres,
+            nvs_db::Driver::MySql,
+            nvs_db::Driver::SqlServer,
+            nvs_db::Driver::Sqlite,
+        ] {
+            let (dialect, encode) = crate::db::pool::rendering_for(driver);
+            for (what, sql, params) in [("one list", &often, &one), ("many names", &names, &many)] {
+                let args = [Value::null(), sql.get(), params.get()];
+                let most = crate::tests::limit::most_past_the_limit_in(|_| {
+                    drop(statement_in(
+                        dialect,
+                        encode,
+                        0,
+                        0,
+                        Value::null(),
+                        &args,
+                        QUERY,
+                    ));
+                });
+
+                past.push((what, dialect, most));
+            }
+        }
+        assert!(
+            past.iter().all(|(_, _, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// Each set of a batch rewrites the whole statement, so each one reads the deadline.
+    // covers: Core\Db\Connection::executeMany
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn the_sets_of_a_batch_stop_at_an_expired_deadline() {
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        let connection = sqlite_connection(&mut ctx);
+        let sql = Value::text("insert into notes (body) values (?)");
+        let set = list_of(&[Value::int(1)]);
+        let sets = list_of(&[set, set]);
+        let args = [connection, sql, sets];
+        let named = "Core\\Db\\Connection::executeMany";
+        let before = batch_of(&mut ctx, &args, "executeMany", named).is_ok();
+        ctx.expire_deadline();
+        let after = batch_of(&mut ctx, &args, "executeMany", named).is_ok();
+        for value in [connection, sql, set, sets] {
+            discard(value);
+        }
+        assert_eq!([before, after], [true, false]);
     }
 
     /// A statement copies each bound value for its driver, once per marker that names it. All of

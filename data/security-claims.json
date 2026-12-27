@@ -14126,6 +14126,17 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/bind.rs",
+      "path": "a list that a statement names many times and a table of many names ask the memory limit, and each set of a batch reads the deadline",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_list_that_a_statement_names_many_times_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/db/bind.rs::the_sets_of_a_batch_stop_at_an_expired_deadline",
+        "test:crates/nvs-db/src/sql.rs::many_names_bind_as_few_names_do"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/bind.rs",
       "path": "each copy of a bound value that a statement makes for its driver, the markers of a long list, and the list of the sets of a batch are counted against the memory limit before they are allocated",
       "state": "guarded",
       "guards": [

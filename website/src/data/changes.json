@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db::inList",
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Connection::execute",
+        "Core\\Db\\Connection::executeMany"
+      ],
+      "text": "A statement that uses one long `inList` many times now stops at the `memory` limit. Before, a request could use more memory than its limit. A list of 50,000 values that was used 40 times used 34 MB more. A statement with many thousands of `:name` parameters is now prepared much faster, and `executeMany` now stops at the time limits before it sends its sets."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Time\\Duration::parse",
         "Core\\Xml\\Node::source"
       ],

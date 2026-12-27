@@ -73,10 +73,12 @@
 //! most-recent order, so each execution costs O(capacity). The capacity is
 //! small and fixed by configuration, so that is a constant per statement.
 
+use std::collections::HashMap;
 use std::io;
+use std::ops::Range;
 
 use nvs_config::tree::Database;
-use nvs_runtime::budget::Detached;
+use nvs_runtime::budget::{Detached, affords_growth, table_bytes};
 
 use crate::conn::Driver;
 
@@ -121,6 +123,16 @@ impl Dialect {
             Dialect::PostgreSql => format!("${n}"),
             Dialect::MySql | Dialect::Sqlite => "?".to_string(),
             Dialect::SqlServer => format!("@p{n}"),
+        }
+    }
+
+    /// The most bytes that a marker up to the `last`th one takes.
+    fn marker_len(self, last: usize) -> usize {
+        let digits = last.checked_ilog10().map_or(1, |tens| tens as usize + 1);
+        match self {
+            Dialect::PostgreSql => 1 + digits,
+            Dialect::MySql | Dialect::Sqlite => 1,
+            Dialect::SqlServer => 2 + digits,
         }
     }
 
@@ -663,11 +675,24 @@ impl StatementCache<String> {
     }
 }
 
+/// The most named arguments that [`rewrite`] searches one after another. For
+/// more it makes a table, so a statement with many names costs time in their
+/// number and not in its square.
+const SCANNED_NAMES: usize = 16;
+
 /// Rewrites `sql`'s `?` or `:name` placeholders into `dialect`'s markers.
+///
+/// A statement may name one `inList` many times, so each placeholder asks the
+/// request's memory limit for its own markers before it writes them. **What it
+/// spends:** the new text, 16 bytes per marker and 24 per named argument, and a
+/// table of the names where there are more than [`SCANNED_NAMES`].
 ///
 /// # Errors
 ///
-/// Every one of these is [`io::ErrorKind::InvalidInput`] and becomes a
+/// `OutOfMemory` when the request cannot afford the new text or its binds. The
+/// breach is recorded, so the request ends at its next poll.
+///
+/// Every other one is [`io::ErrorKind::InvalidInput`] and becomes a
 /// `LogicError` at the `Core\Db` boundary — they are all mistakes in the call
 /// rather than answers from a server, and this crate builds no fault of its own
 /// (the comment on `nvs-runtime` in this crate's `Cargo.toml` is the rule):
@@ -686,14 +711,34 @@ pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<St
     let bytes = sql.as_bytes();
     let mut out = String::with_capacity(sql.len() + 16);
     let mut binds: Vec<Source> = Vec::new();
-    // A numbered dialect renders a repeated `:name` back to the same marker, so
-    // the value goes out once; keeping the rendered text is simpler than
-    // recovering it from the bind indices, and there is one entry per name.
-    let mut rendered: Vec<(&str, String)> = Vec::new();
-    let mut used = match params {
-        Params::Named(list) => vec![false; list.len()],
-        Params::Positional(_) => Vec::new(),
+    let names = match params {
+        Params::Named(list) => list,
+        Params::Positional(_) => &[],
     };
+    let table = names.len() > SCANNED_NAMES;
+    afford(
+        if table {
+            table_bytes(names.len(), size_of::<(&str, usize)>())
+        } else {
+            0
+        }
+        .saturating_add(
+            names
+                .len()
+                .saturating_mul(size_of::<Option<Range<usize>>>()),
+        ),
+    )?;
+    let table = table.then(|| {
+        let mut table = HashMap::with_capacity(names.len());
+        for (arg, (name, _)) in names.iter().enumerate() {
+            table.entry(*name).or_insert(arg);
+        }
+        table
+    });
+    // Where `out` has the markers of each named argument, and `None` for one the
+    // text has not named yet. A numbered dialect writes a repeated `:name` as
+    // the same markers, so its value is sent once.
+    let mut rendered: Vec<Option<Range<usize>>> = vec![None; names.len()];
     let mut positional = 0usize;
     // Everything from here to `i` is text we have not yet had a reason to cut.
     let mut copied = 0usize;
@@ -737,22 +782,25 @@ pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<St
             b':' if bytes.get(i + 1).is_some_and(|c| is_name_start(*c)) => {
                 let end = name_end(bytes, i + 1);
                 let name = &sql[i + 1..end];
-                let list = match params {
-                    Params::Positional(_) => return Err(named_against_a_list(name)),
-                    Params::Named(list) => list,
-                };
-                let arg = list
-                    .iter()
-                    .position(|(bound, _)| *bound == name)
-                    .ok_or_else(|| unbound_name(name))?;
-                used[arg] = true;
+                if matches!(params, Params::Positional(_)) {
+                    return Err(named_against_a_list(name));
+                }
+                let arg = match &table {
+                    Some(table) => table.get(name).copied(),
+                    None => names.iter().position(|(bound, _)| *bound == name),
+                }
+                .ok_or_else(|| unbound_name(name))?;
                 out.push_str(&sql[copied..i]);
-                match rendered.iter().find(|(seen, _)| *seen == name) {
-                    Some((_, text)) if dialect.numbered() => out.push_str(text),
+                match &rendered[arg] {
+                    Some(markers) if dialect.numbered() => {
+                        room_for(&mut out, markers.len(), sql.len() - end)?;
+                        out.extend_from_within(markers.clone());
+                    }
                     _ => {
-                        let text = expand(dialect, &mut binds, arg, list[arg].1)?;
-                        out.push_str(&text);
-                        rendered.push((name, text));
+                        let start = out.len();
+                        let rest = sql.len() - end;
+                        expand(dialect, &mut out, &mut binds, arg, names[arg].1, rest)?;
+                        rendered[arg] = Some(start..out.len());
                     }
                 }
                 i = end;
@@ -780,8 +828,8 @@ pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<St
                         .get(positional)
                         .ok_or_else(|| positional_mismatch(positional + 1, slots.len()))?;
                     out.push_str(&sql[copied..i]);
-                    let text = expand(dialect, &mut binds, positional, binding)?;
-                    out.push_str(&text);
+                    let rest = sql.len() - i - 1;
+                    expand(dialect, &mut out, &mut binds, positional, binding, rest)?;
                     positional += 1;
                     i += 1;
                     copied = i;
@@ -796,7 +844,7 @@ pub fn rewrite(sql: &str, params: Params<'_>, dialect: Dialect) -> io::Result<St
         Params::Positional(slots) if positional != slots.len() => {
             Err(positional_mismatch(positional, slots.len()))
         }
-        Params::Named(list) => match used.iter().position(|seen| !seen) {
+        Params::Named(list) => match rendered.iter().position(Option::is_none) {
             Some(unused) => Err(unused_name(list[unused].0)),
             None => Ok(Statement { sql: out, binds }),
         },
@@ -928,18 +976,60 @@ pub fn holds_an_unterminated_region(sql: &str, dialect: Dialect) -> bool {
     false
 }
 
-/// Renders the markers one argument expands to, recording what each binds.
+/// The error for a rewrite that the request's memory limit has no room for.
+fn no_room() -> io::Error {
+    io::Error::new(
+        io::ErrorKind::OutOfMemory,
+        "the statement with its placeholders replaced is larger than the request's memory limit",
+    )
+}
+
+/// Asks the request's memory limit for `bytes`.
+fn afford(bytes: usize) -> io::Result<()> {
+    if nvs_runtime::budget::affords(bytes) {
+        return Ok(());
+    }
+    Err(no_room())
+}
+
+/// Makes room in `out` for `more` bytes of markers and the `rest` of the text
+/// behind them, after the memory limit was asked for it. So the copy of the
+/// rest never grows `out`.
+fn room_for(out: &mut String, more: usize, rest: usize) -> io::Result<()> {
+    let more = more.saturating_add(rest);
+    if !affords_growth(out.len(), out.capacity(), more, 1) {
+        return Err(no_room());
+    }
+    out.reserve(more);
+    Ok(())
+}
+
+/// Writes the markers one argument expands to into `out`, recording what each
+/// binds. `rest` is how much of the statement is still behind them.
 fn expand(
     dialect: Dialect,
+    out: &mut String,
     binds: &mut Vec<Source>,
     arg: usize,
     binding: Binding,
-) -> io::Result<String> {
+    rest: usize,
+) -> io::Result<()> {
+    let markers = match binding {
+        Binding::One => 1,
+        Binding::List(len) => len,
+    };
+    // Two bytes per marker for its `, `, and two for the parentheses.
+    let each = dialect.marker_len(binds.len().saturating_add(markers)) + 2;
+    room_for(out, markers.saturating_mul(each).saturating_add(2), rest)?;
+    if !affords_growth(binds.len(), binds.capacity(), markers, size_of::<Source>()) {
+        return Err(no_room());
+    }
+    binds.reserve(markers);
     match binding {
         Binding::One => {
-            let text = dialect.marker(binds.len() + 1);
+            out.push_str(&dialect.marker(binds.len() + 1));
             binds.push(Source { arg, element: 0 });
-            Ok(text)
+            Ok(())
         }
         Binding::List(0) => Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -950,17 +1040,16 @@ fn expand(
             ),
         )),
         Binding::List(len) => {
-            let mut text = String::with_capacity(len * 5 + 2);
-            text.push('(');
+            out.push('(');
             for element in 0..len {
                 if element > 0 {
-                    text.push_str(", ");
+                    out.push_str(", ");
                 }
-                text.push_str(&dialect.marker(binds.len() + 1));
+                out.push_str(&dialect.marker(binds.len() + 1));
                 binds.push(Source { arg, element });
             }
-            text.push(')');
-            Ok(text)
+            out.push(')');
+            Ok(())
         }
     }
 }
@@ -1890,6 +1979,41 @@ mod tests {
             Params::Named(&[("id", Binding::One), ("spare", Binding::One)]),
         );
         assert!(unused.contains("keyed `spare` is never bound"), "{unused}");
+    }
+
+    /// Many names are found through a table and few by a search. Both find the same argument, and
+    /// both name the argument that the text never uses.
+    #[test]
+    fn many_names_bind_as_few_names_do() {
+        for count in [super::SCANNED_NAMES, super::SCANNED_NAMES + 1] {
+            let names: Vec<String> = (0..count).map(|at| format!("n{at}")).collect();
+            let list: Vec<(&str, Binding)> = names
+                .iter()
+                .map(|name| (name.as_str(), Binding::List(2)))
+                .collect();
+            let mut sql = String::from("select");
+            for name in names.iter().rev().chain(names.first()) {
+                sql.push_str(&format!(" :{name}"));
+            }
+            for dialect in [Dialect::PostgreSql, Dialect::MySql] {
+                let statement = rewrite(&sql, Params::Named(&list), dialect).expect("every name");
+                let mut order: Vec<usize> = (0..count).rev().collect();
+                if !dialect.numbered() {
+                    order.push(0);
+                }
+                let expected: Vec<Source> = order
+                    .into_iter()
+                    .flat_map(|arg| [0, 1].map(|element| Source { arg, element }))
+                    .collect();
+                assert_eq!(statement.binds, expected, "{count} {dialect:?}");
+            }
+            let last = pg_named(&sql, &list).sql;
+            let again = format!(" (${}, ${})", count * 2 - 1, count * 2);
+            assert!(last.ends_with(&again.repeat(2)), "{last}");
+
+            let unused = refused("select :n0", Params::Named(&list));
+            assert!(unused.contains("keyed `n1` is never bound"), "{unused}");
+        }
     }
 
     #[test]
