@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::fromHtml"
+      ],
+      "text": "`Core\\Markdown::fromHtml` now checks the `memory` limit while it writes the Markdown. Before, HTML with a long text or many line breaks could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Mail::send",
         "Core\\Mail::preview"
       ],

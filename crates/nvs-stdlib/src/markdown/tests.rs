@@ -1996,6 +1996,149 @@ fn a_render_stops_at_the_memory_limit_while_it_parses() {
     }
 }
 
+/// HTML documents, each of which makes one buffer or list of `fromHtml` large,
+/// with the name of that buffer.
+fn documents_with_a_large_part() -> Vec<(&'static str, String)> {
+    use std::fmt::Write as _;
+
+    let long = "a".repeat((1 << 20) + 1);
+    let marks = "*".repeat((1 << 19) + 1);
+    let ticks = "`".repeat((1 << 19) + 1);
+    let many = |piece: &str| piece.repeat((1 << 18) / piece.len());
+    let mut notes = String::from("<p>");
+    let mut items = String::new();
+    for at in 1..=1 << 11 {
+        write!(
+            notes,
+            "<sup><a href=\"#md-fn-{at}\" id=\"md-fnref-{at}\">{at}</a></sup>"
+        )
+        .expect("a string takes every write");
+        write!(
+            items,
+            "<li id=\"md-fn-{at}\">b <a href=\"#md-fnref-{at}\">\u{21A9}</a></li>"
+        )
+        .expect("a string takes every write");
+    }
+    vec![
+        ("a text", format!("<p>{long}</p>")),
+        ("a text of marks", format!("<p>{marks}</p>")),
+        ("a heading", format!("<h1>{long}</h1>")),
+        ("a code block", format!("<pre>{long}</pre>")),
+        ("a code block of backticks", format!("<pre>{ticks}</pre>")),
+        ("a code block as HTML", format!("<pre>&#13;{long}</pre>")),
+        ("a code span", format!("<p><code>{long}</code></p>")),
+        (
+            "a code span of backticks",
+            format!("<p><code>{ticks}</code></p>"),
+        ),
+        ("emphasis", format!("<p><em>{long}</em></p>")),
+        ("emphasis as its tags", format!("<p><em>{long}!</em></p>")),
+        (
+            "a title of a link",
+            format!("<a href=\"/\" title=\"{long}\">x</a>"),
+        ),
+        ("a link's address", format!("<a href=\"/{long}\">x</a>")),
+        (
+            "an address to encode",
+            format!("<a href=\"/{}\">x</a>", "\u{e9}".repeat(1 << 18)),
+        ),
+        (
+            "a text of an image",
+            format!("<img src=\"/\" alt=\"{long}\">"),
+        ),
+        ("a title of a tag", format!("<sup title=\"{long}\">x</sup>")),
+        ("a deep text", format!("{}{long}", "<div>".repeat(200))),
+        (
+            "a deep inline text",
+            format!("{}{long}", "<sup>".repeat(200)),
+        ),
+        ("an HTML block", format!("<dl><dt>{long}</dt></dl>")),
+        (
+            "a table's cell",
+            format!("<table><tr><th>{long}</th></tr></table>"),
+        ),
+        (
+            "a table's rows",
+            format!(
+                "<table><tr><th>a</th></tr>{}</table>",
+                many("<tr><td>b</td></tr>")
+            ),
+        ),
+        (
+            "a table's cells",
+            format!("<table><tr>{}</tr></table>", many("<th>a</th>")),
+        ),
+        ("a quote", format!("<blockquote>{long}</blockquote>")),
+        (
+            "a quote of many lines",
+            format!(
+                "<blockquote><pre>{}</pre></blockquote>",
+                "\n".repeat(1 << 20)
+            ),
+        ),
+        ("an item", format!("<ul><li>{long}</li></ul>")),
+        ("many items", format!("<ul>{}</ul>", many("<li>a</li>"))),
+        (
+            "many empty items",
+            format!("<ol>{}</ol>", many("<li></li>")),
+        ),
+        ("many paragraphs", many("<p>a</p>")),
+        (
+            "many inline elements",
+            format!("<p>{}</p>", many("<i>a</i> ")),
+        ),
+        ("many breaks", format!("<p>a{}b</p>", many("<br>"))),
+        ("breaks alone", format!("<p>{}</p>", many("<br>"))),
+        ("many notes", format!("{notes}</p><hr><ol>{items}</ol>")),
+    ]
+}
+
+/// How far `fromHtml` may go past a memory limit in the two cases below. The
+/// heap rounds the size of each small text up.
+const FROM_HTML_SLACK: usize = 256 << 10;
+
+/// The Markdown that `fromHtml` writes, and each copy and list on the way to
+/// it, ask the memory limit before they are made.
+// covers: Core\Markdown::fromHtml
+#[test]
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
+fn from_html_of_a_text_stops_at_the_memory_limit() {
+    let mut past = Vec::new();
+    for (what, document) in documents_with_a_large_part() {
+        let argument = OwnedValue::text(&document);
+        past.push((
+            what,
+            crate::tests::limit::most_past_the_limit(
+                nvs_core_markdown_from_html::HELPER,
+                &[argument.get()],
+            ),
+        ));
+    }
+    past.retain(|(_, past)| *past > FROM_HTML_SLACK);
+    assert!(past.is_empty(), "bytes past the limit: {past:?}");
+}
+
+/// The same for a node, whose tree is copied first.
+// covers: Core\Markdown::fromHtml
+#[test]
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
+fn from_html_of_a_node_stops_at_the_memory_limit() {
+    let mut past = Vec::new();
+    for (what, document) in documents_with_a_large_part() {
+        let ctx = nvs_runtime::Ctx::buffered();
+        let node = crate::xml::instance_polled(&ctx, "parse", parse(&document), &[])
+            .expect("no limit is set");
+        past.push((
+            what,
+            crate::tests::limit::most_past_the_limit(nvs_core_markdown_from_html::HELPER, &[node]),
+        ));
+        #[expect(unsafe_code, reason = "the case owns the one reference of the node")]
+        drop(unsafe { OwnedValue::from_raw(node) });
+    }
+    past.retain(|(_, past)| *past > FROM_HTML_SLACK);
+    assert!(past.is_empty(), "bytes past the limit: {past:?}");
+}
+
 /// Under an expired deadline, `Core\Markdown::toHtml` of a long document is
 /// the deadline's FATAL.
 #[test]

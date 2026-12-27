@@ -36,7 +36,9 @@
 //! # What this spends
 //!
 //! Per call, per `rule:programs/memory-priority`: the parse's tree, the
-//! rebuilt tree, and the Markdown, all attributed to the request. Each
+//! rebuilt tree, and the Markdown, all attributed to the request. Each list
+//! and text asks the memory limit before it grows, and a refusal unwinds to
+//! the [`caught`] of [`markdown`]. Each
 //! container's Markdown is written into a string of its own and then copied
 //! into its parent's, so an element nested `d` deep is copied `d` times.
 //! [`DEPTH`] bounds `d`, which keeps the work linear: past it, an element's
@@ -59,7 +61,10 @@ use std::rc::Rc;
 
 use nvs_runtime::Fault;
 
-use crate::html::{bounded, caught, rebuilt, settled, source, source_with};
+use crate::html::{
+    afford, appended, bounded, caught, copied, pushed, rebuilt, roomy, serialized, settled,
+    source_with,
+};
 use crate::xml::{Kind, Parsed};
 
 /// The member every fault names.
@@ -96,6 +101,43 @@ fn work(bytes: usize) {
     let _ = bytes;
 }
 
+/// `ch` at the end of `out`, as [`appended`] appends a text.
+fn put(out: &mut String, ch: char) {
+    roomy(out, ch.len_utf8());
+    out.push(ch);
+}
+
+/// `text` `count` times, once the request can afford it.
+fn repeated(text: &str, count: usize) -> String {
+    let mut out = String::new();
+    roomy(&mut out, text.len().saturating_mul(count));
+    for _ in 0..count {
+        out.push_str(text);
+    }
+    out
+}
+
+/// `more` pushed onto `items`, with one ask for as many as `more` says it
+/// has at least.
+fn extended<T>(items: &mut Vec<T>, more: impl Iterator<Item = T>) {
+    let least = more.size_hint().0;
+    if least > items.capacity() - items.len() {
+        let slots = (items.len() + least).max(items.capacity() * 2);
+        afford(slots.saturating_mul(size_of::<T>()));
+        items.reserve(least);
+    }
+    for item in more {
+        pushed(items, item);
+    }
+}
+
+/// `items` as a list, as [`extended`] makes it.
+fn listed<T>(items: impl Iterator<Item = T>) -> Vec<T> {
+    let mut out = Vec::new();
+    extended(&mut out, items);
+    out
+}
+
 /// `tree`, a parse's document or a node, as Markdown.
 ///
 /// # Errors
@@ -112,10 +154,15 @@ pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
     };
     let kept = caught(None, || rebuilt(&tree), MEMBER)?;
     drop(tree);
-    if !nests_past(&kept, SHALLOW) {
-        return document(&kept);
-    }
-    nvs_host::on_deep_stack(|| document(&kept)).map_err(|why| {
+    // A refused ask on the deep stack goes on as an unwind on this one.
+    let written = || {
+        if nests_past(&kept, SHALLOW) {
+            nvs_host::on_deep_stack(|| document(&kept))
+        } else {
+            Ok(document(&kept))
+        }
+    };
+    caught(None, written, MEMBER)?.map_err(|why| {
         Fault::thrown(format!(
             "{MEMBER}(): the conversion could not reserve its stack: {why}"
         ))
@@ -145,7 +192,7 @@ fn nests_past(tree: &Parsed, levels: usize) -> bool {
 ///
 /// The memory limit's `FATAL`.
 fn document(kept: &Parsed) -> Result<String, Fault> {
-    let nodes: Vec<&Parsed> = kept.children.iter().collect();
+    let nodes = listed(kept.children.iter());
     let notes = match footnotes(&nodes) {
         Some((rule, items)) => written(&nodes[..rule], &items)?,
         None => None,
@@ -157,10 +204,11 @@ fn document(kept: &Parsed) -> Result<String, Fault> {
     // A Markdown reader drops a byte-order mark at the start of the document,
     // so text that starts with U+FEFF writes it as an entity.
     if out.starts_with('\u{FEFF}') {
+        roomy(&mut out, "&#xFEFF;".len());
         out.replace_range(..'\u{FEFF}'.len_utf8(), "&#xFEFF;");
     }
     if !out.is_empty() {
-        out.push('\n');
+        put(&mut out, '\n');
     }
     Ok(out)
 }
@@ -188,9 +236,10 @@ fn written(nodes: &[&Parsed], notes: &[&Parsed]) -> Result<Option<String>, Fault
     for (at, item) in notes.iter().enumerate() {
         let mut parts = Vec::new();
         writer.note(item, at + 1, &mut parts)?;
-        units.push((parts, std::mem::take(&mut seen.borrow_mut().refs)));
+        let refs = std::mem::take(&mut seen.borrow_mut().refs);
+        pushed(&mut units, (parts, refs));
     }
-    let refs: Vec<&[(usize, bool)]> = units.iter().map(|(_, refs)| refs.as_slice()).collect();
+    let refs = listed(units.iter().map(|(_, refs)| refs.as_slice()));
     let Some(order) = arranged(&refs, notes.len()) else {
         return Ok(None);
     };
@@ -198,7 +247,7 @@ fn written(nodes: &[&Parsed], notes: &[&Parsed]) -> Result<Option<String>, Fault
     let mut holders = 0;
     for unit in order {
         match unit {
-            Unit::Blocks(at) => parts.append(&mut units[at].0),
+            Unit::Blocks(at) => extended(&mut parts, std::mem::take(&mut units[at].0).into_iter()),
             Unit::Holder(numbers) => {
                 // Each holder needs a label of its own, and no note has the
                 // label `0`.
@@ -208,9 +257,9 @@ fn written(nodes: &[&Parsed], notes: &[&Parsed]) -> Result<Option<String>, Fault
                 };
                 holders += 1;
                 for number in numbers {
-                    text.push_str(&format!(" [^{number}]"));
+                    appended(&mut text, &format!(" [^{number}]"));
                 }
-                parts.push((Part::Paragraph, text));
+                pushed(&mut parts, (Part::Paragraph, text));
             }
         }
     }
@@ -255,7 +304,7 @@ enum Unit {
 /// numbered in a holder. The work is linear in the references.
 fn arranged(refs: &[&[(usize, bool)]], count: usize) -> Option<Vec<Unit>> {
     // The piece whose reference has the id of note `n`, at `owner[n]`.
-    let mut owner = vec![None; count + 1];
+    let mut owner = listed((0..=count).map(|_| None));
     for (at, piece) in refs.iter().enumerate() {
         for &(number, id) in *piece {
             if id {
@@ -267,17 +316,17 @@ fn arranged(refs: &[&[(usize, bool)]], count: usize) -> Option<Vec<Unit>> {
         }
     }
     let mut order = Vec::new();
-    let mut placed = vec![false; refs.len()];
+    let mut placed = listed(refs.iter().map(|_| false));
     if refs[0].is_empty() {
         placed[0] = true;
-        order.push(Unit::Blocks(0));
+        pushed(&mut order, Unit::Blocks(0));
     }
     let mut next = 1;
     while next <= count {
         let Some(at) = owner[next] else {
             match order.last_mut() {
-                Some(Unit::Holder(numbers)) => numbers.push(next),
-                _ => order.push(Unit::Holder(vec![next])),
+                Some(Unit::Holder(numbers)) => pushed(numbers, next),
+                _ => pushed(&mut order, Unit::Holder(listed(std::iter::once(next)))),
             }
             next += 1;
             continue;
@@ -292,11 +341,11 @@ fn arranged(refs: &[&[(usize, bool)]], count: usize) -> Option<Vec<Unit>> {
             }
         }
         placed[at] = true;
-        order.push(Unit::Blocks(at));
+        pushed(&mut order, Unit::Blocks(at));
     }
     for (at, done) in placed.into_iter().enumerate() {
         if !done {
-            order.push(Unit::Blocks(at));
+            pushed(&mut order, Unit::Blocks(at));
         }
     }
     Some(order)
@@ -319,7 +368,7 @@ fn footnotes<'a>(nodes: &[&'a Parsed]) -> Option<(usize, Vec<&'a Parsed>)> {
     if !bare(hr, "hr") || !bare(list, "ol") {
         return None;
     }
-    let items: Vec<&Parsed> = list.children.iter().filter(|node| !blank(node)).collect();
+    let items = listed(list.children.iter().filter(|node| !blank(node)));
     if items.is_empty() {
         return None;
     }
@@ -600,7 +649,7 @@ impl Writer {
                     blank(node) || (node.kind == Kind::Element && node.name == "input")
                 });
             if boxed {
-                run.extend(node.children.iter());
+                extended(&mut run, node.children.iter());
                 let before = parts.len();
                 self.paragraph(&run, depth + 1, parts);
                 self.para |= parts.len() > before;
@@ -610,7 +659,7 @@ impl Writer {
                 run.clear();
                 self.block(node, depth + 1, parts)?;
             } else {
-                run.push(node);
+                pushed(&mut run, node);
             }
         }
         self.paragraph(&run, depth, parts);
@@ -620,7 +669,7 @@ impl Writer {
     /// Pushes `part` and ends a list item's first block.
     fn push(&mut self, parts: &mut Vec<(Part, String)>, part: Part, text: String) {
         self.task = false;
-        parts.push((part, text));
+        pushed(parts, (part, text));
     }
 
     /// `nodes`, inline content, as one paragraph, or nothing when they hold
@@ -644,7 +693,7 @@ impl Writer {
                 && before == BREAK
             {
                 *part = Part::Paragraph;
-                before.push_str(BREAK);
+                appended(before, BREAK);
                 return;
             }
             Part::Html
@@ -673,7 +722,7 @@ impl Writer {
             }
             return Ok(());
         }
-        let children: Vec<&Parsed> = node.children.iter().collect();
+        let children = listed(node.children.iter());
         match node.name.as_str() {
             "p" => {
                 let before = parts.len();
@@ -688,6 +737,7 @@ impl Writer {
                 let inner = inline.whole();
                 let mut text = "#".repeat(level);
                 if !inner.is_empty() {
+                    roomy(&mut text, inner.len() + 1);
                     text.push(' ');
                     text.push_str(&inner);
                 }
@@ -713,7 +763,7 @@ impl Writer {
             },
             "ul" | "ol" => self.list(node, depth, parts)?,
             "hr" => self.push(parts, Part::Rule, "***".to_owned()),
-            "table" => match gfm_table(node, depth, self.notes.as_ref())? {
+            "table" => match gfm_table(node, depth, self.notes.as_ref()) {
                 Some(text) => self.push(parts, Part::Table, text),
                 None if cell_in_cell(node) => {
                     // The sanitizer's answer has no cell inside a cell, so
@@ -721,7 +771,7 @@ impl Writer {
                     let tree = bounded(&html_block(node)?, MEMBER)?;
                     let kept = caught(None, || rebuilt(&tree), MEMBER)?;
                     drop(tree);
-                    let children: Vec<&Parsed> = kept.children.iter().collect();
+                    let children = listed(kept.children.iter());
                     let para = self.para;
                     self.collect(&children, depth, parts)?;
                     self.para = para;
@@ -783,12 +833,12 @@ impl Writer {
         let mut items: Vec<Vec<&Parsed>> = Vec::new();
         for child in &node.children {
             if child.kind == Kind::Element && child.name == "li" {
-                items.push(child.children.iter().collect());
+                pushed(&mut items, listed(child.children.iter()));
             } else if blank(child) {
             } else if let Some(last) = items.last_mut() {
-                last.push(child);
+                pushed(last, child);
             } else {
-                items.push(vec![child]);
+                pushed(&mut items, listed(std::iter::once(child)));
             }
         }
         if items.is_empty() {
@@ -796,14 +846,14 @@ impl Writer {
         }
         let mut paragraphs = false;
         let para = std::mem::take(&mut self.para);
-        let mut blocks = Vec::with_capacity(items.len());
+        let mut blocks = Vec::new();
         for item in &items {
             let mut inner = Vec::new();
             self.task = true;
             self.collect(item, depth, &mut inner)?;
             self.task = false;
             paragraphs |= std::mem::take(&mut self.para);
-            blocks.push(inner);
+            pushed(&mut blocks, inner);
         }
         self.para = para;
         // A list is loose when a `p` of an item writes a block. A `p` that
@@ -822,9 +872,9 @@ impl Writer {
             .last()
             .and_then(|inner| inner.last())
             .is_some_and(|(part, _)| part.open());
-        let mut contents = Vec::with_capacity(blocks.len());
+        let mut contents = Vec::new();
         for inner in &blocks {
-            contents.push(joined(inner, !loose)?);
+            pushed(&mut contents, joined(inner, !loose)?);
         }
         let empty = contents.first().is_some_and(String::is_empty);
         // An item that starts with a list or a rule writes its first line
@@ -833,12 +883,9 @@ impl Writer {
         // makes none and differs from the list before.
         if !ordered {
             let breaks = |marker: char| {
-                contents.iter().any(|content| {
-                    thematic_break(&format!(
-                        "{marker} {}",
-                        content.lines().next().unwrap_or("")
-                    ))
-                })
+                contents
+                    .iter()
+                    .any(|content| thematic_break(marker, content.lines().next().unwrap_or("")))
             };
             if breaks(marker) {
                 let before = match after {
@@ -854,7 +901,7 @@ impl Writer {
             }
         }
 
-        let mut written = Vec::with_capacity(items.len());
+        let mut written = Vec::new();
         for (number, content) in (start..).zip(contents) {
             // Only the first number is read, so a later one past nine digits
             // repeats the first.
@@ -866,13 +913,14 @@ impl Writer {
             };
             let first = format!("{mark} ");
             let rest = " ".repeat(first.len());
-            written.push(if content.is_empty() {
-                mark
+            let item = if content.is_empty() {
+                copied(&mark)
             } else {
                 prefixed(&content, &first, &rest)
-            });
+            };
+            pushed(&mut written, item);
         }
-        let text = written.join(if loose { "\n\n" } else { "\n" });
+        let text = lines(&written, if loose { "\n\n" } else { "\n" });
         self.push(
             parts,
             Part::List {
@@ -898,11 +946,11 @@ impl Writer {
         let Some((end, inner)) = back_link(item, number) else {
             return Ok(());
         };
-        let children: Vec<&Parsed> = item.children.iter().collect();
+        let children = listed(item.children.iter());
         let mut blocks = Vec::new();
         self.collect(&children[..end], 2, &mut blocks)?;
         if let Some(inner) = inner {
-            let last: Vec<&Parsed> = children[end].children[..inner].iter().collect();
+            let last = listed(children[end].children[..inner].iter());
             self.paragraph(&last, 3, &mut blocks);
         }
         let content = joined(&blocks, false)?;
@@ -923,11 +971,7 @@ impl Writer {
 /// every row, one alignment per column, and inline content in each cell. A
 /// `caption`, a `tfoot`, a `colspan` or a `rowspan` has no place in it.
 /// `notes` is the footnote references written, as [`Writer`] has them.
-fn gfm_table(
-    node: &Parsed,
-    depth: usize,
-    notes: Option<&Rc<RefCell<Notes>>>,
-) -> Result<Option<String>, Fault> {
+fn gfm_table(node: &Parsed, depth: usize, notes: Option<&Rc<RefCell<Notes>>>) -> Option<String> {
     let mut header: Option<&Parsed> = None;
     let mut body: Vec<&Parsed> = Vec::new();
     for child in &node.children {
@@ -935,61 +979,57 @@ fn gfm_table(
             continue;
         }
         if child.kind != Kind::Element {
-            return Ok(None);
+            return None;
         }
         match child.name.as_str() {
             "thead" => {
-                let rows: Vec<&Parsed> = child.children.iter().filter(|row| !blank(row)).collect();
+                let rows = listed(child.children.iter().filter(|row| !blank(row)));
                 if header.is_some() || !body.is_empty() || rows.len() != 1 {
-                    return Ok(None);
+                    return None;
                 }
                 header = Some(rows[0]);
             }
             "tbody" => {
                 for row in &child.children {
                     if !blank(row) {
-                        body.push(row);
+                        pushed(&mut body, row);
                     }
                 }
             }
-            "tr" => body.push(child),
+            "tr" => pushed(&mut body, child),
             "colgroup" => {}
-            _ => return Ok(None),
+            _ => return None,
         }
     }
     let header = match header {
         Some(row) => row,
         None if !body.is_empty() => body.remove(0),
-        None => return Ok(None),
+        None => return None,
     };
-    let Some(heads) = cells(header, "th") else {
-        return Ok(None);
-    };
+    let heads = cells(header, "th")?;
     if heads.is_empty() {
-        return Ok(None);
+        return None;
     }
-    let aligns: Vec<Option<&str>> = heads.iter().map(|cell| attribute(cell, "align")).collect();
-    let mut rows = Vec::with_capacity(body.len());
+    let aligns = listed(heads.iter().map(|cell| attribute(cell, "align")));
+    let mut rows = Vec::new();
     for row in &body {
-        let Some(row) = cells(row, "td") else {
-            return Ok(None);
-        };
+        let row = cells(row, "td")?;
         if row.len() != heads.len()
             || row
                 .iter()
                 .zip(&aligns)
                 .any(|(cell, align)| attribute(cell, "align") != *align)
         {
-            return Ok(None);
+            return None;
         }
-        rows.push(row);
+        pushed(&mut rows, row);
     }
     if heads
         .iter()
         .chain(rows.iter().flatten())
         .any(|cell| !gfm_cell(cell))
     {
-        return Ok(None);
+        return None;
     }
 
     let line = |cells: &[&Parsed]| {
@@ -998,29 +1038,39 @@ fn gfm_table(
             let mut inline = Inline::new(Place::Cell, false);
             inline.notes = notes.cloned();
             inline.nodes(cell.children.iter(), depth);
-            out.push(' ');
-            out.push_str(&inline.whole());
-            out.push_str(" |");
+            appended(&mut out, " ");
+            appended(&mut out, &inline.whole());
+            appended(&mut out, " |");
         }
         out
     };
-    let mut lines = vec![line(&heads)];
+    let mut written = vec![line(&heads)];
     let mut rule = String::from("|");
     for align in &aligns {
-        rule.push_str(match *align {
+        let column = match *align {
             Some("left") => " :--- |",
             Some("center") => " :---: |",
             Some("right") => " ---: |",
             _ => " --- |",
-        });
+        };
+        appended(&mut rule, column);
     }
-    lines.push(rule);
+    pushed(&mut written, rule);
     for row in &rows {
-        lines.push(line(row));
+        pushed(&mut written, line(row));
     }
-    let total = lines.iter().map(|line| line.len() + 1).sum::<usize>();
-    nvs_runtime::affordable(Some(total), MEMBER)?;
-    Ok(Some(lines.join("\n")))
+    Some(lines(&written, "\n"))
+}
+
+/// `parts` with `between` between every two, once the request can afford the
+/// whole text.
+fn lines(parts: &[String], between: &str) -> String {
+    let total = parts
+        .iter()
+        .map(|part| part.len() + between.len())
+        .sum::<usize>();
+    afford(total.max(1));
+    parts.join(between)
 }
 
 /// `row`'s cells when every one is a `name` element, or `None`.
@@ -1036,7 +1086,7 @@ fn cells<'a>(row: &'a Parsed, name: &str) -> Option<Vec<&'a Parsed>> {
         if cell.kind != Kind::Element || cell.name != name {
             return None;
         }
-        out.push(cell);
+        pushed(&mut out, cell);
     }
     Some(out)
 }
@@ -1047,8 +1097,7 @@ fn cells<'a>(row: &'a Parsed, name: &str) -> Option<Vec<&'a Parsed>> {
 /// `<th><svg><th>` ends up inside the first one. Read again, the two are
 /// cells side by side, so such a table is written from that second reading.
 fn cell_in_cell(table: &Parsed) -> bool {
-    let mut stack: Vec<(&Parsed, bool)> =
-        table.children.iter().map(|child| (child, false)).collect();
+    let mut stack = listed(table.children.iter().map(|child| (child, false)));
     while let Some((node, in_cell)) = stack.pop() {
         if node.kind != Kind::Element || node.name == "table" {
             continue;
@@ -1062,7 +1111,10 @@ fn cell_in_cell(table: &Parsed) -> bool {
         if in_cell && part {
             return true;
         }
-        stack.extend(node.children.iter().map(|child| (child, in_cell || cell)));
+        extended(
+            &mut stack,
+            node.children.iter().map(|child| (child, in_cell || cell)),
+        );
     }
     false
 }
@@ -1074,15 +1126,14 @@ fn gfm_cell(cell: &Parsed) -> bool {
     if attribute(cell, "colspan").is_some() || attribute(cell, "rowspan").is_some() {
         return false;
     }
-    let mut stack: Vec<(&Parsed, bool)> =
-        cell.children.iter().map(|child| (child, false)).collect();
+    let mut stack = listed(cell.children.iter().map(|child| (child, false)));
     while let Some((node, in_code)) = stack.pop() {
         match node.kind {
             Kind::Text if in_code && node.text.contains('|') => return false,
             Kind::Element if is_block(&node.name) => return false,
             Kind::Element => {
                 let code = in_code || node.name == "code";
-                stack.extend(node.children.iter().map(|child| (child, code)));
+                extended(&mut stack, node.children.iter().map(|child| (child, code)));
             }
             _ => {}
         }
@@ -1095,20 +1146,21 @@ fn gfm_cell(cell: &Parsed) -> bool {
 /// blank line is `>` and a list item's is empty.
 fn prefixed(text: &str, first: &str, rest: &str) -> String {
     work(text.len());
-    let mut out = String::with_capacity(text.len() + first.len());
+    let mut out = String::new();
+    roomy(&mut out, text.len() + first.len());
     for (at, line) in text.split('\n').enumerate() {
         if at > 0 {
-            out.push('\n');
+            put(&mut out, '\n');
         }
         let prefix = if at == 0 { first } else { rest };
         if line.is_empty() {
-            out.push_str(prefix.trim_end());
+            appended(&mut out, prefix.trim_end());
         } else {
-            out.push_str(prefix);
+            appended(&mut out, prefix);
             if prefix.ends_with('>') {
-                out.push(' ');
+                put(&mut out, ' ');
             }
-            out.push_str(line);
+            appended(&mut out, line);
         }
     }
     out
@@ -1134,7 +1186,7 @@ fn fenced(node: &Parsed) -> Option<String> {
             run = 0;
         }
     }
-    let fence = "`".repeat((longest + 1).max(3));
+    let fence = repeated("`", (longest + 1).max(3));
     let mut elements = node.children.iter().filter(|child| !blank(child));
     let language = match (elements.next(), elements.next()) {
         (Some(only), None) if only.kind == Kind::Element && only.name == "code" => {
@@ -1142,9 +1194,12 @@ fn fenced(node: &Parsed) -> Option<String> {
         }
         _ => None,
     };
-    let mut out = String::with_capacity(code.len() + 2 * fence.len() + 16);
+    let language = language.unwrap_or("");
+    let mut out = String::new();
+    // The code, the two fences, the language and two line feeds.
+    roomy(&mut out, code.len() + 2 * fence.len() + language.len() + 2);
     out.push_str(&fence);
-    out.push_str(language.unwrap_or(""));
+    out.push_str(language);
     out.push('\n');
     out.push_str(&code);
     if !code.is_empty() && !code.ends_with('\n') {
@@ -1162,29 +1217,29 @@ fn pre_text(node: &Parsed) -> String {
         Leave,
     }
     let mut out = String::new();
-    let mut stack: Vec<Step<'_>> = node.children.iter().rev().map(Step::Node).collect();
+    let mut stack = listed(node.children.iter().rev().map(Step::Node));
     while let Some(step) = stack.pop() {
         match step {
             Step::Leave => {
                 if !out.is_empty() && !out.ends_with('\n') {
-                    out.push('\n');
+                    put(&mut out, '\n');
                 }
             }
             Step::Node(node) => match node.kind {
                 Kind::Text => {
                     work(node.text.len());
-                    out.push_str(&node.text);
+                    appended(&mut out, &node.text);
                 }
-                Kind::Element if node.name == "br" => out.push('\n'),
+                Kind::Element if node.name == "br" => put(&mut out, '\n'),
                 Kind::Element => {
                     let block = is_block(&node.name);
                     if block {
                         if !out.is_empty() && !out.ends_with('\n') {
-                            out.push('\n');
+                            put(&mut out, '\n');
                         }
-                        stack.push(Step::Leave);
+                        pushed(&mut stack, Step::Leave);
                     }
-                    stack.extend(node.children.iter().rev().map(Step::Node));
+                    extended(&mut stack, node.children.iter().rev().map(Step::Node));
                 }
                 _ => {}
             },
@@ -1196,19 +1251,19 @@ fn pre_text(node: &Parsed) -> String {
 /// Every text under `node`, in order, with `br` written as `line`.
 fn text_content(node: &Parsed, line: &str) -> String {
     let mut out = String::new();
-    let mut stack: Vec<&Parsed> = node.children.iter().rev().collect();
+    let mut stack = listed(node.children.iter().rev());
     if node.kind == Kind::Text {
-        out.push_str(&node.text);
+        appended(&mut out, &node.text);
     }
     while let Some(node) = stack.pop() {
         work(1);
         match node.kind {
             Kind::Text => {
                 work(node.text.len());
-                out.push_str(&node.text);
+                appended(&mut out, &node.text);
             }
-            Kind::Element if node.name == "br" => out.push_str(line),
-            Kind::Element => stack.extend(node.children.iter().rev()),
+            Kind::Element if node.name == "br" => appended(&mut out, line),
+            Kind::Element => extended(&mut stack, node.children.iter().rev()),
             _ => {}
         }
     }
@@ -1238,14 +1293,20 @@ fn label_then_colon(text: &str) -> bool {
 fn tags(node: &Parsed) -> (String, Option<String>) {
     let mut shell = Parsed::new(Kind::Element);
     shell.name.push_str(&node.name);
-    shell.attributes.clone_from(&node.attributes);
+    shell.attributes = listed(
+        node.attributes
+            .iter()
+            .map(|(key, value)| (copied(key), copied(value))),
+    );
     let mut document = Parsed::new(Kind::Document);
     document.children.push(shell);
-    let written = one_line(&source(&document));
+    let mut written = one_line(serialized(&document, false, afford));
     let end = format!("</{}>", node.name);
-    match written.strip_suffix(&end) {
-        Some(open) => (open.to_owned(), Some(end)),
-        None => (written, None),
+    if written.ends_with(&end) {
+        written.truncate(written.len() - end.len());
+        (written, Some(end))
+    } else {
+        (written, None)
     }
 }
 
@@ -1274,29 +1335,30 @@ fn html_block(node: &Parsed) -> Result<String, Fault> {
             .first()
             .is_some_and(|first| first.kind == Kind::Text && first.text.starts_with('\n'))
     {
-        out.push('\n');
+        put(&mut out, '\n');
     }
-    out.push_str(&source_with(node, false, MEMBER)?);
+    appended(&mut out, &source_with(node, false, MEMBER)?);
     if let Some(end) = end {
-        out.push_str(&end);
+        appended(&mut out, &end);
     }
-    let out = one_line(&settled(&out, false, MEMBER)?);
+    let out = one_line(settled(&out, false, MEMBER)?);
     work(out.len());
     Ok(out)
 }
 
 /// `html` with each line feed and carriage return written as a character
 /// reference, which HTML reads as the same character.
-fn one_line(html: &str) -> String {
+fn one_line(html: String) -> String {
     if !html.contains(['\n', '\r']) {
-        return html.to_owned();
+        return html;
     }
-    let mut out = String::with_capacity(html.len() + 16);
+    let mut out = String::new();
+    roomy(&mut out, html.len() + 16);
     for ch in html.chars() {
         match ch {
-            '\n' => out.push_str("&#10;"),
-            '\r' => out.push_str("&#13;"),
-            _ => out.push(ch),
+            '\n' => appended(&mut out, "&#10;"),
+            '\r' => appended(&mut out, "&#13;"),
+            _ => put(&mut out, ch),
         }
     }
     out
@@ -1397,7 +1459,7 @@ impl Inline {
                     Place::Heading | Place::Cell => "<br />",
                 };
                 for _ in 0..breaks {
-                    self.out.push_str(one);
+                    appended(&mut self.out, one);
                 }
             } else {
                 // A marker is read only at the start of the paragraph.
@@ -1407,7 +1469,7 @@ impl Inline {
         } else if self.space {
             self.space = false;
             if self.started() {
-                self.run.push(' ');
+                put(&mut self.run, ' ');
             } else {
                 self.lead = true;
             }
@@ -1420,7 +1482,7 @@ impl Inline {
     /// `[ ]\` would be the text `[ ]`.
     fn after_task_mark(&mut self) {
         if self.run.is_empty() && task_mark(&self.out) {
-            self.out.push(' ');
+            put(&mut self.out, ' ');
         }
     }
 
@@ -1434,7 +1496,7 @@ impl Inline {
                 }
             } else {
                 self.settle();
-                self.run.push(ch);
+                put(&mut self.run, ch);
             }
         }
     }
@@ -1454,19 +1516,19 @@ impl Inline {
         // reference link, so an empty comment goes between them.
         if std::mem::take(&mut self.after_note) && open.starts_with('[') && !open.starts_with("[^")
         {
-            self.out.push_str(CUT);
+            appended(&mut self.out, CUT);
         }
         if open.starts_with('[') && self.out.ends_with('!') {
             self.out.pop();
-            self.out.push_str("\\!");
+            appended(&mut self.out, "\\!");
         }
         // A code span right after another would join its fence to the one
         // before, as `` `a``b` `` is one span, so an empty comment goes
         // between them.
         if open.starts_with('`') && self.out.ends_with('`') {
-            self.out.push_str(CUT);
+            appended(&mut self.out, CUT);
         }
-        self.out.push_str(open);
+        appended(&mut self.out, open);
     }
 
     /// `count` line breaks, held until text follows them.
@@ -1483,7 +1545,7 @@ impl Inline {
             return;
         }
         if std::mem::take(&mut self.after_note) && self.run.starts_with(['(', ':']) {
-            self.out.push('\\');
+            put(&mut self.out, '\\');
         }
         let line_start = self.out.is_empty() || self.out.ends_with('\n');
         escape_into(
@@ -1515,17 +1577,20 @@ impl Inline {
     /// Markdown's own HTML gives the same Markdown again.
     fn whole(self) -> String {
         let piece = self.finish();
-        let mut text = "<br />".repeat(piece.lead_break);
-        text.push_str(&piece.text);
+        let mut text = piece.text;
+        if piece.lead_break > 0 {
+            let rest = std::mem::replace(&mut text, repeated(BREAK, piece.lead_break));
+            appended(&mut text, &rest);
+        }
         let trail = if text.is_empty() || piece.trail_break != 1 {
             piece.trail_break
         } else {
             0
         };
         if trail > 0 && task_mark(&text) {
-            text.push(' ');
+            put(&mut text, ' ');
         }
-        text.push_str(&"<br />".repeat(trail));
+        appended(&mut text, &repeated(BREAK, trail));
         text
     }
 
@@ -1541,8 +1606,8 @@ impl Inline {
             self.settle();
             self.flush();
             self.open(open);
-            self.out.push_str(&piece.text);
-            self.out.push_str(close);
+            appended(&mut self.out, &piece.text);
+            appended(&mut self.out, close);
         }
         if piece.trail_break > 0 {
             self.hard_breaks(piece.trail_break);
@@ -1587,7 +1652,7 @@ impl Inline {
                     } else {
                         "[ ]"
                     };
-                    self.out.push_str(mark);
+                    appended(&mut self.out, mark);
                     self.space = true;
                 }
             }
@@ -1690,7 +1755,7 @@ impl Inline {
         {
             return false;
         }
-        state.refs.push((number, attribute(link, "id").is_some()));
+        pushed(&mut state.refs, (number, attribute(link, "id").is_some()));
         drop(state);
         self.markup(&format!("[^{number}]"));
         self.after_note = true;
@@ -1715,7 +1780,7 @@ impl Inline {
         if let Some(title) = attribute(node, "title") {
             quoted_title(title, &mut close);
         }
-        close.push(')');
+        put(&mut close, ')');
         if piece.text.is_empty() {
             // `wrap` writes nothing for an empty text, and an empty link is
             // still a link. Text with breaks alone holds them as its trailing
@@ -1728,7 +1793,7 @@ impl Inline {
                 self.space = true;
             }
             self.markup("[");
-            self.out.push_str(&close);
+            appended(&mut self.out, &close);
             piece.lead = false;
             piece.lead_break = 0;
             if breaks > 0 {
@@ -1755,18 +1820,19 @@ impl Inline {
             return;
         };
         let mut out = String::from("![");
-        let alt: String = attribute(node, "alt")
-            .unwrap_or("")
-            .chars()
-            .map(|ch| if matches!(ch, '\n' | '\r') { ' ' } else { ch })
-            .collect();
+        let written = attribute(node, "alt").unwrap_or("");
+        let mut alt = String::new();
+        roomy(&mut alt, written.len());
+        for ch in written.chars() {
+            alt.push(if matches!(ch, '\n' | '\r') { ' ' } else { ch });
+        }
         escape_into(&alt, false, false, false, &mut out);
-        out.push_str("](");
+        appended(&mut out, "](");
         destination(src, &mut out);
         if let Some(title) = attribute(node, "title") {
             quoted_title(title, &mut out);
         }
-        out.push(')');
+        put(&mut out, ')');
         self.markup(&out);
     }
 
@@ -1774,7 +1840,9 @@ impl Inline {
     /// its fence is one backtick longer than the longest run inside.
     fn code(&mut self, node: &Parsed) {
         let raw = text_content(node, " ");
-        let mut code = String::with_capacity(raw.len());
+        let mut code = String::new();
+        // The collapsed text is never longer than the text.
+        roomy(&mut code, raw.len());
         let mut space = false;
         for ch in raw.chars() {
             if css_space(ch) {
@@ -1809,9 +1877,11 @@ impl Inline {
                 run = 0;
             }
         }
-        let fence = "`".repeat(longest + 1);
+        let fence = repeated("`", longest + 1);
         let pad = code.starts_with(['`', ' ']) || code.ends_with(['`', ' ']);
-        let mut out = String::with_capacity(code.len() + 2 * fence.len() + 2);
+        let mut out = String::new();
+        // The code, the two fences and a space at each end.
+        roomy(&mut out, code.len() + 2 * fence.len() + 2);
         out.push_str(&fence);
         if pad {
             out.push(' ');
@@ -1835,24 +1905,27 @@ impl Inline {
 /// destination that is empty or has a parenthesis is written in `<` and `>`,
 /// where the encoding leaves no `<`, `>` or `\` to escape.
 fn destination(url: &str, out: &mut String) {
-    let url: String = url
-        .trim_matches(|ch: char| ch <= ' ')
-        .chars()
-        .filter(|ch| !matches!(ch, '\t' | '\n' | '\r'))
-        .collect();
+    let trimmed = url.trim_matches(|ch: char| ch <= ' ');
+    let mut url = String::new();
+    roomy(&mut url, trimmed.len());
+    url.extend(
+        trimmed
+            .chars()
+            .filter(|ch| !matches!(ch, '\t' | '\n' | '\r')),
+    );
     let encoded = super::encoded_href(&url);
     let angled = encoded.is_empty() || encoded.contains(['(', ')']);
     if angled {
-        out.push('<');
+        put(out, '<');
     }
     for (at, ch) in encoded.char_indices() {
         if ch == '&' && entity_follows(&encoded[at + 1..]) {
-            out.push('\\');
+            put(out, '\\');
         }
-        out.push(ch);
+        put(out, ch);
     }
     if angled {
-        out.push('>');
+        put(out, '>');
     }
 }
 
@@ -1872,18 +1945,18 @@ fn quoted_title(title: &str, out: &mut String) {
     if title.is_empty() {
         return;
     }
-    out.push_str(" \"");
+    appended(out, " \"");
     for ch in title.chars() {
         match ch {
             '"' | '\\' => {
-                out.push('\\');
-                out.push(ch);
+                put(out, '\\');
+                put(out, ch);
             }
-            '\n' | '\r' => out.push(' '),
-            _ => out.push(ch),
+            '\n' | '\r' => put(out, ' '),
+            _ => put(out, ch),
         }
     }
-    out.push('"');
+    put(out, '"');
 }
 
 /// Whether `text` has a run of `mark` with a word character on each side,
@@ -1912,16 +1985,15 @@ fn inside_word(text: &str, mark: u8) -> bool {
     false
 }
 
-/// Whether `line` is a thematic break: three or more of one of `-`, `*` and
-/// `_`, with only spaces and tabs between them.
-fn thematic_break(line: &str) -> bool {
-    let mut marks = line.chars().filter(|ch| !matches!(ch, ' ' | '\t'));
-    let Some(mark) = marks.next() else {
-        return false;
-    };
-    matches!(mark, '-' | '*' | '_')
-        && marks
-            .try_fold(1, |count, ch| (ch == mark).then_some(count + 1))
+/// Whether a list item with the marker `mark` and the first line `rest` is a
+/// thematic break: three or more of one of `-` and `*`, with only spaces and
+/// tabs between them.
+fn thematic_break(mark: char, rest: &str) -> bool {
+    matches!(mark, '-' | '*')
+        && rest
+            .chars()
+            .filter(|ch| !matches!(ch, ' ' | '\t'))
+            .try_fold(1_usize, |count, ch| (ch == mark).then_some(count + 1))
             .is_some_and(|count| count >= 3)
 }
 
@@ -1960,7 +2032,7 @@ fn escape_into(text: &str, line_start: bool, heading: bool, cut: bool, out: &mut
                     after.is_ascii_alphanumeric() || matches!(after, '-' | '_' | '.')
                 });
             if www || scheme || email {
-                out.push_str(CUT);
+                appended(out, CUT);
             }
         }
         let escaped = matches!(
@@ -1970,9 +2042,9 @@ fn escape_into(text: &str, line_start: bool, heading: bool, cut: bool, out: &mut
             || (at == 0 && line_start && matches!(ch, '#' | '-' | '+' | '=' | ':'))
             || numbered == Some(at);
         if escaped {
-            out.push('\\');
+            put(out, '\\');
         }
-        out.push(ch);
+        put(out, ch);
         previous = Some(ch);
     }
 }

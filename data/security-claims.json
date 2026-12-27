@@ -13875,6 +13875,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/from_html.rs",
+      "path": "each text and list of the Markdown written from HTML, and the copy of a node's tree, is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_text_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_node_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/metrics.rs",
       "path": "one metric write keeps a bounded number of labels, each of a bounded length",
       "state": "guarded",

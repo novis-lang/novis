@@ -66,7 +66,7 @@ use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser,
 
 use crate::html::{
     MARKUP, MARKUP_NAME, OPEN_ELEMENTS_CAP, RAW_SOURCE, addressable, afford, appended, bounded,
-    caught, language_class, markdown_id, pushed, settled, source_with,
+    caught, language_class, markdown_id, pushed, roomy, settled, source_with,
 };
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -658,8 +658,12 @@ fn percent_decoded(url: &str) -> String {
 ///
 /// `&` and `'` stay, because the serializer escapes `&` and writes every
 /// attribute value between double quotes.
+///
+/// A byte becomes up to three, so each growth asks the memory limit, and a
+/// request calls this under [`caught`].
 fn encoded_href(url: &str) -> String {
-    let mut out = String::with_capacity(url.len());
+    let mut out = String::new();
+    roomy(&mut out, url.len());
     for &byte in url.as_bytes() {
         let safe = byte.is_ascii_alphanumeric()
             || matches!(
@@ -686,9 +690,10 @@ fn encoded_href(url: &str) -> String {
                     | b'~'
             );
         if safe {
+            roomy(&mut out, 1);
             out.push(char::from(byte));
         } else {
-            out.push_str(&format!("%{byte:02X}"));
+            appended(&mut out, &format!("%{byte:02X}"));
         }
     }
     out

@@ -2166,7 +2166,7 @@ impl Asked {
 
 /// `tree`'s children as [`source`] says, calling `ask` before each block it
 /// allocates.
-fn serialized(tree: &Parsed, quoted: bool, ask: fn(usize)) -> String {
+pub(crate) fn serialized(tree: &Parsed, quoted: bool, ask: fn(usize)) -> String {
     let mut out = Asked {
         text: String::new(),
         ask,

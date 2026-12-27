@@ -1345,17 +1345,27 @@ pub(crate) struct Parsed {
 /// Frees a tree with a loop. The compiler's own drop recurses once per level,
 /// and `Core\Markdown`'s renderer builds a tree as deep as its input before the
 /// rebuild flattens it, so a few kilobytes of `- - - …` would overflow the
-/// stack. A tree whose children have no children costs one check; a deeper one
-/// moves its nodes onto one `Vec`, which holds at most the tree's node count
-/// for as long as the drop runs.
+/// stack. A tree whose children have no children costs one check. A deeper one
+/// moves each list of children whole and copies no node, because a drop cannot
+/// ask the memory limit. It spends one `Vec` header per open level, and none
+/// for a level whose last child is open.
 impl Drop for Parsed {
     fn drop(&mut self) {
         if self.children.iter().all(|child| child.children.is_empty()) {
             return;
         }
-        let mut pending = std::mem::take(&mut self.children);
-        while let Some(mut node) = pending.pop() {
-            pending.append(&mut node.children);
+        let mut open = vec![std::mem::take(&mut self.children)];
+        while let Some(siblings) = open.last_mut() {
+            let Some(mut node) = siblings.pop() else {
+                open.pop();
+                continue;
+            };
+            let children = std::mem::take(&mut node.children);
+            if siblings.is_empty() {
+                *siblings = children;
+            } else if !children.is_empty() {
+                open.push(children);
+            }
         }
     }
 }
@@ -3522,9 +3532,9 @@ fn afford_growing(member: &str, out: &str, capacity: usize, more: usize) -> Resu
 /// a document can read a node a program already holds. `Core\Markdown::fromHtml`
 /// is the one caller.
 ///
-/// **Iterative**, for [`source`]'s reason: the stack is on the heap. It asks
-/// the request's budget once per node, as the parse does, so a copy of a tree
-/// near the limit stops at the limit's `FATAL`.
+/// **Iterative**, for [`source`]'s reason: the stack is on the heap. Each
+/// text and list asks the memory limit before it is copied, so a copy of a
+/// tree near the limit stops at the limit's `FATAL`.
 ///
 /// What it spends: the copy, which is the subtree's size, plus one entry per
 /// node on the path from `node` to where the walk is, and that entry's
@@ -3535,6 +3545,13 @@ fn afford_growing(member: &str, out: &str, capacity: usize, more: usize) -> Resu
 /// A `Fault::fatal` for a value that is not a node or a slot this module did
 /// not write, and the memory limit's `FATAL`.
 pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
+    crate::html::caught(None, || parsed_read(node, member), member)?
+}
+
+/// [`parsed_of`], which stops at the memory limit by an unwind.
+fn parsed_read(node: Value, member: &str) -> Result<Parsed, Fault> {
+    use crate::html::{copied, pushed};
+
     let mut stack: Vec<(Parsed, Vec<Value>)> = Vec::new();
     let mut next = Some(node);
     loop {
@@ -3550,8 +3567,8 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
                 .as_text()
                 .ok_or_else(|| wrong_slot(&NODE, member, TEXT_SLOT, carries))?;
             let mut built = Parsed::new(kind);
-            built.name.push_str(name);
-            built.text.push_str(text);
+            built.name = copied(name);
+            built.text = copied(text);
             let attributes = crate::instance::slot(receiver, ATTRIBUTES_SLOT);
             let pairs = attributes
                 .array_ptr()
@@ -3571,9 +3588,7 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
                 let value = held
                     .as_text()
                     .ok_or_else(|| wrong_slot(&NODE, member, ATTRIBUTES_SLOT, held))?;
-                built
-                    .attributes
-                    .push((attribute.to_owned(), value.to_owned()));
+                pushed(&mut built.attributes, (copied(attribute), copied(value)));
             }
             let listed = crate::instance::slot(receiver, CHILDREN_SLOT);
             let list = listed
@@ -3584,22 +3599,13 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
             let mut from = 0usize;
             while let Some(at) = list.next_slot(from) {
                 from = at + 1;
-                children.push(
-                    list.value_at(at)
-                        .expect("next_slot only names live entries"),
-                );
+                let child = list
+                    .value_at(at)
+                    .expect("next_slot only names live entries");
+                pushed(&mut children, child);
             }
             children.reverse();
-            nvs_runtime::affordable(
-                Some(
-                    name.len()
-                        + text.len()
-                        + std::mem::size_of::<Parsed>()
-                        + children.len() * std::mem::size_of::<Value>(),
-                ),
-                member,
-            )?;
-            stack.push((built, children));
+            pushed(&mut stack, (built, children));
         }
         let top = stack
             .last_mut()
@@ -3610,7 +3616,7 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
         }
         let (done, _) = stack.pop().expect("the frame just read to its end");
         match stack.last_mut() {
-            Some(parent) => parent.0.children.push(done),
+            Some(parent) => pushed(&mut parent.0.children, done),
             None => return Ok(done),
         }
     }
