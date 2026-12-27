@@ -1476,7 +1476,7 @@ fn from_html_reads_a_node_a_program_already_holds() {
     use nvs_runtime::{Ctx, OutputSink};
     let mut ctx = Ctx::new(OutputSink::Sink);
     let tree = crate::html::parse("<p>a</p><div><script>x()</script><p><em>b</em></p></div>");
-    let node = crate::xml::instance_of(tree, &[]);
+    let node = crate::xml::instance_polled(&ctx, "parse", tree, &[]).expect("no limit is set");
     let written = nvs_runtime::call(nvs_core_markdown_from_html::HELPER, &mut ctx, &[node])
         .expect("a node converts");
     assert_eq!(written.as_text(), Some("a\n\n*b*\n"));

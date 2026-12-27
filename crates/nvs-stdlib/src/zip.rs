@@ -141,6 +141,7 @@ use std::collections::HashSet;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use nvs_runtime::budget::affords_growth;
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, ThrownClass, Value};
 
 use crate::byte_source::{ByteSource, READ_CHUNK};
@@ -1017,7 +1018,24 @@ impl Wide<'_> {
     }
 }
 
+/// What [`directory`] asks the memory limit for per entry before it judges the
+/// whole list: up to 40 bytes in the set of names, whose room is a power of
+/// two, and 16 in [`refuse_overlap`]'s list.
+const JUDGED_COST: usize = 56;
+
+/// The memory limit's `FATAL` for a growth that `member`'s request cannot
+/// afford.
+fn over_memory(member: &str) -> Fault {
+    Fault::fatal(format!(
+        "{member}: the archive does not fit in the request's memory limit"
+    ))
+}
+
 /// Every entry the archive's central directory names, each already judged.
+///
+/// Each entry, its name and each growth of the list are asked of the memory
+/// limit in front of the allocation, because a record of 46 bytes becomes an
+/// entry of more than that. Cost: two thread-local compares per record.
 ///
 /// This is the only route to an entry in this module, which is what makes the
 /// three refusals total: `entries` and `read` are both callers of it, so there
@@ -1046,8 +1064,10 @@ pub(crate) fn directory(ctx: &mut Ctx, archive: &mut Archive<'_>) -> Result<Vec<
         .map_err(|_| malformed("its end record names more entries than this host can hold"))?;
     let mut at = begins;
 
-    let mut out: Vec<Entry> = Vec::with_capacity(count.min(4096));
     let member = archive.member;
+    let room = count.min(4096);
+    nvs_runtime::affordable(room.checked_mul(size_of::<Entry>()), member)?;
+    let mut out: Vec<Entry> = Vec::with_capacity(room);
     nvs_runtime::bounded_loop(ctx, member, 0..count, |ctx, _| {
         let truncated = || malformed("a central-directory record is truncated");
         let head = archive.view(ctx, at, CENTRAL_WIDTH)?;
@@ -1086,6 +1106,11 @@ pub(crate) fn directory(ctx: &mut Ctx, archive: &mut Archive<'_>) -> Result<Vec<
         let local = wide.field(local)?;
 
         refuse_hostile(name, external)?;
+        if !nvs_runtime::budget::affords(name.len())
+            || !affords_growth(out.len(), out.capacity(), 1, size_of::<Entry>())
+        {
+            return Err(over_memory(member));
+        }
         out.push(Entry {
             name: name.to_owned(),
             method,
@@ -1101,6 +1126,8 @@ pub(crate) fn directory(ctx: &mut Ctx, archive: &mut Archive<'_>) -> Result<Vec<
     // is found by one lookup rather than a scan of every entry before it — a
     // scan an archive of many small entries turns into a hang. It runs after
     // the walk, because the walk's window does not keep a name it has passed.
+    // The set and the list of `refuse_overlap` are asked for in front of both.
+    nvs_runtime::affordable(out.len().checked_mul(JUDGED_COST), member)?;
     let mut seen: HashSet<&str> = HashSet::with_capacity(out.len());
     if let Some(twice) = out.iter().find(|entry| !seen.insert(&entry.name)) {
         return Err(refuses_entry(
@@ -1407,14 +1434,21 @@ impl Budget {
     }
 
     /// One entry's octets, held whole: [`Budget::stream_from`] into a buffer.
+    /// Each growth of the buffer is asked of the memory limit first, because
+    /// the entry's bound may be above what the request has left. Cost: one
+    /// compare per block.
     pub(crate) fn read_from(
         &mut self,
         ctx: &mut Ctx,
         archive: &mut Archive<'_>,
         entry: &Entry,
     ) -> Result<Vec<u8>, Fault> {
-        let mut out = Vec::new();
+        let member = archive.member;
+        let mut out: Vec<u8> = Vec::new();
         self.stream_from(ctx, archive, entry, &mut |block: &[u8]| {
+            if !affords_growth(out.len(), out.capacity(), block.len(), 1) {
+                return Err(over_memory(member));
+            }
             out.extend_from_slice(block);
             Ok(())
         })?;
@@ -1919,6 +1953,8 @@ nvs_runtime::nvs_helper! {
         archive.finish()?;
         let mut out = NvsArray::new();
         for entry in entries {
+            // The array asks for its own growth.
+            nvs_runtime::affordable(Some(entry.name.len()), ENTRIES)?;
             out.append(Value::text(&entry.name));
         }
         Ok(Value::array(out))
@@ -1954,6 +1990,7 @@ nvs_runtime::nvs_helper! {
         let entry = named(&entries, name, READ)?;
         let octets = Budget::new(bound).read_from(ctx, &mut archive, entry)?;
         archive.finish()?;
+        nvs_runtime::affordable(Some(octets.len()), READ)?;
         Ok(Value::bytes(NvsStr::new(&octets)))
     }
 }
@@ -2600,6 +2637,45 @@ mod tests {
                 "the refusal is a throw a program can catch"
             );
         }
+    }
+
+    /// The most bytes a call of `helper` held past its memory limit, over many
+    /// limits, so one of them falls right before each growth. Each call either
+    /// ends or is refused by the limit.
+    fn most_past_the_limit(helper: nvs_runtime::Helper, args: &[Value]) -> usize {
+        let mut most = 0;
+        for limit in (1..=16).map(|step: usize| step << 20) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            if let Ok(answer) = nvs_runtime::call(helper, &mut ctx, args) {
+                drop(owned(answer));
+            }
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// The octets of an entry and the list of the entries ask the memory limit
+    /// before they grow. A small archive can hold many times its size of both.
+    // covers: Core\Zip::read, Core\Zip::entries
+    #[test]
+    #[cfg_attr(miri, ignore = "it decompresses 5 MiB many times")]
+    fn an_archive_stops_at_the_memory_limit_while_it_is_read() {
+        let zeros = "0".repeat(5 << 20);
+        let raw = OwnedValue::bytes(NvsStr::new(&archive(&[Written::deflated("a", &zeros)])));
+        let name = OwnedValue::text("a");
+        let (bytes, ratio) = (OwnedValue::uint(64 << 20), OwnedValue::uint(1 << 20));
+        let args = [raw.get(), name.get(), bytes.get(), ratio.get()];
+        let read = most_past_the_limit(nvs_core_zip_read::HELPER, &args);
+
+        let names: Vec<String> = (0..WIDE_U16 - 1).map(|at| format!("{at:04x}")).collect();
+        let many: Vec<Written<'_>> = names.iter().map(|name| Written::plain(name, "")).collect();
+        let raw = OwnedValue::bytes(NvsStr::new(&archive(&many)));
+        let listed = most_past_the_limit(nvs_core_zip_entries::HELPER, &[raw.get()]);
+        assert!(
+            read < 256 << 10 && listed < 256 << 10,
+            "past the limit: {read} bytes for `read`, {listed} for `entries`"
+        );
     }
 
     /// What `read` returns for the entry `name` of `raw` under the bound

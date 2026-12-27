@@ -2069,7 +2069,7 @@ pub(crate) const RAW_SOURCE: &str = "#raw";
 /// One thing the walk in [`source`] has left to write.
 ///
 /// A stack of these rather than a recursive walk, for the reason
-/// [`crate::xml::instance_of`] is iterative too: the tree this reads is
+/// [`crate::xml::instance_polled`] is iterative too: the tree this reads is
 /// [`DEPTH_CEILING`] deep at its deepest, and a native frame per node at that
 /// depth is a crash where a bound was supposed to be.
 enum Step<'a> {

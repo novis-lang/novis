@@ -142,7 +142,7 @@
 //! answer. A node holds its children and no parent, so an element has no way
 //! back up to the declaration that covers it, and a parent link would be a
 //! reference cycle in a refcounted tree — but both doors hold the scope on the
-//! way down, [`instance_of`] as the declarations it carries into the subtree it
+//! way down, [`instance_polled`] as the declarations it carries into the subtree it
 //! is building and a reader as the ones it keeps per open element beside their
 //! names. So a lookup is a slot read, and the two doors answer alike.
 //!
@@ -1626,6 +1626,22 @@ impl<'a> Reader<'a> {
         self.afford_bytes(room.saturating_mul(size_of::<T>()).saturating_add(extra))
     }
 
+    /// Refuses where the next character pushed onto `text` could grow it past
+    /// the request's memory limit. A full string doubles, and a character has
+    /// at most four bytes. Cost: one compare per character.
+    fn afford_char(&self, text: &String) -> Result<(), String> {
+        if text.capacity() - text.len() >= char::MAX.len_utf8() {
+            return Ok(());
+        }
+        self.afford_bytes(text.capacity().saturating_mul(2).max(8))
+    }
+
+    /// `body` as a string of its own, asked of the memory limit first.
+    fn copied(&self, body: &str) -> Result<String, String> {
+        self.afford_bytes(body.len().max(1))?;
+        Ok(body.to_owned())
+    }
+
     /// A reader positioned at the start of `src`.
     fn new(src: &'a str) -> Self {
         Self {
@@ -1863,6 +1879,7 @@ impl<'a> Reader<'a> {
                     "attribute `{attr}`'s value holds a literal `<`, which is written `&lt;`"
                 ));
             }
+            self.afford_char(&out)?;
             if ch == '&' {
                 self.reference(&mut out)?;
                 continue;
@@ -1938,6 +1955,14 @@ impl<'a> Reader<'a> {
                         .map(|(seen, _)| seen.clone())
                         .collect()
                 });
+                // A full set moves into twice its buckets, at most 58 bytes
+                // for each name it had room for.
+                let grown = if names.len() == names.capacity() {
+                    names.capacity().saturating_mul(58)
+                } else {
+                    0
+                };
+                self.afford_bytes(grown.saturating_add(attr.len()))?;
                 !names.insert(attr.clone())
             };
             if twice {
@@ -1964,7 +1989,7 @@ impl<'a> Reader<'a> {
             return Err("a comment holds `--`, which XML does not allow inside one".to_owned());
         }
         let mut node = Parsed::new(Kind::Comment);
-        node.text = body.to_owned();
+        node.text = self.copied(body)?;
         Ok(node)
     }
 
@@ -1996,9 +2021,8 @@ impl<'a> Reader<'a> {
             ));
         }
         self.skip_space();
-        node.text = self
-            .take_until("?>", "a processing instruction")?
-            .to_owned();
+        let data = self.take_until("?>", "a processing instruction")?;
+        node.text = self.copied(data)?;
         Ok(node)
     }
 
@@ -2010,7 +2034,7 @@ impl<'a> Reader<'a> {
     fn cdata(&mut self) -> Result<Parsed, String> {
         self.pos += "<![CDATA[".len();
         let body = self.take_until("]]>", "a CDATA section")?;
-        Ok(Parsed::text_node(body.to_owned()))
+        Ok(Parsed::text_node(self.copied(body)?))
     }
 
     /// The character data up to the next `<`, references expanded.
@@ -2037,6 +2061,7 @@ impl<'a> Reader<'a> {
             if ch == '<' {
                 break;
             }
+            self.afford_char(&out)?;
             if ch == '&' {
                 self.reference(&mut out)?;
                 continue;
@@ -2507,7 +2532,7 @@ impl Drop for Scope {
 /// its children taken off it, the ones still to be built, the ones already
 /// built, and what the scope it was opened in said about its name.
 ///
-/// [`instance_of`]'s stack frame, in the heap where it costs nothing but bytes.
+/// [`instance_polled`]'s stack frame, in the heap where it costs nothing but bytes.
 #[derive(Debug)]
 struct Building {
     /// The node, with [`Parsed::children`] emptied into [`Self::pending`].
@@ -2574,12 +2599,8 @@ impl Building {
 /// ceiling and by [`crate::html`]'s parse flattening one past it — this
 /// function is simply no longer the thing that has to survive the bound being
 /// wrong.
-pub(crate) fn instance_of(node: Parsed, inherited: &[(String, Value)]) -> Value {
-    built_tree(node, inherited, None).unwrap_or_else(Value::null)
-}
-
-/// [`instance_of`] for a member, polling the request's deadline once per node
-/// it builds. `rule:http-server/time-is-bounded-inside-a-helper`: the deadline
+///
+/// It polls the request's deadline once per node it builds.`rule:http-server/time-is-bounded-inside-a-helper`: the deadline
 /// is read once every [`nvs_runtime::DEADLINE_POLL_BATCH`] nodes. Cost: one
 /// decrement per node, beside the instance the node already builds.
 ///
@@ -2599,7 +2620,7 @@ pub(crate) fn instance_polled(
         unsafe_code,
         reason = "`built_tree` made this reference and gives it to this function alone"
     )]
-    let built = built_tree(node, inherited, Some(&mut deadline))
+    let built = built_tree(node, inherited, &mut deadline)
         .map(|tree| unsafe { OwnedValue::from_raw(tree) });
     // `finish` reads the deadline once more, so it can fail with a whole tree
     // built. The owner then frees the tree.
@@ -2617,26 +2638,44 @@ pub(crate) fn instance_polled(
     })
 }
 
-/// What one node asks the memory limit for before it is built: its instance,
-/// its two arrays and the headers of its two strings.
+/// The fixed part of what one node asks the memory limit for before it is
+/// built: its instance, its two arrays and the headers of its two strings.
 const NODE_COST: usize = 512;
 
-/// [`instance_of`]'s walk. `None` where `deadline` found the deadline passed,
-/// or where the request cannot afford the next node, and then every reference
-/// the walk made is released. A walk with no `deadline` has no fault to give,
-/// so it asks for no node.
+/// The fixed part of what one attribute asks for: the headers of its two
+/// strings, 40 bytes each and rounded up. The array asks for its own growth.
+const ATTRIBUTE_COST: usize = 96;
+
+/// What `node` asks the memory limit for, without its children. One element may
+/// have as many attributes, and one text as many bytes, as the document has.
+fn built_cost(node: &Parsed) -> usize {
+    let attributes: usize = node
+        .attributes
+        .iter()
+        .map(|(name, value)| ATTRIBUTE_COST + name.len() + value.len())
+        .sum();
+    NODE_COST + node.name.len() + node.text.len() + attributes
+}
+
+/// [`instance_polled`]'s walk. It asks for a node twice: before it is opened,
+/// where its namespace declarations are copied, and before it is built. `None`
+/// where `deadline` found the deadline passed, or where the request cannot
+/// afford the next node, and then every reference the walk made is released.
 fn built_tree(
     node: Parsed,
     inherited: &[(String, Value)],
-    mut deadline: Option<&mut nvs_runtime::DeadlineBatch>,
+    deadline: &mut nvs_runtime::DeadlineBatch,
 ) -> Option<Value> {
+    if !nvs_runtime::budget::affords(built_cost(&node)) {
+        return None;
+    }
     let mut scope = Scope::of(inherited);
     let mut stack = vec![Building::opened(node, &mut scope)];
     loop {
-        if deadline
-            .as_deref_mut()
-            .is_some_and(|deadline| deadline.stopped() || !nvs_runtime::budget::affords(NODE_COST))
-        {
+        let next = stack
+            .last()
+            .map(|top| top.pending.last().unwrap_or(&top.node));
+        if deadline.stopped() || !nvs_runtime::budget::affords(next.map_or(NODE_COST, built_cost)) {
             // Each frame's built children drop with the stack. Its namespace
             // is a reference of its own, and is released here.
             for frame in stack {
@@ -2831,7 +2870,7 @@ fn read(ctx: &mut Ctx, receiver: Value) -> Result<Value, Fault> {
         .array_ptr()
         .ok_or_else(|| wrong_slot(&READER, "read", SCOPES_SLOT, held))?;
     let carried = inherited(&crate::arr::borrowed(scopes), at, &node);
-    Ok(instance_of(node, &carried))
+    instance_polled(ctx, READ_MEMBER, node, &carried)
 }
 
 /// The fault a walk's refusal `why` is: the memory limit's `FATAL` for a
@@ -3579,7 +3618,7 @@ pub(crate) fn parsed_of(node: Value, member: &str) -> Result<Parsed, Fault> {
 /// out of.
 ///
 /// **Iterative, over a heap stack rather than the native one**, for
-/// [`instance_of`]'s reason: a frame per node exhausts a task's stack before
+/// [`instance_polled`]'s reason: a frame per node exhausts a task's stack before
 /// [`DEPTH_CEILING`] is reached, so a document deep enough to be interesting
 /// would take the process down instead of being written.
 ///
@@ -4730,6 +4769,64 @@ mod tests {
         );
     }
 
+    /// The most bytes `run` held past its memory limit, over many limits, so
+    /// one of them falls right before each growth.
+    fn most_past_the_limit(mut run: impl FnMut(&mut Ctx)) -> usize {
+        let mut most = 0;
+        for limit in (1..=16).map(|step: usize| step << 19) {
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            ctx.set_memory_limit(limit);
+            run(&mut ctx);
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// One element with many attributes is one node, and its array of them and
+    /// their texts are many times the fixed part of a node. The walk asks the
+    /// memory limit for them too, and a reader's `read` asks as a parse does.
+    // covers: Core\Xml::reader, Core\Xml::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads an element of 20,000 attributes many times")]
+    fn a_wide_node_stops_at_the_memory_limit_while_it_is_built() {
+        let value = "x".repeat(100);
+        let attributes: String = (0..20_000)
+            .map(|at| format!(" a{at}=\"{value}\""))
+            .collect();
+        let wide = OwnedValue::text(&format!("<r{attributes}/>"));
+        let long = OwnedValue::text(&format!("<r>{}</r>", "x".repeat(1 << 20)));
+        let walked = |source: &OwnedValue| {
+            most_past_the_limit(|ctx| {
+                let reader = call(super::nvs_core_xml_reader::HELPER, ctx, &[source.get()])
+                    .expect("a reader reads nothing until it is asked");
+                // The second node is the text of the long document.
+                for _ in 0..2 {
+                    let Ok(node) = call(super::nvs_core_xml_reader_read::HELPER, ctx, &[reader])
+                    else {
+                        break;
+                    };
+                    dropped(node);
+                }
+                dropped(reader);
+            })
+        };
+        let past = [
+            walked(&wide),
+            walked(&long),
+            most_past_the_limit(|ctx| {
+                if let Ok(tree) = call(super::nvs_core_xml_parse::HELPER, ctx, &[wide.get()]) {
+                    dropped(tree);
+                }
+            }),
+        ];
+        // About 270 KB stay past the limit with every ask made. They do not
+        // change with the cost of an attribute.
+        assert!(
+            past.iter().all(|most| *most < 512 << 10),
+            "past the limit, for a read of a wide tag, a read of a long text and a parse: {past:?}"
+        );
+    }
+
     /// The deadline is found inside the walk, with elements still open. Each
     /// open element's namespace is freed with the nodes built before the stop.
     #[test]
@@ -4741,7 +4838,7 @@ mod tests {
         let stopped = || {
             let tree = parse(&document).expect("a well-formed document");
             let mut deadline = nvs_runtime::DeadlineBatch::new(&ctx);
-            super::built_tree(tree, &[], Some(&mut deadline)).is_none()
+            super::built_tree(tree, &[], &mut deadline).is_none()
         };
         assert!(stopped(), "the walk itself found the deadline");
         let before = nvs_runtime::budget::live_bytes();

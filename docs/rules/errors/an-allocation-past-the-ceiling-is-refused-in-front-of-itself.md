@@ -35,8 +35,10 @@ limit exists beside it. `NvsArray::new` stays for arrays whose count the runtime
 `::rows` ask for a field's place in its record, for each entry and string of a row, and for each
 chunk of a field that has not ended. `Core\Json::decode`, `::isValid`, `::decodeAs` and
 `Core\Request::json` ask for each array they open, for each element's or key's place in front of it,
-and for each string. `Core\Xml::parse` asks for each node and each attribute, and for the doubling
-of an element's attributes or children before it is made. `Core\Html::parse` and `::sanitize` ask
+and for each string. `Core\Xml::parse` and `Core\Xml\Reader::read` ask for each node and each
+attribute with its text, and for the doubling of an element's attributes or children before it is made.
+`Core\Zip` asks for each entry of the directory, and `Core\Zip::read` for each growth of the entry it
+holds and for the copy it returns. `Core\Html::parse` and `::sanitize` ask
 for each node's room in the arena, for each doubling of the arena or of an element's children or
 attributes, and for each string they copy. A refusal ends the parse with the memory
 `FATAL`, so an upload

@@ -5,6 +5,26 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Zip::read",
+        "Core\\Zip::entries",
+        "Core\\Zip::extract",
+        "Core\\Zip::stream"
+      ],
+      "text": "Reading a ZIP archive now stops at the `memory` limit before it holds more data. Before, a small archive could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Xml::reader",
+        "Core\\Xml::parse"
+      ],
+      "text": "An XML element with many attributes and a long XML text now stop at the `memory` limit sooner. Before, one call could pass the limit once before it stopped."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Imap::open",
         "Core\\Imap\\Mailbox::folders",
         "Core\\Imap\\Folder::search",
