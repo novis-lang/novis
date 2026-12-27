@@ -13,6 +13,12 @@ and still running when that is true is the whole point of this tier. So this iso
 a small, fixed, **engine-owned** allotment sized once per worker at boot rather than per request.
 It is a named carve-out for this purpose and not a precedent.
 
+**The handler is the root of a request tree of its own.** The flags that stopped the failing request
+stay raised in that request's tree, so a handler in the same tree would end at its first poll. The
+core's watchdog reads the handler's own tree: it stops a handler at `handler_reserve_time` or at a
+written `wall_time`, which counts from the handler's start, and the memory ceiling stops one at
+`handler_reserve_memory`. So a handler that never ends keeps neither a core nor `nvs run`.
+
 The tier is the shared catch-all: it fires for any tier-1 or tier-2 failure, for a handler that was
 never registered at all, for an internal panic unconditionally, and for an entry-script compile
 failure where no frame ever existed to register anything from.
@@ -30,7 +36,8 @@ waits for its handler, because the process ends with the program.
 **Memory:** the allotment is a ceiling, 16 MiB by default, and the same whatever the failing
 request was allowed. Nothing is held between failures; in flight the handler costs one more isolate
 context, and off a request one more context for its task, at most four per core, so it does not
-grow with the number of requests served.
+grow with the number of requests served. The failing tree is not charged for the bytes that cross to
+the handler, so a keep-alive connection keeps its whole ceiling after many failures.
 
 **Declined:**
 - **Queueing the handlers past four for a later turn.** A queue is a second store that grows with

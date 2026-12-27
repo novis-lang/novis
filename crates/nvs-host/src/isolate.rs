@@ -955,6 +955,11 @@ impl Isolate {
         } else {
             ctx.open_spawn(SpawnForm::Script)
         };
+        // The root of a tree of its own that no `Registration` was handed for:
+        // a connection, or a `[log] handler` ([`Ctx::handler_isolate`]). No
+        // clock reads an unpublished tree, so an endless loop in it would keep
+        // the core for good.
+        let own_tree = connection || charge == Charge::EngineReserve;
         Ok(match Wake::current() {
             Some(wake) => start_as_task(
                 isolate_ctx,
@@ -964,7 +969,7 @@ impl Isolate {
                 output,
                 receiving,
                 watch,
-                connection,
+                own_tree,
                 open,
                 awaited,
             ),
@@ -977,7 +982,7 @@ impl Isolate {
             // not the stack.
             None => {
                 let _published = watch.map(|watch| Published::new(watch, &isolate_ctx));
-                let _connection = connection
+                let _own_tree = own_tree
                     .then(|| crate::watchdog::publish_here(isolate_ctx.safepoint_view()))
                     .flatten();
                 Box::new(Collected {
@@ -1233,8 +1238,9 @@ struct Parts {
     program: Program,
     /// The registration a request's isolate publishes itself on.
     watch: Option<Rc<Registration>>,
-    /// Whether this is an upgraded connection's isolate.
-    connection: bool,
+    /// Whether this is the root of a tree that `watch` does not publish: an
+    /// upgraded connection's isolate, or a `[log] handler`.
+    own_tree: bool,
     /// The child's half of the event's split, as a flag rather than a flags read
     /// on the other side: a request nobody is observing must not read a clock,
     /// and the parent asked that question once at the spawn. `group::Child` says
@@ -1257,11 +1263,11 @@ impl Parts {
         // on this stack afterwards and is this request's CPU as much as its body
         // was.
         let _published = self.watch.map(|watch| Published::new(watch, child));
-        // A connection's isolate is published on the core it runs on, which
-        // holds no `Registration` of its own here. `None` on a core that
-        // registered with no watchdog.
-        let _connection = self
-            .connection
+        // A connection's isolate and a handler are published on the core they
+        // run on, which hands them no `Registration` here. `None` on a core
+        // that registered with no watchdog.
+        let _own_tree = self
+            .own_tree
             .then(|| crate::watchdog::publish_here(child.safepoint_view()))
             .flatten();
         let began = self.timed.then(Instant::now);
@@ -1397,7 +1403,7 @@ fn start_as_task(
     output: Output,
     receiving: Option<ErrorClass>,
     watch: Option<Rc<Registration>>,
-    connection: bool,
+    own_tree: bool,
     open: Option<OpenSpawn>,
     awaited: Option<Rc<RefCell<Option<String>>>>,
 ) -> Box<dyn Running> {
@@ -1410,7 +1416,7 @@ fn start_as_task(
         receiving,
         program,
         watch,
-        connection,
+        own_tree,
         timed: open.is_some(),
         awaited,
         ended: Ended {

@@ -6,8 +6,10 @@
 //! the status is what a shell, a cron job or CI sees.
 
 use std::fs;
+use std::io::Read;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::{Command, Output, Stdio};
+use std::time::Duration;
 
 /// A directory of the case's own, so two cases running in parallel never share a fixture, and
 /// locked to this account: the data folder a run creates in it, and the `nvs.toml` the run writes
@@ -37,6 +39,63 @@ fn run_with_data(dir: &Path, data: &Path, args: &[&str]) -> Output {
 }
 
 const PROGRAM: &str = "<?nvs\necho \"ran\", \"\\n\";\n";
+
+/// How long a run with a handler may take before the case fails.
+const HANDLED: Duration = Duration::from_secs(30);
+
+/// Runs `main.nvs` beside the `[log] handler` `report.nvs`, with `config` as the rest of
+/// `nvs.toml`, and returns what the run wrote to standard output and then to standard error.
+///
+/// # Panics
+///
+/// When the run does not end within [`HANDLED`].
+fn run_handled(case: &str, program: &str, handler: &str, config: &str) -> String {
+    let dir = scratch(case);
+    fs::write(dir.join("main.nvs"), program).unwrap();
+    fs::write(dir.join("report.nvs"), handler).unwrap();
+    fs::write(dir.join("nvs.toml"), config).unwrap();
+    let mut child = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(dir.join(".nvsdata"))
+        .args(["run", "main.nvs"])
+        .current_dir(&*dir)
+        .env_remove("NOVIS_NO_INIT")
+        .stdin(Stdio::null())
+        .stdout(fs::File::create(dir.join("out.txt")).unwrap())
+        .stderr(Stdio::piped())
+        .spawn()
+        .expect("the `nvs` binary this test was built beside runs");
+    let mut pipe = child.stderr.take().expect("standard error is piped");
+    let (send, ended) = crossbeam_channel::unbounded();
+    let reader = std::thread::spawn(move || {
+        let mut said = Vec::new();
+        let _ = pipe.read_to_end(&mut said);
+        let _ = send.send(());
+        String::from_utf8_lossy(&said).into_owned()
+    });
+    let in_time = ended.recv_timeout(HANDLED).is_ok();
+    if !in_time {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+    let said = fs::read_to_string(dir.join("out.txt")).unwrap()
+        + &reader.join().expect("the reader does not panic");
+    assert!(in_time, "{case}: the run did not end; it wrote: {said}");
+    said
+}
+
+/// `rule:errors/handler-script`: a program waits for its `[log] handler`, so a handler that never
+/// ends is stopped at `handler_reserve_time` and the floor writes the record.
+#[test]
+fn a_log_handler_that_never_ends_does_not_keep_nvs_run() {
+    let said = run_handled(
+        "handler-endless",
+        "<?nvs\nthrow new RuntimeError('the order fails');\n",
+        "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n",
+        "[log]\nhandler = \"report.nvs\"\nhandler_reserve_time = \"1s\"\n",
+    );
+    assert!(said.contains("the order fails"), "{said}");
+}
 
 /// `./nvs.toml` in the working directory is read, and a `--config` flag reads
 /// its own file *instead*: a broken `./nvs.toml` stops a plain run with its

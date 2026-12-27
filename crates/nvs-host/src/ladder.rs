@@ -66,15 +66,19 @@
 //!
 //! One isolate for the length of the report, which is [`crate::isolate`]'s own
 //! accounting, plus one `bool` per thread. A handler off the request adds one
-//! context for its root task and keeps the failing request's tree state alive
-//! until it ends, at most [`HANDLERS_PER_CORE`] of each per core. Nothing is
-//! O(failures reported): the handler's context is dropped as its task ends,
-//! exactly as any other child's is.
+//! context for its root task, at most [`HANDLERS_PER_CORE`] of each per core.
+//! Nothing is O(failures reported): the handler's context is dropped as its
+//! task ends, exactly as any other child's is. The failing tree is not charged
+//! for what crosses to the handler either
+//! ([`nvs_runtime::budget::settle_turn`]), so a connection or a program that
+//! goes on after many failures keeps its whole `[limits] memory`.
 //!
 //! Its budget is **not** the failing request's: the spawn asks for
 //! [`Isolate::charged_to_the_engine_reserve`], so the handler runs under
 //! `rule:errors/handler-script`'s engine-owned allotment and a request already at its ceiling still has a
-//! report. [`nvs_runtime::Ctx::handler_isolate`] is the one home of what that
+//! report. It is the root of a tree of its own, so the flags that stopped the
+//! request do not stop it, and the core's watchdog stops it at its own limits.
+//! [`nvs_runtime::Ctx::handler_isolate`] is the one home of what that
 //! reserve is and of what it changes; nothing about that exception is decided
 //! here.
 
@@ -116,7 +120,7 @@ pub(crate) fn waits_for_a_handler() -> bool {
 /// `false` means the floor still owes the line — the module doc lists every way
 /// that happens and why none of them is retried.
 ///
-/// The handler's own output is [`Output::Inherit`]'s, so it joins whatever
+/// The handler's own output is written to the failing context, so it joins whatever
 /// stream the failing context was already writing to: the process's standard
 /// output for a CLI run, and the child's buffer for an isolate, which then
 /// crosses at that isolate's own await. A report that appeared somewhere other
@@ -143,6 +147,7 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     // script` target would be. The refusal is not re-worded and not reported:
     // the floor is about to write the failure that got us here, and a second
     // sentence about the configuration would bury it.
+    let mark = nvs_runtime::budget::live_bytes();
     let Ok(program) = nvs_runtime::script::resolve(ctx, &path, "[log] handler") else {
         return false;
     };
@@ -156,7 +161,7 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     let args = nvs_runtime::floor::report_argument(record);
     RUNNING.with(|running| running.set(true));
     let guard = Guard;
-    let started = Isolate::new(program, args, Output::Inherit)
+    let started = Isolate::new(program, args, Output::Capture)
         .charged_to_the_engine_reserve()
         .start(ctx);
     // The script itself is user code, and user code never runs inside the
@@ -169,7 +174,20 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     // `report_argument` cannot do — it is a keyed array of strings. It is
     // handled rather than asserted because the record's field roster is not
     // this module's to fix.
-    matches!(completion, Ok(completion) if completion.ok)
+    let Ok(mut completion) = completion else {
+        nvs_runtime::budget::settle_turn(mark);
+        return false;
+    };
+    // Written here and not by the join, so what the failing context's own
+    // buffer grew by is told apart from the bytes that crossed.
+    let written = std::mem::take(&mut completion.output).into_bytes();
+    let unwritten = nvs_runtime::budget::live_bytes();
+    let _ = ctx.write_output(&written);
+    let kept = nvs_runtime::budget::live_bytes().wrapping_sub(unwritten);
+    let ok = completion.ok;
+    drop((written, completion));
+    nvs_runtime::budget::settle_turn(mark.wrapping_add(kept));
+    ok
 }
 
 /// How many handlers one core runs at once.
@@ -206,11 +224,15 @@ fn inside_a_handler() -> bool {
 ///
 /// The handler's output goes to the diagnostic stream. The failing request's
 /// response is not waiting for it.
+///
+/// The program, the argument and the record's copy are made on this turn and
+/// freed on the handler's, so the turn is settled before this returns.
 fn off_the_request(ctx: &mut Ctx, path: &str, record: &Record) -> bool {
     if HANDLERS.with_borrow(Vec::len) >= HANDLERS_PER_CORE {
         nvs_runtime::metrics::count_handler_dropped();
         return false;
     }
+    let mark = nvs_runtime::budget::live_bytes();
     let Ok(program) = nvs_runtime::script::resolve(ctx, path, "[log] handler") else {
         return false;
     };
@@ -240,6 +262,7 @@ fn off_the_request(ctx: &mut Ctx, path: &str, record: &Record) -> bool {
     };
     slot.0.set(Some(id));
     HANDLERS.with_borrow_mut(|handlers| handlers.push(id));
+    nvs_runtime::budget::settle_turn(mark);
     true
 }
 

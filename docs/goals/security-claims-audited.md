@@ -388,7 +388,9 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ### State
 
-Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 136 `unexamined` rows. 66 rows of `limits` are `guarded` now, and 22 are not.
+Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 134 `unexamined` rows. 68 rows of `limits` are `guarded` now, and 20 are not.
+
+- **A `[log] handler` is the root of a tree of its own, and the watchdog stops it at its limits** (`handler_isolate`, `crates/nvs-runtime/src/ctx/isolate.rs`, and `own_tree`, `crates/nvs-host/src/isolate.rs`). It was a hole, and its entry has a vector. `budget::settle_turn` puts the failing tree's balance back, so the planned `Made::taken` and `takes_over` were not needed. Three new tests were red on the old code and are green, each run by name: `a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on` and `a_log_handler_reports_a_request_that_a_time_limit_stopped` (`crates/nvs-cli/tests/serve_isolation.rs`), and `a_log_handler_that_never_ends_does_not_keep_nvs_run` (`run_command.rs`). The 8 tests of `crates/nvs-host/tests/limits.rs` with `handler` in their name are green too. No test covers `settle_turn`, or a breakpoint in a handler script.
 
 - **A database connect with no `timeout` ends after 30 seconds** (`opens_by`, `crates/nvs-stdlib/src/db/open.rs`, `DB_CONNECT_TIMEOUT`). The lookup and the handshake take the default. The slot wait and the filed statement limit do not. All four drivers lift the limit after the handshake. `crates/nvs-cli/src/worker.rs` and `schema.rs` have a limit of their own for the handshake (`CONNECT_DEADLINE`). Their lookup (`address_of`, `crates/nvs-cli/src/queue.rs:509`) has none. That was read, not run. It is no hole by `SECURITY.md`, so the entry has no vector. `an_open_with_no_timeout_ends_at_the_default` ran by name and is green. It was not run on the old code.
 - **The lookup of the HTTP proxy's host ends at `wall_time` or the connect budget, whichever is earlier** (`Proxy::lookup_by`, `crates/nvs-stdlib/src/http/transport.rs`). `the_lookup_of_the_proxy_ends_at_the_wall_deadline_or_the_connect_budget` ran by name and is green. It was not run on the old code.
@@ -396,7 +398,6 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 - **A name lookup ends at its caller's time limit** (`pinned_addresses` and `resolve_addresses`, `crates/nvs-runtime/src/capability.rs`, `Ctx::off_core_by`). The four doors that pin an address take the caller's instant, and a lookup that runs out of time throws `TimeoutError`. The HTTP members, `Core\Net::connect`, `Datagram::send`, `Core\Db::open`, `Core\Ldap::open`, the LDAP blocks and the shared cache pass theirs. `Core\Http::allowUrl` ends at `[http.client] deadline`. A `[db.<name>]` lookup ends at `wall_time` too. It is no hole by `SECURITY.md`, because only the request itself waits, so its entry has no vector. Two new tests ran by name and are green: `a_lookup_ends_at_the_earlier_of_the_callers_limit_and_the_wall_deadline` and `every_lookup_ends_at_the_calls_deadline` (`http.rs`). Neither was run on the old code. No test covers the lookup of a socket, `extension_send`, `push_send`, `Core\Net`, `Core\Db`, LDAP or the cache.
 - **A queue job with no attempt left is moved to the dead letters and does not run** (`spent`, `crates/nvs-cli/src/worker.rs`). `round` covers every dialect. The four dead-letter statements write at most `max_attempts` into `attempts`. The new test ran on SQLite alone, and only `bun nv db-matrix` runs the changed statements of the other dialects. Until the move, `status` may show one attempt too many.
 - **A pooled connection's `lifetime` starts at its connect** (`Lease::ends`, `crates/nvs-runtime/src/pool.rs`), and mail has an idle time of its own (`Ticket::closed_when_unused_for`). **A `0` is refused for the six size and time limits** (`Zero::Refused`, `crates/nvs-config/src/value.rs`). No boot, `push`, `spawn` or schedule was run with a zero.
-- **The handler of `Core\Fatal::onLimit` runs to its last line after a CPU-time or wall-time stop** (52512a095d). The wall-time stop had the same cause. Two new cases were red before the fix and are green, the changed test of `crates/nvs-host/tests/limits.rs` is green, and so are the build and clippy. A sort or a regular expression that runs while a late expiry lands may still stop the handler (`Ctx::deadline_word`). It fails closed.
 
 - **The row of the hand-written `Send` and `Sync` is `guarded`** (e1e55ced9f). `Value` and `OwnedValue` were `Send` and `Sync` with a count in a plain `Cell`. A marker field in `Value` takes both away. The build showed that no
   shipped code sent one, so it was no hole. One test did, and it is changed. `Descriptions::new` is `unsafe` now. Two readers read the nine `unsafe impl`, and the second found each suspect safe but one, in `### Backlog`.
@@ -418,35 +419,15 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: fix the open hole, a `[log] handler` that never ends** (`crates/nvs-host/src/ladder.rs:209`). It was run on the debug build of c05d9ad7cf. No code is changed yet, and no test is written.
-  - What the probe showed, with one worker and `handler_reserve_time = "1s"`:
-    - `nvs serve`, a program that throws, a handler with an endless loop: `/boom` got its `500`, and each later request timed out. The watchdog wrote "the core is not turning". So one failed request stops a core.
-    - `nvs run`, the same handler: the program still ran after 10 seconds.
-    - `nvs serve` and `nvs run`, a request stopped by `cpu_time`, and `nvs serve`, one stopped by `wall_time`: a good handler never wrote its line. On the server the floor wrote the record.
-    - A handler that fills its memory did end, and the floor wrote the record. The next request waited 5 seconds for it.
-  - The cause, by reading: the handler shares the failed request's tree. The tree's stop flags are still raised after a CPU-time or wall-time stop, so the handler ends at its first poll. After another failure nothing publishes the
-    tree, so the watchdog reads no ceiling and the slice clock never asks the handler to yield.
-  - The session after the probe read all of this code and built nothing. The design below is complete, by reading alone. Write it first, before any more reading:
-    - `crates/nvs-runtime/src/ctx/isolate.rs:689`: split `isolate_in_trace`. A private `copied_to_isolate(output, trace)` has the `in_trace` call and every copied field up to `core_classes`, and keeps the tree and
-      the deadline that `in_trace` made. `isolate_in_trace` calls it, then does what it does today: the deadline's clone, `share_safepoint_with`, `fatal_reserve` and `hold_to_tree`.
-    - `handler_isolate` (`:881`) calls `copied_to_isolate`, sets `script_depth` to 0, calls `hold_to_tree`, then `publish_cpu_limit` and `publish_wall_time`. `sharing` (`ctx/wiring.rs:280`) already sets `tree_root` and
-      `on_root_core`, so both write. A written `wall_time` then counts from the handler's start.
-    - `Isolate::start` (`crates/nvs-host/src/isolate.rs:876`): a new `own_tree = connection || charge == Charge::EngineReserve` replaces `connection` in the `publish_here` at `:981`, in `start_as_task`, in the field
-      of `Parts` and in `Parts::run` (`:1263`). `connection` itself stays for `root_a_connection` and `record_the_connection`.
-    - `off_the_request` (`crates/nvs-host/src/ladder.rs:209`): build the argument inside the task's body, in its own `Reporting` bracket. The program, the record's copy and the slot are still allocated on the connection's
-      turn and freed on the handler's, so a keep-alive connection would gain a small charge per failure. Read `budget::live_bytes()` before and after they are made, and give the difference to the new context.
-    - For that, `Made` (`crates/nvs-runtime/src/ctx/limits.rs:21`) gets a field `taken: usize`, a public `Ctx::takes_over(bytes)` adds to it, and `hand_over_its_making` (`:462`) adds it to the credited bytes. It then has the
-      same conditions as the rest. `ctx/wiring.rs:260` makes the only `Made`.
-    - Docs to change: the module docs of `ladder.rs` (*What it spends* says that the failing tree is kept alive), the docs of `handler_isolate`, the paragraph of `arm_memory_ceiling` (`limits.rs:334`) that says that the handler
-      arms nothing, and `rule:errors/handler-script` (its memory paragraph, and that the handler has a tree of its own).
-    - Still to judge: a joined handler's output is allocated on its own tree and freed on the program's, in `hand_over` (`crates/nvs-host/src/isolate.rs:1183`). So `nvs run` counts too few bytes after it, up to the handler's
-      output per failing `spawn script`. `budget::credit_turn` with a negative number is one way to charge it.
-    - Not covered by the fix: `handler_reserve_time` is CPU time, so a handler that only waits is ended by a written `wall_time` alone. It keeps one of the four places of its core, and the floor writes the records past them.
-  - Tests: the endless handler under `nvs serve` and `nvs run`, a handler after a `cpu_time` and a `wall_time` stop, and one that passes `handler_reserve_memory`. `Server::serving` of `crates/nvs-cli/tests/serve_isolation.rs:100`
-    and `run_in` of `crates/nvs-cli/tests/run_command.rs` start them. They are the guards of `log.handler_reserve_time` and `log.handler_reserve_memory`.
-  - It is a hole by `SECURITY.md` § *What counts*: a limit that does not hold, and other requests stop. The proposed vector is `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N`. The entry names
-    `directive:log.handler_reserve_time` and `directive:log.handler`. The search for the same cause, other work that runs on a tree nobody publishes, is not done.
-- [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), 22 with the two above.
+- [ ] **First: a program under `nvs run` that a limit stopped never reaches `[log] handler`.** `crates/nvs-cli/src/main.rs:3668` calls `ladder::escalate` for a throw. The `Err(_)` arm near `main.rs:3990` prints the `FATAL` after the
+  scheduler ended, when no isolate can start. `rule:errors/escalation-ladder` says that a `FATAL` escalates. It was run with `cpu_time = "500ms"`: the run printed the `FATAL` and no line of the handler. The `wall_time` case did not run.
+  - Escalate inside the task, where the throw does, and let the arm print only when the handler did not report. The process still ends with a failure status.
+  - The test goes beside `a_log_handler_that_never_ends_does_not_keep_nvs_run` and uses `run_handled`: an endless loop under `cpu_time` and under `wall_time`, and a handler whose `Core\Log::write` line must be in the output.
+  - It is no hole by `SECURITY.md`, because the `FATAL` is reported. So its entry has no vector.
+- [ ] Search for the cause of the fixed handler once more: other user code on a tree that nobody publishes to the watchdog (`crates/nvs-host/src/watchdog.rs:758`, `publish_here`). Look at each caller of `spawn_root`, `spawn_child`, `Isolate::start`, `Ctx::reroot` and `run_deferred` in
+  `nvs-host`, `nvs-server` and `nvs-cli`: a scheduled run, a job, after-response work, a signal handler and the test runner. A search was started and its result was not read.
+- [ ] Judge (`crates/nvs-host/src/ladder.rs:209`): `handler_reserve_time` is CPU time, so a handler that only waits is ended by a written `wall_time` alone. It keeps one of the four places of its core, and the floor writes the records past them.
+- [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), 20 of them.
   - **The ports are no limit.** They choose the address: `mail.<name>.port` (`crates/nvs-stdlib/src/mail/mod.rs:2600`) and `imap.<name>.port` (`crates/nvs-cli/tests/client_relax.rs:709`). Their rows are still `unexamined`.
   - **`pool.acquire` of `db.<name>`, `ldap`, `mail` and `file_transfer`** has no test that it arrives or holds. The wait is `wait_for_slot` (`crates/nvs-stdlib/src/db/pool.rs:127`). With no scheduler, `"0"` and another value throw different texts.
     `db.pool.*` cannot be written, because a `[db.pool]` table is refused at boot (`crates/nvs-config/src/db.rs:294`), and no test of that refusal was found.
@@ -470,6 +451,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the handler's own tree may be red in these. None of them ran:
+
+- The other tests of `serve_isolation.rs`, `run_command.rs`, `limits.rs`, `isolate.rs` and `thread_clean.rs`, `crates/nvs-cli/tests/live_config.rs` and `debug_ingest.rs`, which have a handler, and a test that counts the sweeps or the published trees
+  after a failure. A test of the debugger that stops inside a handler script.
+- The proofs and website stamps of `directive:log.handler` and `directive:log.handler_reserve_time`, whose pages do not name the new behaviour, `bun nv site --check changes`, `docs/ground-rules.md` for `rule:errors/handler-script`, and a doc link.
 
 The full gate of the database default and of the proxy's lookup may be red in these. None of them ran:
 

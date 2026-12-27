@@ -349,6 +349,12 @@ impl Ctx {
         self.returned.take()
     }
 
+    /// The [`DebugStop`] this tree runs, for a context that starts a tree of
+    /// its own beneath the same debugger ([`Self::handler_isolate`]).
+    pub(super) fn debug_stop(&self) -> Option<DebugStop> {
+        self.tree.debug.stop()
+    }
+
     /// Whether this tree has a [`DebugStop`] set.
     pub(crate) fn has_debug_stop(&self) -> bool {
         self.tree.debug.stop().is_some()

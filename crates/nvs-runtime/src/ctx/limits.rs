@@ -331,11 +331,6 @@ impl Ctx {
     /// the same division `rule:security/isolate-shares-nothing` gives the budget
     /// itself.
     ///
-    /// [`Self::handler_isolate`] writes its reserve as a ceiling and arms
-    /// nothing, which is the direction that fails open: its handler is bounded
-    /// by the counter its own polls read, exactly as every request was before
-    /// this existed.
-    ///
     /// A request under no ceiling arms the threshold `0`: [`crate::budget`]'s
     /// sentinel, and short-circuiting on it is what keeps the uncapped case to
     /// one compare per allocation. It still arms its word, because the server's

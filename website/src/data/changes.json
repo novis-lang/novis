@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:log.handler",
+        "directive:log.handler_reserve_time"
+      ],
+      "text": "The script in `[log] handler` now stops at `handler_reserve_time`. Before, a script that never ended could stop a server core. On a server, the script now also runs to its end after a request that `cpu_time` or `wall_time` stopped."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Http\\Client::get"
       ],

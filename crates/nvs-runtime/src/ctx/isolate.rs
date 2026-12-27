@@ -691,6 +691,40 @@ impl Ctx {
         output: OutputSink,
         trace_context: crate::trace_context::TraceContext,
     ) -> Self {
+        let mut isolate = self.copied_to_isolate(output, trace_context);
+        isolate.deadline = std::sync::Arc::clone(&self.deadline);
+        isolate.share_safepoint_with(self);
+        // After the word above, and that order is load-bearing for
+        // [`PlacedIsolate::build`]'s reason: the setter below arms the
+        // allocator with this context's safepoint address beside the number,
+        // and until the line above ran that address was a fresh word of this
+        // child's own, which nothing in the tree would ever poll.
+        // No output or CPU ceiling: a child on its parent's core writes and
+        // spends on the root's readings, and the root's ceilings stop it.
+        isolate.hold_to_tree(Remains {
+            memory: remaining(self.memory_limit, self.memory_used()),
+            output: 0,
+            cpu: 0,
+        });
+        // **Not** sealed, unlike [`Self::child`], and the difference is the one
+        // `rule:concurrency/after-response-outlives-the-connection` draws: an isolate runs a whole program, so the frame
+        // that produced its answer returning is a trigger it has, where a
+        // `Core\Task` child's returning is not the end of anything a response
+        // could be. `Self::new` above already gave this context its queue and
+        // `nvs_host::isolate`'s completion path is what drains it.
+        isolate
+    }
+
+    /// A context that is the root of a tree of its own, with everything
+    /// `rule:security/isolate-shares-nothing` calls request-wide copied into
+    /// it, and with no ceiling. The two callers decide the rest:
+    /// [`Self::isolate_in_trace`] joins the tree of `self`, and
+    /// [`Self::handler_isolate`] keeps the new one.
+    fn copied_to_isolate(
+        &self,
+        output: OutputSink,
+        trace_context: crate::trace_context::TraceContext,
+    ) -> Self {
         let mut isolate = Self::in_trace(output, trace_context);
         // Whatever the parent is: a `spawn script` child of a request is not
         // that request, and a host that runs this child as something else
@@ -734,30 +768,10 @@ impl Ctx {
         // reads, so the child is handed the same word rather than booting
         // without one and refusing a payload its parent could read.
         isolate.core_classes = self.core_classes;
-        isolate.deadline = std::sync::Arc::clone(&self.deadline);
-        isolate.share_safepoint_with(self);
-        // After the word above, and that order is load-bearing for
-        // [`PlacedIsolate::build`]'s reason: the setter below arms the
-        // allocator with this context's safepoint address beside the number,
-        // and until the line above ran that address was a fresh word of this
-        // child's own, which nothing in the tree would ever poll. The reserve
-        // crosses beside the ceiling because it is a slice *of* it — a child
-        // stopped at the tree's ceiling with no reserve would have nothing left
-        // to report the breach with (`rule:errors/on-limit`).
+        // The reserve is a slice of the ceiling each caller sets: a child
+        // stopped at its ceiling with no reserve would have nothing left to
+        // report the breach with (`rule:errors/on-limit`).
         isolate.fatal_reserve = self.fatal_reserve;
-        // No output or CPU ceiling: a child on its parent's core writes and
-        // spends on the root's readings, and the root's ceilings stop it.
-        isolate.hold_to_tree(Remains {
-            memory: remaining(self.memory_limit, self.memory_used()),
-            output: 0,
-            cpu: 0,
-        });
-        // **Not** sealed, unlike [`Self::child`], and the difference is the one
-        // `rule:concurrency/after-response-outlives-the-connection` draws: an isolate runs a whole program, so the frame
-        // that produced its answer returning is a trigger it has, where a
-        // `Core\Task` child's returning is not the end of anything a response
-        // could be. `Self::new` above already gave this context its queue and
-        // `nvs_host::isolate`'s completion path is what drains it.
         isolate
     }
 
@@ -855,14 +869,19 @@ impl Ctx {
     /// Everything `rule:security/isolate-shares-nothing` calls request-wide still crosses — the sibling above
     /// is the one home of that list — and these part from it:
     ///
-    /// - **Its own deadline word**, not the tree's. The parent's word is set
-    ///   the moment its wall clock runs out, so a handler sharing it would be
-    ///   cancelled before its first statement, for precisely the failure it was
-    ///   configured to report.
+    /// - **A tree of its own**, with its own safepoint word and deadline. A
+    ///   time limit that stopped the request leaves its flags raised in the
+    ///   request's tree, so a handler in that tree would end at its first poll,
+    ///   for precisely the failure it was configured to report. The handler is
+    ///   the root of its tree and states the tree's CPU ceiling and
+    ///   `wall_time`, which counts from here. `nvs_host::Isolate::start`
+    ///   publishes the tree to the core's watchdog, which stops the handler at
+    ///   either limit. The debugger's stop handler is copied, so a breakpoint
+    ///   in a handler script still stops it.
     /// - **Its own ceilings** — [`Self::DEFAULT_HANDLER_RESERVE_MEMORY`] and
     ///   [`Self::DEFAULT_HANDLER_RESERVE_TIME`], or what the two directives
-    ///   state — where an ordinary isolate carries none and is bounded by the
-    ///   root's reading once control returns there. Exceeding one is
+    ///   state — where an ordinary isolate is held to what is left of its
+    ///   tree's. Exceeding one is
     ///   `rule:errors/escalation-ladder`'s "no retry" and nothing else: the handler fails, `nvs-host`'s
     ///   `ladder::escalate` answers `false`, and tier 4 writes the record.
     /// - **A fresh script depth**, because a chain that reached
@@ -876,12 +895,14 @@ impl Ctx {
     /// not an allocation, exactly as `[limits] fatal_reserve_memory` is —
     /// the rule's "sized once per worker" is the value's *shape*, a number that
     /// does not vary with the request, and not a pre-allocation. In flight it
-    /// is one more `Ctx`, which is [`Self::isolate`]'s accounting.
+    /// is one more `Ctx` with its tree's state, which is [`Self::new`]'s
+    /// accounting.
     #[must_use]
     pub fn handler_isolate(&self, output: OutputSink) -> Self {
-        let mut handler = self.isolate(output);
-        handler.deadline = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let mut handler =
+            self.copied_to_isolate(output, crate::trace_context::TraceContext::started());
         handler.script_depth = 0;
+        handler.set_debug_stop(self.debug_stop());
         // Written as the handler's spawn record, so a handler script that
         // refreshes its limits keeps the reserve and not the failing tree's
         // remainder.
@@ -894,6 +915,8 @@ impl Ctx {
                 .configured_handler_reserve_time()
                 .unwrap_or(Self::DEFAULT_HANDLER_RESERVE_TIME),
         });
+        handler.publish_cpu_limit();
+        handler.publish_wall_time();
         handler
     }
 

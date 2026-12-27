@@ -1140,6 +1140,86 @@ fn an_uncaught_error_of_a_served_request_is_in_the_log_once() {
     );
 }
 
+/// A program whose requests fail by a throw, in a loop or in a wait, or answer `ok`.
+const FAILS_IN_THREE_WAYS: &str = "<?nvs\n\
+tainted string $path = Core\\Request::path();\n\
+if ($path == '/throw') {\n    throw new RuntimeError('the order fails');\n}\n\
+if ($path == '/spin') {\n    int $turns = 0;\n    while (true) {\n        $turns = $turns + 1;\n    }\n}\n\
+if ($path == '/wait') {\n    Core\\Time::sleep(60s);\n}\n\
+echo 'ok';\n";
+
+/// Waits until `ready` holds for what the server wrote to standard error, and returns that text.
+fn said_once(server: &Server, ready: impl Fn(&str) -> bool) -> String {
+    let started = Instant::now();
+    loop {
+        let said = server.said();
+        if ready(&said) {
+            return said;
+        }
+        assert!(
+            started.elapsed() <= BOUND,
+            "the record never reached standard error; the server wrote: {said}"
+        );
+        thread::sleep(Duration::from_millis(20));
+    }
+}
+
+/// `rule:errors/handler-script`: a `[log] handler` that never ends is stopped at
+/// `handler_reserve_time`, and one that fills its memory at `handler_reserve_memory`. The floor
+/// then writes the record, and the only worker goes on serving.
+#[test]
+fn a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on() {
+    let endless = "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n";
+    let hungry = "<?nvs\nstring $chunk = 'x';\nfor (int $i = 0; $i < 16; $i++) {\n    \
+                  $chunk = $chunk . $chunk;\n}\narray<string> $parts = [];\nwhile (true) {\n    \
+                  $parts[] = $chunk . 'y';\n}\n";
+    // The time of the second case is longer than the test waits, so only the memory limit can end
+    // its handler.
+    for (case, handler, reserve) in [
+        ("handler-endless", endless, "handler_reserve_time = \"1s\""),
+        (
+            "handler-hungry",
+            hungry,
+            "handler_reserve_time = \"300s\"\nhandler_reserve_memory = \"8M\"",
+        ),
+    ] {
+        let server = Server::serving(
+            case,
+            1,
+            FAILS_IN_THREE_WAYS,
+            &format!("[log]\nhandler = \"report.nvs\"\n{reserve}\n"),
+            &[("report.nvs", handler.as_bytes())],
+        );
+        assert_eq!(once(server.addr, "/throw").0, "500", "{}", server.said());
+        assert_eq!(once(server.addr, "/").0, "200", "{}", server.said());
+        said_once(&server, |said| said.contains("the order fails"));
+    }
+}
+
+/// `rule:errors/handler-script`: the handler has a budget of its own, so it runs to its last line
+/// after a request that `cpu_time` or `wall_time` stopped.
+#[test]
+fn a_log_handler_reports_a_request_that_a_time_limit_stopped() {
+    let handler = "<?nvs\nint $sum = 0;\nfor (int $i = 0; $i < 100000; $i++) {\n    \
+                   $sum = $sum + $i;\n}\n\
+                   Core\\Log::write(Core\\Log::Level::Warn, 'the handler ran to its end');\n";
+    for (case, limit, path) in [
+        ("handler-after-cpu", "cpu_time = \"500ms\"", "/spin"),
+        ("handler-after-wall", "wall_time = \"1s\"", "/wait"),
+    ] {
+        let server = Server::serving(
+            case,
+            1,
+            FAILS_IN_THREE_WAYS,
+            &format!("[limits]\n{limit}\n\n[log]\nhandler = \"report.nvs\"\n"),
+            &[("report.nvs", handler.as_bytes())],
+        );
+        once(server.addr, path);
+        said_once(&server, |said| said.contains("the handler ran to its end"));
+        assert_eq!(once(server.addr, "/").0, "200", "{case}: {}", server.said());
+    }
+}
+
 /// A program that logs the request's path and a query value, then prints a page.
 const LOGS_THEN_PRINTS: &str = "<?nvs\n\
 Core\\Log::write(Core\\Log::Level::Warn, 'not found: ' . Core\\Request::path(), \

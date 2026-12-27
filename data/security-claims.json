@@ -14193,13 +14193,22 @@
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "log.handler_reserve_memory",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/serve_isolation.rs::a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on",
+        "test:crates/nvs-host/tests/limits.rs::the_configured_handler_script_runs_charged_to_the_engines_own_reserve"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "log.handler_reserve_time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/serve_isolation.rs::a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on",
+        "test:crates/nvs-cli/tests/run_command.rs::a_log_handler_that_never_ends_does_not_keep_nvs_run",
+        "test:crates/nvs-host/tests/limits.rs::the_configured_handler_script_runs_charged_to_the_engines_own_reserve"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

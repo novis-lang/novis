@@ -1146,6 +1146,21 @@ pub(crate) fn credit_turn(bytes: isize) {
     });
 }
 
+/// Sets the running tree's balance back to `mark`, an earlier [`live_bytes`]
+/// of this same stack, and leaves the thread's live balance where it is.
+///
+/// For a stretch of a turn that hands values to a task of another tree, or
+/// takes some from one, and keeps nothing itself: what it allocated is freed
+/// there, or what it freed was allocated there. Left as it stands, the tree
+/// keeps a charge that nobody frees, or loses one that it still owes. A caller
+/// that does keep some bytes adds them to `mark`. `nvs_host::ladder` calls it
+/// around each `[log] handler` it starts.
+///
+/// **Cost:** one balance reading and [`credit_turn`]'s stores, per handler.
+pub fn settle_turn(mark: isize) {
+    credit_turn(live_bytes().wrapping_sub(mark));
+}
+
 /// Starts counting `tree` as a request's from the balance as it stands:
 /// [`Ctx::reroot`](crate::Ctx::reroot), in front of each request a connection
 /// serves. What the tree holds above this is what [`begin_idle`] later sets
