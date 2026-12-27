@@ -2105,7 +2105,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** *What is left of the readers that never ask the memory limit*, one file at a time, from `crates/nvs-stdlib/src/test.rs:1`. Linux works now, so an item that needs it is open too.
+**Take first:** the crates below `nvs-stdlib`, from `crates/nvs-db/src/mysql.rs:837`. Ask which `Vec`, `String` or hash table grows with a server's data or a program's argument with no ask.
+
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-db/src/mysql.rs:837`. Two readers were sent, one for `nvs-db` and one for `nvs-runtime`, `nvs-host`, `nvs-ssh`, `nvs-ldap` and `nvs-render`. Both were stopped before they reported, so all of it is open.
+  - The inboxes of `pg.rs` and `mysql.rs`, `elements` of `pg.rs` and `expand` of `sql.rs` ask. The rest of `nvs-db` was not read.
+  - For the header copies, start at `crates/nvs-runtime/src/ctx/output.rs:1531`.
+- [x] **The files of `nvs-stdlib` that no session had read for a missing ask.** Read by the session alone. No hole was found, and nothing was run or changed. Nobody doubted it.
+  - Safe where each function that allocates was read: `file_transfer/pool.rs`, `file_transfer/directory.rs`, the listings of `ftp.rs` and `sftp.rs`, `net.rs`, `markdown/live.rs`, `db/check.rs`, `db/bind.rs` and `db/column.rs`.
+  - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).
+  - `NvsArray::append` asks for each object and array it stores (`may_write`, `crates/nvs-runtime/src/array.rs:2319`). So a loop that builds one object per element needs no ask, such as the `date[]` column of PostgreSQL.
+  - `queue.rs`: `push` was read before, and `job_of`, `jobs`, `purge` and the readers of rows are read now. `afford_names` asks for six copies of each name.
+  - Still open: `ldap/sid.rs`, `db/mod.rs`, `test.rs` from line 5740 (the text of a deep comparison) and the rest of `queue.rs`.
 
 - [x] **What was left of the extensions.** The lists that cross typed are safe by reading: wasmtime makes each `Vec<T>` once at its
   exact size (`linear_lift_list_from_memory`), and it counts `size_of::<T>()` per entry. Nobody doubted it.
@@ -2170,14 +2180,14 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
 
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
-  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first one name.
-  - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
+  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first ones name.
+  - Not opened: the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/request.rs:2416`.
   - For the table of cookies: the second search for the cause, by one `Explore`, named no other table of a client's head outside `grouped_fields` and the line list of the head. Nobody doubted it, and it read the code by text search alone.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
-- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:1`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
+- [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs`, `json/`, `multipart.rs` and the body readers of `request.rs` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
@@ -2207,7 +2217,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Its one open point, the table of cookies, is fixed, as `### State` says.
   - Not read by it: the compile cache for a repeated request of a broken `.nvs` file, `otlp.rs`, the scrape listener, `mounts::Local` and `jiff`'s cache of time zones, which a zone in a `DateTime` capture may reach.
   - Not read: `io.rs`.
-- [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/file_transfer/pool.rs:1`, `db/mod.rs`, `db/check.rs`, `ldap/sid.rs` and `markdown/live.rs`. Two readers were sent for the first two points and stopped before they reported, so both are as open as before. The second one's files were `file_transfer/pool.rs`, `db/mod.rs`, `db/check.rs`, `db/bind.rs`, `db/column.rs`, `ldap/sid.rs`, `markdown/live.rs`, `reflect.rs`, `process.rs`, `net.rs` and `sse.rs`:
+- [ ] What the three readers were asked, for the parts they did not read, such as `crates/nvs-stdlib/src/db/mod.rs:1` and `ldap/sid.rs`. The second item of this list says which files are read for a missing ask. They were not read for work that grows faster than its input:
   - Doubt `vendor/mail-parser` (`vendor/mail-parser/src/parser/builder.rs:720`): one long value copied once per short token, and one scan of the rest per part, header or line. Ask whether `seek`, `mid_line_delimiter` or `boundary_occurs` still scans the whole message about 1,000 times without a charge to `failed_scans`: an open that succeeds in the middle of a line, `leaf_end`, `enter` and `leave`. By reading, the session found none. Also `src/fields`, `src/view`, `src/decoders/html`, `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`.
   - The files of `crates/nvs-stdlib/src` that the item on the other helpers calls not read.
   - `crates/nvs-server/src/serve.rs` and the accept loop (`crates/nvs-cli/src/serve.rs:1854`): a panic from a client's bytes, and each counter with its way back.
