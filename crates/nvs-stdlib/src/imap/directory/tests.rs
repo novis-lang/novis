@@ -247,6 +247,30 @@ fn a_date_that_is_null_matches_neither_since_nor_before() {
     assert_eq!(search(&ctx, &mailbox, &before), [1]);
 }
 
+/// A search stops at the first message once the deadline has passed, with a header filter and
+/// without one.
+// covers: Core\Imap\Folder::search
+#[cfg_attr(miri, ignore = "reads a directory, which Miri does not emulate")]
+#[test]
+fn a_search_stops_at_an_expired_deadline() {
+    let dir = nvs_repo::scratch("imap-directory-deadline");
+    let mailbox = mailbox(&dir);
+    let ctx = granted(&dir);
+    ctx.expire_deadline();
+    let invoices = Filter {
+        subject: Some("invoice".to_owned()),
+        ..Filter::default()
+    };
+    for filter in [Filter::default(), invoices] {
+        match mailbox.search(&ctx, "INBOX", &filter, u64::MAX, MEMBER) {
+            Err(nvs_runtime::Fault::Fatal(message)) => {
+                assert!(message.contains(MEMBER), "{message}");
+            }
+            other => panic!("the search ended with {other:?}"),
+        }
+    }
+}
+
 /// A flag that would push `<uid>.flags` past its ceiling is an `IOError`, and the flags the
 /// message has stay readable.
 #[cfg_attr(miri, ignore = "reads a directory, which Miri does not emulate")]

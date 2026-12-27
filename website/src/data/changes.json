@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Imap\\Folder::search"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop `Core\\Imap\\Folder::search` in a mailbox that is a directory. Before, a search in a folder with many messages read all of them first."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

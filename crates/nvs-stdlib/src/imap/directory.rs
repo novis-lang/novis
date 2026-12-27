@@ -96,10 +96,14 @@ impl Directory {
     /// The UIDs in `folder` that match `filter`, the oldest first. `ceiling` is how many bytes
     /// one message may take when a header filter reads it.
     ///
+    /// The deadline is read once per message, because anyone who can send a mail makes the folder
+    /// longer, and a header filter reads and parses each message. Cost: one relaxed load per
+    /// message.
+    ///
     /// # Errors
     ///
     /// A catchable `IOError` when the folder cannot be read, or a message a header filter reads
-    /// is over `ceiling`.
+    /// is over `ceiling`, and the deadline's `FATAL`.
     pub(super) fn search(
         &self,
         ctx: &Ctx,
@@ -118,6 +122,7 @@ impl Directory {
             if filter.limit.is_some_and(|limit| found.len() >= limit) {
                 break;
             }
+            nvs_runtime::poll_deadline(ctx, member)?;
             if filter.unseen && flagged && has(&flags(ctx, &dir, uid, member)?, "\\Seen") {
                 continue;
             }
