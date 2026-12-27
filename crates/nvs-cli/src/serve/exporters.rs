@@ -23,6 +23,10 @@
 //! **A process stop ends them all.** The watcher begins every exporter's drain
 //! and waits for each to end, so the final push a stop owes still happens.
 //!
+//! **A panic ends neither the watcher nor a push**
+//! (`rule:http-server/containment-does-not-end-at-the-helper`). The watcher keeps the exporters it
+//! has until the next reload, and a push starts again.
+//!
 //! The registry each core counts into is not rebuilt here:
 //! `nvs_server::serve_on_this_core` meters its core again when the snapshot it
 //! serves under moves, and adopts the registry it holds, so no counter resets.
@@ -156,7 +160,14 @@ impl Exporters {
                 continue;
             }
             seen = published;
-            exporters.follow(&seen.config);
+            let followed =
+                nvs_runtime::run_task(TaskRoot::Worker, || exporters.follow(&seen.config));
+            if let Err(panic) = followed {
+                eprintln!(
+                    "error: the reloaded `[metrics]` and `[trace]` had an internal error, and \
+                     their exporters may be as they were: {panic}"
+                );
+            }
         }
 
         exporters.scrape = None;
@@ -267,14 +278,14 @@ impl Exporters {
         let waits = self.waits;
         let stop = self.spawn(move |stop| {
             let report = |note: &str| eprintln!("note: {note}");
-            match signal {
+            kept_pushing(&format!("the push to {endpoint}"), stop, || match signal {
                 Signal::Traces => {
-                    nvs_server::push_queued_on_this_core(&endpoint, waits, stop, report)
+                    nvs_server::push_queued_on_this_core(&endpoint, waits, stop, report);
                 }
                 Signal::Metrics => {
                     nvs_server::push_registry_on_this_core(&endpoint, waits, stop, report);
                 }
-            }
+            });
         })?;
         match signal {
             Signal::Traces => announce!("traces pushed to {key}"),
@@ -300,6 +311,23 @@ impl Exporters {
     }
 }
 
+/// Runs `push`, the loop the log names `what`, and starts it again after a panic
+/// ([`super::kept_running`]).
+///
+/// A run that began while `stop` was draining is the last one, so a push that always panics does
+/// not hold the process back from its end.
+fn kept_pushing(what: &str, stop: &Draining, mut push: impl FnMut()) {
+    let mut last = false;
+    // The closure returns no error, so neither does the call.
+    let _ended = super::kept_running(what, || {
+        if !last {
+            last = stop.is_draining();
+            push();
+        }
+        Ok(())
+    });
+}
+
 /// A push resolved from what the tree wrote, with the signal it carries.
 fn resolved(
     written: Result<Option<String>, String>,
@@ -317,4 +345,52 @@ fn kept(block: &str, refusal: &str) {
     eprintln!(
         "error: the reloaded `{block}` is not applied to its exporter, which keeps running as it was: {refusal}"
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Draining, kept_pushing};
+    use nvs_runtime::{Ctx, OutputSink, TaskRoot};
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    /// How often `push` runs under [`kept_pushing`] on a core of its own. `push` gets the number
+    /// of the run, from 1, and the drain.
+    fn runs_of(push: impl Fn(usize, &Draining) + 'static) -> usize {
+        let runs = Rc::new(Cell::new(0_usize));
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, {
+            let runs = Rc::clone(&runs);
+            move |_ctx| {
+                let stop = Draining::detached();
+                kept_pushing("a test's push", &stop, || {
+                    runs.set(runs.get() + 1);
+                    push(runs.get(), &stop);
+                });
+            }
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+        runs.get()
+    }
+
+    /// `rule:http-server/containment-does-not-end-at-the-helper`: a push that panics starts again.
+    #[test]
+    fn a_push_that_panics_starts_again() {
+        assert_eq!(
+            runs_of(|run, _| assert!(run > 1, "the first run panics")),
+            2
+        );
+    }
+
+    /// A push that panics in every run makes one run after the drain began, and then ends.
+    #[test]
+    fn a_push_that_always_panics_ends_with_the_drain() {
+        let runs = runs_of(|_, stop| {
+            stop.begin();
+            panic!("every run panics");
+        });
+        assert_eq!(runs, 2, "the run the drain began in, and the last one");
+    }
 }

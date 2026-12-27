@@ -2863,7 +2863,10 @@ switch is unscoped: a `[db.pool]` table of bounds is refused at boot, because no
 
 - **Memory:** each core holds up to `max` open connections per pool key, with their statement caches,
   for as long as `lifetime` allows. That is per process and bounded by configuration, never by
-  traffic served.
+  traffic served. The read buffer of a connection is freed at the release where one message made it
+  larger than 64 KiB, and an LDAP connection frees the results of a search nobody read to its end. So
+  an idle connection does not keep the largest value a request ever read. A later large message
+  allocates its buffer again.
 
 **Declined:**
 - **`DISCARD ALL` on PostgreSQL.** It also deallocates every prepared statement, which would throw

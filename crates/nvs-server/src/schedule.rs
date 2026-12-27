@@ -889,6 +889,10 @@ impl std::fmt::Debug for Roster {
     }
 }
 
+/// How long the ticker waits after a pass that panicked. It bounds what a panic in every pass
+/// costs: at most ten lines of the log in a second.
+const TICKS_AGAIN: Duration = Duration::from_millis(100);
+
 /// How many passes every ticker of this process has made. A test reads it to see that an idle
 /// ticker with no entry makes none. One relaxed add per pass.
 static PASSES: AtomicU64 = AtomicU64::new(0);
@@ -967,6 +971,11 @@ fn carry_over(old: Vec<Armed>, mut fresh: Vec<Armed>) -> Vec<Armed> {
 /// `failed` script never runs itself again. Every event goes through the same `overlap` question
 /// a minute does.
 ///
+/// **A pass that panics ends that pass alone**
+/// (`rule:http-server/containment-does-not-end-at-the-helper`). [`Fires::note`] gets the panic, and
+/// the next pass starts after [`TICKS_AGAIN`] with the same roster. A `start` entry that ran does
+/// not run again, and neither does a reload's. The drain is asked after such a pass too.
+///
 /// # Errors
 ///
 /// [`io::ErrorKind::Other`] when this is called off a task, because there is then no parent to hang
@@ -1001,101 +1010,131 @@ where
         .unwrap_or_else(|| events.as_deref().map_or(0, Events::generation));
     // Whether the loop ended on the drain, which is the one ending that runs `stop` entries.
     let drained = loop {
-        PASSES.fetch_add(1, Ordering::Relaxed);
-        // Read before the roster, so a reload that publishes after the roster was read has a
-        // newer generation, and the park below returns at once.
-        let heard = events.as_deref().map(Events::generation);
-        if let Some(fresh) = rearm.as_mut().and_then(|rearm| (rearm.roster)()) {
-            *entries = carry_over(std::mem::take(entries), fresh.armed);
-            leases = fresh.leases;
-        }
-        if std::mem::take(&mut first) {
-            for entry in entries.iter().filter(|entry| entry.runs_on(Event::Start)) {
+        let pass = nvs_runtime::run_task(TaskRoot::Request, || -> io::Result<ControlFlow<bool>> {
+            PASSES.fetch_add(1, Ordering::Relaxed);
+            // Read before the roster, so a reload that publishes after the roster was read has a
+            // newer generation, and the park below returns at once.
+            let heard = events.as_deref().map(Events::generation);
+            if let Some(fresh) = rearm.as_mut().and_then(|rearm| (rearm.roster)()) {
+                *entries = carry_over(std::mem::take(entries), fresh.armed);
+                leases = fresh.leases;
+            }
+            if std::mem::take(&mut first) {
+                for entry in entries.iter().filter(|entry| entry.runs_on(Event::Start)) {
+                    answer(
+                        entry,
+                        Fired::On(Event::Start),
+                        fires,
+                        leases.as_ref(),
+                        &outstanding,
+                        &parent,
+                        events.as_ref(),
+                    )?;
+                }
+            }
+            let wait = match (soonest(entries, &now()), &rearm) {
+                (Some(wait), None) => wait,
+                (None, None) => return Ok(ControlFlow::Break(false)),
+                (Some(wait), Some(rearm)) => wait.min(rearm.every),
+                (None, Some(rearm)) => rearm.every,
+            };
+            // The core is handed back for the wait, which is the whole reason this is a task: the accept
+            // loop beside it keeps serving while a schedule waits out its interval. A cancelled wait is
+            // this task being torn down.
+            //
+            // Which wait it is depends on what there is to wait for. A held fire is waiting on a run
+            // *ending* rather than on a minute arriving, and a run ending is a wake: `wait_until`
+            // returns on either, where `sleep` deliberately re-arms past a wake because its caller
+            // asked for an instant. So the interval stays the bound and the ending is the answer.
+            let unbounded = rearm
+                .as_ref()
+                .and_then(|rearm| rearm.drain)
+                .filter(|_| entries.is_empty());
+            let woken =
+                if let (Some(drain), Some(events), Some(heard)) = (unbounded, &events, heard) {
+                    if events.park_until_reload(heard, drain) {
+                        Woken::Elapsed
+                    } else {
+                        Woken::Cancelled
+                    }
+                } else if entries.iter().any(Armed::held) {
+                    nvs_host::wait_until_past(Instant::now() + wait, PastWallTime::ServerTask)
+                } else if wait.is_zero() {
+                    Woken::Elapsed
+                } else {
+                    nvs_host::park_until_past(Instant::now() + wait, PastWallTime::ServerTask)
+                };
+            if matches!(woken, Woken::Cancelled) {
+                return Ok(ControlFlow::Break(false));
+            }
+            // Read once for the whole pass, so that two entries due in the same minute are answered
+            // against one instant rather than against a clock that moved between them.
+            let clock = now();
+            let due: Vec<usize> = entries
+                .iter()
+                .enumerate()
+                .filter(|(_, entry)| entry.due(&clock))
+                .map(|(index, _)| index)
+                .collect();
+            for index in due {
+                // `rule:config/overlap-is-skip-queue-or-kill`, and the whole of it: an entry that is due
+                // while its own previous run is still going is answered by its mode, and the rearm below happens whichever answer it gets —
+                // an entry left due would make the next wait zero and turn one long run into a spin.
                 answer(
-                    entry,
-                    Fired::On(Event::Start),
+                    &entries[index],
+                    Fired::Cron,
                     fires,
                     leases.as_ref(),
                     &outstanding,
                     &parent,
                     events.as_ref(),
                 )?;
+                if !entries[index].rearm(&clock) {
+                    fires.note(&format!(
+                        "`{}` has no further fire inside the horizon and will not run again",
+                        entries[index].name()
+                    ));
+                }
             }
-        }
-        let wait = match (soonest(entries, &now()), &rearm) {
-            (Some(wait), None) => wait,
-            (None, None) => break false,
-            (Some(wait), Some(rearm)) => wait.min(rearm.every),
-            (None, Some(rearm)) => rearm.every,
-        };
-        // The core is handed back for the wait, which is the whole reason this is a task: the accept
-        // loop beside it keeps serving while a schedule waits out its interval. A cancelled wait is
-        // this task being torn down.
-        //
-        // Which wait it is depends on what there is to wait for. A held fire is waiting on a run
-        // *ending* rather than on a minute arriving, and a run ending is a wake: `wait_until`
-        // returns on either, where `sleep` deliberately re-arms past a wake because its caller
-        // asked for an instant. So the interval stays the bound and the ending is the answer.
-        let unbounded = rearm
-            .as_ref()
-            .and_then(|rearm| rearm.drain)
-            .filter(|_| entries.is_empty());
-        let woken = if let (Some(drain), Some(events), Some(heard)) = (unbounded, &events, heard) {
-            if events.park_until_reload(heard, drain) {
-                Woken::Elapsed
-            } else {
-                Woken::Cancelled
-            }
-        } else if entries.iter().any(Armed::held) {
-            nvs_host::wait_until_past(Instant::now() + wait, PastWallTime::ServerTask)
-        } else if wait.is_zero() {
-            Woken::Elapsed
-        } else {
-            nvs_host::park_until_past(Instant::now() + wait, PastWallTime::ServerTask)
-        };
-        if matches!(woken, Woken::Cancelled) {
-            break false;
-        }
-        // Read once for the whole pass, so that two entries due in the same minute are answered
-        // against one instant rather than against a clock that moved between them.
-        let clock = now();
-        let due: Vec<usize> = entries
-            .iter()
-            .enumerate()
-            .filter(|(_, entry)| entry.due(&clock))
-            .map(|(index, _)| index)
-            .collect();
-        for index in due {
-            // `rule:config/overlap-is-skip-queue-or-kill`, and the whole of it: an entry that is due
-            // while its own previous run is still going is answered by its mode, and the rearm below happens whichever answer it gets —
-            // an entry left due would make the next wait zero and turn one long run into a spin.
-            answer(
-                &entries[index],
-                Fired::Cron,
-                fires,
-                leases.as_ref(),
-                &outstanding,
-                &parent,
-                events.as_ref(),
-            )?;
-            if !entries[index].rearm(&clock) {
-                fires.note(&format!(
-                    "`{}` has no further fire inside the horizon and will not run again",
-                    entries[index].name()
-                ));
-            }
-        }
-        // `rule:config/an-entry-runs-on-a-server-event`'s two events that happen while the
-        // process serves. After the rearm at the top of this pass, so an entry a reload added runs
-        // for that reload.
-        if let Some(events) = &events {
-            if let Some((generation, outcome)) = events.newer_than(seen) {
-                seen = generation;
-                let fired = Fired::Reload(Rc::new(outcome));
-                for entry in entries.iter().filter(|entry| entry.runs_on(Event::Reload)) {
+            // `rule:config/an-entry-runs-on-a-server-event`'s two events that happen while the
+            // process serves. After the rearm at the top of this pass, so an entry a reload added runs
+            // for that reload.
+            if let Some(events) = &events {
+                if let Some((generation, outcome)) = events.newer_than(seen) {
+                    seen = generation;
+                    let fired = Fired::Reload(Rc::new(outcome));
+                    for entry in entries.iter().filter(|entry| entry.runs_on(Event::Reload)) {
+                        answer(
+                            entry,
+                            fired.clone(),
+                            fires,
+                            leases.as_ref(),
+                            &outstanding,
+                            &parent,
+                            Some(events),
+                        )?;
+                    }
+                }
+                // Taken on every pass, with or without a `failed` entry, so the tally in `Events`
+                // never holds more than one pass of failures.
+                let failed = || entries.iter().filter(|entry| entry.runs_on(Event::Failed));
+                if let Some(fresh) = events.take_failures() {
+                    for entry in failed() {
+                        entry.owed.borrow_mut().absorb(&fresh);
+                    }
+                }
+                for entry in failed() {
+                    let waits = entry.owed.borrow().is_empty()
+                        || !entry.floor_passed(&clock)
+                        || (entry.busy() && entry.overlap == Overlap::Skip);
+                    if waits {
+                        continue;
+                    }
+                    let owed = entry.owed.take();
+                    entry.last_ran.set(Some(clock.timestamp()));
                     answer(
                         entry,
-                        fired.clone(),
+                        Fired::Failed(Rc::new(owed)),
                         fires,
                         leases.as_ref(),
                         &outstanding,
@@ -1104,60 +1143,56 @@ where
                     )?;
                 }
             }
-            // Taken on every pass, with or without a `failed` entry, so the tally in `Events`
-            // never holds more than one pass of failures.
-            let failed = || entries.iter().filter(|entry| entry.runs_on(Event::Failed));
-            if let Some(fresh) = events.take_failures() {
-                for entry in failed() {
-                    entry.owed.borrow_mut().absorb(&fresh);
+            // `overlap = "queue"`: a held fire starts the moment the run before it has ended, and this is
+            // that moment. The wait above is the only line in this loop that hands the core back, so a
+            // run can only have finished while this task was parked in it — which makes this pass the
+            // first look after every ending rather than a poll. After the due walk rather than before
+            // it, so that a pass finding the entry both free and due answers the clock: the held fire
+            // is not lost by that, it starts when *that* run ends, and either order keeps `queue`'s
+            // bound of one held fire per entry. It carries no lease: the pass that held it answered
+            // the `overlap` question before the lease was asked for, so this host never took a key for
+            // the interval it was held from.
+            for entry in entries.iter() {
+                if !entry.busy()
+                    && let Some(fired) = entry.held.take()
+                {
+                    start(
+                        entry,
+                        fired,
+                        fires,
+                        &outstanding,
+                        &parent,
+                        None,
+                        events.as_ref(),
+                    )?;
                 }
             }
-            for entry in failed() {
-                let waits = entry.owed.borrow().is_empty()
-                    || !entry.floor_passed(&clock)
-                    || (entry.busy() && entry.overlap == Overlap::Skip);
-                if waits {
-                    continue;
+            Ok(match keep_ticking() {
+                ControlFlow::Break(()) => ControlFlow::Break(true),
+                ControlFlow::Continue(()) => ControlFlow::Continue(()),
+            })
+        });
+        match pass {
+            Ok(passed) => {
+                if let ControlFlow::Break(drained) = passed? {
+                    break drained;
                 }
-                let owed = entry.owed.take();
-                entry.last_ran.set(Some(clock.timestamp()));
-                answer(
-                    entry,
-                    Fired::Failed(Rc::new(owed)),
-                    fires,
-                    leases.as_ref(),
-                    &outstanding,
-                    &parent,
-                    Some(events),
-                )?;
             }
-        }
-        // `overlap = "queue"`: a held fire starts the moment the run before it has ended, and this is
-        // that moment. The wait above is the only line in this loop that hands the core back, so a
-        // run can only have finished while this task was parked in it — which makes this pass the
-        // first look after every ending rather than a poll. After the due walk rather than before
-        // it, so that a pass finding the entry both free and due answers the clock: the held fire
-        // is not lost by that, it starts when *that* run ends, and either order keeps `queue`'s
-        // bound of one held fire per entry. It carries no lease: the pass that held it answered
-        // the `overlap` question before the lease was asked for, so this host never took a key for
-        // the interval it was held from.
-        for entry in entries.iter() {
-            if !entry.busy()
-                && let Some(fired) = entry.held.take()
-            {
-                start(
-                    entry,
-                    fired,
-                    fires,
-                    &outstanding,
-                    &parent,
-                    None,
-                    events.as_ref(),
-                )?;
+            Err(panic) => {
+                fires.note(&format!(
+                    "the schedule ticker had an internal error and goes on: {panic}"
+                ));
+                let again = Instant::now() + TICKS_AGAIN;
+                if matches!(
+                    nvs_host::park_until_past(again, PastWallTime::ServerTask),
+                    Woken::Cancelled
+                ) {
+                    break false;
+                }
+                if keep_ticking().is_break() {
+                    break true;
+                }
             }
-        }
-        if keep_ticking().is_break() {
-            break true;
         }
     };
 
@@ -1393,9 +1428,9 @@ impl Drop for Ran {
 /// started here rather than by the caller because this is the task the lease's renewal is held for: the
 /// timer is a child of it, so the run ending is what stops the key being extended.
 ///
-/// A run that did not compile, threw or reached a limit is recorded in `events`, unless the entry
-/// is `on = "failed"` (`rule:config/an-entry-runs-on-a-server-event`). A cancelled run is not a
-/// failure, because a `kill` or the drain ended it.
+/// A run that did not compile, threw, reached a limit or panicked is recorded in `events`, unless
+/// the entry is `on = "failed"` (`rule:config/an-entry-runs-on-a-server-event`). A cancelled run is
+/// not a failure, because a `kill` or the drain ended it.
 fn fire<F>(
     entry: &Armed,
     fired: Fired,
@@ -1419,61 +1454,72 @@ where
                 events.failed(entry.name());
             }
         };
-        if let Some(renewal) = renewal {
-            renewal.keep(&fires, entry.name());
-        }
-        let Some(isolate) = fires.isolate(&entry, fired, ctx) else {
-            failed();
-            return;
-        };
-        // The entry's sub-caps, on the isolate and not on the context the implementor was handed: what a
-        // narrowing means is *tighter than what remains of the parent*, and the parent is this
-        // task's own root. `Isolate::start` applies it to the child's context before its first
-        // statement, which is the only point at which that context exists.
-        // `rule:observability/four-kinds-become-a-span`'s root for a run that
-        // answers no request, read while the isolate is still in hand for the
-        // reason `nvs_host::Isolate::recorded_trace` gives. The draw is the
-        // implementor's, because the head sample is a key off the tree and this
-        // loop holds none.
-        // The root's start is read with it, before the run, so the root's window
-        // contains every event the run files.
-        let recording = isolate
-            .recorded_trace()
-            .map(|trace| (trace, nvs_runtime::trace_clock()));
-        let started = std::time::SystemTime::now();
-        match isolate.narrowed_by(entry.narrowing.clone()).run(ctx) {
-            Ok(done) => {
-                if !done.ok {
-                    failed();
-                }
-                fires.ran(&entry, &done);
-                // `rule:testing/a-run-is-recorded-like-a-request`'s line, beside the outcome
-                // every other record of this fire reads. A `kill` or the drain cancels the task.
-                nvs_runtime::spool::run(
-                    &done,
-                    nvs_runtime::spool::RunOf::Schedule,
-                    || entry.name().to_owned(),
-                    started,
-                    ctx.cancelled(),
-                );
-                // The entry's name is what the root span is *of*, which is a
-                // scheduled run's whole request line: it has no method and no
-                // path, and the name is what an operator wrote and what every
-                // other record of this fire already says.
-                if let Some((trace, started)) = &recording {
-                    crate::trace::record(entry.name(), trace, *started, &done.trace);
-                }
+        // Teardown passes through, so a cancelled run reaches no line after this call.
+        let ran = nvs_runtime::run_task(TaskRoot::Request, || {
+            if let Some(renewal) = renewal {
+                renewal.keep(&fires, entry.name());
             }
-            // The argument had no meaning across the boundary, which is a fault in the caller's
-            // `isolate` rather than anything the script did. Nothing ran, so there is no completion
-            // to log and this is the only place it can be said.
-            Err(refused) => {
+            let Some(isolate) = fires.isolate(&entry, fired, ctx) else {
                 failed();
-                fires.note(&format!(
-                    "`{}` was not run: its argument could not cross: {refused}",
-                    entry.name()
-                ));
+                return;
+            };
+            // The entry's sub-caps, on the isolate and not on the context the implementor was handed: what a
+            // narrowing means is *tighter than what remains of the parent*, and the parent is this
+            // task's own root. `Isolate::start` applies it to the child's context before its first
+            // statement, which is the only point at which that context exists.
+            // `rule:observability/four-kinds-become-a-span`'s root for a run that
+            // answers no request, read while the isolate is still in hand for the
+            // reason `nvs_host::Isolate::recorded_trace` gives. The draw is the
+            // implementor's, because the head sample is a key off the tree and this
+            // loop holds none.
+            // The root's start is read with it, before the run, so the root's window
+            // contains every event the run files.
+            let recording = isolate
+                .recorded_trace()
+                .map(|trace| (trace, nvs_runtime::trace_clock()));
+            let started = std::time::SystemTime::now();
+            match isolate.narrowed_by(entry.narrowing.clone()).run(ctx) {
+                Ok(done) => {
+                    if !done.ok {
+                        failed();
+                    }
+                    fires.ran(&entry, &done);
+                    // `rule:testing/a-run-is-recorded-like-a-request`'s line, beside the outcome
+                    // every other record of this fire reads. A `kill` or the drain cancels the task.
+                    nvs_runtime::spool::run(
+                        &done,
+                        nvs_runtime::spool::RunOf::Schedule,
+                        || entry.name().to_owned(),
+                        started,
+                        ctx.cancelled(),
+                    );
+                    // The entry's name is what the root span is *of*, which is a
+                    // scheduled run's whole request line: it has no method and no
+                    // path, and the name is what an operator wrote and what every
+                    // other record of this fire already says.
+                    if let Some((trace, started)) = &recording {
+                        crate::trace::record(entry.name(), trace, *started, &done.trace);
+                    }
+                }
+                // The argument had no meaning across the boundary, which is a fault in the caller's
+                // `isolate` rather than anything the script did. Nothing ran, so there is no completion
+                // to log and this is the only place it can be said.
+                Err(refused) => {
+                    failed();
+                    fires.note(&format!(
+                        "`{}` was not run: its argument could not cross: {refused}",
+                        entry.name()
+                    ));
+                }
             }
+        });
+        if let Err(panic) = ran {
+            // `Events` keeps a name once, so a run that had already failed counts once.
+            failed();
+            fires.note(&format!(
+                "`{}` had an internal error: {panic}",
+                entry.name()
+            ));
         }
     });
     // The id is `kill`'s handle on this run and nothing else's: `overlap`'s other two modes never reach
@@ -1707,6 +1753,8 @@ mod tests {
         /// The entries whose script does not compile: [`Fires::isolate`] answers [`None`] for
         /// them, which is a failed run.
         failing: Vec<&'static str>,
+        /// The entries whose [`Fires::isolate`] panics.
+        panicking: Vec<&'static str>,
     }
 
     /// What a fire ran for, as [`Watcher::fired`] writes it: the event's word, and for `reload`
@@ -1774,6 +1822,7 @@ mod tests {
                 ceiling: Cell::new(0),
                 narrowed: Rc::new(RefCell::new(Vec::new())),
                 failing: Vec::new(),
+                panicking: Vec::new(),
             }
         }
     }
@@ -1788,6 +1837,10 @@ mod tests {
             if self.failing.contains(&entry.name()) {
                 return None;
             }
+            assert!(
+                !self.panicking.contains(&entry.name()),
+                "the case makes this fire panic"
+            );
             // On the fire's own context, which is the parent a sub-cap is measured against: the
             // isolate below inherits it, and `Ctx::narrow` then asks what remains of *this* budget.
             if let Some(snapshot) = &self.configured {
@@ -3052,6 +3105,77 @@ mod tests {
         assert!(
             events.take_failures().is_none(),
             "every failure was handed to a run"
+        );
+    }
+
+    /// `rule:config/an-entry-runs-on-a-server-event`: a run that panics is a failure, so the
+    /// `failed` entry runs for it, and the ticker says which entry it was.
+    #[test]
+    fn a_run_that_panics_runs_the_failed_entry() {
+        let events = Arc::new(Events::default());
+        let watcher = tick_with(
+            &[on("alert", "failed"), entry("nightly", "* * * * *", "host")],
+            Watcher {
+                panicking: vec!["nightly"],
+                ..Watcher::new()
+            },
+            &events,
+            ("2026-01-01T00:00:30Z", 30),
+            4,
+            |_| {},
+        );
+        assert_eq!(
+            watcher.fired.borrow().first().map(String::as_str),
+            Some("nightly cron")
+        );
+        assert!(
+            watcher
+                .fired
+                .borrow()
+                .iter()
+                .any(|fired| fired == "alert failed [nightly] dl=0"),
+            "{:?}",
+            watcher.fired.borrow()
+        );
+        assert!(
+            watcher
+                .noted
+                .borrow()
+                .iter()
+                .any(|note| note.starts_with("`nightly` had an internal error")),
+            "{:?}",
+            watcher.noted.borrow()
+        );
+    }
+
+    /// `rule:http-server/containment-does-not-end-at-the-helper`: a pass that panics does not end
+    /// the ticker. The cron entry still runs at its minute, and the `start` entry does not run a
+    /// second time.
+    #[test]
+    fn a_pass_that_panics_does_not_end_the_ticker() {
+        let events = Arc::new(Events::default());
+        let panicked = Cell::new(false);
+        let watcher = tick_with(
+            &[
+                on("warm-up", "start"),
+                entry("nightly", "* * * * *", "host"),
+            ],
+            Watcher::new(),
+            &events,
+            ("2026-01-01T00:00:30Z", 30),
+            3,
+            move |pass| {
+                assert!(pass > 0 || panicked.replace(true), "the first pass panics");
+            },
+        );
+        assert_eq!(
+            watcher.fired.borrow().as_slice(),
+            ["warm-up start", "nightly cron"]
+        );
+        let noted = watcher.noted.borrow();
+        assert!(
+            noted.len() == 1 && noted[0].contains("the first pass panics"),
+            "{noted:?}"
         );
     }
 

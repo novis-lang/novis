@@ -13907,6 +13907,18 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/schedule.rs",
+      "path": "a panic ends neither the schedule ticker nor a push of the metrics or the traces",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/schedule.rs::a_pass_that_panics_does_not_end_the_ticker",
+        "test:crates/nvs-server/src/schedule.rs::a_run_that_panics_runs_the_failed_entry",
+        "test:crates/nvs-cli/src/serve/exporters.rs::a_push_that_panics_starts_again",
+        "test:crates/nvs-cli/src/serve/exporters.rs::a_push_that_always_panics_ends_with_the_drain"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/serve.rs",
       "path": "no client ends an accept loop",
       "state": "guarded",

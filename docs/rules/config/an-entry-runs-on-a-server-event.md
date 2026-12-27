@@ -46,8 +46,8 @@ for the other.
   from the log. Several reloads between two passes run it once, with the newest outcome. The ticker
   rearms before it runs events, so an entry the reload itself added runs for that reload.
 - **`failed`** runs at most once a minute per entry, with every failure since its last run counted.
-  A failure is a scheduled run, cron or event, that threw, reached a limit or did not compile, and a
-  queue job this process moved to the dead-letter table. Its map adds
+  A failure is a scheduled run, cron or event, that threw, reached a limit, did not compile or ended
+  with an internal error, and a queue job this process moved to the dead-letter table. Its map adds
   `"schedule" => [<entry names that failed>]`, each name once, and `"dead_letter" => <int>`. A run
   of a `failed` entry is never counted, so a failing `failed` script cannot run itself again. Under
   `overlap = "skip"` a run still going absorbs the next minute's failures into the run after it.

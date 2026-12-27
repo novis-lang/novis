@@ -1976,9 +1976,9 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     !stopped.get()
 }
 
-/// How long an accept loop that panicked waits before it starts again. It bounds what a panic at
-/// every accept costs: at most ten lines of the log in a second for each loop.
-const ACCEPTS_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
+/// How long a loop that panicked waits before it starts again. It bounds what a panic in every
+/// run costs: at most ten lines of the log in a second for each loop.
+const STARTS_AGAIN: std::time::Duration = std::time::Duration::from_millis(100);
 
 /// Runs the accept loop `serve` of the listener `named`, and starts it again after a panic
 /// (`rule:http-server/containment-does-not-end-at-the-helper`).
@@ -1995,10 +1995,16 @@ const ACCEPTS_AGAIN: std::time::Duration = std::time::Duration::from_millis(100)
 /// # Errors
 ///
 /// The error `serve` itself returned, which ends the loop.
-fn kept_accepting(
-    named: &str,
-    mut serve: impl FnMut() -> std::io::Result<()>,
-) -> std::io::Result<()> {
+fn kept_accepting(named: &str, serve: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
+    kept_running(&format!("the accept loop on {named}"), serve)
+}
+
+/// [`kept_accepting`] for any loop of the server: `what` is how the log names it.
+///
+/// # Errors
+///
+/// The error `serve` itself returned, which ends the loop.
+fn kept_running(what: &str, mut serve: impl FnMut() -> std::io::Result<()>) -> std::io::Result<()> {
     loop {
         let panic = match nvs_runtime::run_task(TaskRoot::Worker, &mut serve) {
             Ok(served) => return served,
@@ -2006,12 +2012,10 @@ fn kept_accepting(
         };
         say(
             LogSource::Start,
-            &format!(
-                "error: the accept loop on {named} had an internal error and starts again: {panic}"
-            ),
+            &format!("error: {what} had an internal error and starts again: {panic}"),
         );
         if matches!(
-            nvs_host::sleep(ACCEPTS_AGAIN),
+            nvs_host::sleep(STARTS_AGAIN),
             nvs_runtime::host::Woken::Cancelled
         ) {
             return Ok(());
