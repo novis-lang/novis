@@ -66,7 +66,8 @@ use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser,
 
 use crate::html::{
     MARKUP, MARKUP_NAME, OPEN_ELEMENTS_CAP, RAW_SOURCE, addressable, afford, appended, bounded,
-    caught, copied, language_class, markdown_id, pushed, roomy, settled, source_with,
+    bounded_polled, caught, copied, language_class, markdown_id, pushed, roomy, settled_with,
+    source_with,
 };
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -1758,8 +1759,8 @@ pub(crate) fn rendered(markdown: &str, member: &str) -> Result<String, Fault> {
 /// [`rendered`] under `hooks`.
 ///
 /// The parse polls the request's deadline through `hooks`, as [`tree_with`]
-/// says. Writing the tree, the rebuild and the splice are each one pass, and
-/// the deadline is polled before each of them.
+/// says, and so does each parse of the rebuild. Writing the tree and the splice
+/// are each one pass, and the deadline is polled before each of them.
 ///
 /// # Errors
 ///
@@ -1778,7 +1779,7 @@ pub(crate) fn rendered_with(
         return trusted.spliced(out, member);
     }
     drop(tree);
-    let out = settled(&out, false, member)?;
+    let out = settled_with(hooks.context(), &out, false, member)?;
     hooks.poll_deadline(member)?;
     trusted.spliced(out, member)
 }
@@ -1819,7 +1820,7 @@ nvs_runtime::nvs_helper! {
 ///
 /// The memory limit's `FATAL`.
 pub(crate) fn from_html_text(html: &str) -> Result<String, Fault> {
-    from_html::markdown(bounded(html, from_html::MEMBER)?)
+    from_html::markdown(None, bounded(html, from_html::MEMBER)?)
 }
 
 nvs_runtime::nvs_helper! {
@@ -1828,9 +1829,9 @@ nvs_runtime::nvs_helper! {
     ///
     /// A string or a `Markup` is parsed by the WHATWG algorithm, and a node is
     /// copied out of the tree it is in. [`from_html::markdown`] does the rest.
-    fn nvs_core_markdown_from_html(_ctx, args: [1]) {
+    fn nvs_core_markdown_from_html(ctx, args: [1]) {
         let tree = if let Some(html) = args[0].as_text() {
-            bounded(html, from_html::MEMBER)?
+            bounded_polled(&*ctx, html, from_html::MEMBER)?
         } else if crate::instance::is_instance(args[0], &MARKUP) {
             let held = crate::html::markup_slot(args[0], from_html::MEMBER)?;
             let html = held.as_text().ok_or_else(|| {
@@ -1840,11 +1841,11 @@ nvs_runtime::nvs_helper! {
                     held.tag_byte()
                 ))
             })?;
-            bounded(html, from_html::MEMBER)?
+            bounded_polled(&*ctx, html, from_html::MEMBER)?
         } else {
             crate::xml::parsed_of(args[0], from_html::MEMBER)?
         };
-        let out = from_html::markdown(tree)?;
+        let out = from_html::markdown(Some(&*ctx), tree)?;
         Ok(Value::text(&out))
     }
 }

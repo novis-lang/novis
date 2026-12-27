@@ -28,7 +28,7 @@
 //!
 //! The whole document's parse reads a later group in body mode. [`Written`]
 //! parses each later group behind a `<body>` tag, so the parser is in the same
-//! mode, and [`settled`] keeps its leading whitespace. A group needs no copy
+//! mode, and [`settled_with`] keeps its leading whitespace. A group needs no copy
 //! of the document's doctype, because the sanitizer's parse is in no-quirks
 //! mode whatever a doctype says. One copy per group would cost the length of
 //! the doctype times the number of groups.
@@ -42,10 +42,8 @@
 
 use nvs_runtime::Fault;
 
-#[cfg(test)]
-use super::callbacks::Callbacks;
-use super::callbacks::Trusted;
-use crate::html::{appended, pushed, settled, source_with};
+use super::callbacks::{Callbacks, Trusted};
+use crate::html::{appended, pushed, settled_with, source_with};
 use crate::xml::Parsed;
 
 /// The elements whose content the HTML tokenizer reads as text up to their
@@ -534,21 +532,25 @@ pub(super) struct Written {
 
 impl Written {
     /// `tree`'s HTML source, rebuilt when `rebuild` says so, with the `code`
-    /// results in `trusted` written where their tokens are.
+    /// results in `trusted` written where their tokens are. The rebuild polls
+    /// the deadline of the request `hooks` runs in.
     ///
     /// # Errors
     ///
-    /// The memory limit's [`Fault::Fatal`], naming `member`.
+    /// The [`Fault::Fatal`] of the memory limit and of the deadline, naming
+    /// `member`.
     pub(super) fn group(
         &mut self,
         tree: &Parsed,
         rebuild: bool,
         trusted: Trusted,
+        hooks: &dyn Callbacks,
         member: &str,
     ) -> Result<String, Fault> {
         let out = source_with(tree, rebuild, member)?;
         let html = if rebuild {
-            trusted.spliced(settled(&out, self.started, member)?, member)?
+            let rebuilt = settled_with(hooks.context(), &out, self.started, member)?;
+            trusted.spliced(rebuilt, member)?
         } else {
             trusted.spliced(out, member)?
         };

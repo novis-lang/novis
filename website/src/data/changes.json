@@ -2,6 +2,18 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown::live",
+        "Core\\Markdown::fromHtml"
+      ],
+      "text": "These methods now stop at the `cpu_time` and `wall_time` limits while they read HTML. Before, Markdown or HTML with many end tags that close no element could keep a server core busy after the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Router::urlSigned"
       ],

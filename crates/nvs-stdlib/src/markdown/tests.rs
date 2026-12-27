@@ -1769,11 +1769,12 @@ fn from_html_streamed_gives_the_same_markdown_as_the_whole_tree() {
         <dl><dt>t</dt><dd>d</dd></dl><b>open <p>misnested</b> text</p>\
         <script>x()</script>\u{1F600} <!-- c --> tail\n";
     let html = block.repeat(200);
-    let whole = from_html::markdown(parse(&html)).expect("the document converts");
+    let whole = from_html::markdown(None, parse(&html)).expect("the document converts");
     assert!(whole.len() > 50_000, "the document is large");
     for size in [1, 3, 64, 4096] {
-        let streamed = from_html::markdown(crate::html::parsed_in_pieces(pieces(&html, size)))
-            .expect("the document converts");
+        let streamed =
+            from_html::markdown(None, crate::html::parsed_in_pieces(pieces(&html, size)))
+                .expect("the document converts");
         assert_eq!(streamed, whole, "pieces of {size} bytes");
     }
     // Why the tree is kept: `b` arrives after `<table>` opened, and the
@@ -2406,4 +2407,50 @@ fn to_html_stops_at_an_expired_deadline() {
     );
     assert_eq!(result.map(|_| ()), Err(nvs_runtime::FATAL));
     drop(markdown);
+}
+
+/// Callbacks of a request whose deadline passes while a rebuild runs: the
+/// polls between the stages of a render come too early to find it.
+struct LateInARebuild(nvs_runtime::Ctx);
+
+impl Callbacks for LateInARebuild {
+    fn context(&self) -> Option<&nvs_runtime::Ctx> {
+        Some(&self.0)
+    }
+
+    fn poll_deadline(&self, _member: &str) -> Result<(), Fault> {
+        Ok(())
+    }
+}
+
+/// HTML in a Markdown text is parsed again up to three times, and an end tag
+/// that closes nothing walks every open element. So each parse polls the
+/// deadline itself.
+// covers: Core\Markdown::toHtml, Core\Markdown::toHtmlEach
+#[test]
+fn a_rebuild_of_html_in_markdown_stops_at_an_expired_deadline() {
+    let count = nvs_runtime::DEADLINE_POLL_BATCH / 4;
+    let markdown = format!("{}{}\n", "<x>".repeat(count), "</y>".repeat(count));
+    let ctx = nvs_runtime::Ctx::buffered();
+    ctx.expire_deadline();
+    let mut hooks = LateInARebuild(ctx);
+    let whole = rendered_with(&markdown, "a test", &mut hooks);
+    assert!(matches!(whole, Err(Fault::Fatal(_))), "a whole document");
+    let groups = groups::grouped_with(&markdown, "a test", &mut hooks);
+    assert!(matches!(groups, Err(Fault::Fatal(_))), "a block group");
+}
+
+/// The parse of the HTML polls the deadline, and so does the walk that writes
+/// the blocks, for a node that needs no parse.
+// covers: Core\Markdown::fromHtml
+#[test]
+fn from_html_stops_at_an_expired_deadline() {
+    let count = nvs_runtime::DEADLINE_POLL_BATCH / 4;
+    let html = OwnedValue::text(&format!("{}{}", "<x>".repeat(count), "</y>".repeat(count)));
+    let mut ctx = nvs_runtime::Ctx::buffered();
+    ctx.expire_deadline();
+    let result = nvs_runtime::call(nvs_core_markdown_from_html::HELPER, &mut ctx, &[html.get()]);
+    assert_eq!(result.map(|_| ()), Err(nvs_runtime::FATAL), "a string");
+    let written = from_html::markdown(Some(&ctx), parse("<p>one</p><p>two</p>"));
+    assert!(matches!(written, Err(Fault::Fatal(_))), "a tree");
 }

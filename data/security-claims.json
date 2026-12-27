@@ -14355,6 +14355,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown.rs",
+      "path": "each parse of HTML in `Core\\Markdown`, and each block that `fromHtml` writes, reads the deadline",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_rebuild_of_html_in_markdown_stops_at_an_expired_deadline",
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_stops_at_an_expired_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/router.rs",
       "path": "the walk over the values of a signed link reads the deadline and the memory limit at each entry, also where arrays share their parts",
       "state": "guarded",

@@ -59,10 +59,10 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use nvs_runtime::Fault;
+use nvs_runtime::{Ctx, Fault};
 
 use crate::html::{
-    afford, appended, bounded, caught, copied, pushed, rebuilt, roomy, serialized, settled,
+    afford, appended, bounded, caught, copied, pushed, rebuilt, roomy, serialized, settled_with,
     source_with,
 };
 use crate::xml::{Kind, Parsed};
@@ -140,11 +140,14 @@ fn listed<T>(items: impl Iterator<Item = T>) -> Vec<T> {
 
 /// `tree`, a parse's document or a node, as Markdown.
 ///
+/// The deadline of `ctx`, where there is one, is polled at each block, and
+/// inside each parse of a block that stays HTML.
+///
 /// # Errors
 ///
-/// The memory limit's `FATAL`, and a `RuntimeError` where the operating system
-/// refuses the stack a deep tree needs.
-pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
+/// The `FATAL` of the memory limit and of the deadline, and a `RuntimeError`
+/// where the operating system refuses the stack a deep tree needs.
+pub(super) fn markdown(ctx: Option<&Ctx>, tree: Parsed) -> Result<String, Fault> {
     let tree = if tree.kind == Kind::Document {
         tree
     } else {
@@ -157,12 +160,12 @@ pub(super) fn markdown(tree: Parsed) -> Result<String, Fault> {
     // A refused ask on the deep stack goes on as an unwind on this one.
     let written = || {
         if nests_past(&kept, SHALLOW) {
-            nvs_host::on_deep_stack(|| document(&kept))
+            nvs_host::on_deep_stack(|| document(ctx, &kept))
         } else {
-            Ok(document(&kept))
+            Ok(document(ctx, &kept))
         }
     };
-    caught(None, written, MEMBER)?.map_err(|why| {
+    caught(ctx, written, MEMBER)?.map_err(|why| {
         Fault::thrown(format!(
             "{MEMBER}(): the conversion could not reserve its stack: {why}"
         ))
@@ -191,15 +194,15 @@ fn nests_past(tree: &Parsed, levels: usize) -> bool {
 /// # Errors
 ///
 /// The memory limit's `FATAL`.
-fn document(kept: &Parsed) -> Result<String, Fault> {
+fn document(ctx: Option<&Ctx>, kept: &Parsed) -> Result<String, Fault> {
     let nodes = listed(kept.children.iter());
     let notes = match footnotes(&nodes) {
-        Some((rule, items)) => written(&nodes[..rule], &items)?,
+        Some((rule, items)) => written(ctx, &nodes[..rule], &items)?,
         None => None,
     };
     let mut out = match notes {
         Some(out) => out,
-        None => written(&nodes, &[])?.unwrap_or_default(),
+        None => written(ctx, &nodes, &[])?.unwrap_or_default(),
     };
     // A Markdown reader drops a byte-order mark at the start of the document,
     // so text that starts with U+FEFF writes it as an entity.
@@ -217,12 +220,17 @@ fn document(kept: &Parsed) -> Result<String, Fault> {
 /// of a footnote section, as footnote definitions. `None` when no order of
 /// the blocks makes the renderer number the notes and place their ids as
 /// they are ([`arranged`]).
-fn written(nodes: &[&Parsed], notes: &[&Parsed]) -> Result<Option<String>, Fault> {
+fn written(
+    ctx: Option<&Ctx>,
+    nodes: &[&Parsed],
+    notes: &[&Parsed],
+) -> Result<Option<String>, Fault> {
     let seen = Rc::new(RefCell::new(Notes {
         count: notes.len(),
         refs: Vec::new(),
     }));
     let mut writer = Writer {
+        ctx,
         task: false,
         para: false,
         notes: (!notes.is_empty()).then(|| Rc::clone(&seen)),
@@ -615,7 +623,9 @@ fn blank(node: &Parsed) -> bool {
 }
 
 /// The walk's state across blocks.
-struct Writer {
+struct Writer<'c> {
+    /// The request whose deadline each block polls, where there is one.
+    ctx: Option<&'c Ctx>,
     /// Whether the next paragraph is the first of a list item, where a
     /// checkbox is written as a task marker.
     task: bool,
@@ -627,7 +637,7 @@ struct Writer {
     notes: Option<Rc<RefCell<Notes>>>,
 }
 
-impl Writer {
+impl Writer<'_> {
     /// `nodes`, one container's children, as blocks pushed onto `parts`.
     /// Inline nodes between two blocks become one paragraph.
     fn collect(
@@ -705,13 +715,16 @@ impl Writer {
         }
     }
 
-    /// One block element pushed onto `parts`.
+    /// One block element pushed onto `parts`, after one poll of the deadline.
     fn block(
         &mut self,
         node: &Parsed,
         depth: usize,
         parts: &mut Vec<(Part, String)>,
     ) -> Result<(), Fault> {
+        if let Some(ctx) = self.ctx {
+            nvs_runtime::poll_deadline(ctx, MEMBER)?;
+        }
         if depth > DEPTH {
             let mut inline = Inline::new(Place::Paragraph, false);
             inline.text(&text_content(node, " "));
@@ -759,7 +772,7 @@ impl Writer {
             }
             "pre" => match fenced(node) {
                 Some(text) => self.push(parts, Part::Fence, text),
-                None => self.push(parts, Part::Html, html_block(node)?),
+                None => self.push(parts, Part::Html, html_block(self.ctx, node)?),
             },
             "ul" | "ol" => self.list(node, depth, parts)?,
             "hr" => self.push(parts, Part::Rule, "***".to_owned()),
@@ -768,7 +781,7 @@ impl Writer {
                 None if cell_in_cell(node) => {
                     // The sanitizer's answer has no cell inside a cell, so
                     // this goes one level down at most.
-                    let tree = bounded(&html_block(node)?, MEMBER)?;
+                    let tree = bounded(&html_block(self.ctx, node)?, MEMBER)?;
                     let kept = caught(None, || rebuilt(&tree), MEMBER)?;
                     drop(tree);
                     let children = listed(kept.children.iter());
@@ -776,9 +789,9 @@ impl Writer {
                     self.collect(&children, depth, parts)?;
                     self.para = para;
                 }
-                None => self.push(parts, Part::Html, html_block(node)?),
+                None => self.push(parts, Part::Html, html_block(self.ctx, node)?),
             },
-            "dl" | "figure" => self.push(parts, Part::Html, html_block(node)?),
+            "dl" | "figure" => self.push(parts, Part::Html, html_block(self.ctx, node)?),
             // `div`, and an element of a table or a list found outside one:
             // its children are blocks of the container it is in. Only a `p`
             // straight inside a list item makes the list loose.
@@ -813,7 +826,7 @@ impl Writer {
                     Ok(start) if (0..=999_999_999).contains(&start) => start,
                     // CommonMark numbers a list with nine digits at most.
                     Ok(_) => {
-                        self.push(parts, Part::Html, html_block(node)?);
+                        self.push(parts, Part::Html, html_block(self.ctx, node)?);
                         return Ok(());
                     }
                     Err(_) => 1,
@@ -1322,8 +1335,8 @@ fn tags(node: &Parsed) -> (String, Option<String>) {
 ///
 /// # Errors
 ///
-/// The memory limit's `FATAL`.
-fn html_block(node: &Parsed) -> Result<String, Fault> {
+/// The `FATAL` of the memory limit and of `ctx`'s deadline.
+fn html_block(ctx: Option<&Ctx>, node: &Parsed) -> Result<String, Fault> {
     let (open, end) = tags(node);
     let mut out = open;
     // A parse drops a line feed right after `<pre>`, so text that starts with
@@ -1341,7 +1354,7 @@ fn html_block(node: &Parsed) -> Result<String, Fault> {
     if let Some(end) = end {
         appended(&mut out, &end);
     }
-    let out = one_line(settled(&out, false, MEMBER)?);
+    let out = one_line(settled_with(ctx, &out, false, MEMBER)?);
     work(out.len());
     Ok(out)
 }

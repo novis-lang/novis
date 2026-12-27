@@ -2765,13 +2765,14 @@ pub(crate) fn settled(document: &str, continued: bool, member: &str) -> Result<S
     settled_with(None, document, continued, member)
 }
 
-/// [`settled`], polling `ctx`'s deadline in every parse where there is one.
+/// [`settled`], polling `ctx`'s deadline in every parse where there is one. `Core\Markdown` calls
+/// it for the HTML that a Markdown text has.
 ///
 /// # Errors
 ///
 /// [`settled`]'s, and the deadline's [`Fault::Fatal`], naming `member`, once
 /// it has passed.
-fn settled_with<'a>(
+pub(crate) fn settled_with<'a>(
     ctx: Option<&nvs_runtime::Ctx>,
     document: &'a str,
     continued: bool,

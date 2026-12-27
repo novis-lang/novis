@@ -447,7 +447,9 @@ impl Walk {
             }
             if renderer.group_ends() {
                 let (tree, rebuild, trusted) = renderer.take_group();
-                let html = self.written.group(&tree, rebuild, trusted, self.member)?;
+                let html =
+                    self.written
+                        .group(&tree, rebuild, trusted, &*renderer.hooks, self.member)?;
                 self.ready.push_back(html);
                 ended_at = Some(end);
             }
@@ -524,7 +526,7 @@ impl Walk {
         let (tree, rebuild, trusted) = read??;
         self.written
             .clone()
-            .group(&tree, rebuild, trusted, self.member)
+            .group(&tree, rebuild, trusted, &*hooks, self.member)
     }
 
     /// Ends the document: the last group and the footnotes.
@@ -541,7 +543,9 @@ impl Walk {
         };
         let (tree, rebuild, trusted) = caught(None, || renderer.finish(), self.member)?;
         if !tree.children.is_empty() {
-            let html = self.written.group(&tree, rebuild, trusted, self.member)?;
+            let html = self
+                .written
+                .group(&tree, rebuild, trusted, &*hooks, self.member)?;
             self.ready.push_back(html);
         }
         Ok(())

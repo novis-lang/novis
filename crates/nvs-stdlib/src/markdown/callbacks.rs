@@ -68,6 +68,12 @@ pub(crate) trait Callbacks {
         Ok(Answer::Default)
     }
 
+    /// The request the render runs in, for a pass that polls its deadline by
+    /// itself, or `None` without a request.
+    fn context(&self) -> Option<&Ctx> {
+        None
+    }
+
     /// Polls the request's deadline, for a renderer part-way through a long
     /// document. Without a request there is no deadline, and this returns
     /// `Ok`.
@@ -75,8 +81,9 @@ pub(crate) trait Callbacks {
     /// # Errors
     ///
     /// The deadline's [`Fault::Fatal`], naming `member`, when it has passed.
-    fn poll_deadline(&self, _member: &str) -> Result<(), Fault> {
-        Ok(())
+    fn poll_deadline(&self, member: &str) -> Result<(), Fault> {
+        self.context()
+            .map_or(Ok(()), |ctx| nvs_runtime::poll_deadline(ctx, member))
     }
 }
 
@@ -172,8 +179,8 @@ impl Callbacks for Callables<'_> {
         self.call(self.code, None, &[language, code])
     }
 
-    fn poll_deadline(&self, member: &str) -> Result<(), Fault> {
-        nvs_runtime::poll_deadline(&*self.ctx, member)
+    fn context(&self) -> Option<&Ctx> {
+        Some(&*self.ctx)
     }
 }
 
