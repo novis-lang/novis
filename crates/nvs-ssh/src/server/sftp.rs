@@ -27,8 +27,8 @@ use crate::wire::{Reader, Writer};
 
 enum Handle {
     File(File),
-    /// The names a folder's next `SSH_FXP_READDIR` gives, `None` once they were given.
-    Folder(Option<Vec<Name>>),
+    /// A folder's names, and how many more `SSH_FXP_READDIR` requests give them.
+    Folder(Vec<Name>, usize),
 }
 
 /// An SFTP server over the folder `root`.
@@ -38,6 +38,8 @@ pub struct SftpServer {
     handles: HashMap<Vec<u8>, Handle>,
     next_handle: u64,
     posix_rename: bool,
+    /// How many times a listing gives the names of its folder.
+    listed: usize,
     requests: HashMap<u8, usize>,
 }
 
@@ -59,6 +61,7 @@ impl SftpServer {
             handles: HashMap::new(),
             next_handle: 0,
             posix_rename: true,
+            listed: 1,
             requests: HashMap::new(),
         }
     }
@@ -67,6 +70,14 @@ impl SftpServer {
     #[must_use]
     pub fn without_posix_rename(mut self) -> Self {
         self.posix_rename = false;
+        self
+    }
+
+    /// The same server with listings that give every name `times` times, for a client that must
+    /// stop a listing with no end.
+    #[must_use]
+    pub fn with_repeated_names(mut self, times: usize) -> Self {
+        self.listed = times;
         self
     }
 
@@ -218,17 +229,20 @@ impl SftpServer {
                     return Ok(denied());
                 };
                 match names_in(&path) {
-                    Ok(names) => Reply::Handle(self.file_handle(Handle::Folder(Some(names)))),
+                    Ok(names) => {
+                        Reply::Handle(self.file_handle(Handle::Folder(names, self.listed)))
+                    }
                     Err(err) => failed(&err),
                 }
             }
             FXP_READDIR => match self.handles.get_mut(r.string()?) {
-                Some(Handle::Folder(names)) => match names.take() {
-                    Some(names) if !names.is_empty() => Reply::Name(names),
-                    _ => Reply::Status {
-                        code: status::EOF,
-                        message: "no more names".into(),
-                    },
+                Some(Handle::Folder(names, left)) if *left > 0 => {
+                    *left -= 1;
+                    Reply::Name(names.clone())
+                }
+                Some(Handle::Folder(..)) => Reply::Status {
+                    code: status::EOF,
+                    message: "no more names".into(),
                 },
                 _ => bad_handle(),
             },

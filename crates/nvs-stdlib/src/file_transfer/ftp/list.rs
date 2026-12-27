@@ -24,20 +24,27 @@ pub(super) struct Listing {
     pub(super) skipped: usize,
 }
 
-/// Every line of a `LIST` reply in the Unix or DOS form, without `.` and `..`. A `total` line is
-/// neither skipped nor counted.
-pub(super) fn listing(lines: &[Vec<u8>], now: SystemTime) -> Listing {
-    let mut out = Listing::default();
-    for raw in lines {
+impl Listing {
+    /// Reads one line of a `LIST` reply in the Unix or DOS form, without `.` and `..`. A `total`
+    /// line is no item and is not counted as skipped.
+    pub(super) fn line(&mut self, raw: &[u8], now: SystemTime) {
         let line = String::from_utf8_lossy(raw);
         if line.trim().is_empty() || line.starts_with("total ") {
-            continue;
+            return;
         }
         match unix_line(&line, now).or_else(|| dos_line(&line)) {
             Some(item) if item.name == "." || item.name == ".." => {}
-            Some(item) => out.items.push(item),
-            None => out.skipped += 1,
+            Some(item) => self.items.push(item),
+            None => self.skipped += 1,
         }
+    }
+}
+
+/// Every line of a `LIST` reply, read by [`Listing::line`].
+pub(super) fn listing(lines: &[Vec<u8>], now: SystemTime) -> Listing {
+    let mut out = Listing::default();
+    for raw in lines {
+        out.line(raw, now);
     }
     out
 }

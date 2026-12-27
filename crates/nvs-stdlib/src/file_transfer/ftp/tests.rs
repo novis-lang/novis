@@ -63,6 +63,9 @@ pub(in crate::file_transfer) struct Fake {
     account: Option<(&'static str, &'static str)>,
     /// How many control connections it serves.
     connections: usize,
+    /// How many files every listing names after the fake's own, for a listing longer than the
+    /// request's memory limit.
+    flood: usize,
 }
 
 impl Default for Fake {
@@ -77,6 +80,7 @@ impl Default for Fake {
             greeting: "fake ready".to_owned(),
             account: None,
             connections: 1,
+            flood: 0,
         }
     }
 }
@@ -377,7 +381,14 @@ impl Conversation<'_> {
                     }
                     lines
                 };
-                let body: String = listing.iter().map(|line| format!("{line}\r\n")).collect();
+                let mut body: String = listing.iter().map(|line| format!("{line}\r\n")).collect();
+                for number in 0..self.fake.flood {
+                    body.push_str(&if verb == "MLSD" {
+                        format!("type=file;size=1; {number:032}\r\n")
+                    } else {
+                        format!("-rw-r--r-- 1 1000 1000 1 Jan 02  2024 {number:032}\r\n")
+                    });
+                }
                 self.send_data(wire, body.as_bytes())
             }
             "MLSD" | "LIST" => say(wire, "550 Failed to open directory"),
@@ -972,6 +983,75 @@ fn a_pasv_address_is_never_connected_to() {
     // `EPSV` was refused once, and the second listing asks `PASV` alone.
     assert_eq!(state.heard.iter().filter(|line| *line == "EPSV").count(), 1);
     assert_eq!(state.heard.iter().filter(|line| *line == "PASV").count(), 2);
+}
+
+/// A server that names a folder `..` in its listing does not lead a walk out of the folder, and a
+/// name with a `/` or an empty one is no name either.
+// covers: Core\FileTransfer\Connection::walk
+#[test]
+fn a_listed_name_that_leaves_its_folder_is_left_out() {
+    let fake = Fake {
+        features: MODERN,
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, None);
+    locked(&state)
+        .folders
+        .extend(["..".to_owned(), "in".to_owned()]);
+    let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+    let (mut ctx, key) = filed(ftp);
+    // 1. The backend reads the name as the server sent it.
+    let sent = on(&mut ctx, key, |t, ctx| t.list(ctx, "", MEMBER)).expect("a listing");
+    assert_eq!(names(&sent), ["..", "in"]);
+    // 2. What `list` and `walk` read has no such name.
+    let listed = super::super::listing(&mut ctx, key, "", true, MEMBER).expect("a listing");
+    assert_eq!(names(&listed), ["in"]);
+    for name in ["", ".", "..", "a/b", "../a", "/"] {
+        assert!(!super::super::is_item_name(name), "{name:?}");
+    }
+    for name in ["a", "...", "-a", "a b", ".hidden"] {
+        assert!(super::super::is_item_name(name), "{name:?}");
+    }
+    finish(ctx, thread);
+}
+
+/// A listing longer than the request's memory limit stops while it arrives, in both forms and also
+/// where `metadata` reads the parent folder. The request holds at most about its limit, and the
+/// stopped connection is not kept for another request.
+// covers: Core\FileTransfer\Connection::list
+#[test]
+fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
+    const LIMIT: usize = 2 << 20;
+    for (features, by_metadata) in [(MODERN, false), (CLASSIC, false), (CLASSIC, true)] {
+        let fake = Fake {
+            features,
+            flood: 200_000,
+            ..Fake::default()
+        };
+        let (block, _state, thread, _dir) = started(fake, None);
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        let mut ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+        let read = if by_metadata {
+            ftp.stat(&mut ctx, "report.csv", MEMBER).map(drop)
+        } else {
+            ftp.list(&mut ctx, "", MEMBER).map(drop)
+        };
+        assert!(
+            ctx.memory_peak() < 2 * LIMIT,
+            "the request held {} bytes under a limit of {LIMIT}",
+            ctx.memory_peak()
+        );
+        let fault = read.expect_err("a listing past the limit was read whole");
+        assert!(said(&fault).contains("memory limit"), "{fault:?}");
+        assert!(
+            !ftp.is_poolable(),
+            "a connection with an unread reply was kept"
+        );
+        drop(ftp);
+        drop(ctx);
+        thread.join().expect("the fake server");
+    }
 }
 
 /// A data connection that does not resume the control connection's TLS session is refused by a

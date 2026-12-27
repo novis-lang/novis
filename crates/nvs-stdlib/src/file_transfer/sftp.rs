@@ -725,6 +725,9 @@ impl Transport for Sftp {
         wire.call(&Request::Stat(b"."), member).map(drop)
     }
 
+    /// Each reply's names are checked against the request's memory limit as they arrive
+    /// ([`super::listing_fits`]). A listing stopped there closes its handle, and its fault is the
+    /// limit's `FATAL`.
     fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         self.with(ctx, member, |wire, remote| {
             let reply = wire.call(&Request::Opendir(&remote(folder)), member)?;
@@ -742,6 +745,9 @@ impl Transport for Sftp {
                             let text = String::from_utf8_lossy(&name.filename).into_owned();
                             items.push(item_of(text, &name.attrs));
                         }
+                        if let Err(full) = super::listing_fits(member) {
+                            break Err(full);
+                        }
                     }
                     Ok(Reply::Status { code, .. }) if code == status::EOF => break Ok(()),
                     Ok(other) => break Err(refused("SSH_FXP_READDIR", folder, &other, member)),
@@ -751,6 +757,7 @@ impl Transport for Sftp {
             wire.close_quietly(&handle, member);
             listed.map(|()| items)
         })
+        .map_err(|fault| ctx.memory_breach().unwrap_or(fault))
     }
 
     fn stat(&mut self, ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {

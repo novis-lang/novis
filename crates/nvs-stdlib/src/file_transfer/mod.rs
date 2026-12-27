@@ -1463,7 +1463,28 @@ impl nvs_runtime::HeldReader for Walker {
     }
 }
 
-/// The items of `folder`, read through connection `key`, in name order for a walk.
+/// Whether the part of a listing read so far still fits in the request's memory limit.
+///
+/// The server decides how long a listing is, and no poll runs while it arrives. So each backend
+/// calls this for every piece it reads, and replaces the fault with
+/// [`nvs_runtime::Ctx::memory_breach`]'s.
+fn listing_fits(member: &str) -> Result<(), Fault> {
+    if nvs_runtime::budget::over_ceiling() {
+        return Err(Fault::fatal(format!(
+            "{member}: the listing does not fit in the request's memory limit"
+        )));
+    }
+    Ok(())
+}
+
+/// Whether `name` can be the name of one item in a folder. The server chose it, and a walk joins it
+/// to its folder's path, so a name with a `/` or a `..` would leave that folder.
+fn is_item_name(name: &str) -> bool {
+    !matches!(name, "" | "." | "..") && !name.contains('/')
+}
+
+/// The items of `folder`, read through connection `key`, in name order for a walk. An item whose
+/// name is no name ([`is_item_name`]) is left out.
 fn listing(
     ctx: &mut Ctx,
     key: u64,
@@ -1474,6 +1495,7 @@ fn listing(
     let mut items = with_transport(ctx, key, member, |transport, ctx| {
         transport.list(ctx, folder, member)
     })?;
+    items.retain(|item| is_item_name(&item.name));
     if sorted {
         items.sort_unstable_by(|a, b| a.name.as_bytes().cmp(b.name.as_bytes()));
     }

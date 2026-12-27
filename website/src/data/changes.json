@@ -2,6 +2,17 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\FileTransfer\\Connection::list",
+        "Core\\FileTransfer\\Connection::walk",
+        "Core\\FileTransfer\\Connection::metadata"
+      ],
+      "text": "A listing from an FTP or SFTP server now stops at the `memory` limit while it arrives. Before, a server that sent entries without end could use the memory of the whole process. An entry whose name is `..` or has a `/` is now left out."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:classes/inheritance"
       ],

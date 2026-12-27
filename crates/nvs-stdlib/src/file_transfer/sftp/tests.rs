@@ -43,9 +43,25 @@ pub(in crate::file_transfer) fn serve(
     posix_rename: bool,
     connections: usize,
 ) -> (SocketAddr, Served) {
+    let root = root.to_path_buf();
+    serve_each(connections, move || {
+        let sftp = SftpServer::new(&root);
+        if posix_rename {
+            sftp
+        } else {
+            sftp.without_posix_rename()
+        }
+    })
+}
+
+/// Serves `connections` SSH connections, each with a server that `make` gives: the address and the
+/// thread.
+fn serve_each(
+    connections: usize,
+    make: impl Fn() -> SftpServer + Send + 'static,
+) -> (SocketAddr, Served) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port");
     let address = listener.local_addr().expect("its address");
-    let root = root.to_path_buf();
     let thread = std::thread::spawn(move || {
         let mut last = None;
         for _ in 0..connections {
@@ -55,11 +71,7 @@ pub(in crate::file_transfer) fn serve(
             let mut account = Account::new("ada");
             account.password = Some("hunter2".into());
             let session = Session::new(ServerConfig::new(vec![host_key()]), account);
-            let mut sftp = SftpServer::new(&root);
-            if !posix_rename {
-                sftp = sftp.without_posix_rename();
-            }
-            last = Some(converse(socket, session, sftp));
+            last = Some(converse(socket, session, make()));
         }
         last
     });
@@ -424,6 +436,41 @@ fn a_path_is_joined_to_the_root() {
     assert_eq!(remote("/", "a"), "/a");
     assert_eq!(remote("/srv/in", "a"), "/srv/in/a");
     assert_eq!(remote("/srv/in", ""), "/srv/in");
+}
+
+/// A listing longer than the request's memory limit stops while it arrives, and its folder's handle
+/// is closed. The request holds at most about its limit.
+// covers: Core\FileTransfer\Connection::list
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
+    const LIMIT: usize = 4 << 20;
+    let (_dir, root) = scratch("flood");
+    for number in 0..100 {
+        std::fs::write(root.join(format!("{number:064}")), b"").unwrap();
+    }
+    let (address, thread) = serve_each(1, move || SftpServer::new(&root).with_repeated_names(2000));
+    let mut ctx = Ctx::new(OutputSink::Sink);
+    ctx.set_memory_limit(LIMIT);
+    let mut sftp = Sftp::over(&ctx, server(address), MEMBER).expect("the connection opens");
+    let read = sftp.list(&mut ctx, "", MEMBER).map(drop);
+    assert!(
+        ctx.memory_peak() < 2 * LIMIT,
+        "the request held {} bytes under a limit of {LIMIT}",
+        ctx.memory_peak()
+    );
+    let fault = read.expect_err("a listing past the limit was read whole");
+    assert!(said(&fault).contains("memory limit"), "{fault:?}");
+    // The `CLOSE` goes out with the next call, which the connection still takes.
+    sftp.stat(&mut ctx, "none", MEMBER)
+        .expect("the connection is in step after a stopped listing");
+    drop(sftp);
+    drop(ctx);
+    let served = thread.join().expect("the server").expect("one connection");
+    assert_eq!(served.open_handles(), 0);
 }
 
 /// What one SFTP connection and one transfer hold, on the thread that holds them.

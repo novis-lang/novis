@@ -692,7 +692,11 @@ impl Session {
         }
     }
 
-    /// Every line of the listing `command` sends, `Ok(Err(reply))` when it was refused.
+    /// Gives `each` every line of the listing `command` sends, `Ok(Err(reply))` when it was refused.
+    ///
+    /// What `each` keeps is checked against the request's memory limit after every line
+    /// ([`super::listing_fits`]). A listing stopped there leaves its last reply unread, so the
+    /// session is broken and the next call opens a new one.
     fn listed(
         &mut self,
         server: &Server,
@@ -700,23 +704,29 @@ impl Session {
         path: &str,
         until: Instant,
         member: &str,
-    ) -> Result<Result<Vec<Vec<u8>>, Reply>, Fault> {
+        mut each: impl FnMut(&[u8]),
+    ) -> Result<Result<(), Reply>, Fault> {
         let mut data = match self.transfer(server, command, 0, until, member)? {
             Ok(data) => data,
             Err(reply) => return Ok(Err(reply)),
         };
         let mut lines = Lines::default();
-        let mut out = Vec::new();
         loop {
             match lines.next(&mut data, LISTING_LINE) {
-                Ok(Some(line)) => out.push(line),
+                Ok(Some(line)) => {
+                    each(&line);
+                    if let Err(full) = super::listing_fits(member) {
+                        self.broken = true;
+                        return Err(full);
+                    }
+                }
                 Ok(None) => break,
                 Err(why) => return Err(self.failed("reading a listing", &why, member)),
             }
         }
         drop(data);
         self.finished(path, member)?;
-        Ok(Ok(out))
+        Ok(Ok(()))
     }
 }
 
@@ -1005,7 +1015,10 @@ fn root_of(root: &str) -> String {
 
 impl Ftp {
     /// The listing of `folder`, `None` when the server refused it.
-    fn listing(&self, folder: &str, member: &str) -> Result<Option<Vec<Item>>, Fault> {
+    ///
+    /// Each line is read into its item as it arrives, so no line is kept. Past the request's memory
+    /// limit the fault is the limit's `FATAL`.
+    fn listing(&self, ctx: &Ctx, folder: &str, member: &str) -> Result<Option<Vec<Item>>, Fault> {
         self.with(member, |session, server, until, remote| {
             let target = remote(folder);
             let verb = if session.features.mlst {
@@ -1018,20 +1031,22 @@ impl Ftp {
             } else {
                 format!("{verb} {target}")
             };
-            let lines = match session.listed(server, &command, folder, until, member)? {
-                Ok(lines) => lines,
-                Err(reply) if reply.code == 550 || reply.code == 450 => return Ok(None),
-                Err(reply) => return Err(refused(verb, folder, &reply, member)),
-            };
-            Ok(Some(if session.features.mlst {
-                lines
-                    .iter()
-                    .filter_map(|line| list::fact_line(line))
-                    .collect()
-            } else {
-                list::listing(&lines, SystemTime::now()).items
-            }))
+            let mut read = list::Listing::default();
+            let (mlst, now) = (session.features.mlst, SystemTime::now());
+            let listed = session.listed(server, &command, folder, until, member, |line| {
+                if mlst {
+                    read.items.extend(list::fact_line(line));
+                } else {
+                    read.line(line, now);
+                }
+            })?;
+            match listed {
+                Ok(()) => Ok(Some(read.items)),
+                Err(reply) if reply.code == 550 || reply.code == 450 => Ok(None),
+                Err(reply) => Err(refused(verb, folder, &reply, member)),
+            }
         })
+        .map_err(|fault| ctx.memory_breach().unwrap_or(fault))
     }
 }
 
@@ -1063,8 +1078,8 @@ impl Transport for Ftp {
         session.expect("TYPE I", "", &[200], member).map(drop)
     }
 
-    fn list(&mut self, _ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
-        self.listing(folder, member)?.ok_or_else(|| {
+    fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
+        self.listing(ctx, folder, member)?.ok_or_else(|| {
             io(format!(
                 "{member}: the folder {} does not exist on the server",
                 super::shown(folder)
@@ -1072,7 +1087,7 @@ impl Transport for Ftp {
         })
     }
 
-    fn stat(&mut self, _ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {
+    fn stat(&mut self, ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {
         let (folder, name) = split_last(path);
         if path.is_empty() {
             return Ok(Some(Item {
@@ -1103,7 +1118,7 @@ impl Transport for Ftp {
                 }
             });
         }
-        let Some(items) = self.listing(folder, member)? else {
+        let Some(items) = self.listing(ctx, folder, member)? else {
             return Ok(None);
         };
         let Some(mut item) = items.into_iter().find(|item| item.name == name) else {
