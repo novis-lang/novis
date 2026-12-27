@@ -13644,6 +13644,8 @@
         "test:crates/nvs-server/src/serve.rs::an_upgrade_past_max_open_is_closed_with_1013",
         "test:crates/nvs-server/src/serve.rs::an_event_stream_past_max_open_is_answered_503",
         "test:crates/nvs-server/src/serve.rs::an_event_stream_takes_a_max_open_place_and_gives_it_back",
+        "test:crates/nvs-server/src/serve.rs::a_head_request_for_an_event_stream_starts_no_isolate",
+        "test:crates/nvs-server/src/serve.rs::a_second_event_stream_on_one_connection_leaves_the_first_program_running",
         "test:crates/nvs-server/src/serve.rs::a_connection_that_upgraded_holds_no_place_in_flight",
         "test:crates/nvs-server/src/serve.rs::a_disconnected_request_keeps_its_admission_place_until_it_ends",
         "test:crates/nvs-server/src/serve.rs::a_request_that_panics_or_fails_gives_its_place_in_flight_back"

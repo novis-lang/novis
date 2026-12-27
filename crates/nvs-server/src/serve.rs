@@ -441,7 +441,7 @@ impl Answer {
         )
     }
 
-    /// The same body, held inside the bounds an event stream has of its own: it
+    /// [`Self::stream`], held inside the bounds an event stream has of its own: it
     /// writes `nvs_runtime::sse::KEEPALIVE` rather than letting `write_idle`
     /// close the connection under it, and it ends at the connection's lifetime
     /// however busy it was.
@@ -449,41 +449,38 @@ impl Answer {
     /// The wait is taken rather than the interval, because
     /// `crate::bounds::heartbeat` is the one place the second is derived from
     /// the first and a caller passing its own interval would be a second bound
-    /// beside `rule:concurrency/connection-bounds-are-finite`'s table. Taken
-    /// here rather than at [`Self::stream`] because the two halves of a stream
-    /// are opened before anything knows which door they are for, and the door
-    /// is what decides whether quiet is a fault: [`event_stream`] is the one
-    /// caller. A whole body has no silence to answer for and is handed back as
-    /// it is.
+    /// beside `rule:concurrency/connection-bounds-are-finite`'s table.
     ///
     /// `due_at` is the connection loop's half of the clock, and
     /// `crate::bounds::wake_at` owns why the wake is arranged there rather than
     /// from inside this poll.
     ///
-    /// `place` is the stream's place under `max_open`, which the body holds
-    /// until it is dropped. A whole body drops it at once.
+    /// `place` is the stream's place under `max_open`. Both halves hold it, so
+    /// it comes back once the body is dropped and the isolate has ended.
     #[must_use]
-    pub fn as_an_event_stream(
-        self,
+    pub fn event_stream(
         place: crate::bounds::Slot,
         bounds: &crate::bounds::Connection,
         draining: &Draining,
         write_idle: Duration,
         due_at: crate::bounds::NextBeat,
-    ) -> Self {
-        match self {
-            Self::Streaming { drain, tail, .. } => Self::Streaming {
+    ) -> (stream::Emit, Self) {
+        let place = Rc::new(place);
+        let (emit, drain) = stream::open(bounds.send, bounds.message);
+        let events = emit.holding(Rc::<crate::bounds::Slot>::clone(&place));
+        (
+            events,
+            Self::Streaming {
                 drain,
                 alive: Some(crate::bounds::EventStream::opened(
                     place, bounds, draining, write_idle, due_at,
                 )),
                 cut: None,
                 left: None,
-                tail,
+                tail: None,
                 stopped: false,
             },
-            whole => whole,
-        }
+        )
     }
 
     /// The bytes a whole body carries, empty where it carries none and empty
@@ -1995,14 +1992,16 @@ where
     // `Fn` whose futures outlive the call that made them, and the only thing
     // one of them can hand back is the response.
     //
-    // At most one, because [`nvs_runtime::UpgradeSlot::fill`] refuses a second
-    // upgrade on one request and a request that upgraded answers nothing more
-    // on this connection: `hyper` stops framing at the `101`, so bytes a peer
-    // pipelined behind the handshake are frames and travel with the socket
+    // At most one socket, because `hyper` stops framing at the `101`, so bytes a
+    // peer pipelined behind the handshake are frames and travel with the socket
     // (`crate::socket`'s `Prefixed`) rather than being read as a second
-    // request.
-    let connection_isolate: RefCell<Option<Box<dyn Running>>> = RefCell::new(None);
-    let connection_isolate = &connection_isolate;
+    // request. More than one event stream, because the connection stays open
+    // after a stream met its lifetime, and that stream's program runs until its
+    // next send. Each has a place under `max_open`, which bounds the list, and
+    // [`kept`] joins the ended ones as the next one starts. An empty list
+    // allocates nothing.
+    let connection_isolates: RefCell<Vec<Box<dyn Running>>> = RefCell::new(Vec::new());
+    let connection_isolates = &connection_isolates;
     // `rule:concurrency/a-connection-is-a-root-isolate`'s socket hand-over,
     // waiting for the two things it needs that the
     // request cannot give it: the `101` on the wire, and the descriptor back
@@ -2984,36 +2983,44 @@ where
             // are one call: the writing half goes into the isolate and the
             // reading half is what this connection answers with, so neither can
             // be handed anywhere before both exist.
-            let (events, body) = Answer::stream(&bounds);
+            let (events, body) = Answer::event_stream(
+                place,
+                &bounds,
+                draining,
+                waits.write_idle,
+                Rc::clone(beat_due),
+            );
             let recorded = connection_record(traced, &labelled);
-            match start_event_stream(upgrade, events, recorded, ctx) {
-                // The head goes out here and the events after it, so this
-                // **replaces** whatever the request wrote for itself, for the
-                // reason the upgrade's `101` does: this connection has one response
-                // left and the peer is owed the stream it asked for rather than
-                // a page it stopped reading for.
-                Some(running) => {
-                    answered = event_stream(
-                        body,
-                        place,
-                        &bounds,
-                        draining,
-                        waits.write_idle,
-                        Rc::clone(beat_due),
-                    );
-                    *connection_isolate.borrow_mut() = Some(running);
+            if verb == hyper::Method::HEAD {
+                // The head alone. The body has no exact size, so `hyper` states
+                // no `Content-Length` of zero. No isolate starts:
+                // nothing would read what it sends, so it would run unseen until
+                // its first send.
+                drop((upgrade, events));
+                answered = event_stream(body);
+            } else {
+                match start_event_stream(upgrade, events, recorded, ctx) {
+                    // The head goes out here and the events after it, so this
+                    // **replaces** whatever the request wrote for itself, for the
+                    // reason the upgrade's `101` does: this connection has one response
+                    // left and the peer is owed the stream it asked for rather than
+                    // a page it stopped reading for.
+                    Some(running) => {
+                        answered = event_stream(body);
+                        kept(connection_isolates, running, &mut ctx.borrow_mut());
+                    }
+                    // The *argument* had no meaning on the other side. Not
+                    // reachable through either `upgrade` member, whose own copy
+                    // already accepted this graph once (`nvs_stdlib::socket`'s
+                    // "copied twice per upgrade"), so there is no program to hand
+                    // it back to and no `catch` left to report it in — the request
+                    // that asked for a connection is over. It becomes the
+                    // connection's `500` for the reason the request's refusal
+                    // above does: the peer asked for something this server then
+                    // failed to build, and answering it as though it had succeeded
+                    // is the one thing that would be a lie.
+                    None => answered = failed(),
                 }
-                // The *argument* had no meaning on the other side. Not
-                // reachable through either `upgrade` member, whose own copy
-                // already accepted this graph once (`nvs_stdlib::socket`'s
-                // "copied twice per upgrade"), so there is no program to hand
-                // it back to and no `catch` left to report it in — the request
-                // that asked for a connection is over. It becomes the
-                // connection's `500` for the reason the request's refusal
-                // above does: the peer asked for something this server then
-                // failed to build, and answering it as though it had succeeded
-                // is the one thing that would be a lie.
-                None => answered = failed(),
             }
         }
         // The request took as long as it took — a request's own runtime is
@@ -3242,7 +3249,7 @@ where
         parts,
         upgrade,
         ctx,
-        connection_isolate,
+        connection_isolates,
         bounds,
         draining,
         drain_ends,
@@ -3251,9 +3258,9 @@ where
 }
 
 /// What [`serve_connection`] does once `hyper` has stopped framing requests:
-/// the socket handed to the connection isolate a `101` started, that isolate
-/// joined, and a connection that ended cleanly closed. `parts` is what `hyper`
-/// gave back of the connection, for an upgrade or a clean end.
+/// the socket handed to the connection isolate a `101` started, every connection
+/// isolate joined, and a connection that ended cleanly closed. `parts` is what
+/// `hyper` gave back of the connection, for an upgrade or a clean end.
 ///
 /// Never inlined. Inlined, this frame is part of [`serve_connection`]'s, and
 /// that frame stays on the connection's stack while it waits for each request
@@ -3263,7 +3270,7 @@ fn after_the_drive(
     parts: Option<(ConnectionIo, Bytes)>,
     upgrade: Option<(nvs_runtime::Upgrade, Recorded)>,
     ctx: &RefCell<&mut Ctx>,
-    connection_isolate: &RefCell<Option<Box<dyn Running>>>,
+    connection_isolates: &RefCell<Vec<Box<dyn Running>>>,
     bounds: crate::bounds::Connection,
     draining: &Draining,
     drain_ends: Option<Instant>,
@@ -3327,7 +3334,7 @@ fn after_the_drive(
                 isolate = isolate.recording_connection(trace, route);
             }
             if let Ok(running) = isolate.start(&mut ctx.borrow_mut()) {
-                *connection_isolate.borrow_mut() = Some(running);
+                connection_isolates.borrow_mut().push(running);
             }
         } else {
             peer.refuse();
@@ -3335,7 +3342,7 @@ fn after_the_drive(
     } else if let Some((io, _)) = parts {
         closing = Some(io);
     }
-    // The connection isolate outlives every request on this socket, so this is
+    // A connection isolate outlives every request on this socket, so this is
     // where it is waited for: `hyper` has no more requests to frame, and a
     // connection task that returned here would retire with a live child, which
     // `nvs_host::Scheduler::orphan` cancels. It is the same point for both
@@ -3344,8 +3351,9 @@ fn after_the_drive(
     // "after the connection future" is where its whole life is.
     //
     // The completion is dropped: nothing on this side reads a connection's
-    // answer, and there is no response left to put one in.
-    if let Some(running) = connection_isolate.borrow_mut().take() {
+    // answer, and there is no response left to put one in. The order of the
+    // joins keeps no place longer, because each isolate gives its own back.
+    for running in connection_isolates.take() {
         drop(running.join(&mut ctx.borrow_mut()));
     }
     if let Some(io) = closing {
@@ -3355,6 +3363,22 @@ fn after_the_drive(
         }
         close_after_the_response(io, until);
     }
+}
+
+/// Adds `running`, the isolate of an event stream, to the ones this connection joins at its end,
+/// after it joined those that have ended. So a connection that opens one stream after another
+/// keeps no answer of a program that is over.
+///
+/// Never inlined, for [`start_event_stream`]'s reason.
+#[inline(never)]
+fn kept(isolates: &RefCell<Vec<Box<dyn Running>>>, running: Box<dyn Running>, ctx: &mut Ctx) {
+    let mut isolates = isolates.borrow_mut();
+    // An ended isolate's join does not park (`Running::finished`), so the
+    // borrow is over before anything else runs.
+    for ended in isolates.extract_if(.., |isolate| isolate.finished()) {
+        drop(ended.join(ctx));
+    }
+    isolates.push(running);
 }
 
 /// The upgrading request's trace and route, which a connection's debug record is written under
@@ -3808,24 +3832,15 @@ fn switching(accept: &str) -> Response<Answer> {
 /// constants, and a constant that could not be a header would fail the case
 /// below before it reached a peer.
 ///
-/// **The stream's own bounds are armed here**, which is the first moment there
-/// is a response to arm them on, and `crate::bounds::EventStream` is what they
-/// are. An event stream that sends nothing still has to move a byte before
+/// **The stream's own bounds are in `body`** ([`Answer::event_stream`]), and
+/// `crate::bounds::EventStream` is what they are. An event stream that sends nothing still has to move a byte before
 /// `nvs_config::server::Waits::write_idle` closes the connection it is being
 /// written over, and a stream saying nothing is the ordinary state of one
 /// rather than a fault; and a stream that never goes quiet is closed at the
 /// connection's lifetime regardless. Which of `crate::bounds::Connection`'s
 /// fields an event stream reads, and which one it must not, is that type's.
-fn event_stream(
-    body: Answer,
-    place: crate::bounds::Slot,
-    bounds: &crate::bounds::Connection,
-    draining: &Draining,
-    write_idle: Duration,
-    due_at: crate::bounds::NextBeat,
-) -> Response<Answer> {
-    let mut response =
-        Response::new(body.as_an_event_stream(place, bounds, draining, write_idle, due_at));
+fn event_stream(body: Answer) -> Response<Answer> {
+    let mut response = Response::new(body);
     let headers = response.headers_mut();
     headers.insert(
         header::CONTENT_TYPE,
@@ -5814,6 +5829,27 @@ pub(crate) mod tests {
     where
         H: Fn(Request<Incoming>, Origin, &Record) -> Reply + 'static,
     {
+        upgrade_once_talking(serving, waits, handler, move |socket| {
+            socket
+                .write_all(door.opening(path).as_bytes())
+                .expect("the write failed");
+            let mut seen = String::new();
+            read_until(socket, &needle, &mut seen);
+            seen
+        })
+    }
+
+    /// [`upgrade_once_reading_to`] with the client's whole side named, for a
+    /// case whose client sends something other than one opening of a door.
+    fn upgrade_once_talking<H>(
+        serving: Serving,
+        waits: Waits,
+        handler: impl FnOnce() -> Rc<H> + 'static,
+        talk: impl FnOnce(&mut TcpStream) -> String + Send + 'static,
+    ) -> String
+    where
+        H: Fn(Request<Incoming>, Origin, &Record) -> Reply + 'static,
+    {
         let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
             .expect("the OS refused a port");
         let addr = listener
@@ -5822,11 +5858,7 @@ pub(crate) mod tests {
 
         let client = std::thread::spawn(move || {
             let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
-            socket
-                .write_all(door.opening(path).as_bytes())
-                .expect("the write failed");
-            let mut seen = String::new();
-            read_until(&mut socket, &needle, &mut seen);
+            let seen = talk(&mut socket);
             end_the_loop(addr);
             seen
         });
@@ -17112,16 +17144,18 @@ pub(crate) mod tests {
     static UNCOUNTED: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
     /// `rule:concurrency/connection-bounds-are-finite`: an event stream holds
-    /// a place under `max_open` for as long as its body is open, and gives it
-    /// back when the body is dropped. The case counts against a count of its
-    /// own, so no other case can take the place.
+    /// a place under `max_open` until its body is dropped and the isolate that
+    /// writes it has ended, whichever comes last. The case counts against a
+    /// count of its own, so no other case can take the place.
+    ///
+    /// The writing half stands for the isolate, which has it until its program
+    /// ends. A client that disconnects drops the body alone.
     #[test]
     fn an_event_stream_takes_a_max_open_place_and_gives_it_back() {
         static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let bounds = crate::bounds::Connection::default();
         let place = crate::bounds::Slot::take_from(&COUNT, 1).expect("the count starts empty");
-        let (emit, body) = Answer::stream(&bounds);
-        let body = body.as_an_event_stream(
+        let (emit, body) = Answer::event_stream(
             place,
             &bounds,
             &Draining::detached(),
@@ -17132,11 +17166,109 @@ pub(crate) mod tests {
             crate::bounds::Slot::take_from(&COUNT, 1).is_none(),
             "a second stream found a place while the first one was open"
         );
-        drop(emit);
         drop(body);
         assert!(
+            crate::bounds::Slot::take_from(&COUNT, 1).is_none(),
+            "a client that disconnected gave back the place of a program that still runs"
+        );
+        drop(emit);
+        assert!(
             crate::bounds::Slot::take_from(&COUNT, 1).is_some(),
-            "the stream's place did not come back when its body was dropped"
+            "the stream's place did not come back when both halves were dropped"
+        );
+    }
+
+    /// A `HEAD` for an event stream gets the head that a `GET` gets, and no
+    /// isolate starts: nothing would read what it sends.
+    #[test]
+    fn a_head_request_for_an_event_stream_starts_no_isolate() {
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let handler_said = Rc::clone(&said);
+        let seen = upgrade_once_talking(
+            wide_open(),
+            Waits::default(),
+            move || {
+                upgrade_leaving(
+                    Door::Sse,
+                    String::new(),
+                    handler_said,
+                    say_nothing_for_a_while,
+                )
+            },
+            |socket| {
+                socket
+                    .write_all(b"HEAD /live HTTP/1.1\r\nHost: localhost\r\n\r\n")
+                    .expect("the write failed");
+                let mut seen = String::new();
+                read_until(socket, "\r\n\r\n", &mut seen);
+                seen
+            },
+        );
+        let head = seen.to_ascii_lowercase();
+        assert!(
+            head.starts_with("http/1.1 200")
+                && head.contains("content-type: text/event-stream")
+                && !head.contains("content-length"),
+            "a HEAD did not get the stream's head: {seen}"
+        );
+        assert_eq!(
+            said.borrow().len(),
+            1,
+            "a HEAD started the stream's isolate: {:?}",
+            said.borrow()
+        );
+    }
+
+    /// A stream that met its lifetime leaves the connection open, so a second
+    /// stream may start on it while the first one's program still runs. The
+    /// connection waits for both programs at its end and cancels neither.
+    #[test]
+    fn a_second_event_stream_on_one_connection_leaves_the_first_program_running() {
+        thread_local! {
+            static STARTED: Cell<u32> = const { Cell::new(0) };
+        }
+        fn first_one_waits(_conn: &mut Ctx) -> String {
+            let first = STARTED.get() == 0;
+            STARTED.set(STARTED.get() + 1);
+            if first {
+                format!("first {:?}", nvs_host::sleep(STAYS_OPEN))
+            } else {
+                "second".to_owned()
+            }
+        }
+
+        let said = Rc::new(RefCell::new(Vec::new()));
+        let handler_said = Rc::clone(&said);
+        upgrade_once_talking(
+            wide_open().bounded_by(crate::bounds::Connection {
+                lifetime: Duration::from_millis(1),
+                ..crate::bounds::Connection::default()
+            }),
+            Waits {
+                write_idle: SHORT_WRITE_IDLE,
+                ..Waits::default()
+            },
+            move || upgrade_leaving(Door::Sse, String::new(), handler_said, first_one_waits),
+            |socket| {
+                let mut seen = String::new();
+                for _ in 0..2 {
+                    socket
+                        .write_all(Door::Sse.opening("/live").as_bytes())
+                        .expect("the write failed");
+                    seen.clear();
+                    read_until(socket, &Door::Sse.needle(), &mut seen);
+                }
+                seen
+            },
+        );
+        let said = said.borrow();
+        assert!(
+            said.iter().any(|line| line == "connection second"),
+            "the second stream's program did not run: {said:?}"
+        );
+        assert!(
+            said.iter().any(|line| line == "connection first Elapsed"),
+            "the first stream's program was cancelled: {said:?}"
         );
     }
 
@@ -17237,15 +17369,13 @@ pub(crate) mod tests {
         bounds: &crate::bounds::Connection,
         draining: &Draining,
     ) -> (stream::Emit, Answer) {
-        let (emit, body) = Answer::stream(bounds);
-        let body = body.as_an_event_stream(
+        Answer::event_stream(
             crate::bounds::Slot::take_from(&UNCOUNTED, u64::MAX).expect("a count with no ceiling"),
             bounds,
             draining,
             Waits::default().write_idle,
             Rc::new(Cell::new(None)),
-        );
-        (emit, body)
+        )
     }
 
     /// The frames one poll pass takes off a body, until it parks or ends.

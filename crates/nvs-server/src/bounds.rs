@@ -254,11 +254,13 @@ static OPEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0)
 
 /// One connection's place under [`Connection::max_open`], released on drop.
 ///
-/// Held by [`crate::socket::Framed`] on the WebSocket door and by
-/// [`EventStream`] on the other, so the count falls when the descriptor closes
-/// or the stream's body is dropped, and by no other route. Both doors count
-/// against the one number: an event stream holds a root isolate and a task
-/// stack for as long as a WebSocket does.
+/// Held by [`crate::socket::Framed`] on the WebSocket door, which the
+/// connection's isolate has. An event stream shares its place between
+/// [`EventStream`] and the writing half its isolate has
+/// (`nvs_runtime::stream::Emit::holding`), so the place comes back once the body
+/// is dropped and the isolate has ended. Both doors count against the one
+/// number: an event stream holds a root isolate and a task stack for as long as
+/// a WebSocket does.
 #[derive(Debug)]
 pub struct Slot {
     /// The count this place belongs to, which is [`OPEN`] for every connection
@@ -501,16 +503,18 @@ impl Drop for Heartbeat {
 /// instead, and [`Heartbeat`] is the answer to it.
 ///
 /// **It holds a place under [`Connection::max_open`]**, taken by the door
-/// before the stream's isolate starts and given back when the body is dropped.
+/// before the stream's isolate starts and shared with that isolate. A client
+/// that disconnects drops this body, and the program runs on until its next
+/// send, so the place comes back when the last of the two ends.
 ///
 /// **What it spends**, per `rule:programs/memory-priority`: [`Heartbeat`]'s cell
-/// and two words, one instant beside them and the place's word, per open event
-/// stream, and one relaxed add and sub on the process's count.
+/// and two words, one instant beside them and the place's shared cell, per open
+/// event stream, and one relaxed add and sub on the process's count.
 #[derive(Debug)]
 pub struct EventStream {
-    /// This stream's place under [`Connection::max_open`], held for as long as
-    /// the body is.
-    _place: Slot,
+    /// This stream's place under [`Connection::max_open`], which the isolate
+    /// that writes the stream holds too.
+    _place: Rc<Slot>,
     /// What keeps the connection open under a stream that is saying nothing.
     beat: Heartbeat,
     /// When this stream is closed however busy it has been, which is
@@ -539,11 +543,11 @@ pub struct EventStream {
 impl EventStream {
     /// The bounds a stream opens under: `bounds`' lifetime from now, the beat
     /// derived from the wait its connection writes responses under, and the
-    /// reconnection hint drawn for this stream alone. It holds `place` until it
-    /// is dropped.
+    /// reconnection hint drawn for this stream alone. It holds its share of
+    /// `place` until it is dropped.
     #[must_use]
     pub fn opened(
-        place: Slot,
+        place: Rc<Slot>,
         bounds: &Connection,
         draining: &Draining,
         write_idle: Duration,

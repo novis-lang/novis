@@ -98,6 +98,7 @@ pub fn open(send_timeout: Duration, largest_chunk: usize) -> (Emit, Drain) {
         send_timeout,
         largest_chunk,
         spent: false,
+        _held: None,
     };
     (emit, Drain { wire })
 }
@@ -155,9 +156,23 @@ pub struct Emit {
     /// refuses every later write rather than answering a different reason each
     /// time.
     spent: bool,
+    /// What the server counts this body's writer by ([`Emit::holding`]), and
+    /// `None` for a body nothing counts.
+    _held: Option<Rc<dyn fmt::Debug>>,
 }
 
 impl Emit {
+    /// Keeps `held` until this half is dropped, which is when the isolate that
+    /// writes the body ends. The server gives an event stream's place under
+    /// `max_open` here, because a client that disconnects drops the other half
+    /// alone and the program runs on
+    /// (`rule:concurrency/connection-bounds-are-finite`).
+    #[must_use]
+    pub fn holding(mut self, held: Rc<dyn fmt::Debug>) -> Self {
+        self._held = Some(held);
+        self
+    }
+
     /// Writes one chunk, parking the writing task while the connection still
     /// holds the last one.
     ///

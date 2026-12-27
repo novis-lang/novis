@@ -5207,8 +5207,9 @@ Every path is a `Qual::Sink`, as every `Core\IO` path is. It is a plain classifi
 local path parameter, so a relative string literal is not made absolute against the script's folder:
 a path names a place below the block's root on the server.
 
-- `list(string $folder = ''): Core\FileTransfer\Listing` gives one `Entry` per item, without `.` and
-  `..`, in the server's order, and reads the listing while the loop runs.
+- `list(string $folder = ''): Core\FileTransfer\Listing` gives one `Entry` per item, in the server's
+  order. The whole listing is read at the call. An item named `.` or `..`, or whose name is empty or
+  has a `/`, is left out here and in `walk`, so a server's name never leads out of its folder.
 - `walk(string $folder = ''): Core\FileTransfer\Walk` gives every entry below the folder, depth-first,
   siblings in name order, one folder read per step, as [`core-classes/io-walk-reads-while-the-loop-runs`](core-classes.md#core-classes-io-walk-reads-while-the-loop-runs)
   says of `Core\IO::walk`. A link is reported and never followed.
@@ -5284,7 +5285,9 @@ checked before each step of a transfer.
 **Bounds**, each a named constant with its reason, none an `nvs.toml` key: an FTP reply line at most
 8 KiB, a multi-line reply at most 1 MiB and a listing line at most 64 KiB; an SSH packet and an SFTP
 message at most 256 KiB, OpenSSH's own maximum; the SSH version line and banner at most 64 KiB, as
-`Core\Imap`'s greeting is; a `walk` at most 64 folders deep.
+`Core\Imap`'s greeting is; a `walk` at most 64 folders deep. A listing has no bound of its own. Its
+items are checked against the request's memory limit while they arrive, and past it the request ends
+with that limit's `FATAL`.
 
 **Pipelining.** An SFTP read or write keeps up to 64 requests of 32 KiB in flight, as OpenSSH's `sftp`
 does, so a transfer over a 50 ms link is not one round trip per 32 KiB. A wait counts as a round trip
@@ -5415,7 +5418,11 @@ read that breaks this ends the connection.
 
 **Bounds.** A packet longer than 256 KiB, OpenSSH's own maximum, is refused when its first four bytes
 are read, before a buffer is made for it. At most 64 KiB is read before the server's version line, as
-`Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2).
+`Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2). At most 256
+replies to the server's own requests wait for one key exchange to end (`MAX_WAITING_REPLIES`), and one
+more ends the connection: a server that never sends its `KEXINIT` could otherwise add a reply per
+request until the call's `timeout`. What the client itself sends is not counted there, because the
+layer above bounds it.
 
 **Sign-in** tries what the block holds in the order `publickey`, then `password`, then
 `keyboard-interactive`, which answers each prompt with the password, since many servers offer only

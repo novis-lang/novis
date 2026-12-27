@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Sse::upgrade"
+      ],
+      "text": "An event stream whose client disconnected now counts against `max_open` until its program ends. Before, a client that connected and disconnected again and again could start more programs than `max_open` allows. A `HEAD` request for an event stream now starts no program."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\FileTransfer::open"
       ],
       "text": "An SFTP server can no longer make the memory of the process grow by leaving a key exchange open. The connection now ends after 256 requests from the server that wait for an answer."
