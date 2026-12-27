@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Process::run",
+        "Core\\Process::spawn"
+      ],
+      "text": "`Core\\Process::run` and `Core\\Process::spawn` now check the `memory` limit before they copy the arguments and the environment variables. Before, a call with very long arguments could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

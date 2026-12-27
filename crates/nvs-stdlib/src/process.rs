@@ -778,11 +778,14 @@ fn text<'a>(value: &'a Value, what: &str) -> Result<&'a str, Fault> {
 /// retained. An argv is a handful of short strings, so the copy is not a cost
 /// worth an unsafe lifetime argument.
 ///
+/// One text may be in many elements, and each gets a copy of its own. So the
+/// memory limit is asked for all the copies before the first one.
+///
 /// # Errors
 ///
-/// A `Fault::fatal` for an element that is not text, on the same reading as
-/// [`text`]: the parameter is `array<string>` in [`CLASS`], so a program cannot
-/// reach this.
+/// The memory `FATAL` for copies the request cannot afford. A `Fault::fatal`
+/// for an element that is not text, on the same reading as [`text`]: the
+/// parameter is `array<string>` in [`CLASS`], so a program cannot reach this.
 fn argv_of(value: &Value) -> Result<Vec<String>, Fault> {
     let array = value.array_ptr().ok_or_else(|| {
         Fault::fatal(format!(
@@ -791,11 +794,29 @@ fn argv_of(value: &Value) -> Result<Vec<String>, Fault> {
             value.tag_byte()
         ))
     })?;
-    let mut argv = Vec::new();
+    let (count, bytes) = crate::str::Elements::of(array).fold((0, 0), |(count, bytes), element| {
+        let len = element.as_text().map_or(0, str::len);
+        (count + 1, len.saturating_add(bytes))
+    });
+    let mut argv = room_for(count, bytes)?;
     for element in crate::str::Elements::of(array) {
         argv.push(text(&element, "an argv element")?.to_owned());
     }
     Ok(argv)
+}
+
+/// An empty list with room for `count` items, once the request can afford it
+/// and the `bytes` of text the items copy.
+///
+/// # Errors
+///
+/// The memory `FATAL` when they do not fit.
+fn room_for<T>(count: usize, bytes: usize) -> Result<Vec<T>, Fault> {
+    if count > 0 {
+        let size = count.saturating_mul(size_of::<T>()).saturating_add(bytes);
+        nvs_runtime::affordable(Some(size), RUN_MEMBER)?;
+    }
+    Ok(Vec::with_capacity(count))
 }
 
 /// [`OPTIONS`] read out of a call's flattened arguments — what the door is
@@ -815,12 +836,14 @@ impl Options {
     /// # Errors
     ///
     /// A catchable `RuntimeError` for a `timeout` of zero or less, the class
-    /// and the words `Core\Net\Listener::accept` uses for its own bound. A
-    /// `Fault::fatal` for a wrongly-tagged field, on [`text`]'s reading.
+    /// and the words `Core\Net\Listener::accept` uses for its own bound. The
+    /// memory `FATAL` for a copy the request cannot afford. A `Fault::fatal` for a wrongly-tagged field, on [`text`]'s reading.
     fn of(args: &[Value], member: &str) -> Result<Self, Fault> {
         let given = |at: usize| !matches!(args[at].tag(), Some(Tag::Null));
         let dir = if given(OPTIONS_AT) {
-            Some(text(&args[OPTIONS_AT], "its `workingDirectory`")?.to_owned())
+            let dir = text(&args[OPTIONS_AT], "its `workingDirectory`")?;
+            nvs_runtime::affordable(Some(dir.len()), member)?;
+            Some(dir.to_owned())
         } else {
             None
         };
@@ -937,7 +960,7 @@ fn answered(
 ///
 /// # Errors
 ///
-/// A `Fault::fatal` for a value that is not text, on [`argv_of`]'s reading.
+/// [`argv_of`]'s, for the same reasons.
 fn env_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
     let array = value.array_ptr().ok_or_else(|| {
         Fault::fatal(format!(
@@ -946,7 +969,12 @@ fn env_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
             value.tag_byte()
         ))
     })?;
-    let mut env = Vec::new();
+    let (count, bytes) =
+        crate::str::Entries::of(array).fold((0, 0), |(count, bytes), (name, element)| {
+            let len = element.as_text().map_or(0, str::len) + name.as_bytes().len();
+            (count + 1, len.saturating_add(bytes))
+        });
+    let mut env = room_for(count, bytes)?;
     for (name, element) in crate::str::Entries::of(array) {
         let name = String::from_utf8_lossy(name.as_bytes()).into_owned();
         env.push((name, text(&element, "an `env` value")?.to_owned()));
@@ -983,13 +1011,12 @@ nvs_runtime::nvs_helper! {
                 ],
             ));
         }
-        let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
         let path = Path::new(program);
         let capture = Capture::of(ctx);
         let child = nvs_runtime::capability::exec_with(
             ctx,
             path,
-            &borrowed,
+            &argv,
             &options.launch(),
             RUN_MEMBER,
         )?;
@@ -1496,11 +1523,10 @@ nvs_runtime::nvs_helper! {
             // as an answered `run` files none.
             HeldChild::from_answer(row)
         } else {
-            let borrowed: Vec<&str> = argv.iter().map(String::as_str).collect();
             let child = nvs_runtime::capability::exec_with(
                 ctx,
                 Path::new(program),
-                &borrowed,
+                &argv,
                 &options.launch(),
                 SPAWN_MEMBER,
             )?;
@@ -3174,6 +3200,74 @@ mod tests {
         drop(args);
         drop(answered);
         outcome
+    }
+
+    /// The copies of the arguments and the variables ask the memory limit
+    /// before they are made, and so does the start of the child. The last
+    /// argument is longer than Linux and Windows take, so no child starts
+    /// there. Elsewhere the child is a test binary whose filter matches no test.
+    // covers: Core\Process::run
+    // covers: Core\Process::spawn
+    #[test]
+    #[cfg_attr(miri, ignore = "it starts processes and reads many megabytes")]
+    fn the_copies_of_a_command_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_under;
+
+        const SLACK: usize = 256 << 10;
+        let config = granting("[capabilities.process]\nexec = true\n");
+        let me = std::env::current_exe().expect("a test binary knows its own path");
+        let program =
+            OwnedValue::text(me.to_str().expect("this suite is built under a UTF-8 path"));
+        let long = OwnedValue::text(&"a".repeat(1 << 18));
+        let short = OwnedValue::text("a");
+        let argv = |count: usize, value: &OwnedValue| {
+            let mut array = NvsArray::new();
+            for _ in 0..count {
+                array.append(value.clone().into_raw());
+            }
+            array.append(long.clone().into_raw());
+            OwnedValue::from(array)
+        };
+        let env = |count: usize, value: &OwnedValue| {
+            let mut array = NvsArray::new();
+            for at in 0..count {
+                array.set(
+                    NvsStr::new(format!("k{at}").as_bytes()),
+                    value.clone().into_raw(),
+                );
+            }
+            OwnedValue::from(array)
+        };
+        let mut past = Vec::new();
+        for (what, argv, env) in [
+            ("one text in many arguments", argv(64, &long), None),
+            ("many arguments", argv(1 << 16, &short), None),
+            (
+                "one text in many variables",
+                argv(0, &short),
+                Some(env(64, &long)),
+            ),
+            (
+                "many variables",
+                argv(0, &short),
+                Some(env(1 << 14, &short)),
+            ),
+        ] {
+            let env = env.as_ref().map_or(Value::null(), OwnedValue::get);
+            let args = [program.get(), argv.get(), Value::null(), env, Value::null()];
+            for (member, helper) in [
+                ("run", super::nvs_core_process_run::HELPER),
+                ("spawn", super::nvs_core_process_spawn::HELPER),
+            ] {
+                past.push((
+                    member,
+                    what,
+                    most_past_the_limit_under(&config, helper, &args),
+                ));
+            }
+        }
+        past.retain(|(_, _, past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// What `ctx` holds pending, as `<class>: <message>`.

@@ -601,7 +601,10 @@ nvs_runtime::nvs_helper! {
         let prefix = prefix_of(text_of(args, PREFIX, "prefix", LIST)?, LIST)?;
         let root = root_of(ctx, disk, LIST)?;
 
-        let mut keys: Vec<String> = Vec::new();
+        // The door gives the names in the order of their bytes, which is the
+        // order of the keys. So each goes straight into the array, which asks
+        // the memory limit itself.
+        let mut out = NvsArray::new();
         for entry in nvs_runtime::capability::read_dir(ctx, &root, LIST)? {
             // A name that is not UTF-8 is not a key: the grammar is ASCII.
             let Some(name) = entry.name.to_str() else {
@@ -616,14 +619,8 @@ nvs_runtime::nvs_helper! {
             // listing depend on a path the operator's grant was not written
             // about.
             if entry.kind == nvs_runtime::capability::Kind::File {
-                keys.push(name.to_owned());
+                out.append(Value::text(name));
             }
-        }
-        keys.sort_unstable();
-
-        let mut out = NvsArray::new();
-        for key in &keys {
-            out.append(Value::text(key));
         }
         Ok(Value::array(out))
     }

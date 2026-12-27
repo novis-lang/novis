@@ -13904,6 +13904,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/process.rs",
+      "path": "each copy of the arguments and the variables of a started program is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/process.rs::the_copies_of_a_command_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/random.rs",
       "path": "the slots that a draw from an array keeps beside its result are counted against the memory limit before they are taken",
       "state": "guarded",

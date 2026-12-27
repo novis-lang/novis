@@ -1972,11 +1972,12 @@ pub struct Launch<'a> {
 /// [`exec`]'s, plus a catchable `RuntimeError` for a relative folder, and for a variable whose
 /// name is empty or has a `=` or a NUL in it, or whose value has a NUL in it. The operating
 /// system cannot pass any of those on as written. A variable of the program loader is refused too
-/// where the grant does not cover every program ([`loader_refusal`]).
+/// where the grant does not cover every program ([`loader_refusal`]). The memory `FATAL` where the
+/// request cannot afford the copies the start makes ([`start_size`]).
 pub fn exec_with(
     ctx: &mut Ctx,
     program: &Path,
-    argv: &[&str],
+    argv: &[impl AsRef<str>],
     launch: &Launch<'_>,
     member: &str,
 ) -> Result<Child, Fault> {
@@ -2126,6 +2127,25 @@ fn launch_refusal(program: &Path, launch: &Launch<'_>, member: &str) -> Result<(
     Ok(())
 }
 
+/// The most memory [`start`] uses for a moment to pass `argv` and the environment of `launch` on.
+///
+/// `std` copies each text into the command, and then into the form the system takes. On Windows that
+/// is one text of 16-bit units. It grows by doubling, and each `"` in an argument needs a `\` more.
+/// On Unix it is one more copy of each text. The environment is copied once more on both.
+fn start_size(argv: &[impl AsRef<str>], launch: &Launch<'_>) -> usize {
+    /// How often each byte is in memory at most.
+    const COPIES: usize = if cfg!(windows) { 16 } else { 4 };
+    /// The pointers, lengths and tree nodes of one argument or variable.
+    const ENTRY: usize = 512;
+    let argv = argv.iter().map(|one| one.as_ref().len());
+    let env = launch.env.unwrap_or_default().iter();
+    argv.chain(env.map(|(name, value)| name.len() + value.len()))
+        .fold(ENTRY, |size, bytes| {
+            size.saturating_add(bytes.saturating_mul(COPIES))
+                .saturating_add(ENTRY)
+        })
+}
+
 /// Starts the program at `at`, the resolved path [`exec_with`] has judged, with its three streams
 /// piped. `program` is the path as the caller wrote it: the child's first argument on Unix, and the
 /// path an error names.
@@ -2133,10 +2153,11 @@ fn start(
     ctx: &mut Ctx,
     program: &Path,
     at: &Path,
-    argv: &[&str],
+    argv: &[impl AsRef<str>],
     launch: &Launch<'_>,
     member: &str,
 ) -> Result<Child, Fault> {
+    crate::affordable(Some(start_size(argv, launch)), member)?;
     let mut command = Command::new(at);
     #[cfg(unix)]
     std::os::unix::process::CommandExt::arg0(&mut command, program);
@@ -2168,7 +2189,7 @@ fn start(
     }
     keep_coverage_counters(&mut command);
     command
-        .args(argv)
+        .args(argv.iter().map(|one| one.as_ref()))
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -3410,7 +3431,7 @@ mod tests {
             // The program is missing, so a start that is not refused throws an `IOError`.
             for (ctx, refused) in [(&mut some, loads), (&mut every, false)] {
                 let Err(Fault::Thrown(class, message)) =
-                    super::exec_with(ctx, &program, &[], &launch, MEMBER)
+                    super::exec_with(ctx, &program, &[""; 0], &launch, MEMBER)
                 else {
                     panic!("there is no program at the path");
                 };
