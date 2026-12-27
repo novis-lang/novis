@@ -3124,7 +3124,8 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
             ThrownClass::Logic,
             format!(
                 "{member}: `tlsMinimumVersion` is `\"1.2\"` or `\"1.3\"` — this client implements \
-                 neither TLS 1.0 nor 1.1 — and this call asked for `\"{asked}\"`"
+                 neither TLS 1.0 nor 1.1 — and this call asked for `\"{asked}\"`",
+                asked = nvs_runtime::quoted(asked)
             ),
         ));
     };
@@ -3137,7 +3138,8 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
             ThrownClass::Logic,
             format!(
                 "{member}: `tlsMinimumVersion` can only raise the floor, and `\"{asked}\"` is under \
-                 the `\"{floor}\"` this deployment set in `[tls.client] min_version`"
+                 the `\"{floor}\"` this deployment set in `[tls.client] min_version`",
+                asked = nvs_runtime::quoted(asked)
             ),
         ));
     }
@@ -3483,7 +3485,8 @@ fn named_address(ctx: &Ctx, url: &str, named: &str, member: &str) -> Result<Vec<
             format!(
                 "{member}: `{CONNECT_TO_OPTION}` is the IP address to connect to, and `{named}` \
                  is not one — a name written here would be resolved a second time, which is what \
-                 pinning an address exists to remove"
+                 pinning an address exists to remove",
+                named = nvs_runtime::quoted(named)
             ),
         ));
     }
@@ -3597,7 +3600,8 @@ fn approved(
             format!(
                 "{member}: a `Core\\Http\\Target` already carries the address its laundering \
                  approved, and this call wrote `{CONNECT_TO_OPTION}: \"{named}\"` beside it — the \
-                 two are answers to one question, so the call has not said which it meant"
+                 two are answers to one question, so the call has not said which it meant",
+                named = nvs_runtime::quoted(named)
             ),
         ));
     }
@@ -4072,7 +4076,8 @@ fn quotable(text: &str, what: &str, member: &str) -> Result<(), Fault> {
         return Err(Fault::thrown(format!(
             "{member}: `{text}` is not a {what} this request can carry — a quote or a control \
              byte in it would end the part's own header early, which is a second part the caller \
-             did not write"
+             did not write",
+            text = nvs_runtime::quoted(text)
         )));
     }
     Ok(())
@@ -4730,7 +4735,10 @@ pub fn extension_send(
     if verb.is_empty() || !verb.bytes().all(|byte| byte.is_ascii_uppercase()) {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
-            format!("{named}: `{verb}` is not a method this client sends"),
+            format!(
+                "{named}: `{verb}` is not a method this client sends",
+                verb = nvs_runtime::quoted(verb)
+            ),
         ));
     }
     if body.is_some() && matches!(verb, "GET" | "HEAD") {

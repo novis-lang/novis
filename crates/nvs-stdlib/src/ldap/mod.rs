@@ -507,12 +507,14 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
         .ok_or_else(|| {
             Fault::thrown(format!(
                 "{CONNECT}: this program is running with no configuration, so there is no \
-                 `[ldap.{name}]` block to open"
+                 `[ldap.{name}]` block to open",
+                name = nvs_runtime::quoted(name)
             ))
         })?;
     let block = snapshot.config.ldap.get(name).ok_or_else(|| {
         Fault::thrown(format!(
-            "{CONNECT}: nothing sets `[ldap.{name}]` up, so the name resolves to no block"
+            "{CONNECT}: nothing sets `[ldap.{name}]` up, so the name resolves to no block",
+            name = nvs_runtime::quoted(name)
         ))
     })?;
     // `nvs_config::ldap::validate` accepted these at boot, so the fallbacks
@@ -610,7 +612,10 @@ fn walk(
         if addresses.is_empty() {
             last = Some(nvs_ldap::Error::new(
                 nvs_ldap::Kind::Unavailable,
-                format!("`{}` resolves to no address", url.host),
+                format!(
+                    "`{}` resolves to no address",
+                    nvs_runtime::quoted(&url.host)
+                ),
             ));
         }
         let cleartext = cleartext_granted(ctx, settings.tls, &url.host);

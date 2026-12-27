@@ -4046,7 +4046,8 @@ fn cookies_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
                 ThrownClass::Logic,
                 format!(
                     "Core\\Test::request(): the cookie `{name}` has a `;` in its name or its \
-                     value, or a `=` in its name, so the request would send another cookie"
+                     value, or a `=` in its name, so the request would send another cookie",
+                    name = nvs_runtime::quoted(&name)
                 ),
             ));
         }
@@ -4072,7 +4073,8 @@ fn client_ip_of(value: &Value) -> Result<Option<std::net::IpAddr>, Fault> {
             ThrownClass::Logic,
             format!(
                 "Core\\Test::request(): `clientIp` must be one IPv4 or IPv6 address, and \
-                 `{text}` is not one"
+                 `{text}` is not one",
+                text = nvs_runtime::quoted(text)
             ),
         )
     })
@@ -4090,7 +4092,10 @@ fn scheme_of(value: &Value) -> Result<nvs_runtime::Scheme, Fault> {
         Some("https") => Ok(nvs_runtime::Scheme::Https),
         Some(other) => Err(Fault::thrown_as(
             ThrownClass::Logic,
-            format!("Core\\Test::request(): `scheme` must be \"http\" or \"https\", not `{other}`"),
+            format!(
+                "Core\\Test::request(): `scheme` must be \"http\" or \"https\", not `{other}`",
+                other = nvs_runtime::quoted(other)
+            ),
         )),
     }
 }

@@ -3712,8 +3712,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{ATTRIBUTE_INFO_NAME}::field(): this attribute's payload has no field named \
-                     `{name}` — `fields` is the list it does carry"
-                ),
+                     `{name}` — `fields` is the list it does carry", name = nvs_runtime::quoted(name)),
             ));
         };
         if !every_folded {
@@ -4131,8 +4130,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{CLASS_INFO_NAME}::get(): `{}` has no property named `{name}`",
-                    class_name_of(args[1])
-                ),
+                    class_name_of(args[1]), name = nvs_runtime::quoted(name)),
             ));
         }
         if !visible {
@@ -4203,8 +4201,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{CLASS_INFO_NAME}::set(): `{}` has no property named `{name}`",
-                    class_name_of(args[1])
-                ),
+                    class_name_of(args[1]), name = nvs_runtime::quoted(name)),
             ));
         }
         if !visible {

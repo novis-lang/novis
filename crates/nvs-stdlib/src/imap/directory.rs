@@ -258,7 +258,8 @@ impl Directory {
                 "{member}: `{folder}` is not a folder of `[imap.{}]`. A folder of a directory \
                  block is one directory name, without `/`, `\\`, `:` or `..`. It does not end \
                  with a dot or a space.",
-                self.block
+                self.block,
+                folder = nvs_runtime::quoted(folder)
             )));
         }
         let path = self.root.join(folder);
@@ -269,7 +270,8 @@ impl Directory {
         Err(io(format!(
             "{member}: `[imap.{}]` has no folder `{folder}`: there is no directory {}",
             self.block,
-            path.display()
+            path.display(),
+            folder = nvs_runtime::quoted(folder)
         )))
     }
 }

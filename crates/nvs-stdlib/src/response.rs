@@ -2071,8 +2071,7 @@ nvs_runtime::nvs_helper! {
                 format!(
                     "Core\\Response::sendBytes(): `{media_type}` is not a media type a \
                      `Content-Type` header can carry — a field value is printable ASCII \
-                     and never empty"
-                ),
+                     and never empty", media_type = nvs_runtime::quoted(media_type)),
             ));
         }
         ctx.declare_content_type(media_type);
@@ -2240,8 +2239,7 @@ nvs_runtime::nvs_helper! {
                 format!(
                     "Core\\Response::startStream(): `{media_type}` is not a media type a \
                      `Content-Type` header can carry — a field value is printable ASCII \
-                     and never empty"
-                ),
+                     and never empty", media_type = nvs_runtime::quoted(media_type)),
             ));
         }
         let length = stated_length(&args[1])?;
@@ -2409,7 +2407,8 @@ fn stated_etag(value: &Value) -> Result<Option<String>, Fault> {
             nvs_runtime::ThrownClass::Logic,
             format!(
                 "Core\\Response::startStream(): the etag `{etag}` cannot be sent in an `ETag` header. \
-                 It must be printable ASCII and must not contain `\"`."
+                 It must be printable ASCII and must not contain `\"`.",
+                etag = nvs_runtime::quoted(etag)
             ),
         ));
     }

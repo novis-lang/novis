@@ -1491,8 +1491,7 @@ nvs_runtime::nvs_helper! {
         let address: IpAddr = written.parse().map_err(|_| {
             Fault::thrown(format!(
                 "{MEMBER}: `{written}` is not an IP address. A bind needs an endpoint, and \
-                 a hostname is not one"
-            ))
+                 a hostname is not one", written = nvs_runtime::quoted(written)))
         })?;
         let endpoint = SocketAddr::new(address, port);
         nvs_runtime::capability::require(ctx, Cap::NetListen, Scope::Endpoint(endpoint), MEMBER)?;
@@ -1836,8 +1835,7 @@ nvs_runtime::nvs_helper! {
         let address: IpAddr = written.parse().map_err(|_| {
             Fault::thrown(format!(
                 "{MEMBER}: `{written}` is not an IP address. A bind needs an endpoint, and \
-                 a hostname is not one"
-            ))
+                 a hostname is not one", written = nvs_runtime::quoted(written)))
         })?;
         let endpoint = SocketAddr::new(address, port);
         nvs_runtime::capability::require(ctx, Cap::NetListen, Scope::Endpoint(endpoint), MEMBER)?;

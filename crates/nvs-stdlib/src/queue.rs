@@ -4275,7 +4275,8 @@ fn grants_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
             ThrownClass::Logic,
             format!(
                 "{PUSH}: `grants` names `{name}`, which is no capability — the spelling is the one \
-                 `nvs.toml` grants it under, and a name nothing grants narrows nothing"
+                 `nvs.toml` grants it under, and a name nothing grants narrows nothing",
+                name = nvs_runtime::quoted(name)
             ),
         ),
         GrantRefused::NotHeld(name) => Fault::thrown(format!(
@@ -4358,7 +4359,8 @@ fn limits_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
             ThrownClass::Logic,
             format!(
                 "{PUSH}: `{option}` of `{value}` is not a ceiling this request may set, so it is \
-                 not one it may hand a job\nhelp: `[limits.hard]` is what bounds it"
+                 not one it may hand a job\nhelp: `[limits.hard]` is what bounds it",
+                value = nvs_runtime::quoted(value)
             ),
         )
     })

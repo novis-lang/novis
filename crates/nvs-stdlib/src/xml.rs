@@ -1414,6 +1414,9 @@ const DOCTYPE_REFUSAL: &str = "a document type declaration is not read at all �
                                resolved from an external subset, from an internal subset or from \
                                the network, so there is nothing a `<!DOCTYPE …>` could mean here";
 
+/// The bytes past which a name asks the memory limit before it is copied.
+const LONG_NAME: usize = 1 << 10;
+
 /// Whether `ch` is XML's whitespace — the four characters, and not `char`'s
 /// Unicode answer, which would accept a no-break space as tag separation.
 fn is_space(ch: char) -> bool {
@@ -1438,7 +1441,10 @@ fn is_name_char(ch: char) -> bool {
 /// way to write: a surrogate half, a `NUL`, or a control character other than
 /// the three whitespace ones.
 fn numeric(code: Option<u32>, body: &str) -> Result<char, String> {
-    let refused = format!("`&{body};` names no character a document may hold");
+    let refused = format!(
+        "`&{body};` names no character a document may hold",
+        body = nvs_runtime::quoted(body)
+    );
     let Some(ch) = code.and_then(char::from_u32) else {
         return Err(refused);
     };
@@ -1795,6 +1801,10 @@ impl<'a> Reader<'a> {
                 self.here()
             ));
         }
+        // A short name is within what each step of the parse asks for already.
+        if end > LONG_NAME {
+            self.afford_bytes(end)?;
+        }
         self.pos += end;
         Ok(rest[..end].to_owned())
     }
@@ -1843,7 +1853,8 @@ impl<'a> Reader<'a> {
                     return Err(format!(
                         "`&{body};` is not one of the five predefined entities, and no entity is \
                          resolved from a document type declaration, an internal subset or the \
-                         network"
+                         network",
+                        body = nvs_runtime::quoted(body)
                     ));
                 }
             }
@@ -1873,14 +1884,18 @@ impl<'a> Reader<'a> {
         } else {
             return Err(format!(
                 "attribute `{attr}`'s value must be quoted, and `{}` is not",
-                self.here()
+                self.here(),
+                attr = nvs_runtime::quoted(attr)
             ));
         };
         let mut out = String::new();
         loop {
             let Some(ch) = self.rest().chars().next() else {
                 self.reached();
-                return Err(format!("attribute `{attr}`'s value is never closed"));
+                return Err(format!(
+                    "attribute `{attr}`'s value is never closed",
+                    attr = nvs_runtime::quoted(attr)
+                ));
             };
             if ch == quote {
                 self.pos += ch.len_utf8();
@@ -1888,7 +1903,8 @@ impl<'a> Reader<'a> {
             }
             if ch == '<' {
                 return Err(format!(
-                    "attribute `{attr}`'s value holds a literal `<`, which is written `&lt;`"
+                    "attribute `{attr}`'s value holds a literal `<`, which is written `&lt;`",
+                    attr = nvs_runtime::quoted(attr)
                 ));
             }
             if ch == '&' {
@@ -1938,12 +1954,15 @@ impl<'a> Reader<'a> {
                 return Ok((node, false));
             }
             if self.rest().is_empty() {
-                return Err(format!("`<{}` is never closed", node.name));
+                return Err(format!(
+                    "`<{}` is never closed",
+                    nvs_runtime::quoted(&node.name)
+                ));
             }
             if !spaced {
                 return Err(format!(
                     "`<{}` needs a space before `{}`",
-                    node.name,
+                    nvs_runtime::quoted(&node.name),
                     self.here()
                 ));
             }
@@ -1953,7 +1972,8 @@ impl<'a> Reader<'a> {
             if !self.eat("=") {
                 return Err(format!(
                     "attribute `{attr}` on `{}` needs a value",
-                    node.name
+                    nvs_runtime::quoted(&node.name),
+                    attr = nvs_runtime::quoted(&attr)
                 ));
             }
             self.skip_space();
@@ -1980,7 +2000,8 @@ impl<'a> Reader<'a> {
             if twice {
                 return Err(format!(
                     "attribute `{attr}` is written twice on `{}`",
-                    node.name
+                    nvs_runtime::quoted(&node.name),
+                    attr = nvs_runtime::quoted(&attr)
                 ));
             }
             self.afford_push(&node.attributes, attr.len().saturating_add(value.len()))?;
@@ -2029,7 +2050,7 @@ impl<'a> Reader<'a> {
         if !self.rest().starts_with(is_space) {
             return Err(format!(
                 "processing instruction `{}` needs a space before its data",
-                node.name
+                nvs_runtime::quoted(&node.name)
             ));
         }
         self.skip_space();
@@ -2114,7 +2135,8 @@ impl<'a> Reader<'a> {
         {
             return Err(format!(
                 "the document declares the encoding `{name}`. A reader reads bytes in UTF-8 or \
-                 UTF-16 only. Convert the bytes to UTF-8 with `Core\\Encoding` first"
+                 UTF-16 only. Convert the bytes to UTF-8 with `Core\\Encoding` first",
+                name = nvs_runtime::quoted(name)
             ));
         }
         Ok(())
@@ -2141,16 +2163,23 @@ impl<'a> Reader<'a> {
                 let name = self.name("a closing tag")?;
                 self.skip_space();
                 if !self.eat(">") {
-                    return Err(format!("`</{name}` is never closed"));
+                    return Err(format!(
+                        "`</{name}` is never closed",
+                        name = nvs_runtime::quoted(&name)
+                    ));
                 }
                 let Some(node) = open.pop() else {
-                    return Err(format!("`</{name}>` closes an element nothing opened"));
+                    return Err(format!(
+                        "`</{name}>` closes an element nothing opened",
+                        name = nvs_runtime::quoted(&name)
+                    ));
                 };
                 if node.name != name {
                     return Err(format!(
                         "`<{}>` is closed by `</{name}>`, and an element closes as what it opened \
                          as",
-                        node.name
+                        nvs_runtime::quoted(&node.name),
+                        name = nvs_runtime::quoted(&name)
                     ));
                 }
                 node
@@ -2183,7 +2212,7 @@ impl<'a> Reader<'a> {
             } else if rest.is_empty() {
                 let unclosed = open.last().map_or_else(
                     || "a document needs a root element".to_owned(),
-                    |node| format!("`<{}>` is never closed", node.name),
+                    |node| format!("`<{}>` is never closed", nvs_runtime::quoted(&node.name)),
                 );
                 return Err(unclosed);
             } else {
@@ -2232,7 +2261,10 @@ impl<'a> Reader<'a> {
             if self.rest().is_empty() {
                 self.reached();
                 if let Some(name) = open.innermost() {
-                    return Err(format!("`<{name}>` is never closed"));
+                    return Err(format!(
+                        "`<{name}>` is never closed",
+                        name = nvs_runtime::quoted(&name)
+                    ));
                 }
                 if !*rooted {
                     return Err("a document needs a root element".to_owned());
@@ -2245,7 +2277,10 @@ impl<'a> Reader<'a> {
                     let name = self.name("a closing tag")?;
                     self.skip_space();
                     if !self.eat(">") {
-                        return Err(format!("`</{name}` is never closed"));
+                        return Err(format!(
+                            "`</{name}` is never closed",
+                            name = nvs_runtime::quoted(&name)
+                        ));
                     }
                     open.pop().map(|opened| (opened, name))
                 }) else {
@@ -2258,7 +2293,9 @@ impl<'a> Reader<'a> {
                 if opened != name {
                     return Err(format!(
                         "`<{opened}>` is closed by `</{name}>`, and an element closes as what it \
-                         opened as"
+                         opened as",
+                        opened = nvs_runtime::quoted(&opened),
+                        name = nvs_runtime::quoted(&name)
                     ));
                 }
                 continue;
@@ -3717,7 +3754,8 @@ fn source(
                         .ok_or_else(|| wrong_slot(&NODE, "source", ATTRIBUTES_SLOT, held))?;
                     if !is_name(attribute) {
                         return refused(&format!(
-                            "`{attribute}` is not a name a document can write"
+                            "`{attribute}` is not a name a document can write",
+                            attribute = nvs_runtime::quoted(attribute)
                         ));
                     }
                     carried(value)?;
@@ -3754,7 +3792,10 @@ fn source(
             }
             Kind::ProcessingInstruction => {
                 if !is_name(name) {
-                    return refused(&format!("`{name}` is not a target a document can write"));
+                    return refused(&format!(
+                        "`{name}` is not a target a document can write",
+                        name = nvs_runtime::quoted(name)
+                    ));
                 }
                 if text.contains("?>") {
                     return refused(
@@ -4219,7 +4260,8 @@ fn end_document(receiver: Value) -> Result<Value, Fault> {
     if open > 0 {
         let name = pen.innermost(open)?;
         return pen.refuse(&format!(
-            "`<{name}>` is still open, so the document is not complete"
+            "`<{name}>` is still open, so the document is not complete",
+            name = nvs_runtime::quoted(&name)
         ));
     }
     if !pen.flag(ROOT_SLOT)? {
@@ -4255,7 +4297,10 @@ fn start_element(receiver: Value, name: &str) -> Result<Value, Fault> {
     let pen = Pen::of(receiver, "startElement")?;
     pen.writing()?;
     if !is_name(name) {
-        return pen.refuse(&format!("`{name}` is not a name a document can write"));
+        return pen.refuse(&format!(
+            "`{name}` is not a name a document can write",
+            name = nvs_runtime::quoted(name)
+        ));
     }
     let open = pen.count(OPEN_COUNT_SLOT)?;
     if open == 0 && pen.flag(ROOT_SLOT)? {
@@ -4354,7 +4399,10 @@ fn attribute(receiver: Value, name: &str, value: &str) -> Result<Value, Fault> {
         );
     }
     if !is_name(name) {
-        return pen.refuse(&format!("`{name}` is not a name a document can write"));
+        return pen.refuse(&format!(
+            "`{name}` is not a name a document can write",
+            name = nvs_runtime::quoted(name)
+        ));
     }
     writable(&pen, value)?;
 
@@ -4363,7 +4411,8 @@ fn attribute(receiver: Value, name: &str, value: &str) -> Result<Value, Fault> {
     // `is_name` refuses a leading digit, so no key is read as an integer.
     if pen.array(TAG_NAMES_SLOT)?.get(name.as_bytes()).is_some() {
         return pen.refuse(&format!(
-            "this element already carries an attribute named `{name}`"
+            "this element already carries an attribute named `{name}`",
+            name = nvs_runtime::quoted(name)
         ));
     }
     crate::instance::set_key_in_slot(
@@ -4439,7 +4488,10 @@ fn instruction(receiver: Value, target: &str, data: &str) -> Result<Value, Fault
     let pen = Pen::of(receiver, "writeInstruction")?;
     pen.writing()?;
     if !is_name(target) {
-        return pen.refuse(&format!("`{target}` is not a name a document can write"));
+        return pen.refuse(&format!(
+            "`{target}` is not a name a document can write",
+            target = nvs_runtime::quoted(target)
+        ));
     }
     if target.eq_ignore_ascii_case("xml") {
         return pen.refuse("`xml` is the declaration's own target, which `startDocument` writes");
@@ -4484,7 +4536,10 @@ fn doctype(receiver: Value, name: &str) -> Result<Value, Fault> {
         );
     }
     if !is_name(name) {
-        return pen.refuse(&format!("`{name}` is not a name a document can write"));
+        return pen.refuse(&format!(
+            "`{name}` is not a name a document can write",
+            name = nvs_runtime::quoted(name)
+        ));
     }
     pen.lead(0)?;
     pen.emit("<!DOCTYPE ")?;
@@ -4532,8 +4587,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "{NAME}::writer(): an indent is whitespace, and `{indent}` holds something \
-                     a document would carry as content."
-                ),
+                     a document would carry as content.", indent = nvs_runtime::quoted(indent)),
             ));
         }
         #[expect(clippy::disallowed_methods, reason = "the empty string is UTF-8")]
@@ -4779,6 +4833,38 @@ mod tests {
         assert!(
             peak < limit + (64 << 10),
             "the request held {peak} bytes under a limit of {limit}"
+        );
+    }
+
+    /// An error of a document quotes only the start of a name in it, so a visitor's document with a
+    /// long name does not have a second copy of it in the message.
+    // covers: Core\Xml::parse
+    #[cfg_attr(miri, ignore = "parses megabytes many times")]
+    #[test]
+    fn an_error_of_a_document_does_not_copy_a_long_name() {
+        let long = "n".repeat(2 << 20);
+        let past = [
+            ("closed by another name", format!("<r></{long}>")),
+            ("a name closed too late", format!("<r></{long}")),
+            ("an entity", format!("<r>&{long};</r>")),
+            ("an attribute with no quote", format!("<r {long}=1/>")),
+            (
+                "an encoding",
+                format!("<?xml version=\"1.0\" encoding=\"{long}\"?><r/>"),
+            ),
+        ]
+        .map(|(what, document)| {
+            let document = OwnedValue::text(&document);
+            let past = most_past_the_limit(|ctx| {
+                if let Ok(tree) = call(super::nvs_core_xml_parse::HELPER, ctx, &[document.get()]) {
+                    dropped(tree);
+                }
+            });
+            (what, past)
+        });
+        assert!(
+            past.iter().all(|(_, past)| *past < 64 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

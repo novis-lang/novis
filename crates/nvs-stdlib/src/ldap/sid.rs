@@ -42,7 +42,7 @@ nvs_runtime::nvs_helper! {
         let sid = nvs_ldap::Sid::parse(text).map_err(|error| {
             Fault::thrown_as(
                 ThrownClass::Logic,
-                format!("{member}: `{text}` is not a SID, because {error}"),
+                format!("{member}: `{text}` is not a SID, because {error}", text = nvs_runtime::quoted(text)),
             )
         })?;
         Ok(sid_value(&sid))

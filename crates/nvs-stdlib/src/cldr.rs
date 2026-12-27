@@ -1312,7 +1312,10 @@ fn read_fields(pieces: &[Piece], text: &str) -> Result<Fields, String> {
         match piece {
             Piece::Literal(literal) => {
                 if !text[at..].starts_with(literal.as_str()) {
-                    return Err(format!("expected `{literal}` at offset {at}"));
+                    return Err(format!(
+                        "expected `{literal}` at offset {at}",
+                        literal = nvs_runtime::quoted(literal)
+                    ));
                 }
                 at += literal.len();
             }

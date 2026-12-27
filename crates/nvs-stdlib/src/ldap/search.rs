@@ -100,7 +100,8 @@ fn not_an_attribute(member: &str, name: &str) -> Fault {
         ThrownClass::Logic,
         format!(
             "{member}: `{name}` is not an attribute name. A name starts with a letter and \
-             has only letters, digits and `-`, such as `sAMAccountName`"
+             has only letters, digits and `-`, such as `sAMAccountName`",
+            name = nvs_runtime::quoted(name)
         ),
     )
 }

@@ -72,7 +72,8 @@ fn bad_part(member: &str, attribute: &str, error: nvs_ldap::PartError) -> Fault 
     let message = match error {
         nvs_ldap::PartError::Attribute => format!(
             "{member}: `{attribute}` is not an attribute name. A name starts with a letter and \
-             has only letters, digits and `-`, such as `CN` or `OU`"
+             has only letters, digits and `-`, such as `CN` or `OU`",
+            attribute = nvs_runtime::quoted(attribute)
         ),
         nvs_ldap::PartError::EmptyValue => format!("{member}: the value is empty"),
     };

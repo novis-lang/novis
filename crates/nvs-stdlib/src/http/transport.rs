@@ -2172,7 +2172,8 @@ fn asked(
     let mut request = call.url.as_str().into_client_request().map_err(|why| {
         Fault::thrown(format!(
             "{}: `{}` is not a URL a handshake can be built from — {why}",
-            call.member, call.url
+            call.member,
+            nvs_runtime::quoted(&call.url)
         ))
     })?;
     // Every field goes through the judgement an outbound header line already
@@ -2202,8 +2203,12 @@ fn asked(
 /// A `RuntimeError` naming the field. Unreachable after [`field`], which
 /// refuses everything this does and more.
 fn header_name(name: &str, member: &str) -> Result<HeaderName, Fault> {
-    HeaderName::from_bytes(name.as_bytes())
-        .map_err(|why| Fault::thrown(format!("{member}: `{name}` is not a header name — {why}")))
+    HeaderName::from_bytes(name.as_bytes()).map_err(|why| {
+        Fault::thrown(format!(
+            "{member}: `{name}` is not a header name — {why}",
+            name = nvs_runtime::quoted(name)
+        ))
+    })
 }
 
 /// A header value as `http` holds one — [`header_name`]'s other half.
@@ -2212,8 +2217,12 @@ fn header_name(name: &str, member: &str) -> Result<HeaderName, Fault> {
 ///
 /// A `RuntimeError` naming the field, for [`header_name`]'s reason.
 fn header_value(value: &str, member: &str) -> Result<HeaderValue, Fault> {
-    HeaderValue::from_str(value)
-        .map_err(|why| Fault::thrown(format!("{member}: `{value}` is not a header value — {why}")))
+    HeaderValue::from_str(value).map_err(|why| {
+        Fault::thrown(format!(
+            "{member}: `{value}` is not a header value — {why}",
+            value = nvs_runtime::quoted(value)
+        ))
+    })
 }
 
 /// What a handshake that did not end in a `101` throws.
@@ -2955,7 +2964,8 @@ pub(super) fn judged_field(name: &str, value: &str, member: &str) -> Result<(), 
         return Err(Fault::thrown(format!(
             "{member}: `{name}` is not a header this request can carry — a name or value holding \
              a control byte would end the line early, which is a second request the caller did \
-             not write"
+             not write",
+            name = nvs_runtime::quoted(name)
         )));
     }
     Ok(())

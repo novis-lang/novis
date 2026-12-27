@@ -342,13 +342,15 @@ pub(crate) fn open_named(
         .ok_or_else(|| {
             Fault::thrown(format!(
                 "{named}: this program is running with no configuration at all, so there is \
-                     no `[db.{name}]` block to open"
+                     no `[db.{name}]` block to open",
+                name = nvs_runtime::quoted(name)
             ))
         })?;
     let block = snapshot.config.db.get(name).ok_or_else(|| {
         Fault::thrown(format!(
             "{named}: nothing sets `[db.{name}]` up, so the name resolves to a block an \
-             operator has not written yet"
+             operator has not written yet",
+            name = nvs_runtime::quoted(name)
         ))
     })?;
     // `rule:security/db-pool-reset-is-a-boundary`'s ticket, through the reader that applies the unscoped
@@ -1056,7 +1058,8 @@ fn sqlite_file(
         // would be asked about one file and SQLite would open another.
         return Err(Fault::thrown(format!(
             "{OPEN}: the `path` `{path}` starts with `file:`, so SQLite would read it as a URI. \
-             A program gives the path of the file, without `file:`."
+             A program gives the path of the file, without `file:`.",
+            path = nvs_runtime::quoted(path)
         )));
     }
     let at = nvs_runtime::capability::resolve_for(
@@ -1353,8 +1356,7 @@ nvs_runtime::nvs_helper! {
                     "Core\\Db::quoteIdentifier() takes a bare identifier — a letter or `_`, then \
                      letters, digits or `_` — and `{name}` is not one. `Core\\Db` has no \
                      connection and so no dialect to delimit for, so a name that needs \
-                     delimiting is refused rather than quoted for the wrong backend"
-                ),
+                     delimiting is refused rather than quoted for the wrong backend", name = nvs_runtime::quoted(name)),
             ));
         }
         // `nvs_db::NILADIC_NAMES` is the list and why: written bare, each of

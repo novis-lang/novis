@@ -113,7 +113,10 @@ pub fn rename(ctx: &mut Ctx, key: u64, from: &str, to: &str) -> Result<(), Fault
         nvs_ldap::Dn::parse(text).map_err(|error| {
             Fault::thrown_as(
                 ThrownClass::Logic,
-                format!("{RENAME}: `{text}` is not a DN: {error}"),
+                format!(
+                    "{RENAME}: `{text}` is not a DN: {error}",
+                    text = nvs_runtime::quoted(text)
+                ),
             )
         })
     };
@@ -186,7 +189,8 @@ fn not_writable(member: &str, attribute: &str, what: &str) -> Fault {
         format!(
             "{member}: a value of `{attribute}` is {what}, which LDAP cannot store. Give a \
              `string`, `bytes`, `int`, `bool`, `Uuid`, `Sid`, `Dn`, `Instant`, `Duration` or \
-             flag object, or a list of them"
+             flag object, or a list of them",
+            attribute = nvs_runtime::quoted(attribute)
         ),
     )
 }
@@ -352,7 +356,8 @@ fn attribute_name(value: Value, member: &str) -> Result<String, Fault> {
             ThrownClass::Logic,
             format!(
                 "{member}: `{name}` is not an attribute name. A name starts with a letter and \
-                 has only letters, digits and `-`, such as `sAMAccountName`"
+                 has only letters, digits and `-`, such as `sAMAccountName`",
+                name = nvs_runtime::quoted(name)
             ),
         ));
     }
@@ -565,7 +570,7 @@ nvs_runtime::nvs_helper! {
         if let Some(what) = what {
             return Err(Fault::thrown_as(
                 ThrownClass::Logic,
-                format!("{COMPARE}: the value of `{attribute}` is {what}. Compare one value at a time"),
+                format!("{COMPARE}: the value of `{attribute}` is {what}. Compare one value at a time", attribute = nvs_runtime::quoted(&attribute)),
             ));
         }
         let value = one_encoded(ctx, key, &attribute, args[3], COMPARE)?;

@@ -1857,7 +1857,8 @@ fn named<'e>(entries: &'e [Entry], name: &[u8], member: &str) -> Result<&'e Entr
                 format!(
                     "{member}(): the archive has no entry named \"{wanted}\". \
                      `Core\\Zip::entries()` is the list, and a name is compared whole rather than \
-                     resolved as a path."
+                     resolved as a path.",
+                    wanted = nvs_runtime::quoted(&wanted)
                 ),
             )
         })

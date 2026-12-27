@@ -14164,6 +14164,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/path.rs",
+      "path": "the error of a refused extension quotes only its start",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/path.rs::a_refused_extension_is_not_copied_into_the_error"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/process.rs",
       "path": "each copy of the arguments and the variables of a started program is counted against the memory limit before it is made",
       "state": "guarded",
@@ -14318,6 +14327,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/uri.rs::a_built_query_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "an error of a document quotes only the start of a name in it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::an_error_of_a_document_does_not_copy_a_long_name"
       ]
     },
     {

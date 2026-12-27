@@ -2164,13 +2164,15 @@ fn issued_claims(
     let (issuer, audience) = (asked.issuer, asked.audience);
     if claims.get("iss").and_then(serde_json::Value::as_str) != Some(issuer) {
         return Err(claim_refused(&format!(
-            "its `iss` is not `{issuer}`, which is the issuer this call named"
+            "its `iss` is not `{issuer}`, which is the issuer this call named",
+            issuer = nvs_runtime::quoted(issuer)
         )));
     }
     if !addressed_to(claims, audience) {
         return Err(claim_refused(&format!(
             "its `aud` does not name `{audience}` — or it names several audiences and its \
-             `azp` is not this one"
+             `azp` is not this one",
+            audience = nvs_runtime::quoted(audience)
         )));
     }
     if let Some(want) = asked.typ {

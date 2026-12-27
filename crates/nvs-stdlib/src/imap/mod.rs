@@ -763,7 +763,8 @@ fn reselect(
     }
     Err(io(format!(
         "{member}: the `UIDVALIDITY` of the folder `{folder}` changed from {expected} to \
-         {validity}, so its UIDs name other messages now. Open the folder again."
+         {validity}, so its UIDs name other messages now. Open the folder again.",
+        folder = nvs_runtime::quoted(folder)
     )))
 }
 
@@ -837,7 +838,8 @@ fn block_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Opened, Fault> {
     let Some(host) = read("host") else {
         return Err(Fault::thrown(format!(
             "{member}: no `[imap.{endpoint}]` block sets `host`, so there is no mailbox of that \
-             name to open"
+             name to open",
+            endpoint = nvs_runtime::quoted(endpoint)
         )));
     };
     let Ok(auth) = nvs_config::mail::auth_from(read("auth").as_deref()) else {

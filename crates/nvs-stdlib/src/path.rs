@@ -1092,14 +1092,12 @@ nvs_runtime::nvs_helper! {
             if let Some(undotted) = extension.strip_prefix('.') {
                 return Err(Fault::thrown(format!(
                     "Core\\Path::withExtension(): the extension is written without its dot, so \
-                     `{extension}` should be `{undotted}`"
-                )));
+                     `{extension}` should be `{undotted}`", extension = nvs_runtime::quoted(extension), undotted = nvs_runtime::quoted(undotted))));
             }
             if extension.contains(is_separator) {
                 return Err(Fault::thrown(format!(
                     "Core\\Path::withExtension(): `{extension}` contains a path separator, which \
-                     would make one component into two"
-                )));
+                     would make one component into two", extension = nvs_runtime::quoted(extension))));
             }
         }
 
@@ -1109,8 +1107,7 @@ nvs_runtime::nvs_helper! {
         let Some(name) = names.next_back() else {
             return Err(Fault::thrown(format!(
                 "Core\\Path::withExtension(): `{path}` names no file, so there is no extension to \
-                 set"
-            )));
+                 set", path = nvs_runtime::quoted(path))));
         };
         let more = extension.map_or(0, |extension| extension.len().saturating_add(1));
         let mut out = room_for(path, more, MEMBER)?;
@@ -1985,5 +1982,32 @@ mod tests {
         assert!(result.is_err(), "no folder to name");
         let message = ctx.pending().expect("the throw is pending").into_owned();
         assert!(message.contains("has no folder to name"), "{message}");
+    }
+
+    /// A refused extension is quoted by its start, so a long one is not copied into the message.
+    // covers: Core\Path::withExtension
+    #[cfg_attr(miri, ignore = "reads megabytes 48 times")]
+    #[test]
+    fn a_refused_extension_is_not_copied_into_the_error() {
+        let long = "x".repeat(2 << 20);
+        let name = OwnedValue::text("a.txt");
+        let past = [
+            (name.clone(), OwnedValue::text(&format!(".{long}"))),
+            (name, OwnedValue::text(&format!("{long}/"))),
+            (
+                OwnedValue::text(&"/".repeat(2 << 20)),
+                OwnedValue::text("x"),
+            ),
+        ]
+        .map(|(path, extension)| {
+            most_past_the_limit(
+                super::nvs_core_path_with_extension::HELPER,
+                &[path.get(), extension.get()],
+            )
+        });
+        assert!(
+            past.iter().all(|past| *past < 64 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 }

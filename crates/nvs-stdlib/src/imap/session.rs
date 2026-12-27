@@ -375,7 +375,8 @@ impl<S: Read + Write> Session<S> {
             io(format!(
                 "{member}: {} could not open the folder `{folder}`: {}",
                 self.host,
-                fault_text(&fault)
+                fault_text(&fault),
+                folder = nvs_runtime::quoted(folder)
             ))
         })?;
         validity.ok_or_else(|| {

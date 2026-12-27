@@ -825,7 +825,8 @@ fn endpoint_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Endpoint, Faul
         None => {
             return Err(Fault::thrown(format!(
                 "{member}: no `[mail.{endpoint}]` block sets `host`, so there is no endpoint of \
-                 that name to send through"
+                 that name to send through",
+                endpoint = nvs_runtime::quoted(endpoint)
             )));
         }
     };

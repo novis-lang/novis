@@ -1817,7 +1817,8 @@ fn with_origin(ctx: &nvs_runtime::Ctx, prefix: &str, path: &str) -> HelperResult
         return Err(Fault::thrown(format!(
             "Core\\Router::urlAbsolute(): no origin is configured for this unit, so `{prefix}{path}` \
              has no absolute form. The origin is never taken from a request header, so give \
-             `nvs.toml` an `[[app]] origin`"
+             `nvs.toml` an `[[app]] origin`",
+            path = nvs_runtime::quoted(path)
         )));
     };
     produced(&[origin, prefix, path])
@@ -2392,14 +2393,16 @@ fn check_value_params(
                 return Err(Fault::thrown(format!(
                     "Core\\Router::{member}(): `{key}` is `{text}`. The route of `{}` does not \
                      match that value, so the link would not work",
-                    row.handler()
+                    row.handler(),
+                    text = nvs_runtime::quoted(&text)
                 )));
             }
         } else if !row.queries().iter().any(|query| query.name == key) {
             return Err(Fault::thrown(format!(
                 "Core\\Router::{member}(): `$params` has the key `{key}`. The route of `{}` has \
                  no capture and no `#[Query]` parameter with that name",
-                row.handler()
+                row.handler(),
+                key = nvs_runtime::quoted(&key)
             )));
         }
     }

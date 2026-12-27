@@ -869,7 +869,10 @@ fn client_data(encoded: &[u8], kind: &str, challenge: &[u8], origin: &str) -> Re
         return Err("the challenge is not the one this session was given.".to_owned());
     }
     if text("origin") != Some(origin) {
-        return Err(format!("the origin is not `{origin}`."));
+        return Err(format!(
+            "the origin is not `{origin}`.",
+            origin = nvs_runtime::quoted(origin)
+        ));
     }
     if data.get("crossOrigin").and_then(serde_json::Value::as_bool) == Some(true) {
         return Err("the passkey was used in a frame of another site.".to_owned());
@@ -927,7 +930,10 @@ fn auth_data(bytes: &[u8]) -> Result<AuthData<'_>, String> {
 fn check_auth(auth: &AuthData<'_>, rp_id: &str) -> Result<(), String> {
     let expected = Sha256::digest(rp_id.as_bytes());
     if !bool::from(auth.rp_id_hash.ct_eq(expected.as_slice())) {
-        return Err(format!("the passkey is for another domain than `{rp_id}`."));
+        return Err(format!(
+            "the passkey is for another domain than `{rp_id}`.",
+            rp_id = nvs_runtime::quoted(rp_id)
+        ));
     }
     if auth.flags & USER_PRESENT == 0 {
         return Err("the device did not confirm that the user was present.".to_owned());

@@ -356,8 +356,7 @@ nvs_runtime::nvs_helper! {
                 ThrownClass::Logic,
                 format!(
                     "Core\\Config::get(): `{name}` is a secret setting, so the call must write \
-                     its name as a string literal and the result is a `secret string`"
-                ),
+                     its name as a string literal and the result is a `secret string`", name = nvs_runtime::quoted(name)),
             ));
         }
         // A secret directive's value is a deployment credential, so it needs `env` as

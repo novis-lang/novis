@@ -5,6 +5,22 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Xml::parse",
+        "Core\\Xml\\Reader::read",
+        "Core\\Path::withExtension",
+        "Core\\Html::attributes",
+        "Core\\Response::sendBytes",
+        "Core\\Router::urlAbsolute",
+        "Core\\Ldap\\Sid::parse",
+        "Core\\Zip::read"
+      ],
+      "text": "Many errors of `Core` classes now show at most 64 bytes of a text that they do not accept, such as a name in an XML document. Before, the error contained the whole text. So a long text from a visitor could make a request use several times its size in memory, past the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\IO::within",
         "Core\\IO::exists",
         "Core\\Cap::has",

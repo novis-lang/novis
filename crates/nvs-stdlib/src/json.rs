@@ -2175,7 +2175,7 @@ impl Stack {
         let at = if path.is_empty() {
             "the document".to_owned()
         } else {
-            format!("`{path}`")
+            format!("`{path}`", path = nvs_runtime::quoted(&path))
         };
         Some(refuse(format!(
             "a value that holds itself has no JSON encoding — {at} is a value \

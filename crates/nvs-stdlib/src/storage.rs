@@ -411,7 +411,8 @@ fn root_of(ctx: &Ctx, disk: &str, member: &str) -> Result<PathBuf, Fault> {
         .ok_or_else(|| {
             Fault::thrown(format!(
                 "{member}: no `[storage.{disk}]` block sets `root`, so there is no disk of that \
-                 name to store on"
+                 name to store on",
+                disk = nvs_runtime::quoted(disk)
             ))
         })
 }
@@ -451,7 +452,8 @@ fn key_of<'a>(key: &'a str, member: &str) -> Result<&'a str, Fault> {
     Err(Fault::thrown(format!(
         "{member}: `{key}` is not an object key — one to {MAX_KEY} bytes of ASCII letters, \
          digits, `.`, `-` and `_`, not beginning with a `.`. A key names an object on the disk \
-         and never a path through it, so a separator is refused rather than resolved"
+         and never a path through it, so a separator is refused rather than resolved",
+        key = nvs_runtime::quoted(key)
     )))
 }
 

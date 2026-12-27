@@ -952,7 +952,8 @@ fn write_value(
             format!(
                 "{who}(): {path} nests deeper than {MAX_DEPTH}, which is as deep as a signed \
                  payload goes — a document belongs in one value, as text or as JSON, rather \
-                 than as a tree of its own"
+                 than as a tree of its own",
+                path = nvs_runtime::quoted(path)
             ),
         ));
     }
@@ -1004,7 +1005,8 @@ fn write_value(
                 ThrownClass::Logic,
                 format!(
                     "{who}(): {path} is a class, and a signed payload cannot contain a class. \
-                     Convert it with `as string`."
+                     Convert it with `as string`.",
+                    path = nvs_runtime::quoted(path)
                 ),
             ));
         }
@@ -1016,7 +1018,8 @@ fn write_value(
                      payload holds null, bool, int, uint, float, decimal, string, bytes and \
                      arrays of those, and anything else is signed by writing down what about \
                      it matters",
-                    value.tag().map_or("a value of no type", Tag::describe)
+                    value.tag().map_or("a value of no type", Tag::describe),
+                    path = nvs_runtime::quoted(path)
                 ),
             ));
         }

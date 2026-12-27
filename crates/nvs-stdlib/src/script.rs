@@ -665,7 +665,10 @@ fn output_of(value: &Value) -> Result<Output, Fault> {
         Some("inherit") => Ok(Output::Inherit),
         Some(other) => Err(Fault::thrown_as(
             ThrownClass::Logic,
-            format!("`spawn script`'s `output:` is `'capture'` or `'inherit'`, got `'{other}'`"),
+            format!(
+                "`spawn script`'s `output:` is `'capture'` or `'inherit'`, got `'{other}'`",
+                other = nvs_runtime::quoted(other)
+            ),
         )),
         // Unreachable from source: `nvs_types::expr::isolate`'s
         // `check_spawn_script` checks this option against `string`, so a

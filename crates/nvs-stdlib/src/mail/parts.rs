@@ -763,7 +763,8 @@ pub(super) fn check_cids(used: &[String], parts: &[Part], member: &str) -> Resul
         if !inline.contains(cid.as_str()) {
             return Err(Fault::thrown(format!(
                 "{member}: the HTML uses `cid:{cid}`, and no inline attachment of this message \
-                 has that `src()`. Pass the attachment in `attachments`."
+                 has that `src()`. Pass the attachment in `attachments`.",
+                cid = nvs_runtime::quoted(cid)
             )));
         }
     }

@@ -516,13 +516,15 @@ fn scalar<'a>(value: &'a Value, name: &str) -> Result<Option<Cow<'a, str>>, Faul
         Some(Tag::Object) if value.class_name().as_deref() == Some(MARKUP_NAME) => {
             return Err(logic(format!(
                 "{MEMBER}: the value of `{name}` is a `Core\\Html\\Markup`, which is not \
-                 accepted. Its text can end the attribute. Pass the text as a string."
+                 accepted. Its text can end the attribute. Pass the text as a string.",
+                name = nvs_runtime::quoted(name)
             )));
         }
         _ => {
             return Err(logic(format!(
                 "{MEMBER}: the value of `{name}` must be a string, a number, a bool, null or a \
-                 list of strings."
+                 list of strings.",
+                name = nvs_runtime::quoted(name)
             )));
         }
     };
@@ -543,7 +545,8 @@ fn entries(list: Value, name: &str) -> Result<Vec<Value>, Fault> {
         let entry = array.value_at(slot).unwrap_or_else(Value::null);
         if matches!(entry.tag(), Some(Tag::Bool | Tag::Array)) {
             return Err(logic(format!(
-                "{MEMBER}: a list entry of `{name}` must be a string or null."
+                "{MEMBER}: a list entry of `{name}` must be a string or null.",
+                name = nvs_runtime::quoted(name)
             )));
         }
         if scalar(&entry, name)?.is_some() {
@@ -575,13 +578,15 @@ fn checked_name(name: &str) -> Result<(), Fault> {
     if lower.starts_with("on") {
         return Err(logic(format!(
             "{MEMBER}: the attribute `{name}` is not allowed. Its value runs as JavaScript, and \
-             escaping does not make it safe."
+             escaping does not make it safe.",
+            name = nvs_runtime::quoted(name)
         )));
     }
     if lower == "srcdoc" {
         return Err(logic(format!(
             "{MEMBER}: the attribute `{name}` is not allowed. Its value is a whole HTML \
-             document, and escaping does not make it safe."
+             document, and escaping does not make it safe.",
+            name = nvs_runtime::quoted(name)
         )));
     }
     Ok(())
