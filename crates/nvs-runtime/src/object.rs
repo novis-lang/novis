@@ -294,11 +294,11 @@
 
 use std::alloc::{Layout, alloc, dealloc, handle_alloc_error};
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fmt;
 use std::ptr::NonNull;
 
-use crate::abi::Fault;
+use crate::abi::{DeadlineBatch, Fault};
 use crate::array::ArrayHeader;
 use crate::ctx::Ctx;
 use crate::value::{Tag, Value};
@@ -8494,7 +8494,7 @@ fn write_held_property(
                       inside the allocation and was initialized by `new`"
         )]
         let current = unsafe { *field_ptr(ptr, slot) };
-        if let Err(written) = same_shape(current, value, &mut Vec::new()) {
+        if let Err(written) = same_shape(ctx, current, value)? {
             let held = if current.tag() == Some(Tag::Unset) {
                 "is not set".to_owned()
             } else {
@@ -9023,9 +9023,10 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
     Some(read(unsafe { &*NvsObj::class_of(ptr) }))
 }
 
-/// `Ok` when `value` has `current`'s shape, which is [`write_erased_property`]'s
-/// check for an anonymous object's slot. Otherwise the error describes the
-/// part of `value` that differs, worded as [`SlotCheck::admits`]' is.
+/// `Ok(Ok(()))` when `value` has `current`'s shape, which is
+/// [`write_erased_property`]'s check for an anonymous object's slot. The inner
+/// error describes the part of `value` that differs, worded as
+/// [`SlotCheck::admits`]' is.
 ///
 /// The two have one exact tag, and an unset `current` admits nothing. An
 /// object's class conforms to `current`'s class, and when that class is an
@@ -9041,37 +9042,282 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
 /// An anonymous object that passes is widened ([`Value::widen`]), because the
 /// slot it goes to may have wider field types than its own.
 ///
-/// `seen` holds the pairs of objects already being compared, so a cycle
-/// through anonymous objects ends. A pair is assumed to match while its own
-/// comparison runs, and a failed attempt at one array element takes back what
-/// it pushed.
-fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> Result<(), String> {
+/// **The levels are on the heap and not on the stack.** Both values may come
+/// from a decoded text, and a program may nest an array without end, so a call
+/// per level would overflow the stack and end the process. An element that is
+/// an array or an object is compared with each element of `current` in turn,
+/// and a shared array once per place it is in, so the work can grow faster than
+/// the values. Every comparison is therefore a step of a [`DeadlineBatch`].
+///
+/// **What it spends:** nothing for a scalar. For an array or an anonymous
+/// object, one [`Level`] per level that is open and one entry per pair of
+/// objects, both freed when this returns.
+///
+/// # Errors
+///
+/// The deadline's [`Fault::Fatal`], once it has passed.
+fn same_shape(ctx: &Ctx, current: Value, value: Value) -> Result<Result<(), String>, Fault> {
+    let mut seen = SeenPairs::default();
+    let outer = match entered(current, value, &mut seen) {
+        Ok(Some(level)) => level,
+        Ok(None) => return Ok(Ok(())),
+        Err(written) => return Ok(Err(written)),
+    };
+    let mut steps = DeadlineBatch::new(ctx);
+    let compared = compare_levels(outer, &mut seen, &mut steps);
+    steps.finish(ctx, "a write to a field of an anonymous object")?;
+    Ok(compared)
+}
+
+/// The pairs of objects [`same_shape`] is comparing or found to match, so a
+/// cycle through anonymous objects ends. A pair is assumed to match while its
+/// own comparison runs, and a failed attempt at one array element takes back
+/// what it added.
+#[derive(Default)]
+struct SeenPairs {
+    order: Vec<(usize, usize)>,
+    pairs: HashSet<(usize, usize)>,
+}
+
+impl SeenPairs {
+    /// Adds `pair`, and returns whether it is new.
+    fn add(&mut self, pair: (usize, usize)) -> bool {
+        let new = self.pairs.insert(pair);
+        if new {
+            self.order.push(pair);
+        }
+        new
+    }
+
+    /// Takes back every pair added after the first `len`.
+    fn take_back(&mut self, len: usize) {
+        for pair in self.order.drain(len..) {
+            self.pairs.remove(&pair);
+        }
+    }
+}
+
+/// Two arrays or two anonymous objects that [`same_shape`] is part-way
+/// through: `held` is the model and `written` the value compared with it.
+enum Level {
+    Array {
+        held: Value,
+        written: Value,
+        /// The slot of the element of `written` being compared.
+        item: usize,
+        /// The slot of the element of `held` it is compared with.
+        model: usize,
+        /// How many pairs were seen before this attempt.
+        known: usize,
+        /// One bit per tag of a scalar element of `held`, once one was needed.
+        scalars: Option<u64>,
+    },
+    Object {
+        held: Value,
+        written: Value,
+        /// The index of the next field of `held`.
+        next: usize,
+    },
+}
+
+/// What a [`Level`] needs next.
+enum Step {
+    /// The second value is to be compared with the first.
+    Compare(Value, Value),
+    /// The level is done, with this result.
+    Close(Result<(), String>),
+}
+
+/// The walk of [`same_shape`] from `outer` on. Its result means nothing once
+/// `steps` has stopped.
+fn compare_levels(
+    outer: Level,
+    seen: &mut SeenPairs,
+    steps: &mut DeadlineBatch,
+) -> Result<(), String> {
+    let mut levels = vec![outer];
+    // The result of the comparison the innermost level asked for last.
+    let mut answer = None;
+    while let Some(level) = levels.last_mut() {
+        if steps.stopped() {
+            return Ok(());
+        }
+        match level.step(answer.take(), seen, steps) {
+            Step::Compare(model, item) => match entered(model, item, seen) {
+                Ok(Some(inner)) => levels.push(inner),
+                Ok(None) => answer = Some(Ok(())),
+                Err(written) => answer = Some(Err(written)),
+            },
+            Step::Close(result) => {
+                levels.pop();
+                answer = Some(result);
+            }
+        }
+    }
+    answer.unwrap_or(Ok(()))
+}
+
+impl Level {
+    /// Goes on with this level, given the `answer` to the comparison it asked
+    /// for last.
+    fn step(
+        &mut self,
+        answer: Option<Result<(), String>>,
+        seen: &mut SeenPairs,
+        steps: &mut DeadlineBatch,
+    ) -> Step {
+        match self {
+            Self::Array {
+                held,
+                written,
+                item,
+                model,
+                known,
+                scalars,
+            } => {
+                let (Some(held), Some(written)) = (held.as_array(), written.as_array()) else {
+                    return Step::Close(Ok(()));
+                };
+                let mut refused = None;
+                match answer {
+                    Some(Ok(())) => {
+                        *item += 1;
+                        *model = 0;
+                    }
+                    Some(Err(inner)) => {
+                        seen.take_back(*known);
+                        *model += 1;
+                        refused = Some(inner);
+                    }
+                    None => {}
+                }
+                *known = seen.order.len();
+                while let Some(slot) = written.next_slot(*item) {
+                    *item = slot;
+                    let Some(value) = written.value_at(slot) else {
+                        *item += 1;
+                        continue;
+                    };
+                    let Some(bit) = scalar_bit(value) else {
+                        if let Some(other) = held.next_slot(*model)
+                            && let Some(like) = held.value_at(other)
+                        {
+                            *model = other;
+                            return Step::Compare(like, value);
+                        }
+                        let inner = refused.unwrap_or_else(|| describe_value(value));
+                        return Step::Close(Err(inside("an array holding ", inner)));
+                    };
+                    // A scalar fits where some scalar of `held` has its tag, so
+                    // one pass over `held` answers for every one of them.
+                    let tags = *scalars.get_or_insert_with(|| {
+                        let mut tags = 0;
+                        let mut from = 0;
+                        while let Some(slot) = held.next_slot(from) {
+                            if steps.stopped() {
+                                break;
+                            }
+                            tags |= held.value_at(slot).and_then(scalar_bit).unwrap_or(0);
+                            from = slot + 1;
+                        }
+                        tags
+                    });
+                    if tags & bit == 0 || steps.stopped() {
+                        return Step::Close(Err(inside(
+                            "an array holding ",
+                            describe_value(value),
+                        )));
+                    }
+                    *item += 1;
+                }
+                Step::Close(Ok(()))
+            }
+            Self::Object {
+                held,
+                written,
+                next,
+            } => {
+                let (Some(held), Some(object)) = (held.obj_ptr(), written.obj_ptr()) else {
+                    return Step::Close(Ok(()));
+                };
+                #[expect(
+                    unsafe_code,
+                    reason = "`entered` made this level from two objects that are not null. \
+                              The slot owns a reference to the first and the caller one to \
+                              the second, and no program code runs in this walk, so both are \
+                              live, and a descriptor outlives every instance of it"
+                )]
+                let (held_class, class) =
+                    unsafe { (&*NvsObj::class_of(held), &*NvsObj::class_of(object)) };
+                if let Some(Err(inner)) = answer {
+                    let name = held_class.field_name(*next - 1).unwrap_or_default();
+                    return Step::Close(Err(inside(
+                        &format!("an object whose `{name}` is "),
+                        inner,
+                    )));
+                }
+                while *next < held_class.field_count() {
+                    let index = *next;
+                    *next += 1;
+                    let Some(name) = held_class.field_name(index) else {
+                        continue;
+                    };
+                    let Some(other) = class.field_slot(name, index) else {
+                        return Step::Close(Err(format!("an object with no field `{name}`")));
+                    };
+                    #[expect(
+                        unsafe_code,
+                        reason = "each slot came out of its own object's descriptor, so it is \
+                                  inside that live allocation and was initialized by `new`"
+                    )]
+                    let (model, item) =
+                        unsafe { (*field_ptr(held, index), *field_ptr(object, other)) };
+                    if item.tag() == Some(Tag::Unset) {
+                        return Step::Close(Err(format!("an object with no field `{name}`")));
+                    }
+                    return Step::Compare(model, item);
+                }
+                written.widen();
+                Step::Close(Ok(()))
+            }
+        }
+    }
+}
+
+/// The bit of `value`'s tag where the tag alone decides whether it fits
+/// ([`same_shape`]), and `None` for an array, an object and a class value.
+fn scalar_bit(value: Value) -> Option<u64> {
+    match value.exact_tag()? {
+        Tag::Array | Tag::Object | Tag::Class | Tag::Unset => None,
+        tag => Some(1 << tag as u8),
+    }
+}
+
+/// `inner` with `outer` in front of it. A long `inner` stays as it is, because
+/// a refusal inside thousands of arrays would name each one of them.
+fn inside(outer: &str, inner: String) -> String {
+    if inner.len() > 200 {
+        return inner;
+    }
+    format!("{outer}{inner}")
+}
+
+/// Compares `value` with `current` as far as neither has elements or fields to
+/// compare: `None` when it fits, and the level to go on with when they decide.
+fn entered(current: Value, value: Value, seen: &mut SeenPairs) -> Result<Option<Level>, String> {
     let tag = current.exact_tag();
     if tag != value.exact_tag() || tag == Some(Tag::Unset) {
         return Err(describe_value(value));
     }
-    if let (Some(held), Some(written)) = (current.as_array(), value.as_array()) {
-        let mut from = 0;
-        while let Some(slot) = written.next_slot(from) {
-            if let Some(item) = written.value_at(slot) {
-                let mut found = Err(describe_value(item));
-                let mut at = 0;
-                while let Some(other) = held.next_slot(at) {
-                    let pushed = seen.len();
-                    found = held
-                        .value_at(other)
-                        .map_or(Ok(()), |model| same_shape(model, item, seen));
-                    if found.is_ok() {
-                        break;
-                    }
-                    seen.truncate(pushed);
-                    at = other + 1;
-                }
-                found.map_err(|inner| format!("an array holding {inner}"))?;
-            }
-            from = slot + 1;
-        }
-        return Ok(());
+    if tag == Some(Tag::Array) {
+        return Ok(Some(Level::Array {
+            held: current,
+            written: value,
+            item: 0,
+            model: 0,
+            known: 0,
+            scalars: None,
+        }));
     }
     if let (Some(held), Some(written)) = (current.as_class_desc(), value.as_class_desc()) {
         #[expect(
@@ -9086,16 +9332,16 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
         if held.hides_types() {
             return Err(unknown_types(value));
         }
-        return Ok(());
+        return Ok(None);
     }
     let held = current.obj_ptr().filter(|ptr| !ptr.is_null());
     let written = value.obj_ptr().filter(|ptr| !ptr.is_null());
     let (Some(held), Some(written)) = (held, written) else {
-        return Ok(());
+        return Ok(None);
     };
     let pair = (held as usize, written as usize);
-    if held == written || seen.contains(&pair) {
-        return Ok(());
+    if held == written || seen.pairs.contains(&pair) {
+        return Ok(None);
     }
     #[expect(
         unsafe_code,
@@ -9112,30 +9358,14 @@ fn same_shape(current: Value, value: Value, seen: &mut Vec<(usize, usize)>) -> R
         return Err(unknown_types(value));
     }
     if !held_class.is_shape() {
-        return Ok(());
+        return Ok(None);
     }
-    seen.push(pair);
-    for index in 0..held_class.field_count() {
-        let Some(name) = held_class.field_name(index) else {
-            continue;
-        };
-        let Some(other) = written_class.field_slot(name, index) else {
-            return Err(format!("an object with no field `{name}`"));
-        };
-        #[expect(
-            unsafe_code,
-            reason = "each slot came out of its own object's descriptor, so it is \
-                      inside that live allocation and was initialized by `new`"
-        )]
-        let (model, item) = unsafe { (*field_ptr(held, index), *field_ptr(written, other)) };
-        if item.tag() == Some(Tag::Unset) {
-            return Err(format!("an object with no field `{name}`"));
-        }
-        same_shape(model, item, seen)
-            .map_err(|inner| format!("an object whose `{name}` is {inner}"))?;
-    }
-    value.widen();
-    Ok(())
+    seen.add(pair);
+    Ok(Some(Level::Object {
+        held: current,
+        written: value,
+        next: 0,
+    }))
 }
 
 /// `value` in the words of a refusal, where its types cannot be compared.
@@ -11441,6 +11671,99 @@ mod tests {
         let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
         ctx.set_runtime_error_class(crate::ErrorClass::new(std::sync::Arc::new(table), id));
         ctx
+    }
+
+    /// `leaf` inside `levels` arrays, each with `copies` references to the one
+    /// inside it.
+    fn nested(levels: usize, copies: usize, leaf: Value) -> Value {
+        let mut value = leaf;
+        for _ in 0..levels {
+            let mut outer = crate::NvsArray::new();
+            for key in 0..copies {
+                if key > 0 {
+                    #[expect(unsafe_code, reason = "each entry owns one reference")]
+                    unsafe {
+                        value.retain();
+                    }
+                }
+                outer.set(crate::NvsStr::new(key.to_string().as_bytes()), value);
+            }
+            value = Value::array(outer);
+        }
+        value
+    }
+
+    /// Releases each of `values`, which the test made.
+    fn release_each(values: &[Value]) {
+        for value in values {
+            #[expect(
+                unsafe_code,
+                reason = "the test made each of these and gives it up once"
+            )]
+            unsafe {
+                value.release();
+            }
+        }
+    }
+
+    /// Two arrays nested far past what a stack has room for are compared to
+    /// their last level, and the message for a difference there stays short.
+    #[test]
+    #[cfg_attr(miri, ignore = "compares 100,000 levels")]
+    fn a_shape_nested_without_end_is_compared_on_a_small_stack() {
+        std::thread::Builder::new()
+            .stack_size(256 << 10)
+            .spawn(|| {
+                let ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+                let held = nested(100_000, 1, Value::int(1));
+                let same = nested(100_000, 1, Value::int(2));
+                let other = nested(100_000, 1, Value::null());
+                assert_eq!(same_shape(&ctx, held, same).expect("no deadline"), Ok(()));
+                let refused = same_shape(&ctx, held, other).expect("no deadline");
+                let message = refused.expect_err("`null` is no `int`");
+                assert!(message.starts_with("an array holding "), "{message}");
+                assert!(message.len() < 300, "{message}");
+                release_each(&[held, same, other]);
+            })
+            .expect("a thread")
+            .join()
+            .expect("no stack overflow");
+    }
+
+    /// An array held twice at each of 60 levels has 2^60 paths, so only the
+    /// deadline ends the comparison.
+    #[test]
+    fn a_shape_comparison_stops_at_an_expired_deadline() {
+        let ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+        ctx.expire_deadline();
+        let held = nested(60, 2, Value::int(1));
+        let same = nested(60, 2, Value::int(2));
+        assert!(same_shape(&ctx, held, same).is_err());
+        release_each(&[held, same]);
+    }
+
+    /// An element fits where a later element of the current value has its
+    /// shape, and a refused element is named.
+    #[test]
+    fn an_element_fits_any_element_of_the_current_value() {
+        let ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+        let list = |items: &[Value]| {
+            let mut array = crate::NvsArray::new();
+            for (key, item) in items.iter().enumerate() {
+                array.set(crate::NvsStr::new(key.to_string().as_bytes()), *item);
+            }
+            Value::array(array)
+        };
+        let held = list(&[
+            Value::null(),
+            list(&[Value::null()]),
+            list(&[Value::int(1)]),
+        ]);
+        let fits = list(&[list(&[Value::int(2), Value::int(3)]), Value::null()]);
+        let mixed = list(&[list(&[Value::int(2), Value::null()])]);
+        assert_eq!(same_shape(&ctx, held, fits).expect("no deadline"), Ok(()));
+        assert!(same_shape(&ctx, held, mixed).expect("no deadline").is_err());
+        release_each(&[held, fits, mixed]);
     }
 
     #[test]

@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "A write of a large or deeply nested array to a field of an anonymous object now stops at `cpu_time` and `wall_time`. Before, such a write could keep a server core busy long after `cpu_time`, or end the whole process."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtml",
         "Core\\Markdown::toHtmlEach"
       ],
