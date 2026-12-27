@@ -1,6 +1,24 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "A server whose standard error is closed now continues to accept connections. Before, a client that started a TLS handshake on the HTTP port could stop a server worker."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "On macOS, a client that resets its connection before the server accepts it can no longer stop a server worker."
+    },
+    {
       "kind": "changed",
       "features": [
         "Core\\Http\\Client::get",

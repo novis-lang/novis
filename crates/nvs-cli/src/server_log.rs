@@ -18,6 +18,7 @@ use nvs_runtime::spool::{self, LogSource};
 /// Prints `line` to standard error as the server always has, and writes it to the spool as the
 /// server's own line from `source`. A line that starts `error: `, `warning: ` or `note: ` is at
 /// that level, with the prefix left out of the spool's message, and any other line is `info`.
+/// Where nobody reads standard error any more, the line is lost there and the server goes on.
 pub(crate) fn say(source: LogSource, line: &str) {
     eprintln!("{line}");
     let (level, message) = leveled(line);

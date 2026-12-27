@@ -61,11 +61,11 @@
 //!   the handler ([`crate::cors`]), neither of which a mode changes.
 //! - **The accept loop backs off.** `rule:http-server/the-server-block-is-boot-class`'s last process-wide bound, as
 //!   `rule:http-server/the-accept-loop-backs-off`
-//!   states it: descriptor exhaustion is the one `accept` failure the next
-//!   iteration recovers from, so it is the one this loop waits out instead of
-//!   ending on, and the one it logs once per window instead of once per
-//!   attempt. [`AcceptBackoff`] is both halves and nothing else in this file
-//!   knows the condition. `max_in_flight` is here too: [`crate::admit`] is the
+//!   states it: an `accept` failure that clears on its own, such as descriptor
+//!   exhaustion, is waited out instead of ending the loop, and logged once per
+//!   window instead of once per attempt. [`AcceptBackoff`] is both halves and
+//!   nothing else in this file knows the condition. `max_in_flight` is here
+//!   too: [`crate::admit`] is the
 //!   memory condition and the counter, and the refusal is taken in the service below
 //!   *before* the handler is asked for a [`Reply`], which is the order
 //!   `rule:http-server/max-in-flight-refuses-before-allocating` makes
@@ -3995,11 +3995,11 @@ impl Listening for nvs_host::NvsUnixListener {
 /// # Errors
 ///
 /// The listener's own, which ends the whole loop — a listening socket that
-/// cannot accept is not a condition the next iteration recovers from. The one
-/// exception is descriptor exhaustion, which [`AcceptBackoff`] waits out rather
-/// than returning: it is a condition of the process and of every other core's
-/// listener too, so ending this loop would turn a transient shortage into a
-/// server that stays down after it clears (`rule:http-server/the-accept-loop-backs-off`).
+/// cannot accept is not a condition the next iteration recovers from. The
+/// exceptions are a shortage of descriptors or memory and a failed network of
+/// the new connection, which [`AcceptBackoff`] waits out. None of them is the
+/// listener's own, so ending this loop would leave the server down after they
+/// clear (`rule:http-server/the-accept-loop-backs-off`).
 /// [`nvs_host::NvsListener::accept`] already retries the failures that belong
 /// to one connection rather than to the socket. Also `Other` when this is
 /// called off a task, because there is then no parent to put a connection
@@ -4388,6 +4388,30 @@ const EXHAUSTED: &[i32] = &[10024, 4];
 #[cfg(not(any(unix, windows)))]
 const EXHAUSTED: &[i32] = &[];
 
+/// The other failures of an `accept` that say nothing about the listener:
+/// the system is out of memory for a socket, or the network of the new
+/// connection failed. `accept(2)` of Linux names the second group and tells a
+/// server to try again. In order there: `ENOMEM`, `ENONET`, `EPROTO`,
+/// `ENOPROTOOPT`, `ENETDOWN`, `ENETUNREACH`, `ENOBUFS`, `EHOSTDOWN` and
+/// `EHOSTUNREACH`. `EOPNOTSUPP` is left out, because a socket that is no
+/// listener gives it too.
+#[cfg(target_os = "linux")]
+const PASSING: &[i32] = &[12, 64, 71, 92, 100, 101, 105, 112, 113];
+/// `ENOMEM` and `ENOBUFS`.
+#[cfg(all(unix, not(target_os = "linux")))]
+const PASSING: &[i32] = &[12, 55];
+/// `WSAENETDOWN` and `WSAENOBUFS`.
+#[cfg(windows)]
+const PASSING: &[i32] = &[10050, 10055];
+#[cfg(not(any(unix, windows)))]
+const PASSING: &[i32] = &[];
+
+/// Whether `err` is one of [`PASSING`].
+fn passes_on_its_own(err: &io::Error) -> bool {
+    err.raw_os_error()
+        .is_some_and(|code| PASSING.contains(&code))
+}
+
 /// Whether `err` is the process running out of descriptors rather than anything
 /// about this socket.
 fn out_of_descriptors(err: &io::Error) -> bool {
@@ -4430,16 +4454,20 @@ impl AcceptBackoff {
     /// How long to park after `err`, and the line to log when this is the first
     /// exhaustion in a window.
     ///
-    /// `None` is every failure that is not descriptor exhaustion — which the
-    /// caller ends the loop on, unchanged.
+    /// `None` is every failure that neither [`EXHAUSTED`] nor [`PASSING`]
+    /// names, which the caller ends the loop on, unchanged.
     pub(crate) fn after(
         &mut self,
         err: &io::Error,
         now: Instant,
     ) -> Option<(Duration, Option<String>)> {
-        if !out_of_descriptors(err) {
+        let cause = if out_of_descriptors(err) {
+            "is out of file descriptors"
+        } else if passes_on_its_own(err) {
+            "could not take a connection"
+        } else {
             return None;
-        }
+        };
         let wait = match self.waited {
             None => FIRST_WAIT,
             Some(previous) => (previous * 2).min(LONGEST_WAIT),
@@ -4455,7 +4483,7 @@ impl AcceptBackoff {
         Some((
             wait,
             Some(format!(
-                "the accept loop is out of file descriptors and is backing off \
+                "the accept loop {cause} and is backing off \
                  up to {LONGEST_WAIT:?} an attempt, reporting once per \
                  {REPORT_WINDOW:?}: {err}"
             )),
@@ -15666,6 +15694,30 @@ pub(crate) mod tests {
                 backoff.after(&other, now).is_none(),
                 "the loop would have slept on an error it must end on: {other}"
             );
+        }
+    }
+
+    /// A shortage of memory and a failure of the new connection's network are
+    /// waited out too. Each has the number this platform gives it, and the
+    /// note does not blame descriptors for it.
+    #[test]
+    fn a_failure_that_clears_on_its_own_does_not_end_the_loop() {
+        let numbers: &[i32] = if cfg!(windows) {
+            &[10050, 10055]
+        } else if cfg!(target_os = "linux") {
+            &[12, 64, 71, 92, 100, 101, 105, 112, 113]
+        } else {
+            &[12, 55]
+        };
+        for number in numbers {
+            let mut backoff = AcceptBackoff::default();
+            let err = io::Error::from_raw_os_error(*number);
+            let (wait, note) = backoff
+                .after(&err, Instant::now())
+                .unwrap_or_else(|| panic!("the loop would have ended on: {err}"));
+            assert_eq!(wait, FIRST_WAIT);
+            let note = note.expect("the first failure went unreported");
+            assert!(!note.contains("file descriptors"), "{note}");
         }
     }
 

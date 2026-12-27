@@ -104,6 +104,19 @@ impl Server {
         config: &str,
         files: &[(&str, &[u8])],
     ) -> Self {
+        Self::boot(case, workers, program, config, files, true)
+    }
+
+    /// As [`Server::serving`], with nobody left to read standard error where `heard` is false:
+    /// its pipe closes as soon as the server listens.
+    fn boot(
+        case: &str,
+        workers: u32,
+        program: &str,
+        config: &str,
+        files: &[(&str, &[u8])],
+        heard: bool,
+    ) -> Self {
         let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
             .join(format!("serve-isolation-{case}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
@@ -147,13 +160,18 @@ impl Server {
         let stderr = Arc::new(Mutex::new(String::new()));
         let err_pipe = child.stderr.take().expect("standard error is piped");
         let collected = Arc::clone(&stderr);
-        thread::spawn(move || {
-            for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
-                let mut all = collected.lock();
-                all.push_str(&line);
-                all.push('\n');
-            }
-        });
+        let mut unheard = None;
+        if heard {
+            thread::spawn(move || {
+                for line in BufReader::new(err_pipe).lines().map_while(Result::ok) {
+                    let mut all = collected.lock();
+                    all.push_str(&line);
+                    all.push('\n');
+                }
+            });
+        } else {
+            unheard = Some(err_pipe);
+        }
         let out_pipe = child.stdout.take().expect("standard output is piped");
         let (sent, bound) = crossbeam_channel::unbounded();
         let collected = Arc::clone(&stderr);
@@ -181,6 +199,7 @@ impl Server {
             let said = stderr.lock().clone();
             panic!("`nvs serve` did not start listening within {BOOT:?}: {said}");
         };
+        drop(unheard);
         let addr = addr
             .parse()
             .unwrap_or_else(|error| panic!("`{addr}` is not an address: {error}"));
@@ -228,6 +247,26 @@ impl Drop for Server {
         let _ = self.child.kill();
         let _ = self.child.wait();
         let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
+/// A line the server cannot write to standard error, because its reader is gone, does not end
+/// the accept loop. A TLS handshake on the plain port makes the loop write one, so any client
+/// can cause it.
+#[test]
+fn a_closed_standard_error_does_not_end_the_accept_loop() {
+    let server = Server::boot("unheard", 1, PROGRAM, "", &[], false);
+    for value in 1..=2 {
+        let mut hello = TcpStream::connect(server.addr).expect("the server accepts");
+        hello
+            .set_read_timeout(Some(BOUND))
+            .expect("a read timeout is set");
+        hello
+            .write_all(b"\x16\x03\x01\x00\x05hello")
+            .expect("the handshake is sent");
+        // The server closes it with or without an answer, and a reset is a close too.
+        let _ = hello.read_to_end(&mut Vec::new());
+        Client::connect(server.addr).get(&format!("/?v={value}"));
     }
 }
 

@@ -894,13 +894,20 @@ impl<L: Accepting> NvsAcceptor<L> {
 /// reported. The reset spelling differs by platform — `ECONNABORTED` where the
 /// Unixes report it, `WSAECONNRESET` where Windows does — so both kinds are
 /// named and neither is `#[cfg]`-ed.
+///
+/// macOS reports no error for that peer. Its `accept` gives a socket and an
+/// address of length 0, and `mio` then fails to read the address with an
+/// `InvalidInput` that has no error number. An `EINVAL` from the system has
+/// one, and it is the listener's own failure. Each retry took one connection
+/// off the queue, so it cannot spin.
 fn lost_in_the_backlog(err: &io::Error) -> bool {
-    matches!(
-        err.kind(),
+    match err.kind() {
         io::ErrorKind::Interrupted
-            | io::ErrorKind::ConnectionAborted
-            | io::ErrorKind::ConnectionReset
-    )
+        | io::ErrorKind::ConnectionAborted
+        | io::ErrorKind::ConnectionReset => true,
+        io::ErrorKind::InvalidInput => err.raw_os_error().is_none(),
+        _ => false,
+    }
 }
 
 /// The parking datagram socket — the same four functions, waited on a whole
@@ -2611,6 +2618,96 @@ mod tests {
             Some(0),
             "the listener's registration outlived the task that made it"
         );
+    }
+
+    /// A TCP listener whose first accept fails as `mio`'s does on macOS where
+    /// the queued connection was already reset: the kernel gives a socket and no
+    /// address, so the error is about the address and has no number.
+    struct ResetFirst {
+        listener: mio::net::TcpListener,
+        reset: Cell<bool>,
+    }
+
+    impl ResetFirst {
+        /// An acceptor over a new listener, and a client that waits in its backlog.
+        fn with_a_client() -> (NvsAcceptor<Self>, std::net::TcpStream) {
+            let listener = mio::net::TcpListener::bind(SocketAddr::from(([127, 0, 0, 1], 0)))
+                .expect("the OS refused a port");
+            let addr = listener
+                .local_addr()
+                .expect("a bound listener had no address");
+            let client =
+                std::net::TcpStream::connect(addr).expect("the loopback refused a connection");
+            let acceptor = NvsAcceptor(NvsStream::new(Self {
+                listener,
+                reset: Cell::new(true),
+            }));
+            (acceptor, client)
+        }
+    }
+
+    impl Source for ResetFirst {
+        fn register(
+            &mut self,
+            registry: &mio::Registry,
+            token: mio::Token,
+            interests: Interest,
+        ) -> io::Result<()> {
+            self.listener.register(registry, token, interests)
+        }
+
+        fn reregister(
+            &mut self,
+            registry: &mio::Registry,
+            token: mio::Token,
+            interests: Interest,
+        ) -> io::Result<()> {
+            self.listener.reregister(registry, token, interests)
+        }
+
+        fn deregister(&mut self, registry: &mio::Registry) -> io::Result<()> {
+            self.listener.deregister(registry)
+        }
+    }
+
+    impl Accepting for ResetFirst {
+        type Stream = mio::net::TcpStream;
+        type Peer = SocketAddr;
+
+        fn accept(&self) -> io::Result<(Self::Stream, Self::Peer)> {
+            if self.reset.replace(false) {
+                return Err(io::ErrorKind::InvalidInput.into());
+            }
+            Accepting::accept(&self.listener)
+        }
+    }
+
+    /// A client that resets before it is accepted ends no accept, in the form
+    /// macOS reports it. An invalid argument that the system reports has a
+    /// number, and it still ends the accept.
+    #[test]
+    fn a_reset_connection_with_no_address_is_skipped_by_every_accept() {
+        let (mut listener, client) = ResetFirst::with_a_client();
+        let (_, peer) = listener.accept().expect("`accept` ended on the reset");
+        assert_eq!(Some(peer), client.local_addr().ok());
+
+        let (mut listener, client) = ResetFirst::with_a_client();
+        let (_, peer) = listener
+            .accept_or_woken()
+            .expect("`accept_or_woken` ended on the reset")
+            .expect("a connection was waiting");
+        assert_eq!(Some(peer), client.local_addr().ok());
+
+        let (mut listener, client) = ResetFirst::with_a_client();
+        let Poll::Ready(accepted) = listener.poll_accept() else {
+            panic!("a connection was waiting");
+        };
+        let (_, peer) = accepted.expect("`poll_accept` ended on the reset");
+        assert_eq!(Some(peer), client.local_addr().ok());
+
+        let invalid = io::Error::from_raw_os_error(if cfg!(windows) { 10022 } else { 22 });
+        assert_eq!(invalid.kind(), io::ErrorKind::InvalidInput);
+        assert!(!lost_in_the_backlog(&invalid));
     }
 
     /// The parking half: an accept with nothing to accept suspends, the reactor

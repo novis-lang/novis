@@ -224,6 +224,19 @@ use clap::{Parser as ClapParser, Subcommand};
 use nvs_diagnostics::{Diagnostics, Renderer, SourceMap};
 use nvs_syntax::{check_declarations, parse_file};
 
+/// The standard macro, except that a line that cannot be written is lost and does not panic.
+///
+/// It takes the standard one's name so that every module below uses it. A server outlives the
+/// reader of its standard error, and a client can make it write a line, so a panic there would let
+/// that client end an accept loop. `println!` stays the standard one: a command must not hide that
+/// its output was lost.
+macro_rules! eprintln {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
 mod agent;
 mod api_diff;
 mod ast;

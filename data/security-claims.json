@@ -13677,6 +13677,18 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/serve.rs",
+      "path": "no client ends an accept loop",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/net.rs::a_reset_connection_with_no_address_is_skipped_by_every_accept",
+        "test:crates/nvs-cli/tests/serve_isolation.rs::a_closed_standard_error_does_not_end_the_accept_loop",
+        "test:crates/nvs-server/src/serve.rs::a_failure_that_clears_on_its_own_does_not_end_the_loop",
+        "test:crates/nvs-server/src/serve.rs::descriptor_exhaustion_is_waited_out_and_no_other_failure_is"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src",
       "path": "a loop or an allocation that grows with its input is counted against a limit",
       "state": "unexamined"
