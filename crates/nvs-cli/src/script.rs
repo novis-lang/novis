@@ -1101,8 +1101,8 @@ fn own_wake() -> Option<RemoteWake> {
 fn park_on_core() {
     let resumed = nvs_host::suspend_current(Waiting::ParkedPast(PastWallTime::BlockingJob));
     if !resumed.suspended() {
-        // Unreachable: `own_wake` found a running task. Yielding keeps a wrong
-        // answer a slow loop and not a stopped core.
+        // Only in a panic's unwind, which may not park. The compile ends on a
+        // thread of the pool, so the caller's loop reads its state again.
         std::thread::yield_now();
     }
 }

@@ -511,11 +511,11 @@ impl<T> Posted<T> {
                 // teardown filling the slot. Ending the wait here would return
                 // with work still running on another core.
                 self.awaited.cancel();
-            } else if !resumed.suspended() {
-                // Unreachable in practice: this handle exists, so a task asked
-                // for it and there is a scheduler. Yielding rather than
-                // asserting keeps a hypothetical wrong answer here a slow loop
-                // instead of a killed worker.
+            }
+            if !resumed.suspended() {
+                // Only in a panic's unwind, which may not park: the thread
+                // waits here for the cancelled child's acknowledgement.
+                // [`Self::abandon`] returns before this wait.
                 std::thread::yield_now();
             }
         }
@@ -525,12 +525,12 @@ impl<T> Posted<T> {
     /// return while it is still running.
     ///
     /// [`nvs_runtime::host::Running::abandon`]'s contract, and its one carve-out
-    /// with it: a stack the scheduler is force-unwinding may not park, so the
-    /// cancellation goes out and the wait does not happen. The child dies either
+    /// with it: a stack being unwound, by the scheduler or by a panic, may not
+    /// park, so the cancellation goes out and the wait does not happen. The child dies either
     /// way — what the wait buys is that it has *already* died when this returns.
     pub fn abandon(self) {
         self.awaited.cancel();
-        if self.finished() || nvs_runtime::Teardown::in_progress() {
+        if self.finished() || nvs_runtime::Teardown::in_progress() || std::thread::panicking() {
             return;
         }
         drop(self.collect());

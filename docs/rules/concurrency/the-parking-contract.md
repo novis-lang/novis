@@ -1,4 +1,4 @@
-Five rules govern a task that waits on I/O, and the first two are ordering rules a reader will
+Six rules govern a task that waits on I/O, and the first two are ordering rules a reader will
 otherwise get backwards.
 
 1. **Register, then suspend.** A task tells the reactor what it is waiting for, keyed by its own task
@@ -18,3 +18,6 @@ otherwise get backwards.
    connection or an expired timer from its turn. There is no fourth state.
 5. **One reactor per worker**, not shared. A descriptor a request owns is registered with, and woken
    by, that request's own core — which is what keeps refcounts non-atomic.
+6. **A stack that a panic unwinds never parks.** A `Drop` may call a member that waits. The suspend
+   answers `Resumed::Unwinding` there, and the caller stops waiting. A switch would run other requests
+   in the middle of the unwind. It costs one relaxed load per park.

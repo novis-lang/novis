@@ -955,9 +955,8 @@ where
             reactor::with_current(|reactor| reactor.timers().disarm(me));
         }
         if !resumed.suspended() {
-            // Unreachable in practice: `current_task` answered, so there is a
-            // scheduler. Yielding rather than asserting keeps a hypothetical
-            // wrong answer here a slow loop instead of a killed worker.
+            // Only in a panic's unwind, which may not park. The job ends on a
+            // thread of the pool, so this thread waits for it here.
             std::thread::yield_now();
         }
     }

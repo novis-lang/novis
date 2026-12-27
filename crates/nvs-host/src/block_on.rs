@@ -299,7 +299,7 @@ impl Signal {
     }
 
     /// Waits for something to wake this drive, answering whether it may go on:
-    /// `false` is a cancellation and nothing else.
+    /// `false` is a cancellation or a panic's unwind, which may not park.
     fn park(&self) -> bool {
         self.park_until(None)
     }

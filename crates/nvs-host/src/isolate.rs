@@ -3693,6 +3693,75 @@ pub(crate) mod tests {
         );
     }
 
+    /// The same abandonment from a `Drop` that a panic runs, as a connection
+    /// that panics while its request runs does it. The unwind may not wait, so
+    /// the child is only told to stop there, and it ends with its parent.
+    #[test]
+    fn a_child_abandoned_in_a_panic_ends_with_its_parent_and_not_inside_the_unwind() {
+        struct Held(Rc<Cell<bool>>);
+        impl Drop for Held {
+            fn drop(&mut self) {
+                self.0.set(true);
+            }
+        }
+        /// The connection's `Peer`: it abandons the request as it drops.
+        struct Abandons {
+            running: Option<Box<dyn Running>>,
+            torn: Rc<Cell<bool>>,
+            torn_inside: Rc<Cell<Option<bool>>>,
+        }
+        impl Drop for Abandons {
+            fn drop(&mut self) {
+                self.running.take().expect("dropped once").abandon();
+                self.torn_inside.set(Some(self.torn.get()));
+            }
+        }
+
+        let torn = Rc::new(Cell::new(false));
+        let torn_inside = Rc::new(Cell::new(None));
+        let started = Rc::new(Cell::new(false));
+        let (in_child, read_back) = (Rc::clone(&torn), Rc::clone(&torn));
+        let (observed, running_now) = (Rc::clone(&torn_inside), Rc::clone(&started));
+
+        let mut sched = Scheduler::new();
+        sched.spawn(parent(), TaskRoot::Request, move |parent_ctx| {
+            let program: Program = Box::new(move |_child: &mut Ctx, _args| {
+                running_now.set(true);
+                let _holding = Held(in_child);
+                suspend_current(Waiting::Parked);
+                Value::null()
+            });
+            let _abandons = Abandons {
+                running: Some(
+                    Isolate::new(program, Value::null(), Output::Capture)
+                        .start(parent_ctx)
+                        .expect("a null argument crosses"),
+                ),
+                torn: read_back,
+                torn_inside: observed,
+            };
+            for _ in 0..8 {
+                if started.get() {
+                    break;
+                }
+                suspend_current(Waiting::Yielded);
+            }
+            assert!(started.get(), "the child never got a slice");
+            panic!("from the connection");
+        });
+        let report = sched.run();
+
+        assert_eq!(
+            torn_inside.get(),
+            Some(false),
+            "the child ran inside the unwind of its parent"
+        );
+        assert!(torn.get(), "the child outlived its parent");
+        assert_eq!(report.cancelled, 1, "the child was not torn down");
+        assert_eq!(sched.tracked_tasks(), 0, "the tree kept a dead task");
+        assert_eq!(sched.parked_count(), 0, "a task was left parked");
+    }
+
     /// A child that is cancelled before its first turn never runs its program,
     /// so nothing takes the argument that crossed to it. The task owns it, and
     /// frees it with the rest of what it never used.

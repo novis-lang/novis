@@ -308,19 +308,26 @@ pub enum Resumed {
     /// The caller must stop waiting: this is delivered once, and the task is
     /// expected to reach a safepoint rather than park again.
     Cancelled,
+    /// A panic is unwinding the task's stack, and the call came from a `Drop`
+    /// the unwind runs. Nothing was suspended: a switch there would run other
+    /// tasks in the middle of the unwind, with the thread's panic count still
+    /// raised. The caller must stop waiting, so [`Resumed::cancelled`] holds,
+    /// and [`Resumed::suspended`] does not.
+    Unwinding,
 }
 
 impl Resumed {
     /// Whether the core was actually handed back.
     #[must_use]
     pub fn suspended(self) -> bool {
-        !matches!(self, Self::NotSuspended)
+        !matches!(self, Self::NotSuspended | Self::Unwinding)
     }
 
-    /// Whether the wait ended in a cancellation.
+    /// Whether the caller must stop waiting: the task was cancelled, or a
+    /// panic is unwinding its stack.
     #[must_use]
     pub fn cancelled(self) -> bool {
-        matches!(self, Self::Cancelled)
+        matches!(self, Self::Cancelled | Self::Unwinding)
     }
 }
 
@@ -2166,7 +2173,14 @@ pub fn suspend_current(waiting: Waiting) -> Resumed {
 /// site has one. What travels out in the suspension for [`Task::tree`] is that
 /// tree, or the running task's own ([`Running::tree`]) where the park site has
 /// none.
+///
+/// A stack that a panic is unwinding is never switched away from: the answer
+/// is [`Resumed::Unwinding`], before anything is taken off the thread. It
+/// costs one relaxed load per park.
 fn yield_on(raw: *const (), waiting: Waiting, tree: Option<usize>) -> Resumed {
+    if std::thread::panicking() {
+        return Resumed::Unwinding;
+    }
     // SAFETY: a non-null erased yielder is written in exactly one place —
     // `Scheduler::spawn`'s coroutine body, from `&Yielder` — into the task's
     // `Ctx` and into `RUNNING`, and cleared from both before the body returns. A
@@ -3091,6 +3105,66 @@ mod tests {
                 .expect("the neighbour")
                 .outcome
                 .is_ok()
+        );
+    }
+
+    /// A `Drop` that a panic runs may call a member that waits. The stack it
+    /// stands on is being unwound, so the core stays with it: the wait ends at
+    /// once, and no neighbour runs in the middle of the unwind.
+    #[test]
+    fn a_wait_inside_a_panics_unwind_ends_at_once_and_switches_nothing() {
+        use nvs_runtime::host::Woken;
+        type Answers = (Resumed, Woken, Woken);
+        struct Waits(Rc<RefCell<Vec<&'static str>>>, Rc<Cell<Option<Answers>>>);
+        impl Drop for Waits {
+            fn drop(&mut self) {
+                self.0.borrow_mut().push("unwind starts");
+                let yielded = suspend_current(Waiting::Yielded);
+                // A refused wait may not hold the thread for its clock either.
+                let at = Instant::now() + std::time::Duration::from_secs(1);
+                let slept = crate::timer::park_until(at);
+                let waited = crate::timer::wait_until(at);
+                self.0.borrow_mut().push("unwind ends");
+                self.1.set(Some((yielded, slept, waited)));
+            }
+        }
+
+        let order = Rc::new(RefCell::new(Vec::new()));
+        let answers = Rc::new(Cell::new(None));
+        let guard = Waits(Rc::clone(&order), Rc::clone(&answers));
+        let neighbour = Rc::clone(&order);
+
+        let mut sched = Scheduler::new();
+        let _installed = reactor::install(reactor::Reactor::new().expect("a reactor"));
+        let bad = sched.spawn(ctx(), TaskRoot::Request, move |_| {
+            let _guard = guard;
+            panic!("from a task");
+        });
+        sched.spawn(ctx(), TaskRoot::Request, move |_| {
+            neighbour.borrow_mut().push("neighbour");
+        });
+        let report = reactor::run_until_idle(&mut sched).expect("the loop failed");
+
+        assert_eq!(
+            *order.borrow(),
+            ["unwind starts", "unwind ends", "neighbour"]
+        );
+        let (yielded, slept, waited) = answers.get().expect("the unwind ran to its end");
+        assert!(
+            !yielded.suspended() && yielded.cancelled(),
+            "the caller was not told to stop: {yielded:?}"
+        );
+        assert_eq!((slept, waited), (Woken::Cancelled, Woken::Cancelled));
+        assert_eq!(report.finished, 2);
+        let finished = sched.take_finished();
+        let failed = finished.iter().find(|f| f.id == bad).expect("the panicker");
+        assert!(
+            failed
+                .outcome
+                .as_ref()
+                .expect_err("the panic was contained")
+                .message()
+                .contains("from a task")
         );
     }
 
