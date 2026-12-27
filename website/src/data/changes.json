@@ -5,6 +5,13 @@
       "features": [
         "lang:types/array-t"
       ],
+      "text": "When Novis frees a large array of objects or arrays, it no longer uses extra memory. Before, a request could go past the `memory` limit for a moment while the array was freed."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:types/array-t"
+      ],
       "text": "Before an array with string keys grows, Novis now checks its full new size against the `memory` limit. Before, a large array could use more memory than the limit allows."
     },
     {

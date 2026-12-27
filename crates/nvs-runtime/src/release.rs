@@ -22,9 +22,13 @@
 //! [`Worklist`] keeps its first [`INLINE`] entries in an array on the stack,
 //! and only an entry past those goes to the heap. A linked list of any length
 //! keeps one entry waiting at a time, so freeing one never allocates. An array
-//! of many objects spills once, when it hands over its ninth. **What it
-//! spends:** about 160 bytes of stack per outermost release that reaches zero,
-//! and no heap.
+//! of more than [`INLINE`] slots is one entry too: the containers it was the
+//! last owner of wait in its own store ([`Dying::Rest`]). A list beside the
+//! store would be up to 32 bytes for each of them, taken at the moment a
+//! request at its memory limit gives memory back. **What it spends:** about 160
+//! bytes of stack per outermost release that reaches zero, and no heap. The
+//! store of such an array is freed after its last container, and not before the
+//! first.
 //!
 //! The array is plain safe Rust: an `Option` per entry and a count. No entry
 //! is read past the count, because each is moved out with `take`.
@@ -41,6 +45,9 @@ use crate::value::{Tag, Value};
 pub(crate) enum Dying {
     Object(*mut object::ObjHeader),
     Array(*mut array::ArrayHeader),
+    /// An array that is taken apart already. Its store has only the containers
+    /// that reached zero with it, and at least one.
+    Rest(*mut array::ArrayHeader),
 }
 
 /// How many waiting entries [`Worklist`] keeps on the stack.
@@ -144,6 +151,12 @@ pub(crate) unsafe fn release_value(value: Value) {
             match dying {
                 Dying::Object(ptr) => object::dismantle(ptr, &mut work),
                 Dying::Array(ptr) => array::dismantle(ptr, &mut work),
+                Dying::Rest(ptr) => {
+                    if let Some(next) = array::take_dying(ptr, &mut work) {
+                        dying = next;
+                        continue;
+                    }
+                }
             }
         }
         let Some(next) = work.pop() else {

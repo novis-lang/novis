@@ -11256,6 +11256,84 @@ mod tests {
         crate::abi::OK
     }
 
+    thread_local! {
+        /// The number of each generator [`numbered_unwind`] ran for, in order.
+        static UNWOUND: std::cell::RefCell<Vec<i64>> = const { std::cell::RefCell::new(Vec::new()) };
+    }
+
+    /// A `finally` that writes down the number in its generator's first slot.
+    #[expect(
+        unsafe_code,
+        reason = "the release path passes the generator in argument 0, and it is live"
+    )]
+    unsafe extern "C" fn numbered_unwind(
+        _ctx: *mut Ctx,
+        args: *const Value,
+        _out: *mut Value,
+    ) -> i32 {
+        #[expect(unsafe_code, reason = "argument 0 is a live generator of one slot")]
+        let number = unsafe {
+            (*args)
+                .obj_ptr()
+                .and_then(|ptr| (*field_ptr(ptr, 0)).as_int())
+        };
+        UNWOUND.with_borrow_mut(|seen| seen.push(number.unwrap_or(-1)));
+        crate::abi::OK
+    }
+
+    /// An array of any length frees the objects it was the last owner of from
+    /// its last entry to its first. An object with two entries is freed at the
+    /// place of the later one.
+    #[test]
+    fn an_array_frees_its_objects_from_the_last_to_the_first() {
+        let mut table = ClassTable::new();
+        let generator = table.define("Gen", &["number"], &[]);
+        #[expect(
+            unsafe_code,
+            reason = "the row's address is a function of this test that reads the slots \
+                      the row declares"
+        )]
+        unsafe {
+            table.set_methods(
+                generator,
+                vec![row(
+                    GENERATOR_UNWIND_METHOD,
+                    (numbered_unwind as *const ()).cast(),
+                )],
+            );
+        }
+        for (count, named) in [(3, false), (3, true), (40, false), (40, true)] {
+            let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+            let current = crate::ctx::CurrentCtx::install(&mut ctx);
+            let mut array = NvsArray::new();
+            let mut first = None;
+            for number in 0..count {
+                #[expect(unsafe_code, reason = "the table outlives the objects")]
+                let object = unsafe { NvsObj::new(table.desc(generator)) };
+                object.set_field(0, Value::int(number));
+                if number == 0 {
+                    first = Some(object.clone());
+                }
+                if named {
+                    let key = NvsStr::new(format!("k{number}").as_bytes());
+                    array.set(key, Value::object(object));
+                } else {
+                    array.append(Value::object(object));
+                }
+            }
+            array.set(
+                NvsStr::new(count.to_string().as_bytes()),
+                Value::object(first.expect("the loop made one")),
+            );
+            drop(array);
+            let mut expected = vec![0];
+            expected.extend((1..count).rev());
+            assert_eq!(UNWOUND.take(), expected, "{count} entries, named: {named}");
+            assert_eq!(ctx.live_objects(), 0);
+            drop(current);
+        }
+    }
+
     /// An object waiting on the release worklist has a count of zero and is
     /// still on the live list. A collection in a `finally` that the same
     /// release runs leaves it to the worklist, with everything it reaches.

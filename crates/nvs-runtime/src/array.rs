@@ -3588,7 +3588,8 @@ pub(crate) unsafe fn drop_one(ptr: *mut ArrayHeader) -> bool {
 /// The values are read out of the store itself, so freeing an array allocates
 /// nothing for them. A copy beside the store would be 16 bytes for each entry
 /// of a map, taken at the moment a request at its memory limit gives memory
-/// back.
+/// back. An array of more than [`crate::release::INLINE`] slots also keeps the
+/// containers that wait in its store ([`keep_dying`]).
 ///
 /// # Safety
 ///
@@ -3613,6 +3614,14 @@ pub(crate) unsafe fn dismantle(ptr: *mut ArrayHeader, work: &mut crate::release:
                   allocation; it was produced by `Box::leak` in `NvsArray::new`"
     )]
     let boxed = unsafe { Box::from_raw(ptr) };
+    let slots = boxed.table_mut().slot_end();
+    if slots > crate::release::INLINE {
+        let waiting = keep_dying(&mut boxed.table_mut().shape);
+        if waiting {
+            work.push(crate::release::Dying::Rest(Box::into_raw(boxed)));
+        }
+        return;
+    }
     let shape = std::mem::replace(&mut boxed.table_mut().shape, Shape::Packed(VecDeque::new()));
     let mut step = |value: Value| {
         #[expect(
@@ -3632,6 +3641,102 @@ pub(crate) unsafe fn dismantle(ptr: *mut ArrayHeader, work: &mut crate::release:
             }
         }
     }
+}
+
+/// Drops the reference a dying array owned to each of its values, and keeps in
+/// its store only the containers whose last reference that was, in their order.
+/// Returns whether there is one. The store does not grow. O(n).
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
+fn keep_dying(shape: &mut Shape) -> bool {
+    let reached_zero = |value: Value| {
+        #[expect(
+            unsafe_code,
+            reason = "the array owned exactly one reference to each value it \
+                      held, it is dying, and each value is passed here once"
+        )]
+        let dying = unsafe { crate::release::step_field(value) };
+        dying.is_some()
+    };
+    match shape {
+        Shape::Packed(values) => {
+            let stored = values.make_contiguous();
+            let mut kept = 0usize;
+            for at in 0..stored.len() {
+                let Some(value) = stored.get(at).copied() else {
+                    break;
+                };
+                if reached_zero(value)
+                    && let Some(slot) = stored.get_mut(kept)
+                {
+                    *slot = value;
+                    kept = kept.saturating_add(1);
+                }
+            }
+            values.truncate(kept);
+            !values.is_empty()
+        }
+        Shape::Hashed(hashed) => {
+            // The index has a reference to each key, and no key is read again.
+            hashed.index = Index::default();
+            hashed
+                .entries
+                .retain(|cell| cell.as_ref().is_some_and(|entry| reached_zero(entry.value)));
+            !hashed.entries.is_empty()
+        }
+    }
+}
+
+/// Takes the last waiting container out of an array [`dismantle`] left as
+/// [`crate::release::Dying::Rest`]. The array goes back onto `work` while it has
+/// more, and is freed otherwise.
+///
+/// # Safety
+///
+/// `ptr` must be the array of a [`crate::release::Dying::Rest`] that was just
+/// taken off its worklist, and must not be used after this call.
+#[expect(
+    unsafe_code,
+    reason = "that the pointer came off the worklist is the caller's obligation to state"
+)]
+#[deny(
+    clippy::expect_used,
+    clippy::unwrap_used,
+    clippy::panic,
+    clippy::unreachable,
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects
+)]
+pub(crate) unsafe fn take_dying(
+    ptr: *mut ArrayHeader,
+    work: &mut crate::release::Worklist,
+) -> Option<crate::release::Dying> {
+    #[expect(
+        unsafe_code,
+        reason = "`Box::into_raw` made the pointer, and the worklist was its one owner \
+                  until it gave it to this call"
+    )]
+    let boxed = unsafe { Box::from_raw(ptr) };
+    let (value, more) = match &mut boxed.table_mut().shape {
+        Shape::Packed(values) => (values.pop_back(), !values.is_empty()),
+        Shape::Hashed(hashed) => {
+            let last = hashed.entries.pop().flatten();
+            (last.map(|entry| entry.value), !hashed.entries.is_empty())
+        }
+    };
+    if more {
+        work.push(crate::release::Dying::Rest(Box::into_raw(boxed)));
+    }
+    let value = value?;
+    // Its count is zero already, so it is taken apart and not released again.
+    let object = value.obj_ptr().map(crate::release::Dying::Object);
+    object.or_else(|| value.array_ptr().map(crate::release::Dying::Array))
 }
 
 // ---------------------------------------------------------------------------
@@ -6515,6 +6620,33 @@ mod tests {
         drop(map);
         drop(list);
         assert_eq!(allocated_bytes(), before);
+    }
+
+    /// The containers an array was the last owner of wait in the array's own
+    /// store, so freeing many of them makes no list beside it.
+    #[test]
+    fn freeing_an_array_of_arrays_allocates_nothing() {
+        let live = live_bytes();
+        let shared = list_of(3);
+        let mut list = NvsArray::new();
+        let mut map = NvsArray::new();
+        for at in 0..100 {
+            list.append(Value::array(list_of(2)));
+            list.append(Value::array(shared.clone()));
+            list.append(Value::int(at));
+            let mut inner = NvsArray::new();
+            inner.append(Value::array(list_of(2)));
+            inner.append(Value::text("a stored string"));
+            map.set(key(&format!("name{at}")), Value::array(inner));
+            map.set(key(&format!("text{at}")), Value::text("a stored string"));
+        }
+        let before = allocated_bytes();
+        drop(map);
+        drop(list);
+        assert_eq!(allocated_bytes(), before);
+        assert_eq!(shared.refcount(), 1);
+        drop(shared);
+        assert_eq!(live_bytes(), live);
     }
 
     /// After a refusal an array takes a write into room it has and never grows,
