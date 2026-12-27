@@ -1617,7 +1617,11 @@ impl<'src, 'd> Parser<'src, 'd> {
             if let Some(span) = modifiers_span {
                 self.refuse_modifiers_on_a_member_enum(span);
             }
-            let decl = self.parse_enum_decl_body(start, attributes, None);
+            let Some(decl) =
+                self.parse_nested_decl(out, |p| p.parse_enum_decl_body(start, attributes, None))
+            else {
+                return;
+            };
             out.push(ClassMember {
                 span: start.to(self.last_span),
                 doc: None,
@@ -1634,7 +1638,11 @@ impl<'src, 'd> Parser<'src, 'd> {
         // (`rule:classes/an-extend-block-adds-members-to-a-type`), refused the
         // same way.
         if modifiers_span.is_none() && self.at_extend_decl() {
-            let decl = self.parse_extend_decl_body(start, attributes);
+            let Some(decl) =
+                self.parse_nested_decl(out, |p| p.parse_extend_decl_body(start, attributes))
+            else {
+                return;
+            };
             self.diags.report(
                 Diagnostic::error(
                     code::E_NESTED_TYPE_DECLARATION_UNSUPPORTED,
@@ -1653,10 +1661,14 @@ impl<'src, 'd> Parser<'src, 'd> {
         if (self.at_keyword(Keyword::Class) && !self.at_class_reference())
             || self.at_keyword(Keyword::Interface)
         {
-            let decl = if self.at_keyword(Keyword::Class) {
-                self.finish_class_decl(start, attributes)
-            } else {
-                self.finish_interface_decl(start, attributes)
+            let Some(decl) = self.parse_nested_decl(out, |p| {
+                if p.at_keyword(Keyword::Class) {
+                    p.finish_class_decl(start, attributes)
+                } else {
+                    p.finish_interface_decl(start, attributes)
+                }
+            }) else {
+                return;
             };
             self.diags.report(
                 Diagnostic::error(
@@ -1688,6 +1700,26 @@ impl<'src, 'd> Parser<'src, 'd> {
             span,
             doc: None,
         });
+    }
+
+    /// Runs `body`, which parses a type declared inside a class body, one level
+    /// deeper: such a type has a body of its own, so the two nest without bound.
+    /// At the depth limit it pushes an error member and gives `None`, and the
+    /// loop of the enclosing body goes on by one token.
+    fn parse_nested_decl<T>(
+        &mut self,
+        out: &mut Vec<ClassMember>,
+        body: impl FnOnce(&mut Self) -> T,
+    ) -> Option<T> {
+        let decl = self.guarded(|_| None, |p| Some(body(p)));
+        if decl.is_none() {
+            out.push(ClassMember {
+                span: self.peek().span.shrink_to_start(),
+                doc: None,
+                kind: ClassMemberKind::Error,
+            });
+        }
+        decl
     }
 
     /// PHP's `var $x;` property form, which

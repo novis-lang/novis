@@ -33,7 +33,10 @@ different name; it is the same refusal restated.
 
 A handler that passes request text to `parse` makes the parser reachable by whoever sent the
 request, so its bounds hold at run time as they do at compile time: nesting past 96 levels stops the
-parse with an error, and once it stops, the rest of the input costs at most one step per token. The
+parse with an error, and once it stops, the rest of the input costs at most one step per token. A type
+declared in a class body, a link of a chain and a `tainted` or `secret` each count as a level. The
+parse ends soon after its first error that no trial can undo, and keeps that error alone. It reads
+`memory`, `cpu_time` and `wall_time` before each statement and once per 1,024 tokens. The
 same seed corpus the parser's fuzz target reads is replayed through `Core\Ast::parse`, and a fuzz
 target of its own drives the member with arbitrary input.
 

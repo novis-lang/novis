@@ -465,25 +465,30 @@ const OFFSET_DOC: MethodDoc = MethodDoc {
 /// post-order this recursion builds in.
 ///
 /// Each node is several allocations that ask the budget nothing, and the walk
-/// reaches no poll, so the ceiling is read at every node and the walk stops at
-/// the crossing. That is two thread-local reads per node.
+/// reaches no other poll, so the ceiling is read at every node and `deadline`
+/// counts one step. The walk stops at the crossing. That is two thread-local
+/// reads per node.
 ///
 /// # Errors
 ///
 /// The request's memory breach, once it holds more than its ceiling. It is
 /// read before the nodes built so far are freed, so it names the reading the
-/// request reached.
+/// request reached. Also the `FATAL` of a deadline that passed.
 fn instance_of(
     ctx: &nvs_runtime::Ctx,
     node: &nvs_syntax::walk::Node,
     positions: &mut impl Iterator<Item = (u32, u32, u32)>,
+    deadline: &mut nvs_runtime::DeadlineBatch,
 ) -> Result<Value, Fault> {
     past_ceiling(ctx)?;
+    if deadline.stopped() {
+        nvs_runtime::DeadlineBatch::new(ctx).finish(ctx, "Core\\Ast::parse")?;
+    }
     // Sized once, so a file of many statements is never copied into a
     // doubled backing. The room is asked of the budget.
     let mut children = NvsArray::with_capacity(node.children.len());
     for child in &node.children {
-        children.append(instance_of(ctx, child, positions)?);
+        children.append(instance_of(ctx, child, positions, deadline)?);
     }
     let (line, column, offset) = positions.next().unwrap_or_default();
     Ok(crate::instance::build(
@@ -605,19 +610,22 @@ nvs_runtime::nvs_helper! {
         // The name is what a diagnostic would print for this text, and there
         // is no file behind it — the member is the whole of its provenance.
         // The parser's own tree asks the budget nothing, and is many times
-        // the size of its source. So the parse reads the ceiling before each
-        // statement, and a source too large for the request stops there. The
-        // breach is read at that moment, while the tree is still held, so it
-        // names the reading the request reached.
+        // the size of its source. So the parse reads the ceiling and the
+        // deadline before each statement and once per batch of tokens, and a
+        // source too large for the request stops there. The breach is read at
+        // that moment, while the tree is still held, so it names the reading
+        // the request reached.
         let mut breach = None;
+        let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
         let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut || {
             breach = past_ceiling(ctx).err();
-            breach.is_none()
+            breach.is_none() && !deadline.poll()
         });
         if let Some(fault) = breach {
             return Err(fault);
         }
         past_ceiling(ctx)?;
+        deadline.finish(ctx, "Core\\Ast::parse")?;
         let parsed = parsed
             .map_err(|message| {
                 Fault::thrown_as(
@@ -625,7 +633,13 @@ nvs_runtime::nvs_helper! {
                     format!("Core\\Ast::parse(): {message}"),
                 )
             })?;
-        instance_of(ctx, &parsed.tree, &mut parsed.positions().into_iter())
+        let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+        instance_of(
+            ctx,
+            &parsed.tree,
+            &mut parsed.positions().into_iter(),
+            &mut deadline,
+        )
     }
 }
 

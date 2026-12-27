@@ -171,12 +171,23 @@ pub struct Parser<'src, 'd> {
     /// Whether the modifier list just read had a `covariant` in front of one
     /// of its modifiers, which [`Self::eat_covariant`] takes and clears.
     covariant_before_modifier: bool,
-    /// Asked before each statement, and the parse ends at the first `false`.
-    /// [`parse_file_within`] sets it; every other parse never stops.
+    /// Asked before each statement and once per [`TOKENS_PER_POLL`] tokens, and
+    /// the parse ends at the first `false`. [`parse_file_within`] sets it; every
+    /// other parse never stops.
     keep_going: Option<KeepGoing<'d>>,
     /// Set once [`Self::keep_going`] answered `false`, so every loop the
     /// cursor is in ends, not only the innermost.
     stopped: bool,
+    /// Set once a parse with a [`Self::keep_going`] reported an error that no
+    /// trial can undo. Its caller shows the first error alone, so the parse
+    /// ends. Apart from [`Self::stopped`], which says that there is no answer.
+    failed: bool,
+    /// How many checkpoints are neither restored nor committed. An error
+    /// reported while one is open may still be undone.
+    open_checkpoints: u32,
+    /// How many tokens [`Self::fill`] reads before it asks
+    /// [`Self::keep_going`] again.
+    until_poll: u32,
     /// The arguments of every call's list still open, outermost first. A list pushes its
     /// arguments here and moves them out into a `Vec` of exactly their number when it
     /// closes ([`take_exact`]).
@@ -225,6 +236,11 @@ impl std::fmt::Debug for KeepGoing<'_> {
         f.write_str("KeepGoing")
     }
 }
+
+/// How many tokens a parse with a [`Parser::keep_going`] reads between two
+/// questions. A trial that is undone reads its tokens again and counts them
+/// again, so this bounds the work and not the source.
+const TOKENS_PER_POLL: u32 = 1024;
 
 /// How deep [`Parser::enter_recursive`] lets recursive-descent parsing go
 /// before it bails out instead of recursing further. Thousands of nested
@@ -310,6 +326,9 @@ impl<'src, 'd> Parser<'src, 'd> {
             covariant_before_modifier: false,
             keep_going: None,
             stopped: false,
+            failed: false,
+            open_checkpoints: 0,
+            until_poll: TOKENS_PER_POLL,
             open_args: Vec::new(),
             open_stmts: Vec::new(),
             open_arms: Vec::new(),
@@ -322,16 +341,22 @@ impl<'src, 'd> Parser<'src, 'd> {
         }
     }
 
-    /// Whether the parse was told to stop. Sticky, and asked before each
-    /// statement of every statement list.
+    /// Whether the parse ends here: it was told to stop, or it has an error
+    /// that stays. Sticky, and asked before each statement of every statement
+    /// list and by [`Self::fill`]. Always `false` with no [`Self::keep_going`].
     pub(crate) fn stopping(&mut self) -> bool {
-        if !self.stopped
+        if !self.ended()
             && let Some(KeepGoing(keep_going)) = &mut self.keep_going
-            && !keep_going()
         {
-            self.stopped = true;
+            self.stopped = !keep_going();
+            self.failed = self.open_checkpoints == 0 && self.diags.has_errors();
         }
-        self.stopped
+        self.ended()
+    }
+
+    /// Whether [`Self::stopping`] was `true` before.
+    fn ended(&self) -> bool {
+        self.stopped || self.failed
     }
 
     /// Starts parsing `file` exactly as [`Self::new`] does, and keeps the two
@@ -478,8 +503,10 @@ impl<'src, 'd> Parser<'src, 'd> {
         let text = self.file.text();
         let mut tags: Vec<DocTag> = Vec::new();
         let mut open = false;
+        // `todos` is some of `lines`, in the same order.
+        let mut todos = todos.iter().peekable();
         for line in lines {
-            if todos.contains(line) {
+            if todos.next_if_eq(&line).is_some() {
                 open = false;
                 continue;
             }
@@ -668,13 +695,15 @@ impl<'src, 'd> Parser<'src, 'd> {
             .filter(|trivium| trivium.kind == TriviaKind::DocComment)
             .map(|trivium| trivium.span)
             .collect();
+        // A trial that was undone may have attached a run out of order.
+        self.docs_attached.sort_unstable();
         let mut run = 0;
         while run < docs.len() {
             let mut end = run + 1;
             while end < docs.len() && doc_run_joins(text, docs[end - 1].end, docs[end].start) {
                 end += 1;
             }
-            if !self.docs_attached.contains(&docs[run].start) {
+            if self.docs_attached.binary_search(&docs[run].start).is_err() {
                 self.diags.report(
                     Diagnostic::error(
                         code::E_DOC_COMMENT_UNATTACHED,
@@ -708,8 +737,11 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
         }
         let stmts = take_exact(&mut self.open_stmts, base);
-        self.report_unattached_docs();
-        self.check_one_namespace(&stmts);
+        // A parse that ended early has its answer, and these read the whole file.
+        if !self.ended() {
+            self.report_unattached_docs();
+            self.check_one_namespace(&stmts);
+        }
         // The file is read to its end, so the lookahead serves the thread's next
         // parser. A later peek reads the lexer's end again.
         crate::lexer::give_back_tokens(&SPARE_LOOKAHEAD, std::mem::take(&mut self.lookahead));
@@ -817,6 +849,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             None => (None, VecDeque::new()),
         };
         lookahead.clone_from(&self.lookahead);
+        self.open_checkpoints += 1;
         Checkpoint {
             lexer: self.lexer.mark(spare),
             lookahead,
@@ -830,6 +863,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// Undoes every token consumed and every diagnostic reported since
     /// `cp` was taken.
     fn restore(&mut self, cp: Checkpoint) {
+        self.open_checkpoints -= 1;
         let mut trivia = self.lexer.take_trivia();
         trivia.truncate(cp.trivia_len);
         self.lexer.put_trivia(trivia);
@@ -846,6 +880,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// Keeps everything parsed since `cp` was taken, and keeps its buffers
     /// for the next [`Self::checkpoint`].
     fn commit(&mut self, cp: Checkpoint) {
+        self.open_checkpoints -= 1;
         self.spare_marks.push((cp.lexer, cp.lookahead));
     }
 
@@ -853,9 +888,25 @@ impl<'src, 'd> Parser<'src, 'd> {
 
     fn fill(&mut self, upto: usize) {
         while self.lookahead.len() <= upto {
-            let tok = self.lexer.next_token(self.diags);
+            let tok = if self.keep_going.is_some() && self.ends_at_this_token() {
+                Token::new(TokenKind::Eof, Span::at(self.file.id(), self.last_span.end))
+            } else {
+                self.lexer.next_token(self.diags)
+            };
             self.lookahead.push_back(tok);
         }
+    }
+
+    /// Counts one token of a parse with a [`Self::keep_going`], and whether the
+    /// parse has ended. The tokens after that are all the end of the file, so
+    /// every production ends as it does on a file that is cut there.
+    fn ends_at_this_token(&mut self) -> bool {
+        self.until_poll -= 1;
+        if self.until_poll == 0 {
+            self.until_poll = TOKENS_PER_POLL;
+            return self.stopping();
+        }
+        self.ended()
     }
 
     fn peek(&mut self) -> Token {
@@ -1378,8 +1429,12 @@ pub fn parse_file(file: &SourceFile, diags: &mut Diagnostics) -> Vec<Stmt> {
     Parser::new(file, diags).parse_all()
 }
 
-/// [`parse_file`], asking `keep_going` before each statement, and `None` once
-/// it answered `false`.
+/// [`parse_file`], asking `keep_going` before each statement and once per
+/// [`TOKENS_PER_POLL`] tokens, and `None` once it answered `false`.
+///
+/// The parse also ends soon after its first error that no trial can undo, so
+/// `diags` has that error and may miss later ones. Without that, a text whose
+/// every word starts a long trial would cost the square of its length.
 ///
 /// For a caller whose memory is capped while it parses: the tree is many times
 /// the size of its source, and a parse that runs to the end of a file too

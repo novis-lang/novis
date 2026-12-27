@@ -442,7 +442,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             TokenKind::Keyword(Keyword::Bytes) => atom!(Bytes),
             TokenKind::Keyword(Keyword::Tainted) => {
                 self.bump();
-                let inner = self.parse_type_atom();
+                let inner = self.guarded(Self::error_type_here, Self::parse_type_atom);
                 let span = start.to(inner.span);
                 let atom = match inner.kind {
                     TypeKind::Atom(TypeAtom::String) => TypeAtom::TaintedString,
@@ -533,7 +533,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             }
             TokenKind::Keyword(Keyword::Secret) => {
                 self.bump();
-                let inner = self.parse_type_atom();
+                let inner = self.guarded(Self::error_type_here, Self::parse_type_atom);
                 let span = start.to(inner.span);
                 let atom = match inner.kind {
                     TypeKind::Atom(TypeAtom::String) => TypeAtom::SecretString,

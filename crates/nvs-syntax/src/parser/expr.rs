@@ -1913,9 +1913,19 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// The class-value expression of `new $expr(...)`/`new (expr)(...)`: a
     /// restricted postfix chain that stops before a call, because the
     /// trailing `(...)` belongs to `new` itself, not to this expression.
+    /// Each link counts as one level of nesting, as in [`Self::parse_postfix`].
     pub(super) fn parse_new_target_expr(&mut self) -> Expr {
         let mut e = self.parse_primary();
+        let mut chain_len: u32 = 0;
         loop {
+            if self.enter_recursive() {
+                e = Expr {
+                    span: e.span,
+                    kind: ExprKind::Error(e.span),
+                };
+                break;
+            }
+            chain_len += 1;
             match self.peek().kind {
                 TokenKind::Arrow | TokenKind::NullsafeArrow => {
                     let nullsafe = matches!(self.peek().kind, TokenKind::NullsafeArrow);
@@ -1974,6 +1984,9 @@ impl<'src, 'd> Parser<'src, 'd> {
                 }
                 _ => break,
             }
+        }
+        for _ in 0..chain_len {
+            self.exit_recursive();
         }
         e
     }

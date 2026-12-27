@@ -447,9 +447,12 @@ impl<'a> Lexer<'a> {
     /// At a `{` inside an html template: the length of the text that is the
     /// template habit `{Page::TITLE}` — a name, `::`, then up to and including
     /// the `}` that closes it on the same line — or `None` when the brace is
-    /// followed by anything else. With no `}` before the line ends the length
-    /// is the brace alone. The brace and everything after it stay text either
-    /// way; this only says where the warning points.
+    /// followed by anything else. With no `}` before the line ends or another
+    /// `{` begins, the length is the brace alone. The brace and everything
+    /// after it stay text either way; this only says where the warning points.
+    ///
+    /// The search ends at the next `{`, so many such braces in one template
+    /// read its text once.
     fn brace_before_class_path(&self) -> Option<u32> {
         let rest = &self.rest()[1..];
         let bytes = rest.as_bytes();
@@ -466,7 +469,7 @@ impl<'a> Lexer<'a> {
         if !rest[i..].starts_with("::") {
             return None;
         }
-        let close = rest[i..].find(['}', '\n', '`']).map(|k| i + k);
+        let close = rest[i..].find(['}', '{', '\n', '`']).map(|k| i + k);
         let len = match close {
             Some(end) if bytes[end] == b'}' => end + 2,
             _ => 1,

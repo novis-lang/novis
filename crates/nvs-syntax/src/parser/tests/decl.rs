@@ -907,6 +907,53 @@ fn extremely_deep_nesting_does_not_overflow_the_stack() {
     }
 }
 
+/// A type declared in a class body, a `new` target's chain and a run of
+/// `tainted` or `secret` each count as nesting, so a long run of any of them is
+/// an error and no stack overflow.
+#[test]
+fn a_long_run_of_nested_declarations_links_or_qualifiers_is_refused() {
+    let count = if cfg!(miri) {
+        MAX_RECURSION_DEPTH as usize + 1
+    } else {
+        10_000
+    };
+    for (before, unit) in [
+        ("", "class "),
+        ("", "interface "),
+        ("", "enum A { public "),
+        ("", "class A { enum "),
+        ("", "extend A { "),
+        ("$x = new $a", "[0]"),
+        ("$x = new $a", "->b"),
+        ("", "tainted "),
+        ("", "secret "),
+    ] {
+        let mut map = SourceMap::new();
+        let id = map.add("t.nvs", format!("<?nvs {before}{}", unit.repeat(count)));
+        let mut diags = Diagnostics::new();
+        let _ = parse_file(map.file(id), &mut diags);
+        assert!(diags.has_errors(), "{unit:?} was accepted");
+    }
+}
+
+/// `int|` repeated reads to its end at each word, because each word starts a
+/// trial. A parse that may stop ends at the first error that stays, so it asks
+/// a few times and not once per word.
+#[test]
+fn a_parse_that_may_stop_ends_at_the_first_error_that_stays() {
+    let mut map = SourceMap::new();
+    let id = map.add("t.nvs", format!("<?nvs {}", "int|".repeat(5_000)));
+    let mut diags = Diagnostics::first_error_only();
+    let mut asked = 0;
+    let stmts = parse_file_within(map.file(id), &mut diags, &mut || {
+        asked += 1;
+        true
+    });
+    assert!(stmts.is_some(), "an error is an answer, and no stop");
+    assert!(diags.has_errors());
+    assert!(asked < 40, "asked {asked} times");
+}
+
 /// A long postfix chain (`$x[0][0][0]...`) builds an equally long
 /// `Box`-nested `Expr` through a *loop*, not recursion, so it survives
 /// parsing regardless — but the resulting structure used to grow

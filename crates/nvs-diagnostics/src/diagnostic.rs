@@ -327,6 +327,18 @@ pub struct Diagnostics {
     /// One key per diagnostic currently in `items`, kept in step with it by
     /// every method that adds or removes one.
     seen: HashSet<String>,
+    /// Set by [`Self::first_error_only`]: `items` then has the first error alone.
+    /// Boxed, because a `Result` may have a whole sink in its error.
+    counted: Option<Box<Counted>>,
+}
+
+/// What a sink that keeps the first error alone knows of the others.
+#[derive(Clone, Default)]
+struct Counted {
+    /// Every diagnostic reported and not withdrawn, at any severity.
+    total: usize,
+    /// How many of them were reported before the kept error.
+    before_error: usize,
 }
 
 /// What was reported, and how much of it was fatal.
@@ -361,8 +373,32 @@ impl Diagnostics {
         Self::default()
     }
 
+    /// An empty sink that keeps the first error and only counts the rest, for a
+    /// caller that shows one error and whose source may make millions.
+    ///
+    /// [`Self::len`] counts every report, a warning and a repeated one too.
+    /// [`Self::iter`] and [`Self::take`] give the first error alone, and
+    /// [`Self::error_count`] is at most 1. **Memory:** one diagnostic, however
+    /// many are reported.
+    #[must_use]
+    pub fn first_error_only() -> Self {
+        Self {
+            counted: Some(Box::default()),
+            ..Self::default()
+        }
+    }
+
     /// Records a diagnostic, unless one identical to it is already held.
     pub fn report(&mut self, d: Diagnostic) {
+        if let Some(counted) = &mut self.counted {
+            if self.items.is_empty() && d.is_error() {
+                counted.before_error = counted.total;
+                self.errors = 1;
+                self.items.push(d);
+            }
+            counted.total += 1;
+            return;
+        }
         if !self.seen.insert(identity(&d)) {
             return;
         }
@@ -399,13 +435,15 @@ impl Diagnostics {
     /// Total number of diagnostics at any severity.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.items.len()
+        self.counted
+            .as_ref()
+            .map_or(self.items.len(), |counted| counted.total)
     }
 
     /// Whether nothing at all was reported.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
+        self.len() == 0
     }
 
     /// Sorts diagnostics by source position, so output order matches reading
@@ -424,6 +462,9 @@ impl Diagnostics {
     pub fn take(&mut self) -> Vec<Diagnostic> {
         self.errors = 0;
         self.seen.clear();
+        if let Some(counted) = &mut self.counted {
+            **counted = Counted::default();
+        }
         std::mem::take(&mut self.items)
     }
 
@@ -435,6 +476,14 @@ impl Diagnostics {
     /// reported again down the path the parser backtracked onto is recorded
     /// rather than mistaken for a duplicate.
     pub fn truncate(&mut self, len: usize) {
+        if let Some(counted) = &mut self.counted {
+            counted.total = len;
+            if counted.before_error >= len {
+                self.items.clear();
+                self.errors = 0;
+            }
+            return;
+        }
         for d in self.items.drain(len..) {
             if d.is_error() {
                 self.errors -= 1;
@@ -509,6 +558,29 @@ mod tests {
         d.report(Diagnostic::error(Code::new("E0101"), "expected `;`"));
         assert_eq!(d.len(), 1);
         assert_eq!(d.error_count(), 1);
+    }
+
+    #[test]
+    fn a_sink_of_the_first_error_counts_the_rest_and_undoes_a_trial() {
+        let mut d = Diagnostics::first_error_only();
+        let error = |message: &str| Diagnostic::error(Code::new("E0101"), message);
+        d.report(Diagnostic::warning(Code::new("W0001"), "hmm"));
+        assert!(!d.has_errors() && !d.is_empty());
+        let mark = d.len();
+        d.report(error("in a trial"));
+        d.report(error("in a trial"));
+        assert_eq!((d.len(), d.error_count()), (3, 1));
+        d.truncate(mark);
+        assert_eq!((d.len(), d.error_count()), (1, 0));
+        d.report(error("kept"));
+        let mark = d.len();
+        d.report(error("later"));
+        d.truncate(mark);
+        assert!(d.has_errors());
+        let messages: Vec<&str> = d.iter().map(|d| d.message.as_str()).collect();
+        assert_eq!(messages, ["kept"]);
+        assert_eq!(d.take().len(), 1);
+        assert!(d.is_empty() && !d.has_errors());
     }
 
     #[test]

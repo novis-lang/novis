@@ -492,8 +492,12 @@ pub fn located(name: &str, source: &str) -> Result<Located, String> {
 /// What [`located_within`] answers once its `keep_going` said `false`.
 pub const STOPPED: &str = "the parse was stopped";
 
-/// [`located`], asking `keep_going` before each statement the parser reads and
-/// before each top-level statement the walk turns into a [`Node`].
+/// [`located`], asking `keep_going` before each statement the parser reads, once
+/// per batch of tokens, and before each top-level statement the walk turns into
+/// a [`Node`].
+///
+/// The answer names the first error alone, so the parse ends soon after an error
+/// that no trial can undo, and keeps no other diagnostic.
 ///
 /// # Errors
 ///
@@ -510,7 +514,7 @@ pub fn located_within(
     let id = map.add(name, source);
     let tree = {
         let file = map.file(id);
-        let mut diags = Diagnostics::new();
+        let mut diags = Diagnostics::first_error_only();
         let stmts =
             parse_file_within(file, &mut diags, keep_going).ok_or_else(|| STOPPED.to_owned())?;
         if let Some(first) = diags.iter().find(|d| d.is_error()) {
