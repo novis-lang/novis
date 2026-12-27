@@ -1191,6 +1191,49 @@ fn the_answers_of_a_code_callback_stop_at_the_memory_limit() {
     );
 }
 
+/// A `push` that the request cannot afford is the memory limit's `FATAL`, and the document ends
+/// with it. The text it had is free again, and a later `push` finds no document.
+// covers: Core\Markdown\Live::push
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn a_live_document_that_meets_the_memory_limit_ends_and_frees_its_text() {
+    use super::live::{nvs_core_markdown_live, nvs_core_markdown_live_push};
+    let owned = |result: Result<Value, i32>| {
+        #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+        result.map(|value| unsafe { OwnedValue::from_raw(value) })
+    };
+    let open = OwnedValue::text(&format!("- {}", "a".repeat(1 << 20)));
+    let large = OwnedValue::text(&"b".repeat(12 << 20));
+    let small = OwnedValue::text("c");
+    let mut ctx = nvs_runtime::Ctx::buffered();
+    ctx.set_memory_limit(16 << 20);
+    let live = owned(nvs_runtime::call(
+        nvs_core_markdown_live::HELPER,
+        &mut ctx,
+        &[Value::null(); 4],
+    ))
+    .expect("an empty document fits");
+    let empty = ctx.memory_used();
+    let mut push = |piece: &OwnedValue| {
+        let pushed = owned(nvs_runtime::call(
+            nvs_core_markdown_live_push::HELPER,
+            &mut ctx,
+            &[live.get(), piece.get()],
+        ));
+        (pushed.map(drop), ctx.memory_used())
+    };
+    let (first, with_text) = push(&open);
+    assert_eq!(first, Ok(()));
+    assert!(with_text > empty + (1 << 20), "the open text is kept");
+    let (refused, after) = push(&large);
+    assert_eq!(refused, Err(nvs_runtime::FATAL));
+    assert!(
+        after < empty + (64 << 10),
+        "{after} bytes after the refusal, {empty} before the first piece"
+    );
+    assert!(push(&small).0.is_err(), "the document has ended");
+}
+
 /// The URL of an image is copied, and the check of the URL decodes it.
 // covers: Core\Markdown::toHtml
 #[test]
