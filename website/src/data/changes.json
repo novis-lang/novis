@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect",
+        "Core\\FileTransfer::open"
+      ],
+      "text": "On a server, one request can now have at most 4,096 connections open also where the block sets `pool = false`. One more throws an `IOError`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
+    },
+    {
       "kind": "changed",
       "features": [
         "tools:server/nvs-serve"

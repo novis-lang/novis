@@ -12,5 +12,8 @@ A server keeps a limited number of connections for each name. When they are all 
 The `timeout` option limits the whole call, and then the call throws an `IOError`. Without it, opening
 a connection may take 30 seconds.
 
+On a server, one request can have at most 4,096 files, connections and pipes open, or fewer where the
+operating system allows few. One more connection throws an `IOError`.
+
 **Good to know:** the operator decides which blocks a program may open. `[app.capabilities.db]
 connect` in `nvs.toml` lists the names. A name that is not in that list throws an error.

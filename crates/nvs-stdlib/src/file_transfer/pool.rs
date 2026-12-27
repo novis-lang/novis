@@ -321,6 +321,41 @@ mod tests {
             .expect("one connection");
     }
 
+    /// No `max` bounds a `directory` block or one with `pool = false`, so a served request that
+    /// opens connections and closes none stops at its share of the process's descriptors.
+    // covers: Core\FileTransfer::open
+    #[test]
+    fn a_request_that_closes_no_connection_stops_at_its_share() {
+        const ONE_TOO_MANY: usize = 4096;
+
+        let folder = nvs_repo::scratch("file-transfer-share");
+        let path = folder.display();
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_config(crate::tests::granting(&format!(
+            "[file_transfer.partner]\ndirectory = '{path}'\n\
+             [capabilities.file_transfer]\nconnect = [\"partner\"]\n\
+             [capabilities.fs]\nread = ['{path}']\n"
+        )));
+        ctx.set_run_kind(nvs_runtime::RunKind::Job);
+        let mut opened = 0;
+        let refused = loop {
+            if let Err(refused) = super::super::open(&mut ctx, "partner") {
+                break refused;
+            }
+            opened += 1;
+            assert!(
+                opened <= ONE_TOO_MANY,
+                "one request opened {opened} connections and was not stopped"
+            );
+        };
+        assert!(opened > 0, "the first one opens: {refused:?}");
+        let Fault::Thrown(class, message) = refused else {
+            panic!("a full share is an error the program can catch: {refused:?}");
+        };
+        assert_eq!(class, ThrownClass::Io);
+        assert!(message.contains("one request may have"), "{message}");
+    }
+
     /// `pool = false` opens a connection for every request.
     // covers: Core\FileTransfer::open
     #[cfg_attr(

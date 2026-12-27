@@ -1258,6 +1258,8 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
              there is no connection of that name to open"
         )));
     };
+    // The pool's `max` bounds no `directory` block and none with `pool = false`.
+    ctx.room_for_handle(OPEN)?;
     let protocol = match nvs_config::file_transfer::protocol_of(&block) {
         None => {
             return Err(Fault::thrown(format!(

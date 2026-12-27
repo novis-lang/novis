@@ -332,6 +332,8 @@ pub(crate) fn open_named(
     if let Some(key) = held {
         return Ok(key);
     }
+    // The pool's `max` bounds no block with `pool = false`, so the share is asked here too.
+    ctx.room_for_handle(named)?;
 
     // The snapshot is cloned rather than borrowed because the block, the
     // target that borrows it and the `ctx` that files the connection are
@@ -2362,6 +2364,41 @@ mod tests {
         ctx.set_run_kind(nvs_runtime::RunKind::Job);
         ctx.set_app_folder(std::sync::Arc::from(folder));
         ctx
+    }
+
+    /// With `pool = false` no `max` bounds a block, so a served request that
+    /// opens connections with `shared: false` stops at its share of the
+    /// process's descriptors.
+    // covers: Core\Db::connect
+    #[test]
+    fn a_block_with_no_pool_stops_at_the_requests_share() {
+        #[derive(Debug)]
+        struct Opened;
+
+        impl nvs_runtime::HeldConnection for Opened {
+            fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
+                self
+            }
+
+            fn into_any(self: Box<Self>) -> Box<dyn std::any::Any> {
+                self
+            }
+        }
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(crate::tests::granting(
+            "[db]\npool = false\n[db.notes]\ndriver = \"sqlite\"\npath = \":memory:\"\n",
+        ));
+        ctx.set_run_kind(nvs_runtime::RunKind::Job);
+        open_named(&mut ctx, "notes", false, None, CONNECT).expect("the share has room");
+        while ctx.room_for_handle(CONNECT).is_ok() {
+            ctx.hold_open_connection(None, None, Box::new(Opened));
+        }
+        let refused = open_named(&mut ctx, "notes", false, None, CONNECT);
+        let Err(Fault::Thrown(ThrownClass::Io, message)) = refused else {
+            panic!("a full share is an `IOError`: {refused:?}");
+        };
+        assert!(message.contains("one request may have"), "{message}");
     }
 
     /// `rule:core-classes/db-capabilities`' SQLite defaults. `:memory:` and the
