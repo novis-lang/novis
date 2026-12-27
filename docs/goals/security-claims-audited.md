@@ -1663,11 +1663,12 @@ Not run: every other test. These may be red, because each array of the language 
 - A test that reads what a request writes into an array after a refusal, or which message its `FATAL` has. The limit tests of `json.rs`, `csv.rs`, `uri.rs`, `regex.rs` and `graph.rs` are such tests.
 - The proofs and stamps of `Core\Arr::slice`, `flip` and `replaceRange`.
 
-## Handoff
+**A sent frame, a long URL and the input of a child ask before they are copied.** On the old code `Core\Http\Socket::close` with a reason of 8 MiB went 12.7 MB past a limit of 4 MiB, 64 offered subprotocols that share one text 15.7 MB past a limit of 1 MiB, and `Core\Process\Handle::writeStdin` 4.2 MB past a limit of 4 MiB. `Core\Socket::send` and `sendBytes`, and the URL and the head of an outbound call, were red too, and their figures were not kept. The host of a URL has at most 254 bytes now (`LONGEST_HOST`, `crates/nvs-stdlib/src/http.rs`). `compose` (`http/transport.rs`) makes its buffer once.
 
-### State
+- Four new tests were red on the old code and are green: `a_close_and_the_offered_protocols_stop_at_the_memory_limit`, `a_long_url_and_the_head_of_a_call_stop_at_the_memory_limit`, `a_frame_stops_at_the_memory_limit_before_it_is_copied` and `a_write_to_a_child_stops_at_the_memory_limit_before_it_is_copied`. `two_writes_reach_a_spawned_child_and_wait_closes_its_input` ran and is green.
+- Not run: every other test. No test is known to be red. These may be: a test or a conformance case that expects another error for a URL with a very long host or scheme, and one that compares the exact text of a request's head.
 
-What the last session did:
+The session before it:
 
 **An outbound message, the headers of a call and a described request ask before they copy** (8f9d6346ee). The search for the cause of `captures_of` found a hole outside `Core\Test`.
 
@@ -1676,7 +1677,19 @@ What the last session did:
 - `room_for_copies` (`crates/nvs-stdlib/src/str.rs`) is the one ask for a list of copied texts now. `InboundSpec::build_within` (`crates/nvs-runtime/src/ctx/inbound.rs`) asks for each buffer of a described request.
 - The boundary of a described multipart body took one pass over the parts per dash. It takes one pass in all now.
 
-Four new tests ran by name and are green: `a_described_exchange_stops_at_the_memory_limit`, `a_message_stops_at_the_memory_limit_before_it_is_copied`, `the_headers_of_a_call_stop_at_the_memory_limit` and `a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows`. The first three were red on the old code. The last one has no red run, because it tests new functions. Clippy and `bun nv security-claims --check` are green.
+Four new tests ran by name and are green: `a_described_exchange_stops_at_the_memory_limit`, `a_message_stops_at_the_memory_limit_before_it_is_copied`, `the_headers_of_a_call_stop_at_the_memory_limit` and `a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows`. The first three were red on the old code. The last one has no red run, because it tests new functions.
+
+## Handoff
+
+### State
+
+What the last session did:
+
+**A sent frame, a long URL and the input of a child ask before they are copied.** It ended the search in `http/socket.rs` and `http.rs` for the cause of the socket's hole.
+
+- The hole: `Core\Socket::send` and `sendBytes`, `Core\Process\Handle::writeStdin`, `Core\Http\Socket::close`, the `protocols` of `openSocket`, and the URL and the head of every outbound call copied the program's text with no ask. The entry has a vector, and the register has four new rows.
+- A URL whose host has more than 254 bytes throws in `judged_host` (`crates/nvs-stdlib/src/http.rs`), because each later step and each refusal copies the host. An error quotes at most 64 bytes of a wrong scheme.
+- Four new tests were red on the old code and are green. Their names are at the end of § *The record for the full gate*. Clippy and `bun nv security-claims --check` are green.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1692,12 +1705,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the rest of the search for the cause of the socket's hole**, a text of the program copied by `to_owned`, `to_vec` or `into` for another crate. Start at `crates/nvs-stdlib/src/http/socket.rs:500`. Each was read in part and not run.
-  - In `http/socket.rs`: the clone of the scripted protocol, the reason of `close`, and `offers`, which reads the `protocols` list.
-  - In `http.rs`: `faked` lowers each header's name and clones the URL. The copy of the reply's body asks now.
+- [ ] **First: the rest of the search for the cause of the socket's hole**, a text of the program copied by `to_owned`, `to_vec` or `into` for another crate. Start at `crates/nvs-server/src/socket.rs:439`. Each was read in part and not run.
+  - A frame from a visitor is copied once more by `to_owned` and `to_vec` there, and again into its value. The size of one message has a limit, and whether each copy is counted before it is made was not checked.
+  - An error that quotes an argument whole builds its text with no ask, and `{name:?}` makes control characters longer. One is `offers` (`crates/nvs-stdlib/src/http/socket.rs`). A text search found about 680 lines with a `{…:?}` in `crates/nvs-stdlib/src`, and none of them was read for this.
+  - `kept` (`crates/nvs-stdlib/src/log.rs:271`) copies a message for the store of a test. `answered_tls` and `chain_of` (`http.rs`) copy for the answer table of a test. The builder at `crates/nvs-stdlib/src/imap/mod.rs:1040` copies the folder's name.
   - `answered_headers` (`crates/nvs-stdlib/src/test.rs`) compares each header of a response with each name before it, so many distinct names cost their square with no poll.
-  - `room_for_copies` is the ask to use, and `text_copy_of` (`http.rs`) is the one for a single text.
-  - No `Explore` search of the other crates and files for this cause was made.
+  - `room_for_copies` is the ask to use, and `text_copy_of` and `copy_of` (`http.rs`) are the ones for a single text.
+  - One `Explore` search named `writeStdin`, and that is fixed. It called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
