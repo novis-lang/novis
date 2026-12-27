@@ -1340,6 +1340,26 @@ impl Incoming {
     }
 }
 
+/// A `codec` body of `length` bytes on `source`, for a test of the walks over one.
+#[cfg(test)]
+pub(super) fn coded(
+    source: Box<dyn Connection>,
+    codec: compress::Codec,
+    length: usize,
+) -> Result<Incoming, Fault> {
+    let wait = Duration::from_secs(60);
+    let framed = Incoming::over(
+        source,
+        Vec::new(),
+        Frame::Sized(u64::try_from(length).unwrap_or(u64::MAX)),
+        wait,
+        Instant::now() + wait,
+        "test",
+        None,
+    )?;
+    Ok(framed.under(codec, "test"))
+}
+
 /// A reply whose head has arrived and whose body has not.
 ///
 /// What every attempt produces, and what `Core\Http\Client::openStream` hands a

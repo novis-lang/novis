@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Http\\Stream::events"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop `Core\\Http\\Stream::events` while it reads a compressed reply that has no event. Before, a small reply of compressed blank lines could keep a server core busy long after the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Mail::send",
         "Core\\Mail::preview"
       ],

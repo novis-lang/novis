@@ -669,10 +669,16 @@ fn event_walk(body: Value) -> Value {
 /// the last element — `Core\Request\BodyStream`'s reasoning, since keeping it
 /// would hold one element for as long as the program held the walk.
 ///
+/// **The deadline is read once per pull.** A socket read has its own check, and
+/// a coded body needs this one: a few bytes of a frame may decode to gigabytes
+/// of blank lines, which are no event, and none of those pulls reaches the
+/// socket. It costs one load and one lookup of the reader per pull.
+///
 /// # Errors
 ///
-/// [`line_from`]'s and [`EventScan::next`]'s caps, and
-/// [`transport::Incoming::pull`]'s two bounds and its `IOError`.
+/// [`line_from`]'s and [`EventScan::next`]'s caps,
+/// [`transport::Incoming::pull`]'s two bounds and its `IOError`, and the
+/// `FATAL` of a passed deadline.
 fn step(
     ctx: &mut Ctx,
     value: Value,
@@ -698,8 +704,9 @@ fn step(
     // the reader holds.
     let mut scan = EventScan::new(carried);
     let mut searched = 0;
-    let reader = reader_at(ctx, key, class)?;
     let element = loop {
+        nvs_runtime::poll_deadline(ctx, class.name)?;
+        let reader = reader_at(ctx, key, class)?;
         let ended = reader.ended();
         let held = reader.held();
         let framed = match framing {
@@ -1930,6 +1937,87 @@ mod tests {
         );
         dropped(walk);
         dropped(stream);
+    }
+
+    /// A connection that gives `frame` a few bytes at a time, and lets the
+    /// request's deadline pass at its second read.
+    struct Expiring {
+        frame: std::io::Cursor<Vec<u8>>,
+        deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
+        reads: usize,
+    }
+
+    impl std::io::Read for Expiring {
+        fn read(&mut self, into: &mut [u8]) -> std::io::Result<usize> {
+            self.reads += 1;
+            if self.reads == 2 {
+                self.deadline.store(1, std::sync::atomic::Ordering::Relaxed);
+            }
+            let most = into.len().min(16);
+            self.frame.read(&mut into[..most])
+        }
+    }
+
+    impl std::io::Write for Expiring {
+        fn write(&mut self, from: &[u8]) -> std::io::Result<usize> {
+            Ok(from.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl super::transport::Connection for Expiring {
+        fn bound_by(&mut self, _at: Option<std::time::Instant>) {}
+
+        fn tls(&self) -> Option<nvs_host::tls::Session> {
+            None
+        }
+
+        fn has_waiting(&mut self) -> bool {
+            true
+        }
+    }
+
+    /// A compressed event stream of blank lines has no event in it, and a few
+    /// bytes from the socket give many of them. The walk stops at a deadline
+    /// that passes while it decodes them, and it does not read to the end.
+    ///
+    /// The `zstd` frame is written by hand: a window of 8 KiB, and blocks that
+    /// each repeat one byte 4,096 times. Such a block takes four bytes.
+    // covers: Core\Http\Stream::events
+    #[test]
+    fn a_walk_over_blank_lines_stops_at_a_deadline_that_passes_in_it() {
+        const BLOCKS: u32 = 64;
+        const REPEATED: u32 = 1;
+        let mut frame = vec![0x28, 0xB5, 0x2F, 0xFD, 0x00, 3 << 3];
+        for block in 1..=BLOCKS {
+            let header = (4096 << 3) | (REPEATED << 1) | u32::from(block == BLOCKS);
+            frame.extend_from_slice(&header.to_le_bytes()[..3]);
+            frame.push(b'\n');
+        }
+
+        let mut ctx = Ctx::buffered();
+        let length = frame.len();
+        let body = super::transport::coded(
+            Box::new(Expiring {
+                frame: std::io::Cursor::new(frame),
+                deadline: ctx.deadline_word(),
+                reads: 0,
+            }),
+            crate::compress::Codec::Zstd,
+            length,
+        )
+        .expect("a framed body");
+        let key = Value::uint(ctx.hold_open_reader(Box::new(body)));
+        let walk = super::event_walk(key);
+        let stopped = super::step(&mut ctx, walk, &EVENTS, super::Framing::Events);
+        assert!(
+            matches!(&stopped, Err(fault) if format!("{fault:?}").starts_with("Fatal")),
+            "{stopped:?}"
+        );
+        dropped(walk);
     }
 
     /// `header()` reads the head, which a body reader does not take: it joins a
