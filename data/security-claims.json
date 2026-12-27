@@ -13693,6 +13693,7 @@
       "path": "the report of an uncaught error has a bounded message, and a small form where the memory limit has no room for the rest",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-runtime/src/floor.rs::the_frames_of_an_uncaught_error_stop_at_the_memory_limit",
         "test:crates/nvs-runtime/src/floor.rs::the_report_of_an_uncaught_error_stops_at_the_memory_limit"
       ]
     },

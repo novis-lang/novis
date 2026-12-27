@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:errors/an-uncaught-throw"
+      ],
+      "text": "The report of an uncaught error now has only the 64 innermost calls of the backtrace when the `memory` limit has no room for all of them. Before, an error in a deep recursion could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Cli::showLive",
         "Core\\Cli\\Live::set",
         "Core\\Cli\\Progress::advance"

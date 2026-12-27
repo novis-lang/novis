@@ -120,7 +120,8 @@ use crate::value::Value;
 ///
 /// **What it spends:** one node per frame and one per value reached under those
 /// properties, bounded by [`nvs_render::Caps`], on a path that has already
-/// failed.
+/// failed. Where the memory limit has no room for every frame, the record has
+/// the innermost [`FRAMES_KEPT`].
 #[must_use]
 pub fn uncaught(thrown: &Thrown) -> Record {
     let properties = thrown.properties();
@@ -178,7 +179,7 @@ fn uncaught_with(thrown: &Thrown, properties: Option<(&str, Node)>) -> Record {
         record.envelope.fields.push((name.to_owned(), node));
     }
     record.nodes = thrown
-        .frames()
+        .affordable_frames(FRAMES_KEPT)
         .iter()
         .enumerate()
         .map(|(depth, frame)| frame.node(depth))
@@ -299,7 +300,8 @@ pub fn bounded(message: &[u8]) -> Cow<'_, str> {
     ))
 }
 
-/// The most frames [`affordable`] keeps, the innermost ones.
+/// The most frames a report keeps where the memory limit has no room for all of
+/// them, the innermost ones.
 const FRAMES_KEPT: usize = 64;
 
 /// The most bytes of one field that [`affordable`] keeps.
@@ -1015,6 +1017,30 @@ mod tests {
             }
         }
         assert!(found.is_empty(), "{found:#?}");
+    }
+
+    /// The report of an error out of a deep recursion copies the innermost
+    /// frames alone where the memory limit has no room for all of them.
+    #[test]
+    fn the_frames_of_an_uncaught_error_stop_at_the_memory_limit() {
+        let mut table = ClassTable::new();
+        let id = table.define("ImportError", &THROWABLE_SLOTS, &[]);
+        #[expect(unsafe_code, reason = "the table outlives the exception")]
+        let thrown = unsafe { Thrown::new(table.desc(id), "too deep") };
+        for line in 0..40_000 {
+            thrown.push_frame(&format!("Tree::walk() at src/Tree.nvs:{line}"));
+        }
+        assert_eq!(uncaught(&thrown).nodes.len(), 40_000, "with no limit");
+
+        let limit = 1 << 20;
+        let mut ctx = Ctx::buffered();
+        ctx.set_memory_limit(limit);
+        let nodes = uncaught(&thrown).nodes.len();
+        let stack = thrown.stack();
+        let past = ctx.memory_peak().saturating_sub(limit);
+        assert_eq!(nodes, super::FRAMES_KEPT);
+        assert!(stack.frames_cut);
+        assert!(past < 128 << 10, "{past} bytes past the limit");
     }
 
     /// One `Core\Log::write`'s record, as the member and line its call site

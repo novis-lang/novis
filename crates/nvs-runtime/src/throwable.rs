@@ -1038,14 +1038,52 @@ impl Thrown {
     /// was pushed as.
     #[must_use]
     pub fn frames(&self) -> Vec<Frame> {
+        self.innermost_frames(usize::MAX)
+    }
+
+    /// The first `most` frames of [`Self::frames`].
+    #[must_use]
+    pub fn innermost_frames(&self, most: usize) -> Vec<Frame> {
+        let mut out = Vec::new();
+        self.each_label(most, |label| {
+            out.push(Frame::of(&String::from_utf8_lossy(label)));
+        });
+        out
+    }
+
+    /// [`Self::frames`] where the running request can afford them and a
+    /// [`nvs_render::Node`] of each, and the innermost `fewest` where it cannot.
+    ///
+    /// It asks for the room without a refusal ([`crate::budget::headroom`]), as
+    /// [`crate::floor::affordable`] does, because a shorter trace breaks no limit.
+    #[must_use]
+    pub fn affordable_frames(&self, fewest: usize) -> Vec<Frame> {
+        // The list has its old block beside the new one while it grows, and a
+        // label is copied into the frame, into its node and once between.
+        const EACH: usize = 3 * size_of::<Frame>() + size_of::<nvs_render::Node>();
+        if let Some(room) = crate::budget::headroom() {
+            let mut needed = 0_usize;
+            self.each_label(usize::MAX, |label| {
+                needed = needed.saturating_add(EACH.saturating_add(label.len().saturating_mul(4)));
+            });
+            if needed > room {
+                return self.innermost_frames(fewest);
+            }
+        }
+        self.frames()
+    }
+
+    /// Calls `read` with the label of each frame, innermost first, for at most
+    /// `most` of them.
+    fn each_label(&self, most: usize, mut read: impl FnMut(&[u8])) {
         let Some(obj) = self.borrow() else {
-            return Vec::new();
+            return;
         };
         if obj.field_count() < SLOT_COUNT {
-            return Vec::new();
+            return;
         }
         let Some(array) = obj.field(BACKTRACE_SLOT).array_ptr() else {
-            return Vec::new();
+            return;
         };
         #[expect(
             unsafe_code,
@@ -1053,17 +1091,18 @@ impl Thrown {
                       is never dropped, so that reference is not released here"
         )]
         let handle = std::mem::ManuallyDrop::new(unsafe { NvsArray::from_raw(array) });
-        let mut out = Vec::new();
-        let mut slot = 0;
-        while let Some(found) = handle.next_slot(slot) {
+        let (mut slot, mut left) = (0, most);
+        while left > 0
+            && let Some(found) = handle.next_slot(slot)
+        {
             if let Some(value) = handle.value_at(found)
                 && let Some(bytes) = value.as_str_bytes()
             {
-                out.push(Frame::of(&String::from_utf8_lossy(bytes)));
+                read(bytes);
+                left -= 1;
             }
             slot = found + 1;
         }
-        out
     }
 
     /// The frames and the `previous` chain a recorded uncaught exception keeps, each under its
@@ -1112,9 +1151,10 @@ impl Thrown {
         stack
     }
 
-    /// [`Self::frames`] in the spool's shape.
+    /// [`Self::frames`] in the spool's shape, up to the one past
+    /// [`crate::spool::FRAMES_MAX`] that says the trace is longer.
     fn spool_frames(&self) -> Vec<crate::spool::Frame> {
-        self.frames()
+        self.innermost_frames(crate::spool::FRAMES_MAX + 1)
             .into_iter()
             .map(|frame| crate::spool::Frame {
                 function: frame.function,
