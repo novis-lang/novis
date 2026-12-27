@@ -1878,6 +1878,10 @@ fn signed_payload(
 /// one `url` would have refused too. The fatal of
 /// [`nvs_runtime::Ctx::native_stack_step`], for a `$params` nested deep enough
 /// to reach the stack's floor: nothing caps the depth, so each level asks first.
+///
+/// The FATAL of the deadline and of the memory limit, which each entry reads. One
+/// array may be in `$params` many times, so the entries of the walk are not
+/// bounded by the memory of `$params`.
 fn written_form(
     ctx: &mut nvs_runtime::Ctx,
     params: &Value,
@@ -1897,6 +1901,7 @@ fn written_form(
     let mut out = NvsArray::new();
     let mut slot = 0;
     while let Some(live) = array.next_slot(slot) {
+        nvs_runtime::poll_deadline(ctx, URL_SIGNED)?;
         slot = live + 1;
         let key = array.key_at(live).expect("a live slot has a key");
         let value = array.value_at(live).expect("a live slot has a value");
@@ -1907,6 +1912,9 @@ fn written_form(
             Value::text(&segment_text(ctx, &value, member, label)?)
         };
         out.set(key, written);
+        if let Some(breach) = ctx.memory_breach() {
+            return Err(breach);
+        }
     }
     Ok(out)
 }
@@ -4674,6 +4682,41 @@ mod tests {
             .join()
             .expect("the thread ended without a panic");
         assert_eq!(walked, "the request exceeded its call-stack limit");
+    }
+
+    /// One array may be in another one many times. A few of them then have more places than a walk
+    /// ever ends at, so the walk stops at the request's time and at its memory.
+    // covers: Core\Router::urlSigned
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "walks many thousands of places, which Miri runs for minutes"
+    )]
+    fn params_that_share_their_arrays_stop_at_the_limits_of_the_request() {
+        const LEVELS: usize = 16;
+
+        let mut params = nvs_runtime::OwnedValue::from(nvs_runtime::NvsArray::new());
+        for _ in 0..LEVELS {
+            let mut outer = nvs_runtime::NvsArray::new();
+            for key in [b"a", b"b"] {
+                outer.set(nvs_runtime::NvsStr::new(key), params.clone().into_raw());
+            }
+            params = nvs_runtime::OwnedValue::from(outer);
+        }
+        let stopped = |mut ctx: Ctx, limit: &str| {
+            let walked = super::written_form(&mut ctx, &params.get(), "urlSigned");
+            assert!(
+                matches!(walked, Err(nvs_runtime::Fault::Fatal(_))),
+                "the walk went on past its {limit}"
+            );
+        };
+
+        let late = Ctx::buffered();
+        late.expire_deadline();
+        stopped(late, "time");
+        let mut small = Ctx::buffered();
+        small.set_memory_limit(1 << 20);
+        stopped(small, "memory");
     }
 
     /// `rule:routing/link-target-and-params-are-checked` calls `url` the

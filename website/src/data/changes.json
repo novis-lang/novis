@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Router::urlSigned"
+      ],
+      "text": "`Core\\Router::urlSigned` now stops at the `cpu_time`, `wall_time` and `memory` limits while it reads the values. Before, values that contained the same array very many times could keep a server core busy without an end."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [

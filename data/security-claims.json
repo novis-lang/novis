@@ -14355,6 +14355,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/router.rs",
+      "path": "the walk over the values of a signed link reads the deadline and the memory limit at each entry, also where arrays share their parts",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/router.rs::params_that_share_their_arrays_stop_at_the_limits_of_the_request"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
       "path": "each list of children of a parsed HTML tree is counted against the memory limit before it grows",
       "state": "guarded",
