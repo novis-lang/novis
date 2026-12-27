@@ -498,11 +498,7 @@ impl Connection {
     /// [`Kind::NoSuchObject`], [`Kind::AlreadyExists`] for a name already
     /// taken, and every other result but success.
     pub fn rename(&mut self, from: &Dn, to: &Dn) -> Result<(), Error> {
-        let moved = match (from.parent(), to.parent()) {
-            (Some(old), Some(new)) if old.same(&new) => None,
-            (None, None) => None,
-            (_, new) => Some(new.map(|new| new.to_text()).unwrap_or_default()),
-        };
+        let moved = to.new_parent_text(from);
         self.write(
             &proto::modify_dn_request(&from.to_text(), &to.rdn().to_text(), moved.as_deref()),
             "the rename",

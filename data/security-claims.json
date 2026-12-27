@@ -14717,6 +14717,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ldap/dn.rs",
+      "path": "a level that is added to a DN asks the memory limit before its value is copied, and a comparison copies nothing",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/dn.rs::a_dn_of_a_long_value_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/ldap/search.rs",
       "path": "a filter, a DN, a search and a write of LDAP are counted against the memory limit",
       "state": "guarded",

@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ldap\\Dn::of",
+        "Core\\Ldap\\Dn::child",
+        "Core\\Ldap\\Dn::isWithin"
+      ],
+      "text": "A long value in a DN is now counted against the `memory` limit before it is copied. A DN is the name of an entry in a directory. Before, a value of 3 MB could use up to 3 MB more than the limit. `isWithin` now also treats the two small forms of the Greek letter sigma as the same letter."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\FileTransfer\\Connection::readBytes",
         "Core\\FileTransfer\\Connection::write"
       ],

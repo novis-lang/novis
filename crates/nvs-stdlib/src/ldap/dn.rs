@@ -75,7 +75,9 @@ fn bad_part(member: &str, attribute: &str, error: nvs_ldap::PartError) -> Fault 
              has only letters, digits and `-`, such as `CN` or `OU`",
             attribute = nvs_runtime::quoted(attribute)
         ),
-        nvs_ldap::PartError::EmptyValue => format!("{member}: the value is empty"),
+        nvs_ldap::PartError::EmptyValue | nvs_ldap::PartError::TooLarge => {
+            format!("{member}: {error}")
+        }
     };
     Fault::thrown_as(ThrownClass::Logic, message)
 }
@@ -190,4 +192,63 @@ pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
         "nvs_core_ldap_dn_to_string" => nvs_core_ldap_dn_to_string::ENTRY,
         _ => return None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use nvs_runtime::{Ctx, OwnedValue};
+
+    use super::*;
+    use crate::tests::limit::most_past_the_limit;
+
+    /// A member that builds or compares a DN asks the memory limit before it
+    /// copies a value, which a request may choose the length of.
+    // covers: Core\Ldap\Dn::of, Core\Ldap\Dn::child
+    // covers: Core\Ldap\Dn::parent, Core\Ldap\Dn::isWithin
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_dn_of_a_long_value_stops_at_the_memory_limit() {
+        let made = |helper: nvs_runtime::Helper, args: &[Value]| {
+            let answer = nvs_runtime::call(helper, &mut Ctx::buffered(), args)
+                .expect("the DN is one the member builds");
+            #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+            unsafe {
+                OwnedValue::from_raw(answer)
+            }
+        };
+        let of = nvs_core_ldap_dn_of::HELPER;
+        let child = nvs_core_ldap_dn_child::HELPER;
+        let name = OwnedValue::text("CN");
+        let short = OwnedValue::text("a");
+        let long = OwnedValue::text(&"A".repeat(3 << 20));
+        let base = made(of, &[name.get(), short.get()]);
+        let top = made(of, &[name.get(), long.get()]);
+        let below = made(child, &[top.get(), name.get(), short.get()]);
+        let past = [
+            ("of", most_past_the_limit(of, &[name.get(), long.get()])),
+            (
+                "child with a long value",
+                most_past_the_limit(child, &[base.get(), name.get(), long.get()]),
+            ),
+            (
+                "child of a long DN",
+                most_past_the_limit(child, &[top.get(), name.get(), short.get()]),
+            ),
+            (
+                "parent",
+                most_past_the_limit(nvs_core_ldap_dn_parent::HELPER, &[below.get()]),
+            ),
+            (
+                "isWithin",
+                most_past_the_limit(
+                    nvs_core_ldap_dn_is_within::HELPER,
+                    &[below.get(), top.get()],
+                ),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
 }

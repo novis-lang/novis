@@ -876,7 +876,7 @@ fn dn_escapes_each_value_and_round_trips() {
     // Concatenated into text, this value would end the first level and name
     // `CN=Users` as the second. Built from parts, it is one value.
     let hostile = "Administrator,CN=Users";
-    let dn = users.child("CN", hostile).expect("builds");
+    let dn = users.clone().child("CN", hostile).expect("builds");
     assert_eq!(
         dn.to_text(),
         "CN=Administrator\\,CN\\=Users,CN=Users,DC=example,DC=test"
@@ -886,7 +886,7 @@ fn dn_escapes_each_value_and_round_trips() {
     assert_eq!(dn.rdn().first().value, hostile);
     assert_eq!(Dn::parse(&dn.to_text()), Ok(dn.clone()));
     assert!(dn.is_within(&users));
-    assert_eq!(dn.parent(), Some(users.clone()));
+    assert_eq!(dn.clone().parent(), Some(users.clone()));
 
     // Every character RFC 4514 § 2.4 names, each at the place it matters.
     for value in [

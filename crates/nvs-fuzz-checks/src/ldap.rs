@@ -240,7 +240,7 @@ fn name(text: &str) -> Option<Dn> {
             assert!(written.len() <= text.len() * 3);
             assert_eq!(Dn::parse(&written).as_ref(), Ok(&dn), "{written:?}");
             assert!(dn.same(&dn));
-            if let Some(parent) = dn.parent() {
+            if let Some(parent) = dn.clone().parent() {
                 assert_eq!(parent.rdns(), &dn.rdns()[1..]);
                 assert!(dn.is_within(&parent) && !parent.is_within(&dn));
             }
@@ -264,7 +264,7 @@ fn new_level(rest: &[u8]) {
     let Ok(parent) = Dn::parse(&String::from_utf8_lossy(parent)) else {
         return;
     };
-    let Ok(child) = parent.child("CN", &value) else {
+    let Ok(child) = parent.clone().child("CN", &value) else {
         assert!(value.is_empty());
         return;
     };
@@ -273,10 +273,10 @@ fn new_level(rest: &[u8]) {
     assert_eq!(read.rdns().len(), parent.rdns().len() + 1);
     assert_eq!(read.rdn().parts().len(), 1);
     assert_eq!(read.rdn().first().value, value);
-    assert_eq!(read.parent().as_ref(), Some(&parent));
     // A rename sends this level alone.
     let level = Dn::parse(&child.rdn().to_text()).expect("a level is a DN");
     assert_eq!(level.rdns(), &child.rdns()[..1]);
+    assert_eq!(read.parent(), Some(parent));
 }
 
 /// Reads `bytes` as a GUID and as a SID.

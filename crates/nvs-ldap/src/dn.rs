@@ -15,7 +15,8 @@
 //!
 //! [`Dn::is_within`] compares names and values without case, as Active
 //! Directory's attributes do. It reads no schema, so `2.5.4.3` and `cn` are
-//! two different names to it.
+//! two different names to it. The two values are compared letter by letter, so
+//! a comparison takes no memory.
 
 use std::fmt::{self, Write as _};
 
@@ -40,15 +41,25 @@ impl Ava {
             return Err(PartError::EmptyValue);
         }
         Ok(Self {
-            attribute: attribute.to_owned(),
-            value: value.to_owned(),
+            attribute: afford::text(attribute).ok_or(PartError::TooLarge)?,
+            value: afford::text(value).ok_or(PartError::TooLarge)?,
         })
     }
 
     fn same(&self, other: &Self) -> bool {
         self.attribute.eq_ignore_ascii_case(&other.attribute)
-            && self.value.to_lowercase() == other.value.to_lowercase()
+            && folded(&self.value).eq(folded(&other.value))
     }
+}
+
+/// The letters of `value` in lower case. Greek has two forms of the small
+/// sigma, and `ς`, the one at the end of a word, is read as the other one, as
+/// RFC 4518's preparation of a value without case does.
+fn folded(value: &str) -> impl Iterator<Item = char> {
+    value
+        .chars()
+        .flat_map(char::to_lowercase)
+        .map(|c| if c == 'ς' { 'σ' } else { c })
 }
 
 /// One level of a [`Dn`]: a pair, or several joined by `+`. Never empty.
@@ -101,6 +112,28 @@ impl Rdn {
     }
 }
 
+/// Whether both have the same levels, in the same order.
+fn same_levels(these: &[Rdn], those: &[Rdn]) -> bool {
+    these.len() == those.len()
+        && these
+            .iter()
+            .zip(those)
+            .all(|(mine, theirs)| mine.same(theirs))
+}
+
+/// `rdns` as RFC 4514 text, every value escaped. The text is empty where the
+/// request's memory limit has no room for it.
+fn levels_text(rdns: &[Rdn]) -> String {
+    let mut out = Text::default();
+    for (i, rdn) in rdns.iter().enumerate() {
+        if i > 0 {
+            out.push(',');
+        }
+        rdn.write_text(&mut out);
+    }
+    out.into_string()
+}
+
 /// A distinguished name, leaf first. Never empty.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Dn(Vec<Rdn>);
@@ -112,6 +145,8 @@ pub enum PartError {
     Attribute,
     /// The value is empty.
     EmptyValue,
+    /// The request's memory limit has no room for the level.
+    TooLarge,
 }
 
 impl fmt::Display for PartError {
@@ -119,6 +154,7 @@ impl fmt::Display for PartError {
         f.write_str(match self {
             Self::Attribute => "the attribute is not an attribute name",
             Self::EmptyValue => "the value is empty",
+            Self::TooLarge => afford::TOO_LARGE,
         })
     }
 }
@@ -130,7 +166,8 @@ impl Dn {
     ///
     /// # Errors
     ///
-    /// [`PartError`] for an attribute that is not a name or an empty value.
+    /// [`PartError`] for an attribute that is not a name, an empty value, and
+    /// a level the request's memory limit has no room for.
     pub fn of(attribute: &str, value: &str) -> Result<Self, PartError> {
         Ok(Self(vec![Rdn(vec![Ava::new(attribute, value)?])]))
     }
@@ -140,17 +177,28 @@ impl Dn {
     /// # Errors
     ///
     /// [`Dn::of`]'s.
-    pub fn child(&self, attribute: &str, value: &str) -> Result<Self, PartError> {
-        let mut rdns = Vec::with_capacity(self.0.len() + 1);
-        rdns.push(Rdn(vec![Ava::new(attribute, value)?]));
-        rdns.extend(self.0.iter().cloned());
-        Ok(Self(rdns))
+    pub fn child(mut self, attribute: &str, value: &str) -> Result<Self, PartError> {
+        let level = Rdn(vec![Ava::new(attribute, value)?]);
+        if !afford::grow(&mut self.0, 1) {
+            return Err(PartError::TooLarge);
+        }
+        self.0.insert(0, level);
+        Ok(self)
     }
 
     /// The DN one level up, or `None` for a DN with one level.
     #[must_use]
-    pub fn parent(&self) -> Option<Self> {
-        (self.0.len() > 1).then(|| Self(self.0[1..].to_vec()))
+    pub fn parent(mut self) -> Option<Self> {
+        self.0.remove(0);
+        (!self.0.is_empty()).then_some(self)
+    }
+
+    /// The parent's text where this DN has another parent than `from`, as a
+    /// rename sends it, or `None` where both have the same one. The text is
+    /// empty for a DN with one level.
+    pub(crate) fn new_parent_text(&self, from: &Self) -> Option<String> {
+        let (old, new) = (&from.0[1..], &self.0[1..]);
+        (!same_levels(old, new)).then(|| levels_text(new))
     }
 
     /// The first level, the entry's own name.
@@ -168,34 +216,24 @@ impl Dn {
     /// Whether this DN is `other` or below it.
     #[must_use]
     pub fn is_within(&self, other: &Self) -> bool {
-        let Some(skip) = self.0.len().checked_sub(other.0.len()) else {
-            return false;
-        };
-        self.0[skip..]
-            .iter()
-            .zip(&other.0)
-            .all(|(mine, theirs)| mine.same(theirs))
+        self.0
+            .len()
+            .checked_sub(other.0.len())
+            .is_some_and(|skip| same_levels(&self.0[skip..], &other.0))
     }
 
     /// The DN as RFC 4514 text, every value escaped. The text is empty where
     /// the request's memory limit has no room for it.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut out = Text::default();
-        for (i, rdn) in self.0.iter().enumerate() {
-            if i > 0 {
-                out.push(',');
-            }
-            rdn.write_text(&mut out);
-        }
-        out.into_string()
+        levels_text(&self.0)
     }
 
     /// Whether this DN names the same entry as `other`: every level the same,
     /// with attribute names matched without case.
     #[must_use]
     pub fn same(&self, other: &Self) -> bool {
-        self.0.len() == other.0.len() && self.is_within(other)
+        same_levels(&self.0, &other.0)
     }
 
     /// Reads RFC 4514 text, as the module doc describes.
@@ -439,6 +477,31 @@ mod tests {
             Some(Dn::parse("DC=Example,DC=test").expect("parses"))
         );
         assert_eq!(Dn::of("DC", "test").expect("builds").parent(), None);
+    }
+
+    #[test]
+    fn a_greek_word_is_the_same_in_either_case() {
+        let upper = Dn::of("OU", "ΟΣ").expect("builds");
+        for small in ["ος", "οσ"] {
+            assert!(upper.same(&Dn::of("OU", small).expect("builds")), "{small}");
+        }
+        assert!(!upper.same(&Dn::of("OU", "ο").expect("builds")));
+    }
+
+    #[test]
+    fn a_rename_names_the_new_parent_alone() {
+        let moved = |from: &str, to: &str| {
+            let from = Dn::parse(from).expect("parses");
+            Dn::parse(to).expect("parses").new_parent_text(&from)
+        };
+        assert_eq!(moved("CN=a,DC=test", "CN=b,dc=TEST"), None);
+        assert_eq!(moved("CN=a", "CN=b"), None);
+        assert_eq!(
+            moved("CN=a,DC=x", "CN=a,OU=b,DC=x").as_deref(),
+            Some("OU=b,DC=x")
+        );
+        assert_eq!(moved("CN=a", "CN=a,DC=x").as_deref(), Some("DC=x"));
+        assert_eq!(moved("CN=a,DC=x", "CN=a").as_deref(), Some(""));
     }
 
     #[test]
