@@ -61,8 +61,14 @@ fn the_body_and_the_attachments_stop_at_the_memory_limit() {
     let page = markup(&format!("<p>{}</p>", "a".repeat(4 << 20)));
     let lines = markup(&"<p>a</p>".repeat(1 << 16));
     let cids = markup(&"<img src=\"cid:a\">".repeat(1 << 16));
+    let nested = markup(&format!(
+        "{}{}",
+        "<ul>".repeat(400),
+        "<li>a a a</li>".repeat(1 << 14)
+    ));
     let null = Value::null();
-    let cases: [(&str, [Value; 3]); 7] = [
+    let cases: [(&str, [Value; 3]); 8] = [
+        ("a deep list", [nested.get(), null, none.get()]),
         ("a shared attachment", [short.get(), null, shared.get()]),
         ("many attachments", [short.get(), null, many.get()]),
         ("a long text", [long.get(), null, none.get()]),

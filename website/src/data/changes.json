@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::parse",
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "Reading HTML now checks the `memory` limit for each list of elements. Before, HTML with many elements in one parent could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Mail::send",
         "Core\\Mail::preview"
       ],

@@ -1776,6 +1776,9 @@ fn taken(node: &mut Node) -> Parsed {
 /// deepest ancestor still inside it, so all of the document's content arrives
 /// and only its nesting flattens. `Core\Xml` has the same ceiling and refuses a
 /// document past it, which `rule:core-classes/html-parsing` does not allow here.
+///
+/// The arena is still there while the tree grows, so each list of children asks
+/// the memory limit before it grows, through [`pushed`].
 fn converted(nodes: &mut [Node], at: usize) -> Parsed {
     let mut open = Vec::new();
     let mut parent = taken(&mut nodes[at]);
@@ -1786,13 +1789,13 @@ fn converted(nodes: &mut [Node], at: usize) -> Parsed {
                 return parent;
             };
             let done = std::mem::replace(&mut parent, above);
-            parent.children.push(done);
+            pushed(&mut parent.children, done);
             children = siblings;
             continue;
         };
         let node = taken(&mut nodes[child]);
         if nodes[child].children.is_empty() {
-            parent.children.push(node);
+            pushed(&mut parent.children, node);
         } else if open.len() + 1 < DEPTH_CEILING {
             let below = std::mem::take(&mut nodes[child].children).into_iter();
             open.push((
@@ -1800,7 +1803,7 @@ fn converted(nodes: &mut [Node], at: usize) -> Parsed {
                 std::mem::replace(&mut children, below),
             ));
         } else {
-            parent.children.push(node);
+            pushed(&mut parent.children, node);
             flatten(nodes, child, &mut parent.children);
         }
     }
@@ -1815,7 +1818,7 @@ fn flatten(nodes: &mut [Node], at: usize, into: &mut Vec<Parsed>) {
     let mut work = Vec::new();
     stack(nodes, at, &mut work);
     while let Some(child) = work.pop() {
-        into.push(taken(&mut nodes[child]));
+        pushed(into, taken(&mut nodes[child]));
         stack(nodes, child, &mut work);
     }
 }
@@ -1824,6 +1827,11 @@ fn flatten(nodes: &mut [Node], at: usize, into: &mut Vec<Parsed>) {
 /// order, and their own children after each of them.
 fn stack(nodes: &mut [Node], at: usize, work: &mut Vec<usize>) {
     let children = std::mem::take(&mut nodes[at].children);
+    if children.len() > work.capacity() - work.len() {
+        afford(
+            grown(work.len(), work.capacity(), children.len()).saturating_mul(size_of::<usize>()),
+        );
+    }
     work.extend(children.into_iter().rev());
 }
 
