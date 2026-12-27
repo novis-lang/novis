@@ -843,9 +843,11 @@ pub fn pinned_address(
 /// outside the grant is refused as a capability whether or not it exists, so a program cannot use
 /// the difference between the two messages to probe a directory it was never allowed to read.
 /// The open is [`resolve`]'s path through [`crate::beneath`], so a link planted after the check
-/// fails it.
+/// fails it. A served request that has its share of descriptors open gets an `IOError` here, from
+/// [`open`] and from [`create`] ([`Ctx::room_for_handle`]).
 pub fn open_read(ctx: &Ctx, path: &Path, member: &str) -> Result<File, Fault> {
     let at = resolve_file(ctx, path, &[Cap::FsRead], member)?;
+    ctx.room_for_handle(member)?;
     nvs_footprint::file(path);
     crate::beneath::open_file(&at, crate::beneath::Mode::Read)
         .map_err(|err| io_failure(member, path, &err))
@@ -900,6 +902,7 @@ pub fn open(ctx: &Ctx, path: &Path, access: Access, member: &str) -> Result<File
         Access::ReadWrite => &[Cap::FsRead, Cap::FsWrite],
     };
     let at = resolve_file(ctx, path, caps, member)?;
+    ctx.room_for_handle(member)?;
     if matches!(access, Access::Read | Access::ReadWrite) {
         nvs_footprint::file(path);
     }
@@ -937,6 +940,7 @@ pub fn open(ctx: &Ctx, path: &Path, access: Access, member: &str) -> Result<File
 /// when the create itself fails — including `AlreadyExists`, which is what a refused overwrite is.
 pub fn create(ctx: &Ctx, path: &Path, overwrite: bool, member: &str) -> Result<File, Fault> {
     let at = resolve_file(ctx, path, &[Cap::FsWrite], member)?;
+    ctx.room_for_handle(member)?;
     crate::beneath::create_file(&at, overwrite).map_err(|err| io_failure(member, path, &err))
 }
 
@@ -3740,6 +3744,60 @@ mod tests {
         )));
         ctx.set_run_kind(crate::ctx::RunKind::Job);
         ctx
+    }
+
+    /// The process has one table of descriptors, so a served request that opens files and closes
+    /// none stops at its share, and another request still opens one. A task of the same request
+    /// spends the same share. Closing a file gives its place back.
+    #[cfg_attr(miri, ignore = "opens thousands of files")]
+    #[test]
+    fn a_request_that_closes_no_file_stops_at_its_share() {
+        const ONE_TOO_MANY: usize = 4096;
+
+        let root = scratch("descriptor-share");
+        let mut greedy = serving_at(&root);
+        let mut other = serving_at(&root);
+        let mine = temp_dir(&mut greedy, MEMBER)
+            .expect("a directory")
+            .join("a.txt");
+        let theirs = temp_dir(&mut other, MEMBER)
+            .expect("a directory")
+            .join("b.txt");
+        write(&greedy, &mine, b"mine", MEMBER).expect("its own file");
+        write(&other, &theirs, b"theirs", MEMBER).expect("its own file");
+
+        let mut keys = Vec::new();
+        let refused = loop {
+            match open(&greedy, &mine, Access::Read, MEMBER) {
+                Ok(file) => keys.push(greedy.hold_open_file(file)),
+                Err(refused) => break refused,
+            }
+            assert!(
+                keys.len() <= ONE_TOO_MANY,
+                "one request opened {} files and was not stopped",
+                keys.len()
+            );
+        };
+        let Fault::Thrown(class, message) = refused else {
+            panic!("a full share is an error the program can catch: {refused:?}");
+        };
+        assert_eq!(class, crate::ThrownClass::Io);
+        assert!(
+            message.to_string().contains("one request may have"),
+            "the share stops it, and not the system: {message}"
+        );
+        open(&other, &theirs, Access::Read, MEMBER).expect("another request still opens a file");
+
+        let task = greedy.isolate(crate::OutputSink::Buffer(Vec::new()));
+        assert!(
+            task.room_for_handle(MEMBER).is_err(),
+            "a task of the request spends the same share"
+        );
+        drop(task);
+
+        greedy.close_open_file(keys[0]).expect("the file was open");
+        open(&greedy, &mine, Access::Read, MEMBER).expect("a closed file gives its place back");
+        drop(greedy);
     }
 
     /// `rule:core-classes/temporary-directory-sweep`'s directories are the only place server work

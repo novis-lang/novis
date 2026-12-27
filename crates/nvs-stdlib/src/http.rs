@@ -4421,6 +4421,7 @@ fn exchanged(
     // `idle` and `maximumDuration`
     // (`rule:http-server/a-streamed-reply-is-bounded-by-idle-and-a-lifetime`).
     if streamed {
+        ctx.room_for_handle(&named)?;
         let answer = transport::send_streamed(&call, &mut |hop, downgrade| {
             repinned(ctx, args, hop, downgrade, &named, until)
         })

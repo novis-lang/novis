@@ -937,6 +937,7 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
             return Ok(ctx.hold_open_connection(None, None, Box::new(held)));
         }
     };
+    ctx.room_for_handle(OPEN)?;
     let now = Instant::now();
     let until = now + block.timeout;
     let lookup_until = ctx

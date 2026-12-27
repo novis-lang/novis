@@ -19,7 +19,15 @@
 //! way, so each field is a `dyn Trait` and the only method on any of them is the
 //! downcast a holder needs to get its own type back.
 
+use super::safepoint::HandleSlot;
 use super::*;
+
+/// An open socket and its place in the tree's count of descriptors.
+pub(super) type CountedSocket = (Box<dyn HeldSocket>, HandleSlot);
+
+/// A held reader, and its place in the tree's count where it has a descriptor
+/// ([`HeldReader::has_descriptor`]).
+pub(super) type CountedReader = (Box<dyn HeldReader>, Option<HandleSlot>);
 
 /// The next key any of this module's tables files a handle under, shared by
 /// every table of every context in the process, so that no two tasks ever file
@@ -68,6 +76,8 @@ pub(crate) struct OpenFile {
     file: std::fs::File,
     ahead: ReadAhead,
     locked: bool,
+    /// The file's place in the tree's count of descriptors.
+    _slot: HandleSlot,
 }
 
 impl Drop for OpenFile {
@@ -228,7 +238,20 @@ pub trait HeldSocket: std::fmt::Debug + std::any::Any {
 pub trait HeldReader: std::fmt::Debug + std::any::Any {
     /// This reader as the concrete type the crate that opened it knows it by.
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any;
+
+    /// Whether this reader has a descriptor of its own open: a file, a socket or
+    /// a connection. [`Ctx::hold_open_reader`] counts one that has, for
+    /// [`Ctx::room_for_handle`].
+    ///
+    /// A reader over a handle the program opened itself has none, because that
+    /// handle is counted where it is held.
+    fn has_descriptor(&self) -> bool {
+        false
+    }
 }
+
+/// The pipes of a child, each one a descriptor of this process.
+const CHILD_PIPES: u64 = 3;
 
 /// One child process a task has started, with the three pipes
 /// `Core\Process\Handle`'s members read and write through.
@@ -290,6 +313,9 @@ pub struct HeldChild {
     /// An answered child has no process and no pipes: each `Handle` member
     /// reads this instead (`rule:testing/an-outbound-call-is-answered-from-a-table`).
     pub answered: Option<AnsweredChild>,
+    /// The place of the pipes in the tree's count of descriptors, from
+    /// [`Ctx::hold_spawned_child`] until a `wait` has collected the child.
+    slot: Option<HandleSlot>,
 }
 
 /// A child a test answered with `Core\Test::answerProcess`: its two outputs,
@@ -332,6 +358,7 @@ impl HeldChild {
                 stderr: std::io::Cursor::new(answer.stderr),
                 exit_code: answer.exit_code,
             }),
+            slot: None,
         }
     }
 
@@ -350,6 +377,7 @@ impl HeldChild {
             program: String::new(),
             answered: None,
             child: Some(child),
+            slot: None,
         }
     }
 
@@ -484,6 +512,9 @@ pub(super) struct OpenConnection {
     /// connection, or `None` where it named none.
     /// [`Ctx::note_connection_timeout`] owns the reading.
     timeout: Option<std::time::Duration>,
+    /// The connection's place in the tree's count of descriptors, given back
+    /// when the connection is.
+    slot: Option<HandleSlot>,
 }
 
 impl Ctx {
@@ -551,6 +582,7 @@ impl Ctx {
                 file,
                 ahead: ReadAhead::default(),
                 locked: false,
+                _slot: HandleSlot::claim(&self.tree, 1),
             }),
         ));
         key
@@ -627,8 +659,11 @@ impl Ctx {
     /// handle reads an empty slot and throws, where a recycled key would
     /// address whatever child the same slot now holds. One atomic add per
     /// `spawn`, beside the cost of starting a process.
-    pub fn hold_spawned_child(&mut self, child: HeldChild) -> u64 {
+    pub fn hold_spawned_child(&mut self, mut child: HeldChild) -> u64 {
         let key = next_handle_key();
+        if child.child.is_some() {
+            child.slot = Some(HandleSlot::claim(&self.tree, CHILD_PIPES));
+        }
         self.spawned_children.push((key, Some(child)));
         key
     }
@@ -663,8 +698,12 @@ impl Ctx {
     }
 
     /// Puts a child [`Ctx::take_spawned_child`] lent out back in its own slot,
-    /// so that the key the program is holding still names it.
-    pub fn restore_spawned_child(&mut self, key: u64, child: HeldChild) {
+    /// so that the key the program is holding still names it. The wait took the
+    /// pipes of a child it collected, so their place in the count goes back.
+    pub fn restore_spawned_child(&mut self, key: u64, mut child: HeldChild) {
+        if child.exited.is_some() {
+            child.slot = None;
+        }
         let Some(index) = self.spawned_child_at(key) else {
             return;
         };
@@ -773,7 +812,8 @@ impl Ctx {
     /// socket the same slot now holds.
     pub fn hold_open_socket(&mut self, socket: Box<dyn HeldSocket>) -> u64 {
         let key = next_handle_key();
-        self.open_sockets.push((key, Some(socket)));
+        let slot = HandleSlot::claim(&self.tree, 1);
+        self.open_sockets.push((key, Some((socket, slot))));
         key
     }
 
@@ -786,7 +826,8 @@ impl Ctx {
     /// downcasts through [`HeldSocket::as_any_mut`].
     pub fn open_socket_mut(&mut self, key: u64) -> Option<&mut dyn HeldSocket> {
         let index = filed_at(&self.open_sockets, key)?;
-        self.open_sockets.get_mut(index)?.1.as_deref_mut()
+        let (socket, _) = self.open_sockets.get_mut(index)?.1.as_mut()?;
+        Some(socket.as_mut())
     }
 
     /// Takes the socket `key` names back out, or `None` when it has already
@@ -799,7 +840,8 @@ impl Ctx {
     #[must_use]
     pub fn take_open_socket(&mut self, key: u64) -> Option<Box<dyn HeldSocket>> {
         let index = filed_at(&self.open_sockets, key)?;
-        self.open_sockets.get_mut(index)?.1.take()
+        let (socket, _) = self.open_sockets.get_mut(index)?.1.take()?;
+        Some(socket)
     }
 
     /// Files a reply body still arriving against this request and answers the
@@ -823,7 +865,10 @@ impl Ctx {
     /// bound — O(streams this request opened).
     pub fn hold_open_reader(&mut self, reader: Box<dyn HeldReader>) -> u64 {
         let key = next_handle_key();
-        self.open_readers.push((key, Some(reader)));
+        let slot = reader
+            .has_descriptor()
+            .then(|| HandleSlot::claim(&self.tree, 1));
+        self.open_readers.push((key, Some((reader, slot))));
         key
     }
 
@@ -835,7 +880,8 @@ impl Ctx {
     /// [`HeldReader::as_any_mut`].
     pub fn open_reader_mut(&mut self, key: u64) -> Option<&mut dyn HeldReader> {
         let index = filed_at(&self.open_readers, key)?;
-        self.open_readers.get_mut(index)?.1.as_deref_mut()
+        let (reader, _) = self.open_readers.get_mut(index)?.1.as_mut()?;
+        Some(reader.as_mut())
     }
 
     /// Takes the reader `key` names back out, or `None` where a walk has
@@ -848,7 +894,8 @@ impl Ctx {
     #[must_use]
     pub fn take_open_reader(&mut self, key: u64) -> Option<Box<dyn HeldReader>> {
         let index = filed_at(&self.open_readers, key)?;
-        self.open_readers.get_mut(index)?.1.take()
+        let (reader, _) = self.open_readers.get_mut(index)?.1.take()?;
+        Some(reader)
     }
 
     /// Files an open database connection against this request and answers the
@@ -893,6 +940,7 @@ impl Ctx {
                 connection: Some(connection),
                 enqueued_under: None,
                 timeout: None,
+                slot: Some(HandleSlot::claim(&self.tree, 1)),
             },
         ));
         key
@@ -948,6 +996,7 @@ impl Ctx {
         let Some(connection) = held.connection.take() else {
             return false;
         };
+        held.slot = None;
         match held.lease.take() {
             Some(lease) => crate::pool::release(lease, std::time::Instant::now(), connection),
             None => drop(connection),

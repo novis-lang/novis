@@ -12577,6 +12577,15 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
+      "path": "crates/nvs-runtime/src/ctx/limits.rs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/capability.rs::a_request_that_closes_no_file_stops_at_its_share"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/mod.rs",
       "state": "guarded",
       "guards": [
@@ -13808,6 +13817,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/ctx/limits.rs",
+      "path": "the files, sockets, connections, streamed replies and child pipes that the tree of a served request has open stop at its share of the process's descriptors",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/capability.rs::a_request_that_closes_no_file_stops_at_its_share"
       ]
     },
     {

@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\IO::open"
+      ],
+      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open. Where the operating system allows few open files, the limit is a quarter of that number. One more throws an `IOError`. Before, a request that opened many files and closed none could stop the server from opening files and accepting connections for all other requests. The same limit counts for sockets, streamed HTTP replies, database connections and child processes."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Db\\Schema::fromArray",
         "Core\\Db\\Schema::planAgainst",

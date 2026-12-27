@@ -609,6 +609,7 @@ fn connected(ctx: &mut Ctx, args: &[Value]) -> Result<(Option<String>, Value), F
         super::DEFAULT_MAX_MESSAGE,
     )?;
     let framing = framing_of(usize::try_from(cap).unwrap_or(usize::MAX));
+    ctx.room_for_handle(MEMBER)?;
     let upgraded = transport::upgrade(&call, &offers(args)?, framing)?;
     super::traced(ctx, &call, 0, None);
     let protocol = upgraded.protocol.clone();

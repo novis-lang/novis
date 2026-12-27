@@ -697,6 +697,7 @@ pub fn open(
         }
         None => CallPolicy::default(),
     };
+    ctx.room_for_handle(OPEN)?;
     // One `timeout` over the lookup and the connection.
     let until = Instant::now() + wait_of(settings);
     let pinned = nvs_runtime::capability::pinned_address(ctx, &url.host, OPEN, Some(until))?;

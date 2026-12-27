@@ -898,6 +898,7 @@ nvs_runtime::nvs_helper! {
             ));
         }
 
+        ctx.room_for_handle(OPEN)?;
         // The pool's ticket, under the key the memo hashes rather than the block name
         // `connect` keys on — `Ticket::for_settings` owns why only one of the
         // two is scoped to a configuration generation, and
@@ -1183,6 +1184,7 @@ pub(super) fn sqlite_settings(
         ));
     }
 
+    ctx.room_for_handle(OPEN)?;
     let ticket = nvs_runtime::pool::Ticket::for_settings(memo.clone(), None, bounds);
     let max = ticket.bounds.max;
     let full = |waited: &str| {

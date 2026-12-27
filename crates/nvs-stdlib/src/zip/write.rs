@@ -380,6 +380,10 @@ impl nvs_runtime::HeldReader for Writing {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
+
+    fn has_descriptor(&self) -> bool {
+        matches!(self.target, Target::File { .. })
+    }
 }
 
 impl Target {

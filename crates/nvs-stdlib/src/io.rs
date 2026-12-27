@@ -2772,6 +2772,10 @@ impl nvs_runtime::HeldReader for LineReader {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
+
+    fn has_descriptor(&self) -> bool {
+        true
+    }
 }
 
 /// Why a [`LineReader`] step stopped without a line. The reader is borrowed

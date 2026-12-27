@@ -1453,6 +1453,7 @@ nvs_runtime::nvs_helper! {
         let host = text(&args[0], MEMBER, "host")?;
         let port = port_of(args, 1, MEMBER, false)?;
         let bound = within(args,2, MEMBER)?;
+        ctx.room_for_handle(MEMBER)?;
         // One bound over the lookup and the connection.
         let until = Instant::now() + bound;
         let address = nvs_runtime::capability::pin_host(ctx, host, MEMBER, Some(until))?;
@@ -1495,6 +1496,7 @@ nvs_runtime::nvs_helper! {
         })?;
         let endpoint = SocketAddr::new(address, port);
         nvs_runtime::capability::require(ctx, Cap::NetListen, Scope::Endpoint(endpoint), MEMBER)?;
+        ctx.room_for_handle(MEMBER)?;
         let socket = NvsListener::bind(endpoint).map_err(|err| failed(MEMBER, &err))?;
         Ok(handle(ctx, &LISTENER, Box::new(Bound::Tcp(socket))))
     }
@@ -1532,6 +1534,7 @@ nvs_runtime::nvs_helper! {
             std::path::Path::new(path),
             MEMBER,
         )?;
+        ctx.room_for_handle(MEMBER)?;
         let socket = local_connection(&at, bound, MEMBER)?;
         Ok(handle(ctx, &STREAM, Box::new(socket)))
     }
@@ -1561,6 +1564,7 @@ nvs_runtime::nvs_helper! {
             std::path::Path::new(path),
             MEMBER,
         )?;
+        ctx.room_for_handle(MEMBER)?;
         let socket = local_listener(&at, MEMBER)?;
         Ok(handle(ctx, &LISTENER, Box::new(socket)))
     }
@@ -1755,6 +1759,7 @@ nvs_runtime::nvs_helper! {
 
         let key = key_of(args[0], &LISTENER, "accept")?;
         let bound = within(args,1, MEMBER)?;
+        ctx.room_for_handle(MEMBER)?;
         let listener = listener_of(ctx, key, "accept")?;
         listener.set_deadline(Some(Instant::now() + bound));
         let outcome = listener.accept();
@@ -1839,6 +1844,7 @@ nvs_runtime::nvs_helper! {
         })?;
         let endpoint = SocketAddr::new(address, port);
         nvs_runtime::capability::require(ctx, Cap::NetListen, Scope::Endpoint(endpoint), MEMBER)?;
+        ctx.room_for_handle(MEMBER)?;
         let socket = NvsUdp::bind(endpoint).map_err(|err| failed(MEMBER, &err))?;
         Ok(handle(ctx, &DATAGRAM, Box::new(Datagrams(socket))))
     }

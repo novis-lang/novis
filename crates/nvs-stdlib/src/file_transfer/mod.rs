@@ -1599,6 +1599,10 @@ impl nvs_runtime::HeldReader for Reading {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
+
+    fn has_descriptor(&self) -> bool {
+        true
+    }
 }
 
 /// The next chunk of the download `key` names, or `None` at its end, and the key the download is

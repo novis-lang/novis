@@ -1523,6 +1523,7 @@ nvs_runtime::nvs_helper! {
             // as an answered `run` files none.
             HeldChild::from_answer(row)
         } else {
+            ctx.room_for_handle(SPAWN_MEMBER)?;
             let child = nvs_runtime::capability::exec_with(
                 ctx,
                 Path::new(program),

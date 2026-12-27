@@ -10,6 +10,10 @@ Opens a file and returns a handle that reads or writes it a part at a time.
 The result is a `Core\IO\File`. Call `close` when you are done. Handles that are still open at the
 end of the program are closed for you.
 
+On a server, one request can have at most 4,096 files, connections and pipes open. The limit is lower
+where the operating system allows few open files: it is then a quarter of that number. One more
+`open` throws an `IOError`.
+
 A program you start from the command line may open any file in every mode. On a server, `Read`
 works for the files in the application folder, except `nvs.toml` and names that start with `.`.
 `Write` and `Append` work only in the folders that `Core\IO::createTemporaryDirectory` made. For any other

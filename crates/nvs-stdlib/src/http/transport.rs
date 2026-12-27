@@ -795,6 +795,10 @@ impl nvs_runtime::HeldReader for Incoming {
     fn as_any_mut(&mut self) -> &mut dyn std::any::Any {
         self
     }
+
+    fn has_descriptor(&self) -> bool {
+        true
+    }
 }
 
 impl std::fmt::Debug for Incoming {

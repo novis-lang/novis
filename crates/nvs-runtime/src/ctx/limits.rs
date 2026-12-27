@@ -15,6 +15,52 @@
 
 use super::*;
 
+/// The most descriptors the tree of one served request may have open.
+const HANDLES_AT_MOST: u64 = 4096;
+
+/// How many descriptors the tree of one served request may have open: a quarter
+/// of what the system lets this process open, and [`HANDLES_AT_MOST`] at most.
+///
+/// A quarter leaves room for the server's own connections and for other
+/// requests where the system allows few, such as 1,024 for a Linux service. The
+/// fixed number holds where the system allows very many or names no limit, as
+/// Windows does. The system's limit is read once per process.
+fn handle_share() -> u64 {
+    static SHARE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
+    *SHARE.get_or_init(|| share_of(descriptor_limit()))
+}
+
+/// [`handle_share`] for a process that may open `limit` descriptors, or any
+/// number for `None`.
+fn share_of(limit: Option<u64>) -> u64 {
+    limit.map_or(HANDLES_AT_MOST, |limit| {
+        (limit / 4).clamp(1, HANDLES_AT_MOST)
+    })
+}
+
+/// How many descriptors the system lets this process open, or `None` where it
+/// names no limit.
+#[cfg(unix)]
+fn descriptor_limit() -> Option<u64> {
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    #[expect(
+        unsafe_code,
+        reason = "`std` does not read the limit. The out-parameter is a `rlimit` on this stack"
+    )]
+    // SAFETY: the call writes one `rlimit` through a pointer that is valid for it.
+    let read = unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) };
+    (read == 0 && limit.rlim_cur != libc::RLIM_INFINITY).then_some(limit.rlim_cur)
+}
+
+/// [`descriptor_limit`] on Windows, which has no such limit per process.
+#[cfg(not(unix))]
+fn descriptor_limit() -> Option<u64> {
+    None
+}
+
 /// [`Ctx::new`]'s note of where it ran and what it allocated, by address:
 /// what [`Ctx::hand_over_its_making`] checks before it credits anything.
 #[derive(Debug, Clone, Copy)]
@@ -923,6 +969,47 @@ impl Ctx {
                 ceiling.unwrap_or(0),
             )),
         }
+    }
+
+    /// Whether this context's tree may open one more file, socket, connection or
+    /// child process. Each door asks before it opens one.
+    ///
+    /// The process has one table of descriptors for every request it serves. A
+    /// request that fills it stops every other request from opening a file, and
+    /// the server from accepting a connection. So the tree of a served request
+    /// has a share, [`handle_share`]. The count is the tree's, because its tasks
+    /// spend the same table (`rule:security/isolate-budget-is-the-trees`). A CLI
+    /// program and a test have no share, because the process is their own.
+    ///
+    /// The count is read here and raised where the opened thing is held, so
+    /// tasks on several cores may pass the share by one each.
+    ///
+    /// **What it spends:** one relaxed load per open.
+    ///
+    /// # Errors
+    ///
+    /// An `IOError` naming `member`, the class of the system's own refusal. The
+    /// program can catch it, close something and go on.
+    pub fn room_for_handle(&self, member: &str) -> Result<(), crate::Fault> {
+        if !self
+            .config
+            .as_ref()
+            .is_some_and(nvs_config::Request::serves)
+        {
+            return Ok(());
+        }
+        let open = self.tree.handles.load(std::sync::atomic::Ordering::Relaxed);
+        let share = handle_share();
+        if open < share {
+            return Ok(());
+        }
+        Err(crate::Fault::thrown_as(
+            ThrownClass::Io,
+            format!(
+                "{member}: this request has {open} files, connections and pipes open, and one \
+                 request may have {share}. Close each one when your program is done with it."
+            ),
+        ))
     }
 
     /// `[limits] max_tasks` as a count, or `None` for a tree under no ceiling.

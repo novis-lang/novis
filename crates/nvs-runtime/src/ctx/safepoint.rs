@@ -1074,8 +1074,8 @@ impl WeakSafepointView {
 /// off-core counters, which stay zero and unwritten for a tree that places
 /// nothing off its core; the `wall_time`'s watch, an empty lock for a
 /// request whose client stays; an empty cell for the extension host; the
-/// count of running child isolates; and the debug state, an empty lock for a
-/// tree nobody debugs.
+/// count of running child isolates; the count of open descriptors; and the
+/// debug state, an empty lock for a tree nobody debugs.
 #[derive(Debug, Default)]
 pub struct TreeState {
     /// The safepoint word itself, named by [`Ctx::safepoint`] and polled by
@@ -1190,6 +1190,11 @@ pub struct TreeState {
     /// counted on the root because a child placed on another core spawns from
     /// there.
     pub(crate) tasks: std::sync::atomic::AtomicU64,
+    /// How many descriptors of the process the programs of this tree have open:
+    /// files, sockets, connections, streamed replies and the pipes of children.
+    /// Each [`HandleSlot`] alive is counted here, and [`Ctx::room_for_handle`]
+    /// refuses one more to a tree at its share.
+    pub(super) handles: std::sync::atomic::AtomicU64,
     /// The stop handler every context of this tree runs, and how long the
     /// tree has been stopped (`rule:testing/a-stop-pauses-the-whole-task-tree`).
     /// Locked only at a stop, a pause or a resume, and by a reader of
@@ -1212,6 +1217,38 @@ impl Drop for TaskSlot {
         self.0
             .tasks
             .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// The descriptors of one held file, socket, connection or child, counted in
+/// their tree's [`TreeState::handles`] for as long as this lives.
+///
+/// The tables of a [`Ctx`] keep one beside each entry that has a descriptor, so
+/// the count falls when the entry is closed, taken out or dropped with the
+/// context.
+#[derive(Debug)]
+pub(super) struct HandleSlot {
+    tree: std::sync::Arc<TreeState>,
+    count: u64,
+}
+
+impl HandleSlot {
+    /// Counts `count` descriptors in `tree`.
+    pub(super) fn claim(tree: &std::sync::Arc<TreeState>, count: u64) -> Self {
+        tree.handles
+            .fetch_add(count, std::sync::atomic::Ordering::Relaxed);
+        Self {
+            tree: std::sync::Arc::clone(tree),
+            count,
+        }
+    }
+}
+
+impl Drop for HandleSlot {
+    fn drop(&mut self) {
+        self.tree
+            .handles
+            .fetch_sub(self.count, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
