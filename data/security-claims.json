@@ -15129,6 +15129,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/script.rs",
+      "path": "the output of a child that is joined from many chunks for `await` is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/script.rs::the_chunks_of_a_childs_output_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/script.rs",
       "path": "the names in `grants` of a started script or an upgrade are kept once each, with no copy of an unknown one",
       "state": "guarded",
       "guards": [

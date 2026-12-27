@@ -1335,7 +1335,8 @@ nvs_runtime::nvs_helper! {
 ///
 /// # Errors
 ///
-/// [`crate::out::carried`]'s, when the child's output is not UTF-8.
+/// [`crate::out::carried`]'s, when the child's output is not UTF-8, and the memory limit's
+/// [`Fault::Fatal`].
 fn result_of(ctx: &nvs_runtime::Ctx, completion: Completion) -> Result<Value, Fault> {
     let Completion {
         ok,
@@ -1393,7 +1394,10 @@ fn result_of(ctx: &nvs_runtime::Ctx, completion: Completion) -> Result<Value, Fa
             [Value::text(&failure.class), Value::text(&failure.message)],
         )
     });
-    let output = match crate::out::carried(ctx, &output.to_bytes(), "await") {
+    // An output of many chunks is joined into one block, and nothing else asks for that block.
+    let output = nvs_runtime::affordable(Some(output.len()), "await")
+        .and_then(|_| crate::out::carried(ctx, &output.into_bytes(), "await"));
+    let output = match output {
         Ok(output) => output,
         Err(fault) => {
             #[expect(
@@ -1464,6 +1468,48 @@ mod tests {
             drop(super::grants_of(&names.get()));
         });
         assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
+    /// A child that ends with a large `Core\Response::sendJson` leaves its output in
+    /// chunks, and `await` joins them for the `ScriptResult`.
+    // covers: Core\Script::await
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn the_chunks_of_a_childs_output_stop_at_the_memory_limit() {
+        const CHUNK: usize = 64 << 10;
+        let output = nvs_runtime::host::Written::from_chunks(vec![vec![b'a'; CHUNK]; 64]);
+        // Made before the limits are set, so only what `await` copies is measured.
+        let finished = RefCell::new(
+            (0..16)
+                .map(|_| nvs_runtime::host::Completion {
+                    ok: true,
+                    value: nvs_runtime::OwnedValue::null(),
+                    output: output.clone(),
+                    content_type: None,
+                    file_body: None,
+                    style_nonce: None,
+                    http: None,
+                    status: None,
+                    headers: Vec::new(),
+                    error: None,
+                    wall: None,
+                    trace: Vec::new(),
+                    coverage: None,
+                    trace_sink: None,
+                    store: None,
+                    recorded: None,
+                })
+                .collect::<Vec<_>>(),
+        );
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let completion = finished.borrow_mut().pop().expect("one per limit");
+            if let Ok(result) = super::result_of(ctx, completion) {
+                #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+                // SAFETY: as above, and nothing reads it after this.
+                drop(unsafe { nvs_runtime::OwnedValue::from_raw(result) });
+            }
+        });
+        assert!(past < CHUNK, "{past} bytes past the limit");
     }
 
     /// `Core\Script::arguments` answers the value this isolate was handed, as a

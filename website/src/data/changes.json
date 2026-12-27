@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "`await` on a `spawn script` now checks the `memory` limit before it copies the output of the other script. Before, a script that ended with a large `Core\\Response::sendJson` could use many megabytes more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap\\Connection::search",
         "Core\\Ldap\\Connection::searchChanges",
         "Core\\Ldap\\Entries::references",
