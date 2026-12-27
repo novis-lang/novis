@@ -13,8 +13,8 @@ use crate::growth;
 use super::ascii::split_ascii;
 
 const SHIFT: u8 = b'+';
-/// The most bytes of text one byte gives. A byte outside a run is a character of up to three, and
-/// and a run of any length gives fewer per byte.
+/// The most bytes of text one byte gives. A byte outside a run is a character of up to U+00FF, which
+/// takes two bytes at most. A run gives fewer per byte, also with the byte that ends it.
 const MAX_TEXT_PER_BYTE: usize = 2;
 const ABSORBED: u8 = b'-';
 const LEAD_SURROGATES: RangeInclusive<u16> = 0xd800..=0xdbff;
