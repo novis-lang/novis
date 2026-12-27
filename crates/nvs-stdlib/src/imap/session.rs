@@ -16,6 +16,10 @@
 //! however they arrived. What a command collects from many responses has a limit too:
 //! [`MAX_FOLDERS`], [`MAX_UIDS`] and [`MAX_CAPABILITIES`].
 //!
+//! **A request stops at its memory limit before a response is decoded.** The decoded form of short
+//! items takes many times the bytes of the line, so [`affords_decoded`] asks for it first, and each
+//! read and each copy asks too. The refusal is the request's `FATAL`.
+//!
 //! This module knows nothing about configuration or the program. [`super`] reads the block and
 //! fetches an `xoauth2` token, and passes the result as a [`Server`] and a [`SignIn`]. Memory: one
 //! session per `open`, with its read buffer, freed when the request or run ends.
@@ -69,6 +73,14 @@ pub(super) const MAX_FOLDERS: usize = 10_000;
 /// The most UIDs one search may find: about four million, which take 16 MiB. One response of
 /// [`LINE_CEILING`] never has more, because a UID takes a digit and a space.
 const MAX_UIDS: usize = LINE_CEILING / 2;
+
+/// The most bytes the decoded form of a response may take per byte of its lines. The densest shape
+/// found, nested bodies in a `FETCH`, took 159, and a table just past a doubling takes more.
+const DECODED_PER_BYTE: usize = 256;
+
+/// [`DECODED_PER_BYTE`] for a `* SEARCH` response, which is a list of numbers alone: a UID takes
+/// two bytes of the line and four in a table, and a table that grows is there twice.
+const FOUND_PER_BYTE: usize = 8;
 
 /// The most capabilities [`Session::capability`] keeps.
 const MAX_CAPABILITIES: usize = 1024;
@@ -167,6 +179,29 @@ pub(super) struct Session<S = Wire> {
 /// An `IOError` with `message`.
 fn io(message: String) -> Fault {
     Fault::thrown_as(ThrownClass::Io, message)
+}
+
+/// The `FATAL` of a request that cannot hold what the server sent. The refusal is recorded, so the
+/// request ends at its next poll also where a caller words the fault again.
+fn over_memory(what: &str, member: &str) -> Fault {
+    Fault::fatal(format!(
+        "{member}: the server's response to {what} does not fit in the request's memory limit"
+    ))
+}
+
+/// Asks the memory limit for the decoded form of a response whose lines are `lines` bytes long and
+/// start with `held`. Its literals are not counted, because the decoder borrows them.
+fn affords_decoded(held: &[u8], lines: usize) -> bool {
+    const FOUND: &[u8] = b"* SEARCH";
+    let found = held
+        .get(..FOUND.len())
+        .is_some_and(|start| start.eq_ignore_ascii_case(FOUND));
+    let each = if found {
+        FOUND_PER_BYTE
+    } else {
+        DECODED_PER_BYTE
+    };
+    nvs_runtime::budget::affords(lines.saturating_mul(each))
 }
 
 /// A TLS session over `stream`, verified against `host` and the block's `tls_ca_file`.
@@ -334,6 +369,9 @@ impl<S: Read + Write> Session<S> {
             }
         })
         .map_err(|fault| {
+            if matches!(fault, Fault::Fatal(_)) {
+                return fault;
+            }
             io(format!(
                 "{member}: {} could not open the folder `{folder}`: {}",
                 self.host,
@@ -396,6 +434,7 @@ impl<S: Read + Write> Session<S> {
         };
         let mut uids = Vec::new();
         let mut over = false;
+        let mut full = false;
         self.command(
             CommandBody::search(charset, criteria, true),
             "the search",
@@ -403,12 +442,21 @@ impl<S: Read + Write> Session<S> {
             &mut |response| {
                 if let Response::Data(Data::Search(found)) = response {
                     over |= uids.len() + found.len() > MAX_UIDS;
-                    if !over {
+                    full |= !nvs_runtime::budget::affords_growth(
+                        uids.len(),
+                        uids.capacity(),
+                        found.len(),
+                        size_of::<u32>(),
+                    );
+                    if !over && !full {
                         uids.extend(found.iter().map(|uid| uid.get()));
                     }
                 }
             },
         )?;
+        if full {
+            return Err(over_memory("the search", member));
+        }
         if over {
             return Err(io(format!(
                 "{member}: {} sent more than {MAX_UIDS} UIDs for one search",
@@ -473,17 +521,26 @@ impl<S: Read + Write> Session<S> {
         let body = CommandBody::fetch(id, vec![MessageDataItemName::Uid, peek], true)
             .map_err(|_| io(member.to_owned()))?;
         let mut raw = None;
+        let mut full = false;
         self.run(body, "the message", ceiling, member, &mut |response| {
             if let Response::Data(Data::Fetch { items, .. }) = response
                 && items.as_ref().contains(&MessageDataItem::Uid(id))
             {
                 for item in items.as_ref() {
                     if let MessageDataItem::BodyExt { data, .. } = item {
-                        raw = data.0.as_ref().map(|data| data.as_ref().to_vec());
+                        // The copy is there beside the response it is read from.
+                        raw = data.0.as_ref().map(|data| {
+                            let data = data.as_ref();
+                            full |= !nvs_runtime::budget::affords(data.len());
+                            if full { Vec::new() } else { data.to_vec() }
+                        });
                     }
                 }
             }
         })?;
+        if full {
+            return Err(over_memory("the message", member));
+        }
         let raw = raw.ok_or_else(|| {
             io(format!(
                 "{member}: the folder has no message with the UID {uid}"
@@ -620,6 +677,9 @@ impl<S: Read + Write> Session<S> {
     fn greeting(&mut self, member: &str) -> Result<(), Fault> {
         loop {
             if let Some(end) = self.held.iter().position(|byte| *byte == b'\n') {
+                if !affords_decoded(&self.held, end + 1) {
+                    return Err(over_memory("the greeting", member));
+                }
                 let kind = GreetingCodec::default()
                     .decode(&self.held[..=end])
                     .map(|(_, greeting)| greeting.kind);
@@ -669,6 +729,9 @@ impl<S: Read + Write> Session<S> {
     /// Signs in as the block says. The credential never reaches a message.
     fn sign_in(&mut self, server: &Server, sign_in: &SignIn, member: &str) -> Result<(), Fault> {
         let refused = |fault: Fault| {
+            if matches!(fault, Fault::Fatal(_)) {
+                return fault;
+            }
             io(format!(
                 "{member}: {} refused the sign-in of `[imap.{}]`: {}",
                 server.host,
@@ -876,6 +939,9 @@ impl<S: Read + Write> Session<S> {
                 self.host
             )));
         }
+        if !nvs_runtime::budget::affords_growth(self.held.len(), self.held.capacity(), read, 1) {
+            return Err(over_memory(what, member));
+        }
         self.held.extend_from_slice(&chunk[..read]);
         Ok(read)
     }
@@ -913,11 +979,19 @@ impl<S: Read + Write> Session<S> {
                 let end = searched + at + 1;
                 let literal = literal_length(&self.held[line..end]);
                 if literal.is_none() || line == 0 {
+                    if !affords_decoded(&self.held, end.saturating_sub(literals)) {
+                        return Err(over_memory(what, member));
+                    }
                     match ResponseCodec::default().decode(&self.held[..end]) {
                         Ok((rest, response)) => {
                             let used = end - rest.len();
                             let seen = seen_of(&response, tag, take);
                             self.held.drain(..used);
+                            // A large response leaves its buffer empty, and the message read from
+                            // it is parsed next.
+                            if self.held.is_empty() && self.held.capacity() > GREETING_CEILING {
+                                self.held = Vec::new();
+                            }
                             return Ok(seen);
                         }
                         Err(

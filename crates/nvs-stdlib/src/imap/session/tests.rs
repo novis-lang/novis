@@ -958,14 +958,6 @@ fn a_flag_is_set_and_cleared() {
     );
 }
 
-/// `delete` sets `\Deleted` and runs `UID EXPUNGE` of its own UID. A plain `EXPUNGE`, which
-/// removes every message marked `\Deleted`, is never sent, and a server without `UIDPLUS` gets
-/// no command at all.
-// covers: Core\Imap\Folder::delete
-#[cfg_attr(
-    miri,
-    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
-)]
 /// The limit on a message counts every literal of the response together, wherever the server
 /// cuts its bytes. Several literals that each fit would otherwise choose how much is held.
 #[test]
@@ -1029,6 +1021,122 @@ fn a_repeated_search_response_is_limited() {
     );
 }
 
+/// A session that has `sent` to read.
+fn hearing(sent: &str) -> Session<crate::fuzz::Peer> {
+    Session {
+        stream: crate::fuzz::Peer::sending(sent.as_bytes(), usize::MAX).0,
+        held: Vec::new(),
+        next: 1,
+        capabilities: Vec::new(),
+        host: "example.com".to_owned(),
+    }
+}
+
+/// A server cannot make a request hold many times its memory limit. A response of short items is
+/// decoded into a tree far larger than its text, so each shape stops before the tree is built.
+// covers: Core\Imap\Mailbox::folders
+#[test]
+fn a_response_stops_at_the_memory_limit_before_it_is_decoded() {
+    const LIMIT: usize = 4 << 20;
+    const LENGTH: usize = 1 << 20;
+    let body = "(\"\" \"\" NIL NIL NIL \"\" 0)";
+    let nested = format!("((((({body} \"\") \"\") \"\") \"\") \"\")");
+    let shapes = [
+        ("flags", "* FLAGS (a", " a", ")"),
+        ("flag lists", "* 1 FETCH (UID 1", " FLAGS (a)", ")"),
+        ("items", "* 1 FETCH (UID 1", " UID 1", ")"),
+        ("sections", "* 1 FETCH (BODY[1", ".1", "] NIL)"),
+        (
+            "header names",
+            "* 1 FETCH (BODY[HEADER.FIELDS (a",
+            " a",
+            ")] NIL)",
+        ),
+        ("bodies", "* 1 FETCH (BODY (", body, " \"\"))"),
+        (
+            "nested bodies",
+            "* 1 FETCH (BODY (",
+            nested.as_str(),
+            " \"\"))",
+        ),
+        (
+            "extensions",
+            "* 1 FETCH (BODYSTRUCTURE (\"\" \"\" NIL NIL NIL \"\" 0 NIL NIL NIL NIL",
+            " ((((((1))))))",
+            "))",
+        ),
+        (
+            "addresses",
+            "* 1 FETCH (ENVELOPE (NIL NIL (",
+            "(NIL NIL NIL NIL)",
+            ") NIL NIL NIL NIL NIL NIL NIL))",
+        ),
+        ("capabilities", "* CAPABILITY IMAP4rev1", " a", ""),
+        ("quota roots", "* QUOTAROOT a", " a", ""),
+        ("folder attributes", "* LIST (\\a", " \\a", ") NIL a"),
+    ];
+    for (what, before, item, after) in shapes {
+        let items = item.repeat(LENGTH / item.len());
+        let sent = format!("{before}{items}{after}\r\nN1 OK done\r\n");
+        let mut session = hearing(&sent);
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        let read = session.folders(MEMBER);
+        let peak = ctx.memory_peak();
+        assert!(
+            peak < 2 * LIMIT,
+            "{what}: the request held {peak} bytes under a limit of {LIMIT}"
+        );
+        assert!(
+            matches!(&read, Err(Fault::Fatal(_))),
+            "{what}: a response past the limit was read whole"
+        );
+    }
+}
+
+/// A message is held twice while it is copied out of its response, so one that fits the limit once
+/// stops before the copy. A search of many messages fits a limit a few times its line's length.
+// covers: Core\Imap\Folder::fetch, Core\Imap\Folder::search
+#[test]
+fn a_fetched_message_and_a_search_ask_the_memory_limit() {
+    const LIMIT: usize = 8 << 20;
+    let limited = |sent: &str| {
+        let session = hearing(sent);
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        (session, ctx)
+    };
+    let size = 5 << 20;
+    let sent = format!(
+        "* 1 FETCH (UID 7 RFC822.SIZE {size})\r\nN1 OK done\r\n\
+         * 1 FETCH (UID 7 BODY[] {{{size}}}\r\n{})\r\nN2 OK done\r\n",
+        "x".repeat(size)
+    );
+    let (mut session, ctx) = limited(&sent);
+    let read = session.fetch(7, LIMIT as u64, MEMBER);
+    let peak = ctx.memory_peak();
+    assert!(matches!(&read, Err(Fault::Fatal(_))), "it was read whole");
+    assert!(peak <= LIMIT, "{peak} bytes under a limit of {LIMIT}");
+    drop((read, session, ctx));
+
+    let sent = format!("* SEARCH{}\r\nN1 OK done\r\n", " 1".repeat(200_000));
+    let (mut session, ctx) = limited(&sent);
+    let found = session
+        .search(&Filter::default(), MEMBER)
+        .expect("a search that fits");
+    assert_eq!(found, [1]);
+    let peak = ctx.memory_peak();
+    assert!(peak <= LIMIT, "{peak} bytes under a limit of {LIMIT}");
+}
+
+/// `delete` sets `\Deleted` and runs `UID EXPUNGE` of its own UID. A plain `EXPUNGE`, which
+/// removes every message marked `\Deleted`, is never sent, and a server without `UIDPLUS` gets
+/// no command at all.
+// covers: Core\Imap\Folder::delete
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
 #[test]
 fn delete_expunges_only_its_own_uid() {
     let (mut session, thread, _dir) = signed_in(Fake {

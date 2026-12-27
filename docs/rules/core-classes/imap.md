@@ -22,7 +22,9 @@ over the host's TCP and TLS as `Core\Mail` drives SMTP. A folder name and every 
 encoded as a quoted string or a literal, so no value ends a command. Folder names are decoded from
 modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
 because a script polls and a session holds a selected folder. `fetch` reads `RFC822.SIZE` first, and a
-message larger than the request's remaining memory is an `IOError` before its body is read.
+message larger than the request's remaining memory is an `IOError` before its body is read. A response
+whose decoded form could pass the memory limit is the request's `FATAL` before it is decoded, because
+short items decode to many times the bytes of their line.
 
 **The writes.** `move` uses `MOVE` (RFC 6851) when offered, else `COPY` and `UID EXPUNGE` (RFC 4315)
 of that one UID. `delete` sets `\Deleted` and runs `UID EXPUNGE` of that one UID, never a plain

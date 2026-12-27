@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Imap::open",
+        "Core\\Imap\\Mailbox::folders",
+        "Core\\Imap\\Folder::search",
+        "Core\\Imap\\Folder::fetch"
+      ],
+      "text": "A response of an IMAP server now stops at the `memory` limit before it is read into values. Before, a server could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtml",
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown::live"
