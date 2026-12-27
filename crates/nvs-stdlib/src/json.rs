@@ -3574,20 +3574,10 @@ fn affords_push<T>(items: &Vec<T>) -> bool {
 }
 
 /// The bytes the next insert into `set` allocates for the set itself: `0`
-/// while it has room, and otherwise its whole new table, which is built beside
-/// the old one. The standard library keeps an entry and one control byte per
-/// bucket, a power of two of them at most seven eighths full, and one group of
-/// control bytes more.
+/// while it has room, and otherwise its whole new table
+/// ([`nvs_runtime::budget::table_growth`]).
 fn set_growth<T>(set: &std::collections::HashSet<T>) -> usize {
-    const GROUP: usize = 16;
-    if set.len() < set.capacity() {
-        return 0;
-    }
-    let buckets = (set.capacity() + 1).max(4).saturating_mul(8).div_ceil(7);
-    buckets
-        .next_power_of_two()
-        .saturating_mul(size_of::<T>() + 1)
-        .saturating_add(GROUP)
+    nvs_runtime::budget::table_growth(set.len(), set.capacity(), size_of::<T>())
 }
 
 /// How many open levels [`Levels`] holds inline before it allocates.

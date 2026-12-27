@@ -2637,6 +2637,7 @@ nvs_runtime::nvs_helper! {
         // for it, as this module's doc says.
         let want = KeyArg::of(args[1], 1)?;
 
+        ask(base.count(), "filter")?;
         let mut mask = Vec::with_capacity(base.count());
         let mut from = 0usize;
         while let Some(slot) = base.next_slot(from) {
@@ -2707,6 +2708,7 @@ nvs_runtime::nvs_helper! {
         // Read once for the whole walk — [`nvs_core_arr_filter`]'s comment.
         let want = KeyArg::of(args[1], 1)?;
 
+        ask(base.count().saturating_mul(size_of::<Value>()), "map")?;
         let mut out = Retained(Vec::with_capacity(base.count()));
         // The live slots, as an iterator, so the walk goes through
         // `nvs_runtime::bounded_loop` and the deadline poll arrives with the
@@ -2804,10 +2806,12 @@ nvs_runtime::nvs_helper! {
     /// `check` holds is bounded by the result's distinct keys. A sole subject
     /// then takes them in its own storage, and its index is rebuilt in the
     /// same table. A shared one builds the result. **What it spends:** one
-    /// set entry per distinct key for the length of the call.
+    /// set entry per distinct key for the length of the call, asked of the
+    /// memory limit as the set grows.
     fn nvs_core_arr_map_keys(ctx, args: [2])-> Vec<NvsStr>, owns NvsArray {
         let base = held_subject(args, "mapKeys")?;
         let want = KeyArg::of(args[1], 1)?;
+        ask(base.count().saturating_mul(size_of::<NvsStr>()), "mapKeys")?;
         let mut keys = Vec::with_capacity(base.count());
         let mut distinct: std::collections::HashSet<NvsStr> = std::collections::HashSet::new();
         let mut from = 0usize;
@@ -2832,6 +2836,7 @@ nvs_runtime::nvs_helper! {
             if let Some(first) = distinct.get(&fresh) {
                 keys.push(first.clone());
             } else {
+                room_in_set(&distinct, "mapKeys")?;
                 distinct.insert(fresh.clone());
                 keys.push(fresh);
             }
@@ -2902,7 +2907,8 @@ nvs_runtime::nvs_helper! {
     /// the bytes the callback returned, borrowed, and its name and lookup key
     /// are copied only when the bucket is new. The entry's key is built only
     /// for a callback that declares a second parameter, and the bucket stores
-    /// it in the form the subject has it, so a list renders no keys.
+    /// it in the form the subject has it, so a list renders no keys. Each new
+    /// bucket asks the memory limit for all of that first.
     fn nvs_core_arr_group_by(ctx, args: [2])-> Value, owns NvsArray {
         let base = held_subject(args, "groupBy")?;
         let want = KeyArg::of(args[1], 1)?;
@@ -2921,14 +2927,26 @@ nvs_runtime::nvs_helper! {
                     .expect("next_slot only names live entries")
             })?;
             // Read before the release below — [`key_bytes`] borrows.
-            let position = key_bytes(&named.get(), "groupBy").map(|bucket| {
+            let position = key_bytes(&named.get(), "groupBy").and_then(|bucket| {
                 if let Some(&position) = index_of.get(&*bucket) {
-                    return position;
+                    return Ok(position);
                 }
+                room_in(&buckets, "groupBy")?;
+                let grow = nvs_runtime::budget::table_growth(
+                    index_of.len(),
+                    index_of.capacity(),
+                    size_of::<(Vec<u8>, usize)>(),
+                );
+                // The bucket's own array and its first entry are in the ask.
+                let array = size_of::<nvs_runtime::ArrayHeader>() + 4 * size_of::<Value>();
+                ask(
+                    bucket.len().saturating_add(grow).saturating_add(array),
+                    "groupBy",
+                )?;
                 let position = buckets.len();
                 index_of.insert(bucket.to_vec(), position);
                 buckets.push((NvsStr::new(&bucket), NvsArray::new()));
-                position
+                Ok(position)
             });
             drop(named);
             let position = position?;
@@ -2971,6 +2989,39 @@ fn preserve_keys(value: &Value, member: &str) -> Result<bool, Fault> {
             value.tag_byte()
         ))
     })
+}
+
+/// Asks the request's memory limit for `bytes` in front of a vector or a table
+/// that `Core\Arr::{member}` keeps beside its result. An array and a string ask
+/// for themselves as they grow, and a Rust collection never does.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the limit. The member then
+/// allocates nothing more.
+fn ask(bytes: usize, member: &str) -> Result<(), Fault> {
+    if bytes == 0 || nvs_runtime::budget::affords(bytes) {
+        return Ok(());
+    }
+    nvs_runtime::affordable(Some(bytes), &format!("Core\\Arr::{member}")).map(|_| ())
+}
+
+/// [`ask`] for the next push onto `items`: nothing while there is room, and
+/// the whole new block where it is full.
+fn room_in<T>(items: &Vec<T>, member: &str) -> Result<(), Fault> {
+    if items.len() < items.capacity() {
+        return Ok(());
+    }
+    let slots = items.capacity().saturating_mul(2).max(4);
+    ask(slots.saturating_mul(size_of::<T>()), member)
+}
+
+/// [`ask`] for the next insert into `set`, for the table alone.
+fn room_in_set<T>(set: &std::collections::HashSet<T>, member: &str) -> Result<(), Fault> {
+    ask(
+        nvs_runtime::budget::table_growth(set.len(), set.capacity(), size_of::<T>()),
+        member,
+    )
 }
 
 /// One `int` argument's value, as a contained `FATAL` if the tag is wrong —
@@ -3620,6 +3671,7 @@ impl Retained {
     fn trailing(tail: &Value, member: &str) -> Result<Self, Fault> {
         let mut values = Vec::new();
         for_each_trailing(tail, member, |value| {
+            room_in(&values, member)?;
             values.push(value);
             Ok(())
         })?;
@@ -3637,7 +3689,8 @@ impl Retained {
     }
 
     /// Every value of `array` in order, each retained.
-    fn values_of(array: &NvsArray) -> Self {
+    fn values_of(array: &NvsArray, member: &str) -> Result<Self, Fault> {
+        ask(array.count().saturating_mul(size_of::<Value>()), member)?;
         let mut values = Vec::with_capacity(array.count());
         let mut at = array.next_slot(0);
         while let Some(slot) = at {
@@ -3654,7 +3707,7 @@ impl Retained {
             values.push(value.into_raw());
             at = array.next_slot(slot + 1);
         }
-        Self(values)
+        Ok(Self(values))
     }
 
     /// The layers of a combining member's variadic tail, each checked to be
@@ -3737,7 +3790,11 @@ nvs_runtime::nvs_helper! {
         let base = subject(args, "replaceRange")?;
         let replacement = array_at(&args[3], "replaceRange", "the replacement")?;
         let (start, end) = window(base.count(), &args[1], &args[2], "replaceRange")?;
-        Ok((start, end, Retained::values_of(&replacement)))
+        Ok((
+            start,
+            end,
+            Retained::values_of(&replacement, "replaceRange")?,
+        ))
     } apply(plan, subject) {
         let (start, end, values) = plan;
         let values = values.take();
@@ -4087,6 +4144,7 @@ nvs_runtime::nvs_helper! {
         })?;
         let subject = borrowed(array);
 
+        ask(subject.count(), "withoutNull")?;
         let mut mask = Vec::with_capacity(subject.count());
         let mut from = 0;
         while let Some(slot) = subject.next_slot(from) {
@@ -4323,6 +4381,9 @@ nvs_runtime::nvs_helper! {
         })?;
         let subject = borrowed(array);
 
+        // The new keys, and the old ones that `apply` keeps beside them.
+        let kept = size_of::<NvsStr>() + size_of::<Value>();
+        ask(subject.count().saturating_mul(kept), "flip")?;
         let mut keys = Vec::with_capacity(subject.count());
         let mut from = 0usize;
         while let Some(slot) = subject.next_slot(from) {
@@ -5151,8 +5212,20 @@ nvs_runtime::nvs_helper! {
         // the values belong to the array, which outlives this call.
         // The walk polls the deadline: a CPU limit that passed in the previous
         // sort's reorder is seen here, not only once the key sort starts.
-        let mut keys: Vec<SlotKey> = Vec::new();
-        let mut values: Vec<Value> = Vec::with_capacity(base.count());
+        let count = base.count();
+        let (named, extracted) = (
+            if needs_keys { count } else { 0 },
+            if by.is_some() { count } else { 0 },
+        );
+        ask(
+            count
+                .saturating_add(extracted)
+                .saturating_mul(size_of::<Value>())
+                .saturating_add(named.saturating_mul(size_of::<SlotKey>())),
+            "sort",
+        )?;
+        let mut keys: Vec<SlotKey> = Vec::with_capacity(named);
+        let mut values: Vec<Value> = Vec::with_capacity(count);
         let mut walk = nvs_runtime::DeadlineBatch::new(ctx);
         let mut from = 0usize;
         while let Some(slot) = base.next_slot(from) {
@@ -5175,7 +5248,7 @@ nvs_runtime::nvs_helper! {
 
         // Decorate. Dropped by the guard on every exit path below, including
         // a throw out of the extractor itself.
-        let mut sort_keys = Extracted(Vec::new());
+        let mut sort_keys = Extracted(Vec::with_capacity(extracted));
         if let Some(by) = by {
             for (index, value) in values.iter().enumerate() {
                 let extracted = if needs_keys {
@@ -5193,6 +5266,8 @@ nvs_runtime::nvs_helper! {
         // What the comparison actually reads: the extracted keys where `by`
         // was given, the entries themselves otherwise.
         let compared: &[Value] = if by.is_some() { &sort_keys.0 } else { &values };
+        let positions = values.len().saturating_mul(size_of::<usize>());
+        ask(positions, "sort")?;
         let mut permutation: Vec<usize> = (0..values.len()).collect();
         // The key sort where it applies, the merge sort otherwise — and a
         // comparator is always the merge sort, because it can throw. The key
@@ -5232,6 +5307,8 @@ nvs_runtime::nvs_helper! {
             Ok(if descending { ordering.reverse() } else { ordering })
         };
         if !sorted {
+            // The merge sort's one buffer.
+            ask(positions, "sort")?;
             merge_sort(&mut permutation, &mut compare)?;
         }
         Ok((permutation, preserve_keys))
@@ -5255,9 +5332,20 @@ nvs_runtime::nvs_helper! {
 ///
 /// **What it spends:** the copy of a shared subject, and beside it the second
 /// table `permute` gathers into while it runs, 16 bytes for each entry of a
-/// list.
+/// list. Both are asked of the memory limit first. A refusal ends the request,
+/// so the subject is then returned in the order it has.
 fn apply_permutation(plan: &[usize], renumber: bool, subject: NvsArray) -> Value {
     let mut subject = subject;
+    let afforded = if subject.is_sole() {
+        // An entry of a map is its key and its value.
+        let gathered = plan.len().saturating_mul(2 * size_of::<Value>());
+        nvs_runtime::budget::affords(gathered)
+    } else {
+        subject.affords_write()
+    };
+    if !afforded {
+        return Value::array(subject);
+    }
     let ordered = subject.permute(plan, renumber);
     debug_assert!(ordered, "a check's plan is a permutation of the positions");
     Value::array(subject)
@@ -5356,6 +5444,10 @@ nvs_runtime::nvs_helper! {
 
         // Every key, in insertion order. Each is a reference of this frame's
         // own, released by its `NvsStr` drop.
+        ask(
+            base.count().saturating_mul(size_of::<NvsStr>()),
+            "sortByKey",
+        )?;
         let mut keys: Vec<NvsStr> = Vec::with_capacity(base.count());
         let mut from = 0usize;
         while let Some(slot) = base.next_slot(from) {
@@ -5366,6 +5458,11 @@ nvs_runtime::nvs_helper! {
             );
         }
 
+        // The permutation, and beside it the second list of positions that a
+        // ranking or the merge sort keeps. The keys' own strings are made by
+        // now, so the ask counts them.
+        let positions = keys.len().saturating_mul(2 * size_of::<usize>());
+        ask(positions, "sortByKey")?;
         let mut permutation: Vec<usize> = match &listed {
             Some(listed) => ranked_by_list(listed, &keys, descending)?,
             None => (0..keys.len()).collect(),
@@ -5435,7 +5532,8 @@ nvs_runtime::nvs_helper! {
 /// each entry into its rank's place or the unlisted run, and no comparison.
 /// The map is `std`'s SipHash one because a listed key may come from a
 /// request. **Memory:** one handle per listed entry, that map, and one place
-/// per distinct listed key, per call, freed when the call returns.
+/// per distinct listed key, per call, asked of the memory limit first and
+/// freed when the call returns.
 fn ranked_by_list(
     listed: &NvsArray,
     keys: &[NvsStr],
@@ -5443,7 +5541,19 @@ fn ranked_by_list(
 ) -> Result<Vec<usize>, Fault> {
     // The listed array is the caller's argument and outlives the call, so its
     // strings are borrowed for the length of the call, through these handles.
-    let mut values: Vec<Value> = Vec::with_capacity(listed.count());
+    let count = listed.count();
+    let handles = size_of::<Value>() + size_of::<Option<usize>>();
+    let ranks =
+        nvs_runtime::budget::table_bytes(count, size_of::<(std::borrow::Cow<'_, [u8]>, usize)>());
+    let positions = keys.len().saturating_mul(2 * size_of::<usize>());
+    ask(
+        count
+            .saturating_mul(handles)
+            .saturating_add(ranks)
+            .saturating_add(positions),
+        "sortByKey",
+    )?;
+    let mut values: Vec<Value> = Vec::with_capacity(count);
     let mut from = 0usize;
     while let Some(slot) = listed.next_slot(from) {
         from = slot + 1;
@@ -5458,7 +5568,10 @@ fn ranked_by_list(
     for value in &values {
         let bytes = match key_bytes(value, "sortByKey")? {
             KeyBytes::Borrowed(bytes) => std::borrow::Cow::Borrowed(bytes),
-            rendered @ KeyBytes::Rendered { .. } => std::borrow::Cow::Owned(rendered.to_vec()),
+            rendered @ KeyBytes::Rendered { .. } => {
+                ask(rendered.len(), "sortByKey")?;
+                std::borrow::Cow::Owned(rendered.to_vec())
+            }
         };
         // A key listed twice keeps its first place.
         let next = rank_of.len();
@@ -6001,9 +6114,10 @@ nvs_runtime::nvs_helper! {
     /// The seen set is a hash set over [`Identity`], not a linear scan:
     /// scanning would make this quadratic, and a quadratic `Core` member over
     /// request-shaped input is a denial of service rather than a slow path.
-    /// The cost is one `HashSet` entry per *distinct* value. The deadline is
-    /// polled before each entry, because hashing one entry may read tens of
-    /// thousands of nested ones.
+    /// The cost is one `HashSet` entry per *distinct* value, asked of the
+    /// memory limit as the set grows. The deadline is polled before each
+    /// entry, because hashing one entry may read tens of thousands of nested
+    /// ones.
     ///
     /// A sole subject releases each repeat in place ([`keep_masked`]).
     fn nvs_core_arr_unique(ctx, args: [2])-> Vec<bool>, owns NvsArray {
@@ -6017,6 +6131,7 @@ nvs_runtime::nvs_helper! {
         // which own nothing themselves.
         let mut extracted = Extracted(Vec::new());
         let mut seen: std::collections::HashSet<Identity> = std::collections::HashSet::new();
+        ask(subject.count(), "unique")?;
         let mut mask = Vec::with_capacity(subject.count());
         let mut from = 0usize;
         while let Some(slot) = subject.next_slot(from) {
@@ -6029,6 +6144,7 @@ nvs_runtime::nvs_helper! {
             let compared = match by {
                 None => value,
                 Some(by) => {
+                    room_in(&extracted.0, "unique")?;
                     let named = call_with_key(ctx, by, by_wants_key, Unknown, value, || {
                         subject
                             .slot_key(slot)
@@ -6040,6 +6156,7 @@ nvs_runtime::nvs_helper! {
                 }
             };
 
+            room_in_set(&seen, "unique")?;
             mask.push(seen.insert(Identity(compared)));
         }
         Ok(mask)
@@ -6435,6 +6552,10 @@ fn on_of(value: &Value, member: &str) -> Result<On, Fault> {
 ///
 /// `key` reads the entry's key, and runs only where the key is compared or
 /// `by` declares a parameter for it — `by_wants_key`, read once per walk.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is one part of a set member's options, read once by its one caller"
+)]
 fn comparison_subject(
     ctx: &mut nvs_runtime::Ctx,
     on: On,
@@ -6443,16 +6564,19 @@ fn comparison_subject(
     key: impl FnOnce() -> SlotKey,
     value: Value,
     extracted: &mut Extracted,
+    member: &str,
 ) -> Result<Value, Fault> {
     let Some(by) = by else {
         if on != On::Keys {
             return Ok(value);
         }
+        room_in(&extracted.0, member)?;
         let held = KeyArg::Text.build(&key()).into_raw();
         extracted.0.push(held);
         return Ok(held);
     };
 
+    room_in(&extracted.0, member)?;
     let answer = call_with_key(ctx, by, by_wants_key, Unknown, value, key)?.into_raw();
     extracted.0.push(answer);
     Ok(answer)
@@ -6481,7 +6605,9 @@ fn slot_key_bytes(key: &SlotKey) -> KeyBytes<'_> {
 /// path is the pairwise scan PHP's `array_udiff` also is. Under `On::Both` the
 /// index is keyed by the other side's key bytes, which costs one `Vec<u8>` per
 /// entry of it — spent, per AGENTS.md's priority ordering, to keep the common
-/// `array_diff_assoc` shape off the quadratic path.
+/// `array_diff_assoc` shape off the quadratic path. Each entry of the other
+/// side goes straight into the one table its path reads, and every table asks
+/// the memory limit before it grows.
 fn set_member(
     ctx: &mut nvs_runtime::Ctx,
     args: &[Value],
@@ -6515,11 +6641,17 @@ fn set_member(
     // The other side's comparison subjects, computed once. `by` is called
     // once per entry rather than once per pair, which is the difference
     // between one pass and a quadratic one even on the comparator path.
-    let mut theirs: Vec<(NvsStr, Value)> = Vec::new();
+    // `theirs` is the comparator's, `pairs` is `On::Both`'s and `values` the
+    // rest's.
+    let mut theirs: Vec<(SlotKey, Value)> = Vec::new();
+    let mut values: std::collections::HashSet<Identity> = std::collections::HashSet::new();
+    let mut pairs: std::collections::HashMap<Vec<u8>, Identity> = std::collections::HashMap::new();
     let mut from = 0usize;
     while let Some(slot) = other.next_slot(from) {
+        // Hashing one entry may read tens of thousands of nested ones.
+        nvs_runtime::poll_deadline(ctx, named)?;
         let key = other
-            .key_at(slot)
+            .slot_key(slot)
             .expect("next_slot only names live entries");
         let value = other
             .value_at(slot)
@@ -6530,27 +6662,30 @@ fn set_member(
             on,
             by,
             by_wants_key,
-            || SlotKey::Str(key.clone()),
+            || key.clone(),
             value,
             &mut extracted,
+            member,
         )?;
-        theirs.push((key, compared));
-    }
-
-    let mut values: std::collections::HashSet<Identity> = std::collections::HashSet::new();
-    let mut pairs: std::collections::HashMap<Vec<u8>, Identity> = std::collections::HashMap::new();
-    if comparator.is_none() {
-        for (key, compared) in &theirs {
-            // Hashing one entry may read tens of thousands of nested ones.
-            nvs_runtime::poll_deadline(ctx, named)?;
-            if on == On::Both {
-                pairs.insert(key.as_bytes().to_vec(), Identity(*compared));
-            } else {
-                values.insert(Identity(*compared));
-            }
+        if comparator.is_some() {
+            room_in(&theirs, member)?;
+            theirs.push((key, compared));
+        } else if on == On::Both {
+            let bytes = slot_key_bytes(&key);
+            let grow = nvs_runtime::budget::table_growth(
+                pairs.len(),
+                pairs.capacity(),
+                size_of::<(Vec<u8>, Identity)>(),
+            );
+            ask(bytes.len().saturating_add(grow), member)?;
+            pairs.insert(bytes.to_vec(), Identity(compared));
+        } else {
+            room_in_set(&values, member)?;
+            values.insert(Identity(compared));
         }
     }
 
+    ask(subject.count(), member)?;
     let mut mask = Vec::with_capacity(subject.count());
     let mut from = 0usize;
     while let Some(slot) = subject.next_slot(from) {
@@ -6572,6 +6707,7 @@ fn set_member(
             || key.clone(),
             value,
             &mut extracted,
+            member,
         )?;
 
         let present = match comparator {
@@ -6582,7 +6718,7 @@ fn set_member(
             Some(comparator) => {
                 let mut found = false;
                 for (their_key, compared) in &theirs {
-                    if on == On::Both && their_key.as_bytes() != &*slot_key_bytes(&key) {
+                    if on == On::Both && *slot_key_bytes(their_key) != *slot_key_bytes(&key) {
                         continue;
                     }
                     let verdict = nvs_runtime::call_callable(ctx, comparator, &[mine, *compared])?;
@@ -7093,6 +7229,8 @@ mod tests {
         ClassDesc, ClassTable, CodecField, CodecTy, Ctx, Fault, NvsArray, NvsObj, NvsStr,
         OutputSink, OwnedValue, ShapeCodec, Tag, ThrownClass, Value, call,
     };
+
+    use crate::tests::limit::most_past_the_limit;
 
     /// The two halves of an inline shape's contract: the class whose slots the
     /// fields land in, and the [`ShapeCodec`] carrying their wire types.
@@ -11554,5 +11692,94 @@ mod tests {
         overwritten.set(NvsStr::new(b"x"), Value::int(1));
         overwritten.set(NvsStr::new(b"x"), Value::int(2));
         assert_eq!(counted_and_walked(Value::array(overwritten)), (1, 1));
+    }
+
+    /// A one-parameter callback answering its integer entry itself, so every
+    /// entry names a key of its own.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver and one argument, each \
+                  retained for this callee to release, and `abi::call` passes \
+                  the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn names_itself(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        let entry = unsafe { *args.add(1) };
+        for index in 0..2 {
+            dropped(unsafe { *args.add(index) });
+        }
+        unsafe {
+            *out = Value::int(entry.as_int().expect("this test's entries are ints"));
+        }
+        nvs_runtime::OK
+    }
+
+    /// A list of many numbers and [`names_itself`], for the memory tests.
+    fn numbers_and_a_namer() -> (OwnedValue, OwnedValue) {
+        let mut numbers = NvsArray::new();
+        for entry in 0..1 << 17 {
+            numbers.append(Value::int(entry));
+        }
+        #[expect(unsafe_code, reason = "the caller owns the one reference")]
+        let itself = unsafe { OwnedValue::from_raw(callable_of(1, names_itself)) };
+        (OwnedValue::from(numbers), itself)
+    }
+
+    /// Fails where a call of one of `cases` passes its memory limit by more
+    /// than a small block.
+    fn each_stops_at_the_limit(cases: &[(&str, nvs_runtime::Helper, &[Value])]) {
+        let past: Vec<(&str, usize)> = cases
+            .iter()
+            .map(|(name, helper, args)| (*name, most_past_the_limit(*helper, args)))
+            .collect();
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The set of seen values and the other side of a set member ask the
+    /// memory limit before they grow.
+    // covers: Core\Arr::unique, Core\Arr::difference, Core\Arr::intersection
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_set_member_stops_at_the_memory_limit() {
+        let (numbers, itself) = numbers_and_a_namer();
+        let (list, by, none) = (numbers.get(), itself.get(), Value::null());
+        let (values, keys, both) = (Value::int(0), Value::int(1), Value::int(2));
+        let difference = super::nvs_core_arr_difference::HELPER;
+        let intersection = super::nvs_core_arr_intersection::HELPER;
+        let unique = super::nvs_core_arr_unique::HELPER;
+        each_stops_at_the_limit(&[
+            ("unique", unique, &[list, none]),
+            ("unique by", unique, &[list, by]),
+            ("values", difference, &[list, list, values, none, none]),
+            ("values by", difference, &[list, list, values, by, none]),
+            ("keys", difference, &[list, list, keys, none, none]),
+            ("both", intersection, &[list, list, both, none, none]),
+        ]);
+    }
+
+    /// The buckets of `groupBy`, the new keys of `mapKeys`, the results of
+    /// `map`, and the ranks, the order and the scratch of a sort ask the
+    /// memory limit before they grow.
+    // covers: Core\Arr::groupBy, Core\Arr::mapKeys, Core\Arr::map
+    // covers: Core\Arr::sort, Core\Arr::sortByKey
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_table_beside_the_result_stops_at_the_memory_limit() {
+        let (numbers, itself) = numbers_and_a_namer();
+        let (list, by, none) = (numbers.get(), itself.get(), Value::null());
+        let (ascending, no) = (Value::int(0), Value::bool(false));
+        let sort = super::nvs_core_arr_sort::HELPER;
+        let sort_by_key = super::nvs_core_arr_sort_by_key::HELPER;
+        each_stops_at_the_limit(&[
+            ("groupBy", super::nvs_core_arr_group_by::HELPER, &[list, by]),
+            ("mapKeys", super::nvs_core_arr_map_keys::HELPER, &[list, by]),
+            ("map", super::nvs_core_arr_map::HELPER, &[list, by]),
+            ("ranked", sort_by_key, &[list, ascending, none, list]),
+            ("sortByKey", sort_by_key, &[list, ascending, none, none]),
+            ("sort", sort, &[list, none, ascending, none, no]),
+            ("sort by", sort, &[list, by, ascending, none, no]),
+        ]);
     }
 }

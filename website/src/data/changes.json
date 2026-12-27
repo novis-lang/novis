@@ -5,6 +5,28 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Arr::difference",
+        "Core\\Arr::groupBy",
+        "Core\\Arr::intersection",
+        "Core\\Arr::sortByKey"
+      ],
+      "text": "These methods now stop at the `memory` limit for everything they store during the call. Before, a long array from a visitor could make one call use many times the size of the array on top of the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Arr::map",
+        "Core\\Arr::mapKeys",
+        "Core\\Arr::sort",
+        "Core\\Arr::unique"
+      ],
+      "text": "These methods now stop at the `memory` limit sooner for a very long array. Before, one call could pass the limit once, by a few times the size of the array."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Json::decodeEach"
       ],
       "text": "A long path in the second argument of `Core\\Json::decodeEach` now uses memory for its text alone, and the call stops at the `memory` limit. Before, a path from a visitor could make a request use many times its limit."

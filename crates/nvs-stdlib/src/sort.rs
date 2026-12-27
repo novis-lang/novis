@@ -60,9 +60,8 @@
 //! which grow with the subject, and that cost is paid: it is the price of
 //! memory that stays attributable to a request.
 //!
-//! Neither sort consults `nvs_runtime::affordable` for its scratch, so the
-//! per-request ceiling does not see it; that gap is the merge sort's as much
-//! as this path's.
+//! The scratch is asked of the request's memory limit before the sort starts
+//! ([`RECORDS`]), and [`crate::arr`] asks for the merge sort's buffer.
 //!
 //! # Where the key sort is slower, and what is left on the merge sort
 //!
@@ -134,6 +133,7 @@ pub(crate) fn natural(
     let Some(row) = row_of(values) else {
         return Ok(false);
     };
+    afford_records(permutation.len(), member)?;
     cache_off();
     let mut batch = nvs_runtime::DeadlineBatch::new(ctx);
     let batch_ref = &mut batch;
@@ -184,10 +184,25 @@ pub(crate) fn by_bytes(
     if permutation.len() < 2 {
         return Ok(());
     }
+    afford_records(permutation.len(), member)?;
     cache_off();
     let mut batch = nvs_runtime::DeadlineBatch::new(ctx);
     by_key(permutation, descending, &mut batch, |i| keys[i].as_bytes());
     batch.finish(ctx, member)
+}
+
+/// The most bytes per entry the crate keeps beside the permutation: a key of
+/// 16 bytes at most, a record of 16, that record's copy, and a copy of the
+/// permutation's own 8. A row of short keys uses less.
+const RECORDS: usize = 56;
+
+/// Asks the memory limit for the crate's scratch over `len` entries.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, naming `member`.
+fn afford_records(len: usize, member: &str) -> Result<(), nvs_runtime::Fault> {
+    nvs_runtime::affordable(len.checked_mul(RECORDS), member).map(|_| ())
 }
 
 /// The one row every value of a subject sits in, per

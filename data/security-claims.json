@@ -13724,6 +13724,17 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/arr.rs",
+      "path": "the tables that a member of an array keeps beside its result are counted against the memory limit before they grow, and a list that the limit stops from becoming a map frees its values",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/arr.rs::a_set_member_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/arr.rs::a_table_beside_the_result_stops_at_the_memory_limit",
+        "test:crates/nvs-runtime/src/array.rs::a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/compress.rs",
       "path": "decompression is bounded",
       "state": "guarded",

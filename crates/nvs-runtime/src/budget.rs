@@ -2035,6 +2035,33 @@ pub fn affords_growth(len: usize, capacity: usize, more: usize, size: usize) -> 
     needed <= capacity || affords(needed.max(capacity.saturating_mul(2)).saturating_mul(size))
 }
 
+/// The bytes a `HashMap` or `HashSet` of the standard library allocates to have
+/// room for `room` entries of `entry` bytes, a map's key and value together.
+/// It is never less than the real block. The table has a power of two of
+/// buckets, at most seven eighths full, one control byte per bucket and one
+/// group of control bytes more.
+#[must_use]
+pub fn table_bytes(room: usize, entry: usize) -> usize {
+    const GROUP: usize = 16;
+    room.max(4)
+        .saturating_mul(8)
+        .div_ceil(7)
+        .next_power_of_two()
+        .saturating_mul(entry.saturating_add(1))
+        .saturating_add(GROUP)
+}
+
+/// The bytes the next insert into such a table of `len` entries allocates for
+/// the table itself: `0` while `capacity` has room, and otherwise the whole
+/// new table, because it is built beside the old one.
+#[must_use]
+pub fn table_growth(len: usize, capacity: usize, entry: usize) -> usize {
+    if len < capacity {
+        return 0;
+    }
+    table_bytes(capacity.saturating_add(1), entry)
+}
+
 /// What the running request may still allocate before it crosses its ceiling,
 /// or `None` where nothing holds it to one.
 ///

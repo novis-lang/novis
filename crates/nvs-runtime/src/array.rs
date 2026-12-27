@@ -642,19 +642,21 @@ impl Table {
     /// first key is not `"0"`. **What it spends:** an index sized to the
     /// vector's capacity, which is at most twice its length.
     ///
-    /// That room is asked of the request's memory ceiling first. A refused
-    /// ask reserves the live entries alone, and every growth past them asks
-    /// again, so a builder that reserved a long list and then writes string
-    /// keys is stopped at the ceiling and not at several times it.
+    /// That room is asked of the request's memory ceiling first, so a builder
+    /// that reserved a long list and then writes string keys is stopped at the
+    /// ceiling and not at several times it. A refusal ends the request, and
+    /// the map then has the last value alone, under the empty key: a map of
+    /// the right type that costs one entry. Every other value is released
+    /// here, also where only a key's own string was refused.
     fn hashed_mut(&mut self) -> &mut Hashed {
         if let Shape::Packed(values) = &mut self.shape {
             let packed = std::mem::take(values);
-            let room = packed.capacity().saturating_mul(HASHED_ENTRY);
-            let reserve = if crate::budget::affords(room) {
-                packed.capacity()
-            } else {
-                packed.len()
-            };
+            // The index rounds its buckets up to a power of two, and
+            // `table_bytes` counts the control byte itself.
+            let index = crate::budget::table_bytes(packed.capacity(), INDEX_BUCKET - 1);
+            let entries = packed.capacity().saturating_mul(size_of::<Option<Entry>>());
+            let fits = crate::budget::affords(entries.saturating_add(index));
+            let reserve = if fits { packed.capacity() } else { 0 };
             let mut hashed = Hashed {
                 entries: Vec::with_capacity(reserve),
                 index: Index::with_capacity_and_hasher(reserve, Default::default()),
@@ -663,8 +665,14 @@ impl Table {
             };
             for (index, value) in packed.into_iter().enumerate() {
                 let mut buf = [0; crate::helpers::DECIMAL_MAX];
-                let displaced = hashed.set(NvsStr::new(slot_key_bytes(index, &mut buf)), value);
-                debug_assert!(displaced.is_none(), "a packed key appears exactly once");
+                let rendered = if fits {
+                    slot_key_bytes(index, &mut buf)
+                } else {
+                    &[]
+                };
+                if let Some(displaced) = hashed.set(NvsStr::new(rendered), value) {
+                    release_taken(displaced);
+                }
             }
             self.shape = Shape::Hashed(hashed);
         }
@@ -1267,6 +1275,12 @@ impl Table {
             _ => {}
         }
         let hashed = self.hashed_mut();
+        let gathered = count.saturating_mul(size_of::<Option<Entry>>());
+        if hashed.live != count || (count > WORD_PLAN && !crate::budget::affords(gathered)) {
+            // The memory limit refused the keys or the second table, so the
+            // request is over and the order no longer matters.
+            return true;
+        }
         hashed.entries.retain(Option::is_some);
         if !identity && count <= WORD_PLAN {
             swap_into_order(hashed.entries.as_mut_slice(), plan);
@@ -6228,6 +6242,53 @@ mod tests {
             drop(alias);
         }
         assert_eq!(live_bytes(), before);
+    }
+
+    /// A list that becomes a map renders one key per entry, and the memory
+    /// limit may refuse them. A refused key is the empty string, so each entry
+    /// replaces the one before it. Each replaced value must be released, or the
+    /// request's memory stays with the process after the request.
+    #[test]
+    fn a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values() {
+        let mut before = 0;
+        let mut refused = 0;
+        // The first pass makes what a thread keeps for its later contexts.
+        for (pass, entries, room) in
+            [(0, 40), (1, 40), (1, 256)]
+                .into_iter()
+                .flat_map(|(pass, entries)| {
+                    (0..32 << 10)
+                        .step_by(1 << 10)
+                        .map(move |room| (pass, entries, room))
+                })
+        {
+            if pass == 0 {
+                before = live_bytes();
+            }
+            for reorder in [false, true] {
+                let mut ctx = crate::Ctx::buffered();
+                let current = crate::ctx::CurrentCtx::install(&mut ctx);
+                let mut list = NvsArray::new();
+                for at in 0..entries {
+                    list.append(Value::text(&format!("a stored string {at}")));
+                }
+                ctx.set_memory_limit(ctx.memory_used().saturating_add(room));
+                if reorder {
+                    let plan: Vec<usize> = (0..entries).rev().collect();
+                    assert!(list.permute(&plan, false), "the plan is a permutation");
+                } else {
+                    list.set(key("name"), Value::int(1));
+                }
+                refused += usize::from(list.count() < entries);
+                drop(list);
+                drop(current);
+            }
+            if pass == 0 {
+                before = live_bytes();
+            }
+        }
+        assert!(refused > 0, "some limits refused the keys");
+        assert_eq!(live_bytes(), before, "every value was freed");
     }
 
     #[test]
