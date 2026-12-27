@@ -14060,7 +14060,8 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-server/src/serve.rs::a_flood_of_open_connections_leaves_room_for_requests",
-        "test:crates/nvs-server/src/admit.rs::open_connections_leave_room_for_a_request"
+        "test:crates/nvs-server/src/admit.rs::open_connections_leave_room_for_a_request",
+        "test:crates/nvs-server/src/socket.rs::an_open_socket_holds_one_small_input_buffer"
       ]
     },
     {

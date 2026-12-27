@@ -94,6 +94,13 @@
       "text": "Many open WebSockets or event streams no longer end `nvs serve` in a small container. Before, a client could open them until the system stopped the server for using too much memory. Now the server keeps memory free for requests. It also counts the memory that deep function calls use. When too little is left, it closes a new WebSocket with the code `1013`, and a new event stream gets the status `503`."
     },
     {
+      "kind": "changed",
+      "features": [
+        "Core\\Socket::upgrade"
+      ],
+      "text": "An open WebSocket now uses about 110 KB less memory, so a server can have more of them open at once. `Core\\Socket::receive` also does less work for each small message."
+    },
+    {
       "kind": "fixed",
       "features": [
         "tools:server/nvs-serve"

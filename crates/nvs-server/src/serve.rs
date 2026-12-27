@@ -5782,7 +5782,7 @@ pub(crate) mod tests {
     const CARRIED: usize = 2 * 1024 * 1024;
 
     /// What a connection isolate holds that the request's own reading did not:
-    /// its context, its output buffer, and for a socket the 128 KiB input buffer
+    /// its context, its output buffer, and for a socket the input buffer
     /// `tungstenite` allocates per socket ([`crate::socket`]'s docs § *What it
     /// spends*). A quarter of [`CARRIED`], so the allowance cannot hide the
     /// failure the cases using it are there for.

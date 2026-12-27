@@ -32,13 +32,14 @@
 //!
 //! # What it spends
 //!
-//! **128 KiB per open connection**, which is `tungstenite`'s own input buffer
-//! (`READ_BUF_LEN`) and by far the largest thing here — the codec reads whole
-//! chunks off the socket rather than a frame header at a time, which is the
-//! trade AGENTS.md's ordering asks for: bytes moved are a latency question and
-//! footprint is the last thing spent. It is charged to the connection, bounded
-//! by `rule:concurrency/a-connection-is-a-root-isolate`'s own `[limits] memory` (8 MiB in that section's example, so
-//! under 2% of it) and O(connections in flight) rather than O(frames served).
+//! **[`READ_BUFFER`] per open connection**, the codec's input buffer. The codec
+//! reads whole chunks off the socket and not a frame header at a time. Before
+//! each read it writes zeros over the free part of the buffer, up to this size.
+//! So its own default of 128 KiB cost every small message 128 KiB of zeros. A
+//! frame that is larger than the buffer gets one block of its own size, which is
+//! read in steps of this size: a message of 8 MiB takes up to 512 reads. The
+//! buffer is charged to the connection and is O(connections in flight), not
+//! O(frames served).
 //! The prefix beside it is whatever `hyper` had already read — a frame at the
 //! most, released the first time the codec drains it. The codec's write
 //! buffer holds what a send could not get out, and that is one frame at the
@@ -77,6 +78,10 @@ use tungstenite::protocol::{Role, WebSocket};
 
 use crate::bounds::{Connection, Slot};
 use crate::serve::Draining;
+
+/// The codec's input buffer, and the most it reads at once. The module docs'
+/// *What it spends* section has the reason.
+const READ_BUFFER: usize = 16 * 1024;
 
 /// RFC 6455's `Sec-WebSocket-Accept` for the key the opening carried.
 ///
@@ -231,6 +236,7 @@ impl Framed {
             stream,
         };
         let config = WebSocketConfig::default()
+            .read_buffer_size(READ_BUFFER)
             .max_frame_size(Some(bounds.frame))
             .max_message_size(Some(bounds.message));
         Self {
@@ -641,6 +647,23 @@ mod tests {
             Framed::new(stream, Vec::new(), bounds, Draining::detached()),
             client,
         )
+    }
+
+    /// An open socket that waits holds one input buffer of [`super::READ_BUFFER`]
+    /// and little more, before and after a message.
+    #[test]
+    fn an_open_socket_holds_one_small_input_buffer() {
+        let before = nvs_runtime::budget::live_bytes();
+        let (mut framed, mut client) = framed_bounded(1 << 20, 1 << 20);
+        let held = || nvs_runtime::budget::live_bytes() - before;
+        let most = isize::try_from(super::READ_BUFFER).expect("a small size") + 8 * 1024;
+        assert!(held() < most, "{} bytes as it opens", held());
+
+        client
+            .write_all(&client_frame(0x81, b"hello"))
+            .expect("the client's write");
+        assert!(matches!(framed.receive(), Ok(Some(_))));
+        assert!(held() < most, "{} bytes after a message", held());
     }
 
     /// [`framed_pair`] under small frame and message bounds and an idle

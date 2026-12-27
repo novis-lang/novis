@@ -34,7 +34,7 @@
 //!   is the process's rather than a core's, and taken at the moment the socket
 //!   is framed, or before an event stream's isolate starts. It is deliberately *not* [`crate::admit`]'s ceiling: that one
 //!   counts requests in flight and a request that upgraded has ended, so a
-//!   connection holding a coroutine, 128 KiB of codec buffer and a root isolate
+//!   connection holding a coroutine, the codec's buffer and a root isolate
 //!   would be charged to nothing. The two numbers are the same magnitude for
 //!   the same reason — `rule:http-server/admission-is-arithmetic-not-a-number` makes room for what one
 //!   isolate may hold, and `rule:concurrency/a-connection-is-a-root-isolate`
