@@ -1878,12 +1878,6 @@ The build, clippy over the whole tree, `bun nv security-claims --check` and `bun
 - A test or an attack that counts how many entries a small `max_size` keeps.
 - The proofs and stamps of the six members and of the page of `[cache.memory]`, whose `about.md` changed, `docs/ground-rules.md` and `data/rules/` for the changed rule, and a doc link.
 
-## Handoff
-
-### State
-
-What the last session did. It fixed one hole in one commit, with an entry, a vector and one `guarded` row.
-
 **An idle pooled connection keeps no room of a large message** (a67d24ee5e). A PostgreSQL, MySQL, MariaDB or LDAP connection kept the read buffer of the largest message it ever read, until its lifetime ended. A parked LDAP search kept its unread entries until the next use.
 
 - `HeldConnection::free_spare_room` (`crates/nvs-runtime/src/ctx/held.rs`) is new, and `pool::release` calls it. A buffer past 64 KiB is freed there. The default does nothing.
@@ -1891,14 +1885,32 @@ What the last session did. It fixed one hole in one commit, with an entry, a vec
 - No test covers that a release frees the parked LDAP searches (`crates/nvs-stdlib/src/ldap/mod.rs`). `connect` cleared them before, and the release does it now.
 - The vector has `VA:L`, because the room is bounded by the number of idle connections and by each request's limit. No test measured a whole pool.
 
-Clippy over the whole tree is green. Not run: every other test of `nvs-db`, `nvs-ldap`, `nvs-runtime` and `nvs-stdlib`, and every test with a real server. These may be red:
+Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nvs-ldap`, `nvs-runtime` and `nvs-stdlib`, and every test with a real server. These may be red:
 
 - `crates/nvs-db/tests/pool_reuse.rs` and `crates/nvs-stdlib/tests/ldap.rs`, which release and take connections.
 - `data/rules/` for `rule:security/db-pool-reset-is-a-boundary`, and the proofs and stamps of `Core\Db::connect`, `Core\Db::open`, `Core\Ldap::connect` and `Core\Ldap::open`.
 
+## Handoff
+
+### State
+
+What the last session did. It made one fix in one commit, with one `guarded` row. No input that causes such a panic is known, so it is no hole and has no entry and no vector.
+
+**A panic ends neither the schedule ticker nor a push of the metrics or the traces.**
+
+- `tick_on_this_core` (`crates/nvs-server/src/schedule.rs`) catches a panic per pass. The roster, the `start` entries that ran and the reloads it saw stay, and the next pass starts after 100 ms.
+- A fired run that panics outside its isolate is a failure now, so an `on = "failed"` entry runs for it.
+- `kept_pushing` (`crates/nvs-cli/src/serve/exporters.rs`) starts a push again. The watcher catches a panic of one reload and keeps its exporters. That catch has no test.
+- By reading: a pass that panics while it answers a due entry leaves that entry due. The entries after it wait until the panic ends.
+
+Four new tests ran by name and are green, and so are the other tests of `schedule.rs` and the two of `kept_accepting`. Clippy over the whole tree is green. Not run: every other test of `nvs-server` and `nvs-cli`. These may be red:
+
+- `data/rules/` for `rule:http-server/containment-does-not-end-at-the-helper` and `rule:config/an-entry-runs-on-a-server-event`.
+- The proofs and stamps of the `[[schedule]]` pages.
+
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last two sessions.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run in the last three sessions.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1910,25 +1922,25 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-server/src/trace.rs:205`.
+- [ ] **What is left of the search for the cause of the cache's hole.** Start at `crates/nvs-stdlib/src/html.rs:1`. Only the buffers inside `rustls` are not read, so the next session may close it.
   - The cause is a store that outlives a request and counts its entries at less than they take, or a table that keeps its room when its entries go.
-  - A third form is an entry that grows after it was counted, as the tables of a pattern did. A search by name for a `static` cache in `crates` found one store that nobody read for it: the tokens of `crates/nvs-stdlib/src/mail/oauth.rs:82`.
+  - A third form is an entry that grows after it was counted, as the tables of a pattern did.
+  - Settled by reading: each text of a `Span` is cut to 1 KiB by `clipped`, and a trace has at most 513 spans. The tokens of `mail/oauth.rs` have one entry per block, from a reply of at most 64 KiB. The input of an `nvs-ssh` connection is bounded by `MAX_PACKET` and its waiting replies by 256. The channel and SFTP buffers of that crate were searched by text alone. Nobody doubted it.
   - Settled by reading: the series of `metrics.rs`. A label refuses a `tainted` text, and `rule:observability/past-max-series-a-new-series-is-refused` states the 128 KiB of one key. The cache of `cldr.rs` takes only a pattern the compiler prepared. The three idle pools and the OTLP queue have a fixed number of entries. Nobody doubted it.
   - One `Explore` search listed every store in a `static` or a `thread_local!`. The session read `Core\Topic`, `bus.rs`, the inbox of a connection, the writer of `spool.rs` and the mail accounts, and each is bounded. Nobody doubted it.
   - Settled by reading: the Redis client makes a new buffer per command, an HTTP connection in the pool has none, and a TDS packet has at most 32 KiB. The line buffers of SMTP and FTP are bounded. MySQL and SQL Server make a new buffer per send, and PostgreSQL per statement. Nobody doubted it.
-  - Not read to the end: the size of one span in the OTLP queue. The doc of `QUEUE_CEILING` (`crates/nvs-server/src/otlp.rs:103`) says about 9 MiB, with `SPAN_DETAIL_CEILING` per text. Whether each text of `Span` (`crates/nvs-server/src/trace.rs:205`) is cut to it was not checked. Nor were the buffers inside `nvs-ssh` and `rustls`.
+
   - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
   - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
 - [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
   - A search by text for `append`, `extend` and `mem::take` over children, in `nvs-stdlib`, `nvs-render`, `nvs-runtime`, `vendor/html5ever` and `vendor/mail-parser`, was made. Its hits with children are `html.rs:1651`, `:1793`, `:1808` and `:1837`, `xml.rs:1357`, `:1363` and `:2622`, and `close` of `markdown.rs`. The session read `html.rs:1651` and the three of `xml.rs`: each moves a list once, so they are linear. Nobody doubted it, and nothing was run.
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
-  - Not searched: the CSS inliner, and the walks of the active formatting list that read no name.
-- [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve/exporters.rs:263`.
-  - A panic in the schedule ticker (`crates/nvs-cli/src/serve.rs:1767`), the watcher of the exporters or the two pushes ends that task, and nothing starts it again. No such panic is known. `kept_accepting` is the shape of a fix.
-  - A panic in a fired run of a schedule gives its counters back and skips `failed()`, so an entry with `on = "failed"` does not run (`crates/nvs-server/src/schedule.rs:1415`). By reading.
+  - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
+- [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve.rs:1834`.
+  - The ticker, the pushes and the watcher of the exporters are done. A panic in `crew.keep`, `seal_the_spool` or `free_replaced_units` still ends that task on its core. No such panic is known. `kept_running` in the same file is the shape of a fix.
   - Not read: whether the drop of a `Ctx` can panic outside `catch_unwind`.
-- [ ] **What is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:442`.
+- [ ] **First: what is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:442`.
   - Read by an earlier session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
   - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
