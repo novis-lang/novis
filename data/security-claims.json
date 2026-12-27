@@ -13866,6 +13866,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/request.rs",
+      "path": "a body, a form field and a part that a reader keeps in memory are counted against the memory limit before their buffer grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/request.rs::a_body_kept_in_memory_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/router.rs",
       "path": "the values of a link to a route are counted against the memory limit while it is built",
       "state": "guarded",

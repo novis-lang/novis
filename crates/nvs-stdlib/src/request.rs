@@ -3606,6 +3606,13 @@ fn held_octets<'a>(ctx: &'a mut Ctx, member: &str) -> Result<&'a [u8], Fault> {
         .is_none()
     {
         let whole = whole_body(ctx, member)?;
+        if whole.capacity() > whole.len() {
+            // The box has no spare room, so the bytes move into a new block.
+            nvs_runtime::affordable(
+                Some(whole.len().max(1)),
+                &format!("Core\\Request::{member}"),
+            )?;
+        }
         ctx.inbound_mut()
             .expect("the caller reads the request before it reads the body")
             .hold_body(whole.into_boxed_slice());
@@ -3661,9 +3668,10 @@ fn whole_body(ctx: &mut Ctx, member: &str) -> Result<Vec<u8>, Fault> {
             format!("Core\\Request::{member}(): {why}"),
         ));
     }
-    let (class, why) = match pull_whole(inbound, cap) {
+    let (class, why) = match pull_whole(inbound, cap, member) {
         Ok(whole) => return Ok(whole),
-        Err(failed) => failed,
+        Err(Pulled::Fatal(fault)) => return Err(fault),
+        Err(Pulled::Failed(class, why)) => (class, why),
     };
     let fault = Fault::thrown_as(class, format!("Core\\Request::{member}(): {why}"));
     // `pull_whole` throws `RuntimeError` for the cap alone. The record is what
@@ -3680,15 +3688,24 @@ fn whole_body(ctx: &mut Ctx, member: &str) -> Result<Vec<u8>, Fault> {
 /// connection's own buffers already hold.
 const TRUSTED_UP_FRONT: usize = 64 * 1024;
 
-/// [`whole_body`]'s loop, returning a failure as its class and its message
-/// without the member's name, which is what the request keeps.
-fn pull_whole(inbound: &mut Inbound, cap: usize) -> Result<Vec<u8>, (ThrownClass, String)> {
+/// Why [`pull_whole`] gave no body.
+enum Pulled {
+    /// The class and the message of a throw, without the member's name, which
+    /// is what the request keeps.
+    Failed(ThrownClass, String),
+    /// The memory limit's FATAL, which ends the request, so nothing keeps it.
+    Fatal(Fault),
+}
+
+/// [`whole_body`]'s loop for `member`. The buffer asks the memory limit before
+/// each growth.
+fn pull_whole(inbound: &mut Inbound, cap: usize, member: &str) -> Result<Vec<u8>, Pulled> {
     let mut whole: Vec<u8> = Vec::new();
     let Some(body) = inbound.body() else {
         return Ok(whole);
     };
     let over_cap = || {
-        (
+        Pulled::Failed(
             ThrownClass::Runtime,
             format!(
                 "this request's body is larger than `[limits] request_body` \
@@ -3737,6 +3754,8 @@ fn pull_whole(inbound: &mut Inbound, cap: usize) -> Result<Vec<u8>, (ThrownClass
                     if let Some(declared) = declared.filter(|&declared| declared >= needed) {
                         target = target.min(declared);
                     }
+                    nvs_runtime::affordable(Some(target), &format!("Core\\Request::{member}"))
+                        .map_err(Pulled::Fatal)?;
                     whole.reserve_exact(target - whole.len());
                 }
                 whole.extend_from_slice(chunk);
@@ -3746,7 +3765,7 @@ fn pull_whole(inbound: &mut Inbound, cap: usize) -> Result<Vec<u8>, (ThrownClass
                 // connection has to exist before it can fail under a body.
                 // Asserted by
                 // `a_body_that_fails_mid_stream_throws_rather_than_answering_its_prefix`.
-                return Err((
+                return Err(Pulled::Failed(
                     ThrownClass::Io,
                     format!("the body did not arrive whole — {why}"),
                 ));
@@ -3925,14 +3944,20 @@ fn body_stream_hold<T>(
     if have.len() >= want || state == STREAM_ENDED {
         return Ok(read(have));
     }
-    let mut held = have.to_vec();
+    let mut held = Vec::new();
+    let mut keep = |bytes: &[u8]| {
+        crate::regex::grow_bytes(&mut held, bytes.len(), who)?;
+        held.extend_from_slice(bytes);
+        Ok::<usize, Fault>(held.len())
+    };
+    let mut len = keep(have)?;
     let mut ended = false;
-    while held.len() < want {
-        nvs_runtime::affordable(Some(crate::byte_source::READ_CHUNK), who)?;
-        if body_stream_pull(ctx, |chunk| held.extend_from_slice(chunk))?.is_none() {
+    while len < want {
+        let Some(kept) = body_stream_pull(ctx, &mut keep)? else {
             ended = true;
             break;
-        }
+        };
+        len = kept?;
     }
     let answer = read(&held);
     let kept = if held.is_empty() {
@@ -3959,9 +3984,15 @@ pub(crate) fn body_stream_prefix(
     max: usize,
     who: &'static str,
 ) -> Result<Vec<u8>, Fault> {
-    body_stream_hold(ctx, stream, max, who, |held| {
-        held[..max.min(held.len())].to_vec()
-    })
+    body_stream_hold(ctx, stream, max, who, |held| first_of(held, max, who))?
+}
+
+/// A copy of the first `max` bytes of `held`, or of all of them where there are
+/// fewer, asked of the memory limit first.
+fn first_of(held: &[u8], max: usize, who: &str) -> Result<Vec<u8>, Fault> {
+    let first = &held[..max.min(held.len())];
+    nvs_runtime::affordable(Some(first.len().max(1)), who)?;
+    Ok(first.to_vec())
 }
 
 /// The whole body `stream` walks, held under `[limits] request_body` for a
@@ -4110,8 +4141,9 @@ nvs_runtime::nvs_helper! {
 /// The deadline's FATAL where the request's time limit passed during the walk
 /// (`rule:http-server/time-is-bounded-inside-a-helper`). `IOError` where the
 /// connection failed under the body. `ParseError` where what arrived is not
-/// the multipart body the request declared. The parse records which of the
-/// three caused its error, at the one place each is known.
+/// the multipart body the request declared. The memory limit's FATAL where it
+/// has no room for what the walk keeps. The parse records which of the four
+/// caused its error, at the one place each is known.
 fn walk_failed(ctx: &Ctx, failure: crate::multipart::Failure, head: &str, why: &str) -> Fault {
     use crate::multipart::Failure;
     let (class, what) = match failure {
@@ -4126,6 +4158,7 @@ fn walk_failed(ctx: &Ctx, failure: crate::multipart::Failure, head: &str, why: &
                 "the request's time limit passed while its body was read",
             )
         }
+        Failure::Memory => return Fault::fatal(format!("{head}: {why}")),
         Failure::Wire => (ThrownClass::Io, "the body did not arrive whole"),
         Failure::Body => (
             ThrownClass::Parse,
@@ -4593,6 +4626,7 @@ fn part_read_all(
                          write out with `saveTo()`, neither of which holds more than a chunk"
                     )));
                 }
+                crate::regex::grow_bytes(&mut whole, chunk.len(), r"Core\Request\Part::readAll")?;
                 whole.extend_from_slice(chunk);
             }
             Err(why) => {
@@ -4778,9 +4812,7 @@ pub(crate) fn part_prefix(
     max: usize,
     who: &'static str,
 ) -> Result<Vec<u8>, Fault> {
-    part_hold(ctx, part, max, who, |held| {
-        held[..max.min(held.len())].to_vec()
-    })
+    part_hold(ctx, part, max, who, |held| first_of(held, max, who))?
 }
 
 /// The whole of `part`, held on the parse under `[limits] request_body` for
@@ -7737,7 +7769,7 @@ pub(crate) mod tests {
             b"\x89PNG\r\n\x1a\nand ".to_vec()
         );
         assert_eq!(
-            walked(&mut arriving, stream)
+            walked(&mut arriving, lend(stream).into_raw())
                 .expect("the body walks")
                 .concat(),
             b"\x89PNG\r\n\x1a\nand the rest".to_vec(),
@@ -7784,7 +7816,7 @@ pub(crate) mod tests {
             b"PK\x03\x04rest of the zip".to_vec()
         );
         assert_eq!(
-            walked(&mut arriving, stream)
+            walked(&mut arriving, lend(stream).into_raw())
                 .expect("the body walks")
                 .concat(),
             b"PK\x03\x04rest of the zip".to_vec(),
@@ -7869,6 +7901,137 @@ pub(crate) mod tests {
             field(&mut in_time, "title").as_deref(),
             Some(&b"late"[..]),
             "under a deadline that has not passed the drain reaches the field"
+        );
+    }
+
+    /// A body of `head`, then `pieces` times 64 KiB, then `tail`. It owns no
+    /// memory, so a test sees only what the reader itself keeps.
+    struct Repeated {
+        head: &'static [u8],
+        pieces: usize,
+        tail: &'static [u8],
+        at: usize,
+    }
+
+    impl RequestBody for Repeated {
+        fn declared_len(&self) -> Option<u64> {
+            None
+        }
+
+        fn next_chunk(&mut self) -> Result<Option<&[u8]>, Box<str>> {
+            static PIECE: [u8; 64 * 1024] = [b'a'; 64 * 1024];
+            let at = self.at;
+            self.at += 1;
+            Ok(match at {
+                0 => Some(self.head),
+                at if at <= self.pieces => Some(&PIECE),
+                at if at == self.pieces + 1 => Some(self.tail),
+                _ => None,
+            })
+        }
+    }
+
+    /// Every reader that keeps a body, a form field or a part in memory asks
+    /// the memory limit before its buffer grows. The body has 6 MiB, which is
+    /// inside `[limits] request_body`, so the memory limit alone stops it.
+    // covers: Core\Request::body
+    // covers: Core\Request::formField
+    // covers: Core\Request::formFields
+    // covers: Core\Request\Part::readAll
+    // covers: Core\Request\Part::peek
+    // covers: Core\Request\BodyStream::peek
+    #[test]
+    #[cfg_attr(miri, ignore = "reads a 6 MiB body many times")]
+    fn a_body_kept_in_memory_stops_at_the_memory_limit() {
+        const FIELD: &[u8] = b"--X\r\nContent-Disposition: form-data; name=\"f\"\r\n\r\n";
+        const FILE: &[u8] =
+            b"--X\r\nContent-Disposition: form-data; name=\"f\"; filename=\"f\"\r\n\r\n";
+        fn part(ctx: &mut Ctx, read: impl FnOnce(&mut Ctx, Value)) {
+            let files = nvs_runtime::call(nvs_core_request_files::HELPER, ctx, &[])
+                .expect("a request that declared a multipart body can be walked");
+            let part = next_part(ctx, files).expect("the body has one file part");
+            read(ctx, part);
+            dropped(part);
+            dropped(files);
+        }
+        fn stream(ctx: &mut Ctx, read: impl FnOnce(&mut Ctx, Value)) {
+            let stream = nvs_runtime::call(nvs_core_request_body_stream::HELPER, ctx, &[])
+                .expect("a request with a body has a stream");
+            read(ctx, stream);
+            dropped(stream);
+        }
+        fn asked(ctx: &mut Ctx, member: nvs_runtime::Helper, args: &[Value]) {
+            let _ = nvs_runtime::call(member, ctx, args).map(dropped);
+        }
+        type Work = fn(&mut Ctx);
+        let readers: [(&str, &'static [u8], Work); 8] = [
+            ("body", b"", |ctx| {
+                asked(ctx, nvs_core_request_body::HELPER, &[]);
+            }),
+            ("formField", FIELD, |ctx| {
+                let _ = posted(ctx, "f").map(dropped);
+            }),
+            ("formFields", FIELD, |ctx| {
+                let _ = posted_array(ctx, "f").map(dropped);
+            }),
+            ("readAll", FILE, |ctx| {
+                part(ctx, |ctx, part| {
+                    let member = nvs_core_request_part_read_all::HELPER;
+                    asked(ctx, member, &[part, Value::uint(0)]);
+                });
+            }),
+            ("a part's peek", FILE, |ctx| {
+                part(ctx, |ctx, part| {
+                    let most = Value::uint(ctx.memory_limit() as u64);
+                    let member = super::nvs_core_request_part_peek::HELPER;
+                    asked(ctx, member, &[part, most]);
+                });
+            }),
+            ("a whole part", FILE, |ctx| {
+                part(ctx, |ctx, part| {
+                    let _ = super::part_whole(ctx, part, "a test", <[u8]>::len);
+                });
+            }),
+            ("a stream's peek", b"", |ctx| {
+                stream(ctx, |ctx, stream| {
+                    let most = Value::uint(ctx.memory_limit() as u64);
+                    let member = super::nvs_core_request_body_stream_peek::HELPER;
+                    asked(ctx, member, &[stream, most]);
+                });
+            }),
+            ("a whole stream", b"", |ctx| {
+                stream(ctx, |ctx, stream| {
+                    let _ = super::body_stream_whole(ctx, stream, "a test", <[u8]>::len);
+                });
+            }),
+        ];
+        // A compile builds these before any request runs.
+        let _ = crate::instance::class_descriptors();
+        let past: Vec<(&str, usize)> = readers
+            .into_iter()
+            .map(|(reader, head, work)| {
+                let most = crate::tests::limit::most_past_the_limit_in(|ctx| {
+                    let mut inbound = Inbound::new("POST", "/", "");
+                    inbound.push_header("content-type", b"multipart/form-data; boundary=X");
+                    inbound.set_body(Box::new(Repeated {
+                        head,
+                        pieces: 96,
+                        tail: if head.is_empty() {
+                            b""
+                        } else {
+                            b"\r\n--X--\r\n"
+                        },
+                        at: 0,
+                    }));
+                    ctx.set_inbound(inbound);
+                    work(ctx);
+                });
+                (reader, most)
+            })
+            .collect();
+        assert!(
+            past.iter().all(|(_, most)| *most < 512 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

@@ -24,6 +24,12 @@ ceiling, the refusal and the overshoot bound are the same numbers. `crates/nvs-r
 and `handle_alloc_error`, which aborts the process and every request on it — worse than the breach.
 It sits one level up, in the allocators that make a Novis `string`, `array` or object.
 
+**A request body kept in memory asks before each growth of its buffer.** `[limits] request_body`
+bounds one body, and the memory limit may have less room than that. So `Core\Request::body`, the form
+fields of a multipart body, `Core\Request\Part::readAll` and the held start of a part or a body stream
+ask for the whole new block, and the old block still counts while the bytes move. A refusal is the
+memory `FATAL` and no error of the body. The cost is one compare per piece from the wire.
+
 **An array the input decides to build is refused in front of its header.** A query string's or a
 form's bracket names open one array per `[]`, so their count is the input's. `NvsArray::try_new` asks
 the ceiling for the header, and the parse asks for the write that places it, before it makes either.

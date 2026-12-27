@@ -94,6 +94,10 @@ pub(crate) const PART_HEADERS: usize = 16 * 1024;
 /// parse is still deciding whether it is looking at a delimiter.
 const PADDING: usize = 64;
 
+/// The name an ask of the memory limit takes. The walk drops that message, and
+/// the member that called it names itself.
+const WALK: &str = "a multipart body";
+
 /// A multipart body being read, one part at a time.
 ///
 /// Single-pass by construction: the cursor only moves forward and nothing that
@@ -158,6 +162,9 @@ pub(crate) struct Multipart {
     /// Whether the walk stopped because the request's deadline passed. Like
     /// [`Self::failed`], it stays set, so every later call fails the same way.
     out_of_time: bool,
+    /// Whether the walk stopped because the request's memory limit has no room
+    /// for the bytes it keeps. It stays set, as [`Self::out_of_time`] does.
+    out_of_memory: bool,
     /// The start of the current part, read by a prefix or random read and not
     /// yet given to a forward read. [`Self::next_chunk`] gives these bytes
     /// first, and [`Self::next_part`] frees them.
@@ -233,6 +240,9 @@ enum Follow {
 pub(crate) enum Failure {
     /// The request's deadline passed during the walk.
     Deadline,
+    /// The request's memory limit has no room for a form field or for the held
+    /// start of a part.
+    Memory,
     /// The connection failed under the body.
     Wire,
     /// The bytes are not a multipart body this parse reads.
@@ -279,6 +289,7 @@ impl Multipart {
             from_the_wire: false,
             deadline,
             out_of_time: false,
+            out_of_memory: false,
             held: Vec::new(),
             held_at: 0,
             consumed: false,
@@ -311,6 +322,8 @@ impl Multipart {
     pub(crate) fn failure(&self) -> Failure {
         if self.out_of_time {
             Failure::Deadline
+        } else if self.out_of_memory {
+            Failure::Memory
         } else if self.from_the_wire {
             Failure::Wire
         } else {
@@ -468,10 +481,23 @@ impl Multipart {
             let span = self.chunk(body);
             match self.keep(span)? {
                 None => break,
-                Some(span) => self.held.extend_from_slice(&self.buf[span]),
+                Some(span) => {
+                    if crate::regex::grow_bytes(&mut self.held, span.len(), WALK).is_err() {
+                        let refused = Err(self.no_room());
+                        return self.keep(refused);
+                    }
+                    self.held.extend_from_slice(&self.buf[span]);
+                }
             }
         }
         Ok(&self.held)
+    }
+
+    /// The error of a walk that the request's memory limit stops, noted for
+    /// [`Self::failure`].
+    fn no_room(&mut self) -> Box<str> {
+        self.out_of_memory = true;
+        "the request's memory limit has no room for the rest of its body".into()
     }
 
     /// Whether a forward read of the current part has begun.
@@ -669,12 +695,27 @@ impl Multipart {
     /// **The field's name counts too**, before any of its value. A name is
     /// kept as long as the value is, so a body of many fields with long names
     /// and empty values is held to the same number.
+    ///
+    /// **The request's memory limit is asked too**, before the value grows and
+    /// before the list of fields does. The ask for the list also stops a body
+    /// of many long names, because each name is counted by then.
     fn buffer(&mut self, body: &mut dyn RequestBody, name: Vec<u8>) -> Result<(), Box<str>> {
         self.state = State::Opening;
         self.charge(name.len())?;
+        let room = if self.fields.len() == self.fields.capacity() {
+            self.fields.capacity().saturating_mul(2).max(4)
+        } else {
+            1
+        };
+        if !nvs_runtime::budget::affords(room.saturating_mul(size_of::<(Vec<u8>, Vec<u8>)>())) {
+            return Err(self.no_room());
+        }
         let mut value = Vec::new();
         while let Some(span) = self.chunk(body)? {
             self.charge(span.len())?;
+            if crate::regex::grow_bytes(&mut value, span.len(), WALK).is_err() {
+                return Err(self.no_room());
+            }
             value.extend_from_slice(&self.buf[span]);
         }
         self.fields.push((name, value));

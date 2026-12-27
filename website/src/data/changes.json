@@ -5,6 +5,27 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:types/array-t"
+      ],
+      "text": "A request that ends at the `memory` limit while a list gets its first text key now frees every value of the list. Before, the server kept that memory after the request, so many such requests could use all memory of the server."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Request::body",
+        "Core\\Request::formField",
+        "Core\\Request::formFields",
+        "Core\\Request\\Part::readAll",
+        "Core\\Request\\Part::peek",
+        "Core\\Request\\BodyStream::peek"
+      ],
+      "text": "These methods now check the `memory` limit before they need more memory for the request body. Before, one call could use more memory than the limit, by about twice the size of the body."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Arr::difference",
         "Core\\Arr::groupBy",
         "Core\\Arr::intersection",
