@@ -1515,25 +1515,29 @@ From the two sessions before, about the records and `echo`:
 - These may be red, because their code changed: the tests of `floor.rs`, `record.rs`, `throwable.rs` and `spool.rs` of `nvs-runtime`, and those of `ladder.rs`, `group.rs` and `isolate.rs` of `nvs-host`. A test that gives the floor a message over 16 KiB sees it cut.
 - The search for the same cause was one text search for `thrown.message()` and `floor::note` in `crates`. What it left is in the first item of `### Next`.
 
+**The copies of a key of the cache, a limiter and a session** (df62fb0390) and **the backtrace of an uncaught error** (091ce62988). The five new tests ran by name and are green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `cache.rs`, `cache/redis.rs`, `ratelimit.rs`, `session.rs`, `signed_cookie.rs`, `cli.rs` and `log.rs` of `nvs-stdlib`, of `throwable.rs`, `floor.rs`, `terminal.rs` and `ctx/hooks.rs` of `nvs-runtime`, and of `extensions.rs` of `nvs-cli`. A refusal in `advance` names `Core\Cli\Progress::advance` now, and it was `advance` alone.
+- The tests of the shared store against a real Redis did not run, and neither did the fuzz target `redis`, which reads through the changed `Wire`.
+
+**The copies of a session for its store** (5ddcf4c925). The two new tests and the wider one of `cache/redis.rs` ran by name and are green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `session.rs`, `session/sqlite.rs` and `cache/redis.rs` of `nvs-stdlib`. The tests against a real Redis and the fuzz target `redis` did not run on this code either.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The copies of a key of the cache, a limiter and a session stay within the memory limit** (df62fb0390). The cache and the limiters were a hole, and its entry has a vector. A key of a session is a plain `string`, so that part is judged a bug. The register has one row for all of them.
+**The copies of a session for its store stay within the memory limit** (5ddcf4c925). It was a hole, and its entry has a vector.
 
-- On the old code a key of 4 MiB held 3 to 11 MB past the limit in the members of `Core\Cache\Store`, 7 MB in `consumeLocally` and 11 MB in a write of a session. A sealed value of a session held 3 MB, a command to the shared store 11 MB and a reply 7 MB.
-- `joined` (`crates/nvs-stdlib/src/cache.rs`) asks before it copies. `sealed_key`, `bound` and `sealed_plaintext` use it, and `scoped` asks itself. `scoped` takes the key in parts, so a prefix needs no copy. `Filling` borrows its key.
-- `Wire::fill`, `Wire::exact` and `wire_command` (`cache/redis.rs`) ask. `write` and `read_bytes` (`session.rs`) ask, and a refused write leaves the session as it was. The name of a signed cookie asks too, with no test of its own.
+- On the old code, a value of 4 MiB held 3 MB past the limit in `issue`, `save` and `take` of the data folder's store, which is the default one. 20,000 small entries held 5 MB. A key of 2 MiB held 1 MB past it in the shared store. The load of a long-lived key was past it in both.
+- `afford_copies` (`session/sqlite.rs`) and `fields_of` (`session.rs`) ask for all copies of a write at once. `Changes::of` asks for its two lists, and `Wire::line`, `Wire::one` and `hash_all` (`cache/redis.rs`) ask. The asks of `Changes::of` and `hash_all` have no test of their own.
+- **The last session's judgment of a session's key was wrong.** It called the key a plain `string` and the finding a bug. `Core\Session::setShortLived` takes a `tainted` key and a `tainted` value: a probe program compiled. So its entry in `changes.json` has `security` and a vector now, one entry for both fixes.
+- Settled by reading: `mail/shared.rs` uses a hash of the account as its key, so no long key reaches it.
 
-**The backtrace of an uncaught error stays within the memory limit** (091ce62988). It is a bug of a few MB at most: on the release binary of December 27 a recursion of any depth ended with 3,765 frames. `Thrown::affordable_frames` keeps the 64 innermost frames where there is no room for all.
-
-The five new tests were red on the old code and are green, each run by name. Clippy and `bun nv security-claims --check` are green. No other test ran.
-
-- These may be red, because their code changed: the other tests of `cache.rs`, `cache/redis.rs`, `ratelimit.rs`, `session.rs`, `signed_cookie.rs`, `cli.rs` and `log.rs` of `nvs-stdlib`, of `throwable.rs`, `floor.rs`, `terminal.rs` and `ctx/hooks.rs` of `nvs-runtime`, and of `extensions.rs` of `nvs-cli`. A refusal in `advance` names `Core\Cli\Progress::advance` now, and it was `advance` alone.
-- The tests of the shared store against a real Redis did not run, and neither did the fuzz target `redis`, which reads through the changed `Wire`.
-- The tree was not searched again for the same cause. The first item of `### Next` is that search.
+Each new case was red without its ask, except the load of many small entries, which was within the limit already. All are green, run by name. Clippy and `bun nv security-claims --check` are green. No other test ran.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1550,10 +1554,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The search for the cause of the keys' hole: a key or a prefix copied with no ask.** Start at `field_of` (`crates/nvs-stdlib/src/session.rs:1354`). None of these was run:
-  - `issue` and `save` (`session.rs`) copy each key once with `field_of`, and `load` (`:1309`) copies each key once and a long-lived one twice. `REPLY_CEILING`, 8 MiB, bounds `load`.
-  - `session/sqlite.rs`, and the keys of `mail/shared.rs`, which use the same store.
-  - `Wire::line` (`cache/redis.rs`) copies one line of a reply, which `REPLY_CEILING` bounds, and `Wire::one` grows its list of strings with no ask.
+- [ ] **The bound values of a statement are copied with no ask.** Start at `crates/nvs-stdlib/src/db/bind.rs:640`. This is a strong suspect: a bound value is the usual place for a visitor's text. It was read and not run.
+  - `rendered` calls `encode` once per marker, and each copies the value: `crates/nvs-db/src/sqlite.rs:422`, `pg.rs:2154`, `mysql.rs:4051` and `tds/rpc.rs:594`. A search by text found no ask in `bind.rs` or in an encoder.
+  - `Binds::sqlite` (`bind.rs:488`) clones all values once more per send. Its callers were not read. A batch may hold one set of copies per row.
+  - The wire drivers then build a message from `Binds::Wire`. `pg.rs:676` and `mysql.rs:851` have an ask, and what they cover was not read.
+  - Plan: a test with `most_past_the_limit_in` and an in-memory SQLite connection, with one value of 4 MiB and one value named by several markers. Then one ask over all lengths before the loop, as `afford_copies` does. A `Decimal` and an `Instant` are short texts.
+  - Then the same cause in `queue.rs`: `:6500`, `:7378` and the statement of `Core\Queue::push`, whose payload is the program's or a visitor's value.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
 
