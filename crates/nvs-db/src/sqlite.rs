@@ -1087,7 +1087,8 @@ fn authorize(context: rusqlite::hooks::AuthContext<'_>) -> rusqlite::hooks::Auth
     match refused {
         None => Authorization::Allow,
         Some(pragma) => {
-            let named = pragma.map(|pragma| format!("the pragma `{pragma}`"));
+            let named =
+                pragma.map(|pragma| format!("the pragma `{}`", nvs_runtime::quoted(pragma)));
             REFUSED.with(|slot| *slot.borrow_mut() = named);
             Authorization::Deny
         }
@@ -2850,13 +2851,20 @@ fn busy(state: State) -> io::Error {
 /// **extended** result code and not the primary one: `SQLITE_CONSTRAINT` alone
 /// does not say which constraint, and the extended code is what an application
 /// falling through the normalisation would have to match on.
+///
+/// The engine's sentence quotes a word of the statement, which may be as long as
+/// the statement is, so the message has only its start.
 fn server_error(error: rusqlite::Error) -> io::Error {
-    let rusqlite::Error::SqliteFailure(failure, message) = &error else {
+    let (failure, message) = match &error {
+        rusqlite::Error::SqliteFailure(failure, message) => (failure, message.as_deref()),
+        // The engine knows where in the statement the error is. `sql` is all of
+        // the statement, and it stays out of the message.
+        rusqlite::Error::SqlInputError { error, msg, .. } => (error, Some(msg.as_str())),
         // Not a refusal from the engine: a parameter that would not convert, a
         // statement handed no query at all. It is this crate's bug or its
         // caller's, and it carries no code to classify, exactly as `pg.rs`'s
         // undecodable error response does.
-        return io::Error::other(error.to_string());
+        _ => return io::Error::other(error.to_string()),
     };
 
     let refused = (failure.extended_code & 0xff == rusqlite::ffi::SQLITE_AUTH)
@@ -2864,7 +2872,10 @@ fn server_error(error: rusqlite::Error) -> io::Error {
         .flatten();
     let message = match refused {
         Some(refused) => format!("{refused} is not allowed on this connection"),
-        None => message.clone().unwrap_or_else(|| failure.to_string()),
+        None => message.map_or_else(
+            || failure.to_string(),
+            |message| nvs_runtime::server_text(message).to_string(),
+        ),
     };
     io::Error::other(ServerError {
         kind: kind_of(failure.extended_code),
@@ -3481,6 +3492,42 @@ mod tests {
                 .kind,
             DbErrorKind::Syntax
         );
+    }
+
+    /// Where the engine knows the place of the error in the statement, the kind
+    /// and the code are there too, and the message is the engine's sentence alone.
+    #[test]
+    fn a_syntax_error_with_a_place_has_its_kind_and_not_the_statement() {
+        let conn = connect();
+        let refused = conn
+            .query("selekt 'a value of the statement'", Vec::new())
+            .expect_err("a misspelled word is refused");
+        let refused = ServerError::of(&refused).expect("a refusal carried no kind");
+        assert_eq!(refused.kind, DbErrorKind::Syntax);
+        assert_eq!(refused.driver_code, Some(1));
+        assert_eq!(refused.message, "near \"selekt\": syntax error");
+    }
+
+    /// The engine's sentence quotes a word of the statement, and a refused pragma
+    /// its name. Each may be as long as the statement, and the message has the
+    /// start alone.
+    #[test]
+    fn a_long_word_of_a_refused_statement_is_cut_in_the_error() {
+        let conn = connect();
+        let long = "a".repeat(1 << 20);
+        for sql in [
+            format!("{long} 1"),
+            format!("select {long}"),
+            format!("select * from {long}"),
+            format!("pragma {long}"),
+        ] {
+            let refused = conn.query(&sql, Vec::new()).expect_err("it is refused");
+            let message = &ServerError::of(&refused)
+                .expect("a refusal carried no kind")
+                .message;
+            assert!(message.len() < 2 << 10, "{} bytes", message.len());
+            assert!(message.contains("aaa"), "no start of the word: {message}");
+        }
     }
 
     /// `rule:types/bytes`'s guarantee, which every other driver gets from

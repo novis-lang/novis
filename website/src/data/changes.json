@@ -8,7 +8,14 @@
         "tools:cli/nvs-ext-new-and-nvs-ext-build",
         "tools:config/extension-grants-what-a-component-may-reach"
       ],
-      "text": "The result of an extension method now checks the `memory` limit before Novis converts each list in it. Before, a method that returned a long list or a long error text could make a request use several times its limit."
+      "text": "The result of an extension method now checks the `memory` limit before Novis converts each list in it. Before, a method that returned a long list or a long error text could make a request use several times its limit. A very long list that a method returns may now reach the limit sooner."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Db\\Connection::query"
+      ],
+      "text": "A syntax error from SQLite now has the kind `Syntax` and its `driverCode`. Its message no longer contains the whole statement."
     },
     {
       "kind": "fixed",

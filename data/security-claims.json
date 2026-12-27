@@ -13766,6 +13766,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/sqlite.rs",
+      "path": "an error of SQLite has the start of a long word and not the statement",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sqlite.rs::a_long_word_of_a_refused_statement_is_cut_in_the_error",
+        "test:crates/nvs-db/src/sqlite.rs::a_syntax_error_with_a_place_has_its_kind_and_not_the_statement"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/tds/plan.rs",
       "path": "the request that SQL Server gets for a statement, with its values as UCS-2 and its packets, is counted against the memory limit before the first copy",
       "state": "guarded",
