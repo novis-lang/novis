@@ -1686,21 +1686,27 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - The lines that a reload prints go through the new macro `announce!` of `nvs-cli`, which ignores a failed write. This has no test: only the build and clippy checked it.
 - Three older tests ran by name and are green: the two bounds of a frame and a message, and `receive_reports_a_failed_socket_as_a_throw`. Not run: every other test. No test is known to be red. `changed_metrics_and_trace_blocks_rebuild_their_exporters` (`live_config.rs`) and the conformance cases of file transfers reach the changed code. The proofs and stamps of the named members may be stale.
 
+**A long path, a long key and a long quoted text are bounded** (0a32226f3c and the commit after it). Both are holes with a vector.
+
+- On the old code a path of 2 MiB with many folders went 51 MB past the limit in `Core\IO::within`, and 49 MB in `Core\IO::exists`. The error of a missing array key of 3 MiB went 11.5 MB past it, an XML document with a name of 2 MiB 10 MB, and a refused extension 5.2 MB.
+- Four new tests were red and are green: `a_long_path_stops_before_it_is_copied` (`io.rs`), `the_error_of_a_missing_key_does_not_copy_the_key` (`helpers.rs` of `nvs-runtime`), `a_refused_extension_is_not_copied_into_the_error` (`path.rs`) and `an_error_of_a_document_does_not_copy_a_long_name` (`xml.rs`). For the last two, red means a run with `QUOTED_BYTES` set to 64 MiB. Its case "an encoding" was 0 bytes past the limit in that run too, so it proves nothing.
+- About 80 messages got `nvs_runtime::quoted` by a script. Only those of `xml.rs` and `path.rs` have a test.
+- Not run: every other test. These may be red: a test or a conformance case that compares an error which quotes a text of more than 64 bytes, such as a long path of `Core\Json::encode` or `Core\Signature::sign`, a long array key or a URL. Also one that reads the message of an environment variable's wrong name, which has quotes in place of backticks now.
+- The page of `Core\IO::within` changed, so its stamp is stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**A received frame, a refused offer and a long file-transfer path are bounded.** All three are judged bugs and no holes. The details, the tests and what was not run are at the end of § *The record for the full gate*. The three new or changed tests, clippy and `bun nv security-claims --check` are green. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+**A long path, a long key and a long quoted text are bounded.** Both commits fix holes with a vector, and the register has four new rows.
 
-The session before it:
+- Every file door refuses a path over 98,301 bytes before it copies it (`long_refusal`, `crates/nvs-runtime/src/capability.rs`), and `Core\Cap::has` gives `false` for one. `rule:errors/path-component-refusals` says it.
+- The error of a missing array key, of a property path and of a string's hole quotes at most 64 bytes (`quoted_bytes`, `crates/nvs-runtime/src/helpers.rs`). About 80 messages of `nvs-stdlib` do too.
+- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The four new tests, clippy and `bun nv security-claims --check` are green.
 
-**A sent frame, a long URL and the input of a child ask before they are copied.** It ended the search in `http/socket.rs` and `http.rs` for the cause of the socket's hole.
-
-- The hole: `Core\Socket::send` and `sendBytes`, `Core\Process\Handle::writeStdin`, `Core\Http\Socket::close`, the `protocols` of `openSocket`, and the URL and the head of every outbound call copied the program's text with no ask. The entry has a vector, and the register has four new rows.
-- A URL whose host has more than 254 bytes throws in `judged_host` (`crates/nvs-stdlib/src/http.rs`), because each later step and each refusal copies the host. An error quotes at most 64 bytes of a wrong scheme.
-- Four new tests were red on the old code and are green. Their names are at the end of § *The record for the full gate*. Clippy and `bun nv security-claims --check` are green.
+The session before it bounded a received frame, a refused offer and a long file-transfer path. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1716,14 +1722,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the errors that quote a whole text**, and the rest of the search for the cause of the socket's hole. Start at `crates/nvs-stdlib/src/io.rs:5137`.
-  - `nvs_runtime::quoted` (`crates/nvs-runtime/src/abi.rs:554`) is the fix. It writes at most 64 bytes, and `{:?}` of it escapes them. Few files use it: `bigint.rs`, `cldr.rs`, `command.rs`, `json/each.rs`, `json/reader.rs`, `reflect.rs`, `regex.rs`, `response.rs`, `time.rs`, and `http/socket.rs`.
-  - The lines of `crates/nvs-stdlib/src` that contain a `{…:?}` outside tests were listed by a script and judged from that one line each, except the ones named here. Left to judge: `candidate` of `Core\IO::within` (`io.rs:5137`), which the system's path limit may bound. Read and bounded: `mail/parts.rs:478` and `:499`, `mail/smtp.rs:82`, `json/reader.rs:404` and `json/each.rs:353`. `shown` of `file_transfer` gets a judged path, or a reply of the server of at most 1 MiB (`ftp.rs:543`).
-  - **Not searched: an error that quotes a text with `{name}` or `{}`.** It copies the text once or twice. A `reader` was started for it, over `Fault::thrown` and `format!`, and it was stopped before it reported.
+- [ ] **First: the copies with no ask that the search for quotes found.** Start at `crates/nvs-stdlib/src/response.rs:2354`. Three readers judged each `format!` of `crates/nvs-stdlib/src`. The lines are theirs, may be off by a few, and none below was run or doubted.
+  - Results and wire texts, which a visitor's text may reach: `addCookie` (`response.rs:1683`), `content_disposition` (`response.rs:2354`, a name written twice and percent-encoded), a valid `etag` of `startStream`, `remove_dot_segments` (`uri.rs:2052`), `language-{…}`, `mailto:{…}` and `md-{…}` of `markdown.rs` (1208, 1300, 1387), the subject of `webpush.rs:686`, the span's path (`http/span.rs:288`), and the filter's copy in `imap/directory.rs:455`. The key path of `json.rs:2178` is built with no ask, and its message is bounded.
+  - Copies before a lookup: the entry name in `Core\Zip::read` (`zip.rs:1857`), `storage.{disk}` (`storage.rs:407`), `{family}.{endpoint}.{key}` (`mail/mod.rs:775`), `ldap:{name}` (`ldap/mod.rs:499`) and `extension_send` (`http.rs:4729`).
+  - Messages left whole: `denied(pattern)` (`regex.rs:1219`), the keys of `arguments:` (`script.rs:999`), the names of `db/row.rs:694`, `db/schema.rs:146`, `db/bind.rs:946`, `db/execute.rs:1539`, `command.rs:808`, `ast.rs:654`, `bigint.rs:2499`, and in `test.rs` 5332, 5411 and 5465. `http.rs:5290`, `http/socket.rs:497` and `process.rs:945` stay whole, because a developer pastes from them in a test.
+  - Bounded by a protocol and large: a Redis error (8 MiB), an FTP reply (1 MiB), an IMAP line (8 MiB), an LDAP diagnostic (64 MiB, `crates/nvs-ldap/src/ber.rs:46`) and a database server's message (16 MiB, `db/open.rs:203`). Whether PostgreSQL's has a bound was not read.
+  - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. The other crates were not searched for quotes, except the files of `nvs-runtime` that a script listed.
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
-  - Settled by the session alone, by reading: `kept` (`log.rs`), `answered_tls`, `chain_of` and `answered_headers` run in a test alone, so no client reaches them. The builder of `imap/mod.rs` copies one folder name.
-  - `room_for_copies` is the ask to use, and `text_copy_of` and `copy_of` (`http.rs`) are the ones for a single text.
-  - One `Explore` search named `writeStdin`, and that is fixed. It called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
+  - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
