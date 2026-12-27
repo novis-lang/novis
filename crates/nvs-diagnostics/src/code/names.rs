@@ -407,4 +407,11 @@ codes! {
         "A `routePath` writes the paths of the folder's routes, so the folder needs the `routes` \
          feature. Add `routes: true` to this line, or to another line for the same folder.",
     );
+    /// A `type` alias whose expansion has too many parts or levels
+    /// (`rule:types/type-alias`).
+    pub const E_TYPE_ALIAS_TOO_LARGE: Code = Code::new("E0348").card(
+        "A `type` alias is replaced by its full type. The full type may have at most 10,000 \
+         parts and 128 levels, and each alias inside another alias counts as one level. Use a \
+         class for a part of the type.",
+    );
 }

@@ -26,7 +26,10 @@ isolate boundary crossing. That is what keeps it clear of `rule:statements/nothi
 it creates no name a runtime observer can see.
 
 Aliases are resolved eagerly and a cycle is a diagnostic — `type A = B; type B = A;` is rejected at
-check time rather than left to loop or bottom out at `mixed`. They are non-parametric:
+check time rather than left to loop or bottom out at `mixed`. An expansion has at most 10,000 parts
+and 128 levels, where an alias inside another one is a level, and a larger one is `E0348`. Each use
+copies the expansion, so without the bound forty lines that each use the one before twice would never
+finish compiling. Aliases are non-parametric:
 `type Rows<T> = …` is out of scope while user-defined generics are.
 
 An alias exists because a mandatory annotation can be long: `array<array<int|string>>` written at

@@ -745,25 +745,43 @@ pub(crate) fn decimal_literal_overflow(text: &str) -> Option<&'static str> {
         None => (cleaned.as_str(), 0),
     };
     let (int_part, frac_part) = numeric.split_once('.').unwrap_or((numeric, ""));
-    let mut digits = format!("{int_part}{frac_part}");
-    let scale = i32::try_from(frac_part.len()).unwrap_or(i32::MAX) - exponent;
-    let scale = if scale < 0 {
-        // A positive exponent wider than the fractional part is an integer:
-        // shift the point right by padding the mantissa instead.
-        digits.push_str(&"0".repeat(scale.unsigned_abs() as usize));
-        0
-    } else {
-        scale
-    };
-    if scale > MAX_DECIMAL_SCALE {
+    let digits = format!("{int_part}{frac_part}");
+    let scale = literal_scale(frac_part, exponent);
+    if scale > i64::from(MAX_DECIMAL_SCALE) {
         return Some("scale");
     }
-    match digits.trim_start_matches('0').parse::<u128>() {
-        Ok(mantissa) if mantissa <= MAX_DECIMAL_MANTISSA => None,
-        // An all-zero (or empty) digit run is the value zero, which fits.
-        Err(_) if digits.trim_start_matches('0').is_empty() => None,
+    let digits = digits.trim_start_matches('0');
+    // An all-zero (or empty) digit run is the value zero, which fits.
+    if digits.is_empty() {
+        return None;
+    }
+    match digits
+        .parse::<u128>()
+        .ok()
+        .and_then(|run| shifted(run, scale))
+    {
+        Some(mantissa) if mantissa <= MAX_DECIMAL_MANTISSA => None,
         _ => Some("mantissa"),
     }
+}
+
+/// How many digits of a literal are behind its point once `exponent` is folded
+/// in. Below zero, the literal is an integer with that many more zeros.
+fn literal_scale(fraction: &str, exponent: i32) -> i64 {
+    i64::try_from(fraction.len())
+        .unwrap_or(i64::MAX)
+        .saturating_sub(i64::from(exponent))
+}
+
+/// `run` with the zeros a `scale` below zero adds, or `None` where the result
+/// is past a `u128`. It multiplies and writes no zeros, because an exponent of
+/// ten characters asks for two billion of them.
+fn shifted(run: u128, scale: i64) -> Option<u128> {
+    if run == 0 || scale >= 0 {
+        return Some(run);
+    }
+    let zeros = u32::try_from(scale.unsigned_abs()).ok()?;
+    run.checked_mul(10u128.checked_pow(zeros)?)
 }
 
 /// A numeric literal's text as `rule:types/decimal`'s `(mantissa, scale)`, or
@@ -786,12 +804,8 @@ pub fn decimal_literal_parts(text: &str) -> Option<(u128, u8)> {
         None => (cleaned.as_str(), 0),
     };
     let (whole, fraction) = numeric.split_once('.').unwrap_or((numeric, ""));
-    let mut digits = format!("{whole}{fraction}");
-    let scale = i32::try_from(fraction.len()).ok()? - exponent;
-    if scale < 0 {
-        digits.push_str(&"0".repeat(usize::try_from(scale.unsigned_abs()).ok()?));
-    }
-    let mantissa = digits.parse::<u128>().ok()?;
+    let scale = literal_scale(fraction, exponent);
+    let mantissa = shifted(format!("{whole}{fraction}").parse().ok()?, scale)?;
     Some((mantissa, u8::try_from(scale.max(0)).ok()?))
 }
 
@@ -1935,4 +1949,27 @@ fn check_enum_key(key_ty: TypeId, expected: TypeId, span: Span, env: &mut Env<'_
              `$value as {want}`"
         )),
     );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_decimal_with_a_huge_exponent_is_judged_without_its_zeros() {
+        for (text, wanted) in [
+            ("1e2000000000", Some("mantissa")),
+            ("1e2147483647", Some("mantissa")),
+            ("1.5e-2147483648", Some("scale")),
+            ("0e2147483647", None),
+            ("7e28", None),
+            ("8e28", Some("mantissa")),
+        ] {
+            assert_eq!(decimal_literal_overflow(text), wanted, "{text}");
+        }
+        assert_eq!(decimal_literal_parts("0e2147483647"), Some((0, 0)));
+        assert_eq!(decimal_literal_parts("1.5e3"), Some((1500, 0)));
+        assert_eq!(decimal_literal_parts("19.90"), Some((1990, 2)));
+        assert_eq!(decimal_literal_parts("1e2000000000"), None);
+    }
 }

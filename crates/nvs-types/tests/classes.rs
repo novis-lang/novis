@@ -1789,3 +1789,33 @@ fn a_property_default_may_be_a_written_class_name() {
         assert_eq!(codes, vec![want], "`{default}`: {diags:?}");
     }
 }
+
+#[test]
+fn an_inherited_constant_in_a_type_is_found_at_any_distance_and_once_per_class() {
+    let with = |types: &str, last: &str, body: &str| {
+        check_src(&format!(
+            "<?nvs\n{types}class T {{\n  function m({last}::X $x): int {{\n    {body}\n  }}\n}}\n"
+        ))
+    };
+    let mut chain = "class P0 { public const int X = 7; }\n".to_owned();
+    for i in 1..=40 {
+        chain.push_str(&format!("class P{i} extends P{} {{}}\n", i - 1));
+    }
+    let found = with(&chain, "P40", "return $x;");
+    assert!(!found.has_errors(), "{found:?}");
+
+    // Six ways up at each of 14 steps are 6^14 paths and 99 interfaces.
+    let mut diamond = "interface I0 {}\n".to_owned();
+    for i in 1..=14 {
+        let ways: Vec<String> = (0..6).map(|way| format!("M{i}x{way}")).collect();
+        for way in &ways {
+            diamond.push_str(&format!("interface {way} extends I{} {{}}\n", i - 1));
+        }
+        diamond.push_str(&format!(
+            "interface I{i} extends {} {{}}\n",
+            ways.join(", ")
+        ));
+    }
+    let missing = with(&diamond, "I14", "return 1;");
+    assert!(missing.has_errors());
+}

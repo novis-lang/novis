@@ -689,6 +689,8 @@ impl AliasResolver {
             stack: Vec::new(),
             reading: Vec::new(),
             reads: FxHashMap::default(),
+            growing: Vec::new(),
+            extents: FxHashMap::default(),
             diags,
         };
         for key in &self.order {
@@ -811,7 +813,80 @@ struct ResolveCtx<'a> {
     reading: Vec<FxHashSet<AliasKey>>,
     /// The names each substituted expansion asked for, at any depth.
     reads: FxHashMap<AliasKey, Vec<AliasKey>>,
+    /// How large each expansion on [`Self::stack`] is so far, in the same
+    /// order.
+    growing: Vec<Growth>,
+    /// The size of each substituted expansion.
+    extents: FxHashMap<AliasKey, Extent>,
     diags: &'a mut Diagnostics,
+}
+
+/// The most parts an alias's expansion may have. Each use of an alias copies
+/// its expansion, so a line that uses the one before it twice doubles the type,
+/// and forty such lines would be a type of a million million parts.
+const MAX_PARTS: usize = 10_000;
+
+/// The most levels an alias's expansion may have, where an alias inside another
+/// one is a level. The passes after this one call themselves once per level.
+const MAX_LEVELS: usize = 128;
+
+/// The size of a type: its nodes, and how deep they nest.
+#[derive(Clone, Copy, Default)]
+struct Extent {
+    parts: usize,
+    levels: usize,
+}
+
+/// The size of an expansion that is still being substituted.
+#[derive(Default)]
+struct Growth {
+    extent: Extent,
+    /// How many levels are open at the node being substituted.
+    depth: usize,
+}
+
+impl Growth {
+    /// Adds a type of size `added` at the current level, and returns whether
+    /// the whole is within [`MAX_PARTS`] and [`MAX_LEVELS`].
+    fn takes(&mut self, added: Extent) -> bool {
+        self.extent.parts = self.extent.parts.saturating_add(added.parts);
+        self.extent.levels = self.extent.levels.max(self.depth + added.levels);
+        self.extent.parts <= MAX_PARTS && self.extent.levels <= MAX_LEVELS
+    }
+}
+
+/// The expansion of the alias `key` for one use of it inside the alias being
+/// substituted. Where that one would grow past a bound, the use is `mixed`, so
+/// nothing past the bound is copied, and [`resolve_one`] reports it.
+fn expansion_of(key: &AliasKey, span: Span, ctx: &mut ResolveCtx<'_>) -> Type {
+    resolve_one(key, ctx);
+    let extent = ctx.extents.get(key).copied().unwrap_or_default();
+    if let Some(open) = ctx.growing.last_mut()
+        && !open.takes(extent)
+    {
+        return mixed_at(span);
+    }
+    ctx.resolved
+        .get(key)
+        .cloned()
+        .unwrap_or_else(|| mixed_at(span))
+}
+
+/// Reports that the alias `key` is past [`MAX_PARTS`] or [`MAX_LEVELS`]. It is
+/// `mixed` from here on, so an alias that uses it is not reported too.
+fn report_too_large(key: &AliasKey, span: Span, ctx: &mut ResolveCtx<'_>) {
+    ctx.diags.report(
+        Diagnostic::error(
+            code::E_TYPE_ALIAS_TOO_LARGE,
+            format!(
+                "the full type of the alias `{key}` has more than {MAX_PARTS} parts or \
+                 {MAX_LEVELS} levels"
+            ),
+        )
+        .with_primary(span, "this alias is too large")
+        .with_help("use a class for a part of the type"),
+    );
+    mark_mixed(key, span, ctx);
 }
 
 /// Notes that the expansion being substituted asked whether `key` is an
@@ -851,15 +926,18 @@ fn mixed_at(span: Span) -> Type {
     }
 }
 
-fn resolve_one(key: &AliasKey, ctx: &mut ResolveCtx<'_>) -> Type {
-    if let Some(ty) = ctx.resolved.get(key) {
-        return ty.clone();
+/// Fills `resolved` for `key`, and reports a cycle through it or an expansion
+/// past the bounds.
+fn resolve_one(key: &AliasKey, ctx: &mut ResolveCtx<'_>) {
+    if ctx.resolved.contains_key(key) {
+        return;
     }
     let Some(pending) = ctx.pending.get(key) else {
         unreachable!("resolve_one is only called for a name known to be a pending alias");
     };
     if ctx.errored.contains(key) {
-        return mark_mixed(key, pending.decl_span, ctx);
+        mark_mixed(key, pending.decl_span, ctx);
+        return;
     }
     if let Some(pos) = ctx.stack.iter().position(|q| q == key) {
         let mut chain: Vec<String> = ctx.stack[pos..].iter().map(ToString::to_string).collect();
@@ -886,7 +964,14 @@ fn resolve_one(key: &AliasKey, ctx: &mut ResolveCtx<'_>) -> Type {
                 .map_or(pending.decl_span, |p| p.decl_span);
             mark_mixed(cyclic, span, ctx);
         }
-        return mark_mixed(key, pending.decl_span, ctx);
+        mark_mixed(key, pending.decl_span, ctx);
+        return;
+    }
+    // Every alias on the stack is a level of the first one, so that one is too
+    // large already. Stopping here bounds the calls below this one too.
+    if ctx.stack.len() >= MAX_LEVELS {
+        report_too_large(key, pending.decl_span, ctx);
+        return;
     }
 
     let scope = Scope {
@@ -896,16 +981,23 @@ fn resolve_one(key: &AliasKey, ctx: &mut ResolveCtx<'_>) -> Type {
     };
     ctx.stack.push(key.clone());
     ctx.reading.push(FxHashSet::default());
+    ctx.growing.push(Growth::default());
     let substituted = substitute(&pending.ty, scope, ctx);
+    let extent = ctx.growing.pop().unwrap_or_default().extent;
     let read = ctx.reading.pop().unwrap_or_default();
     ctx.reads.insert(key.clone(), read.into_iter().collect());
     ctx.stack.pop();
 
     if ctx.errored.contains(key) {
-        return mark_mixed(key, pending.decl_span, ctx);
+        mark_mixed(key, pending.decl_span, ctx);
+        return;
     }
-    ctx.resolved.insert(key.clone(), substituted.clone());
-    substituted
+    if extent.parts > MAX_PARTS || extent.levels > MAX_LEVELS {
+        report_too_large(key, pending.decl_span, ctx);
+        return;
+    }
+    ctx.extents.insert(key.clone(), extent);
+    ctx.resolved.insert(key.clone(), substituted);
 }
 
 /// `rule:types/alias-is-never-a-bare-class`: a `type` alias may not be nothing
@@ -953,11 +1045,9 @@ fn check_alias_is_not_a_bare_class(pending: &PendingAlias, ctx: &mut ResolveCtx<
 /// Records `key` as part of a cycle and caches its expansion as `mixed`,
 /// so a later lookup sees a real (if degenerate) entry rather than a miss —
 /// a miss would otherwise be indistinguishable from "not an alias at all".
-fn mark_mixed(key: &AliasKey, span: Span, ctx: &mut ResolveCtx<'_>) -> Type {
+fn mark_mixed(key: &AliasKey, span: Span, ctx: &mut ResolveCtx<'_>) {
     ctx.errored.insert(key.clone());
-    let fallback = mixed_at(span);
-    ctx.resolved.insert(key.clone(), fallback.clone());
-    fallback
+    ctx.resolved.insert(key.clone(), mixed_at(span));
 }
 
 /// Rebuilds `ty`, replacing any `TypeAtom::Name` atom that resolves (via
@@ -967,6 +1057,22 @@ fn mark_mixed(key: &AliasKey, span: Span, ctx: &mut ResolveCtx<'_>) -> Type {
 /// `static`/`parent`, a name that resolves to a class/interface/enum instead
 /// — is cloned as-is.
 fn substitute(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
+    if let Some(open) = ctx.growing.last_mut() {
+        open.takes(Extent {
+            parts: 1,
+            levels: 1,
+        });
+        open.depth += 1;
+    }
+    let substituted = substitute_node(ty, scope, ctx);
+    if let Some(open) = ctx.growing.last_mut() {
+        open.depth -= 1;
+    }
+    substituted
+}
+
+/// [`substitute`] for one node, whose own size is counted already.
+fn substitute_node(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
     match &ty.kind {
         TypeKind::Nullable(inner) => Type {
             kind: TypeKind::Nullable(Box::new(substitute(inner, scope, ctx))),
@@ -1078,7 +1184,7 @@ fn substitute(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
             }
             match bare_name_key(text, scope, ctx) {
                 Some(key) => {
-                    let expansion = resolve_one(&key, ctx);
+                    let expansion = expansion_of(&key, ty.span, ctx);
                     note_read(&key, ctx);
                     expansion
                 }
@@ -1109,7 +1215,7 @@ fn substitute(ty: &Type, scope: Scope<'_>, ctx: &mut ResolveCtx<'_>) -> Type {
                 member_text.to_owned(),
             );
             let expansion = if ctx.pending.contains_key(&key) {
-                resolve_one(&key, ctx)
+                expansion_of(&key, ty.span, ctx)
             } else {
                 ty.clone()
             };
@@ -1152,6 +1258,39 @@ mod tests {
         resolver.collect_aliases(&stmts, map.file(file));
         let table = resolver.resolve(&mut diags);
         (table, diags)
+    }
+
+    fn too_large(diags: &Diagnostics) -> usize {
+        let code = Some(code::E_TYPE_ALIAS_TOO_LARGE);
+        diags.iter().filter(|d| d.code == code).count()
+    }
+
+    #[test]
+    fn an_alias_that_doubles_per_line_is_refused_before_it_is_built() {
+        let mut src = "<?nvs\ntype A0 = {a: int};\n".to_owned();
+        for i in 1..=40 {
+            let last = i - 1;
+            src.push_str(&format!("type A{i} = {{a: A{last}, b: A{last}}};\n"));
+        }
+        let (_, diags) = resolve(&src);
+        assert!(too_large(&diags) > 0, "{diags:?}");
+    }
+
+    #[test]
+    fn a_long_chain_of_aliases_is_refused_in_either_order() {
+        let chain = |len: usize, forward: bool| {
+            let mut lines: Vec<String> = (1..=len)
+                .map(|i| format!("type A{i} = array<A{}>;\n", i - 1))
+                .collect();
+            if forward {
+                lines.reverse();
+            }
+            too_large(&resolve(&format!("<?nvs\ntype A0 = int;\n{}", lines.concat())).1)
+        };
+        for forward in [false, true] {
+            assert_eq!(chain(50, forward), 0, "forward: {forward}");
+            assert!(chain(1_000, forward) > 0, "forward: {forward}");
+        }
     }
 
     /// [`resolve`] over several files, one namespace each.

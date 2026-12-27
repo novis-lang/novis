@@ -2619,10 +2619,16 @@ pub(crate) fn read_polled(
     Ok(read)
 }
 
+/// How many keys the set of a closed object may have room for and still be used
+/// again by [`validate`].
+const KEPT_KEYS: usize = 128;
+
 /// [`nvs_core_json_is_valid`]'s read: every check [`read_with`] makes, with no
 /// value built. The reader checks the grammar and the depth, [`number_of`]
 /// the range of each integer, and a set of keys for each open object finds a
-/// key written twice. A key set is cleared and used again by the next object.
+/// key written twice. A key set of at most [`KEPT_KEYS`] places is cleared and
+/// used again by the next object. A larger one is freed, because clearing it
+/// costs its size, and each small object after one large one would pay that.
 ///
 /// **What it spends:** one copy of each key of each open object, asked from
 /// the request's budget, freed with the call. A string value or a number is
@@ -2657,7 +2663,9 @@ fn validate(text: &str, max: u32, deadline: Option<&Deadline>) -> Result<(), rea
                 continue;
             }
             Event::EndArray | Event::EndObject => {
-                if let Some(Some(mut keys)) = open.pop() {
+                if let Some(Some(mut keys)) = open.pop()
+                    && keys.capacity() <= KEPT_KEYS
+                {
                     keys.clear();
                     spare.push(keys);
                 }
@@ -8435,6 +8443,18 @@ pub(crate) mod tests {
         miri,
         ignore = "a guard page needs `mprotect`, which Miri does not emulate"
     )]
+    #[test]
+    fn is_valid_finds_a_repeated_key_after_an_object_with_many() {
+        let many: Vec<String> = (0..1000).map(|i| format!("\"k{i}\":0")).collect();
+        let many = many.join(",");
+        let valid = |text: String| validate(&text, 16, None).is_ok();
+        assert!(valid(format!(
+            "[{{{many}}},{{\"a\":0}},{{\"a\":0,\"k1\":0}}]"
+        )));
+        assert!(!valid(format!("[{{{many}}},{{\"a\":0,\"a\":0}}]")));
+        assert!(!valid(format!("[{{\"a\":0}},{{{many},\"k999\":0}}]")));
+    }
+
     #[test]
     fn is_valid_past_the_memory_limit_stops_the_request() {
         let (count, limit) = (100_000, 1 << 20);

@@ -3,6 +3,20 @@
     {
       "kind": "fixed",
       "features": [
+        "lang:types/type-aliases"
+      ],
+      "text": "A `type` alias whose full type has more than 10,000 parts or 128 levels is now the error `E0348`. Before, a few lines that each used the alias before them twice could keep the compiler busy without end."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:types/properties-and-constants"
+      ],
+      "text": "A class constant used as a type is now found when it is inherited from more than 32 parent classes up. Before, the program did not compile."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Passkey\\Credential::of"
       ],
       "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key that nests more than 16 levels. No real passkey has such a key, and a registration already did not accept one."

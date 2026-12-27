@@ -49,7 +49,7 @@ use nvs_syntax::ast::{
     ClassDecl, ClassMemberKind, ConstMember, Expr, ExprKind, NamespaceDecl, Stmt, StmtKind, Type,
     TypeAtom, TypeKind, UnaryOp,
 };
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{Ctx, Env, span_text};
 
@@ -214,36 +214,30 @@ impl ConstTable {
         name: &str,
         graph: &nvs_hir::ClassGraph,
     ) -> Option<(&QName, &ConstEntry)> {
-        // Bounded by the same depth `crate::lower` bounds an `array<...>` at,
-        // for the same reason: a cyclic `extends` is `nvs_hir::hierarchy`'s
-        // diagnostic, and this walk must terminate whether or not it fired.
-        let mut frontier = vec![qname.clone()];
-        for _ in 0..MAX_ANCESTOR_DEPTH {
+        // Each class is read once, however many paths of a diamond reach it.
+        // So the walk also ends where `extends` has a cycle, which is
+        // `nvs_hir::hierarchy`'s diagnostic.
+        let mut seen = FxHashSet::default();
+        seen.insert(qname);
+        let mut frontier = vec![qname];
+        while !frontier.is_empty() {
             let mut next = Vec::new();
-            for class in &frontier {
+            for class in frontier {
                 if let Some((class, entries)) = self.by_class.get_key_value(class)
                     && let Some(entry) = entries.get(name)
                 {
                     return Some((class, entry));
                 }
                 if let Some(links) = graph.get(class) {
-                    next.extend(links.extends.iter().cloned());
-                    next.extend(links.implements.iter().cloned());
+                    let parents = links.extends.iter().chain(links.implements.iter());
+                    next.extend(parents.filter(|parent| seen.insert(*parent)));
                 }
-            }
-            if next.is_empty() {
-                break;
             }
             frontier = next;
         }
         None
     }
 }
-
-/// How many `extends`/`implements` hops [`ConstTable::get`] walks before it
-/// gives up — the same bound and the same reasoning as `crate::lower`'s
-/// `MAX_ARRAY_DEPTH`.
-const MAX_ANCESTOR_DEPTH: u32 = 32;
 
 /// Folds every `class`/`interface` constant in every file of the program.
 ///
