@@ -1523,6 +1523,11 @@ From the two sessions before, about the records and `echo`:
 **The copies of a session for its store** (5ddcf4c925). The two new tests and the wider one of `cache/redis.rs` ran by name and are green. No other test ran.
 
 - These may be red, because their code changed: the other tests of `session.rs`, `session/sqlite.rs` and `cache/redis.rs` of `nvs-stdlib`. The tests against a real Redis and the fuzz target `redis` did not run on this code either.
+- The asks of `Changes::of` (`session.rs`) and `hash_all` (`cache/redis.rs`) have no test of their own.
+
+**The bound values of a statement** (4f407d7c68). The new test ran by name and is green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `db/` and `queue.rs` of `nvs-stdlib`. The tests against a real database server did not run on this code.
 
 ## Handoff
 
@@ -1530,21 +1535,21 @@ From the two sessions before, about the records and `echo`:
 
 What the last session did:
 
-**The copies of a session for its store stay within the memory limit** (5ddcf4c925). It was a hole, and its entry has a vector.
+**The bound values of a statement stay within the memory limit** (4f407d7c68). It was a hole, and its entry has a vector.
 
-- On the old code, a value of 4 MiB held 3 MB past the limit in `issue`, `save` and `take` of the data folder's store, which is the default one. 20,000 small entries held 5 MB. A key of 2 MiB held 1 MB past it in the shared store. The load of a long-lived key was past it in both.
-- `afford_copies` (`session/sqlite.rs`) and `fields_of` (`session.rs`) ask for all copies of a write at once. `Changes::of` asks for its two lists, and `Wire::line`, `Wire::one` and `hash_all` (`cache/redis.rs`) ask. The asks of `Changes::of` and `hash_all` have no test of their own.
-- **The last session's judgment of a session's key was wrong.** It called the key a plain `string` and the finding a bug. `Core\Session::setShortLived` takes a `tainted` key and a `tainted` value: a probe program compiled. So its entry in `changes.json` has `security` and a vector now, one entry for both fixes.
-- Settled by reading: `mail/shared.rs` uses a hash of the account as its key, so no long key reaches it.
+- On the old code, a value of 4 MiB held 7 MB past the limit on SQLite. One named by three markers held 24 MB, and so did a batch of three sets. An `inList` of 200,000 numbers held 16 to 19 MB on every driver.
+- `afford_markers` (`crates/nvs-stdlib/src/db/bind.rs`) asks before the rewrite, and `afford_values` asks for all copies before the first one. `MARKER_ROOM`, 96 bytes per marker, is an estimate.
+- `Binds::take_sqlite` moves SQLite's values to the driver. Before, each send copied them again. `Binds::bound` stays true after the move, so the server's text stays off the error.
+- **The fix covers the copies in `bind.rs` alone.** The messages that PostgreSQL, MySQL, MariaDB and SQL Server build from them still have no ask. It is the first item of `### Next`.
 
-Each new case was red without its ask, except the load of many small entries, which was within the limit already. All are green, run by name. Clippy and `bun nv security-claims --check` are green. No other test ran.
+The new test covers `query`, `execute`, `executeMany` and `queryEach` on SQLite, and `statement_in` alone for the wire drivers. It was red on the old code in every case, and it is green now, run by name. Clippy and `bun nv security-claims --check` are green. No other test ran.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-No hole is confirmed and open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No hole is confirmed and open. The items of `### Next` are suspects, read and not run. The first one is a strong suspect. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1554,11 +1559,11 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The bound values of a statement are copied with no ask.** Start at `crates/nvs-stdlib/src/db/bind.rs:640`. This is a strong suspect: a bound value is the usual place for a visitor's text. It was read and not run.
-  - `rendered` calls `encode` once per marker, and each copies the value: `crates/nvs-db/src/sqlite.rs:422`, `pg.rs:2154`, `mysql.rs:4051` and `tds/rpc.rs:594`. A search by text found no ask in `bind.rs` or in an encoder.
-  - `Binds::sqlite` (`bind.rs:488`) clones all values once more per send. Its callers were not read. A batch may hold one set of copies per row.
-  - The wire drivers then build a message from `Binds::Wire`. `pg.rs:676` and `mysql.rs:851` have an ask, and what they cover was not read.
-  - Plan: a test with `most_past_the_limit_in` and an in-memory SQLite connection, with one value of 4 MiB and one value named by several markers. Then one ask over all lengths before the loop, as `afford_copies` does. A `Decimal` and an `Instant` are short texts.
+- [ ] **The message that a wire driver builds from the bound values has no ask.** Start at `crates/nvs-db/src/pg.rs:3301`. This is a strong suspect, read and not run. The asks of `pg.rs:676` and `mysql.rs:851` cover what the driver reads, and not what it sends.
+  - PostgreSQL: `open_portal` (`pg.rs:3301`) and `execute_many` (`:3491`) copy each value into a `BytesMut` that grows. A batch is one message with all of its sets. Ask for the sum before `cache.prepare`, and make the buffer with that size.
+  - MySQL and MariaDB: `execute_payload` (`mysql.rs:2745`) copies each value into a `MyValue`, and then into a growing `Vec`. `send` (`:892`) and `send_all` (`:919`) copy it once more. At most two copies live at once, so ask for twice the size. Ask before `State::Executing`, in `open_result` (`:2862`) and `execute_many` (`:3017`), because an error after that poisons the connection.
+  - SQL Server: `bind` (`tds/rpc.rs:205`) widens each text to two bytes per character, the request copies it, and `send` (`tds/wire.rs:178`) copies it again. That is six times an ASCII text. `ucs2_of` grows its `Vec`, and `send` has room for one packet header alone, so a long message grows its buffer. In `open_result` (`tds/plan.rs:73`), a drop of `bound` before the send leaves four times.
+  - Plan: one function of `nvs-db` that asks and gives an `OutOfMemory` error, as `grow_inbox` does. The tests of each driver have a fake peer. `most_past_the_limit_in` is in `nvs-stdlib`, so `nvs-db` needs a small one of its own.
   - Then the same cause in `queue.rs`: `:6500`, `:7378` and the statement of `Core\Queue::push`, whose payload is the program's or a visitor's value.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
