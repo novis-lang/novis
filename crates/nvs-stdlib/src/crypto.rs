@@ -63,7 +63,7 @@
 //! # What a sealed message is
 //!
 //! `nonce ‖ ciphertext ‖ tag` — [`NONCE_LEN`] octets, then as many as the
-//! plaintext had, then [`TAG_LEN`]. The overhead is [`OVERHEAD`] octets flat,
+//! plaintext had, then [`TAG_LEN`]. The overhead is those two alone, 40 octets,
 //! and the layout is not a format anything else parses: nothing outside this
 //! module reads a field of it, and a program that wants an interchange format
 //! wants a protocol from `rule:security/protocol-roster`'s
@@ -75,8 +75,8 @@
 //! message is `nonce ‖ ciphertext ‖ tag` with 12 in front and [`TAG_LEN`] at the
 //! back — exactly what WebCrypto's `encrypt` answers with the IV it was handed
 //! put before it, which is what lets the other end split at octet 12 and do
-//! nothing else. [`GCM_OVERHEAD`] is that promise as a number, and
-//! `rule:core-classes/crypto-interop-tier` is where it is made.
+//! nothing else. `rule:core-classes/crypto-interop-tier` is where that promise
+//! is made.
 //!
 //! **What this spends:** one buffer the size of the message plus 16 octets per
 //! `seal`, one the size of the plaintext per `open`, both allocated inside the
@@ -284,7 +284,7 @@ use aes_gcm::Aes256Gcm;
 use aes_kw::{KwAes128, KwAes256};
 use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
-use chacha20poly1305::aead::{Aead, Nonce, Payload};
+use chacha20poly1305::aead::{Aead, AeadInOut, Nonce, Payload};
 use chacha20poly1305::{KeyInit, XChaCha20Poly1305, XNonce};
 use hkdf::Hkdf;
 use p256::PublicKey as P256PublicKey;
@@ -387,11 +387,6 @@ const NONCE_LEN: usize = 24;
 /// which is what lets one constant stand at the back of both layouts.
 const TAG_LEN: usize = 16;
 
-/// What a sealed message costs over its plaintext, and the shortest buffer
-/// [`nvs_core_crypto_open`] could authenticate — a nonce and a tag with an
-/// empty message between them.
-const OVERHEAD: usize = NONCE_LEN + TAG_LEN;
-
 // An item below that still carries `#[expect(dead_code)]` is reached by its own
 // tests and by nothing else: the `Core` row that will call it is not registered
 // yet, and the expectation is what fails the day it is, so each marker deletes
@@ -403,10 +398,6 @@ const OVERHEAD: usize = NONCE_LEN + TAG_LEN;
 /// AES-GCM's nonce length in octets, and an interop number rather than a
 /// choice: it is what WebCrypto emits as an IV and what a JWE header carries.
 pub(crate) const GCM_NONCE_LEN: usize = 12;
-
-/// What an AES-GCM sealed message costs over its plaintext, and the shortest
-/// buffer [`gcm_open_under`] could authenticate.
-pub(crate) const GCM_OVERHEAD: usize = GCM_NONCE_LEN + TAG_LEN;
 
 /// What a derivation answers, in octets — [`KEY_LEN`], for the module doc's
 /// *two derivations* reason.
@@ -1520,6 +1511,54 @@ pub(crate) fn wrong_key_length(who: &str, param: &str, got: usize) -> Fault {
     )
 }
 
+/// The nonce, the encrypted `message` and the tag, which is the layout both
+/// ciphers write.
+///
+/// The message is copied once, into the buffer that is answered, and encrypted
+/// there. So a seal takes one block of the message's size, and the memory limit
+/// is asked for that block with its exact size.
+///
+/// # Errors
+///
+/// The memory `FATAL` where the request cannot afford the block. A
+/// `RuntimeError` when the message is larger than the cipher can encrypt under
+/// one nonce or than this process can hold. Both are unreachable from source:
+/// the lower of the two ciphers' bounds is 64 GiB, which no `bytes` a request
+/// can hold comes near under any memory cap.
+fn sealed_in_place<C: AeadInOut>(
+    cipher: &C,
+    nonce: &Nonce<C>,
+    bound: &[u8],
+    message: &[u8],
+    who: &str,
+) -> Result<Vec<u8>, Fault> {
+    let sealed_len = message
+        .len()
+        .saturating_add(nonce.len())
+        .saturating_add(TAG_LEN);
+    nvs_runtime::affordable(Some(sealed_len), who)?;
+
+    let mut sealed = Vec::new();
+    sealed.try_reserve_exact(sealed_len).map_err(|_| {
+        Fault::thrown(format!(
+            "{who}(): the sealed message is larger than any buffer this process could hold"
+        ))
+    })?;
+    sealed.extend_from_slice(nonce);
+    sealed.extend_from_slice(message);
+    // `aead::Error` carries no reason, and on this path there is exactly one.
+    let tag = cipher
+        .encrypt_inout_detached(nonce, bound, (&mut sealed[nonce.len()..]).into())
+        .map_err(|_| {
+            Fault::thrown(format!(
+                "{who}(): the message could not be sealed — it is larger than this \
+                 construction can encrypt under one nonce"
+            ))
+        })?;
+    sealed.extend_from_slice(&tag);
+    Ok(sealed)
+}
+
 /// Seals `message` under `cipher`, drawing its own nonce and prefixing it.
 ///
 /// Factored out of [`nvs_core_crypto_seal`] for [`cipher`]'s reason: the answer
@@ -1537,9 +1576,7 @@ pub(crate) fn wrong_key_length(who: &str, param: &str, got: usize) -> Fault {
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when the sealed message is larger than this construction
-/// can produce or than this process can hold — both unreachable from source,
-/// and both explained where they are raised.
+/// [`sealed_in_place`]'s.
 pub(crate) fn seal_under(
     ctx: &mut nvs_runtime::Ctx,
     cipher: &XChaCha20Poly1305,
@@ -1547,48 +1584,9 @@ pub(crate) fn seal_under(
     message: &[u8],
     who: &str,
 ) -> Result<Vec<u8>, Fault> {
-    // The answer's size is known exactly here, so the policy seam is asked
-    // once with the real number rather than twice with halves of it.
-    let sealed_len = message.len().saturating_add(OVERHEAD);
-    nvs_runtime::affordable(Some(sealed_len), who)?;
-
     let mut nonce = [0_u8; NONCE_LEN];
     crate::random::draw(ctx, |rng| rng.fill_bytes(&mut nonce));
-
-    // Unreachable from source with no diagnostic to name: `aead::Error` is
-    // deliberately opaque and carries no reason, and on this path there is
-    // exactly one — a plaintext past ChaCha20's 256 GiB-per-nonce bound,
-    // which no `bytes` a request can hold comes near under any memory cap.
-    // A throw rather than an `expect` because what it reports is the world
-    // saying no, which a request can catch.
-    let body = cipher
-        .encrypt(
-            &XNonce::from(nonce),
-            Payload {
-                msg: message,
-                aad: bound,
-            },
-        )
-        .map_err(|_| {
-            Fault::thrown(format!(
-                "{who}(): the message could not be sealed — it is larger than this \
-                 construction can encrypt under one key"
-            ))
-        })?;
-
-    let mut sealed = Vec::new();
-    // Unreachable from source with no diagnostic to name, for the reason
-    // above one layer down: the allocator refusing a buffer `affordable`
-    // has already admitted, over a length `saturating_add` cannot have
-    // wrapped.
-    sealed.try_reserve_exact(sealed_len).map_err(|_| {
-        Fault::thrown(format!(
-            "{who}(): the sealed message is larger than any buffer this process could hold"
-        ))
-    })?;
-    sealed.extend_from_slice(&nonce);
-    sealed.extend_from_slice(&body);
-    Ok(sealed)
+    sealed_in_place(cipher, &XNonce::from(nonce), bound, message, who)
 }
 
 /// Opens `sealed` under `cipher`: the plaintext, or `None` for anything that is
@@ -1659,39 +1657,14 @@ pub(crate) fn gcm_cipher(key: &[u8]) -> Option<Aes256Gcm> {
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when the sealed message is larger than this construction
-/// can produce or than this process can hold — both unreachable from source,
-/// for [`seal_under`]'s reasons.
+/// [`sealed_in_place`]'s.
 pub(crate) fn gcm_seal_under(
     cipher: &Aes256Gcm,
     nonce: &[u8; GCM_NONCE_LEN],
     message: &[u8],
     who: &str,
 ) -> Result<Vec<u8>, Fault> {
-    let sealed_len = message.len().saturating_add(GCM_OVERHEAD);
-    nvs_runtime::affordable(Some(sealed_len), who)?;
-
-    // Unreachable from source, one bound lower than the other construction's:
-    // GCM stops at 2^36 - 32 octets under one nonce, and no `bytes` a request
-    // can hold comes near it under any memory cap.
-    let body = cipher
-        .encrypt(&Nonce::<Aes256Gcm>::from(*nonce), message)
-        .map_err(|_| {
-            Fault::thrown(format!(
-                "{who}(): the message could not be sealed — it is larger than this \
-                 construction can encrypt under one nonce"
-            ))
-        })?;
-
-    let mut sealed = Vec::new();
-    sealed.try_reserve_exact(sealed_len).map_err(|_| {
-        Fault::thrown(format!(
-            "{who}(): the sealed message is larger than any buffer this process could hold"
-        ))
-    })?;
-    sealed.extend_from_slice(nonce);
-    sealed.extend_from_slice(&body);
-    Ok(sealed)
+    sealed_in_place(cipher, &Nonce::<Aes256Gcm>::from(*nonce), &[], message, who)
 }
 
 /// Opens `sealed` under `cipher`: the plaintext, or `None` for anything that is
@@ -5114,7 +5087,11 @@ mod tests {
             .expect("the empty message seals");
 
         assert_eq!(sealed.len(), TAG_LEN, "an empty message is a bare tag");
-        assert_eq!(OVERHEAD, NONCE_LEN + TAG_LEN);
+        assert_eq!(
+            NONCE_LEN + TAG_LEN,
+            40,
+            "the overhead the module doc states"
+        );
         assert!(
             XChaCha20Poly1305::new_from_slice(&[0_u8; KEY_LEN - 1]).is_err(),
             "a short key is refused by the construction, which is what `keyed` reports"
@@ -5126,6 +5103,39 @@ mod tests {
         data_encoding::HEXLOWER
             .decode(text.as_bytes())
             .expect("a vector in this module is written in lower-case hex")
+    }
+
+    /// A message is sealed in the one buffer the limit was asked for, and
+    /// opened in one, whichever cipher the call names.
+    // covers: Core\Crypto::seal, Core\Crypto::open
+    #[cfg_attr(miri, ignore = "it seals megabytes under many limits")]
+    #[test]
+    fn a_sealed_message_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let bytes = |octets: &[u8]| Value::bytes(NvsStr::new(octets));
+        let message = bytes(&vec![7_u8; 3 << 20]);
+        let key = bytes(&[9_u8; KEY_LEN]);
+        for cipher in [0, 1].map(Value::int) {
+            let seal = [message, key, cipher];
+            let answer = nvs_runtime::call(
+                nvs_core_crypto_seal::HELPER,
+                &mut nvs_runtime::Ctx::buffered(),
+                &seal,
+            )
+            .expect("the message seals under no limit");
+            let open = [answer, key, cipher];
+            let past = [
+                most_past_the_limit(nvs_core_crypto_seal::HELPER, &seal),
+                most_past_the_limit(nvs_core_crypto_open::HELPER, &open),
+            ];
+            released(answer);
+            assert!(
+                past.iter().all(|most| *most < 256 << 10),
+                "bytes past the limit in `seal` and `open`: {past:?}"
+            );
+        }
+        released_all([message, key]);
     }
 
     /// AES-256-GCM against the vectors published with the mode — McGrew and

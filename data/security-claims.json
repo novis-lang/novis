@@ -13730,6 +13730,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/crypto.rs",
+      "path": "a sealed message is counted against the memory limit before it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/crypto.rs::a_sealed_message_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/encoding.rs",
       "path": "an encoded and a decoded text is counted against the memory limit before it is built",
       "state": "guarded",
@@ -13830,6 +13839,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/signature.rs::a_signature_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/signed_cookie.rs",
+      "path": "a cookie is counted against the memory limit before it is encoded and before it is decoded",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_stops_at_the_memory_limit"
       ]
     },
     {

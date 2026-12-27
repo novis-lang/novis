@@ -304,7 +304,11 @@ nvs_runtime::nvs_helper! {
 
         let sealed =
             crate::crypto::seal_under(ctx, &cipher, &bound_to(name), value.as_bytes(), SEAL)?;
-        Ok(Value::text(&URL_SAFE_NO_PAD.encode(&sealed)))
+        nvs_runtime::affordable(base64::encoded_len(sealed.len(), false), SEAL)?;
+        let cookie = URL_SAFE_NO_PAD.encode(&sealed);
+        // Freed before the answer is made, so at most two blocks live at once.
+        drop(sealed);
+        Ok(Value::text(&cookie))
     } apply(result, _subject) {
         result
     }
@@ -336,6 +340,7 @@ nvs_runtime::nvs_helper! {
         // *different* kind of not-authentic: the ring is still walked, so the
         // key-shape check below happens either way and the refusal is the one
         // sentence at the end.
+        nvs_runtime::affordable(Some(base64::decoded_len_estimate(cookie.len())), OPEN)?;
         let sealed = URL_SAFE_NO_PAD.decode(cookie).ok();
 
         for (slot, held) in crate::keyring::entries(&ring) {
@@ -364,6 +369,44 @@ mod tests {
     use nvs_runtime::{NvsArray, NvsStr};
 
     use super::*;
+
+    /// The cookie's text, and the octets decoded from one, each ask the limit
+    /// before they are made. A forged cookie is decoded before its tag is read.
+    // covers: Core\SignedCookie::seal, Core\SignedCookie::open
+    #[cfg_attr(miri, ignore = "it seals megabytes under many limits")]
+    #[test]
+    fn a_cookie_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+        use nvs_runtime::OwnedValue;
+
+        let name = OwnedValue::text("sid");
+        let value = OwnedValue::text(&"v".repeat(3 << 20));
+        let mut keys = NvsArray::new();
+        keys.append(Value::bytes(NvsStr::new(&[9_u8; crate::crypto::KEY_LEN])));
+        let keys = OwnedValue::from(keys);
+
+        let seal = [name.get(), value.get(), keys.get()];
+        let answer = nvs_runtime::call(
+            nvs_core_signed_cookie_seal::HELPER,
+            &mut nvs_runtime::Ctx::buffered(),
+            &seal,
+        )
+        .expect("the value seals under no limit");
+        #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+        let cookie = unsafe { OwnedValue::from_raw(answer) };
+        let forged = OwnedValue::text(&"A".repeat(4 << 20));
+
+        let open = nvs_core_signed_cookie_open::HELPER;
+        let past = [
+            most_past_the_limit(nvs_core_signed_cookie_seal::HELPER, &seal),
+            most_past_the_limit(open, &[name.get(), cookie.get(), keys.get()]),
+            most_past_the_limit(open, &[name.get(), forged.get(), keys.get()]),
+        ];
+        assert!(
+            past.iter().all(|most| *most < 256 << 10),
+            "bytes past the limit in `seal`, `open` and `open` of a forged cookie: {past:?}"
+        );
+    }
 
     /// The cookie check — `rule:security/protocol-roster`'s first bullet, which
     /// asks for three things in one breath: a round
