@@ -1,0 +1,42 @@
+--TEST--
+A task that is cancelled while `Core\IO::writeStream` waits for the next chunk leaves no partial file — `rule:core-classes/io-write-stream` and `rule:concurrency/cancellation-runs-no-user-code`
+--FILE--
+<?nvs
+// covers: Core\IO::writeStream
+// The source gives one chunk and then waits. Its sibling throws only once that
+// chunk's file is there, so the cancellation always meets an open file.
+class Slow {
+    public static function chunks(): Iterator<bytes> {
+        yield "the first chunk" as bytes;
+        Core\Time::sleep(20s);
+        yield "never written" as bytes;
+    }
+}
+
+try {
+    Core\Task::all({
+        writer: fn(): int => {
+            Core\IO::writeStream("partial.bin", Slow::chunks());
+            echo "the write ended", "\n";
+            return 1;
+        },
+        thrower: fn(): int => {
+            for (int $i = 0; $i < 1000 && !Core\IO::exists("partial.bin"); $i++) {
+                Core\Time::sleep(5ms);
+            }
+            echo Core\IO::exists("partial.bin") ? "the file was there" : "no file came", "\n";
+            throw new RuntimeError("the sibling stopped");
+        },
+    });
+} catch (RuntimeError $e) {
+    echo $e->message, "\n";
+}
+echo Core\IO::exists("partial.bin") ? "the partial file is left" : "nothing is left", "\n";
+--FILE nvs.toml--
+[capabilities.fs]
+read = ["."]
+write = ["."]
+--EXPECT--
+the file was there
+the sibling stopped
+nothing is left

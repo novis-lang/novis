@@ -13737,6 +13737,102 @@ pub(crate) mod tests {
         );
     }
 
+    /// A request whose program panics, and one whose member fails, give their
+    /// places under `max_in_flight` back. The third request on the same
+    /// connection gets its answer, and the count it reads is its own place alone.
+    #[test]
+    fn a_request_that_panics_or_fails_gives_its_place_in_flight_back() {
+        struct Fails;
+        impl nvs_runtime::NativeBody for Fails {
+            fn run(_ctx: &mut Ctx) {
+                panic!("the member fails");
+            }
+        }
+
+        let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let serving = wide_open();
+        let admission = Arc::clone(&serving.admission);
+
+        // Once connected, nothing here panics: that would end this thread before it
+        // ends the loop, and the test would never return.
+        let client = std::thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            let mut answer = String::new();
+            // Each answer is read before the next request is sent, because an answer that is
+            // still being written holds its place. A failed one is a head and no body.
+            let mut ask = || {
+                socket.set_read_timeout(Some(CLIENT_PATIENCE))?;
+                for path in ["/panics", "/fails"] {
+                    write!(socket, "GET {path} HTTP/1.1\r\nHost: localhost\r\n\r\n")?;
+                    let mut head = Vec::new();
+                    while !head.ends_with(b"\r\n\r\n") {
+                        let mut byte = [0_u8; 1];
+                        socket.read_exact(&mut byte)?;
+                        head.push(byte[0]);
+                    }
+                    answer.push_str(&String::from_utf8_lossy(&head));
+                }
+                socket.write_all(
+                    b"GET /next HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n",
+                )?;
+                socket.read_to_string(&mut answer)
+            };
+            if let Err(error) = ask() {
+                answer.push_str(&format!("\nthe client failed: {error}"));
+            }
+            end_the_loop(addr);
+            answer
+        });
+
+        let counts = Rc::new(RefCell::new(Vec::new()));
+        let handler = Rc::new({
+            let counts = Rc::clone(&counts);
+            let admission = Arc::clone(&admission);
+            move |request: Request<Incoming>, _origin: Origin, _: &Record| {
+                let path = request.uri().path().to_owned();
+                counts.borrow_mut().push(admission.in_flight());
+                let program: Program = Box::new(move |child: &mut Ctx, _args| {
+                    match path.as_str() {
+                        "/panics" => panic!("the program panics"),
+                        "/fails" => {
+                            let member = child.enter(nvs_runtime::native_callable::<Fails>);
+                            let failed = nvs_runtime::call_callable(child, member, &[]);
+                            assert!(failed.is_err(), "the member did not fail");
+                        }
+                        _ => child
+                            .write_output(b"answered")
+                            .expect("a captured body refused a write"),
+                    }
+                    Value::null()
+                });
+                Reply::run(Isolate::new(program, Value::null(), Output::Capture))
+            }
+        });
+        let answer = served_across_requests(listener, &handler, client, serving);
+
+        assert_eq!(
+            answer
+                .matches("HTTP/1.1 500 Internal Server Error\r\n")
+                .count(),
+            2,
+            "the two failed requests did not each get a 500: {answer}"
+        );
+        assert!(
+            answer.ends_with("answered"),
+            "the request after them got no answer: {answer}"
+        );
+        assert_eq!(
+            *counts.borrow(),
+            [1, 1, 1],
+            "a failed request still held its place when the next one began"
+        );
+        assert_eq!(admission.in_flight(), 0, "a place was never given back");
+    }
+
     /// `rule:http-server/four-idle-waits-all-finite`'s wait before a first
     /// byte, as the connection it ends: a peer that opens a socket and says
     /// nothing holds a coroutine to hear nothing, and the clock is the only
