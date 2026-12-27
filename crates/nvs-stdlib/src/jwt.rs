@@ -232,7 +232,7 @@
 //! hands back a tag, a key or a signing input, which is `rule:security/algorithm-comes-from-the-key`'s "no API
 //! exposes the raw value for the caller to compare themselves" for this entry.
 
-use std::collections::BTreeSet;
+use std::borrow::Cow;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -941,8 +941,16 @@ fn refused() -> Fault {
 /// which is inside the memory limit's own bound.
 const PARSE_PER_VALUE: usize = 128;
 
+/// The bytes `serde_json` builds for an object beside its values: the first
+/// node of its `BTreeMap`, which has room for eleven entries of 56 bytes
+/// however few the object has.
+const PARSE_PER_OBJECT: usize = 640;
+
 /// An upper bound on the bytes a parse of `json` builds: its text, for the
-/// strings it copies, and [`PARSE_PER_VALUE`] for each value.
+/// strings it copies, [`PARSE_PER_VALUE`] for each value and
+/// [`PARSE_PER_OBJECT`] for each object. The longest string with an escape is
+/// counted twice more, because `serde_json` decodes such a string in a buffer
+/// that doubles, and keeps the buffer until the parse ends.
 ///
 /// Every value after the first follows a `,`, a `[`, a `{` or a `:` outside a
 /// string, so counting those is a bound on the values. One pass, no
@@ -954,26 +962,53 @@ const PARSE_PER_VALUE: usize = 128;
 /// A visitor that builds no tree was declined as more code for the same bound.
 fn parse_bound(json: &[u8]) -> usize {
     let mut values = 1_usize;
-    let mut in_string = false;
+    let mut objects = 0_usize;
+    // Where the open string starts, and whether it has an escape so far.
+    let mut string: Option<usize> = None;
+    let mut decoded = false;
     let mut escaped = false;
-    for &byte in json {
-        if in_string {
+    let mut longest = 0_usize;
+    for (at, &byte) in json.iter().enumerate() {
+        if let Some(start) = string {
             match byte {
                 _ if escaped => escaped = false,
-                b'\\' => escaped = true,
-                b'"' => in_string = false,
+                b'\\' => {
+                    escaped = true;
+                    decoded = true;
+                }
+                b'"' => {
+                    if decoded {
+                        longest = longest.max(at - start);
+                    }
+                    string = None;
+                }
                 _ => {}
             }
         } else {
             match byte {
-                b'"' => in_string = true,
-                b',' | b'[' | b'{' | b':' => values = values.saturating_add(1),
+                b'"' => {
+                    string = Some(at + 1);
+                    decoded = false;
+                }
+                b'{' => {
+                    values = values.saturating_add(1);
+                    objects = objects.saturating_add(1);
+                }
+                b',' | b'[' | b':' => values = values.saturating_add(1),
                 _ => {}
             }
         }
     }
+    // A string with no end is decoded up to the end of the document.
+    if let Some(start) = string
+        && decoded
+    {
+        longest = longest.max(json.len() - start);
+    }
     json.len()
+        .saturating_add(longest.saturating_mul(2))
         .saturating_add(values.saturating_mul(PARSE_PER_VALUE))
+        .saturating_add(objects.saturating_mul(PARSE_PER_OBJECT))
 }
 
 /// The longest header, in bytes of JSON, either verifying member reads.
@@ -985,6 +1020,10 @@ fn parse_bound(json: &[u8]) -> usize {
 /// header is a few hundred bytes. A longer one is the ordinary refusal, which
 /// a program can catch, and never a parse.
 const MAX_HEADER: usize = 8 * 1024;
+
+/// The length of an HS256 signature in a token: 32 octets in base64url with no
+/// padding.
+const TAG_TEXT_LEN: usize = 43;
 
 /// Whether a header's base64url text is short enough to be one of
 /// [`MAX_HEADER`]'s, read before it is decoded.
@@ -1015,7 +1054,7 @@ fn affords_parse(json: &[u8], member: &str) -> Result<(), Fault> {
 /// # Errors
 ///
 /// [`nvs_runtime::affordable`]'s: the memory limit's `FATAL`.
-fn signing_input_of(header: &str, payload: &[u8], member: &str) -> Result<String, Fault> {
+fn signing_input_of(header: &[u8], payload: &[u8], member: &str) -> Result<String, Fault> {
     let encoded = |len: usize| len.div_ceil(3).saturating_mul(4);
     let len = encoded(header.len())
         .saturating_add(1)
@@ -1095,9 +1134,21 @@ fn now_seconds(ctx: &nvs_runtime::Ctx, member: &str) -> Result<i64, Fault> {
         })
 }
 
-/// `text` as a JSON string literal, escaped.
-fn quoted(text: &str) -> String {
-    serde_json::Value::String(text.to_owned()).to_string()
+/// Writes `text` as a JSON string literal, escaped, straight into `out`. A
+/// control character takes six bytes there, so the literal is never built
+/// outside the writer, which asks the memory limit for each growth.
+fn put_quoted(out: &mut ByteWriter, text: &str) {
+    serde_json::to_writer(out, text)
+        .expect("a string is always JSON, and the writer never returns an error");
+}
+
+/// The bytes `out` has, or the memory limit's `FATAL` where it refused one.
+fn finished(out: ByteWriter, member: &str) -> Result<Vec<u8>, Fault> {
+    out.finish().map_err(|_| {
+        Fault::fatal(format!(
+            "{member}: the token does not fit in the request's memory limit"
+        ))
+    })
 }
 
 /// The protected header a token carries: `{alg, jwk?, kid?, typ}`, members
@@ -1109,20 +1160,33 @@ fn quoted(text: &str) -> String {
 /// can check rather than one a serializer happens to have. `jwk` arrives
 /// already written by `Core\Crypto\PublicKey`, which answers RFC 7638's
 /// required members in the same order.
-fn header_of(alg: &str, jwk: Option<&str>, kid: Option<&str>, typ: &str) -> String {
-    let mut header = format!(r#"{{"alg":{}"#, quoted(alg));
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`, for a `kid` or a `typ` the request cannot
+/// afford to write.
+fn header_of(
+    alg: &str,
+    jwk: Option<&str>,
+    kid: Option<&str>,
+    typ: &str,
+    member: &str,
+) -> Result<Vec<u8>, Fault> {
+    let mut header = ByteWriter::new();
+    header.put(br#"{"alg":"#);
+    put_quoted(&mut header, alg);
     if let Some(jwk) = jwk {
-        header.push_str(r#","jwk":"#);
-        header.push_str(jwk);
+        header.put(br#","jwk":"#);
+        header.put(jwk.as_bytes());
     }
     if let Some(kid) = kid {
-        header.push_str(r#","kid":"#);
-        header.push_str(&quoted(kid));
+        header.put(br#","kid":"#);
+        put_quoted(&mut header, kid);
     }
-    header.push_str(r#","typ":"#);
-    header.push_str(&quoted(typ));
-    header.push('}');
-    header
+    header.put(br#","typ":"#);
+    put_quoted(&mut header, typ);
+    header.put_byte(b'}');
+    finished(header, member)
 }
 
 /// The key `sign` was handed, as one of the two things it is allowed to be.
@@ -1277,17 +1341,13 @@ fn payload_of(claims: &NvsArray, now: i64, exp: i64) -> Result<Vec<u8>, Fault> {
                 held.tag_byte()
             ))
         })?;
-        payload.put(quoted(name).as_bytes());
+        put_quoted(&mut payload, name);
         payload.put_byte(b':');
-        payload.put(quoted(value).as_bytes());
+        put_quoted(&mut payload, value);
         payload.put_byte(b',');
     }
     payload.put(format!(r#""iat":{now},"exp":{exp}}}"#).as_bytes());
-    payload.finish().map_err(|_| {
-        Fault::fatal(format!(
-            "{NAME}::sign: the claims do not fit in the request's memory limit"
-        ))
-    })
+    finished(payload, "Core\\Jwt::sign")
 }
 
 /// One pair's signature over a signing input, base64url with no padding.
@@ -1358,6 +1418,24 @@ fn registered_pair(
     Ok((now, exp))
 }
 
+/// Which registered claims an encoded claims object already has. The read
+/// keeps no name and no value, so it allocates nothing for either.
+#[derive(serde::Deserialize)]
+struct Registered {
+    /// Whether the object has an `iat`.
+    #[serde(default, deserialize_with = "present")]
+    iat: bool,
+    /// Whether the object has an `exp`.
+    #[serde(default, deserialize_with = "present")]
+    exp: bool,
+}
+
+/// `true` for a member that is there, whatever its value is, `null` included.
+fn present<'de, D: serde::Deserializer<'de>>(value: D) -> Result<bool, D::Error> {
+    <serde::de::IgnoredAny as serde::Deserialize>::deserialize(value)?;
+    Ok(true)
+}
+
 /// The payload `signObject` signs: the claims object as `Core\Json::encode`
 /// writes it, then the two registered claims this class owns.
 ///
@@ -1365,15 +1443,14 @@ fn registered_pair(
 /// what is signed is the encoder's own output, so the members keep the order
 /// that encoder chose — a deriving class's declaration order, a shape's sorted
 /// field list — rather than whatever collation a parsed copy would be written
-/// back out in. The parse here reads the field *names* alone, through
-/// [`serde::de::IgnoredAny`], because the one question left is whether the
-/// object already carries a claim this member writes.
+/// back out in. The parse here is [`Registered`]'s, because the one question
+/// left is whether the object already carries a claim this member writes.
 ///
 /// # Errors
 ///
 /// A `LogicError` for a claims object with no JSON encoding and for one
 /// carrying `iat` or `exp`, and a [`Fault::fatal`] for encoder output that is
-/// not a JSON object.
+/// not a JSON object and for a payload past the memory limit.
 fn object_payload_of(
     ctx: &mut nvs_runtime::Ctx,
     claims: Value,
@@ -1391,15 +1468,18 @@ fn object_payload_of(
     })?;
     // Unreachable from source: `object` admits a class instance and a shape and
     // nothing else, and `Core\Json`'s encoder writes each of those as a JSON
-    // object or refuses it above.
-    let named: std::collections::BTreeMap<String, serde::de::IgnoredAny> =
-        serde_json::from_str(&written).map_err(|_| {
+    // object or refuses it above. A derived struct also reads a JSON list, so
+    // the brace is checked here.
+    let named: Registered = Some(&written)
+        .filter(|written| written.starts_with('{'))
+        .and_then(|written| serde_json::from_str(written).ok())
+        .ok_or_else(|| {
             Fault::fatal(format!(
                 "{NAME}::signObject encoded $claims as a document that is not a JSON object"
             ))
         })?;
-    for registered in ["iat", "exp"] {
-        if named.contains_key(registered) {
+    for (registered, carried) in [("iat", named.iat), ("exp", named.exp)] {
+        if carried {
             return Err(Fault::thrown_as(
                 ThrownClass::Logic,
                 format!(
@@ -1413,28 +1493,31 @@ fn object_payload_of(
     }
 
     let registered = format!(r#""iat":{now},"exp":{exp}}}"#);
-    let mut payload = String::with_capacity(written.len() + registered.len() + 1);
+    let len = written.len() + registered.len() + 1;
+    nvs_runtime::affordable(Some(len), "Core\\Jwt::signObject")?;
+    let mut payload = String::with_capacity(len);
     // The encoder's text without its closing brace, which the registered pair
     // carries instead. An object that wrote no member of its own needs no comma
-    // before them, and `named` is what says whether it wrote one.
+    // before them, and the encoder writes such an object as `{}`.
     payload.push_str(&written[..written.len() - 1]);
-    if !named.is_empty() {
+    if written != "{}" {
         payload.push(',');
     }
     payload.push_str(&registered);
     Ok(payload)
 }
 
-/// One JSON value as the text a claim comes back as.
+/// One JSON value as the text a claim comes back as, borrowed where the claim
+/// is text already.
 ///
 /// `None` for the three shapes that have no honest text — the module doc's *a
 /// claim is text* section is the home of why they are refused rather than
 /// rendered.
-fn claim_text(value: &serde_json::Value) -> Option<String> {
+fn claim_text(value: &serde_json::Value) -> Option<Cow<'_, str>> {
     match value {
-        serde_json::Value::String(text) => Some(text.clone()),
-        serde_json::Value::Number(number) => Some(number.to_string()),
-        serde_json::Value::Bool(flag) => Some(flag.to_string()),
+        serde_json::Value::String(text) => Some(Cow::Borrowed(text)),
+        serde_json::Value::Number(number) => Some(Cow::Owned(number.to_string())),
+        serde_json::Value::Bool(flag) => Some(Cow::Owned(flag.to_string())),
         serde_json::Value::Null | serde_json::Value::Array(_) | serde_json::Value::Object(_) => {
             None
         }
@@ -1522,7 +1605,7 @@ fn signed_token(asked: Signing<'_>) -> Result<String, Fault> {
             (*alg, jwk)
         }
     };
-    let header = header_of(alg, jwk.as_deref(), kid, typ);
+    let header = header_of(alg, jwk.as_deref(), kid, typ, "Core\\Jwt::sign")?;
     let payload = payload_of(claims, now, exp)?;
     let signing_input = signing_input_of(&header, &payload, "Core\\Jwt::sign")?;
     let signature = match signer {
@@ -1618,7 +1701,7 @@ nvs_runtime::nvs_helper! {
         } else {
             None
         };
-        let header = header_of(alg, jwk.as_deref(), kid, typ);
+        let header = header_of(alg, jwk.as_deref(), kid, typ, "Core\\Jwt::signObject")?;
         let (now, exp) = registered_pair(ctx, lifetime, "signObject")?;
         let payload = object_payload_of(ctx, claims, now, exp)?;
 
@@ -1672,6 +1755,11 @@ nvs_runtime::nvs_helper! {
             return Err(refused());
         }
 
+        // A forger chooses the signature's length, and no other length can be
+        // right, so a long one is refused before it is decoded.
+        if signature_b64.len() != TAG_TEXT_LEN {
+            return Err(refused());
+        }
         let signature = URL_SAFE_NO_PAD.decode(signature_b64).map_err(|_| refused())?;
         let signing_input = &token[..header_b64.len() + 1 + payload_b64.len()];
         let tag = crate::hash::hmac_sha256(key, signing_input.as_bytes());
@@ -1682,6 +1770,10 @@ nvs_runtime::nvs_helper! {
         // Past here the token is authentic, so a message may say what is
         // wrong with it: the only reader who can reach one of these already
         // holds a token this key signed.
+        nvs_runtime::affordable(
+            Some(base64::decoded_len_estimate(payload_b64.len())),
+            "Core\\Jwt::verify",
+        )?;
         let payload_json = URL_SAFE_NO_PAD.decode(payload_b64).map_err(|_| refused())?;
         affords_parse(&payload_json, "Core\\Jwt::verify")?;
         let payload: serde_json::Value =
@@ -2262,8 +2354,8 @@ fn ours(alg: &str) -> bool {
 /// # Errors
 ///
 /// A [`not_a_key_set`] for each of the document-wide refusals, and a
-/// [`Fault::fatal`] for a key that parsed and will not write back out, which is
-/// this crate's own codec rather than anything in the document.
+/// [`Fault::fatal`] for a key that was read and has no SPKI, which is this
+/// crate's own codec rather than anything in the document.
 fn admitted_key(
     entry: &serde_json::Value,
     scheme: Option<KeyKind>,
@@ -2333,16 +2425,12 @@ fn admitted_key(
         }
     };
 
-    // Written back out and read through the one JWK reader this crate has,
-    // rather than picked apart here: the curve check, the coordinate widths
-    // and the RSA modulus bounds are that reader's, so a key in a set is
-    // validated by the same code as a key a program read itself.
-    let octets = serde_json::to_vec(entry).map_err(|_| {
-        Fault::fatal(format!(
-            "{KEY_SET_NAME}::read could not write back a key it had just parsed"
-        ))
-    })?;
-    let key = PublicKey::read(&octets, kind, KeyFormat::Jwk).map_err(|_| {
+    // Read by the one JWK reader this crate has, rather than picked apart
+    // here: the curve check, the coordinate widths and the RSA modulus bounds
+    // are that reader's, so a key in a set is validated by the same code as a
+    // key a program read itself. It takes the members as they are parsed, so
+    // the entry is not written and parsed a second time.
+    let key = PublicKey::from_jwk_members(members, kind).map_err(|_| {
         not_a_key_set(
             "a key in it is not a key of the kind it says it is — a point off the curve, a \
              coordinate of the wrong width, or an RSA modulus outside the 2048 to 8192 bits \
@@ -2396,14 +2484,20 @@ fn admitted_set(jwks: &str, scheme: Option<KeyKind>) -> Result<Vec<Admitted>, Fa
             )
         })?;
 
+    // The document's own length covers the copies of every `kid`, and once more
+    // the material of one key, which is decoded and freed before the next one.
+    nvs_runtime::affordable(
+        Some(jwks.len().saturating_mul(2)),
+        "Core\\Jwt\\KeySet::read",
+    )?;
+
     let mut admitted: Vec<Admitted> = Vec::new();
-    let mut named: BTreeSet<String> = BTreeSet::new();
     for entry in keys {
         let Some(key) = admitted_key(entry, scheme)? else {
             continue;
         };
         if let Some(kid) = &key.kid
-            && !named.insert(kid.clone())
+            && admitted.iter().any(|held| held.kid.as_ref() == Some(kid))
         {
             return Err(not_a_key_set(&format!(
                 "two of its keys are named `{kid}`, so a token asking for that key names two, and \
@@ -2461,7 +2555,7 @@ const fn kind_of_octet(octet: u8) -> Option<KeyKind> {
 /// into one rather than built as an array of objects nothing would be allowed
 /// to read back out.
 fn framed(keys: &[Admitted]) -> Option<Vec<u8>> {
-    let mut blob = Vec::new();
+    let mut blob = Vec::with_capacity(framed_len(keys));
     for key in keys {
         blob.push(kind_octet(key.kind));
         match &key.kid {
@@ -2476,6 +2570,14 @@ fn framed(keys: &[Admitted]) -> Option<Vec<u8>> {
         blob.extend_from_slice(&key.spki);
     }
     Some(blob)
+}
+
+/// How many bytes [`framed`] writes for `keys`: a kind and two lengths per key,
+/// and the texts behind them.
+fn framed_len(keys: &[Admitted]) -> usize {
+    keys.iter()
+        .map(|key| 9 + key.kid.as_ref().map_or(0, String::len) + key.spki.len())
+        .sum()
 }
 
 /// The four-octet length at `at`, or `None` for a blob that ends inside it.
@@ -2566,15 +2668,15 @@ nvs_runtime::nvs_helper! {
         };
 
         let admitted = admitted_set(jwks, scheme)?;
+        // Asked once with the real number, as `sign` does: the set's size is
+        // known exactly here, and it is what the object goes on holding.
+        nvs_runtime::affordable(Some(framed_len(&admitted)), "Core\\Jwt\\KeySet::read")?;
         let blob = framed(&admitted).ok_or_else(|| {
             Fault::fatal(format!(
                 "{KEY_SET_NAME}::read admitted a key whose `kid` or SPKI is longer than a set \
                  can name"
             ))
         })?;
-        // Asked once with the real number, as `sign` does: the set's size is
-        // known exactly here, and it is what the object goes on holding.
-        nvs_runtime::affordable(Some(blob.len()), "Core\\Jwt\\KeySet::read")?;
         Ok(crate::instance::build(&KEY_SET, [Value::bytes(NvsStr::new(&blob))]))
     }
 }
@@ -2720,18 +2822,28 @@ mod tests {
         }
     }
 
-    /// One long string costs its own length, and a list costs per value, so a
-    /// claim of many megabytes is asked for once and a dense list is refused.
-    /// A `,` inside a string, escaped quote or not, is not a value.
+    /// One long string costs its own length, a string with an escape twice its
+    /// length more, and a list costs per value, so a claim of many megabytes is
+    /// asked for once and a dense list is refused. An object costs its first
+    /// node. A `,` inside a string, escaped quote or not, is not a value.
     #[test]
     fn a_parse_is_bounded_by_its_text_and_its_values() {
         // Two of each are enough to tell a count per value from a constant.
         let repeats = 2;
         let long = format!(r#"{{"sub":"{}"}}"#, "a,b\\\",".repeat(repeats));
+        let decoded = 2 * r#"a,b\","#.len() * repeats;
         assert_eq!(
             parse_bound(long.as_bytes()),
-            long.len() + 3 * PARSE_PER_VALUE
+            long.len() + decoded + 3 * PARSE_PER_VALUE + PARSE_PER_OBJECT
         );
+        // With no escape the string is copied once, straight out of the text.
+        let plain = br#"{"sub":"a,b"}"#;
+        assert_eq!(
+            parse_bound(plain),
+            plain.len() + 3 * PARSE_PER_VALUE + PARSE_PER_OBJECT
+        );
+        // A string that never ends is decoded to the end of the text.
+        assert_eq!(parse_bound(br#""\nab"#), 5 + 2 * 4 + PARSE_PER_VALUE);
         // `repeats + 1` numbers and the array around them.
         let list = format!("[{}0]", "0,".repeat(repeats));
         assert_eq!(
@@ -2740,12 +2852,123 @@ mod tests {
         );
     }
 
+    /// Each copy a member makes of a claim, a name, a `kid`, a token or a key
+    /// set asks the memory limit before it is made. A control character takes
+    /// six bytes in JSON, so a claim's text is written many times its size.
+    // covers: Core\Jwt::sign, Core\Jwt::signObject, Core\Jwt::verify, Core\Jwt\KeySet::read
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    fn a_token_and_a_key_set_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let bag = |entries: &mut dyn Iterator<Item = (String, OwnedValue)>| {
+            let mut bag = NvsArray::new();
+            for (name, held) in entries {
+                bag.set(NvsStr::new(name.as_bytes()), held.into_raw());
+            }
+            OwnedValue::from(bag)
+        };
+        let one = |name: &str, claim: &str| {
+            bag(&mut std::iter::once((
+                name.to_owned(),
+                OwnedValue::text(claim),
+            )))
+        };
+        let control = "\u{1}".repeat(1 << 20);
+        let long_claim = one("sub", &control);
+        let long_name = one(&control, "ada");
+        let short = one("sub", "ada");
+        let many = bag(&mut (0..1 << 16).map(|n| (format!("k{n}"), OwnedValue::text(""))));
+
+        let octets = [7_u8; 32];
+        let key = owned(Value::bytes(NvsStr::new(&octets)));
+        let lifetime = owned(crate::time::duration_of(60 * 1_000_000_000));
+        let kid = OwnedValue::text(&control);
+        let pair = owned(
+            nvs_runtime::call(
+                crypto::nvs_core_crypto_generate_key_pair::HELPER,
+                &mut nvs_runtime::Ctx::buffered(),
+                &[Value::int(KeyKind::Ed25519.tag())],
+            )
+            .expect("an Ed25519 pair is generated"),
+        );
+        let (private, _) = pair_at(&[pair.get()], 0, "sign").expect("the pair reads back");
+        let jwk = embedded_jwk(&private, "sign").expect("a pair has a public half");
+
+        let honest = |claim: &str| {
+            let payload = format!(r#"{{"sub":"{claim}","exp":4102444800}}"#);
+            OwnedValue::text(&token_of(HEADER, &payload, &octets, true))
+        };
+        let plain = honest(&"a".repeat(4 << 20));
+        let escaped = honest(&format!("\\n{}", "a".repeat(4 << 20)));
+        let forged = OwnedValue::text(&format!(
+            "{}{}",
+            token_of(HEADER, "{}", &octets, false),
+            "A".repeat(4 << 20)
+        ));
+
+        let set = |member: &str| {
+            let open = jwk.strip_suffix('}').expect("a JWK is an object");
+            OwnedValue::text(&format!(r#"{{"keys":[{open},{member}}}]}}"#))
+        };
+        let named = set(&format!(r#""kid":"{}""#, "a".repeat(1000 << 10)));
+        let objects = set(&format!(r#""more":[{}0]"#, r#"{"a":0},"#.repeat(16 << 10)));
+
+        let none = Value::null();
+        let (key, lifetime, pair) = (key.get(), lifetime.get(), pair.get());
+        let sign = nvs_core_jwt_sign::HELPER;
+        let sign_object = nvs_core_jwt_sign_object::HELPER;
+        let verify = nvs_core_jwt_verify::HELPER;
+        let read = nvs_core_jwt_key_set_read::HELPER;
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 9] = [
+            (
+                "a long claim",
+                sign,
+                &[long_claim.get(), lifetime, key, none, none, none],
+            ),
+            (
+                "a long name",
+                sign,
+                &[long_name.get(), lifetime, key, none, none, none],
+            ),
+            (
+                "a long kid",
+                sign,
+                &[short.get(), lifetime, key, kid.get(), none, none],
+            ),
+            (
+                "an object of many names",
+                sign_object,
+                &[many.get(), lifetime, pair, none, none, none],
+            ),
+            ("a forged signature", verify, &[forged.get(), key]),
+            ("a long claim read", verify, &[plain.get(), key]),
+            ("an escaped claim read", verify, &[escaped.get(), key]),
+            ("a set with a long kid", read, &[named.get(), none]),
+            ("a set with many objects", read, &[objects.get(), none]),
+        ];
+        let past = cases.map(|(name, helper, args)| (name, most_past_the_limit(helper, args)));
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// [`header_of`]'s bytes as text, under no memory limit.
+    fn header_text(alg: &str, jwk: Option<&str>, kid: Option<&str>, typ: &str) -> String {
+        let written = header_of(alg, jwk, kid, typ, "Core\\Jwt::sign").expect("no limit is set");
+        String::from_utf8(written).expect("a header is UTF-8")
+    }
+
     /// The hand-written header and the assembled one are the same bytes, so
     /// the spelling in the file stays the thing a reader can check the writer
     /// against.
     #[test]
     fn the_default_header_is_the_written_constant() {
-        assert_eq!(header_of(ALG, None, None, TYP), HEADER);
+        assert_eq!(header_text(ALG, None, None, TYP), HEADER);
     }
 
     /// `{alg, jwk?, kid?, typ}`, sorted, whatever order the bag was written in
@@ -2754,11 +2977,11 @@ mod tests {
     #[test]
     fn a_header_is_sorted_and_its_members_are_escaped() {
         assert_eq!(
-            header_of("ES256", Some(r#"{"crv":"P-256"}"#), Some("2026"), "at+jwt"),
+            header_text("ES256", Some(r#"{"crv":"P-256"}"#), Some("2026"), "at+jwt"),
             r#"{"alg":"ES256","jwk":{"crv":"P-256"},"kid":"2026","typ":"at+jwt"}"#
         );
         assert_eq!(
-            header_of("EdDSA", None, Some(r#"a"},"alg":"none"#), TYP),
+            header_text("EdDSA", None, Some(r#"a"},"alg":"none"#), TYP),
             r#"{"alg":"EdDSA","kid":"a\"},\"alg\":\"none","typ":"JWT"}"#
         );
     }
@@ -2941,7 +3164,10 @@ mod tests {
             "every kind reads back as itself"
         );
         assert_eq!(
-            written.iter().collect::<BTreeSet<_>>().len(),
+            written
+                .iter()
+                .collect::<std::collections::BTreeSet<_>>()
+                .len(),
             kinds.len(),
             "no two kinds share an octet"
         );

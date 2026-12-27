@@ -2235,7 +2235,16 @@ impl PublicKey {
         if members.contains_key("d") {
             return Err(KeyRefusal::Bug);
         }
+        Self::from_jwk_members(members, kind)
+    }
 
+    /// The key the members of a parsed JWK describe, for [`Self::read_jwk`] and
+    /// for a key set, whose document is parsed once for all its keys. The caller
+    /// has refused the private members.
+    pub(crate) fn from_jwk_members(
+        members: &serde_json::Map<String, serde_json::Value>,
+        kind: KeyKind,
+    ) -> Result<Self, KeyRefusal> {
         let text = |name: &str| members.get(name).and_then(serde_json::Value::as_str);
         if text("kty") != Some(kind.key_type()) || text("crv") != kind.curve() {
             return Err(KeyRefusal::Octets);

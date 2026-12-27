@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Jwt::sign",
+        "Core\\Jwt::signObject",
+        "Core\\Jwt::verify",
+        "Core\\Jwt\\KeySet::read"
+      ],
+      "text": "Signing and checking a JWT and reading a key set now stop at the `memory` limit. Before, a claim with a long text from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap\\Filter::all",
         "Core\\Ldap\\Filter::equals",
         "Core\\Ldap\\Filter::parse",
@@ -2964,22 +2976,7 @@
       "hash": "db74c6ffa25447a9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Jwt::sign": {
-      "hash": "2e80ca6fd41ea6d4",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Jwt::signObject": {
-      "hash": "2a51843d23ec02b4",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Jwt::verify": {
-      "hash": "502bf449e7cc51ee",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Jwt\\KeySet::read": {
-      "hash": "dcaedc73d0f9bbbf",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Ldap::open": {
       "hash": "10721094600eaa62",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
