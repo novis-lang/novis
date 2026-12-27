@@ -391,6 +391,19 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**The copies that `Core\Queue` makes of a job stay within the memory limit** (3f1af403f3). It was a hole, and its entry has a vector.
+
+- On the old code and under a limit of 2 MiB, a text of 4 MiB held 25 MB in `stats` and in `purge` with a tag, 21 MB in `purge` with a
+  queue, 17 MB in `jobs` and at least 12 MB in `push`. The receipt's members were not measured on the old code.
+- `afford_names` (`crates/nvs-stdlib/src/queue.rs`) asks once for six copies of each name, before the first copy. `push`, `jobs`,
+  `purge` and `stats` call it first, and `job_of` calls it for every member that takes a receipt.
+- `push` asks for the payload's copy before it builds the values for SQLite. The wire drivers ask for their own message.
+- `stored_name` hashes a name longer than the column with no escaped copy. By reading, the stored form is the same.
+- The commands `nvs queue list` and `nvs queue retry` call `jobs_counted` and `requeue_counted` with no ask. Their texts are the operator's.
+
+The new test, `the_copies_of_a_job_stop_at_the_memory_limit`, was red on the old code and is green now, run by name. Its check that `status`
+throws for a missing job was corrected with the fix. Clippy and `bun nv security-claims --check` are green. No other test ran.
+
 **The CSS inliner of a mail stops at the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
 - `poll::with` (`vendor/css-inline/src/poll.rs`) takes a second function, `crate::html::afford`, and `inline` (`crates/nvs-stdlib/src/mail/css.rs`) runs under `caught`. Each list, index, copy and the output of the engine ask before they grow.
@@ -1543,18 +1556,18 @@ test ran, so the other tests of `nvs-db` have not run on this code. They may be 
 
 What the last session did:
 
-**The copies that `Core\Queue` makes of a job stay within the memory limit** (3f1af403f3). It was a hole, and its entry has a vector.
+**A queued job larger than the memory limit fails alone, and its worker goes on.** It was a hole, and its entry has a vector.
 
-- On the old code and under a limit of 2 MiB, a text of 4 MiB held 25 MB in `stats` and in `purge` with a tag, 21 MB in `purge` with a
-  queue, 17 MB in `jobs` and at least 12 MB in `push`. The receipt's members were not measured on the old code.
-- `afford_names` (`crates/nvs-stdlib/src/queue.rs`) asks once for six copies of each name, before the first copy. `push`, `jobs`,
-  `purge` and `stats` call it first, and `job_of` calls it for every member that takes a receipt.
-- `push` asks for the payload's copy before it builds the values for SQLite. The wire drivers ask for their own message.
-- `stored_name` hashes a name longer than the column with no escaped copy. By reading, the stored form is the same.
-- The commands `nvs queue list` and `nvs queue retry` call `jobs_counted` and `requeue_counted` with no ask. Their texts are the operator's.
+- The worker's claim ran under the `memory` limit of its last job. On the old code, a payload of 48 MiB under 32 MB ended the worker at the claim. By reading, the row then
+  ends every other worker of the queue, because the claim is rolled back and no worker starts again until the configuration changes or the server restarts.
+- `Ctx::reroot_for_a_worker` (`crates/nvs-runtime/src/ctx/safepoint.rs`) removes `wall_time`, `cpu_time` and `memory` from the worker's own statements and waits. The part of
+  `cpu_time` was found by reading and has no test: a written one would have counted an idle worker's claims since its last job.
+- A payload that cannot be read is a failed attempt. Before, the script ran with `null` for it, by reading.
+- The SQLite claim moves its texts out of the row. The three wire claims copy each text once, by reading, and nothing bounds that copy now.
+- The same cause was looked for in the callers of `set_config` alone. A scheduled fire has a context of its own, so it is not affected.
 
-The new test, `the_copies_of_a_job_stop_at_the_memory_limit`, was red on the old code and is green now, run by name. Its check that `status`
-throws for a missing job was corrected with the fix. Clippy and `bun nv security-claims --check` are green. No other test ran.
+The new test, `a_payload_past_the_memory_limit_fails_its_job_and_not_the_worker` (`crates/nvs-cli/src/worker.rs`), was red on the old code and is green, run by name. Clippy is green. No other test ran.
+May be red: the other tests of `worker.rs`, and the queue tests on PostgreSQL, MySQL, MariaDB and SQL Server, whose claims were not run.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1571,9 +1584,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The copies that a queue worker makes of a claimed job.** Start at `crates/nvs-cli/src/worker.rs:1583`. The SQLite claim clones the
-  payload, the errors, the grants and the limits out of the row it already has (`:1606` to `:1621`). Found by a text search, and not
-  read. First find which memory limit the worker's own task has, if any. Taking each text out of the row would need no copy at all.
+- [ ] **A failed statement ends a queue worker until the configuration changes or the server restarts.** Start at `claim_until_stopped` (`crates/nvs-cli/src/worker.rs:676`).
+  Read, not run. The cause that a client could reach is fixed. A restart of the database still ends each worker, and `Crew::keep` starts none again.
+  Judge whether a worker should open a new connection after a wait. It may be a matter of reliability and no hole.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
 
