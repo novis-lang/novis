@@ -5337,6 +5337,13 @@ fn obj_layout(field_count: usize) -> Layout {
         .expect("an object layout is always valid: alignment is a power of two")
 }
 
+/// The bytes one instance with `field_count` slots takes, for a builder whose
+/// count of objects is the input's choice. [`NvsObj::new`] does not ask the
+/// memory ceiling, so such a builder asks for this first.
+pub(crate) fn instance_bytes(field_count: usize) -> usize {
+    obj_layout(field_count).size()
+}
+
 const _: () = assert!(std::mem::align_of::<Value>() <= std::mem::align_of::<ObjHeader>());
 
 /// An owning handle to one reference of an Novis object.

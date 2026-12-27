@@ -86,12 +86,13 @@
 //! first answers `false`. The address they test against is the one
 //! `nvs_stdlib::class_descriptors` publishes for the process.
 
+use std::borrow::Cow;
 use std::collections::HashMap;
 
 use crate::array::{NvsArray, SlotKey};
-use crate::budget::{ByteWriter, Stopped};
+use crate::budget::{ByteWriter, Stopped, affords, affords_growth};
 use crate::decimal::Decimal;
-use crate::object::{ClassDesc, ClassTable, Door, NvsObj, ObjHeader};
+use crate::object::{ClassDesc, ClassTable, Door, NvsObj, ObjHeader, instance_bytes};
 use crate::string::NvsStr;
 use crate::value::{Tag, Value};
 
@@ -1326,7 +1327,23 @@ fn truncated() -> GraphError {
     GraphError("the payload ends in the middle of a value".to_owned())
 }
 
-impl Reader<'_> {
+/// The fewest bytes an array's entry takes in a payload: an empty string key is
+/// two, and a `null` is one.
+const SMALLEST_ENTRY: usize = 3;
+
+/// How many characters of a name that the payload chose an error quotes.
+const QUOTED: usize = 200;
+
+/// `name` for an error's text, cut after [`QUOTED`] characters, because the
+/// payload chooses its length.
+fn quoted(name: &str) -> Cow<'_, str> {
+    match name.char_indices().nth(QUOTED) {
+        Some((end, _)) => Cow::Owned(format!("{}…", &name[..end])),
+        None => Cow::Borrowed(name),
+    }
+}
+
+impl<'a> Reader<'a> {
     fn byte(&mut self) -> Result<u8, GraphError> {
         let byte = *self.bytes.get(self.at).ok_or_else(truncated)?;
         self.at += 1;
@@ -1352,22 +1369,24 @@ impl Reader<'_> {
         Err(GraphError("a length runs past 64 bits".to_owned()))
     }
 
-    fn blob(&mut self) -> Result<Vec<u8>, GraphError> {
+    /// The next length and its bytes, borrowed from the payload.
+    fn blob(&mut self) -> Result<&'a [u8], GraphError> {
         let len = usize::try_from(self.varint()?).map_err(|_| truncated())?;
         let end = self.at.checked_add(len).ok_or_else(truncated)?;
         let slice = self.bytes.get(self.at..end).ok_or_else(truncated)?;
         self.at = end;
-        Ok(slice.to_vec())
+        Ok(slice)
+    }
+
+    /// A [`Self::blob`] that must be UTF-8. `what` names it in the refusal.
+    fn utf8(&mut self, what: &str) -> Result<&'a str, GraphError> {
+        std::str::from_utf8(self.blob()?).map_err(|_| GraphError(format!("{what} is not UTF-8")))
     }
 
     /// A `string`'s bytes, which must be UTF-8 because every typed read of a
     /// `string` takes them as text. A `bytes` node is read with [`Self::blob`].
     fn text(&mut self, what: &str) -> Result<NvsStr, GraphError> {
-        let blob = self.blob()?;
-        if std::str::from_utf8(&blob).is_err() {
-            return Err(GraphError(format!("{what} is not UTF-8")));
-        }
-        Ok(NvsStr::new(&blob))
+        Ok(NvsStr::new(self.utf8(what)?.as_bytes()))
     }
 
     fn key(&mut self) -> Result<SlotKey, GraphError> {
@@ -1439,15 +1458,22 @@ impl Reader<'_> {
                 let text = Value::str(self.text("a `string` node")?);
                 text
             }
-            node::BYTES => Value::bytes(NvsStr::new(&self.blob()?)),
+            node::BYTES => Value::bytes(NvsStr::new(self.blob()?)),
             node::ARRAY => {
                 let count = usize::try_from(self.varint()?).map_err(|_| truncated())?;
-                let mut keys = Vec::with_capacity(count.min(self.bytes.len()));
+                // A larger count cannot be true, so no list is made for it.
+                if count > (self.bytes.len() - self.at) / SMALLEST_ENTRY {
+                    return Err(truncated());
+                }
+                if !affords(count.saturating_mul(size_of::<SlotKey>())) {
+                    return Err(refused_growth());
+                }
+                let mut keys = Vec::with_capacity(count);
                 for _ in 0..count {
                     keys.push(self.key()?);
                 }
                 return Ok(Node::Holder(Filling::Array {
-                    array: NvsArray::new(),
+                    array: NvsArray::try_new().ok_or_else(refused_growth)?,
                     keys: keys.into_iter(),
                 }));
             }
@@ -1468,20 +1494,17 @@ impl Reader<'_> {
 
     /// One object node, before its fields — `rule:classes/serialize-is-a-closed-format`'s refusals, every
     /// one of them made *before* a single field is read.
+    ///
+    /// The class is resolved and its property count compared before the
+    /// recorded names are read, and each name is compared as it is read. So a
+    /// payload that records many names is refused with none of them kept.
     fn object<'c>(&mut self) -> Result<Filling<'c>, GraphError> {
-        let name = String::from_utf8(self.blob()?)
-            .map_err(|_| GraphError("a class name is not UTF-8".to_owned()))?;
-        let count = usize::try_from(self.varint()?).map_err(|_| truncated())?;
-        let mut recorded = Vec::with_capacity(count.min(self.bytes.len()));
-        for _ in 0..count {
-            recorded.push(
-                String::from_utf8(self.blob()?)
-                    .map_err(|_| GraphError("a property name is not UTF-8".to_owned()))?,
-            );
-        }
-        let desc = self.receiving.resolve(&name).ok_or_else(|| {
+        let name = self.utf8("a class name")?;
+        let count = self.varint()?;
+        let desc = self.receiving.resolve(name).ok_or_else(|| {
             GraphError(format!(
-                "`{name}` is not a class this program declares or `Core` owns"
+                "`{}` is not a class this program declares or `Core` owns",
+                quoted(name)
             ))
         })?;
         #[expect(
@@ -1496,19 +1519,30 @@ impl Reader<'_> {
         refusable(class, Door::Bytes)?;
         let written = written_slots(class);
         let declares = written.clone().count();
-        if declares != recorded.len() {
+        if length(declares) != count {
             return Err(GraphError(format!(
-                "`{name}` declares {declares} properties and the payload records {}",
-                recorded.len()
+                "`{name}` declares {declares} properties and the payload records {count}"
             )));
         }
-        for (index, held) in written.zip(&recorded) {
+        for index in written {
+            let held = self.utf8("a property name")?;
             let declared = class.field_name(index).unwrap_or_default();
             if declared != held {
                 return Err(GraphError(format!(
-                    "`{name}` declares `${declared}` where the payload records `${held}`"
+                    "`{name}` declares `${declared}` where the payload records `${}`",
+                    quoted(held)
                 )));
             }
+        }
+        if !affords(instance_bytes(class.field_count()))
+            || !affords_growth(
+                self.objects.len(),
+                self.objects.capacity(),
+                1,
+                size_of::<Value>(),
+            )
+        {
+            return Err(refused_growth());
         }
         // Registered before its fields are read: that is what a cycle's
         // back-reference finds, and `rule:classes/graph-copy`'s "a cycle
@@ -1618,6 +1652,9 @@ fn written_slots(class: &ClassDesc) -> impl Iterator<Item = usize> + Clone + '_ 
 /// recorded property set is not the class's current one, whose `string` node
 /// or array key is not UTF-8, or whose field value does not fit the field's
 /// declared type. Nothing partially built is ever handed back.
+///
+/// Also where the request's memory ceiling refused a block of the graph. The
+/// breach is recorded, as in [`encode`].
 pub fn decode(bytes: &[u8], receiving: &Receiving<'_>) -> Result<Value, GraphError> {
     if bytes.len() < MAGIC.len() + 1 || &bytes[..MAGIC.len()] != MAGIC {
         return Err(GraphError(
@@ -2396,6 +2433,90 @@ mod tests {
             ctx.over_memory_limit(),
             "the refused growth recorded no breach"
         );
+    }
+
+    /// Each block whose size or count the payload chooses is asked of the
+    /// request's ceiling before it is made: the key list of an array, each array
+    /// and each object, and the list of the objects. A class name and the
+    /// property names of a payload are compared where they are, with no copy.
+    #[cfg_attr(miri, ignore = "it decodes megabytes under many limits")]
+    #[test]
+    fn a_decode_stops_at_the_memory_limit() {
+        fn varint(out: &mut Vec<u8>, mut value: usize) {
+            while value >= 0x80 {
+                out.push(u8::try_from(value & 0x7f).expect("seven bits fit") | 0x80);
+                value >>= 7;
+            }
+            out.push(u8::try_from(value).expect("seven bits fit"));
+        }
+        // A list of `count` copies of `entry`.
+        fn list(count: usize, entry: &[u8]) -> Vec<u8> {
+            let mut out = vec![node::ARRAY];
+            varint(&mut out, count);
+            for index in 0..count {
+                out.push(0);
+                out.extend_from_slice(&i64::try_from(index).expect("small").to_le_bytes());
+            }
+            for _ in 0..count {
+                out.extend_from_slice(entry);
+            }
+            out
+        }
+        let headed = |body: &[u8]| [&MAGIC[..], &[VERSION], body].concat();
+
+        let mut table = table();
+        table.define("E", &[] as &[&str], &[]);
+        let resolve = resolver(&table);
+
+        // Lists of 1,024 entries keep the store that an array moves out of
+        // small, because a growing array does not ask for its old store.
+        let objects = list(128, &list(1 << 10, &[node::OBJECT, 1, b'E', 0]));
+        let arrays = list(128, &list(1 << 10, &[node::ARRAY, 0]));
+        let mut names = vec![node::OBJECT, 4];
+        names.extend_from_slice(b"Node");
+        varint(&mut names, 1 << 20);
+        names.resize(names.len() + (1 << 20), 0);
+        let mut class = vec![node::OBJECT];
+        varint(&mut class, 3 << 20);
+        class.resize(class.len() + (3 << 20), b'x');
+        let mut keys = vec![node::ARRAY];
+        varint(&mut keys, 1 << 20);
+        keys.extend(std::iter::repeat_n([1, 0], 1 << 20).flatten());
+        keys.resize(keys.len() + (1 << 20), node::NULL);
+
+        let past = [
+            ("objects", objects),
+            ("arrays", arrays),
+            ("property names", names),
+            ("a class name", class),
+            ("keys", keys),
+        ]
+        .map(|(what, body)| {
+            let payload = headed(&body);
+            let mut most = 0;
+            for limit in (1..=16).map(|step: usize| step << 20) {
+                let mut ctx = crate::Ctx::new(crate::OutputSink::Buffer(Vec::new()));
+                ctx.set_memory_limit(limit);
+                if let Ok(value) = decode(&payload, &resolve) {
+                    release(value);
+                }
+                most = most.max(ctx.memory_peak().saturating_sub(limit));
+            }
+            (what, most)
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// An error quotes the start of a name that the payload chose, and a short
+    /// name whole.
+    #[test]
+    fn a_refused_payload_quotes_only_the_start_of_a_long_name() {
+        assert_eq!(quoted("Node"), "Node");
+        let long = "é".repeat(QUOTED + 1);
+        assert_eq!(quoted(&long), format!("{}…", "é".repeat(QUOTED)));
     }
 
     /// An array holding one array twice, forty levels deep, is 2^40 strings

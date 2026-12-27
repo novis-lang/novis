@@ -367,11 +367,10 @@ fn received(crossed: Crossed, receiving: &Receiving<'_>) -> Completion {
         Value::null()
     } else {
         nvs_runtime::graph::decode(&crossed.value, receiving).unwrap_or_else(|_| {
-            // Unreachable from a child that encoded successfully against a table
-            // this one shares, and answered as a failure rather than asserted:
-            // a child may not end its parent, and the message the walk wrote is
-            // already on the completion below when this arm is the one that
-            // fires.
+            // The answer does not fit in the parent's memory limit. The breach
+            // is recorded, so the parent ends with its `FATAL` at its next poll
+            // and reads no answer. No other refusal is reached, because the
+            // child encoded against a table this one shares.
             Value::null()
         })
     };

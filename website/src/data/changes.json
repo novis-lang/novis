@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Serialize::decode"
+      ],
+      "text": "`Core\\Serialize::decode` now checks the `memory` limit before each object, array and list of keys that it creates. Before, a payload that your program did not write could use many times its own size before the limit stopped it."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Jwe::encrypt",
         "Core\\Jwe::decrypt"
       ],

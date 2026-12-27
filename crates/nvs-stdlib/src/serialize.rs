@@ -178,11 +178,11 @@ nvs_runtime::nvs_helper! {
                 "Core\\Serialize::decode expected bytes, got tag {}",
                 args[0].tag_byte()
             ))
-        })?.to_vec();
+        })?;
         // The receiving side is the program's own class table, then `Core`, so
         // a payload naming a class this program does not declare is refused,
         // naming the class (`rule:classes/serialize-is-a-closed-format`).
-        nvs_runtime::decode(&payload, &ctx.receiving()).map_err(|why| {
+        nvs_runtime::decode(payload, &ctx.receiving()).map_err(|why| {
             Fault::thrown_as(
                 ThrownClass::Parse,
                 format!("Core\\Serialize::decode(): {why}"),
@@ -242,6 +242,40 @@ mod tests {
         )]
         drop(unsafe { OwnedValue::from_raw(payload) });
         answer
+    }
+
+    /// `decode` reads the payload where it is, so a text costs its own block
+    /// alone, and that block asks the limit.
+    // covers: Core\Serialize::decode
+    #[cfg_attr(miri, ignore = "it decodes megabytes under many limits")]
+    #[test]
+    fn a_decode_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let mut map = NvsArray::new();
+        for index in 0..1 << 12 {
+            let key = format!("{index:0>1000}");
+            map.set(NvsStr::new(key.as_bytes()), Value::int(index));
+        }
+        let values = [
+            OwnedValue::text(&"t".repeat(3 << 20)),
+            OwnedValue::from(map),
+        ];
+        let past = values.map(|value| {
+            let octets = encoded(&mut Ctx::buffered(), value.get());
+            let payload = Value::bytes(NvsStr::new(&octets));
+            let most = most_past_the_limit(super::nvs_core_serialize_decode::HELPER, &[payload]);
+            #[expect(
+                unsafe_code,
+                reason = "the test built the payload and releases it once"
+            )]
+            drop(unsafe { OwnedValue::from_raw(payload) });
+            most
+        });
+        assert!(
+            past.iter().all(|most| *most < 256 << 10),
+            "bytes past the limit for a text and a map: {past:?}"
+        );
     }
 
     /// `encode` is a function of the value alone: encoding the same graph twice

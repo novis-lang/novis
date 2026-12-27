@@ -13661,6 +13661,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/graph.rs",
+      "path": "each block whose size or count an encoded value names is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/graph.rs::a_decode_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/serialize.rs::a_decode_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "connections and waiting requests of a client with no login are bounded",
       "state": "guarded",
