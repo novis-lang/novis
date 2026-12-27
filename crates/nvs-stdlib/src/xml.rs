@@ -2585,7 +2585,8 @@ pub(crate) fn instance_of(node: Parsed, inherited: &[(String, Value)]) -> Value 
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], naming `member`, once it has passed.
+/// The deadline's [`Fault::Fatal`], naming `member`, once it has passed, and
+/// the memory limit's where the request cannot afford the next node.
 /// Everything built so far is freed.
 pub(crate) fn instance_polled(
     ctx: &Ctx,
@@ -2603,18 +2604,27 @@ pub(crate) fn instance_polled(
     // `finish` reads the deadline once more, so it can fail with a whole tree
     // built. The owner then frees the tree.
     deadline.finish(ctx, member)?;
-    // A post-condition of `finish`, and so unreachable from source with no
-    // diagnostic to name: `built_tree` answers `None` only where the batch
-    // found the deadline passed, and `finish` has just thrown for that.
+    // `built_tree` answers `None` where the batch found the deadline passed,
+    // which `finish` has just thrown for, and where the memory limit refused a
+    // node, which is the recorded breach. So the last message is unreachable
+    // from source, with no diagnostic to name.
     built.map(OwnedValue::into_raw).ok_or_else(|| {
-        Fault::fatal(format!(
-            "internal error: {member} stopped building at a deadline that has not passed"
-        ))
+        ctx.memory_breach().unwrap_or_else(|| {
+            Fault::fatal(format!(
+                "internal error: {member} stopped building with no limit passed"
+            ))
+        })
     })
 }
 
+/// What one node asks the memory limit for before it is built: its instance,
+/// its two arrays and the headers of its two strings.
+const NODE_COST: usize = 512;
+
 /// [`instance_of`]'s walk. `None` where `deadline` found the deadline passed,
-/// and then every reference the walk made is released.
+/// or where the request cannot afford the next node, and then every reference
+/// the walk made is released. A walk with no `deadline` has no fault to give,
+/// so it asks for no node.
 fn built_tree(
     node: Parsed,
     inherited: &[(String, Value)],
@@ -2625,7 +2635,7 @@ fn built_tree(
     loop {
         if deadline
             .as_deref_mut()
-            .is_some_and(nvs_runtime::DeadlineBatch::stopped)
+            .is_some_and(|deadline| deadline.stopped() || !nvs_runtime::budget::affords(NODE_COST))
         {
             // Each frame's built children drop with the stack. Its namespace
             // is a reference of its own, and is released here.
@@ -4696,6 +4706,27 @@ mod tests {
             nvs_runtime::budget::live_bytes(),
             before,
             "every node built before the stop is freed"
+        );
+    }
+
+    /// Each node of a tree becomes an instance of many times its slot in the
+    /// parent's list. The list asks the memory limit only where it grows, so
+    /// each node asks too.
+    // covers: Core\Xml::parse, Core\Html::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it builds a tree of 65,000 nodes")]
+    fn a_tree_of_many_nodes_stops_at_the_memory_limit_while_it_is_built() {
+        let document = format!("<r>{}</r>", "<b/>".repeat(65_000));
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        let tree = parse(&document).expect("a well-formed document");
+        let limit = ctx.memory_used() + (12 << 20);
+        ctx.set_memory_limit(limit);
+        let refused = super::instance_polled(&ctx, "parse", tree, &[]).is_err();
+        let peak = ctx.memory_peak();
+        assert!(refused, "the whole tree was built past the limit");
+        assert!(
+            peak < limit + (64 << 10),
+            "the request held {peak} bytes under a limit of {limit}"
         );
     }
 

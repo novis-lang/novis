@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Uri::parseQuery",
+        "Core\\Request::queryParameters",
+        "Core\\Xml::parse",
+        "Core\\Html::parse"
+      ],
+      "text": "A query string with many parameters and a document with many elements now stop at the `memory` limit sooner. Before, one call could pass the limit by about a sixth before it stopped."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

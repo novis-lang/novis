@@ -2366,7 +2366,7 @@ fn branch(
     Ok(Some(child))
 }
 
-/// The request's memory limit refused an array a parameter's name opens. The
+/// The request's memory limit refused a parameter or an array its name opens. The
 /// breach is already recorded, so the parse stops and builds nothing more.
 pub(crate) struct OverMemory;
 
@@ -2386,7 +2386,7 @@ impl OverMemory {
                 owner,
                 "::",
                 member,
-                ": the parameters' names open more arrays than the request's memory limit allows",
+                ": the parameters do not fit in the request's memory limit",
             ]
             .concat(),
         )
@@ -3473,6 +3473,10 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// What one pair of a query asks the memory limit for beside its own bytes: the
+/// headers of its key's string and its value's.
+const PAIR_COST: usize = 128;
+
 /// The bracket convention itself, over a raw query string, for whichever member
 /// is asking — `owner` and `member` are only the class and the name a refusal
 /// quotes, so a `Core\Request` member's throw names `Core\Request`.
@@ -3486,8 +3490,9 @@ nvs_runtime::nvs_helper! {
 ///
 /// # Errors
 ///
-/// A `FATAL` where the arrays the names open would carry the request past its
-/// memory limit, which [`insert`] asks in front of each one.
+/// A `FATAL` where the parameters would carry the request past its memory
+/// limit. Each pair asks for its own strings first, because a table asks only
+/// where it grows, and [`insert`] asks in front of each array a name opens.
 ///
 /// [`text_from`]'s throw, for a **name** whose escapes decode to octets that
 /// are not UTF-8 — a name is an array key and an array key is a `string`. A
@@ -3501,6 +3506,9 @@ pub(crate) fn parse_query(
 ) -> Result<NvsArray, Fault> {
     let mut out = NvsArray::new();
     for pair in query.split('&') {
+        if !nvs_runtime::budget::affords(pair.len().saturating_add(PAIR_COST)) {
+            return Err(OverMemory::fault(owner, member));
+        }
         let (written_name, written_value) = pair.split_once('=').unwrap_or((pair, ""));
         let name = decode(written_name, Form::FormValue);
         let name = text_from(&name, owner, member, "the decoded name of a parameter")?;
@@ -4125,6 +4133,41 @@ mod tests {
             refused_after_the_key > 0,
             "no limit refused the write after the key, so nothing above tested it"
         );
+    }
+
+    /// Each short pair makes a key and a value of many times its length. The
+    /// table asks the memory limit only where it grows, so each pair asks too.
+    ///
+    /// The limit is what the first half of the pairs needs, whose last growth
+    /// has room for most of the other half.
+    // covers: Core\Uri::parseQuery, Core\Request::queryParameters
+    #[test]
+    #[cfg_attr(miri, ignore = "it parses half a megabyte twice")]
+    fn a_query_of_short_pairs_stops_at_the_memory_limit_while_it_is_parsed() {
+        let parse = |query: &str| super::parse_query(query, "a", "b", super::Values::Octets);
+        let named = |count: usize| -> String {
+            (0..count)
+                .map(|n| format!("{n:x}=1"))
+                .collect::<Vec<_>>()
+                .join("&")
+        };
+        let listed = |count: usize| "a[]=1&".repeat(count);
+        for (what, half, whole) in [
+            ("names", named(34_000), named(56_000)),
+            ("a list", listed(34_000), listed(56_000)),
+        ] {
+            let limit = {
+                let ctx = Ctx::buffered();
+                assert!(parse(&half).is_ok(), "{what}: the half fits");
+                ctx.memory_peak()
+            };
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            assert!(
+                parse(&whole).is_err(),
+                "{what}: the parse went on past the limit of {limit} bytes"
+            );
+        }
     }
 
     /// `parseQuery` decodes a name and a value with the same octet decoder, so
