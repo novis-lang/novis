@@ -1550,24 +1550,30 @@ test ran, so the other tests of `nvs-db` have not run on this code. They may be 
 
 - These may be red, because their code changed: the other tests of `queue.rs` of `nvs-stdlib`, and `crates/nvs-stdlib/tests/queue.rs`, which needs the database servers. One that reads `stored_name` should see no change.
 
+**A job past the memory limit, and a worker's limits** (331e18be74). `a_payload_past_the_memory_limit_fails_its_job_and_not_the_worker` (`crates/nvs-cli/src/worker.rs`) was red on the old code and is green. No other test ran.
+
+- `Ctx::reroot_for_a_worker` (`crates/nvs-runtime/src/ctx/safepoint.rs`) removes `wall_time`, `cpu_time` and `memory` from the worker's own statements. The part of `cpu_time` was found by reading and has no test.
+- The three wire claims copy each text once, by reading, and nothing bounds that copy now.
+- These may be red: the other tests of `worker.rs`, and the queue tests on PostgreSQL, MySQL, MariaDB and SQL Server, whose claims were not run.
+
+**A worker's new connection** (9d4ab5a3ab). Its two new tests ran by name and are green. No other test ran.
+
+- These may be red, because their code changed: the other tests of `worker.rs`, the tests of `Crew` in `serve.rs`, and `crates/nvs-cli/tests/live_config.rs`.
+- A program that parks while its queue's database is down now keeps a worker that tries again. So a test or a proof that counts connections or reads standard error there may change.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**A queued job larger than the memory limit fails alone, and its worker goes on.** It was a hole, and its entry has a vector.
+**A queue worker opens a new connection after a failed statement** (9d4ab5a3ab, `crates/nvs-cli/src/worker.rs`). It is judged a matter of reliability and no hole, so its entry has no vector:
+by reading, no way was found for a client alone to make a statement fail.
 
-- The worker's claim ran under the `memory` limit of its last job. On the old code, a payload of 48 MiB under 32 MB ended the worker at the claim. By reading, the row then
-  ends every other worker of the queue, because the claim is rolled back and no worker starts again until the configuration changes or the server restarts.
-- `Ctx::reroot_for_a_worker` (`crates/nvs-runtime/src/ctx/safepoint.rs`) removes `wall_time`, `cpu_time` and `memory` from the worker's own statements and waits. The part of
-  `cpu_time` was found by reading and has no test: a written one would have counted an idle worker's claims since its last job.
-- A payload that cannot be read is a failed attempt. Before, the script ran with `null` for it, by reading.
-- The SQLite claim moves its texts out of the row. The three wire claims copy each text once, by reading, and nothing bounds that copy now.
-- The same cause was looked for in the callers of `set_config` alone. A scheduled fire has a context of its own, so it is not affected.
-
-The new test, `a_payload_past_the_memory_limit_fails_its_job_and_not_the_worker` (`crates/nvs-cli/src/worker.rs`), was red on the old code and is green, run by name. Clippy is green. No other test ran.
-May be red: the other tests of `worker.rs`, and the queue tests on PostgreSQL, MySQL, MariaDB and SQL Server, whose claims were not run.
+- The worker waits `REOPEN_WAIT`, five seconds, and tries again until it is stopped. It does the same when the database does not open. A block that names nothing to open still ends it.
+- The lookup of the database's host ran on the core that serves requests. It runs on the blocking pool now. That part was read and has no test.
+- `a_worker_whose_statement_failed_opens_a_new_connection_and_runs_the_next_job` is red with the retry removed and green with it. `a_worker_waiting_to_reopen_ends_at_the_drain_and_at_the_stop` is green.
+  Both ran by name on SQLite alone. Clippy is green. No other test ran, and no run lost a real server.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1584,9 +1590,6 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **A failed statement ends a queue worker until the configuration changes or the server restarts.** Start at `claim_until_stopped` (`crates/nvs-cli/src/worker.rs:676`).
-  Read, not run. The cause that a client could reach is fixed. A restart of the database still ends each worker, and `Crew::keep` starts none again.
-  Judge whether a worker should open a new connection after a wait. It may be a matter of reliability and no hole.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
 
@@ -1686,6 +1689,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 ### Backlog
+
+- A panic beneath a queue worker and outside its job ends that worker's task, and `Crew::keep` (`crates/nvs-cli/src/worker.rs`) starts none again before the configuration changes. No such panic is known. Read in the code, not run.
 
 - `outbound_client` (`crates/nvs-stdlib/src/lib.rs:777`) panics with "had already been built" where another test of the same process built the outbound TLS client first. So `an_open_of_a_silent_server_ends_at_the_written_timeout` may be red in a filtered `cargo test`, and it is green alone. Which test builds the client first was not looked for.
 
