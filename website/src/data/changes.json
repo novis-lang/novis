@@ -2,6 +2,18 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\IO::within",
+        "Core\\IO::exists",
+        "Core\\Cap::has",
+        "lang:types/array-t"
+      ],
+      "text": "Every method that uses a file now throws an error for a path with more than 98,301 bytes. The error of a missing array key shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Http\\Client::openSocket",
         "Core\\FileTransfer\\Connection::write"

@@ -4902,7 +4902,10 @@ crate::nvs_helper! {
                 format!(
                     "array key `{}` was removed during the loop, so the `inout` value \
                      cannot be written to it",
-                    String::from_utf8_lossy(key.to_str().as_bytes())
+                    match &key {
+                        SlotKey::Index(index) => index.to_string(),
+                        SlotKey::Str(text) => crate::helpers::quoted_bytes(text.as_bytes()),
+                    }
                 ),
             ));
         }

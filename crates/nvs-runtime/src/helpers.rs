@@ -670,6 +670,13 @@ crate::nvs_helper! {
     }
 }
 
+/// The start of `bytes` as an error message quotes it ([`crate::quoted`]). Only the start is
+/// converted, so a long text is never copied.
+pub(crate) fn quoted_bytes(bytes: &[u8]) -> String {
+    let text = String::from_utf8_lossy(&bytes[..bytes.len().min(2 * crate::QUOTED_BYTES)]);
+    crate::quoted(&text).to_string()
+}
+
 /// The message an absent key is reported with, built only on the throwing
 /// edge — a read that finds its entry never renders its key at all.
 fn undefined_key(key: Value) -> Fault {
@@ -679,7 +686,7 @@ fn undefined_key(key: Value) -> Fault {
                   so it is live for this read"
     )]
     let rendered = match key.str_ptr() {
-        Some(ptr) => unsafe { String::from_utf8_lossy(NvsStr::bytes_of(ptr)).into_owned() },
+        Some(ptr) => quoted_bytes(unsafe { NvsStr::bytes_of(ptr) }),
         None => match key.as_int() {
             Some(index) => index.to_string(),
             None => "?".to_owned(),
@@ -3635,7 +3642,7 @@ impl PathMiss<'_> {
     /// Why the path fails, as one clause a throw puts after its prefix.
     /// [`PathMiss::Empty`] is left to each caller, which names the place.
     fn reason(&self) -> String {
-        let text = |bytes: &[u8]| String::from_utf8_lossy(bytes).into_owned();
+        let text = quoted_bytes;
         match *self {
             Self::Empty => "it has an empty part".to_owned(),
             Self::UnknownStep(segment) => format!(
@@ -3950,10 +3957,10 @@ crate::nvs_helper! {
         let reason = match args[0].as_str_bytes().and_then(|text| string_holes_miss(text, checks)) {
             Some(HolesMiss::Brace(error)) => error.describe().to_owned(),
             Some(HolesMiss::Hole(name)) => {
-                format!("the hole `{{{}}}` is not one of its values", String::from_utf8_lossy(name))
+                format!("the hole `{{{}}}` is not one of its values", quoted_bytes(name))
             }
             Some(HolesMiss::Path(name, miss)) => {
-                let name = String::from_utf8_lossy(name);
+                let name = quoted_bytes(name);
                 if matches!(miss, PathMiss::Empty) {
                     format!("the hole `{{{name}}}` has an empty part")
                 } else {
@@ -4556,6 +4563,27 @@ mod tests {
     use super::*;
     use crate::abi::{FATAL, Helper, call};
     use crate::ctx::Ctx;
+
+    /// The error of a key that an array does not have quotes the start of the key, so a long key
+    /// that a visitor sent is not copied into the message.
+    #[test]
+    fn the_error_of_a_missing_key_does_not_copy_the_key() {
+        let array = crate::OwnedValue::from(crate::NvsArray::new());
+        let key = crate::OwnedValue::text(&"k".repeat(3 << 20));
+        let mut most = 0;
+        for limit in (1..=8).map(|step: usize| step << 20) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            let read = call(
+                nvs_array_required_get::HELPER,
+                &mut ctx,
+                &[array.get(), key.get()],
+            );
+            assert!(read.is_err(), "the array has no such key");
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        assert!(most < 64 << 10, "past the limit: {most} bytes");
+    }
 
     /// Calls a helper and returns the string it produced, releasing it.
     fn string_result(helper: Helper, argument: Value) -> String {

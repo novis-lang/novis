@@ -142,7 +142,8 @@ pub fn require_as(
 ///
 /// # Errors
 ///
-/// A catchable `RuntimeError` naming `member` and the path.
+/// A catchable `RuntimeError` naming `member` and the path. A path past [`PATH_BYTES`] is refused
+/// here too, because this check is the first one of every door.
 fn relative_refusal(path: &Path, member: &str) -> Result<(), Fault> {
     match relative(path, member) {
         Some(message) => Err(Fault::thrown(message)),
@@ -195,6 +196,9 @@ fn device_refusal(path: &Path, member: &str) -> Result<(), Fault> {
 ///
 /// A catchable `RuntimeError` naming `member`, the path and what it spells.
 pub fn alias_refusal(path: &Path, member: &str) -> Result<(), Fault> {
+    if let Some(message) = long_refusal(path, member) {
+        return Err(Fault::thrown(message));
+    }
     let text = path.to_string_lossy();
     match nvs_config::capability::windows_alias(&text) {
         Some(why) => Err(Fault::thrown(format!(
@@ -206,7 +210,30 @@ pub fn alias_refusal(path: &Path, member: &str) -> Result<(), Fault> {
     }
 }
 
-/// [`relative_refusal`]'s message as data: `None` for a path that starts at a root.
+/// The longest path a door accepts, in bytes. Windows opens at most 32,767 UTF-16 units, which are
+/// at most three bytes of UTF-8 each. No other system opens a longer path.
+const PATH_BYTES: usize = 3 * 32_767;
+
+/// The refusal of a path past [`PATH_BYTES`], before anything copies it.
+///
+/// A door resolves the path it is asked about, and the resolution has one entry per folder and
+/// copies of the text. A path of 2 MiB took more than 50 MiB that way, and no ask of the memory
+/// limit saw it. The length is judged as written, so a path that only its `..` make long is refused
+/// too.
+///
+/// **Cost:** one length comparison per door call.
+fn long_refusal(path: &Path, member: &str) -> Option<String> {
+    let bytes = path.as_os_str().len();
+    (bytes > PATH_BYTES).then(|| {
+        format!(
+            "{member} cannot use a path with {bytes} bytes. A path may have at most {PATH_BYTES} \
+             bytes."
+        )
+    })
+}
+
+/// [`relative_refusal`]'s message as data: `None` for a path that starts at a root and is no longer
+/// than a door accepts.
 ///
 /// For the places that name the script an isolate runs. `spawn script`, `Core\Socket::upgrade`
 /// and `Core\Sse::upgrade` ask it first so the throw names their own member, and
@@ -214,6 +241,9 @@ pub fn alias_refusal(path: &Path, member: &str) -> Result<(), Fault> {
 /// entry and a `[log] handler` whose path arrived relative are refused too.
 #[must_use]
 pub fn relative(path: &Path, member: &str) -> Option<String> {
+    if let Some(message) = long_refusal(path, member) {
+        return Some(message);
+    }
     if path.has_root() {
         return None;
     }
@@ -354,7 +384,14 @@ pub fn granted(ctx: &Ctx, cap: Cap, scope: Scope<'_>) -> bool {
 
 /// [`granted`], with `temporary` as the directories this context made: what server work writes
 /// by default. [`temp_dir`] passes the list with the directory it is about to create.
+///
+/// A path past [`PATH_BYTES`] is never granted, because resolving it copies it many times.
 fn granted_with(ctx: &Ctx, cap: Cap, scope: Scope<'_>, temporary: &[PathBuf]) -> bool {
+    if let Scope::Path(path) = scope
+        && path.as_os_str().len() > PATH_BYTES
+    {
+        return false;
+    }
     ctx.grants_allow(cap)
         && (ctx.config().is_some_and(|config| {
             config.authority().with_temporary(temporary).allows(
@@ -1995,8 +2032,9 @@ pub fn exec_with(
                 Fault::thrown_as(
                     ThrownClass::Io,
                     format!(
-                        "{member} cannot run `{name}`: no folder of `PATH` has a program with \
-                         this name\nhelp: write the full path of the program"
+                        "{member} cannot run `{}`: no folder of `PATH` has a program with \
+                         this name\nhelp: write the full path of the program",
+                        crate::quoted(name)
                     ),
                 )
             })?;
@@ -2093,9 +2131,10 @@ fn loader_refusal(ctx: &Ctx, launch: &Launch<'_>, member: &str) -> Result<(), Fa
         return Ok(());
     }
     Err(Fault::thrown(format!(
-        "{member} cannot pass the environment variable `{name}`: it can load other code into the \
+        "{member} cannot pass the environment variable `{}`: it can load other code into the \
          program, and `process.exec` allows only some programs\nhelp: leave the variable out, or \
-         write `exec = true` under `[capabilities.process]` in `nvs.toml` to allow every program"
+         write `exec = true` under `[capabilities.process]` in `nvs.toml` to allow every program",
+        crate::quoted(name)
     )))
 }
 
@@ -2117,9 +2156,9 @@ fn launch_refusal(program: &Path, launch: &Launch<'_>, member: &str) -> Result<(
         for (name, value) in env {
             if name.is_empty() || name.contains(['=', '\0']) || value.contains('\0') {
                 return Err(Fault::thrown(format!(
-                    "{member} cannot pass the environment variable `{}`: a name must not be \
+                    "{member} cannot pass the environment variable {:?}: a name must not be \
                      empty or contain `=` or a NUL, and a value must not contain a NUL",
-                    name.escape_debug()
+                    crate::quoted(name)
                 )));
             }
         }

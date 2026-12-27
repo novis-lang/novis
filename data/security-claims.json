@@ -13718,6 +13718,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/capability.rs",
+      "path": "a path longer than any system opens is refused before a door copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/ctx/output.rs",
       "path": "the text echo and a body write, and the response or the capture they grow, are counted against the memory limit before they are allocated",
       "state": "guarded",
@@ -13753,6 +13762,15 @@
       "guards": [
         "test:crates/nvs-runtime/src/graph.rs::a_decode_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/serialize.rs::a_decode_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/helpers.rs",
+      "path": "the error of a missing array key quotes only the start of the key",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/helpers.rs::the_error_of_a_missing_key_does_not_copy_the_key"
       ]
     },
     {

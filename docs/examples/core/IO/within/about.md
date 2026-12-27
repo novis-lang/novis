@@ -10,7 +10,8 @@ Use it for a file name that comes from a form or a URL. A name like
 `../../config.toml` then cannot reach a file outside the folder. The returned path is safe to
 pass to `Core\IO::readText`, `Core\IO::write` and the other file methods.
 
-`within` throws an `IOError` when `$base` does not exist.
+`within` throws an `IOError` when `$base` does not exist. A `$path` with more than 98,301 bytes
+throws a `RuntimeError`, because no system can open such a path.
 
 A program you start from the command line may read any path. On a server, a program may read only
 the files in its application folder, except `nvs.toml` and names that start with `.`. Any other

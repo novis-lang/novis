@@ -465,6 +465,17 @@ does afterwards brings it back under a ceiling it never held the bytes against. 
 the pre-check by design — an object's allocation is sized by its class, so no program drives one
 unbounded — and they stay bounded by the published flag.
 
+**After a refusal no array of the request grows.** An array asks for the difference between its new
+store and its old one, so one that was refused its whole room could still afford each small growth.
+It would copy its entries until both stores together passed the ceiling. So `affords_store` in
+`crates/nvs-runtime/src/budget.rs` refuses every growth and every copy of a refused request. A write
+into room that is there still stores. The cost is one thread-local read per growth, and no memory.
+
+**A map asks for the buckets of its index and not for the keys they have room for.** The index has a
+power of two of buckets, so it can be more than twice the size its keys need. `index_growth` in
+`crates/nvs-runtime/src/array.rs` asks for the table the index allocates, less the one it replaces. A
+map that becomes a list asks for that list first, also where a member changes its subject in place.
+
 The check is one load from the counter struct the allocation has already looked up, and one compare,
 per growing allocation, in front of a heap round
 trip that costs far more; a request whose `memory` is `false` arms zero and stops at the first compare.
@@ -1396,6 +1407,12 @@ first, so no caller that skips the door opens one either. An extension's `wasi:f
 refuses the same components and the device names, on every platform. A short name the
 configuration writes, such as a temporary folder under `C:\Users\RUNNER~1`, is resolved to its
 long name once and never reaches a door as written.
+
+**A path longer than any system opens is refused first.** Every file door refuses a path with more
+than 98,301 bytes, which is the UTF-8 of the 32,767 UTF-16 units Windows opens, with a `RuntimeError`
+before anything copies it. Its resolution has one entry per folder and several copies of the text, so
+a path of 2 MiB took more than 50 MiB that no ask of the memory limit saw. The length is judged as
+written. `Core\Cap::has` answers `false` for such a path.
 
 **On every platform, not only Windows.** A component's spelling and its resolution come apart on
 Windows by design: `foo.` opens `foo`, `CON` is a device in every directory, `file.txt::$DATA` opens

@@ -27,6 +27,12 @@ refuses the same components and the device names, on every platform. A short nam
 configuration writes, such as a temporary folder under `C:\Users\RUNNER~1`, is resolved to its
 long name once and never reaches a door as written.
 
+**A path longer than any system opens is refused first.** Every file door refuses a path with more
+than 98,301 bytes, which is the UTF-8 of the 32,767 UTF-16 units Windows opens, with a `RuntimeError`
+before anything copies it. Its resolution has one entry per folder and several copies of the text, so
+a path of 2 MiB took more than 50 MiB that no ask of the memory limit saw. The length is judged as
+written. `Core\Cap::has` answers `false` for such a path.
+
 **On every platform, not only Windows.** A component's spelling and its resolution come apart on
 Windows by design: `foo.` opens `foo`, `CON` is a device in every directory, `file.txt::$DATA` opens
 the default stream, and `PROGRA~1` aliases a long name — so a component can pass a lexical

@@ -7738,6 +7738,52 @@ mod tests {
         assert!(past < 64 << 10, "past the limit: {past} bytes");
     }
 
+    /// A path longer than any system opens is refused before a member copies it, splits it into its
+    /// folders or quotes it. Each of these paths has megabytes, as a visitor may send them.
+    // covers: Core\IO::within
+    // covers: Core\IO::exists
+    #[cfg_attr(miri, ignore = "reads megabytes 96 times")]
+    #[test]
+    fn a_long_path_stops_before_it_is_copied() {
+        use crate::tests::limit::most_past_the_limit_under;
+
+        let config = crate::tests::granting("[capabilities.fs]\nread = true\nwrite = []\n");
+        let (_dir, path) = scratch("long-path.txt");
+        let base = path.parent().expect("a file has a folder");
+        let base = OwnedValue::text(spelled(base));
+        let mut past = Vec::new();
+        for (what, text) in [
+            ("many folders", "a/".repeat(1 << 20)),
+            ("one name", "a".repeat(2 << 20)),
+            ("an alias", format!("{}:b", "a".repeat(2 << 20))),
+        ] {
+            let inside = OwnedValue::text(&text);
+            let whole = OwnedValue::text(&format!("/{text}"));
+            past.push((
+                "within",
+                what,
+                most_past_the_limit_under(
+                    &config,
+                    nvs_core_io_within::HELPER,
+                    &[base.get(), inside.get()],
+                ),
+            ));
+            past.push((
+                "exists",
+                what,
+                most_past_the_limit_under(
+                    &config,
+                    nvs_core_io_exists::HELPER,
+                    &[Value::int(0), whole.get()],
+                ),
+            ));
+        }
+        assert!(
+            past.iter().all(|(_, _, past)| *past < 64 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
     /// `Core\IO\File::readLine` on `handle`: the line it returned, `None` at the end of the
     /// file, or the message its refusal left in `ctx`.
     fn read_line_on(ctx: &mut nvs_runtime::Ctx, handle: Value) -> Result<Option<String>, String> {
