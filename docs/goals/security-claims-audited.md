@@ -1472,6 +1472,13 @@ From the session before, about the other copies of a mail:
 
 ### State
 
+**The bidi predicate keeps one bit per three bytes of text.** Before, `echo` and each escape of a text of open directional controls built tables of offsets, by reading about 20 times the size of the text, with no ask.
+
+- `unterminated` (`crates/nvs-render/src/bidi.rs`) walks from the end with two counts. `the_walk_from_the_end_agrees_with_the_two_stacks` compares it with the old rule.
+- `text::plan` and `escape_planned` (`crates/nvs-render/src`) give the written length before anything is written, so a caller can ask first. `Rendered::of` takes a plan.
+- No test showed the old tables pass the memory limit, so it has no register row, no `changes.json` entry and no vector yet. The first item of `### Next` owes them.
+- Not run: the other tests of `nvs-render` and of every crate that uses it.
+
 **The tree builder of `html5ever` asks the memory limit.** It was a hole, and its entry has a vector. The register has its row.
 
 - `TreeBuilderOpts::ask` (`vendor/html5ever/src/tree_builder/mod.rs`) is `afford` in `options()` of `html.rs`. `ask_for_copies` asks before each copy of a tag, and `ask_and_push` before the lists of formatting elements, template modes and table text grow.
@@ -1487,7 +1494,7 @@ From the session before, about the other copies of a mail:
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-No confirmed hole is open. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+Two suspected holes are open, both read and not run: the first two items of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1497,8 +1504,20 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:1930`: `options_of` copies the values of a menu into a `Vec` with no ask, 16 bytes each. `named` (`crates/nvs-stdlib/src/log.rs:384`) copies each key of the `fields` a second time. Both were read and not run.
-  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`. Read these first: `key_of(...).to_vec()` (`cache.rs:3065`), `names_of` and `errors` (`queue.rs:4254`, `:2437`), the rows of `queue.rs` (`:6193`, `:6318`, `:6445`, `:6581`), and the entries of a session (`session.rs:1316`, `:2148`).
+- [ ] **`echo` escapes a text with no ask.** Start at `write_rendered` (`crates/nvs-runtime/src/helpers.rs:3353`): `escape` and `substitute` allocate the written text, up to 6 times the text for `"`, and nothing asks. `write_body` (`crates/nvs-runtime/src/ctx/output.rs:319`) does the same in a capture or a child, also for bytes that are not UTF-8.
+  - The test first: `nvs_echo_str` of 4 MiB of `"`, and of 4 MiB of `U+202E`, under limits from 1 to 16 MiB on an `OutputSink::Body`. `most_past_the_limit` is in `nvs-stdlib` and makes a context with a plain buffer, so the sink needs a form of its own.
+  - The fix: ask `budget::affords` for `Planned::escaped_len()` or `Plan::written_len()`, and only then call `text()`.
+  - The same at `Core\Cli::write` (`crates/nvs-stdlib/src/cli.rs:1278`, `:1300`) and the other calls of `text::substitute` in `cli.rs`.
+  - Then the register's row and one `changes.json` entry with a vector, for this and for the bidi tables.
+- [ ] **`Core\Log::write` never asks, and it takes a `tainted` message.** Start at `record` (`crates/nvs-stdlib/src/log.rs:328`). The message is copied by `Rendered::new`, cloned and rendered once more by `key` (`crates/nvs-runtime/src/floor.rs:684`), and rendered again by `emit_log_record` (`crates/nvs-runtime/src/ctx/output.rs:650`). `spool_log` (`:582`) copies it where the debug store is on.
+  - The test first: a message of 4 MiB of control bytes, and one long key in `fields`, in both formats.
+  - The plan: ask for `text::plan(message).written_len()` and use `Rendered::of`. Let `key` hash the JSON as it is written, with no clone and no string. Give `json::line` and `plain::render` a form whose buffer asks at each growth. `header` of `plain.rs` joins a list of copies.
+  - `record::node` (`crates/nvs-runtime/src/record.rs:236`) cuts each text at 1,024 bytes and a record at 10,000 nodes, and it never cuts a key. `named` (`log.rs:384`) copies each key a second time.
+  - The report of an uncaught error goes through the same `key`. It runs in the reserve of `Reporting`, which refuses nothing, so a huge message of a `Throwable` was not judged.
+- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:1930`: `options_of` copies the values of a menu into a `Vec` with no ask, 16 bytes each, also where nobody can answer. The array is there for the whole call, so the members can read it by slot. `menu_of` (`:1780`) grows a `String` with no ask.
+  - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again. `write` of `session.rs` (`:2148`) copies a key up to three times, and `read_bytes` (`:2032`) copies a value.
+  - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
+  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions above. Read `load` (`session.rs:1306`) first.
   - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
