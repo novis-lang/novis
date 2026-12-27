@@ -14082,15 +14082,6 @@
     },
     {
       "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/session/sqlite.rs",
-      "path": "expired sessions of the session file are deleted a batch per write, so no request has the file's write lock for a whole burst",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/session/sqlite.rs::a_burst_of_expired_sessions_is_deleted_a_batch_per_write"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cache.rs",
       "path": "the entries of the memory cache take no more memory than `max_size`, however small each one is",
       "state": "guarded",
@@ -14215,15 +14206,6 @@
       "guards": [
         "test:crates/nvs-stdlib/src/db/open.rs::a_block_with_no_pool_stops_at_the_requests_share",
         "test:crates/nvs-stdlib/src/file_transfer/pool.rs::a_request_that_closes_no_connection_stops_at_its_share"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/imap/mod.rs",
-      "path": "mailboxes of a `directory` block, which no server and no `max` bounds, stop at the request's share of open handles",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/imap/mod.rs::a_request_that_opens_a_directory_block_again_and_again_stops_at_its_share"
       ]
     },
     {
@@ -14355,25 +14337,6 @@
     },
     {
       "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/markdown.rs",
-      "path": "each parse of HTML in `Core\\Markdown`, and each block that `fromHtml` writes, reads the deadline",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_rebuild_of_html_in_markdown_stops_at_an_expired_deadline",
-        "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_stops_at_an_expired_deadline"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
-      "at": "crates/nvs-stdlib/src/router.rs",
-      "path": "the walk over the values of a signed link reads the deadline and the memory limit at each entry, also where arrays share their parts",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-stdlib/src/router.rs::params_that_share_their_arrays_stop_at_the_limits_of_the_request"
-      ]
-    },
-    {
-      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
       "path": "each list of children of a parsed HTML tree is counted against the memory limit before it grows",
       "state": "guarded",
@@ -14479,6 +14442,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/http/transport.rs::a_long_reply_body_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/imap/mod.rs",
+      "path": "mailboxes of a `directory` block, which no server and no `max` bounds, stop at the request's share of open handles",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/imap/mod.rs::a_request_that_opens_a_directory_block_again_and_again_stops_at_its_share"
       ]
     },
     {
@@ -14594,6 +14566,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/mail/smtp.rs::a_long_list_of_refusals_is_cut_in_the_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown.rs",
+      "path": "each parse of HTML in `Core\\Markdown`, and each block that `fromHtml` writes, reads the deadline",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_rebuild_of_html_in_markdown_stops_at_an_expired_deadline",
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_stops_at_an_expired_deadline"
       ]
     },
     {
@@ -14848,6 +14830,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/router.rs",
+      "path": "the walk over the values of a signed link reads the deadline and the memory limit at each entry, also where arrays share their parts",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/router.rs::params_that_share_their_arrays_stop_at_the_limits_of_the_request"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/script.rs",
       "path": "the names of an `arguments` map are compared with no copy, and the error quotes only the first unknown ones",
       "state": "guarded",
@@ -14862,6 +14853,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/session.rs::the_largest_session_fits_the_reply_that_loads_it"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/session/sqlite.rs",
+      "path": "expired sessions of the session file are deleted a batch per write, so no request has the file's write lock for a whole burst",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/session/sqlite.rs::a_burst_of_expired_sessions_is_deleted_a_batch_per_write"
       ]
     },
     {
