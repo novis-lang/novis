@@ -5,6 +5,26 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Str::replaceAll",
+        "Core\\Str::replace",
+        "Core\\Str::contains",
+        "Core\\Str::indexOf",
+        "Core\\Str::lastIndexOf",
+        "Core\\Str::countOf",
+        "Core\\Str::before",
+        "Core\\Str::after",
+        "Core\\Str::split",
+        "Core\\Str::parts",
+        "Core\\Str::fromCodePoints",
+        "Core\\Str::format"
+      ],
+      "text": "Searching and replacing text now stops at the `memory` limit before it uses more memory. Before, a long search text could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Path::normalize",
         "Core\\Path::relativeTo",
         "Core\\Path::join",

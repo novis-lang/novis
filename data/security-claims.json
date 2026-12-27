@@ -13732,6 +13732,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/str.rs",
+      "path": "the tables of a text search are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/str.rs::a_table_of_a_search_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-syntax/src",
       "path": "the compiler's work and depth are bounded by the source's size",
       "state": "unexamined"

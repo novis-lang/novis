@@ -2552,6 +2552,14 @@ nvs_runtime::nvs_helper! {
         for scanned in nvs_runtime::holes::holes(bytes) {
             match scanned {
                 Ok(Piece::Text(range)) => {
+                    // A doubled brace is written once, so the text needs at
+                    // most its own length.
+                    let needed = piece.len() + range.len();
+                    if needed > piece.capacity() {
+                        let room = needed.max(piece.capacity().saturating_mul(2));
+                        nvs_runtime::affordable(Some(room), member)?;
+                        piece.reserve_exact(room - piece.len());
+                    }
                     let mut at = range.start;
                     while at < range.end {
                         piece.push(bytes[at]);
@@ -3421,11 +3429,12 @@ fn find_counted(
             Ascii::Outside(at) => scan = from + at.saturating_sub(needle.len() - 1),
         }
     }
-    let wanted: Vec<char> = mapped_text(needle, case).collect();
+    let wanted = mapped_needle(needle, case, walk)?;
     if wanted.is_empty() {
         return Ok(Some((from, 0)));
     }
     let n = wanted.len();
+    afford_tables(n, walk.member)?;
     let fallback = fallback_counted(&wanted, walk, step)?;
     // Where the original character of each of the last `n` mapped characters
     // starts, or `INSIDE` for one that is not the first of its mapping, so a
@@ -3526,12 +3535,13 @@ fn rfind_in(
             Ascii::Outside(at) => scan = to.min(at + needle.len()),
         }
     }
-    let mut wanted: Vec<char> = mapped_text(needle, case).collect();
+    let mut wanted = mapped_needle(needle, case, walk)?;
     wanted.reverse();
     if wanted.is_empty() {
         return Ok(Some((to, 0)));
     }
     let n = wanted.len();
+    afford_tables(n, walk.member)?;
     let fallback = fallback_counted(&wanted, walk, &mut || {})?;
     // Where the original character of each of the last `n` mapped characters
     // read ends, or `INSIDE` for one that is not the last of its mapping, so a
@@ -3901,6 +3911,40 @@ thread_local! {
     static TABLES_BUILT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
+/// Every character of `needle` mapped under `case`, in a list that asks the
+/// request's memory limit before each growth. Each character is one step of
+/// `walk`.
+///
+/// It spends four bytes per mapped character. The first room is one place per
+/// character of `needle`, which is exact unless a character maps to several.
+///
+/// # Errors
+///
+/// `nvs_runtime::affordable`'s two, and the deadline's [`Fault::Fatal`], each
+/// naming `walk`'s member.
+fn mapped_needle(needle: &str, case: Case, walk: &mut Walk<'_>) -> Result<Vec<char>, Fault> {
+    let mut wanted: Vec<char> = Vec::new();
+    let mut room = needle.chars().count();
+    for mapped in mapped_text(needle, case) {
+        walk.walked(1)?;
+        if wanted.len() == wanted.capacity() {
+            nvs_runtime::affordable(room.checked_mul(size_of::<char>()), walk.member)?;
+            wanted.reserve_exact(room - wanted.len());
+            room = room.saturating_mul(2);
+        }
+        wanted.push(mapped);
+    }
+    Ok(wanted)
+}
+
+/// Asks the request's memory limit for the two tables a search keeps beside a
+/// needle of `n` mapped characters: the failure table and the ring of starts or
+/// ends. Together they are 16 bytes per character.
+fn afford_tables(n: usize, member: &str) -> Result<(), Fault> {
+    nvs_runtime::affordable(n.checked_mul(2 * size_of::<usize>()), member)?;
+    Ok(())
+}
+
 /// Knuth–Morris–Pratt's failure table for `wanted`: entry `i` is the length of
 /// the longest proper prefix of `wanted[..=i]` that is also its suffix.
 ///
@@ -4086,12 +4130,13 @@ nvs_runtime::nvs_helper! {
                 args[1].tag_byte()
             ))
         })?;
-        // Copied out rather than borrowed: a key is handed over as its own
-        // reference, and holding one per entry for the length of the scan
-        // would owe a release on every early return below. Without case, each
-        // needle is kept as its mapped characters, which is what a match
-        // compares.
-        let mut table: Vec<(String, String, Vec<char>)> = Vec::new();
+        let walk = &mut Walk::new(ctx, r"Core\Str::replaceAll");
+        // No text is copied: each entry has its key's own reference, which the
+        // `NvsStr` releases on every way out, and its replacement borrowed from
+        // `$pairs`. Without case, an entry also has the needle's mapped
+        // characters, which is what a match compares. It spends 48 bytes per
+        // pair and four per mapped character, for the length of the call.
+        let mut table: Vec<(NvsStr, Value, Vec<char>)> = Vec::new();
         for (key, value) in Entries::of(pairs) {
             // An array key is `int|string` and neither form can be invalid
             // UTF-8: `nvs_runtime`'s `key_at` renders a packed slot's key as
@@ -4107,13 +4152,25 @@ nvs_runtime::nvs_helper! {
                     "Core\\Str::replaceAll found a key that is not valid UTF-8".to_owned(),
                 )
             })?;
-            let replacement = text(&value, "replaceAll", "a replacement")?;
+            walk.walked(1 + needle.len())?;
+            text(&value, "replaceAll", "a replacement")?;
             if !needle.is_empty() {
                 let mapped = match case {
                     Case::Exact => Vec::new(),
-                    _ => mapped_text(needle, case).collect(),
+                    _ => mapped_needle(needle, case, walk)?,
                 };
-                table.push((needle.to_owned(), replacement.to_owned(), mapped));
+                // Asked for each pair and not only as the table grows, because
+                // the text of an `int` key was made for this walk.
+                let places = if table.len() == table.capacity() {
+                    table.capacity().saturating_mul(2).max(4)
+                } else {
+                    1
+                };
+                nvs_runtime::affordable(
+                    places.checked_mul(size_of::<(NvsStr, Value, Vec<char>)>()),
+                    walk.member,
+                )?;
+                table.push((key, value, mapped));
             }
         }
         if table.is_empty() {
@@ -4128,7 +4185,6 @@ nvs_runtime::nvs_helper! {
         // Each position is one step of the walk, and each pair tried there is
         // as many steps as its needle has bytes, so a long subject or a long
         // needle polls the request's deadline.
-        let walk = &mut Walk::new(ctx, r"Core\Str::replaceAll");
         scratch_walked(subject.len(), |out| {
             let mut at = 0usize;
             let mut kept_from = 0usize;
@@ -4136,13 +4192,15 @@ nvs_runtime::nvs_helper! {
             while at < subject.len() {
                 walk.walked(1)?;
                 let rest = &subject[at..];
-                let mut best: Option<(usize, &str)> = None;
+                let mut best: Option<(usize, &Value)> = None;
                 for (needle, replacement, mapped) in &table {
                     let matched = if case != Case::Exact {
                         match_at(subject, at, mapped, case, walk)?
                     } else {
                         walk.walked(needle.len())?;
-                        rest.starts_with(needle.as_str()).then_some(needle.len())
+                        rest.as_bytes()
+                            .starts_with(needle.as_bytes())
+                            .then_some(needle.len())
                     };
                     let Some(matched) = matched else { continue };
                     // A match that starts or ends inside a grapheme is not a
@@ -4154,12 +4212,12 @@ nvs_runtime::nvs_helper! {
                         continue;
                     }
                     if best.is_none_or(|(longest, _)| matched > longest) {
-                        best = Some((matched, replacement.as_str()));
+                        best = Some((matched, replacement));
                     }
                 }
                 if let Some((matched, replacement)) = best {
                     out.push_str(&subject[kept_from..at]);
-                    out.push_str(replacement);
+                    out.push_str(text(replacement, "replaceAll", "a replacement")?);
                     at += matched;
                     kept_from = at;
                 } else {
@@ -5771,12 +5829,16 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
 
-        let mut out = String::new();
-        for value in Elements::of(points) {
-            let point = code_point(&value, "fromCodePoints", "an element")?;
-            out.push(scalar_value(point, "fromCodePoints")?);
-        }
-        produced(&out)
+        // The writer asks the memory limit at each growth, and a bad element
+        // frees what was written.
+        built_walked(JOIN_START, |out| {
+            for value in Elements::of(points) {
+                let point = code_point(&value, "fromCodePoints", "an element")?;
+                let mut encoded = [0u8; 4];
+                out.push_str(scalar_value(point, "fromCodePoints")?.encode_utf8(&mut encoded));
+            }
+            Ok(())
+        })
     }
 }
 
@@ -5825,6 +5887,12 @@ nvs_runtime::nvs_helper! {
                 _ => {
                     if spilled.is_empty() {
                         spilled.extend_from_slice(&inline);
+                    }
+                    if spilled.len() == spilled.capacity() {
+                        nvs_runtime::affordable(
+                            spilled.len().checked_mul(2 * size_of::<Value>()),
+                            r"Core\Str::format",
+                        )?;
                     }
                     spilled.push(value);
                 }
@@ -5985,6 +6053,8 @@ fn probed_sigma_context(c: char) -> SigmaContext {
 #[cfg(test)]
 mod tests {
     use nvs_runtime::{Ctx, NvsArray, NvsStr, OutputSink, OwnedValue, Value, call};
+
+    use crate::tests::limit::most_past_the_limit;
 
     /// Runs one member through the `rule:errors/propagation` boundary compiled code reaches it
     /// at, releasing every string this test built afterwards — the helper
@@ -6652,6 +6722,78 @@ mod tests {
                 drop(OwnedValue::from_raw(arg));
             }
         }
+    }
+
+    /// Each table a member builds from its arguments asks the memory limit
+    /// before it grows: the pairs of `replaceAll`, the mapped characters and
+    /// the failure table of a search, and the values `format` reads.
+    // covers: Core\Str::replaceAll, Core\Str::contains, Core\Str::lastIndexOf
+    // covers: Core\Str::parts, Core\Str::fromCodePoints, Core\Str::format
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_table_of_a_search_stops_at_the_memory_limit() {
+        let table = |entries: &mut dyn Iterator<Item = (String, OwnedValue)>| {
+            let mut table = NvsArray::new();
+            for (key, value) in entries {
+                table.set(NvsStr::new(key.as_bytes()), value.into_raw());
+            }
+            OwnedValue::from(table)
+        };
+        let list = |count: usize, value: Value| {
+            let mut list = NvsArray::new();
+            for _ in 0..count {
+                list.append(value);
+            }
+            OwnedValue::from(list)
+        };
+        let (no, yes) = (Value::bool(false), Value::bool(true));
+        let short = OwnedValue::text("zz");
+        let long = OwnedValue::text(&"a".repeat(512 << 10));
+        let marked = OwnedValue::text(&format!("{}\u{301}", "a".repeat(512 << 10)));
+        let plain = OwnedValue::text(&"a".repeat(4 << 20));
+        let shared = table(&mut (0..64).map(|n| (format!("k{n}"), long.clone())));
+        let many = table(&mut (0..1 << 16).map(|n| (format!("k{n}"), OwnedValue::text("x"))));
+        let wide = table(&mut std::iter::once((
+            "ΐ".repeat(1 << 18),
+            OwnedValue::text("x"),
+        )));
+        let points = list(1 << 19, Value::uint(0x1_F600));
+        let arguments = list(1 << 18, Value::uint(1));
+        let (z, a) = (short.get(), long.get());
+        let replace_all = super::nvs_core_str_replace_all::HELPER;
+        let contains = super::nvs_core_str_contains::HELPER;
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 9] = [
+            ("shared text", replace_all, &[z, shared.get(), no, no]),
+            ("many pairs", replace_all, &[z, many.get(), no, no]),
+            ("wide key", replace_all, &[z, wide.get(), yes, no]),
+            ("contains without case", contains, &[z, a, yes, no]),
+            (
+                "contains in a cluster",
+                contains,
+                &[marked.get(), a, no, no],
+            ),
+            (
+                "lastIndexOf",
+                super::nvs_core_str_last_index_of::HELPER,
+                &[z, a, Value::int(i64::MAX), yes, no],
+            ),
+            ("parts", super::nvs_core_str_parts::HELPER, &[plain.get()]),
+            (
+                "fromCodePoints",
+                super::nvs_core_str_from_code_points::HELPER,
+                &[points.get()],
+            ),
+            (
+                "format",
+                super::nvs_core_str_format::HELPER,
+                &[z, arguments.get()],
+            ),
+        ];
+        let past = cases.map(|(name, helper, args)| (name, most_past_the_limit(helper, args)));
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// `replaceRange` puts its replacement where `slice` reads its window: an
