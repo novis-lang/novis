@@ -1,6 +1,9 @@
 // ========================================================================= //
 
 pub const HEADER_LEN: usize = 512; // length of CFB file header, in bytes
+/// Novis patch: the most bytes a name's string allocates. A name has at most 31
+/// UTF-16 units, 93 bytes in UTF-8, and a string that grows may have more room.
+pub const MAX_NAME_BYTES: usize = 128;
 pub const DIR_ENTRY_LEN: usize = 128; // length of directory entry, in bytes
 pub const NUM_DIFAT_ENTRIES_IN_HEADER: usize = 109;
 

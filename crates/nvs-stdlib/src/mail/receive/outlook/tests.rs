@@ -1138,6 +1138,92 @@ fn the_headers_of_an_outlook_file_stop_at_the_memory_limit() {
     assert!(past < 256 << 10, "{past} bytes past the limit");
 }
 
+/// A file of nothing but the sectors that list the sectors of the allocation table. Each of them has
+/// 127 free entries and the number of the next one. It has no directory, so it is no message.
+fn sectors_of_a_list(count: u32) -> Vec<u8> {
+    const FREE: u32 = 0xFFFF_FFFF;
+    const END: u32 = 0xFFFF_FFFE;
+    let mut raw = Fixture::default().build();
+    raw.truncate(512);
+    // Version 3 with sectors of 512 bytes, and no sector in the header's own part of the list.
+    raw[26..28].copy_from_slice(&3u16.to_le_bytes());
+    raw[30..32].copy_from_slice(&9u16.to_le_bytes());
+    raw[40..44].copy_from_slice(&0u32.to_le_bytes());
+    raw[68..72].copy_from_slice(&0u32.to_le_bytes());
+    raw[72..76].copy_from_slice(&count.to_le_bytes());
+    raw[76..].fill(0xFF);
+    for sector in 1..=count {
+        for _ in 0..127 {
+            raw.extend_from_slice(&FREE.to_le_bytes());
+        }
+        let next = if sector == count { END } else { sector };
+        raw.extend_from_slice(&next.to_le_bytes());
+    }
+    raw
+}
+
+/// The most bytes one parse of `raw` has past its memory limit.
+fn past_the_limit(raw: &[u8]) -> usize {
+    crate::tests::limit::most_past_the_limit_in(|_ctx| {
+        drop(crate::mail::receive::parse(raw));
+    })
+}
+
+/// A message with `count` recipients that have no properties.
+fn with_recipients(count: usize) -> Fixture {
+    Fixture {
+        recipients: vec![Written16::new(); count],
+        ..Fixture::default()
+    }
+}
+
+/// The reader keeps each entry of the file's directory in memory, where an entry takes several
+/// times its 128 bytes.
+#[test]
+#[cfg_attr(miri, ignore = "it parses megabytes many times")]
+fn the_directory_of_an_outlook_file_stops_at_the_memory_limit() {
+    let past = past_the_limit(&with_recipients(8_000).build());
+    assert!(past < 256 << 10, "{past} bytes past the limit");
+}
+
+/// The copy of an embedded message has a directory of its own.
+#[test]
+#[cfg_attr(miri, ignore = "it parses megabytes many times")]
+fn the_copy_of_an_embedded_message_stops_at_the_memory_limit() {
+    let raw = Fixture {
+        messages: vec![with_recipients(5_000)],
+        ..Fixture::default()
+    }
+    .build();
+    let past = past_the_limit(&raw);
+    assert!(past < 256 << 10, "{past} bytes past the limit");
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "it parses megabytes many times")]
+fn the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit() {
+    let past = past_the_limit(&sectors_of_a_list(8_000));
+    assert!(past < 256 << 10, "{past} bytes past the limit");
+}
+
+/// The limit changes nothing in a file that fits it.
+#[test]
+fn an_outlook_file_with_many_recipients_is_read_within_the_limit() {
+    let raw = Fixture {
+        messages: vec![with_recipients(300)],
+        ..with_recipients(300)
+    }
+    .build();
+    let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+    ctx.set_memory_limit(16 << 20);
+    let parsed = crate::mail::receive::parse(&raw);
+    assert!(ctx.memory_breach().is_none());
+    let copies = messages(&parsed);
+    assert_eq!(copies.len(), 1);
+    let copy = message_of(&copies[0].data).unwrap();
+    assert_eq!(copy.recipients.len(), 300);
+}
+
 #[test]
 fn rtf_without_fromhtml_gives_no_html() {
     let rtf = decompress(SIMPLE).unwrap();

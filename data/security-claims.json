@@ -14349,6 +14349,17 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/receive/outlook.rs",
+      "path": "the directory and the sector tables of an Outlook file ask the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_directory_of_an_outlook_file_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_copy_of_an_embedded_message_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/mail/receive/outlook/tests.rs::the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/mail/smtp.rs",
       "path": "the message of refused recipients shows 20 of them, so the server's replies do not choose its length",
       "state": "guarded",

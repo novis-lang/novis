@@ -7,7 +7,7 @@ use crate::internal::{
     consts, Chain, DirEntry, Directory, MiniChain, ObjType, Sector,
     SectorInit, Validation, Version,
 };
-use crate::WriteLeNumber;
+use crate::{growth, WriteLeNumber};
 
 //===========================================================================//
 
@@ -179,14 +179,14 @@ impl<F> MiniAllocator<F> {
                     self.minifat[from_mini_sector] = consts::END_OF_CHAIN;
                     continue;
                 }
-                pointees.insert(to_mini_sector);
+                growth::insert(&mut pointees, to_mini_sector)?;
             }
         }
 
         self.free_mini_sectors.clear();
         for (idx, &entry) in self.minifat.iter().enumerate() {
             if entry == consts::FREE_SECTOR {
-                self.free_mini_sectors.push(idx as u32);
+                growth::push(&mut self.free_mini_sectors, idx as u32)?;
             }
         }
         self.validate_stream_chains(validation)
@@ -206,12 +206,10 @@ impl<F> MiniAllocator<F> {
         validation: Validation,
     ) -> io::Result<()> {
         // Maps each sector in use to the stream using it.
-        let mut claimed: FnvHashMap<u32, u32> = self
-            .directory
-            .dir_sector_ids()
-            .iter()
-            .map(|&sector_id| (sector_id, consts::NO_STREAM))
-            .collect();
+        let mut claimed = FnvHashMap::<u32, u32>::default();
+        for &sector_id in self.directory.dir_sector_ids() {
+            growth::insert_key(&mut claimed, sector_id, consts::NO_STREAM)?;
+        }
         for start_sector in [
             self.minifat_start_sector,
             self.directory.root_dir_entry().start_sector,
@@ -221,10 +219,10 @@ impl<F> MiniAllocator<F> {
                 consts::NO_STREAM,
                 start_sector,
                 |sector_id| self.directory.next_sector(sector_id),
-            );
+            )?;
         }
         let mut claimed_mini = FnvHashMap::default();
-        for stream_id in self.directory.reachable_stream_ids() {
+        for stream_id in self.directory.reachable_stream_ids()? {
             let dir_entry = self.directory.dir_entry(stream_id);
             if dir_entry.obj_type != ObjType::Stream
                 || dir_entry.stream_len == 0
@@ -239,14 +237,14 @@ impl<F> MiniAllocator<F> {
                     stream_id,
                     dir_entry.start_sector,
                     |sector_id| self.next_mini_sector(sector_id),
-                )
+                )?
             } else {
                 claim_chain(
                     &mut claimed,
                     stream_id,
                     dir_entry.start_sector,
                     |sector_id| self.directory.next_sector(sector_id),
-                )
+                )?
             };
             if let Some((sector_id, other_stream_id)) = shared {
                 if validation.is_strict() {
@@ -257,9 +255,12 @@ impl<F> MiniAllocator<F> {
                         sector_id
                     );
                 }
-                self.shared_streams.insert(stream_id);
+                growth::insert(&mut self.shared_streams, stream_id)?;
                 if other_stream_id != consts::NO_STREAM {
-                    self.shared_streams.insert(other_stream_id);
+                    growth::insert(
+                        &mut self.shared_streams,
+                        other_stream_id,
+                    )?;
                 }
             }
         }
@@ -289,19 +290,19 @@ fn claim_chain(
     stream_id: u32,
     start_sector_id: u32,
     next: impl Fn(u32) -> io::Result<u32>,
-) -> Option<(u32, u32)> {
+) -> io::Result<Option<(u32, u32)>> {
     let mut sector_id = start_sector_id;
     while sector_id != consts::END_OF_CHAIN {
         let Ok(next_sector_id) = next(sector_id) else {
             break;
         };
         if let Some(&other_stream_id) = claimed.get(&sector_id) {
-            return Some((sector_id, other_stream_id));
+            return Ok(Some((sector_id, other_stream_id)));
         }
-        claimed.insert(sector_id, stream_id);
+        growth::insert_key(claimed, sector_id, stream_id)?;
         sector_id = next_sector_id;
     }
-    None
+    Ok(None)
 }
 
 impl<F: Seek> MiniAllocator<F> {
@@ -316,10 +317,10 @@ impl<F: Seek> MiniAllocator<F> {
             let sector_ids = if start_sector_id == consts::END_OF_CHAIN {
                 Vec::new()
             } else {
-                directory
-                    .open_chain(start_sector_id, SectorInit::Fat)?
-                    .sector_ids()
-                    .to_vec()
+                let chain =
+                    directory.open_chain(start_sector_id, SectorInit::Fat)?;
+                growth::ask(chain.num_sectors() * size_of::<u32>())?;
+                chain.sector_ids().to_vec()
             };
             *cache = Some(sector_ids);
         }
@@ -508,13 +509,13 @@ impl<F: Write + Seek> MiniAllocator<F> {
             let new_sector =
                 self.directory.extend_chain(last_sector, SectorInit::Fat)?;
             let sectors = self.minifat_sectors.as_mut().unwrap();
-            sectors.push(new_sector);
+            growth::push(sectors, new_sector)?;
             let num_minifat_sectors = sectors.len() as u32;
             let mut header = self.directory.seek_within_header(64)?;
             header.write_le_u32(num_minifat_sectors)?;
         }
         let new_mini_sector = self.minifat.len() as u32;
-        self.minifat.push(consts::END_OF_CHAIN);
+        growth::push(&mut self.minifat, consts::END_OF_CHAIN)?;
         *appended += 1;
         Ok(new_mini_sector)
     }
@@ -550,7 +551,10 @@ impl<F: Write + Seek> MiniAllocator<F> {
             let last_sector = *self.mini_stream_sectors()?.last().unwrap();
             let new_sector =
                 self.directory.extend_chain(last_sector, SectorInit::Zero)?;
-            self.mini_stream_sectors.as_mut().unwrap().push(new_sector);
+            growth::push(
+                self.mini_stream_sectors.as_mut().unwrap(),
+                new_sector,
+            )?;
         }
 
         // Update length of mini stream in root directory entry.

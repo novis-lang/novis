@@ -108,6 +108,12 @@ its bytes. So each copy, each decoded text and each table asks the limit before 
 request with the limit's `FATAL`. It costs one comparison per value. Declined: a fixed number of open groups
 or properties, which still passes a small limit.
 
+An entry of the file's directory has 128 bytes and takes several times that in memory, for its name, its place
+in the index and the sets that check the tree. So `vendor/cfb` asks through `cfb::growth` before its directory
+or a sector table grows, for the file it reads and for the embedded message it writes. Declined: one ask before
+the file is opened, for the most its size could need, because it would refuse a large file that is mostly one
+attachment.
+
 **Declined:**
 - **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
   can be many gigabytes, it does not fit a value read once per request, and it is migration work.

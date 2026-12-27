@@ -2,7 +2,7 @@ use crate::internal::{
     self, consts, Allocator, Chain, Color, DirEntry, ObjType, Sector,
     SectorInit, Timestamp, Validation, Version,
 };
-use crate::WriteLeNumber;
+use crate::{growth, WriteLeNumber};
 use fnv::FnvHashSet;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -69,19 +69,23 @@ impl<F> Directory<F> {
             name_index: HashMap::new(),
         };
         directory.validate(validation)?;
-        directory.dir_sector_ids = directory
-            .allocator
-            .open_chain(dir_start_sector, SectorInit::Dir)?
-            .sector_ids()
-            .to_vec();
-        directory.free_entries = directory
-            .dir_entries
-            .iter()
-            .enumerate()
-            .rev()
-            .filter(|(_, entry)| entry.obj_type == ObjType::Unallocated)
-            .map(|(stream_id, _)| stream_id as u32)
-            .collect();
+        {
+            let chain = directory
+                .allocator
+                .open_chain(dir_start_sector, SectorInit::Dir)?;
+            growth::reserve(
+                &mut directory.dir_sector_ids,
+                chain.num_sectors(),
+            )?;
+            directory.dir_sector_ids.extend_from_slice(chain.sector_ids());
+        }
+        for (stream_id, entry) in
+            directory.dir_entries.iter().enumerate().rev()
+        {
+            if entry.obj_type == ObjType::Unallocated {
+                growth::push(&mut directory.free_entries, stream_id as u32)?;
+            }
+        }
         directory.build_name_index(validation)?;
         Ok(directory)
     }
@@ -119,9 +123,10 @@ impl<F> Directory<F> {
         while let Some((stream_id, parent_id)) = stack.pop() {
             let dir_entry = self.dir_entry(stream_id);
             if stream_id != consts::ROOT_STREAM_ID {
+                growth::ask(consts::MAX_NAME_BYTES)?;
                 let key =
                     (parent_id, internal::path::name_key(&dir_entry.name));
-                if index.insert(key, stream_id).is_some()
+                if growth::insert_key(&mut index, key, stream_id)?.is_some()
                     && validation.is_strict()
                 {
                     malformed!(
@@ -133,11 +138,11 @@ impl<F> Directory<F> {
             }
             for sibling in [dir_entry.left_sibling, dir_entry.right_sibling] {
                 if sibling != consts::NO_STREAM {
-                    stack.push((sibling, parent_id));
+                    growth::push(&mut stack, (sibling, parent_id))?;
                 }
             }
             if dir_entry.child != consts::NO_STREAM {
-                stack.push((dir_entry.child, stream_id));
+                growth::push(&mut stack, (dir_entry.child, stream_id))?;
             }
         }
         self.name_index = index;
@@ -200,11 +205,12 @@ impl<F> Directory<F> {
 
     /// The stream IDs of all entries other than the root that can be reached
     /// by name, in increasing order.
-    pub fn reachable_stream_ids(&self) -> Vec<u32> {
-        let mut stream_ids: Vec<u32> =
-            self.name_index.values().copied().collect();
+    pub fn reachable_stream_ids(&self) -> io::Result<Vec<u32>> {
+        let mut stream_ids = Vec::new();
+        growth::reserve(&mut stream_ids, self.name_index.len())?;
+        stream_ids.extend(self.name_index.values().copied());
         stream_ids.sort_unstable();
-        stream_ids
+        Ok(stream_ids)
     }
 
     pub fn root_dir_entry(&self) -> &DirEntry {
@@ -237,7 +243,7 @@ impl<F> Directory<F> {
             if visited.contains(&stream_id) {
                 malformed!("loop in tree");
             }
-            visited.insert(stream_id);
+            growth::insert(&mut visited, stream_id)?;
             let dir_entry = self.dir_entry(stream_id);
             if stream_id == consts::ROOT_STREAM_ID {
                 if dir_entry.obj_type != ObjType::Root {
@@ -284,7 +290,7 @@ impl<F> Directory<F> {
                         entry.name
                     );
                 }
-                stack.push((left_sibling, node_is_red));
+                growth::push(&mut stack, (left_sibling, node_is_red))?;
             }
             let right_sibling = dir_entry.right_sibling;
             if right_sibling != consts::NO_STREAM {
@@ -304,7 +310,7 @@ impl<F> Directory<F> {
                         entry.name
                     );
                 }
-                stack.push((right_sibling, node_is_red));
+                growth::push(&mut stack, (right_sibling, node_is_red))?;
             }
             let child = dir_entry.child;
             if child != consts::NO_STREAM {
@@ -315,7 +321,7 @@ impl<F> Directory<F> {
                         self.dir_entries.len()
                     );
                 }
-                stack.push((child, false));
+                growth::push(&mut stack, (child, false))?;
             }
         }
         Ok(())
@@ -558,6 +564,8 @@ impl<F: Write + Seek> Directory<F> {
         debug_assert!(
             obj_type == ObjType::Storage || obj_type == ObjType::Stream
         );
+        // The name in the entry and the name in the index.
+        growth::ask(2 * consts::MAX_NAME_BYTES)?;
         // Create a new directory entry.
         let stream_id = self.allocate_dir_entry()?;
         // 2.6.1 streams must have creation and modified time of 0
@@ -604,8 +612,11 @@ impl<F: Write + Seek> Directory<F> {
         }
         path.push(stream_id);
         self.rebalance_after_insert(parent_id, &mut path, &mut dirty);
-        self.name_index
-            .insert((parent_id, internal::path::name_key(name)), stream_id);
+        growth::insert_key(
+            &mut self.name_index,
+            (parent_id, internal::path::name_key(name)),
+            stream_id,
+        )?;
 
         // Write every entry the insertion touched to the underlying file.
         dirty.sort_unstable();
@@ -745,6 +756,7 @@ impl<F: Write + Seek> Directory<F> {
         // chain to add it, then first we need to add a new directory sector.
         let dir_entries_per_sector = self.version().dir_entries_per_sector();
         let unallocated_dir_entry = DirEntry::unallocated();
+        growth::reserve(&mut self.dir_entries, 1)?;
         if self.dir_entries.len()
             >= self.dir_sector_ids.len() * dir_entries_per_sector
         {

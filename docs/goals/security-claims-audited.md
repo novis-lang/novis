@@ -1796,18 +1796,30 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run and green: that test alone, clippy and `bun nv security-claims --check`.
 - Not run: every other test of `csv.rs`. The proofs and stamps of the two members may be stale.
 
+**The slice of the directory of an Outlook file.**
+
+- On the old code, a parse passed its limit by 8,465,584 bytes for a file of 5.2 MB with 16,000 recipients, by 3,686,915 bytes for an embedded message in a file of 2.6 MB, and by 9,740,848 bytes for a file of 4.1 MB that is one list of sectors. A sender chooses the file and the last is more than twice its input, so it is judged a hole and has a vector.
+- `vendor/cfb/src/growth.rs` is new. Each table of `cfb` that grows with the file asks there, for a read and for a write. `read_message` (`mail/receive.rs`) sets the function. `storages` and `copied` (`outlook.rs`) ask for their lists.
+- The three shapes were red in one test. They are three tests now, with 8,000 recipients, 5,000 recipients and the same list: `the_directory_of_an_outlook_file_stops_at_the_memory_limit`, `the_copy_of_an_embedded_message_stops_at_the_memory_limit` and `the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit`. The two smaller files were not run on the old code.
+- Run and green on the fix: the 31 tests of `mail::receive::outlook` and the other 53 of `mail::receive`. After them only `cargo fmt` changed code. The build, clippy and `bun nv security-claims --check` are green.
+- Not run: every other test, the fuzz target `mail_parse`, and the unit tests inside `vendor/cfb`, which are no part of the workspace's run. The proofs and stamps of `Core\Mail\Message::parse` and of the two members of `Core\Imap\Folder` may be stale.
+- The search for the same cause, a crate that builds a tree from a whole outside input with no ask, was one `Explore` search by text. It named `passkey.rs`, `jwt.rs`, `jwe.rs`, `webpush.rs` and `mail/oauth.rs`. The session read their caps: 64 KiB at most for `passkey.rs` and `oauth.rs`, 8 KiB and 4 KiB for the headers of `jwt.rs` and `jwe.rs`, and `MAX_SUBSCRIPTION` for `webpush.rs`. So none was changed. It did not settle whether an ask stands in front of the key parsers of `crypto.rs:2155`, and it skipped the transports of SSH, FTP and HTTP.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The list of the names of a CSV header stops at the memory limit**, and the search for the cause of `Core\Task::map`
-is done. The figures and what was not run are at the end of § *The record for the full gate*.
+**The directory and the sector tables of an Outlook file stop at the memory limit**, for the file that is read and for
+the embedded message that is written. It has a vector. The figures and what was not run are at the end of
+§ *The record for the full gate*.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
+- `bun nv rules --check` is red with one line: `crates/nvs-stdlib/src/uri.rs:2027` has a section mark that names no
+  document. b0466d72f9 wrote it. Name RFC 3986 there.
 
 **No confirmed overrun is open.** The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1819,11 +1831,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the reader of an Outlook file asks nothing for the file's directory.** Start at `crates/nvs-stdlib/src/mail/receive/outlook.rs:396`. Read, not run.
-  - `Compound::open` gives the whole input to `cfb::CompoundFile::open` (`vendor/cfb`), which seems to keep every directory entry and the sector table in memory. An entry has 128 bytes in the file. No ask was found in front of it, and `vendor/cfb` was not read.
-  - `storages` (`outlook.rs:437`) collects a `PathBuf` per storage and cuts the list to `cap` only after that. `copied` (`outlook.rs:564`) collects a name per entry. Neither asks.
-  - Write the test first: a `Fixture` with many recipients that have no properties, measured with `most_past_the_limit_in` as in `the_headers_of_an_outlook_file_stop_at_the_memory_limit` (`outlook/tests.rs:1129`). A sender chooses the file, so a real overrun has a vector.
-- [ ] **What is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/csv.rs:994`.
+- [ ] **First: what is left of the copies with no ask.** Before it, fix the comment at `crates/nvs-stdlib/src/uri.rs:2027` that `### State` names. Start at `crates/nvs-stdlib/src/csv.rs:994`.
   - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
   - The `collect()` calls of these files were listed by text, and only a part was read. Not read: those of `command.rs` 987 to 1331, `db/check.rs`, `keyring.rs`, `mail/account.rs`, `mail/dkim.rs`, `passkey.rs`, `queue.rs`, `reflect.rs` and `tnef.rs`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.

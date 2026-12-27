@@ -3,6 +3,7 @@ const STREAM_BUFFER_GROWTH_FACTOR: usize = 4;
 
 pub(crate) const DEFAULT_STREAM_MAX_BUFFER_SIZE: usize = 1024 * 1024;
 
+use crate::growth;
 use std::convert::TryFrom;
 use std::io::{self, Write};
 
@@ -120,6 +121,10 @@ impl StreamBuffer {
         }
         let new_len =
             (self.data.len() * STREAM_BUFFER_GROWTH_FACTOR).min(self.max_size);
+        // Novis patch: a refused buffer keeps its size, and is flushed sooner.
+        if !growth::allows(new_len) {
+            return false;
+        }
         self.data.resize(new_len, 0);
         true
     }
@@ -133,7 +138,9 @@ impl StreamBuffer {
             usize::try_from(remaining).unwrap_or(self.max_size);
         let desired =
             remaining_usize.min(self.max_size).max(STREAM_BUFFER_MIN);
-        self.data.resize(desired, 0);
+        if growth::allows(desired) {
+            self.data.resize(desired, 0);
+        }
     }
 
     #[cfg(test)]

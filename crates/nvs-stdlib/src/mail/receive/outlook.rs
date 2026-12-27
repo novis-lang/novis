@@ -44,7 +44,9 @@
 //!
 //! **Each copy asks the memory limit first,** because a value may be larger decoded than in the
 //! file, and a property of 16 bytes takes a larger entry. After a refusal the value is left out, and
-//! the refusal ends the request ([`super::parse_within`]). It costs one comparison per value.
+//! the refusal ends the request ([`super::parse_within`]). It costs one comparison per value. The
+//! directory and the sector tables of `cfb` ask through `cfb::growth`, which [`super::parse`]
+//! sets, because an entry of 128 bytes takes several times that in memory.
 
 pub(crate) mod rtf;
 
@@ -433,15 +435,23 @@ impl<'a> Compound<'a> {
     }
 
     /// The names of the storages directly under `path` whose names start with `prefix`, in the
-    /// order of their names, at most `cap`.
+    /// order of their names, at most `cap`. None where the request cannot hold them all.
     fn storages(&self, path: &Path, prefix: &str, cap: usize) -> Vec<PathBuf> {
         let Ok(entries) = self.file.read_storage(path) else {
             return Vec::new();
         };
-        let mut found: Vec<PathBuf> = entries
-            .filter(|entry| entry.is_storage() && entry.name().starts_with(prefix))
-            .map(|entry| entry.path().to_path_buf())
-            .collect();
+        let mut found: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            if !entry.is_storage() || !entry.name().starts_with(prefix) {
+                continue;
+            }
+            if !affords_growth(found.len(), found.capacity(), 1, size_of::<PathBuf>())
+                || !affords(entry.path().as_os_str().len())
+            {
+                return Vec::new();
+            }
+            found.push(entry.path().to_path_buf());
+        }
         found.sort();
         found.truncate(cap);
         found
@@ -546,7 +556,7 @@ impl<'a> Compound<'a> {
         if !refused.get() && self.file.is_storage(&nameid) && out.create_storage(&nameid).is_ok() {
             self.copied(&nameid, &nameid, &mut out, level, 1, &refused);
         }
-        if refused.get() {
+        if refused.get() || cfb::growth::refused() {
             return None;
         }
         out.flush().ok()?;
@@ -572,10 +582,24 @@ impl<'a> Compound<'a> {
         let Ok(entries) = self.file.read_storage(from) else {
             return;
         };
-        let entries: Vec<(String, bool)> = entries
-            .map(|entry| (entry.name().to_owned(), entry.is_storage()))
-            .collect();
-        for (name, is_storage) in entries {
+        let mut names: Vec<(String, bool)> = Vec::new();
+        for entry in entries {
+            if !affords_growth(
+                names.len(),
+                names.capacity(),
+                1,
+                size_of::<(String, bool)>(),
+            ) || !affords(entry.name().len())
+            {
+                refused.set(true);
+                return;
+            }
+            names.push((entry.name().to_owned(), entry.is_storage()));
+        }
+        for (name, is_storage) in names {
+            if cfb::growth::refused() {
+                refused.set(true);
+            }
             if refused.get() {
                 return;
             }

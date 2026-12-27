@@ -1569,12 +1569,15 @@ regex-automata = { path = "vendor/regex-automata" }
 # version stays 0.27.0, and upgrading means carrying the patches onto the new release. Upstream's
 # binary, benches and dev-dependencies are not copied, so its unit tests do not build here.
 css-inline = { path = "vendor/css-inline" }
-# The published 0.17.0 with one patch: the index of a compound file's names is `std`'s hash map, whose
+# The published 0.17.0 with two patches. The first: the index of a compound file's names is `std`'s hash map, whose
 # key is random, where upstream's hashes with `fnv`. The names come from the mail, and a file can choose
 # names that `fnv` puts in one place, so opening it cost time in the square of its size
 # (`rule:core-classes/mail-outlook`). The sets of sector numbers stay on `fnv`, because a file has only as
-# many numbers as sectors. The change is in `src/internal/directory.rs`, with a `Novis patch` comment. The
-# version stays 0.17.0, and upgrading means carrying the patch onto the new release. Upstream's tests,
+# many numbers as sectors. The change is in `src/internal/directory.rs`, with a `Novis patch` comment.
+# The second: each table that grows with the file asks the caller first (`src/growth.rs`), because an entry
+# of the directory takes several times its 128 bytes in memory. `crates/nvs-stdlib/src/mail/receive.rs`
+# sets the function, and `outlook/tests.rs` beside it has the tests. The
+# version stays 0.17.0, and upgrading means carrying the patches onto the new release. Upstream's tests,
 # example and bench are not copied.
 cfb = { path = "vendor/cfb" }
 # The published 1.0.4 with four patches, each with a `Novis patch` comment, because a parse reads no

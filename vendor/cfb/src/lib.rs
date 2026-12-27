@@ -63,6 +63,7 @@ use crate::internal::{
 };
 pub use crate::internal::{Entries, Entry, Stream, Version};
 
+pub mod growth;
 #[macro_use]
 mod internal;
 
@@ -496,11 +497,13 @@ impl<F: Read + Seek> CompoundFile<F> {
                     current_difat_sector,
                 );
             }
-            seen_sector_ids.insert(current_difat_sector);
-            difat_sector_ids.push(current_difat_sector);
+            // Novis patch: each table asks before it grows (`growth`).
+            growth::insert(&mut seen_sector_ids, current_difat_sector)?;
+            growth::push(&mut difat_sector_ids, current_difat_sector)?;
             sectors
                 .seek_to_sector(current_difat_sector)?
                 .read_exact(&mut sector_buf)?;
+            growth::reserve(&mut difat, entries_per_sector)?;
             let mut entries = le_u32s(&sector_buf);
             for next in entries.by_ref().take(entries_per_sector - 1) {
                 if next != consts::FREE_SECTOR
@@ -577,7 +580,7 @@ impl<F: Read + Seek> CompoundFile<F> {
             // repeat Permissive tolerates is sector 0, which is what a DIFAT
             // invalidly padded with zeros instead of FREE_SECTOR contains;
             // those repeats are skipped rather than read again.
-            if !seen_fat_sectors.insert(sector_index) {
+            if !growth::insert(&mut seen_fat_sectors, sector_index)? {
                 if sector_index == 0 && !validation.is_strict() {
                     continue;
                 }
@@ -589,6 +592,7 @@ impl<F: Read + Seek> CompoundFile<F> {
             sectors
                 .seek_to_sector(sector_index)?
                 .read_exact(&mut sector_buf)?;
+            growth::reserve(&mut fat, entries_per_sector)?;
             fat.extend(le_u32s(&sector_buf));
         }
         // If the number of sectors in the file is not a multiple of the number
@@ -621,6 +625,8 @@ impl<F: Read + Seek> CompoundFile<F> {
         {
             fat.pop();
         }
+        let unlisted = (num_sectors as usize).saturating_sub(fat.len());
+        growth::reserve(&mut fat, unlisted)?;
         while fat.len() < num_sectors as usize {
             fat.push(consts::FREE_SECTOR);
         }
@@ -663,11 +669,16 @@ impl<F: Read + Seek> CompoundFile<F> {
                     current_dir_sector,
                 );
             }
-            seen_dir_sectors.insert(current_dir_sector);
+            growth::insert(&mut seen_dir_sectors, current_dir_sector)?;
+            growth::reserve(
+                &mut dir_entries,
+                header.version.dir_entries_per_sector(),
+            )?;
             {
                 let mut sector =
                     allocator.seek_to_sector(current_dir_sector)?;
                 for _ in 0..header.version.dir_entries_per_sector() {
+                    growth::ask(consts::MAX_NAME_BYTES)?;
                     dir_entries.push(DirEntry::read_from(
                         &mut sector,
                         header.version,
@@ -703,6 +714,8 @@ impl<F: Read + Seek> CompoundFile<F> {
             // Read the whole MiniFAT in one go, rather than with one tiny
             // read (and a seek) per entry.
             let num_minifat_entries = (chain.len() / 4) as usize;
+            // The bytes, and the entries read from them.
+            growth::ask(num_minifat_entries.saturating_mul(8))?;
             let mut minifat_buf = vec![0u8; num_minifat_entries * 4];
             chain.read_exact(&mut minifat_buf)?;
             let mut minifat: Vec<u32> = le_u32s(&minifat_buf).collect();

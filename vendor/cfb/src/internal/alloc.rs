@@ -1,7 +1,7 @@
 use crate::internal::{
     consts, Chain, Sector, SectorInit, Sectors, Validation, Version,
 };
-use crate::WriteLeNumber;
+use crate::{growth, WriteLeNumber};
 use fnv::FnvHashSet;
 use std::io::{self, Read, Seek, Write};
 use std::mem::size_of;
@@ -192,7 +192,7 @@ impl<F> Allocator<F> {
                     self.fat[from_sector] = consts::END_OF_CHAIN;
                     continue;
                 }
-                pointees.insert(to_sector);
+                growth::insert(&mut pointees, to_sector)?;
             } else if to_sector == consts::INVALID_SECTOR {
                 malformed!("0x{:08X} is not a valid FAT entry", to_sector);
             }
@@ -201,7 +201,7 @@ impl<F> Allocator<F> {
         self.free_sectors.clear();
         for (idx, &entry) in self.fat.iter().enumerate() {
             if entry == consts::FREE_SECTOR {
-                self.free_sectors.push(idx as u32);
+                growth::push(&mut self.free_sectors, idx as u32)?;
             }
         }
 
@@ -325,6 +325,8 @@ impl<F: Write + Seek> Allocator<F> {
             last_sector_id == consts::END_OF_CHAIN
                 || self.fat[last_sector_id as usize] == consts::END_OF_CHAIN
         );
+        // The IDs, their FAT entries, and the bytes of these.
+        growth::ask(count.saturating_mul(3 * size_of::<u32>()))?;
         let mut sector_ids = Vec::with_capacity(count);
         for index in 0..count {
             let sector_id = self.take_sector_id()?;
@@ -391,7 +393,7 @@ impl<F: Write + Seek> Allocator<F> {
             self.append_fat_sector()?;
         }
         let new_sector = self.fat.len() as u32;
-        self.fat.push(consts::END_OF_CHAIN);
+        growth::push(&mut self.fat, consts::END_OF_CHAIN)?;
         Ok(new_sector)
     }
 
@@ -534,7 +536,7 @@ impl<F: Write + Seek> Allocator<F> {
             .seek_within_sector(fat_sector_id, offset_within_sector)?;
         sector.write_le_u32(value)?;
         if index == self.fat.len() {
-            self.fat.push(value);
+            growth::push(&mut self.fat, value)?;
         } else {
             self.fat[index] = value;
         }

@@ -587,7 +587,7 @@ pub(crate) fn parse(raw: &[u8]) -> Parsed {
 /// The body of [`parse`].
 fn read_message(raw: &[u8]) -> Parsed {
     if raw.starts_with(&outlook::SIGNATURE) {
-        return outlook::parsed(raw);
+        return cfb::growth::with(affords, || outlook::parsed(raw));
     }
     let Some(message) = mime_parser().parse(raw) else {
         return Parsed::default();

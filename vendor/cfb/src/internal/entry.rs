@@ -1,3 +1,4 @@
+use crate::growth;
 use crate::internal::{consts, DirEntry, MiniAllocator, ObjType, Timestamp};
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -258,6 +259,12 @@ impl<'a, F> Entries<'a, F> {
     ) {
         let minialloc = self.minialloc.read().unwrap();
         while current_id != consts::NO_STREAM {
+            // Novis patch: a refusal ends the walk, because the iterator has
+            // no error.
+            if growth::reserve(&mut self.stack, 1).is_err() {
+                self.stack.clear();
+                return;
+            }
             self.stack.push((parent.clone(), current_id, true));
             current_id = minialloc.dir_entry(current_id).left_sibling;
         }

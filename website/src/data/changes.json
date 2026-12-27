@@ -2,6 +2,17 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse",
+        "Core\\Imap\\Folder::fetch",
+        "Core\\Imap\\Folder::search"
+      ],
+      "text": "Reading an Outlook file now checks the `memory` limit before it reads the list of the parts in the file. Before, a request could use more memory than its limit. A file of 4 MB used about 9.7 MB more."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Csv::parse",
         "Core\\Csv::rows"
