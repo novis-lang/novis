@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\FileTransfer::open"
+      ],
+      "text": "An SFTP server can no longer make the memory of the process grow by leaving a key exchange open. The connection now ends after 256 requests from the server that wait for an answer."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\FileTransfer\\Connection::list",
         "Core\\FileTransfer\\Connection::walk",
         "Core\\FileTransfer\\Connection::metadata"

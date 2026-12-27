@@ -173,7 +173,7 @@ impl Channel {
             MSG_GLOBAL_REQUEST => {
                 let _name = r.string()?;
                 if r.boolean()? {
-                    transport.send(vec![MSG_REQUEST_FAILURE])?;
+                    transport.reply(vec![MSG_REQUEST_FAILURE])?;
                 }
                 Ok(())
             }
@@ -186,7 +186,7 @@ impl Channel {
                     .uint32(OPEN_PROHIBITED)
                     .string(b"this client opens no channels for the server")
                     .string(b"");
-                transport.send(w.0)
+                transport.reply(w.0)
             }
             MSG_CHANNEL_OPEN_CONFIRMATION if self.state == State::Opening => {
                 Self::check_recipient(&mut r)?;
@@ -228,7 +228,7 @@ impl Channel {
                 if r.boolean()? {
                     let mut w = Writer::new();
                     w.byte(MSG_CHANNEL_FAILURE).uint32(self.remote_id);
-                    transport.send(w.0)?;
+                    transport.reply(w.0)?;
                 }
                 Ok(())
             }

@@ -40,6 +40,10 @@ const MSG_DEBUG: u8 = 4;
 /// RFC 4253 § 4.2: a version line is at most 255 bytes with its CR LF.
 const MAX_VERSION_LINE: usize = 255;
 
+/// The most replies to the peer's own requests that wait for one key exchange to end. OpenSSH
+/// sends one keep-alive request at a time, so a peer past this leaves the exchange open on purpose.
+const MAX_WAITING_REPLIES: usize = 256;
+
 /// When a connection starts a new key exchange on its own.
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -117,6 +121,8 @@ pub struct Transport {
     strict: bool,
     kex: Option<Kex>,
     queued: VecDeque<Vec<u8>>,
+    /// How many messages in `queued` came from [`Transport::reply`].
+    waiting_replies: usize,
     events: VecDeque<Event>,
     bytes_since_kex: u64,
     keys_since: Instant,
@@ -159,6 +165,7 @@ impl Transport {
             strict: false,
             kex: Some(Kex::default()),
             queued: VecDeque::new(),
+            waiting_replies: 0,
             events: VecDeque::new(),
             bytes_since_kex: 0,
             keys_since: Instant::now(),
@@ -263,6 +270,22 @@ impl Transport {
         }
         self.seal(&payload)?;
         self.rekey_if_due()
+    }
+
+    /// [`Transport::send`] for the reply to a request the peer made. The peer decides how many of
+    /// these there are, and until it sends its own `KEXINIT` it may go on asking, so the replies
+    /// that wait are bounded and one more ends the connection. What the layer above sends is not
+    /// counted, because that layer bounds it.
+    pub(crate) fn reply(&mut self, payload: Vec<u8>) -> Result<(), Error> {
+        if self.phase != Phase::Ready || self.kex.is_some() {
+            if self.waiting_replies == MAX_WAITING_REPLIES {
+                return Err(Error::Protocol(
+                    "the peer sent too many requests during a key exchange".into(),
+                ));
+            }
+            self.waiting_replies += 1;
+        }
+        self.send(payload)
     }
 
     /// Starts a key exchange now, unless one is already running.
@@ -661,6 +684,7 @@ impl Transport {
             self.phase = Phase::Ready;
             self.events.push_back(Event::Ready);
         }
+        self.waiting_replies = 0;
         while let Some(payload) = self.queued.pop_front() {
             self.seal(&payload)?;
         }

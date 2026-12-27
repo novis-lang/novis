@@ -286,6 +286,48 @@ fn a_channel_or_request_the_server_starts_is_refused() {
     assert!(client.is_open());
 }
 
+/// A server that never answers the client's `KEXINIT` may still send requests, and each one that
+/// wants a reply adds a message to what waits for the new keys.
+#[test]
+fn requests_from_a_server_that_leaves_a_rekey_open_end_the_connection() {
+    // CHANNEL_OPEN, GLOBAL_REQUEST with a reply wanted, CHANNEL_REQUEST with a reply wanted.
+    let open = vec![90, 0, 0, 0, 0, 0, 0, 0, 7];
+    let global = vec![80, 0, 0, 0, 0, 1];
+    let request = vec![98, 0, 0, 0, 0, 0, 0, 0, 0, 1];
+    for message in [open, global, request] {
+        let mut account = Account::new("partner");
+        account.password = Some("s3cret".into());
+        let (mut server, pins) = serve(account);
+        let config = Config {
+            rekey_after_bytes: 16 * 1024,
+            ..Config::default()
+        };
+        let mut client = Client::new(config, pins, credentials(Some("s3cret"), None));
+        pump(&mut client, &mut server).unwrap();
+        opened(&mut client, &mut server);
+        // An SSH_MSG_IGNORE takes the client past its threshold. The server never reads the
+        // KEXINIT that follows.
+        let mut ignored = vec![2, 0, 0, 0x40, 0];
+        ignored.resize(ignored.len() + 0x4000, 0);
+        server.send_message(ignored).unwrap();
+        client.feed(&server.take_output()).unwrap();
+        assert!(client.has_output(), "the client started a key exchange");
+        let ended = (0..1_000).find_map(|sent| {
+            server.send_message(message.clone()).unwrap();
+            client
+                .feed(&server.take_output())
+                .err()
+                .map(|error| (sent, error))
+        });
+        let (sent, error) = ended.expect("the client ends the connection");
+        assert_eq!(sent, 256, "message {}", message[0]);
+        assert!(
+            matches!(error, Error::Protocol(ref m) if m.contains("key exchange")),
+            "{error:?}"
+        );
+    }
+}
+
 #[test]
 fn data_larger_than_the_window_flows_both_ways_in_order() {
     let mut account = Account::new("partner");

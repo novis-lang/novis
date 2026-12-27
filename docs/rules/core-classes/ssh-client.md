@@ -58,7 +58,11 @@ read that breaks this ends the connection.
 
 **Bounds.** A packet longer than 256 KiB, OpenSSH's own maximum, is refused when its first four bytes
 are read, before a buffer is made for it. At most 64 KiB is read before the server's version line, as
-`Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2).
+`Core\Imap`'s greeting cap is, and the version line is at most 255 bytes (RFC 4253 § 4.2). At most 256
+replies to the server's own requests wait for one key exchange to end (`MAX_WAITING_REPLIES`), and one
+more ends the connection: a server that never sends its `KEXINIT` could otherwise add a reply per
+request until the call's `timeout`. What the client itself sends is not counted there, because the
+layer above bounds it.
 
 **Sign-in** tries what the block holds in the order `publickey`, then `password`, then
 `keyboard-interactive`, which answers each prompt with the password, since many servers offer only
