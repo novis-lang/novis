@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "`Core\\Mail::send` and `Core\\Mail::preview` now check the `memory` limit before they copy the recipients, the text and the attachments. Before, one attachment from a visitor in many entries could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "tools:cli/nvs-ext-new-and-nvs-ext-build",
         "tools:config/extension-grants-what-a-component-may-reach"
       ],

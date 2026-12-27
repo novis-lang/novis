@@ -1710,14 +1710,23 @@ pub(crate) fn pushed<T>(items: &mut Vec<T>, item: T) {
 
 /// `more` appended to `out`, as [`pushed`] appends to a list.
 pub(crate) fn appended(out: &mut String, more: &str) {
-    if more.len() > out.capacity() - out.len() {
-        afford(grown(out.len(), out.capacity(), more.len()));
-    }
+    roomy(out, more.len());
     out.push_str(more);
 }
 
+/// Room for `more` bytes in `out`, once the request can afford the block it
+/// moves into. [`appended`] is the same with the bytes at hand.
+pub(crate) fn roomy(out: &mut String, more: usize) {
+    if more > out.capacity() - out.len() {
+        afford(grown(out.len(), out.capacity(), more));
+        out.reserve(more);
+    }
+}
+
 /// `text` as an owned string, once the request can afford its bytes.
-fn copied(text: &str) -> String {
+///
+/// Like every caller of [`afford`], it runs under [`caught`].
+pub(crate) fn copied(text: &str) -> String {
     if !text.is_empty() {
         afford(text.len());
     }
@@ -1929,6 +1938,8 @@ struct OverLimit;
 /// A [`Fault::Fatal`] naming `member` when the tree would pass the limit.
 /// [`nvs_runtime::run_helper`] reports the breach in its place.
 pub(crate) fn bounded(document: &str, member: &str) -> Result<Parsed, Fault> {
+    // The tokenizer reads a copy of the document.
+    nvs_runtime::affordable(Some(document.len().max(1)), member)?;
     caught(None, || parse(document), member)
 }
 
@@ -1944,6 +1955,8 @@ pub(crate) fn bounded_polled(
     document: &str,
     member: &str,
 ) -> Result<Parsed, Fault> {
+    // The tokenizer reads a copy of the document.
+    nvs_runtime::affordable(Some(document.len().max(1)), member)?;
     caught(Some(ctx), || parsed(Some(ctx), document), member)
 }
 

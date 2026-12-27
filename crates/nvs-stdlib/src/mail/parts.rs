@@ -15,13 +15,14 @@
 //! attachment is used. Either miss is a mail that shows a broken image or a stray file, so both
 //! throw where they can still be fixed.
 //!
-//! [`read_html`] walks the WHATWG parse [`crate::html::parse`] gives, so the plain text a
+//! [`read_html`] walks the WHATWG parse [`crate::html::bounded_polled`] gives, so the plain text a
 //! `Core\Html\Markup` body gets is built from the same tree a browser would build.
 
 use std::collections::HashSet;
 
 use nvs_runtime::{Ctx, Fault, NvsStr, Value};
 
+use crate::html::{appended, copied, pushed, roomy};
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreOption, CoreTy, ErrorDoc, MethodDoc, ParamDoc,
     Qual, TextOrigin,
@@ -486,6 +487,13 @@ pub(super) fn name_of(name: &str, member: &str) -> Result<String, Fault> {
 ///
 /// A catchable `RuntimeError` for anything else, such as a parameter after a `;`.
 pub(super) fn type_of(written: &str, member: &str) -> Result<String, Fault> {
+    // A text over the limit is not copied into the error.
+    if written.len() > LONGEST_TYPE {
+        return Err(Fault::thrown(format!(
+            "{member}: a text of {} bytes is not a media type. Write one such as `image/png`.",
+            written.len()
+        )));
+    }
     type_name(written).ok_or_else(|| {
         Fault::thrown(format!(
             "{member}: {written:?} is not a media type. Write one such as `image/png`."
@@ -672,7 +680,8 @@ nvs_runtime::nvs_helper! {
 /// # Errors
 ///
 /// A [`Fault::fatal`] for a value that is not an attachment, which the option's type rules out,
-/// and [`name_of`]'s and [`type_of`]'s refusals.
+/// [`name_of`]'s and [`type_of`]'s refusals, and the memory limit's `FATAL`. One attachment may be
+/// in many entries of the list, so each copy asks for its own bytes.
 pub(super) fn part_of(value: Value, member: &str) -> Result<Part, Fault> {
     let object = crate::instance::receiver(value, &ATTACHMENT, "attachments")?;
     let name = crate::instance::slot(object, NAME_SLOT);
@@ -692,13 +701,17 @@ pub(super) fn part_of(value: Value, member: &str) -> Result<Part, Fault> {
             "{member} expected a name, a type and bytes in a `{ATTACHMENT_NAME}`"
         )));
     };
+    let content_id = crate::instance::slot(object, CONTENT_ID_SLOT);
+    let content_id = content_id.as_text();
+    let size = [name.len(), media_type.len(), content_id.map_or(0, str::len)]
+        .into_iter()
+        .fold(data.len(), usize::saturating_add);
+    nvs_runtime::affordable(Some(size), member)?;
     Ok(Part {
         name: name_of(name, member)?,
         media_type: type_of(media_type, member)?,
         data: data.to_vec(),
-        content_id: crate::instance::slot(object, CONTENT_ID_SLOT)
-            .as_text()
-            .map(str::to_owned),
+        content_id: content_id.map(str::to_owned),
     })
 }
 
@@ -733,6 +746,15 @@ pub(super) fn parameter(key: &str, value: &str) -> String {
 /// sets of borrowed names for the length of the call, and no memory for a
 /// message with neither.
 pub(super) fn check_cids(used: &[String], parts: &[Part], member: &str) -> Result<(), Fault> {
+    // A set has at most 16/7 places per name while it grows by doubling, and half as many in the
+    // table it leaves. A place is a name and one byte.
+    let names = used.len().saturating_add(parts.len());
+    if names > 0 {
+        nvs_runtime::affordable(
+            Some(names.saturating_mul(4 * (size_of::<&str>() + 1))),
+            member,
+        )?;
+    }
     let inline: HashSet<&str> = parts
         .iter()
         .filter_map(|part| part.content_id.as_deref())
@@ -824,6 +846,9 @@ struct Line {
 }
 
 /// The plain text being written while [`read_html`] walks the tree.
+///
+/// The text may be many times longer than the HTML: a list item indents its text by the lists
+/// around it. So each growth asks the memory limit first, through [`appended`] and [`pushed`].
 #[derive(Default)]
 struct Plain {
     /// The lines finished so far.
@@ -852,6 +877,8 @@ impl Plain {
         if self.hidden > 0 {
             return;
         }
+        // The line takes at most `text`, so its room is asked for once.
+        roomy(&mut self.line, text.len());
         if self.pre > 0 {
             for ch in text.chars() {
                 match ch {
@@ -875,25 +902,32 @@ impl Plain {
 
     /// Ends the current line. A line with no text is dropped, unless `keep` (inside `<pre>`).
     fn finish(&mut self, keep: bool) {
-        let text = self.line.trim_end().to_owned();
-        self.line.clear();
         let hang = std::mem::take(&mut self.hang);
-        if text.trim().is_empty() && !keep {
+        if self.line.trim().is_empty() && !keep {
+            self.line.clear();
             return;
         }
+        let text = copied(self.line.trim_end());
+        self.line.clear();
         if self.gap && !self.lines.is_empty() {
-            self.lines.push(Line {
-                text: String::new(),
-                hang: 0,
-                pre: false,
-            });
+            pushed(
+                &mut self.lines,
+                Line {
+                    text: String::new(),
+                    hang: 0,
+                    pre: false,
+                },
+            );
         }
         self.gap = false;
-        self.lines.push(Line {
-            text,
-            hang,
-            pre: self.pre > 0,
-        });
+        pushed(
+            &mut self.lines,
+            Line {
+                text,
+                hang,
+                pre: self.pre > 0,
+            },
+        );
     }
 
     /// A block starts or ends: the line ends, and a blank line goes before the next one.
@@ -937,7 +971,7 @@ impl Plain {
             }
             "tr" => {
                 self.finish(false);
-                self.cells.push(0);
+                pushed(&mut self.cells, 0);
             }
             "td" | "th" => {
                 if let Some(count) = self.cells.last_mut() {
@@ -954,7 +988,7 @@ impl Plain {
                     self.text(alt);
                 }
             }
-            "a" => self.links.push((self.line.len(), self.lines.len())),
+            "a" => pushed(&mut self.links, (self.line.len(), self.lines.len())),
             _ => {}
         }
     }
@@ -1001,12 +1035,11 @@ impl Plain {
         let Some(href) = attribute(element, "href").map(str::trim) else {
             return;
         };
-        let lower = href.to_ascii_lowercase();
-        if href.is_empty()
-            || href.starts_with('#')
-            || lower.starts_with("cid:")
-            || lower.starts_with("javascript:")
-        {
+        let starts = |scheme: &str| {
+            href.get(..scheme.len())
+                .is_some_and(|start| start.eq_ignore_ascii_case(scheme))
+        };
+        if href.is_empty() || href.starts_with('#') || starts("cid:") || starts("javascript:") {
             return;
         }
         let label = if self.lines.len() == count {
@@ -1025,7 +1058,7 @@ impl Plain {
             self.line.push(' ');
         }
         self.line.push('(');
-        self.line.push_str(href);
+        appended(&mut self.line, href);
         self.line.push(')');
     }
 
@@ -1034,43 +1067,45 @@ impl Plain {
         self.finish(false);
         let mut out = String::new();
         for line in &self.lines {
-            for piece in wrapped(line) {
-                out.push_str(&piece);
-                out.push('\n');
-            }
+            wrap(line, &mut out);
         }
         out
     }
 }
 
-/// `line` broken at spaces into lines of at most [`WIDTH`] characters. A continuation line starts
-/// with the line's hang in spaces. A word wider than that stays whole.
-fn wrapped(line: &Line) -> Vec<String> {
+/// `line` onto `out`, broken at spaces into lines of at most [`WIDTH`] characters that each end
+/// with `\n`. A continuation line starts with the line's hang in spaces. A word wider than that
+/// stays whole.
+fn wrap(line: &Line, out: &mut String) {
     if line.pre || line.text.chars().count() <= WIDTH {
-        return vec![line.text.clone()];
+        appended(out, &line.text);
+        appended(out, "\n");
+        return;
     }
-    let mut out = Vec::new();
-    let mut current = String::new();
+    // Where the line being written starts in `out`.
+    let mut start = out.len();
     let mut width = 0;
     let indent = " ".repeat(line.hang);
     for word in line.text.split(' ').filter(|word| !word.is_empty()) {
         let size = word.chars().count();
-        if width > 0 && width + 1 + size > WIDTH && current.trim().len() > line.hang {
-            out.push(std::mem::take(&mut current));
-            current.push_str(&indent);
+        if width > 0 && width + 1 + size > WIDTH && out[start..].trim().len() > line.hang {
+            appended(out, "\n");
+            start = out.len();
+            appended(out, &indent);
             width = line.hang;
         }
-        if width > 0 && !current.ends_with(' ') {
-            current.push(' ');
+        if width > 0 && !out[start..].ends_with(' ') {
+            appended(out, " ");
             width += 1;
         }
-        current.push_str(word);
+        appended(out, word);
         width += size;
     }
-    if !current.trim().is_empty() {
-        out.push(current);
+    if out[start..].trim().is_empty() {
+        out.truncate(start);
+    } else {
+        appended(out, "\n");
     }
-    out
 }
 
 /// The value of `element`'s attribute `name`.
@@ -1084,7 +1119,8 @@ fn attribute<'a>(element: &'a Parsed, name: &str) -> Option<&'a str> {
 
 /// Every `cid:` URL inside CSS text, such as `url(cid:…)`, added to `found` without `cid:`.
 fn css_cids(css: &str, found: &mut Vec<String>) {
-    let lower = css.to_ascii_lowercase();
+    let mut lower = copied(css);
+    lower.make_ascii_lowercase();
     let mut from = 0;
     while let Some(at) = lower[from..].find("cid:") {
         let start = from + at + 4;
@@ -1092,7 +1128,7 @@ fn css_cids(css: &str, found: &mut Vec<String>) {
             .find(|ch: char| ch == ')' || ch == '"' || ch == '\'' || ch.is_whitespace())
             .map_or(css.len(), |len| start + len);
         if end > start {
-            found.push(css[start..end].to_owned());
+            pushed(found, copied(&css[start..end]));
         }
         from = end.max(start);
     }
@@ -1111,12 +1147,22 @@ fn css_cids(css: &str, found: &mut Vec<String>) {
 /// The same walk notes what [`super::css`] needs: a `<style>` element, a stylesheet `<link>` and
 /// the deepest nesting. Inlining moves CSS into `style` attributes and nothing else, so the plain
 /// text and the `cid:` URLs read here are the same as those of the inlined HTML.
-pub(super) fn read_html(html: &str) -> Html {
+///
+/// # Errors
+///
+/// The `FATAL` of the request's time or memory limit.
+pub(super) fn read_html(ctx: &Ctx, html: &str, member: &str) -> Result<Html, Fault> {
+    let tree = crate::html::bounded_polled(ctx, html, member)?;
+    crate::html::caught(Some(ctx), || read_tree(tree), member)
+}
+
+/// [`read_html`] of the parsed document. Each growth asks the memory limit, so it runs under
+/// [`crate::html::caught`].
+fn read_tree(tree: Parsed) -> Html {
     enum Step<'a> {
         Enter(&'a Parsed, usize),
         Leave(&'a Parsed),
     }
-    let tree = crate::html::parse(html);
     let mut plain = Plain::default();
     let mut cids = Vec::new();
     let (mut styled, mut linked, mut depth) = (false, false, 0);
@@ -1131,7 +1177,7 @@ pub(super) fn read_html(html: &str) -> Html {
                     for (key, value) in &node.attributes {
                         let value = value.trim();
                         if value.len() > 4 && value[..4].eq_ignore_ascii_case("cid:") {
-                            cids.push(value[4..].to_owned());
+                            pushed(&mut cids, copied(&value[4..]));
                         } else if key.eq_ignore_ascii_case("style") {
                             css_cids(value, &mut cids);
                         }
@@ -1146,20 +1192,16 @@ pub(super) fn read_html(html: &str) -> Html {
                         linked = true;
                     }
                     plain.enter(node);
-                    stack.push(Step::Leave(node));
-                    stack.extend(
-                        node.children
-                            .iter()
-                            .rev()
-                            .map(|child| Step::Enter(child, level)),
-                    );
+                    pushed(&mut stack, Step::Leave(node));
+                    for child in node.children.iter().rev() {
+                        pushed(&mut stack, Step::Enter(child, level));
+                    }
                 }
-                Kind::Document => stack.extend(
-                    node.children
-                        .iter()
-                        .rev()
-                        .map(|child| Step::Enter(child, level)),
-                ),
+                Kind::Document => {
+                    for child in node.children.iter().rev() {
+                        pushed(&mut stack, Step::Enter(child, level));
+                    }
+                }
                 Kind::Comment | Kind::ProcessingInstruction => {}
             },
             Step::Leave(node) => plain.leave(node),
@@ -1188,6 +1230,11 @@ fn stylesheet_link(link: &Parsed) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// [`super::read_html`] with no memory limit.
+    fn read_html(html: &str) -> Html {
+        super::read_html(&Ctx::buffered(), html, "send").expect("no limit")
+    }
 
     /// A part with the given name and Content-ID, and no bytes.
     fn part(name: &str, content_id: Option<&str>) -> Part {

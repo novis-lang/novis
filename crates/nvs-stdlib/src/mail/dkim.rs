@@ -23,7 +23,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use nvs_config::mail::{DkimAlgorithm, dkim_key, dkim_key_stamp, dkim_key_text};
 use nvs_runtime::{Ctx, Fault, ThrownClass};
-use ring::digest::{SHA256, digest};
+use ring::digest::{Context, Digest, SHA256, digest};
 use ring::signature::{Ed25519KeyPair, RSA_PKCS1_SHA256, RsaKeyPair};
 
 use super::configured;
@@ -212,7 +212,9 @@ fn key_at(path: &Path) -> Result<Arc<Key>, (ThrownClass, String)> {
 ///
 /// # Errors
 ///
-/// A catchable `RuntimeError` when `ring` cannot sign, which a key it parsed does not do.
+/// A catchable `RuntimeError` when `ring` cannot sign, which a key it parsed does not do, and the
+/// memory limit's `FATAL`. **What it spends:** a second copy of the message, and up to four of its
+/// header lines.
 pub(super) fn sign(
     signer: &Signer,
     message: &str,
@@ -220,6 +222,7 @@ pub(super) fn sign(
     member: &str,
 ) -> Result<String, Fault> {
     let (head, body) = split(message);
+    nvs_runtime::affordable(Some(head.len().saturating_mul(4)), member)?;
     let fields = fields(head);
     let mut signed = Vec::new();
     let mut data = String::new();
@@ -233,7 +236,7 @@ pub(super) fn sign(
             data.push_str(&relaxed_header(field.name, field.value));
         }
     }
-    let body_hash = STANDARD.encode(digest(&SHA256, relaxed_body(body).as_bytes()));
+    let body_hash = STANDARD.encode(body_digest(body));
     let seconds = now
         .duration_since(UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());
@@ -276,7 +279,12 @@ pub(super) fn sign(
         .map(|chunk| std::str::from_utf8(chunk).unwrap_or_default())
         .collect::<Vec<_>>()
         .join("\r\n\t");
-    Ok(format!("DKIM-Signature: {value}{folded}\r\n{message}"))
+    let header = format!("DKIM-Signature: {value}{folded}\r\n");
+    let size = header.len().saturating_add(message.len());
+    let mut out = String::with_capacity(nvs_runtime::affordable(Some(size), member)?);
+    out.push_str(&header);
+    out.push_str(message);
+    Ok(out)
 }
 
 /// The header block of `message` and its body, split at the first empty line. The header block
@@ -327,47 +335,57 @@ pub(super) fn relaxed_header(name: &str, value: &str) -> String {
 
 /// `text` with every run of spaces and tabs one space, and none at either end.
 fn collapsed(text: &str) -> String {
-    text.split([' ', '\t'])
-        .filter(|piece| !piece.is_empty())
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// A body in RFC 6376's relaxed form: every run of spaces and tabs one space, none at a line's
-/// end, no empty line at the end, and a `\r\n` after the last line. An empty body stays empty.
-pub(super) fn relaxed_body(body: &str) -> String {
-    let mut lines: Vec<String> = body
-        .split("\r\n")
-        .map(|line| {
-            let mut out = String::with_capacity(line.len());
-            let mut space = false;
-            for each in line.chars() {
-                if each == ' ' || each == '\t' {
-                    space = true;
-                } else {
-                    if space {
-                        out.push(' ');
-                        space = false;
-                    }
-                    out.push(each);
-                }
-            }
-            out
-        })
-        .collect();
-    while lines.last().is_some_and(String::is_empty) {
-        lines.pop();
-    }
-    let mut out = String::with_capacity(body.len());
-    for line in lines {
-        out.push_str(&line);
-        out.push_str("\r\n");
+    let mut out = String::with_capacity(text.len());
+    for piece in text.split([' ', '\t']).filter(|piece| !piece.is_empty()) {
+        if !out.is_empty() {
+            out.push(' ');
+        }
+        out.push_str(piece);
     }
     out
 }
 
+/// The SHA-256 of `body` in the form [`relaxed_body`] gives.
+fn body_digest(body: &str) -> Digest {
+    let mut hash = Context::new(&SHA256);
+    relaxed_body(body, |piece| hash.update(piece.as_bytes()));
+    hash.finish()
+}
+
+/// A body in RFC 6376's relaxed form, given to `emit` piece by piece: every run of spaces and
+/// tabs one space, none at a line's end, no empty line at the end, and a `\r\n` after the last
+/// line. An empty body stays empty. It copies nothing.
+fn relaxed_body(body: &str, mut emit: impl FnMut(&str)) {
+    // The empty lines since the last line with text, which count only when another one follows.
+    let mut empty = 0_usize;
+    for line in body.split("\r\n") {
+        let mut written = false;
+        for (index, piece) in line.split([' ', '\t']).enumerate() {
+            if piece.is_empty() {
+                continue;
+            }
+            if !written {
+                for _ in 0..std::mem::take(&mut empty) {
+                    emit("\r\n");
+                }
+                written = true;
+            }
+            // Every piece but the first of a line has a space or a tab before it.
+            if index > 0 {
+                emit(" ");
+            }
+            emit(piece);
+        }
+        if written {
+            emit("\r\n");
+        } else {
+            empty += 1;
+        }
+    }
+}
+
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use ring::signature::{
         ED25519, KeyPair as _, RSA_PKCS1_1024_8192_SHA256_FOR_LEGACY_USE_ONLY,
         RSA_PKCS1_2048_8192_SHA256, UnparsedPublicKey, VerificationAlgorithm,
@@ -411,6 +429,15 @@ fhtfMgPTO3Qo9MxMkrEYuNNR
 MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
 -----END PRIVATE KEY-----
 ";
+
+    /// A signer of `example.com` with [`ED25519_KEY`].
+    pub(in crate::mail) fn signer() -> Signer {
+        Signer {
+            key: Arc::new(Key::of(ED25519_KEY).unwrap()),
+            selector: "s".to_owned(),
+            domain: "example.com".to_owned(),
+        }
+    }
 
     /// The message of RFC 8463's Appendix A.3, without its signatures.
     const RFC_8463_MESSAGE: &str = "From: Joe SixPack <joe@football.example.com>\r\n\
@@ -474,7 +501,7 @@ MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
         let tags = tags(signed);
         let (head, body) = split(signed);
         let fields = fields(head);
-        let body_hash = STANDARD.encode(digest(&SHA256, relaxed_body(body).as_bytes()));
+        let body_hash = STANDARD.encode(body_digest(body));
         assert_eq!(tags["bh"], body_hash, "the body hash");
 
         let mut data = String::new();
@@ -529,10 +556,16 @@ MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
             .map(|field| relaxed_header(field.name, field.value))
             .collect();
         assert_eq!(canonical, "a:X\r\nb:Y Z\r\n");
-        assert_eq!(relaxed_body(body), " C\r\nD E\r\n");
-        assert_eq!(relaxed_body(""), "");
-        assert_eq!(relaxed_body("\r\n\r\n"), "");
-        assert_eq!(relaxed_body("last line"), "last line\r\n");
+        let relaxed = |body: &str| {
+            let mut out = String::new();
+            relaxed_body(body, |piece| out.push_str(piece));
+            out
+        };
+        assert_eq!(relaxed(body), " C\r\nD E\r\n");
+        assert_eq!(relaxed(""), "");
+        assert_eq!(relaxed("\r\n\r\n"), "");
+        assert_eq!(relaxed("last line"), "last line\r\n");
+        assert_eq!(relaxed("a\r\n \t\r\n\r\nb \r\n\r\n"), "a\r\n\r\n\r\nb\r\n");
     }
 
     /// Both signatures of RFC 8463's Appendix A verify through this module's canonicalization, and
@@ -627,7 +660,7 @@ MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
         // A changed body no longer matches the body hash the signature covers.
         let tampered = signed.replace("SGVsbG8u", "SGVsbG8h");
         let (_, body) = split(&tampered);
-        let hash = STANDARD.encode(digest(&SHA256, relaxed_body(body).as_bytes()));
+        let hash = STANDARD.encode(body_digest(body));
         assert_ne!(tags["bh"], hash);
     }
 
@@ -639,11 +672,7 @@ MC4CAQAwBQYDK2VwBCIEIJ1hsZ3v/VpguoRK9JLsLMREScVpezJpGXA7rAMcrn9g
     )]
     #[test]
     fn the_signed_headers_are_the_fixed_list() {
-        let signer = Signer {
-            key: Arc::new(Key::of(ED25519_KEY).unwrap()),
-            selector: "s".to_owned(),
-            domain: "example.com".to_owned(),
-        };
+        let signer = signer();
         let signed = sign(&signer, &composed(), SystemTime::now(), "test").unwrap();
         assert_eq!(
             tags(&signed)["h"],

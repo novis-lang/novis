@@ -46,8 +46,9 @@ use css_inline::{InlineError, MAX_SELECTOR_DEPTH, MAX_TREE_DEPTH};
 use nvs_runtime::{Ctx, Fault, NvsArray, Value};
 
 use super::parts::Html;
+use crate::html::{appended, copied, pushed};
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, TextOrigin};
-use crate::xml::Kind;
+use crate::xml::{Kind, Parsed};
 
 /// The deepest element nesting an HTML body with a `<style>` element may have. `css-inline`
 /// writes its result with one native frame per level, and no mail a person writes is half this
@@ -72,6 +73,7 @@ pub(super) fn inline(ctx: &Ctx, html: &str, read: &Html, member: &str) -> Result
         return Err(Fault::thrown(format!("{member}: {LINK_FIX}")));
     }
     if !read.styled {
+        nvs_runtime::affordable(Some(html.len()), member)?;
         return Ok(html.to_owned());
     }
     if read.depth > DEPTH {
@@ -167,32 +169,43 @@ pub(super) struct Report {
 }
 
 /// The [`Report`] of `html`, which [`inline`] has written.
-pub(super) fn report(html: &str) -> Report {
-    let tree = crate::html::parse(html);
+///
+/// # Errors
+///
+/// The `FATAL` of the request's time or memory limit.
+pub(super) fn report(ctx: &Ctx, html: &str, member: &str) -> Result<Report, Fault> {
+    let tree = crate::html::bounded_polled(ctx, html, member)?;
+    crate::html::caught(Some(ctx), || report_of(&tree), member)
+}
+
+/// The [`Report`] of a parsed document. Each list and each copy asks the memory limit before it
+/// grows, so it runs under [`crate::html::caught`].
+fn report_of(tree: &Parsed) -> Report {
     let mut report = Report::default();
-    let mut stack = vec![&tree];
+    let mut stack = vec![tree];
     while let Some(node) = stack.pop() {
         if node.kind == Kind::Element && node.name == "style" {
-            let css: String = node
-                .children
-                .iter()
-                .map(|child| child.text.as_str())
-                .collect();
+            let mut css = String::new();
+            for child in &node.children {
+                appended(&mut css, &child.text);
+            }
             for rule in rules(&css) {
-                if unused(&rule) {
-                    report.unused.push(rule.clone());
+                if unused(rule) {
+                    pushed(&mut report.unused, copied(rule));
                 }
-                report.kept.push(rule);
+                pushed(&mut report.kept, copied(rule));
             }
         }
-        stack.extend(node.children.iter().rev());
+        for child in node.children.iter().rev() {
+            pushed(&mut stack, child);
+        }
     }
     report
 }
 
 /// The top-level rules of a style sheet, each trimmed: a block rule to its closing `}`, and a
 /// statement such as `@import` to its `;`. Strings and comments are skipped as a CSS reader does.
-fn rules(css: &str) -> Vec<String> {
+fn rules(css: &str) -> Vec<&str> {
     let bytes = css.as_bytes();
     let mut found = Vec::new();
     let (mut start, mut depth, mut at) = (0, 0_usize, 0);
@@ -232,10 +245,10 @@ fn rules(css: &str) -> Vec<String> {
 }
 
 /// `rule`, trimmed, onto `found` when anything is left.
-fn push_rule(rule: &str, found: &mut Vec<String>) {
+fn push_rule<'a>(rule: &'a str, found: &mut Vec<&'a str>) {
     let rule = rule.trim();
     if !rule.is_empty() {
-        found.push(rule.to_owned());
+        pushed(found, rule);
     }
 }
 
@@ -376,8 +389,20 @@ const UNUSED_DOC: MethodDoc = MethodDoc {
 };
 
 /// A `Core\Mail\Preview` of `html`, `text` and `html`'s [`Report`].
-pub(super) fn preview(html: Option<&str>, text: &str) -> Value {
-    let report = html.map(report).unwrap_or_default();
+///
+/// # Errors
+///
+/// [`report`]'s.
+pub(super) fn preview(
+    ctx: &Ctx,
+    html: Option<&str>,
+    text: &str,
+    member: &str,
+) -> Result<Value, Fault> {
+    let report = match html {
+        Some(html) => report(ctx, html, member)?,
+        None => Report::default(),
+    };
     let list = |rules: &[String]| {
         let mut out = NvsArray::new();
         for rule in rules {
@@ -385,7 +410,7 @@ pub(super) fn preview(html: Option<&str>, text: &str) -> Value {
         }
         Value::array(out)
     };
-    crate::instance::build(
+    Ok(crate::instance::build(
         &PREVIEW,
         [
             html.map_or_else(Value::null, |html| {
@@ -395,7 +420,7 @@ pub(super) fn preview(html: Option<&str>, text: &str) -> Value {
             list(&report.kept),
             list(&report.unused),
         ],
-    )
+    ))
 }
 
 nvs_runtime::nvs_helper! {
@@ -449,7 +474,16 @@ pub(super) const HELPERS: [nvs_runtime::Helper; 4] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mail::parts::read_html;
+
+    /// What `send` reads out of `html`, with no memory limit.
+    fn read_html(html: &str) -> Html {
+        crate::mail::parts::read_html(&Ctx::buffered(), html, "send").expect("no limit")
+    }
+
+    /// [`super::report`] with no memory limit.
+    fn report(html: &str) -> Report {
+        super::report(&Ctx::buffered(), html, "send").expect("no limit")
+    }
 
     /// `html` as `send` sends it.
     fn inlined(html: &str) -> String {

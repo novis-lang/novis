@@ -75,10 +75,15 @@ pub(super) fn bounce_sender(
         return Ok(return_path.to_owned());
     };
     if !is_bounce_tag(tag) {
+        // A tag over the limit is not copied into the error.
+        let what = if tag.len() > BOUNCE_TAG_CEILING {
+            format!("has {} bytes", tag.len())
+        } else {
+            format!("is `{}`", tag.escape_debug())
+        };
         return Err(Fault::thrown(format!(
-            "{member}: `bounceTag` is `{}`. A bounce tag has 1 to {BOUNCE_TAG_CEILING} letters, \
-             digits, dots, underscores or hyphens.",
-            tag.escape_debug()
+            "{member}: `bounceTag` {what}. A bounce tag has 1 to {BOUNCE_TAG_CEILING} letters, \
+             digits, dots, underscores or hyphens."
         )));
     }
     // `return_path` came through `address_of`, so it has exactly one `@`.

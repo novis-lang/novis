@@ -59,6 +59,11 @@ pub(super) fn address_of(text: &str, what: &str, member: &str) -> Result<String,
     if text.is_empty() {
         return refuse("it is empty");
     }
+    // Checked before the text is copied. A character is at most 4 bytes and is at least one byte
+    // of the punycode form, so no text this long has a form that fits.
+    if text.len() > LONGEST_ADDRESS * 4 {
+        return refuse("it is longer than 254 bytes");
+    }
     if text.chars().any(|c| {
         crate::printable::unprintable(c)
             || u8::try_from(c).is_ok_and(|b| NOT_IN_AN_ADDRESS.contains(&b))
@@ -203,13 +208,21 @@ const LONGEST_MESSAGE_ID: usize = 250;
 /// [`LONGEST_MESSAGE_ID`], one with a byte [`NOT_IN_A_MESSAGE_ID`] names or a byte outside
 /// printable ASCII, and one that is not `local@domain` with a single `@`.
 pub(super) fn message_id_of(text: &str, what: &str, member: &str) -> Result<String, Fault> {
+    // A text over the limit is not copied into the error.
+    if text.len() > LONGEST_MESSAGE_ID {
+        return Err(Fault::thrown(format!(
+            "{member}: `{what}` takes message ids, and a text of {} bytes is not one. A message \
+             id has 1 to 250 characters. Pass the id `send` returned, without angle brackets.",
+            text.len()
+        )));
+    }
     let refuse = |why: &str| {
         Err(Fault::thrown(format!(
             "{member}: `{what}` takes message ids, and `{text}` is not one. {why} Pass the id \
              `send` returned, without angle brackets."
         )))
     };
-    if text.is_empty() || text.len() > LONGEST_MESSAGE_ID {
+    if text.is_empty() {
         return refuse("A message id has 1 to 250 characters.");
     }
     if text
@@ -333,24 +346,40 @@ fn address_line(name: &str, mailboxes: &[Mailbox]) -> String {
     format!("{name}: {folded}\r\n")
 }
 
-/// `bytes` as base64, wrapped at 76 columns with CRLF, which is the transfer
-/// encoding both body parts use.
+/// The bytes on one line of [`push_encoded`], which are [`ENCODED_LINE`] characters.
+const LINE_BYTES: usize = 57;
+
+/// The base64 characters on one line, which RFC 2045 § 6.8 limits to 76.
+const ENCODED_LINE: usize = LINE_BYTES / 3 * 4;
+
+/// The bytes [`push_encoded`] writes for `len` bytes.
+fn encoded_len(len: usize) -> usize {
+    let raw = len.div_ceil(3).saturating_mul(4);
+    raw.saturating_add(raw.div_ceil(ENCODED_LINE).saturating_mul(2))
+        .saturating_add(2)
+}
+
+/// `bytes` as base64 onto `out`, wrapped at 76 columns with CRLF, which is the
+/// transfer encoding every part uses.
 ///
 /// Base64 for every body rather than quoted-printable for some of them: it is
 /// one path instead of two, it cannot produce a line that is a lone `.` — so
 /// there is no dot-stuffing rule for a later reader to get wrong — and it holds
 /// UTF-8 without a second question about which bytes needed escaping.
-fn body_encoded(bytes: &[u8]) -> String {
-    let raw = STANDARD.encode(bytes);
-    let mut out = String::with_capacity(raw.len() + raw.len() / 76 * 2 + 2);
-    for (index, chunk) in raw.as_bytes().chunks(76).enumerate() {
+///
+/// Each line is encoded on the stack and copied once, so a part is never in
+/// memory a second time beside the message.
+fn push_encoded(out: &mut String, bytes: &[u8]) {
+    let mut line = [0_u8; ENCODED_LINE];
+    for (index, chunk) in bytes.chunks(LINE_BYTES).enumerate() {
         if index > 0 {
             out.push_str("\r\n");
         }
-        out.push_str(std::str::from_utf8(chunk).unwrap_or_default());
+        // `line` has room for a whole chunk, and base64 is ASCII, so neither step fails.
+        let written = STANDARD.encode_slice(chunk, &mut line).unwrap_or(0);
+        out.push_str(std::str::from_utf8(&line[..written]).unwrap_or_default());
     }
     out.push_str("\r\n");
-    out
 }
 
 /// `now` as RFC 5322 writes a date, in UTC.
@@ -417,7 +446,58 @@ pub(super) struct Headers<'a> {
     pub now: SystemTime,
 }
 
+/// An upper bound of the bytes a header writes for `text`. An encoded word is 71 bytes with its
+/// fold for [`WORD_BYTES`] bytes of text, and its first word is never shorter than that.
+fn header_len(text: &str) -> usize {
+    text.len().saturating_mul(2).saturating_add(LINE)
+}
+
+/// An upper bound of the bytes the header lines of a message take.
+fn head_len(headers: &Headers<'_>) -> usize {
+    let mailboxes = headers
+        .to
+        .iter()
+        .chain(headers.cc)
+        .chain(headers.reply_to)
+        .map(|each| {
+            // The address with its brackets, comma and fold.
+            let address = each.address.len().saturating_add(8);
+            each.name
+                .as_deref()
+                .map_or(address, |name| address.saturating_add(header_len(name)))
+        });
+    let ids = headers.references.iter().map(|id| id.len() + 5);
+    // 2 KiB is for the lines whose length has a limit: the date, the ids, `From` without its
+    // name, the unsubscribe URL and the fixed text.
+    mailboxes
+        .chain(ids)
+        .fold(2 << 10, usize::saturating_add)
+        .saturating_add(header_len(headers.subject))
+        .saturating_add(headers.from_name.map_or(0, header_len))
+}
+
+/// An upper bound of the bytes [`push_entity`] writes for `body`.
+fn entity_len(body: &Body<'_>) -> usize {
+    // 1 KiB is for the header lines of the texts and the delimiters around them.
+    let texts = encoded_len(body.text.len())
+        .saturating_add(body.html.map_or(0, |html| encoded_len(html.len())))
+        .saturating_add(1 << 10);
+    body.attachments.iter().fold(texts, |sum, part| {
+        // The name is written twice, and RFC 2231 writes a byte as three. 256 bytes are for the
+        // names of the header lines and the delimiter.
+        sum.saturating_add(encoded_len(part.data.len()))
+            .saturating_add(part.name.len().saturating_mul(6))
+            .saturating_add(part.media_type.len())
+            .saturating_add(part.content_id.as_ref().map_or(0, String::len))
+            .saturating_add(256)
+    })
+}
+
 /// The message `DATA` carries — every header this class writes, then the body.
+///
+/// The whole message is one buffer, allocated once at its full size, and the memory limit is
+/// asked for it first. **What it spends:** about 1.37 times the body and the attachments, until
+/// the message is sent.
 ///
 /// The **only** place a `\r\n` is produced. Every value reaching it has been
 /// through [`subject_line`], [`mailbox`], [`address_of`], [`message_id_of`] or
@@ -426,8 +506,25 @@ pub(super) struct Headers<'a> {
 ///
 /// `Auto-Submitted: auto-generated` (RFC 3834) tells an out-of-office responder not to answer.
 /// It is on unless the program turns it off for mail a person wrote.
-pub(super) fn compose(headers: &Headers<'_>, body: &Body<'_>) -> String {
-    let mut out = String::new();
+///
+/// # Errors
+///
+/// The memory limit's `FATAL` for a message the request cannot afford.
+pub(super) fn compose(
+    headers: &Headers<'_>,
+    body: &Body<'_>,
+    member: &str,
+) -> Result<String, Fault> {
+    let head = head_len(headers);
+    let room = head.saturating_add(entity_len(body));
+    // A header line is built as a list, joined, folded and then copied into the message. The list
+    // has one `String` per recipient or id.
+    let entries = headers.to.len() + headers.cc.len() + headers.references.len();
+    let built = head
+        .saturating_mul(3)
+        .saturating_add(entries.saturating_mul(size_of::<String>()));
+    nvs_runtime::affordable(Some(room.saturating_add(built)), member)?;
+    let mut out = String::with_capacity(room);
     out.push_str(&format!("Date: {}\r\n", rfc5322_date(headers.now)));
     out.push_str(&format!("Message-ID: <{}>\r\n", headers.message_id));
     let from = Mailbox {
@@ -466,8 +563,9 @@ pub(super) fn compose(headers: &Headers<'_>, body: &Body<'_>) -> String {
         out.push_str("Auto-Submitted: auto-generated\r\n");
     }
     out.push_str("MIME-Version: 1.0\r\n");
-    out.push_str(&entity(body));
-    out
+    push_entity(&mut out, body);
+    debug_assert!(out.len() <= room, "{} bytes in {room}", out.len());
+    Ok(out)
 }
 
 /// What a message says after its headers: the text, the HTML, and the attachments.
@@ -501,66 +599,82 @@ const RELATED: &str = "nvs-related-boundary";
 /// See [`MIXED`].
 const ALTERNATIVE: &str = "nvs-alternative-boundary";
 
-/// The body as nested MIME entities, starting with its `Content-Type` header.
+/// The body as nested MIME entities onto `out`, starting with its `Content-Type` header.
 ///
 /// `multipart/mixed` holds the attachments, `multipart/related` the inline images beside the
 /// HTML they appear in, and `multipart/alternative` the text and the HTML. Each level is
 /// written only when it has more than one part, so a plain-text mail is one `text/plain` part.
-fn entity(body: &Body<'_>) -> String {
-    let (inline, attached): (Vec<&Part>, Vec<&Part>) = body
-        .attachments
-        .iter()
-        .partition(|part| part.content_id.is_some());
-    let text = leaf("text/plain; charset=UTF-8", "", body.text.as_bytes());
-    let alternative = match body.html {
-        None => text,
-        Some(html) => multipart(
-            "alternative",
-            ALTERNATIVE,
-            vec![text, leaf("text/html; charset=UTF-8", "", html.as_bytes())],
-        ),
+fn push_entity(out: &mut String, body: &Body<'_>) {
+    let inline = || {
+        body.attachments
+            .iter()
+            .filter(|part| part.content_id.is_some())
     };
-    let related = if inline.is_empty() {
-        alternative
-    } else {
-        let mut children = vec![alternative];
-        children.extend(inline.into_iter().map(attachment));
-        multipart("related", RELATED, children)
+    let attached = || {
+        body.attachments
+            .iter()
+            .filter(|part| part.content_id.is_none())
     };
-    if attached.is_empty() {
-        related
-    } else {
-        let mut children = vec![related];
-        children.extend(attached.into_iter().map(attachment));
-        multipart("mixed", MIXED, children)
+    let (related, mixed) = (inline().next().is_some(), attached().next().is_some());
+    if mixed {
+        open_multipart(out, "mixed", MIXED);
+    }
+    if related {
+        open_multipart(out, "related", RELATED);
+    }
+    if body.html.is_some() {
+        open_multipart(out, "alternative", ALTERNATIVE);
+    }
+    push_leaf(out, "text/plain; charset=UTF-8", "", body.text.as_bytes());
+    if let Some(html) = body.html {
+        next_part(out, ALTERNATIVE);
+        push_leaf(out, "text/html; charset=UTF-8", "", html.as_bytes());
+        close_multipart(out, ALTERNATIVE);
+    }
+    if related {
+        for part in inline() {
+            next_part(out, RELATED);
+            push_attachment(out, part);
+        }
+        close_multipart(out, RELATED);
+    }
+    if mixed {
+        for part in attached() {
+            next_part(out, MIXED);
+            push_attachment(out, part);
+        }
+        close_multipart(out, MIXED);
     }
 }
 
 /// One part with `content_type`, the header lines in `extra`, and `data` as base64.
-fn leaf(content_type: &str, extra: &str, data: &[u8]) -> String {
-    format!(
-        "Content-Type: {content_type}\r\nContent-Transfer-Encoding: base64\r\n{extra}\r\n{}",
-        body_encoded(data)
-    )
+fn push_leaf(out: &mut String, content_type: &str, extra: &str, data: &[u8]) {
+    out.push_str(&format!(
+        "Content-Type: {content_type}\r\nContent-Transfer-Encoding: base64\r\n{extra}\r\n"
+    ));
+    push_encoded(out, data);
 }
 
-/// A `multipart/<subtype>` entity of `children`, each delimited by `boundary`.
-fn multipart(subtype: &str, boundary: &str, children: Vec<String>) -> String {
-    let mut out = format!("Content-Type: multipart/{subtype}; boundary=\"{boundary}\"\r\n\r\n");
-    for (index, child) in children.iter().enumerate() {
-        if index > 0 {
-            out.push_str("\r\n");
-        }
-        out.push_str(&format!("--{boundary}\r\n"));
-        out.push_str(child);
-    }
+/// The header of a `multipart/<subtype>` entity and the delimiter before its first part.
+fn open_multipart(out: &mut String, subtype: &str, boundary: &str) {
+    out.push_str(&format!(
+        "Content-Type: multipart/{subtype}; boundary=\"{boundary}\"\r\n\r\n--{boundary}\r\n"
+    ));
+}
+
+/// The delimiter between two parts.
+fn next_part(out: &mut String, boundary: &str) {
+    out.push_str(&format!("\r\n--{boundary}\r\n"));
+}
+
+/// The delimiter after the last part.
+fn close_multipart(out: &mut String, boundary: &str) {
     out.push_str(&format!("\r\n--{boundary}--\r\n"));
-    out
 }
 
 /// One attachment as a part: its type and name, its Content-ID when it is inline, and how a mail
 /// program shows it. [`parameter`] quotes or encodes the name, so it cannot add a header.
-fn attachment(part: &Part) -> String {
+fn push_attachment(out: &mut String, part: &Part) {
     let content_type = format!("{}{}", part.media_type, parameter("name", &part.name));
     let (disposition, id) = match &part.content_id {
         Some(id) => ("inline", format!("Content-ID: <{id}>\r\n")),
@@ -570,7 +684,7 @@ fn attachment(part: &Part) -> String {
         "{id}Content-Disposition: {disposition}{}\r\n",
         parameter("filename", &part.name)
     );
-    leaf(&content_type, &extra, &part.data)
+    push_leaf(out, &content_type, &extra, &part.data);
 }
 
 #[cfg(test)]
@@ -578,6 +692,11 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// [`super::compose`] with no memory limit.
+    fn compose(headers: &Headers<'_>, body: &Body<'_>) -> String {
+        super::compose(headers, body, "send").expect("a request with no limit")
+    }
 
     /// The module doc's first section, as the property it claims: no value of
     /// an argument can add a header, because the encoder answers a header line

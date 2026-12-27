@@ -142,6 +142,7 @@ pub(crate) use parts::{
     nvs_core_mail_attachment_name, nvs_core_mail_attachment_type,
 };
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::net::SocketAddr;
 use std::path::PathBuf;
@@ -994,9 +995,25 @@ fn addresses_of(
             args[slot].tag_byte()
         )));
     };
-    crate::str::Elements::of(array)
-        .map(|value| mailbox_of(value, what, member))
-        .collect()
+    let mut found = Vec::new();
+    for value in crate::str::Elements::of(array) {
+        push(&mut found, mailbox_of(value, what, member)?, member)?;
+    }
+    Ok(found)
+}
+
+/// `item` onto `items`, once the request can afford the block a full list moves into.
+///
+/// # Errors
+///
+/// The memory limit's `FATAL`.
+fn push<T>(items: &mut Vec<T>, item: T, member: &str) -> Result<(), Fault> {
+    if items.len() == items.capacity() {
+        let slots = items.capacity().saturating_mul(2).max(4);
+        nvs_runtime::affordable(slots.checked_mul(size_of::<T>()), member)?;
+    }
+    items.push(item);
+    Ok(())
 }
 
 /// The recipient in `value`: a `string`, which is an address only, or a [`ADDRESS`].
@@ -1004,9 +1021,10 @@ fn addresses_of(
 /// # Errors
 ///
 /// A [`Fault::fatal`] for any other value, which [`RECIPIENT`] rules out from source; a catchable
-/// `RuntimeError` for an address [`address_of`] refuses.
+/// `RuntimeError` for an address [`address_of`] refuses, and the memory limit's `FATAL`.
 fn mailbox_of(value: Value, what: &str, member: &str) -> Result<Mailbox, Fault> {
     if let Some(text) = value.as_text() {
+        nvs_runtime::affordable(Some(text.len()), member)?;
         return Ok(Mailbox {
             address: address_of(text, what, member)?,
             name: None,
@@ -1020,19 +1038,28 @@ fn mailbox_of(value: Value, what: &str, member: &str) -> Result<Mailbox, Fault> 
             "{member} expected two strings in the `{ADDRESS_NAME}` for `{what}`"
         )));
     };
+    let size = address.len().saturating_add(display.len());
+    nvs_runtime::affordable(Some(size), member)?;
     Ok(Mailbox {
         address: address_of(address, what, member)?,
         name: Some(display.to_owned()),
     })
 }
 
-/// Every `string` in the `array<string>` at `slot`, in order.
+/// Every message id in the `array<string>` at `slot`, in order, each through
+/// [`compose::message_id_of`].
 ///
 /// # Errors
 ///
 /// A [`Fault::fatal`] for an argument or element that is not what the row
-/// declared, which the `array<string>` rules out from source.
-fn texts_of(args: &[Value], slot: usize, what: &str, member: &str) -> Result<Vec<String>, Fault> {
+/// declared, which the `array<string>` rules out from source, the memory
+/// limit's `FATAL`, and [`compose::message_id_of`]'s.
+fn message_ids_of(
+    args: &[Value],
+    slot: usize,
+    what: &str,
+    member: &str,
+) -> Result<Vec<String>, Fault> {
     let Some(array) = args[slot].array_ptr() else {
         return Err(Fault::fatal(format!(
             "{member} expected {:?} for `{what}`, got tag {}",
@@ -1048,7 +1075,12 @@ fn texts_of(args: &[Value], slot: usize, what: &str, member: &str) -> Result<Vec
                 value.tag_byte()
             ))
         })?;
-        found.push(text.to_owned());
+        nvs_runtime::affordable(Some(text.len()), member)?;
+        push(
+            &mut found,
+            compose::message_id_of(text, what, member)?,
+            member,
+        )?;
     }
     Ok(found)
 }
@@ -1075,9 +1107,10 @@ fn optional_of(args: &[Value], slot: usize) -> Option<&str> {
 }
 
 /// What `$body` and the `text` option make: the plain text and the HTML as they are sent.
-struct Body {
-    /// The plain text: a `string` body, the `text` option, or what [`parts::read_html`] built.
-    text: String,
+struct Body<'a> {
+    /// The plain text: a `string` body or the `text` option, both borrowed from the arguments, or
+    /// what [`parts::read_html`] built.
+    text: Cow<'a, str>,
     /// The HTML of a `Core\Html\Markup` body, with its CSS inlined by [`css::inline`].
     html: Option<String>,
 }
@@ -1112,12 +1145,12 @@ const PREVIEW_BODY: BodySlots = BodySlots {
 /// # Errors
 ///
 /// [`body_of`]'s, [`attachments_of`]'s and [`parts::check_cids`]'s.
-fn message_of(
+fn message_of<'a>(
     ctx: &Ctx,
-    args: &[Value],
+    args: &'a [Value],
     slots: &BodySlots,
     member: &str,
-) -> Result<(Body, Vec<parts::Part>), Fault> {
+) -> Result<(Body<'a>, Vec<parts::Part>), Fault> {
     let (body, cids) = body_of(ctx, args, slots, member)?;
     let attachments = attachments_of(args, slots.attachments, member)?;
     parts::check_cids(&cids, &attachments, member)?;
@@ -1131,14 +1164,14 @@ fn message_of(
 /// # Errors
 ///
 /// A catchable `RuntimeError` for a `text` option beside a `string` body, which would be a second
-/// plain text with nothing to choose between the two, [`css::inline`]'s, and a [`Fault::fatal`]
-/// for a value [`BODY_TY`] rules out from source.
-fn body_of(
+/// plain text with nothing to choose between the two, [`parts::read_html`]'s, [`css::inline`]'s,
+/// and a [`Fault::fatal`] for a value [`BODY_TY`] rules out from source.
+fn body_of<'a>(
     ctx: &Ctx,
-    args: &[Value],
+    args: &'a [Value],
     slots: &BodySlots,
     member: &str,
-) -> Result<(Body, Vec<String>), Fault> {
+) -> Result<(Body<'a>, Vec<String>), Fault> {
     let text = optional_of(args, slots.text);
     if let Some(body) = args[slots.body].as_text() {
         if text.is_some() {
@@ -1149,7 +1182,7 @@ fn body_of(
             )));
         }
         let body = Body {
-            text: body.to_owned(),
+            text: Cow::Borrowed(body),
             html: None,
         };
         return Ok((body, Vec::new()));
@@ -1160,10 +1193,10 @@ fn body_of(
             "{member} expected text in the `Core\\Html\\Markup` for `body`"
         )));
     };
-    let read = parts::read_html(html);
+    let read = parts::read_html(ctx, html, member)?;
     let inlined = css::inline(ctx, html, &read, member)?;
     let body = Body {
-        text: text.map_or(read.text, str::to_owned),
+        text: text.map_or(Cow::Owned(read.text), Cow::Borrowed),
         html: Some(inlined),
     };
     Ok((body, read.cids))
@@ -1182,9 +1215,11 @@ fn attachments_of(args: &[Value], slot: usize, member: &str) -> Result<Vec<parts
             args[slot].tag_byte()
         )));
     };
-    crate::str::Elements::of(array)
-        .map(|value| parts::part_of(value, member))
-        .collect()
+    let mut found = Vec::new();
+    for value in crate::str::Elements::of(array) {
+        push(&mut found, parts::part_of(value, member)?, member)?;
+    }
+    Ok(found)
 }
 
 nvs_runtime::nvs_helper! {
@@ -1232,7 +1267,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_mail_preview(ctx, args: [3]) {
         let member = format!("{NAME}::preview");
         let (body, _attachments) = message_of(ctx, args, &PREVIEW_BODY, &member)?;
-        Ok(css::preview(body.html.as_deref(), &body.text))
+        css::preview(ctx, body.html.as_deref(), &body.text, &member)
     }
 }
 
@@ -1281,10 +1316,7 @@ fn send(
         Some(id) => Some(compose::message_id_of(id, "inReplyTo", member)?),
         None => None,
     };
-    let references = texts_of(args, REFERENCES, "references", member)?
-        .iter()
-        .map(|id| compose::message_id_of(id, "references", member))
-        .collect::<Result<Vec<_>, _>>()?;
+    let references = message_ids_of(args, REFERENCES, "references", member)?;
     let unsubscribe = match optional_of(args, UNSUBSCRIBE) {
         Some(url) => Some(compose::unsubscribe_of(url, member)?),
         None => None,
@@ -1304,6 +1336,13 @@ fn send(
     let mut random = [0_u8; 16];
     crate::random::draw(ctx, |rng| rand::Rng::fill_bytes(rng, &mut random));
     let message_id = compose::message_id(random, &configured.from);
+    // The addresses are copied once more, into the envelope or into the kept message.
+    let envelope_size = to
+        .iter()
+        .chain(&cc)
+        .chain(&bcc)
+        .map(|each| each.address.len() + size_of::<String>())
+        .fold(0, usize::saturating_add);
 
     // Under `nvs test`, and for a `capture = true` block, the message is kept and no connection
     // is opened, so a test never reaches a real person
@@ -1353,6 +1392,14 @@ fn send(
         }
     }
     if test_records.is_some() || configured.capture {
+        let copied = [
+            body.text.len(),
+            subject.len(),
+            from_name.map_or(0, str::len),
+        ]
+        .into_iter()
+        .fold(envelope_size, usize::saturating_add);
+        nvs_runtime::affordable(Some(copied), member)?;
         let addresses = |list: &[Mailbox]| {
             list.iter()
                 .map(|each| each.address.clone())
@@ -1362,7 +1409,7 @@ fn send(
             endpoint: endpoint.to_owned(),
             to: addresses(&to),
             subject: subject.to_owned(),
-            text: body.text,
+            text: body.text.into_owned(),
             cc: addresses(&cc),
             bcc: addresses(&bcc),
             reply_to: reply_to.map(|each| each.address),
@@ -1386,7 +1433,7 @@ fn send(
         };
         match test_records {
             Some(records) => records.mail(kept),
-            None => capture::spool(ctx, &configured.from, args[BODY], &kept),
+            None => capture::spool(ctx, &configured.from, args[BODY], &kept, member)?,
         }
         return Ok(Value::text(&message_id));
     }
@@ -1413,7 +1460,8 @@ fn send(
             html: body.html.as_deref(),
             attachments: &attachments,
         },
-    );
+        member,
+    )?;
     // A block with a DKIM key signs the message as `DATA` carries it.
     let message = match &signer {
         Some(signer) => dkim::sign(signer, &message, sent_at, member)?,
@@ -1422,6 +1470,7 @@ fn send(
 
     // Bcc reaches the envelope and no header, which is the whole of what
     // makes it blind — the header set above never names it.
+    nvs_runtime::affordable(Some(envelope_size), member)?;
     let envelope: Vec<String> = to
         .iter()
         .chain(&cc)
@@ -1937,6 +1986,7 @@ mod tests {
 
     use super::*;
 
+    mod mail_limit;
     mod mail_pause;
 
     /// A send that waits for a connection checks after 50 ms twice, then doubles its wait up to
@@ -2343,7 +2393,9 @@ mod tests {
                 html: None,
                 attachments: &parts,
             },
-        );
+            "send",
+        )
+        .expect("a request with no limit");
         use base64::Engine as _;
         let encoded = base64::engine::general_purpose::STANDARD;
         assert!(message.contains("filename=\"report.csv\""));

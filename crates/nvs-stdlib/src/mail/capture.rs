@@ -14,28 +14,53 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use nvs_runtime::spool::{Mail, MailPart, Record};
 use nvs_runtime::test_records::KeptMail;
-use nvs_runtime::{Ctx, Value};
+use nvs_runtime::{Ctx, Fault, Value};
 
 /// Writes `kept` to the debug spool as a `mail` line, when `[debug] store` is on for the request.
 /// `body` is the call's `$body`, read again for the HTML as the program wrote it.
-pub(super) fn spool(ctx: &Ctx, from: &str, body: Value, kept: &KeptMail) {
+///
+/// # Errors
+///
+/// The `FATAL` of the memory limit, which is asked for the line and its written form before
+/// either is made, and [`super::css::report`]'s.
+pub(super) fn spool(
+    ctx: &Ctx,
+    from: &str,
+    body: Value,
+    kept: &KeptMail,
+    member: &str,
+) -> Result<(), Fault> {
     if ctx
         .config()
         .and_then(nvs_runtime::spool::Store::of)
         .is_none()
     {
-        return;
+        return Ok(());
     }
-    nvs_runtime::spool::record(ctx, Record::Mail(Box::new(line(from, body, kept))));
+    let html = kept.html.as_ref().map_or(0, String::len);
+    let texts = [&kept.to, &kept.cc, &kept.bcc, &kept.references]
+        .into_iter()
+        .flatten()
+        .map(|each| each.len() + size_of::<String>());
+    let parts = kept
+        .attachments
+        .iter()
+        .map(|part| part.data.len().div_ceil(3).saturating_mul(4) + size_of::<MailPart>());
+    let size = texts
+        .chain(parts)
+        .chain([kept.text.len(), kept.subject.len(), html, html])
+        .fold(0, usize::saturating_add);
+    nvs_runtime::affordable(Some(size.saturating_mul(2)), member)?;
+    let report = match kept.html.as_deref() {
+        Some(html) => super::css::report(ctx, html, member)?,
+        None => super::css::Report::default(),
+    };
+    nvs_runtime::spool::record(ctx, Record::Mail(Box::new(line(from, body, kept, report))));
+    Ok(())
 }
 
-/// The `mail` line of `kept`.
-fn line(from: &str, body: Value, kept: &KeptMail) -> Mail {
-    let report = kept
-        .html
-        .as_deref()
-        .map(super::css::report)
-        .unwrap_or_default();
+/// The `mail` line of `kept`, whose HTML has `report`.
+fn line(from: &str, body: Value, kept: &KeptMail, report: super::css::Report) -> Mail {
     let html_written = crate::html::markup_slot(body, "body")
         .ok()
         .and_then(|markup| markup.as_text().map(str::to_owned));

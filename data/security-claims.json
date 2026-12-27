@@ -13837,6 +13837,17 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/mod.rs",
+      "path": "each copy of a mail's recipients, text and attachments is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_recipients_and_the_references_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_composed_and_a_signed_message_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/metrics.rs",
       "path": "one metric write keeps a bounded number of labels, each of a bounded length",
       "state": "guarded",
