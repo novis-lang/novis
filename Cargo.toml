@@ -1562,7 +1562,8 @@ regex-automata = { path = "vendor/regex-automata" }
 # The published 0.27.0 with patches for `rule:http-server/time-is-bounded-inside-a-helper`, each
 # with a `Novis patch` comment. `poll::with` (`src/poll.rs`) sets a function for the calls of a
 # thread. The loops whose length is rules times elements call it once per 4,096 units of work, and
-# the call ends with an error once it returns `true`. A selector deeper than `MAX_SELECTOR_DEPTH`
+# the call ends with an error once it returns `true`. A second function gets the size of each block
+# before the inliner allocates it, and unwinds past the memory limit. A selector deeper than `MAX_SELECTOR_DEPTH`
 # is an error too, because the matcher calls itself once per combinator. Two searches of a list
 # are a hash set and a binary search. The indexes of a document's names hash with a random key. `crates/nvs-stdlib/src/mail/css.rs` has the tests. The
 # version stays 0.27.0, and upgrading means carrying the patches onto the new release. Upstream's

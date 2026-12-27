@@ -66,8 +66,13 @@ fn the_body_and_the_attachments_stop_at_the_memory_limit() {
         "<ul>".repeat(400),
         "<li>a a a</li>".repeat(1 << 14)
     ));
+    let styled = markup(&format!(
+        "<style>p {{ color: red }}</style>{}",
+        "<p>a</p>".repeat(1 << 12)
+    ));
     let null = Value::null();
-    let cases: [(&str, [Value; 3]); 8] = [
+    let cases: [(&str, [Value; 3]); 9] = [
+        ("a `<style>` element", [styled.get(), null, none.get()]),
         ("a deep list", [nested.get(), null, none.get()]),
         ("a shared attachment", [short.get(), null, shared.get()]),
         ("many attachments", [short.get(), null, many.get()]),

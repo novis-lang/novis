@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "`Core\\Mail` now checks the `memory` limit while it copies the CSS of a `<style>` element into the HTML of a mail. Before, a mail with a `<style>` element could use much more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::sanitize",
         "Core\\Html::parse",
         "Core\\Markdown::toHtml",

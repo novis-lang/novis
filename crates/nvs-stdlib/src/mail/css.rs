@@ -84,14 +84,15 @@ pub(super) fn inline(ctx: &Ctx, html: &str, read: &Html, member: &str) -> Result
         )));
     }
     let written = crate::html::source_with(&read.tree, false, member)?;
-    let inlined = polled(ctx, || {
+    let engine = || {
         css_inline::CSSInliner::options()
             .load_remote_stylesheets(false)
             .keep_link_tags(true)
             .remove_inlined_selectors(true)
             .build()
             .inline(&written)
-    });
+    };
+    let inlined = crate::html::caught(Some(ctx), || polled(ctx, engine), member)?;
     inlined.map_err(|error| match error {
         InlineError::Stopped => stopped(ctx, member),
         InlineError::SelectorTooDeep => Fault::thrown(format!(
@@ -116,7 +117,8 @@ thread_local! {
 }
 
 /// Runs `call`, one call of the engine, while the engine's poll reads `ctx`'s deadline and the
-/// request's memory.
+/// request's memory. The engine asks [`crate::html::afford`] before it allocates, so the call runs
+/// under [`crate::html::caught`].
 ///
 /// `rule:http-server/time-is-bounded-inside-a-helper`: the work is the rules times the elements,
 /// and nothing outside the engine can end it. The poll function has no context, so the word is in
@@ -132,7 +134,7 @@ fn polled<T>(ctx: &Ctx, call: impl FnOnce() -> T) -> T {
         }
     }
     let _restore = Restore(DEADLINE.with(|word| word.replace(Some(ctx.deadline_word()))));
-    css_inline::poll::with(must_stop, call)
+    css_inline::poll::with(must_stop, crate::html::afford, call)
 }
 
 /// The engine's poll: whether the request is past its time or its memory limit.
@@ -822,5 +824,61 @@ mod tests {
             .expect("a thread")
             .join()
             .expect("no selector fails its assertion");
+    }
+
+    /// The engine asks the memory limit before each of its lists, its copies and its output grows.
+    /// One rule may style many elements, and a short piece of CSS may take many times its length.
+    // covers: Core\Mail::send, Core\Mail::preview
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn each_buffer_of_the_engine_stops_at_the_memory_limit() {
+        /// What a call may hold past its limit: the small values it makes with no ask.
+        const SLACK: usize = 256 << 10;
+        let page = |css: &str, body: &str| format!("<style>{css}</style>{body}");
+        let one = "<p>a</p>";
+        let named: String = (0..1 << 15)
+            .map(|id| format!("<p id=a{id} class='b{id} c{id}'>a</p>"))
+            .collect();
+        let text = format!("<p>{}</p>", "a<b>b</b>&amp;".repeat(1 << 16));
+        let quoted = format!("<p style='a:{}'>a</p>", "\"\"".repeat(1 << 18));
+        let value = format!("p{{color:{}}}", "a".repeat(1 << 20));
+        let declarations = format!("p{{{}}}", "a:b;".repeat(1 << 18));
+        let layers = format!("@layer {}a;p{{a:b}}", "a,".repeat(1 << 18));
+        let nested = format!(
+            "{}b{{c:{}}}{}",
+            "@layer a{".repeat(60),
+            "d".repeat(1 << 20),
+            "}".repeat(60)
+        );
+        let selector = format!("p{}{{a:b}}", ".a".repeat(1 << 18));
+        let escaped = format!("p{{a:\\61{}}}", "b".repeat(1 << 21));
+        let past: Vec<_> = [
+            ("many elements", page("p{color:red}", &one.repeat(1 << 15))),
+            ("many names", page("[id]{color:red}", &named)),
+            ("a long value", page(&value, &one.repeat(2))),
+            ("a long text", page("p{color:red}", &text)),
+            ("many kept rules", page(&"b{c:d}".repeat(1 << 16), one)),
+            (
+                "many at-rules",
+                page(&"@media a{b{c:d}}".repeat(1 << 15), one),
+            ),
+            ("many declarations", page(&declarations, one)),
+            ("many layers", page(&layers, one)),
+            ("nested layers", page(&nested, one)),
+            ("a long selector", page(&selector, "<p class=a>a</p>")),
+            ("an escaped value", page(&escaped, one)),
+            ("a value with quotes", page("p{color:red}", &quoted)),
+        ]
+        .iter()
+        .map(|(what, html)| {
+            let read = read_html(html);
+            let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+                drop(inline(ctx, html, &read, "send"));
+            });
+            (*what, past)
+        })
+        .filter(|(_, past)| *past > SLACK)
+        .collect();
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 }

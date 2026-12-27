@@ -199,7 +199,7 @@ struct SelectorCleanupState<'i> {
 
 impl<'i> SelectorCleanupState<'i> {
     fn record_usage(&mut self, usage: SelectorUsage<'i>) {
-        self.usages.push(usage);
+        poll::push(&mut self.usages, usage);
     }
 }
 
@@ -234,6 +234,7 @@ impl<'a, 'i> KeptCss<'a, 'i> {
         verbatim_styles: bool,
         rewritten: FxHashMap<usize, String>,
     ) -> Self {
+        poll::ask_for::<bool>(layers.len());
         let mut kept = vec![false; layers.len()];
         let mut mark = |mut id: LayerId| {
             while id != 0 && !kept[id] {
@@ -296,22 +297,21 @@ impl<'a, 'i> KeptCss<'a, 'i> {
             match span {
                 Span::AtRule { range: at_rule, .. } if at_rule.start < at_rules_from => {}
                 // An unterminated `@`-rule runs into the following blocks; it ends with its own.
-                Span::AtRule { range: at_rule, .. } => items.push((
-                    at_rule.start,
-                    match self.rewritten.get(&at_rule.start) {
-                        Some(text) if at_rule.end <= range.end => text.clone(),
-                        _ => self.source[at_rule.start..at_rule.end.min(range.end)]
-                            .trim()
-                            .to_string(),
-                    },
-                )),
+                Span::AtRule { range: at_rule, .. } => {
+                    let text = match self.rewritten.get(&at_rule.start) {
+                        Some(text) if at_rule.end <= range.end => text,
+                        _ => self.source[at_rule.start..at_rule.end.min(range.end)].trim(),
+                    };
+                    poll::push(&mut items, (at_rule.start, poll::text(&[text])));
+                }
                 Span::LayerStatement {
                     start,
                     prelude,
                     layers,
                 } => {
                     if layers.iter().any(|&layer| self.is_kept(layer)) {
-                        items.push((*start, format!("@layer {};", prelude.trim())));
+                        let text = poll::text(&["@layer ", prelude.trim(), ";"]);
+                        poll::push(&mut items, (*start, text));
                     }
                 }
                 Span::LayerBlock {
@@ -319,15 +319,21 @@ impl<'a, 'i> KeptCss<'a, 'i> {
                     prelude,
                     layer,
                     created,
-                } => blocks.push(LayerBlock {
-                    range: block.start..block.end.min(range.end),
-                    prelude,
-                    layer: *layer,
-                    created: *created,
-                }),
+                } => poll::push(
+                    &mut blocks,
+                    LayerBlock {
+                        range: block.start..block.end.min(range.end),
+                        prelude,
+                        layer: *layer,
+                        created: *created,
+                    },
+                ),
             }
         }
         items.retain(|(_, text)| !text.is_empty());
+        // A stable sort moves its items through a second list.
+        poll::ask_for::<(usize, String)>(items.len());
+        poll::ask_for::<LayerBlock<'_>>(blocks.len());
         items.sort_by_key(|(offset, _)| *offset);
         blocks.sort_by_key(|block| block.range.start);
         self.render_tree(&mut items.into_iter().peekable(), &blocks, range.end, sep)
@@ -346,7 +352,7 @@ impl<'a, 'i> KeptCss<'a, 'i> {
         let mut i = 0;
         while let Some(block) = blocks.get(i) {
             while let Some((_, text)) = items.next_if(|(offset, _)| *offset < block.range.start) {
-                out.push(text);
+                poll::push(&mut out, text);
             }
             let mut j = i + 1;
             while blocks
@@ -360,20 +366,20 @@ impl<'a, 'i> KeptCss<'a, 'i> {
             if inner.is_empty() {
                 // The block declared the layer; a statement keeps its position.
                 if block.created && !prelude.is_empty() && self.is_kept(block.layer) {
-                    out.push(format!("@layer {prelude};"));
+                    let text = poll::text(&["@layer ", prelude, ";"]);
+                    poll::push(&mut out, text);
                 }
             } else {
-                let inner = inner.join(sep);
-                if prelude.is_empty() {
-                    out.push(format!("@layer {{{sep}{inner}{sep}}}"));
-                } else {
-                    out.push(format!("@layer {prelude} {{{sep}{inner}{sep}}}"));
-                }
+                let space = if prelude.is_empty() { "" } else { " " };
+                let before = poll::text(&["@layer ", prelude, space, "{", sep]);
+                let after = poll::text(&[sep, "}"]);
+                let text = poll::wrapped(&before, &inner, sep, &after);
+                poll::push(&mut out, text);
             }
             i = j;
         }
         while let Some((_, text)) = items.next_if(|(offset, _)| *offset < end) {
-            out.push(text);
+            poll::push(&mut out, text);
         }
         out
     }
@@ -399,6 +405,7 @@ fn compute_rule_chunk_indices(
     let source_start = source.as_ptr() as usize;
     let source_end = source_start.saturating_add(source.len());
 
+    poll::ask_for::<Option<usize>>(rules.len());
     rules
         .iter()
         .map(|rule| {
@@ -438,10 +445,13 @@ impl CssBuffer {
         }
         if let Some(chunks) = &mut self.chunks {
             let end = self.raw.len();
-            chunks.push(CssChunk {
-                range: start..end,
-                style_node,
-            });
+            poll::push(
+                chunks,
+                CssChunk {
+                    range: start..end,
+                    style_node,
+                },
+            );
         }
     }
 
@@ -461,6 +471,7 @@ fn apply_selector_cleanup<'i>(
 ) -> bool {
     let source = kept.source;
     let source_start = source.as_ptr() as usize;
+    poll::ask_for::<Vec<RuleRemainder<'i>>>(state.chunks.len());
     let mut chunk_remainders: Vec<Vec<RuleRemainder<'i>>> =
         (0..state.chunks.len()).map(|_| Vec::new()).collect();
     let mut remainder_lookup: FxHashMap<(usize, usize), usize> = FxHashMap::default();
@@ -474,18 +485,23 @@ fn apply_selector_cleanup<'i>(
             continue;
         }
         let key = (usage.chunk_index, usage.rule_id);
+        poll::entry(&remainder_lookup);
         let entry_index = remainder_lookup.entry(key).or_insert_with(|| {
             let idx = chunk_remainders[usage.chunk_index].len();
-            chunk_remainders[usage.chunk_index].push(RuleRemainder {
-                selectors: SelectorList::new(),
-                declarations: usage.declarations,
-                offset: (trimmed.as_ptr() as usize).wrapping_sub(source_start),
-            });
+            poll::push(
+                &mut chunk_remainders[usage.chunk_index],
+                RuleRemainder {
+                    selectors: SelectorList::new(),
+                    declarations: usage.declarations,
+                    offset: (trimmed.as_ptr() as usize).wrapping_sub(source_start),
+                },
+            );
             idx
         });
-        chunk_remainders[usage.chunk_index][*entry_index]
-            .selectors
-            .push(trimmed);
+        poll::push_small(
+            &mut chunk_remainders[usage.chunk_index][*entry_index].selectors,
+            trimmed,
+        );
     }
 
     let mut keeps_content = false;
@@ -498,7 +514,7 @@ fn apply_selector_cleanup<'i>(
             continue;
         };
         // Remainders and `@`-rules, keyed by their offset so the block keeps source order.
-        let mut items: Vec<(usize, String)> = Vec::with_capacity(chunk_remainders[idx].len());
+        let mut items: Vec<(usize, String)> = poll::with_capacity(chunk_remainders[idx].len());
         for remainder in &chunk_remainders[idx] {
             let mut text = String::new();
             append_rule(&mut text, remainder, declarations);
@@ -550,6 +566,7 @@ fn append_rule<'i>(
                 .map(|(name, value)| name.len().saturating_add(value.len()).saturating_add(4)),
         )
         .fold(2, usize::saturating_add);
+    poll::ask(size);
     buffer.reserve(size);
     let mut selectors_iter = remainder.selectors.iter().peekable();
     while let Some(selector) = selectors_iter.next() {
@@ -578,6 +595,13 @@ fn overwrite_style_node(document: &mut Document, node_id: NodeId, rules: &[Strin
     if let Some(text_node_id) = document[node_id].first_child {
         if let NodeData::Text { text } = &mut document[text_node_id].data {
             text.clear();
+            let size = rules
+                .iter()
+                .fold(0, |size: usize, rule| size.saturating_add(rule.len()).saturating_add(1));
+            poll::ask(size.next_power_of_two());
+            if let Ok(size) = u32::try_from(size) {
+                text.reserve(size);
+            }
             for (idx, rule) in rules.iter().enumerate() {
                 // Every rendered rule is non-empty and trimmed, so the joined text needs no trim.
                 debug_assert!(!rule.is_empty() && rule.trim().len() == rule.len());
@@ -801,14 +825,14 @@ const GROWTH_COEFFICIENT: f64 = 1.5;
 // A rough coefficient to calculate the number of individual declarations based on the total CSS size.
 const DECLARATION_SIZE_COEFFICIENT: f64 = 30.0;
 
-fn allocate_output_buffer(html: &str) -> Vec<u8> {
+fn allocate_output_buffer(html: &str) -> poll::Buffer {
     // Allocating more memory than the input HTML, as the inlined version is usually bigger
     #[allow(
         clippy::cast_precision_loss,
         clippy::cast_sign_loss,
         clippy::cast_possible_truncation
     )]
-    Vec::with_capacity(
+    poll::Buffer::with_capacity(
         (html.len() as f64 * GROWTH_COEFFICIENT)
             .min(usize::MAX as f64)
             .round() as usize,
@@ -816,8 +840,8 @@ fn allocate_output_buffer(html: &str) -> Vec<u8> {
 }
 
 /// Reuse the output buffer instead of copying it into a new `String`.
-fn into_string(out: Vec<u8>) -> String {
-    String::from_utf8(out)
+fn into_string(out: poll::Buffer) -> String {
+    String::from_utf8(out.0)
         .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned())
 }
 
@@ -1128,6 +1152,7 @@ impl<'a> CSSInliner<'a> {
             size_estimate = size_estimate.saturating_add(css.len());
         }
         let mut css_buffer = CssBuffer::new(track_selector_cleanup);
+        poll::ask_for::<u8>(size_estimate);
         css_buffer.raw.reserve(size_estimate);
         if self.options.inline_style_tags || self.options.keep_at_rules {
             for (node_id, style) in document.styles() {
@@ -1176,19 +1201,20 @@ impl<'a> CSSInliner<'a> {
         if let (Some(state), Some(chunks)) = (&mut selector_cleanup_state, css_chunks) {
             state.chunks = chunks;
         }
+        poll::headroom(&raw_styles);
         // Allocating some memory for all the parsed declarations
         #[allow(
             clippy::cast_precision_loss,
             clippy::cast_sign_loss,
             clippy::cast_possible_truncation
         )]
-        let mut declarations = Vec::with_capacity(
+        let mut declarations = poll::with_capacity(
             ((raw_styles.len() as f64 / DECLARATION_SIZE_COEFFICIENT)
                 .min(usize::MAX as f64)
                 .round() as usize)
                 .max(16),
         );
-        let mut rule_list = Vec::with_capacity(declarations.capacity() / 3);
+        let mut rule_list = poll::with_capacity(declarations.capacity() / 3);
         // `@`-rules are not inlined. `keep_at_rules` moves them to a new `<style>` and selector
         // cleanup keeps them in the rewritten ones, so both need their spans.
         let mut spans = (self.options.keep_at_rules || track_selector_cleanup).then(Vec::new);
@@ -1228,6 +1254,7 @@ impl<'a> CSSInliner<'a> {
             .map(|state| compute_rule_chunk_indices(&rule_list, &raw_styles, &state.chunks))
             .unwrap_or_default();
         // Vec indexed by NodeId for O(1) access instead of hash lookups
+        poll::ask_for::<Option<html::ElementStyleMap<'_>>>(document.nodes.len());
         let mut styles: Vec<Option<html::ElementStyleMap<'_>>> = vec![None; document.nodes.len()];
         // This cache is unused but required in the `selectors` API
         let mut caches = SelectorCaches::default();
@@ -1257,6 +1284,9 @@ impl<'a> CSSInliner<'a> {
                     }
                     continue;
                 }
+                // A compiled selector has up to one component per byte, in a list that doubles
+                // and is then copied into its last place.
+                poll::ask_for::<html::SelectorPart>(selector.len().saturating_mul(4));
                 if let Ok(matching_elements) = document.select(selector, &mut caches) {
                     if matching_elements.depth() > MAX_SELECTOR_DEPTH {
                         return Err(InlineError::SelectorTooDeep);
@@ -1309,7 +1339,7 @@ impl<'a> CSSInliner<'a> {
                                     (false, true) => {}
                                 }
                             } else {
-                                element_styles.push((prop_name, precedence, *value));
+                                poll::push_small(element_styles, (prop_name, precedence, *value));
                             }
                         }
                     }

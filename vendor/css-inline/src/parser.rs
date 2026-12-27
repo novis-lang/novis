@@ -154,7 +154,7 @@ impl<'i> Layers<'i> {
     }
 
     fn push(&mut self, parent: LayerId, name: Option<&'i str>) -> LayerId {
-        self.0.push(Layer { parent, name });
+        crate::poll::push(&mut self.0, Layer { parent, name });
         self.0.len().saturating_sub(1)
     }
 
@@ -163,17 +163,19 @@ impl<'i> Layers<'i> {
     /// important ones in lower-ranked layers.
     #[allow(clippy::arithmetic_side_effects)]
     pub(crate) fn ranks(&self) -> Vec<u32> {
+        crate::poll::ask_for::<Vec<LayerId>>(self.0.len());
         let mut children: Vec<Vec<LayerId>> = vec![Vec::new(); self.0.len()];
         for (id, layer) in self.0.iter().enumerate().skip(1) {
-            children[layer.parent].push(id);
+            crate::poll::push(&mut children[layer.parent], id);
         }
+        crate::poll::ask_for::<u32>(self.0.len());
         let mut ranks = vec![0; self.0.len()];
         let mut rank = 0;
         let mut stack = vec![(0, 0)];
         while let Some((id, next)) = stack.last_mut() {
             if let Some(&child) = children[*id].get(*next) {
                 *next += 1;
-                stack.push((child, 0));
+                crate::poll::push(&mut stack, (child, 0));
             } else {
                 ranks[*id] = rank;
                 rank += 1;
@@ -268,7 +270,7 @@ impl<'d, 'i> RuleParser<'d, 'i> {
     fn record(&mut self, span: Span<'i>) {
         if self.skipped == 0 {
             if let Some(spans) = &mut self.spans {
-                spans.push(span);
+                crate::poll::push(spans, span);
             }
         }
     }
@@ -393,11 +395,14 @@ impl<'i> cssparser::QualifiedRuleParser<'i> for RuleParser<'_, 'i> {
             return Ok(());
         }
         let declarations = parse_declarations_into(input, self.declarations);
-        self.rules.push(Rule {
-            selectors: prelude,
-            declarations,
-            layer: self.layer,
-        });
+        crate::poll::push(
+            self.rules,
+            Rule {
+                selectors: prelude,
+                declarations,
+                layer: self.layer,
+            },
+        );
         Ok(())
     }
 }
@@ -477,6 +482,22 @@ fn parse_layer_name<'i>(
     Ok(name)
 }
 
+/// Novis patch: `Parser::parse_comma_separated`, with an ask before the list grows.
+fn parse_layer_names<'i>(
+    input: &mut cssparser::Parser<'i>,
+) -> Result<Vec<&'i str>, cssparser::ParseError<()>> {
+    let mut names = Vec::new();
+    loop {
+        input.skip_whitespace();
+        let name = input.parse_until_before(cssparser::Delimiter::Comma, parse_layer_name)?;
+        crate::poll::push(&mut names, name);
+        // The name ends before a comma or at the end of the input.
+        if input.next().is_err() {
+            return Ok(names);
+        }
+    }
+}
+
 /// `@layer` rules are parsed. Conditional group rules are walked for the layers they declare
 /// and then rejected like every other at-rule, as `style` attributes cannot hold them.
 impl<'i> cssparser::AtRuleParser<'i> for RuleParser<'_, 'i> {
@@ -512,7 +533,7 @@ impl<'i> cssparser::AtRuleParser<'i> for RuleParser<'_, 'i> {
         let names = if input.is_exhausted() {
             Vec::new()
         } else {
-            input.parse_comma_separated(parse_layer_name)?
+            parse_layer_names(input)?
         };
         Ok(AtRulePrelude::Layer(LayerPrelude {
             raw: input.slice_from(start),
@@ -531,6 +552,7 @@ impl<'i> cssparser::AtRuleParser<'i> for RuleParser<'_, 'i> {
         if prelude.names.is_empty() {
             return Err(());
         }
+        crate::poll::ask_for::<LayerId>(prelude.names.len());
         let layers = prelude
             .names
             .iter()
@@ -632,7 +654,12 @@ fn parse_declarations_into<'i>(
     let parser = cssparser::RuleBodyParser::new(input, &mut parser);
     let start = declarations.len();
     for item in parser.flatten() {
-        declarations.push(item);
+        // Novis patch: a name with an escape is a string of its own, so the poll reads the memory
+        // too. The caller reads `poll::stopped` once the sheet is parsed.
+        if crate::poll::step(item.0.len().saturating_add(1)) {
+            break;
+        }
+        crate::poll::push(declarations, item);
     }
     (start, declarations.len())
 }

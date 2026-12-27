@@ -22,6 +22,8 @@ use smallvec::SmallVec;
 
 /// A pre-compiled CSS Selector.
 pub(crate) type Selector = GenericSelector<InlinerSelectors>;
+/// Novis patch: one part of a compiled selector, whose size an ask needs.
+pub(crate) type SelectorPart = Component<InlinerSelectors>;
 
 /// A pre-compiled list of CSS Selectors.
 pub(crate) struct Selectors(pub(crate) SmallVec<[Selector; 1]>);

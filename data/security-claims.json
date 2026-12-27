@@ -13855,6 +13855,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/css.rs",
+      "path": "each list and buffer of the CSS inliner is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/css.rs::each_buffer_of_the_engine_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/mail/mod.rs",
       "path": "each copy of a mail's recipients, text and attachments is counted against the memory limit before it is made",
       "state": "guarded",

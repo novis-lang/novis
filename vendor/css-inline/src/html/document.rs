@@ -9,7 +9,7 @@ use super::{
     variables::{contains_var, CssVariables},
     InliningMode,
 };
-use crate::{html::DocumentStyleMap, InlineError, Url};
+use crate::{html::DocumentStyleMap, poll, InlineError, Url};
 use html5ever::{local_name, tendril::StrTendril, LocalName};
 use rustc_hash::FxHashMap;
 use selectors::{context::SelectorCaches, parser::Component};
@@ -144,7 +144,7 @@ impl Document {
 
     /// Add a new `style` element node.
     pub(super) fn add_style(&mut self, node: NodeId) {
-        self.styles.push(node);
+        poll::push(&mut self.styles, node);
     }
 
     /// Iterator over blocks of CSS defined inside `style` tags.
@@ -200,19 +200,19 @@ impl Document {
 
     /// Add a new linked stylesheet location.
     pub(super) fn add_linked_stylesheet(&mut self, node: NodeId) {
-        self.linked_stylesheets.push(node);
+        poll::push(&mut self.linked_stylesheets, node);
     }
 
     /// Add a new node to the nodes vector, returning its index.
     pub(super) fn push_node(&mut self, node: NodeData) -> NodeId {
         let next_index = self.nodes.len();
-        self.nodes.push(Node::new(node));
+        poll::push(&mut self.nodes, Node::new(node));
         NodeId::new(next_index)
     }
 
     #[inline]
     pub(super) fn push_element_id(&mut self, node: NodeId) {
-        self.elements.push(node);
+        poll::push(&mut self.elements, node);
     }
 
     /// Whether element indexes are enabled for this document.
@@ -234,7 +234,8 @@ impl Document {
         if self.use_indexes {
             if let Some(element) = self[node_id].as_element() {
                 let key = self.index_name(element.name.local.as_bytes());
-                self.by_tag.entry(key).or_default().push(node_id);
+                poll::entry(&self.by_tag);
+                poll::push(self.by_tag.entry(key).or_default(), node_id);
             }
         }
     }
@@ -244,7 +245,8 @@ impl Document {
     pub(super) fn index_by_id(&mut self, id: &StrTendril, node_id: NodeId) {
         if self.use_indexes && !id.is_empty() {
             let key = self.index_name(id.as_bytes());
-            self.by_id.entry(key).or_default().push(node_id);
+            poll::entry(&self.by_id);
+            poll::push_small(self.by_id.entry(key).or_default(), node_id);
         }
     }
 
@@ -257,7 +259,8 @@ impl Document {
                 .filter(|class| !class.is_empty())
             {
                 let key = self.index_name(class.as_bytes());
-                self.by_class.entry(key).or_default().push(node_id);
+                poll::entry(&self.by_class);
+                poll::push(self.by_class.entry(key).or_default(), node_id);
             }
         }
     }
@@ -298,14 +301,14 @@ impl Document {
                     .filter_map(|&node_id| Some((node_id, self[node_id].as_element()?)));
                 for (node_id, element) in elements {
                     for attribute in &element.attributes.attributes {
-                        index
-                            .entry(attribute.name.local.clone())
-                            .or_default()
-                            .push(node_id);
+                        poll::entry(&index);
+                        let nodes = index.entry(attribute.name.local.clone()).or_default();
+                        poll::push(nodes, node_id);
                     }
                     // `class` is stored outside of `attributes`
                     if element.attributes.class.is_some() {
-                        index.entry(local_name!("class")).or_default().push(node_id);
+                        poll::entry(&index);
+                        poll::push(index.entry(local_name!("class")).or_default(), node_id);
                     }
                 }
                 index
@@ -344,6 +347,7 @@ impl Document {
     /// Names of each parent node and its ancestor elements; a non-element node ends the chain.
     fn collect_ancestor_names(&self) -> Vec<NameSet> {
         // Nodes outside the tree keep every name, so their children are never skipped
+        poll::ask_for::<NameSet>(self.nodes.len());
         let mut names = vec![NameSet::ALL; self.nodes.len()];
         let root = NodeId::document_id();
         names[root.get()] = NameSet::default();

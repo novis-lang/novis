@@ -8,7 +8,12 @@ use super::{
     },
     DocumentStyleMap, InliningMode,
 };
-use crate::{html::ElementStyleMap, parser, poll, InlineError, ParseError, Url};
+use crate::{
+    html::ElementStyleMap,
+    parser,
+    poll::{self, Buffer},
+    InlineError, ParseError, Url,
+};
 use html5ever::{local_name, ns, tendril::StrTendril, LocalName, QualName};
 use memchr::{memchr, memchr3_iter, memmem};
 use smallvec::{smallvec, SmallVec};
@@ -367,10 +372,10 @@ struct HtmlSerializer<'a, Wr: Write, V: VariableScope> {
     writer: Wr,
     styles: DocumentStyleMap<'a>,
     stack: Vec<ElemInfo>,
-    style_buffer: SmallVec<[Vec<u8>; 8]>,
+    style_buffer: SmallVec<[Buffer; 8]>,
     variables: V,
     rewrite_urls_against: Option<&'a Url>,
-    css_buffer: Vec<u8>,
+    css_buffer: Buffer,
 }
 
 impl<'a, W: Write, V: VariableScope> HtmlSerializer<'a, W, V> {
@@ -393,7 +398,7 @@ impl<'a, W: Write, V: VariableScope> HtmlSerializer<'a, W, V> {
             style_buffer: smallvec![],
             variables,
             rewrite_urls_against,
-            css_buffer: Vec::new(),
+            css_buffer: Buffer::default(),
         }
     }
 
@@ -825,14 +830,14 @@ macro_rules! push_or_update {
             write_declaration(style, &$name, $value, $minify_css)?;
         } else {
             let value = $value.trim();
-            let mut style = Vec::with_capacity(
+            let mut style = Buffer::with_capacity(
                 $name
                     .len()
                     .saturating_add(STYLE_SEPARATOR.len())
                     .saturating_add(value.len()),
             );
             write_declaration(&mut style, &$name, $value, $minify_css)?;
-            $style_buffer.push(style);
+            poll::push_small($style_buffer, style);
         };
         $length = $length.saturating_add(1);
     }};
@@ -874,7 +879,7 @@ fn write_style_attribute_value<Wr: Write, V: VariableScope>(
     value: &StrTendril,
     styles: Option<&ElementStyleMap<'_>>,
     inlining_ignored: bool,
-    style_buffer: &mut SmallVec<[Vec<u8>; 8]>,
+    style_buffer: &mut SmallVec<[Buffer; 8]>,
     minify_css: bool,
     variables: &mut V,
 ) -> Result<(), InlineError> {
@@ -1242,12 +1247,14 @@ fn merge_styles<Wr: Write, V: VariableScope>(
     writer: &mut Wr,
     current_style: &StrTendril,
     new_styles: &ElementStyleMap<'_>,
-    declarations_buffer: &mut SmallVec<[Vec<u8>; 8]>,
+    declarations_buffer: &mut SmallVec<[Buffer; 8]>,
     minify_css: bool,
     variables: &mut V,
 ) -> Result<(), InlineError> {
     // This function is designed with a focus on reusing existing allocations where possible
     // We start by parsing the current declarations in the "style" attribute
+    poll::headroom(current_style);
+    poll::ask(0);
     let mut parser = cssparser::Parser::new(current_style);
     let mut declaration_parser = parser::CSSDeclarationListParser;
     let current_declarations = cssparser::RuleBodyParser::new(&mut parser, &mut declaration_parser);
@@ -1269,12 +1276,12 @@ fn merge_styles<Wr: Write, V: VariableScope>(
         // If possible, we reuse existing slots in the buffer to avoid additional allocations
         if let Some(buffer) = declarations_buffer.get_mut(idx) {
             buffer.clear();
-            buffer.reserve(estimated_declaration_size);
+            buffer.room(estimated_declaration_size);
             write_declaration(buffer, &property, value, minify_css)?;
         } else {
-            let mut buffer = Vec::with_capacity(estimated_declaration_size);
+            let mut buffer = Buffer::with_capacity(estimated_declaration_size);
             write_declaration(&mut buffer, &property, value, minify_css)?;
-            declarations_buffer.push(buffer);
+            poll::push_small(declarations_buffer, buffer);
         }
     }
     // Keep the number of current declarations to write them last as they have the precedence
@@ -1315,7 +1322,7 @@ fn merge_styles<Wr: Write, V: VariableScope>(
                 if !inline_important {
                     buffer.truncate(property.len().saturating_add(sep.len()));
                     write_declaration_value(buffer, value)?;
-                    buffer.extend_from_slice(b" !important");
+                    buffer.write_all(b" !important")?;
                 }
             }
             // There's no existing rule with the same name, but the new rule is `!important`
@@ -1332,7 +1339,7 @@ fn merge_styles<Wr: Write, V: VariableScope>(
                 if let Some(buf) =
                     declarations_buffer.get_mut(parsed_declarations_count.saturating_sub(1))
                 {
-                    buf.extend_from_slice(b" !important");
+                    buf.write_all(b" !important")?;
                 }
             }
             // There's no existing rule with the same name, and the new rule is not `!important`

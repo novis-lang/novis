@@ -8,7 +8,7 @@ mod selectors;
 mod serializer;
 mod variables;
 
-pub(crate) use self::selectors::Specificity;
+pub(crate) use self::selectors::{SelectorPart, Specificity};
 pub(crate) use document::Document;
 pub(crate) use node::{NodeData, NodeId};
 pub(crate) use parser::InliningMode;

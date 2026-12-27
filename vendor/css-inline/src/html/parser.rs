@@ -3,6 +3,7 @@ use super::{
     document::Document,
     node::{ElementData, Node, NodeData, NodeId},
 };
+use crate::poll;
 use html5ever::{
     expanded_name, local_name, ns,
     tendril::{StrTendril, TendrilSink},
@@ -34,7 +35,15 @@ pub(crate) fn parse_with_options(
             html.len(),
         )),
     };
-    let options = html5ever::ParseOpts::default();
+    let options = html5ever::ParseOpts {
+        tokenizer: html5ever::tokenizer::TokenizerOpts {
+            ask: poll::ask,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // The tokenizer reads a copy of the document.
+    poll::ask(html.len().next_power_of_two());
     // The input is already a `str`, so it skips html5ever's UTF-8 decoder
     match mode {
         InliningMode::Document => {
@@ -140,6 +149,11 @@ impl Sink {
                     ..
                 } = &mut self.document.borrow_mut()[id]
                 {
+                    // A text of up to 8 bytes has no block, and a longer one a power of two.
+                    let needed = existing.len().saturating_add(text.len());
+                    if needed > 8 && needed > existing.len().next_power_of_two() {
+                        poll::ask(needed.next_power_of_two());
+                    }
                     existing.push_tendril(&text);
                     return;
                 }
@@ -311,7 +325,7 @@ impl TreeSink for Sink {
                 if attr.name.local == local_name!("id") {
                     id_value = Some(attr.value.clone());
                 }
-                attributes.attributes.push(attr);
+                poll::push(&mut attributes.attributes, attr);
             }
         }
         if let Some(id) = &id_value {
