@@ -1501,14 +1501,35 @@ pub(crate) fn run_here(
     timed: bool,
     awaited: Option<&Rc<RefCell<Option<String>>>>,
 ) -> Completion {
+    run_in(
+        &mut isolate_ctx,
+        program,
+        args,
+        receiving.as_ref(),
+        timed,
+        awaited,
+    )
+    // `isolate_ctx` is dropped here: `rule:security/isolate-teardown-is-a-drain-then-a-sweep`'s wholesale release.
+}
+
+/// [`run_here`] in a context the caller keeps, for work on the answer that the
+/// isolate's own memory limit has to cover.
+pub(crate) fn run_in(
+    isolate_ctx: &mut Ctx,
+    program: Program,
+    args: Value,
+    receiving: Option<&ErrorClass>,
+    timed: bool,
+    awaited: Option<&Rc<RefCell<Option<String>>>>,
+) -> Completion {
     // The flag the caller asked the question for, and the same reading the task
     // above takes: the clock is read only where an event was opened, and the
     // body is what it measures.
     let began = timed.then(Instant::now);
-    let answer = program(&mut isolate_ctx, args);
-    nvs_runtime::later::run_later(&mut isolate_ctx);
+    let answer = program(isolate_ctx, args);
+    nvs_runtime::later::run_later(isolate_ctx);
     let wall = began.map(|at| at.elapsed());
-    let mut completion = finish(&mut isolate_ctx, answer, receiving.as_ref());
+    let mut completion = finish(isolate_ctx, answer, receiving);
     completion.wall = wall;
     // `rule:concurrency/after-response-outlives-the-connection`, on the host that has no response and no scheduler either:
     // the isolate's own frame has returned and its answer is in hand, which is
@@ -1523,9 +1544,9 @@ pub(crate) fn run_here(
         // isolate that answers no request is waited for here, so the work's
         // output follows its own output on the answer handed back.
         let failed = if isolate_ctx.inbound().is_some() {
-            nvs_runtime::deferred::run_deferred_logged(&mut isolate_ctx)
+            nvs_runtime::deferred::run_deferred_logged(isolate_ctx)
         } else {
-            let failed = nvs_runtime::deferred::run_deferred(&mut isolate_ctx);
+            let failed = nvs_runtime::deferred::run_deferred(isolate_ctx);
             completion
                 .output
                 .append(isolate_ctx.take_buffered_output().unwrap_or_default());
@@ -1536,7 +1557,6 @@ pub(crate) fn run_here(
         }
     }
     completion
-    // `isolate_ctx` is dropped here: `rule:security/isolate-teardown-is-a-drain-then-a-sweep`'s wholesale release.
 }
 
 /// Starts the debug record of the connection `isolate_ctx` runs, under the upgrading request's

@@ -13642,6 +13642,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/placed.rs",
+      "path": "the answer of a child on another core is encoded under the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/placed.rs::an_answer_past_the_memory_limit_does_not_cross"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/graph.rs",
       "path": "a value whose encoding the memory limit refuses is not published and not stored in the session",
       "state": "guarded",

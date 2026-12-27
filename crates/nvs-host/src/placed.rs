@@ -61,10 +61,11 @@ use std::time::Duration;
 use nvs_runtime::graph::{GraphError, Receiving};
 use nvs_runtime::host::{Completion, Entry, Failure, Narrowing, Output, Running};
 use nvs_runtime::{
-    Ctx, DeclaredHeader, OpenSpawn, OutputSink, OwnedValue, PlacedIsolate, SpawnForm, Value,
+    Ctx, DeclaredHeader, ErrorClass, OpenSpawn, OutputSink, OwnedValue, PlacedIsolate, SpawnForm,
+    Value,
 };
 
-use crate::isolate::{cancelled_completion, close_spawn, hand_over, refused_completion, run_here};
+use crate::isolate::{cancelled_completion, close_spawn, hand_over, refused_completion, run_in};
 use crate::worker::{Answer, Destination, Posted};
 
 /// The core a child of `entry` would be placed on, or `None` where this spawn
@@ -273,17 +274,25 @@ fn cross(crossing: Crossing) -> Crossed {
         // could not receive it.
         Err(refusal) => return crossed(refused_completion(&refusal.to_string())),
     };
-    crossed(run_here(
-        child,
-        prepared.program,
-        value,
-        // A second handle, because `crossed` reads the class of each object in
-        // the answer after the run has dropped its own. The parent may be gone
-        // by then, and a reload may have let go of its unit.
-        receiving.clone(),
-        timed,
-        None,
-    ))
+    // `receiving` outlives this call, because the encoder reads the class of
+    // each object in the answer. The parent may be gone by then, and a reload
+    // may have let go of its unit.
+    answered(child, prepared.program, value, receiving.as_ref(), timed)
+}
+
+/// Runs the child and encodes its answer, and then drops the child's context.
+///
+/// The encoding is made in that context, so the child's memory limit covers it.
+/// A key that many rows share is one string in the answer, and the encoding
+/// writes it once per row.
+fn answered(
+    mut child: Ctx,
+    program: nvs_runtime::script::Program,
+    value: Value,
+    receiving: Option<&ErrorClass>,
+    timed: bool,
+) -> Crossed {
+    crossed(run_in(&mut child, program, value, receiving, timed, None))
 }
 
 /// Turns what the child answered into what crosses back, spending the
@@ -603,6 +612,61 @@ mod tests {
             "the join left the placement's event open: {}",
             events[0]
         );
+    }
+
+    /// The bytes an answer crosses in are held to the memory limit. The rows
+    /// share one key, so the answer itself is small, and the encoding writes the
+    /// key once per row.
+    #[test]
+    fn an_answer_past_the_memory_limit_does_not_cross() {
+        use std::sync::Arc;
+
+        const LIMIT: usize = 2 << 20;
+
+        #[derive(Debug)]
+        struct SharedKey;
+        impl nvs_runtime::script::Resolver for SharedKey {
+            fn resolve(&self, _: &str) -> Result<nvs_runtime::script::Prepared, String> {
+                let program: nvs_runtime::script::Program = Box::new(|_: &mut Ctx, _| {
+                    let key = nvs_runtime::NvsStr::new("k".repeat(64 << 10).as_bytes());
+                    let mut rows = nvs_runtime::NvsArray::new();
+                    for number in 0..256 {
+                        let mut row = nvs_runtime::NvsArray::new();
+                        row.set(key.clone(), Value::int(number));
+                        rows.append(Value::array(row));
+                    }
+                    Value::array(rows)
+                });
+                Ok(program.into())
+            }
+        }
+
+        let mut snapshot = nvs_config::Snapshot::default();
+        snapshot.config.capabilities = Some(nvs_config::tree::Capabilities {
+            script: Some(nvs_config::tree::CapScript {
+                spawn: Some(nvs_config::tree::Setting::Bool(true)),
+            }),
+            ..nvs_config::tree::Capabilities::default()
+        });
+        let mut parent = with_a_class_table();
+        parent.set_config(Arc::new(snapshot));
+        parent.set_memory_limit(LIMIT);
+        let crossing = Crossing {
+            entry: Entry::Path("/srv/rows.nvs".to_owned()),
+            argument: nvs_runtime::graph::encode(Value::null()).expect("`null` crosses"),
+            seed: parent.placed_isolate(),
+            timed: false,
+        };
+        drop(parent);
+        let crossed = nvs_runtime::script::scoped(&SharedKey, || cross(crossing));
+        assert!(
+            crossed.value.len() <= LIMIT,
+            "{} bytes crossed under a limit of {LIMIT}",
+            crossed.value.len()
+        );
+        assert!(!crossed.ok, "a refused answer crossed as a good one");
+        let error = crossed.error.expect("a refused answer has its reason");
+        assert!(error.message.contains("memory"), "{}", error.message);
     }
 
     /// The answer is encoded and freed while the parent's class table is alive.

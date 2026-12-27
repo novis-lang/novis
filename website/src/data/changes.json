@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "A large result of `spawn script` now stops at the `memory` limit when the file ran on another core. Before, a result with one long key in many rows could use many times the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Topic::publish",
