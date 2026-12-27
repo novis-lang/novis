@@ -940,13 +940,21 @@ pub(crate) struct Changes<'a> {
 impl<'a> Changes<'a> {
     /// The changes `open` owes the store: each touched key with a value is a change, and each one
     /// without is a removal.
-    fn of(open: &'a nvs_runtime::Session, clocks: Clocks) -> Self {
+    ///
+    /// # Errors
+    ///
+    /// The memory `FATAL` for lists of the touched keys the request cannot afford.
+    fn of(open: &'a nvs_runtime::Session, clocks: Clocks) -> Result<Self, Fault> {
+        const ENTRY: usize = size_of::<&[u8]>() + size_of::<(&[u8], &[u8], bool)>();
+        let most = open.touched.len();
+        nvs_runtime::affordable(most.checked_mul(ENTRY), SENDER)?;
         let mut changes = Self {
+            removed: Vec::with_capacity(most),
+            changed: Vec::with_capacity(most),
             cleared_short: open.cleared_short,
             cleared_long: open.cleared_long,
             token: open.short_token.as_deref().filter(|_| !open.by_hand),
             clocks,
-            ..Self::default()
         };
         for key in &open.touched {
             match open.entries.get(key) {
@@ -954,7 +962,7 @@ impl<'a> Changes<'a> {
                 None => changes.removed.push(key),
             }
         }
-        changes
+        Ok(changes)
     }
 }
 
@@ -1305,18 +1313,28 @@ pub(crate) fn mint(ctx: &mut Ctx) -> String {
 ///
 /// The store's own failure as text, for [`crate::cache::on_shared`] to classify. Never an answer
 /// that looks like absence: a store that cannot be reached must not read as a forged id, because
-/// the two have opposite responses.
+/// the two have opposite responses. A long-lived key the request cannot afford a second copy of is
+/// such a text too, and its refusal is recorded, so the member ends with the memory `FATAL`.
 pub(crate) fn load(open: &mut Connection, app: &[u8], id: &str) -> Result<Option<Record>, String> {
     let Some(fields) = open.hash_all(&key_of(app, id))? else {
         return Ok(None);
     };
     let mut record = Record::default();
-    for (field, value) in fields {
-        if let Some(key) = field.strip_prefix(SHORT_FIELD) {
-            record.entries.insert(key.to_vec(), value);
-        } else if let Some(key) = field.strip_prefix(LONG_FIELD) {
-            record.long.insert(key.to_vec());
-            record.entries.insert(key.to_vec(), value);
+    for (mut field, value) in fields {
+        // The field's own buffer becomes the key, so only a long-lived key is copied.
+        if field.starts_with(SHORT_FIELD) {
+            field.drain(..SHORT_FIELD.len());
+            record.entries.insert(field, value);
+        } else if field.starts_with(LONG_FIELD) {
+            field.drain(..LONG_FIELD.len());
+            if !nvs_runtime::budget::affords(field.len()) {
+                return Err(
+                    "the stored session is larger than the request's memory limit has left"
+                        .to_owned(),
+                );
+            }
+            record.long.insert(field.clone());
+            record.entries.insert(field, value);
         } else {
             // `m` and any other field are the store's own, and never a key.
             match field.as_slice() {
@@ -1359,6 +1377,35 @@ fn field_of(key: &[u8], long: bool) -> Vec<u8> {
     field
 }
 
+/// [`field_of`] of each of `keys`, a key and whether it is long-lived, asked of the request's memory
+/// limit before the first copy.
+///
+/// The ask has room for `more` arguments beside each field and its value too. The argument list is
+/// built here and once more in [`Connection::eval`], one slice per argument in each.
+///
+/// # Errors
+///
+/// A text for copies the request cannot afford. The refused ask has recorded the breach, so the
+/// request ends with the memory `FATAL`.
+fn fields_of<'a>(
+    keys: impl Iterator<Item = (&'a [u8], bool)> + Clone,
+    more: usize,
+) -> Result<Vec<Vec<u8>>, String> {
+    const ARGUMENT: usize = 2 * size_of::<&[u8]>();
+    const FIELD: usize = size_of::<Vec<u8>>() + SHORT_FIELD.len() + 2 * ARGUMENT;
+    let bytes = keys
+        .clone()
+        .fold(more.saturating_mul(ARGUMENT), |bytes, (key, _)| {
+            bytes.saturating_add(FIELD).saturating_add(key.len())
+        });
+    if !nvs_runtime::budget::affords(bytes) {
+        return Err(format!(
+            "the session's write takes {bytes} bytes, more than the request's memory limit has left"
+        ));
+    }
+    Ok(keys.map(|(key, long)| field_of(key, long)).collect())
+}
+
 /// An integer as the decimal text a script reads with `tonumber`.
 fn decimal(number: impl std::fmt::Display) -> Vec<u8> {
     number.to_string().into_bytes()
@@ -1375,7 +1422,7 @@ fn decimal(number: impl std::fmt::Display) -> Vec<u8> {
 ///
 /// # Errors
 ///
-/// As [`load`].
+/// As [`load`], and [`fields_of`]'s.
 pub(crate) fn issue(
     open: &mut Connection,
     app: &[u8],
@@ -1383,11 +1430,11 @@ pub(crate) fn issue(
     whole: &Whole<'_>,
     size: usize,
 ) -> Result<bool, String> {
-    let fields: Vec<Vec<u8>> = whole
-        .entries
-        .keys()
-        .map(|key| field_of(key, whole.long.contains(key)))
-        .collect();
+    let keys = whole.entries.keys();
+    let fields = fields_of(
+        keys.map(|key| (key.as_slice(), whole.long.contains(key))),
+        0,
+    )?;
     let clocks = whole.clocks;
     let (now, short, long) = (
         decimal(clocks.now),
@@ -1423,18 +1470,17 @@ pub(crate) fn issue(
 ///
 /// # Errors
 ///
-/// As [`load`].
+/// As [`load`], and [`fields_of`]'s.
 pub(crate) fn save(
     open: &mut Connection,
     app: &[u8],
     id: &str,
     changes: &Changes<'_>,
 ) -> Result<Saved, String> {
-    let changed: Vec<Vec<u8>> = changes
-        .changed
-        .iter()
-        .map(|(key, _, long)| field_of(key, *long))
-        .collect();
+    let changed = fields_of(
+        changes.changed.iter().map(|(key, _, long)| (*key, *long)),
+        changes.removed.len(),
+    )?;
     let clocks = changes.clocks;
     let (now, short, long, long_ceiling) = (
         decimal(clocks.now),
@@ -2952,7 +2998,7 @@ fn sent_to(ctx: &mut Ctx, store: &Store) -> Result<(), Fault> {
             app,
             "the write-back",
             &open.id,
-            &Changes::of(open, clocks),
+            &Changes::of(open, clocks)?,
         )? {
             Saved::Done => {}
             Saved::Gone => return Ok(()),
@@ -3181,6 +3227,52 @@ mod tests {
                     started(ctx, Entries::from([(b"token".to_vec(), sealed)]));
                     drop(read_bytes(ctx, "getSecret", b"token"));
                 }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The shared store's fields are longer copies of the keys, and a load copies each key out of
+    /// its field, a long-lived one twice. Each copy is asked of the memory limit.
+    #[test]
+    fn a_session_on_the_shared_store_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 2 << 20;
+        let (store, _kept) = a_store(&mut Ctx::buffered(), "memory-limit", Backend::Shared);
+        let entries = Entries::from([(vec![b'k'; LENGTH], int_bytes(1))]);
+        let long: LongKeys = entries.keys().cloned().collect();
+        let whole = Whole {
+            entries: &entries,
+            long: &long,
+            token: None,
+            clocks: clocks(),
+        };
+        assert!(issued(&store, NO_APP, "a case", ID, &whole).expect("the row is issued"));
+        let past = [
+            (
+                "an issue",
+                most_past_the_limit_in(|_| {
+                    drop(issued(&store, NO_APP, "a case", ID, &whole));
+                }),
+            ),
+            (
+                "a save",
+                most_past_the_limit_in(|_| {
+                    let changed = entries.iter().map(|(key, value)| (&**key, &**value, true));
+                    let changes = Changes {
+                        changed: changed.collect(),
+                        clocks: clocks(),
+                        ..Changes::default()
+                    };
+                    drop(saved(&store, NO_APP, "a case", ID, &changes));
+                }),
+            ),
+            (
+                "a load",
+                most_past_the_limit_in(|_| drop(fetched(&store, NO_APP, "a case", ID))),
             ),
         ];
         assert!(

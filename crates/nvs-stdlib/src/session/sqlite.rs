@@ -244,8 +244,9 @@ thread_local! {
 /// The session is asked of the request's memory ceiling before it is held. The query reads the
 /// session's total length beside each row and gives the keys and values only when that fits the
 /// request's headroom, so a session that does not fit is never read out of the file. Every key and
-/// value is a blob, so the length is in bytes. What this spends: one sum over the session's
-/// entries per load, in the same statement.
+/// value is a blob, so the length is in bytes. A long-lived key counts twice, because the record
+/// has it twice. What this spends: one sum over the session's entries per load, in the same
+/// statement.
 pub(crate) fn load(path: &Path, app: &[u8], id: &str) -> io::Result<Option<Record>> {
     let now = crate::queue::now_millis();
     let room = nvs_runtime::budget::headroom()
@@ -258,8 +259,8 @@ pub(crate) fn load(path: &Path, app: &[u8], id: &str) -> io::Result<Option<Recor
                     CASE WHEN size.total <= ?4 THEN e.value END, \
                     e.long, h.short_token, h.short_expires_at, h.long_expires_at \
              FROM nvs_session_heads h \
-             CROSS JOIN (SELECT coalesce(sum(length(key) + length(value)), 0) AS total \
-                         FROM nvs_session_entries WHERE app = ?1 AND id = ?2) size \
+             CROSS JOIN (SELECT coalesce(sum(length(key) * (1 + long) + length(value)), 0) \
+                                AS total FROM nvs_session_entries WHERE app = ?1 AND id = ?2) size \
              LEFT JOIN nvs_session_entries e ON e.app = h.app AND e.id = h.id \
              WHERE h.app = ?1 AND h.id = ?2 AND h.expires_at > ?3",
             vec![
@@ -373,13 +374,45 @@ fn named(app: &[u8], id: &str) -> Vec<SqliteValue> {
     ]
 }
 
+/// How many parameters the widest statement of one entry takes: [`UPSERT`]'s and [`take`]'s.
+const ENTRY_PARAMETERS: usize = 5;
+
 /// `key`, `value` and the lifetime as the third to fifth parameters, after [`named`]'s.
 fn entry_of(app: &[u8], id: &str, key: &[u8], value: &[u8], long: bool) -> Vec<SqliteValue> {
-    let mut row = named(app, id);
+    let mut row = Vec::with_capacity(ENTRY_PARAMETERS);
+    row.push(SqliteValue::Blob(app.to_vec()));
+    row.push(SqliteValue::Text(id.to_owned()));
     row.push(SqliteValue::Blob(key.to_vec()));
     row.push(SqliteValue::Blob(value.to_vec()));
     row.push(SqliteValue::Int(i64::from(long)));
     row
+}
+
+/// Asks the request's memory limit for the parameters of statements over entries whose keys and
+/// values have the lengths `entries` gives.
+///
+/// A statement runs on a pool thread, so its parameters are copies, and a request holds them
+/// beside the session itself. Each entry also has its own copy of `app` and `id`. It is asked
+/// before the connection is taken, so a refusal leaves the connection open for the next request.
+///
+/// # Errors
+///
+/// A text for copies the request cannot afford. The refused ask has recorded the breach, so the
+/// request ends with the memory `FATAL`.
+fn afford_copies(app: &[u8], id: &str, entries: impl Iterator<Item = usize>) -> io::Result<()> {
+    let row = size_of::<Vec<SqliteValue>>()
+        + ENTRY_PARAMETERS * size_of::<SqliteValue>()
+        + app.len()
+        + id.len();
+    let bytes = entries.fold(0_usize, |bytes, entry| {
+        bytes.saturating_add(row).saturating_add(entry)
+    });
+    if nvs_runtime::budget::affords(bytes) {
+        return Ok(());
+    }
+    Err(io::Error::other(format!(
+        "the session's write takes {bytes} bytes, more than the request's memory limit has left"
+    )))
 }
 
 /// A short token as a parameter: its text, or `NULL`.
@@ -425,9 +458,14 @@ const SET_EXPIRY: &str = "UPDATE nvs_session_heads SET expires_at = CASE \
 ///
 /// # Errors
 ///
-/// As [`load`].
+/// As [`load`], and [`afford_copies`]'s.
 pub(crate) fn issue(path: &Path, app: &[u8], id: &str, whole: &Whole<'_>) -> io::Result<bool> {
     let clocks = whole.clocks;
+    let lengths = whole
+        .entries
+        .iter()
+        .map(|(key, value)| key.len() + value.len());
+    afford_copies(app, id, lengths)?;
     with(path, |held| {
         let mut head = named(app, id);
         head.push(SqliteValue::Int(clocks.expiry(whole.has_long())));
@@ -470,10 +508,14 @@ pub(crate) fn issue(path: &Path, app: &[u8], id: &str, whole: &Whole<'_>) -> io:
 ///
 /// # Errors
 ///
-/// As [`load`].
+/// As [`load`], and [`afford_copies`]'s.
 pub(crate) fn save(path: &Path, app: &[u8], id: &str, changes: &Changes<'_>) -> io::Result<bool> {
     let clocks = changes.clocks;
     let now = clocks.now;
+    let removed = changes.removed.iter().map(|key| key.len());
+    let changed = changes.changed.iter();
+    let changed = changed.map(|(key, value, _)| key.len() + value.len());
+    afford_copies(app, id, removed.chain(changed))?;
     with(path, |held| {
         let mut head = named(app, id);
         head.push(token_of(changes.token));
@@ -619,7 +661,7 @@ pub(crate) fn destroy(path: &Path, app: &[u8], id: &str) -> io::Result<bool> {
 ///
 /// # Errors
 ///
-/// As [`load`].
+/// As [`load`], and [`afford_copies`]'s.
 pub(crate) fn take(
     path: &Path,
     app: &[u8],
@@ -628,6 +670,7 @@ pub(crate) fn take(
     value: &[u8],
 ) -> io::Result<bool> {
     let now = crate::queue::now_millis();
+    afford_copies(app, id, std::iter::once(key.len() + value.len()))?;
     with(path, |held| {
         let mut row = named(app, id);
         row.push(SqliteValue::Blob(key.to_vec()));
@@ -706,7 +749,7 @@ mod tests {
     use std::time::Duration;
 
     use super::super::{Clocks, Entries, LongKeys, Whole};
-    use super::{BEFORE_LAYOUT, Changes, closed, issue, load, rows, save, sweep, with};
+    use super::{BEFORE_LAYOUT, Changes, closed, issue, load, rows, save, sweep, take, with};
 
     /// No long-lived key.
     static SHORT_ONLY: LongKeys = LongKeys::new();
@@ -766,6 +809,84 @@ mod tests {
         let dir = nvs_repo::scratch_private(name);
         let path = dir.join("session.sqlite");
         (dir, path)
+    }
+
+    /// A write sends a copy of each key and value to the pool thread, and a load keeps each
+    /// long-lived key twice. Each is asked of the memory limit, with the room of a row of many
+    /// small entries.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_large_session_of_the_file_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 4 << 20;
+        let (_dir, path) = store("session-memory-limit");
+        let text = vec![b'v'; LENGTH];
+        let large = entries(&[(b"draft", &text)]);
+        let small: Entries = (0..20_000_u32)
+            .map(|at| (at.to_string().into_bytes(), vec![b'v'; 4]))
+            .collect();
+        let long_key = entries(&[(&text, b"1")]);
+        let long = LongKeys::from([text.clone()]);
+        let minute = Duration::from_secs(60);
+        assert!(issued(&path, "large", &large, minute));
+        assert!(issued(&path, "small", &small, minute));
+        let whole = Whole {
+            entries: &long_key,
+            long: &long,
+            token: None,
+            clocks: clocks(minute),
+        };
+        assert!(issue(&path, APP, "long", &whole).expect("the session is issued"));
+
+        let written = |id: &str, entries: &Entries| {
+            most_past_the_limit_in(|_| {
+                let whole = Whole {
+                    entries,
+                    long: &SHORT_ONLY,
+                    token: None,
+                    clocks: clocks(minute),
+                };
+                drop(issue(&path, APP, id, &whole));
+            })
+        };
+        let past = [
+            ("an issue", written("large", &large)),
+            ("an issue of many entries", written("small", &small)),
+            (
+                "a save",
+                most_past_the_limit_in(|_| {
+                    drop(save(&path, APP, "large", &setting(b"draft", &text)));
+                }),
+            ),
+            (
+                "a save that removes a key",
+                most_past_the_limit_in(|_| {
+                    let changes = Changes {
+                        removed: vec![&text],
+                        clocks: clocks(minute),
+                        ..Changes::default()
+                    };
+                    drop(save(&path, APP, "large", &changes));
+                }),
+            ),
+            (
+                "a take",
+                most_past_the_limit_in(|_| drop(take(&path, APP, "large", b"other", &text))),
+            ),
+            (
+                "a load of a long-lived key",
+                most_past_the_limit_in(|_| drop(load(&path, APP, "long"))),
+            ),
+            (
+                "a load of many entries",
+                most_past_the_limit_in(|_| drop(load(&path, APP, "small"))),
+            ),
+        ];
+        closed();
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The store itself runs the ownership check: a session file other accounts can write is

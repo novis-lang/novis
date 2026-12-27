@@ -465,7 +465,14 @@ impl Connection {
         match self.command(&[b"HGETALL", key], Replay::Idempotent)? {
             Reply::Array(numbers) if numbers.is_empty() => Ok(None),
             Reply::Strings(strings) if strings.len() % 2 == 0 => {
-                let mut pairs = Vec::with_capacity(strings.len() / 2);
+                let pairs = strings.len() / 2;
+                if !nvs_runtime::budget::affords(pairs * size_of::<Field>()) {
+                    return Err(format!(
+                        "the hash has {pairs} fields, more than the request's memory limit has \
+                         room for"
+                    ));
+                }
+                let mut pairs = Vec::with_capacity(pairs);
                 let mut items = strings.into_iter();
                 while let (Some(field), Some(value)) = (items.next(), items.next()) {
                     pairs.push((field, value));
@@ -847,7 +854,8 @@ impl Wire<'_> {
     /// # Errors
     ///
     /// As [`Wire::reply`], plus an array element that is neither an integer nor
-    /// a bulk string, and an array of more elements than its shape may have.
+    /// a bulk string, an array of more elements than its shape may have, and a list
+    /// the request cannot afford to grow.
     fn one(&mut self) -> Result<Reply, String> {
         let head = self.line()?;
         let Some(rest) = head.strip_prefix('*') else {
@@ -887,7 +895,14 @@ impl Wire<'_> {
                     }
                     numbers.push(n);
                 }
-                Reply::Bulk(bytes) if numbers.is_empty() => strings.push(bytes),
+                Reply::Bulk(bytes) if numbers.is_empty() => {
+                    let (len, capacity) = (strings.len(), strings.capacity());
+                    let item = size_of::<Vec<u8>>();
+                    if !nvs_runtime::budget::affords_growth(len, capacity, 1, item) {
+                        return Err(self.unaffordable(self.buf.len()));
+                    }
+                    strings.push(bytes);
+                }
                 other => return Err(other.unexpected("an array element")),
             }
         }
@@ -984,8 +999,9 @@ impl Wire<'_> {
     ///
     /// # Errors
     ///
-    /// [`Wire::fill`]'s, or a line that is not text — every line this client
-    /// reads is a marker and a number or a word.
+    /// [`Wire::fill`]'s, a line that is not text — every line this client
+    /// reads is a marker and a number or a word — or a line the request cannot
+    /// afford to hold twice, here and in the word [`Wire::single`] takes from it.
     fn line(&mut self) -> Result<String, String> {
         let start = self.at;
         // Every byte before this one was searched already, so a long line that
@@ -995,6 +1011,9 @@ impl Wire<'_> {
             if let Some(offset) = self.buf[from..].windows(2).position(|pair| pair == b"\r\n") {
                 let end = from + offset;
                 self.at = end + 2;
+                if !nvs_runtime::budget::affords(2 * (end - start)) {
+                    return Err(self.unaffordable(end - start));
+                }
                 return String::from_utf8(self.buf[start..end].to_vec())
                     .map_err(|_| format!("{} sent a reply line that is not text", self.target));
             }
@@ -1122,17 +1141,27 @@ pub(crate) mod tests {
             b"\r\n",
         ]
         .concat();
+        let line = [b"+".as_slice(), &vec![b'v'; LENGTH], b"\r\n"].concat();
+        // As many empty strings as the client accepts.
+        let count = usize::try_from(super::STRING_ELEMENT_CEILING).expect("a count");
+        let list = [
+            format!("*{count}\r\n").as_bytes(),
+            &b"$0\r\n\r\n".repeat(count),
+        ]
+        .concat();
+        let read = |reply: &[u8]| {
+            most_past_the_limit_in(|_| {
+                drop(super::fuzz_door::redis_reply(reply, super::CHUNK));
+            })
+        };
         let past = [
             (
                 "a command",
                 most_past_the_limit_in(|_| drop(super::wire_command(&[b"SET", &key, &key]))),
             ),
-            (
-                "a reply",
-                most_past_the_limit_in(|_| {
-                    drop(super::fuzz_door::redis_reply(&reply, super::CHUNK));
-                }),
-            ),
+            ("a reply", read(&reply)),
+            ("a line", read(&line)),
+            ("a list", read(&list)),
         ];
         assert!(
             past.iter().all(|(_, past)| *past < 512 << 10),

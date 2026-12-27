@@ -17,11 +17,14 @@
     },
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Session::setShortLived",
+        "Core\\Session::setLongLived",
         "Core\\Session::getSecret"
       ],
-      "text": "A session now checks the `memory` limit before it copies a key or an encrypted value. A write that is over the limit does not change the session."
+      "text": "A session now checks the `memory` limit before it copies a key or a value. This includes the load and the save of the session. Before, a long text from a visitor in a session could make a request use several times its size in memory, past the limit."
     },
     {
       "kind": "fixed",

@@ -13794,13 +13794,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cache.rs",
-      "path": "each copy of a key of the cache, a limiter and a session, and each command and reply of the shared store, is counted against the memory limit before it is allocated",
+      "path": "each copy of a key of the cache, a limiter and a session, each copy of a session for its store, and each command and reply of the shared store, is counted against the memory limit before it is allocated",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/cache.rs::a_long_key_of_the_cache_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/cache/redis.rs::a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/ratelimit.rs::a_long_key_of_a_limiter_stops_at_the_memory_limit",
-        "test:crates/nvs-stdlib/src/session.rs::a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit"
+        "test:crates/nvs-stdlib/src/session.rs::a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/session.rs::a_session_on_the_shared_store_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/session/sqlite.rs::a_large_session_of_the_file_stops_at_the_memory_limit"
       ]
     },
     {
