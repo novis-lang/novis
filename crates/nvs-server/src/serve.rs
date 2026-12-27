@@ -3195,6 +3195,13 @@ where
     // the task that would wait out the peer is the one being ended. A
     // connection a shed chose is dropped at once, with nothing to answer.
     listed.leave();
+    // `hyper` ends the drive in the poll that wrote a `101` or a last answer, so
+    // the pending poll that gives a place back never comes. What follows is a
+    // connection and no request: a socket may stay open for hours, and one that
+    // kept its place would leave fewer for every other client.
+    if sending.borrow_mut().take().is_some() {
+        ctx.borrow_mut().between_requests();
+    }
     let shed = listed.closing();
     let ended_cleanly = !shed && matches!(driven, Some(Ok(())));
     let framed = driven.unwrap_or(Ok(()));
@@ -5889,6 +5896,42 @@ pub(crate) mod tests {
             assert!(
                 connection.ends_with("bound false"),
                 "the request's `wall_time` bounds the connection it upgraded: {said:?}"
+            );
+        }
+    }
+
+    /// `rule:http-server/max-in-flight-refuses-before-allocating`: **an open
+    /// connection is no request in flight**, on either door. The request that
+    /// upgraded gave its place back once its answer was written, so sockets
+    /// that stay open cannot use up `max_in_flight` for every other client.
+    #[test]
+    fn a_connection_that_upgraded_holds_no_place_in_flight() {
+        thread_local! {
+            static VALVE: RefCell<Option<Arc<Admission>>> = const { RefCell::new(None) };
+        }
+        fn say_the_count(_conn: &mut Ctx) -> String {
+            VALVE.with_borrow(|valve| {
+                let valve = valve.as_ref().expect("the case filed its valve");
+                format!("in flight {}", valve.in_flight())
+            })
+        }
+
+        for door in [Door::Socket, Door::Sse] {
+            let serving = wide_open();
+            VALVE.set(Some(Arc::clone(&serving.admission)));
+            let said = Rc::new(RefCell::new(Vec::new()));
+            let handler_said = Rc::clone(&said);
+            upgrade_once_serving(
+                serving,
+                Waits::default(),
+                move || upgrade_leaving(door, String::new(), handler_said, say_the_count),
+                "/live",
+                door,
+            );
+            let said = said.borrow();
+            assert!(
+                said.iter().any(|line| line == "connection in flight 0"),
+                "an open connection holds a request's place: {said:?}"
             );
         }
     }

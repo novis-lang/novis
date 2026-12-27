@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Socket::upgrade"
+      ],
+      "text": "An open WebSocket no longer counts as a request in flight. Before, a client that opened many WebSockets could use up `[server] max_in_flight`, and the server then answered every request with `503`."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Imap\\Folder::search"
       ],
