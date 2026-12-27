@@ -67,9 +67,9 @@
 //! # What it spends
 //!
 //! One [`HashMap`] entry per distinct object reached, for the length of one
-//! copy, plus one recursion frame per level of nesting. Both are O(the graph
-//! being copied) and are released when it ends, so nothing here grows with
-//! requests served (`rule:programs/memory-priority`).
+//! copy, plus one entry per open level of nesting in a list on the heap. Both
+//! are O(the graph being copied) and are released when it ends, so nothing here
+//! grows with requests served (`rule:programs/memory-priority`).
 //!
 //! An enum case keeps its tag through both carriers (`rule:enums/representation`).
 //! [`Live`] copies the value whole, and [`Encode`] writes the case as a node kind
@@ -109,9 +109,10 @@ const VERSION: u8 = 1;
 
 /// How deep a graph may nest before it is refused.
 ///
-/// [`walk`] and [`Reader::node`] both recurse, so this is what keeps a hostile
-/// payload off the engine's stack — `rule:http-server/no-path-reaches-abort`
-/// 's "every depth a request drives is bounded".
+/// [`walk`] and [`Reader::graph`] are loops, so this bounds their list of open
+/// levels and the depth of every value a payload can make —
+/// `rule:http-server/no-path-reaches-abort`'s "every depth a request drives is
+/// bounded".
 const MAX_DEPTH: u32 = 256;
 
 /// The node tags of the byte carrier's grammar.
@@ -345,17 +346,184 @@ fn refused_growth() -> GraphError {
 /// The identity map: one entry per distinct object reached.
 type Seen<N> = HashMap<*mut ObjHeader, N>;
 
+/// An array or an object whose entries are not all walked yet.
+struct Holder<'c, N> {
+    /// The source, with the reference the walk consumes. An adopted source is
+    /// the copy too, and its reference is then `node`'s.
+    source: Value,
+    adopted: bool,
+    node: N,
+    /// The entry or the slot to walk next. The one being walked is the one
+    /// before it.
+    next: usize,
+    kind: HolderKind<'c>,
+}
+
+/// What a [`Holder`] still needs of its source.
+enum HolderKind<'c> {
+    Array {
+        keys: Vec<SlotKey>,
+        values: Vec<Value>,
+        /// What [`Carrier::enter_array`] returned.
+        outer: u32,
+    },
+    Object {
+        class: &'c ClassDesc,
+        /// Whether the source had [`crate::revoke::WIDENED`].
+        widened: bool,
+    },
+}
+
+impl<N> Holder<'_, N> {
+    /// The next entry to walk, with a reference of its own, or `None` where
+    /// every entry was walked.
+    fn next_entry<C: Carrier<Node = N>>(&mut self) -> Option<Value> {
+        let entry = match &self.kind {
+            HolderKind::Array { values, .. } => *values.get(self.next)?,
+            HolderKind::Object { class, .. } => {
+                let object = borrow_object(self.source);
+                if C::SKIPS_HIDDEN {
+                    while self.next < object.field_count() && class.is_hidden_slot(self.next) {
+                        self.next += 1;
+                    }
+                }
+                if self.next >= object.field_count() {
+                    return None;
+                }
+                // A revocable class's hidden slot is copied as `null`: the
+                // copy is in no collection, and a shared memberships list
+                // would be freed twice.
+                if class.is_hidden_slot(self.next) {
+                    Value::null()
+                } else {
+                    object.field(self.next)
+                }
+            }
+        };
+        self.next += 1;
+        retain(entry);
+        Some(entry)
+    }
+
+    /// Gives the holder the copy of the entry [`Self::next_entry`] returned last.
+    fn close_entry<C: Carrier<Node = N>>(&self, carrier: &mut C, child: N) {
+        let index = self.next - 1;
+        let key = match &self.kind {
+            HolderKind::Array { keys, .. } => Some(&keys[index]),
+            HolderKind::Object { .. } => None,
+        };
+        carrier.close_entry(&self.node, index, key, child);
+    }
+
+    /// The finished node of a holder at `depth`, whose every entry was walked.
+    fn close<C: Carrier<Node = N>>(self, carrier: &mut C, depth: u32) -> N {
+        match self.kind {
+            HolderKind::Array { outer, .. } => {
+                let array = self
+                    .source
+                    .array_ptr()
+                    .expect("an `Array` value carries an array header");
+                carrier.close_array(array, depth, outer);
+            }
+            HolderKind::Object { class, widened } => {
+                carrier.close_object(&self.node, class, widened);
+            }
+        }
+        if !self.adopted {
+            release(self.source);
+        }
+        self.node
+    }
+
+    /// Gives up the half-built holder and the walk's reference to its source.
+    fn abandon<C: Carrier<Node = N>>(self, carrier: &mut C) {
+        carrier.discard(self.node);
+        if !self.adopted {
+            release(self.source);
+        }
+    }
+}
+
+/// What [`enter`] made of one value.
+enum Entered<'c, N> {
+    /// A finished node: the value has no entries, or its object was met before.
+    Leaf(N),
+    /// An array or an object, with its entries still to walk.
+    Holder(Holder<'c, N>),
+}
+
 /// The one traversal. **Consumes one reference to `value`.**
 ///
 /// Every caller arranges that reference: [`copy_graph_to`] is handed one, and a
-/// child slot is retained before it is descended into, so an adopted holder and
+/// child slot is retained before it is walked, so an adopted holder and
 /// a freshly built one take the same path through here.
+///
+/// The open holders are in a list on the heap and not in one native frame per
+/// level. A task may call with little of its stack left, and a graph of
+/// [`MAX_DEPTH`] levels has to fit there too. **What it spends:** one
+/// [`Holder`] per open level, at most [`MAX_DEPTH`] and one more, until the
+/// walk ends. A value with no entries allocates none.
 fn walk<C: Carrier>(
     carrier: &mut C,
     value: Value,
     seen: &mut Seen<C::Node>,
-    depth: u32,
 ) -> Result<C::Node, GraphError> {
+    let mut open: Vec<Holder<'_, C::Node>> = Vec::new();
+    let mut next = value;
+    loop {
+        let mut done = match enter(carrier, next, seen, level(open.len())) {
+            Ok(Entered::Leaf(node)) => Some(node),
+            Ok(Entered::Holder(holder)) => {
+                open.push(holder);
+                None
+            }
+            Err(why) => return Err(abandon_all(carrier, open, why)),
+        };
+        // Up to the nearest holder that has an entry left.
+        next = loop {
+            let Some(holder) = open.last_mut() else {
+                return Ok(done.expect("a walk with no open holder has finished its root"));
+            };
+            if let Some(child) = done.take() {
+                holder.close_entry(carrier, child);
+                if carrier.stopped() {
+                    return Err(abandon_all(carrier, open, refused_growth()));
+                }
+            }
+            if let Some(entry) = holder.next_entry::<C>() {
+                break entry;
+            }
+            let depth = level(open.len() - 1);
+            done = open.pop().map(|holder| holder.close(carrier, depth));
+        };
+    }
+}
+
+/// The depth of a node below `open` holders.
+fn level(open: usize) -> u32 {
+    u32::try_from(open).unwrap_or(u32::MAX)
+}
+
+/// Gives up every open holder, the innermost first, and returns `why`.
+fn abandon_all<C: Carrier>(
+    carrier: &mut C,
+    mut open: Vec<Holder<'_, C::Node>>,
+    why: GraphError,
+) -> GraphError {
+    while let Some(holder) = open.pop() {
+        holder.abandon(carrier);
+    }
+    why
+}
+
+/// One node of the walk, without the entries of an array or an object.
+/// **Consumes one reference to `value`**, which a [`Holder`] then has.
+fn enter<'c, C: Carrier>(
+    carrier: &mut C,
+    value: Value,
+    seen: &mut Seen<C::Node>,
+    depth: u32,
+) -> Result<Entered<'c, C::Node>, GraphError> {
     if depth > MAX_DEPTH {
         release(value);
         return Err(GraphError(format!(
@@ -383,10 +551,10 @@ fn walk<C: Carrier>(
         | Tag::EnumInt
         | Tag::EnumUint
         | Tag::Float
-        | Tag::Decimal => Ok(carrier.scalar(value)),
+        | Tag::Decimal => Ok(Entered::Leaf(carrier.scalar(value))),
         // A class value's descriptor is never refcounted, so nothing is
         // released here. The carrier says which descriptor the copy names.
-        Tag::Class => carrier.class_value(value),
+        Tag::Class => carrier.class_value(value).map(Entered::Leaf),
         Tag::Str | Tag::Bytes => {
             let adopt = carrier.adopt(value);
             // The carrier reads the bytes in place. The walk's reference keeps
@@ -406,7 +574,7 @@ fn walk<C: Carrier>(
                 carrier.discard(node);
                 return Err(refused_growth());
             }
-            Ok(node)
+            Ok(Entered::Leaf(node))
         }
         Tag::Array => {
             let ptr = value
@@ -414,10 +582,10 @@ fn walk<C: Carrier>(
                 .expect("an `Array` value carries an array header");
             if carrier.leaves_out(ptr, depth) {
                 release(value);
-                return Ok(carrier.scalar(Value::null()));
+                return Ok(Entered::Leaf(carrier.scalar(Value::null())));
             }
             let outer = carrier.enter_array(depth);
-            let adopt = carrier.adopt(value);
+            let adopted = carrier.adopt(value);
             let array = borrow_array(value);
             let mut keys = Vec::with_capacity(array.count());
             let mut values = Vec::with_capacity(array.count());
@@ -435,33 +603,18 @@ fn walk<C: Carrier>(
                 );
                 slot = live + 1;
             }
-            let holder = carrier.open_array(&keys, adopt.then_some(value));
-            for (index, (key, entry)) in keys.iter().zip(values).enumerate() {
-                retain(entry);
-                let child = match walk(carrier, entry, seen, depth + 1) {
-                    Ok(child) => child,
-                    Err(why) => {
-                        carrier.discard(holder);
-                        if !adopt {
-                            release(value);
-                        }
-                        return Err(why);
-                    }
-                };
-                carrier.close_entry(&holder, index, Some(key), child);
-                if carrier.stopped() {
-                    carrier.discard(holder);
-                    if !adopt {
-                        release(value);
-                    }
-                    return Err(refused_growth());
-                }
-            }
-            carrier.close_array(ptr, depth, outer);
-            if !adopt {
-                release(value);
-            }
-            Ok(holder)
+            let node = carrier.open_array(&keys, adopted.then_some(value));
+            Ok(Entered::Holder(Holder {
+                source: value,
+                adopted,
+                node,
+                next: 0,
+                kind: HolderKind::Array {
+                    keys,
+                    values,
+                    outer,
+                },
+            }))
         }
         Tag::Object => {
             let ptr = value
@@ -470,17 +623,18 @@ fn walk<C: Carrier>(
             if let Some(node) = seen.get(&ptr) {
                 let node = carrier.backref(node);
                 release(value);
-                return Ok(node);
+                return Ok(Entered::Leaf(node));
             }
-            let object = borrow_object(value);
-            // The borrow above kept the descriptor alive: an instance's class
-            // outlives every instance of it (`crate::object`).
+            // The walk's reference keeps the descriptor alive: an instance's
+            // class outlives every instance of it (`crate::object`).
             #[expect(
                 unsafe_code,
                 reason = "the descriptor came from a live instance, whose class \
-                          table outlives it by `ClassTable`'s own contract"
+                          table outlives it by `ClassTable`'s own contract, and \
+                          the walk keeps that instance or its copy until it is \
+                          done with the class"
             )]
-            let class: &ClassDesc = unsafe { &*object.class() };
+            let class: &'c ClassDesc = unsafe { &*borrow_object(value).class() };
             // A refused object is released like every other refused node, so
             // the walk consumes its reference on this path as well.
             if let Err(why) = refusable(class, C::DOOR).and_then(|()| carrier.admit(class)) {
@@ -496,47 +650,17 @@ fn walk<C: Carrier>(
                 release(value);
                 return Err(GraphError(message));
             }
-            let adopt = carrier.adopt(value);
+            let adopted = carrier.adopt(value);
             let widened = value.is_widened();
-            let holder = carrier.open_object(class, adopt.then_some(value));
-            seen.insert(ptr, holder.clone());
-            for index in 0..object.field_count() {
-                if C::SKIPS_HIDDEN && class.is_hidden_slot(index) {
-                    continue;
-                }
-                // A revocable class's hidden slot is copied as `null`: the
-                // copy is in no collection, and a shared memberships list
-                // would be freed twice.
-                let field = if class.is_hidden_slot(index) {
-                    Value::null()
-                } else {
-                    object.field(index)
-                };
-                retain(field);
-                let child = match walk(carrier, field, seen, depth + 1) {
-                    Ok(child) => child,
-                    Err(why) => {
-                        carrier.discard(holder);
-                        if !adopt {
-                            release(value);
-                        }
-                        return Err(why);
-                    }
-                };
-                carrier.close_entry(&holder, index, None, child);
-                if carrier.stopped() {
-                    carrier.discard(holder);
-                    if !adopt {
-                        release(value);
-                    }
-                    return Err(refused_growth());
-                }
-            }
-            carrier.close_object(&holder, class, widened);
-            if !adopt {
-                release(value);
-            }
-            Ok(holder)
+            let node = carrier.open_object(class, adopted.then_some(value));
+            seen.insert(ptr, node.clone());
+            Ok(Entered::Holder(Holder {
+                source: value,
+                adopted,
+                node,
+                next: 0,
+                kind: HolderKind::Object { class, widened },
+            }))
         }
         // A callable is refused as the object it is ([`refusable`]), so the one
         // tag left here is the never-written storage state, whose own name is
@@ -888,7 +1012,7 @@ fn declared(receiving: &Receiving<'_>, name: &str) -> Result<*const ClassDesc, G
 /// unresolvable class, which [`Live::admit`] owns the reading of.
 pub fn copy_graph_to(value: Value, receiving: &Receiving<'_>) -> Result<Value, GraphError> {
     let mut seen = Seen::new();
-    walk(&mut Live::into_side(Some(receiving)), value, &mut seen, 0)
+    walk(&mut Live::into_side(Some(receiving)), value, &mut seen)
 }
 
 // ============================================================================
@@ -1153,7 +1277,7 @@ pub fn encode_within(value: Value, limit: usize) -> Result<Result<Vec<u8>, Stopp
     carrier.out.put(MAGIC);
     carrier.out.put_byte(VERSION);
     let mut seen = Seen::new();
-    if let Err(why) = walk(&mut carrier, value, &mut seen, 0) {
+    if let Err(why) = walk(&mut carrier, value, &mut seen) {
         if carrier.stopped() {
             return Ok(Err(Stopped::Refused));
         }
@@ -1251,26 +1375,58 @@ impl Reader<'_> {
         }
     }
 
-    /// One node, and everything beneath it.
-    fn node(&mut self, depth: u32) -> Result<Value, GraphError> {
+    /// The payload's one value, and everything beneath it.
+    ///
+    /// The open arrays and objects are in a list on the heap and not in one
+    /// native frame per level, for [`walk`]'s reason. **What it spends:** one
+    /// [`Filling`] per open level, at most [`MAX_DEPTH`] and one more, until
+    /// the decode ends.
+    fn graph(&mut self) -> Result<Value, GraphError> {
+        let mut open: Vec<Filling<'_>> = Vec::new();
+        loop {
+            let mut done = match self.node(level(open.len()))? {
+                Node::Leaf(value) => Some(value),
+                Node::Holder(holder) => {
+                    open.push(holder);
+                    None
+                }
+            };
+            // Up to the nearest holder that has an entry left.
+            loop {
+                let Some(holder) = open.last_mut() else {
+                    return Ok(done.expect("a decode with no open holder has finished its root"));
+                };
+                if let Some(child) = done.take() {
+                    holder.put(child);
+                }
+                if !holder.is_full() {
+                    break;
+                }
+                done = open.pop().map(Filling::close);
+            }
+        }
+    }
+
+    /// One node, without the entries of an array or an object.
+    fn node<'c>(&mut self, depth: u32) -> Result<Node<'c>, GraphError> {
         if depth > MAX_DEPTH {
             return Err(GraphError(format!(
                 "the payload nests deeper than the limit of {MAX_DEPTH}"
             )));
         }
-        match self.byte()? {
-            node::NULL => Ok(Value::null()),
-            node::BOOL => Ok(Value::bool(self.byte()? != 0)),
-            node::INT => Ok(Value::int(i64::from_le_bytes(self.fixed::<8>()?))),
-            node::UINT => Ok(Value::uint(u64::from_le_bytes(self.fixed::<8>()?))),
-            node::ENUM_INT => Ok(Value::enum_int(i64::from_le_bytes(self.fixed::<8>()?))),
-            node::ENUM_UINT => Ok(Value::enum_uint(u64::from_le_bytes(self.fixed::<8>()?))),
-            node::FLOAT => Ok(Value::float(f64::from_le_bytes(self.fixed::<8>()?))),
+        let leaf = match self.byte()? {
+            node::NULL => Value::null(),
+            node::BOOL => Value::bool(self.byte()? != 0),
+            node::INT => Value::int(i64::from_le_bytes(self.fixed::<8>()?)),
+            node::UINT => Value::uint(u64::from_le_bytes(self.fixed::<8>()?)),
+            node::ENUM_INT => Value::enum_int(i64::from_le_bytes(self.fixed::<8>()?)),
+            node::ENUM_UINT => Value::enum_uint(u64::from_le_bytes(self.fixed::<8>()?)),
+            node::FLOAT => Value::float(f64::from_le_bytes(self.fixed::<8>()?)),
             node::DECIMAL => {
                 let bits = u128::from_le_bytes(self.fixed::<16>()?);
                 let held = Decimal::from_bits(bits)
                     .ok_or_else(|| GraphError("a `decimal` node is malformed".to_owned()))?;
-                Ok(Value::decimal(held))
+                Value::decimal(held)
             }
             node::STR => {
                 #[expect(
@@ -1278,26 +1434,21 @@ impl Reader<'_> {
                     reason = "`Reader::text` checks that the bytes are UTF-8"
                 )]
                 let text = Value::str(self.text("a `string` node")?);
-                Ok(text)
+                text
             }
-            node::BYTES => Ok(Value::bytes(NvsStr::new(&self.blob()?))),
+            node::BYTES => Value::bytes(NvsStr::new(&self.blob()?)),
             node::ARRAY => {
                 let count = usize::try_from(self.varint()?).map_err(|_| truncated())?;
                 let mut keys = Vec::with_capacity(count.min(self.bytes.len()));
                 for _ in 0..count {
                     keys.push(self.key()?);
                 }
-                let mut array = NvsArray::new();
-                for key in keys {
-                    let child = self.node(depth + 1)?;
-                    match key {
-                        SlotKey::Index(at) => array.set_index(at, child),
-                        SlotKey::Str(name) => array.set(name, child),
-                    }
-                }
-                Ok(Value::array(array))
+                return Ok(Node::Holder(Filling::Array {
+                    array: NvsArray::new(),
+                    keys: keys.into_iter(),
+                }));
             }
-            node::OBJECT => self.object(depth),
+            node::OBJECT => return self.object().map(Node::Holder),
             node::BACKREF => {
                 let id = usize::try_from(self.varint()?).map_err(|_| truncated())?;
                 let held = *self
@@ -1305,15 +1456,16 @@ impl Reader<'_> {
                     .get(id)
                     .ok_or_else(|| GraphError("a back-reference names no object".to_owned()))?;
                 retain(held);
-                Ok(held)
+                held
             }
-            other => Err(GraphError(format!("{other} is not a node shape"))),
-        }
+            other => return Err(GraphError(format!("{other} is not a node shape"))),
+        };
+        Ok(Node::Leaf(leaf))
     }
 
-    /// One object node — `rule:classes/serialize-is-a-closed-format`'s refusals, every one of them made *before* a
-    /// single field is read.
-    fn object(&mut self, depth: u32) -> Result<Value, GraphError> {
+    /// One object node, before its fields — `rule:classes/serialize-is-a-closed-format`'s refusals, every
+    /// one of them made *before* a single field is read.
+    fn object<'c>(&mut self) -> Result<Filling<'c>, GraphError> {
         let name = String::from_utf8(self.blob()?)
             .map_err(|_| GraphError("a class name is not UTF-8".to_owned()))?;
         let count = usize::try_from(self.varint()?).map_err(|_| truncated())?;
@@ -1335,7 +1487,7 @@ impl Reader<'_> {
                       unit's class table or from the process's leaked `Core` \
                       one, and both outlive this decode"
         )]
-        let class: &ClassDesc = unsafe { &*desc };
+        let class: &'c ClassDesc = unsafe { &*desc };
         // Asked before the property comparison, so a refused class's layout is
         // never printed and nothing of it is built.
         refusable(class, Door::Bytes)?;
@@ -1347,7 +1499,7 @@ impl Reader<'_> {
                 recorded.len()
             )));
         }
-        for (index, held) in written.clone().zip(&recorded) {
+        for (index, held) in written.zip(&recorded) {
             let declared = class.field_name(index).unwrap_or_default();
             if declared != held {
                 return Err(GraphError(format!(
@@ -1366,15 +1518,82 @@ impl Reader<'_> {
         let object = unsafe { NvsObj::new(desc) };
         let value = Value::object(object);
         self.objects.push(value);
-        // A revocable class's hidden slot keeps the `null` the object was
-        // made with: the payload holds no node for it.
-        for index in written {
-            let child = self.node(depth + 1)?;
-            borrow_object(value).set_field(index, child);
-        }
-        retain(value);
-        Ok(value)
+        Ok(Filling::Object {
+            value,
+            slot: written_from(class, 0),
+            class,
+        })
     }
+}
+
+/// What [`Reader::node`] read.
+enum Node<'c> {
+    /// A finished value, with a reference of its own.
+    Leaf(Value),
+    /// An array or an object, with its entries still to read.
+    Holder(Filling<'c>),
+}
+
+/// An array or an object whose entries are not all read yet. One that a refusal
+/// drops frees its array, and the reader's list frees each object.
+enum Filling<'c> {
+    Array {
+        array: NvsArray,
+        /// The keys of the entries still to read.
+        keys: std::vec::IntoIter<SlotKey>,
+    },
+    Object {
+        /// The object, borrowed from [`Reader::objects`].
+        value: Value,
+        class: &'c ClassDesc,
+        /// The slot to read next. A revocable class's hidden slot keeps the
+        /// `null` the object was made with: the payload has no node for it.
+        slot: Option<usize>,
+    },
+}
+
+impl Filling<'_> {
+    fn is_full(&self) -> bool {
+        match self {
+            Self::Array { keys, .. } => keys.as_slice().is_empty(),
+            Self::Object { slot, .. } => slot.is_none(),
+        }
+    }
+
+    /// Writes `child`, whose reference it takes, as the next entry. A full
+    /// holder is never given one, and would free it.
+    fn put(&mut self, child: Value) {
+        match self {
+            Self::Array { array, keys } => match keys.next() {
+                Some(SlotKey::Index(at)) => array.set_index(at, child),
+                Some(SlotKey::Str(name)) => array.set(name, child),
+                None => release(child),
+            },
+            Self::Object { value, class, slot } => match *slot {
+                Some(index) => {
+                    borrow_object(*value).set_field(index, child);
+                    *slot = written_from(class, index + 1);
+                }
+                None => release(child),
+            },
+        }
+    }
+
+    /// The finished value, with a reference of its own.
+    fn close(self) -> Value {
+        match self {
+            Self::Array { array, .. } => Value::array(array),
+            Self::Object { value, .. } => {
+                retain(value);
+                value
+            }
+        }
+    }
+}
+
+/// The first slot of `class` from `index` on that a payload writes.
+fn written_from(class: &ClassDesc, index: usize) -> Option<usize> {
+    (index..class.field_count()).find(|slot| !class.is_hidden_slot(*slot))
 }
 
 /// The slots of `class` a payload writes, in slot order: every slot but a
@@ -1414,7 +1633,7 @@ pub fn decode(bytes: &[u8], receiving: &Receiving<'_>) -> Result<Value, GraphErr
         objects: Vec::new(),
         receiving,
     };
-    let value = reader.node(0)?;
+    let value = reader.graph()?;
     // Each field is checked against its declared type once the whole graph is
     // built, because a back-reference can reach an object still being filled.
     // The check is the one an erased write makes, so a typed read never sees a
@@ -1542,7 +1761,7 @@ mod tests {
     /// the walk's refusals and not about the receiving side.
     fn copy_graph(value: Value) -> Result<Value, GraphError> {
         let mut seen = Seen::new();
-        walk(&mut Live::into_side(None), value, &mut seen, 0)
+        walk(&mut Live::into_side(None), value, &mut seen)
     }
 
     /// A payload naming `class` with `fields` recorded and each one `null`,
@@ -1620,7 +1839,7 @@ mod tests {
             objects: Vec::new(),
             receiving: &resolve,
         };
-        let result = reader.node(0);
+        let result = reader.graph();
         let made = reader.objects.len();
         for held in reader.objects.drain(..) {
             release(held);
@@ -2284,6 +2503,83 @@ mod tests {
         let why = encode_within(crate::OwnedValue::from(both).into_raw(), 1 << 10)
             .expect_err("the second place is past the depth limit");
         assert!(why.0.contains("nests deeper"), "{}", why.0);
+    }
+
+    /// A graph at the depth limit goes through both carriers and the decoder on
+    /// a stack with room for no frame per level, because a task may call with
+    /// little of its stack left. One level more is an error there and leaves
+    /// nothing behind.
+    #[test]
+    fn the_deepest_graph_is_copied_and_decoded_on_a_small_stack() {
+        std::thread::Builder::new()
+            .stack_size(96 << 10)
+            .spawn(|| {
+                let table = table();
+                let resolve = resolver(&table);
+                let mut ctx = crate::Ctx::new(crate::ctx::OutputSink::Sink);
+                let current = crate::ctx::CurrentCtx::install(&mut ctx);
+                // Objects and arrays in turn, with an `int` at `levels`.
+                let nested = |levels: u32| {
+                    let mut value = Value::int(7);
+                    for level in 0..levels {
+                        value = if level % 2 == 0 {
+                            let object = node(&table, Value::null());
+                            borrow_object(object).set_field(1, value);
+                            object
+                        } else {
+                            let mut array = NvsArray::new();
+                            array.append(value);
+                            Value::array(array)
+                        };
+                    }
+                    value
+                };
+                let depth_of = |value: Value| {
+                    let (mut at, mut levels) = (value, 0);
+                    loop {
+                        at = match at.tag() {
+                            Some(Tag::Object) => borrow_object(at).field(1),
+                            Some(Tag::Array) => {
+                                borrow_array(at).value_at(0).expect("one entry per level")
+                            }
+                            _ => return (levels, at.as_int()),
+                        };
+                        levels += 1;
+                    }
+                };
+
+                let source = nested(MAX_DEPTH);
+                retain(source);
+                let copy = copy_graph(source).expect("the limit itself crosses");
+                assert_eq!(depth_of(copy), (MAX_DEPTH, Some(7)));
+                let bytes = encode(source).expect("the limit itself encodes");
+                let back = decode(&bytes, &resolve).expect("the limit itself decodes");
+                assert_eq!(depth_of(back), (MAX_DEPTH, Some(7)));
+                release(copy);
+                release(back);
+
+                for refused in [
+                    copy_graph(nested(MAX_DEPTH + 1)).err(),
+                    encode(nested(MAX_DEPTH + 1)).err(),
+                ] {
+                    let why = refused.expect("one level past the limit");
+                    assert!(why.0.contains("nests deeper"), "{}", why.0);
+                }
+                // One array node with one entry at index 0, over and over.
+                let mut deep = MAGIC.to_vec();
+                deep.push(VERSION);
+                for _ in 0..=MAX_DEPTH {
+                    deep.extend_from_slice(&[node::ARRAY, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+                }
+                deep.push(node::NULL);
+                let why = decode(&deep, &resolve).expect_err("one level past the limit");
+                assert!(why.0.contains("nests deeper"), "{}", why.0);
+                assert_eq!(ctx.live_objects(), 0, "an object was left behind");
+                drop(current);
+            })
+            .expect("a thread")
+            .join()
+            .expect("no stack overflow");
     }
 
     /// `rule:classes/serialize-is-a-closed-format`: a payload that does not carry Novis's marker and
