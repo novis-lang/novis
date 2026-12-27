@@ -1,0 +1,37 @@
+# The published manifest of cfb 0.17.0, without its example, tests, bench and dev-dependencies, whose
+# files are not copied. The root `Cargo.toml` names the patch in its `[patch.crates-io]` table.
+
+[package]
+edition = "2018"
+rust-version = "1.74"
+name = "cfb"
+version = "0.17.0"
+authors = ["Matthew D. Steele <mdsteele@alum.mit.edu>"]
+build = false
+autolib = false
+autobins = false
+autoexamples = false
+autotests = false
+autobenches = false
+description = "Read/write Compound File Binary (structured storage) files"
+readme = "README.md"
+keywords = [
+    "cfb",
+    "storage",
+    "structured",
+]
+license = "MIT"
+repository = "https://github.com/mdsteele/rust-cfb"
+
+[lib]
+name = "cfb"
+path = "src/lib.rs"
+
+[dependencies.fnv]
+version = "1.0"
+
+[dependencies.uuid]
+version = "1"
+
+[dependencies.web-time]
+version = "1"

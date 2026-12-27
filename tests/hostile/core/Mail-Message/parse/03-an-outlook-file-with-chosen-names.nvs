@@ -1,0 +1,83 @@
+<?nvs
+// Attack: a sender writes an Outlook file with 194,481 folders. Their names are chosen to be slow to look up.
+// `parse` should still be quick, and the program should end before its CPU time limit.
+// hostile: timeout-ms 60000
+
+use Core\Mail\Message;
+
+// 1. Build the names. Each name has one part from each of the four lists. A part is two characters.
+array<string> $lists = [
+    '004e004e014ebe7d024e618c1d4ea8903f4e9a9d484e4a885f4e1777664e5a69714ed65c7e4e0a95894ee883'
+        . 'a14e739ea24e2191cb4ea379cd4eb863e74ef872f24e0c56fd4e935c024f3f540e4fdc702a4f1e89',
+    '004e004e144eef60224e1f5f284e35982a4e7b682e4e2f5c364eca963d4eb76d474e348e4b4e4c784f4e687e'
+        . '7b4ee7628d4e0459984efc789c4ec076af4eb853bf4e2b82c94e4d68e34ebd5ce34e8c8cfa4e1452',
+    '004e004e044e00821a4ee560294e1d61474ec2704b4e4382684e1498694ee656784e3981874ea1898c4ed076'
+        . '964e355cc94e4d68ca4eae9bcd4e5162d54e3593d84e788bd94ed276f64ed556f74e2793fa4e896e',
+    '004e004e2a4e7b683b4ec997404e0b644f4e4e544f4edd875f4ed36c784e675d834e6550854e03628d4e0459'
+        . '9a4edd4e9c4ec076e14e5e52e34ebd5ce84e7597ec4ee685ff4e1d76114f8277234fbe5f264ffb4e',
+];
+array<string> $names = [''];
+foreach ($lists as string $list) {
+    array<string> $longer = [];
+    foreach ($names as string $name) {
+        for (int $part = 0; $part < 21; $part++) {
+            $longer[] = $name . Core\Str::slice($list, $part * 8, 8);
+        }
+    }
+    $names = $longer;
+}
+uint $count = Core\Arr::count($names);
+echo '1 ', $count, "\n";
+
+// 2. Build the file: a header, seven blocks of block numbers, and one entry of 128 bytes for each name.
+uint $blocks = 6078;
+uint $tables = 7;
+uint $none = 4294967295;
+uint $last = 4294967294;
+array<bytes> $file = [
+    Core\Encoding::fromHex('d0cf11e0a1b11ae1'),
+    Core\Bytes::fill(16, 0),
+    Core\Bytes::pack('vvvvv', 0x3e, 4, 0xfffe, 12, 6),
+    Core\Bytes::fill(6, 0),
+    Core\Bytes::pack('VVVVVVVVV', $blocks, $tables, $tables, 0, 4096, $last, 0, $last, 0),
+    Core\Bytes::pack('VVVVVVV', 0, 1, 2, 3, 4, 5, 6),
+    Core\Bytes::fill(408, 255),
+    Core\Bytes::fill(3584, 0),
+];
+for (uint $block = 0; $block < $tables * 1024; $block++) {
+    uint $next = $block + 1;
+    if ($block < $tables) {
+        $next = 4294967293;
+    } elseif ($next == $tables + $blocks) {
+        $next = $last;
+    } elseif ($next > $tables + $blocks) {
+        $next = $none;
+    }
+    $file[] = Core\Bytes::pack('V', $next);
+}
+$file[] = Core\Bytes::join([
+    Core\Encoding::fromHex('52006f006f007400200045006e00740072007900'),
+    Core\Bytes::fill(44, 0),
+    Core\Encoding::fromHex('16000501ffffffffffffffff01000000'),
+    Core\Bytes::fill(48, 0),
+]);
+bytes $middle = Core\Bytes::join([Core\Bytes::fill(48, 0), Core\Encoding::fromHex('12000101ffffffff')]);
+bytes $end = Core\Bytes::join([Core\Bytes::fill(4, 255), Core\Bytes::fill(48, 0)]);
+for (uint $at = 0; $at < $count; $at++) {
+    $file[] = Core\Encoding::fromHex($names[$at]);
+    $file[] = $middle;
+    $file[] = Core\Bytes::pack('V', $at + 1 < $count ? $at + 2 : $none);
+    $file[] = $end;
+}
+for (uint $empty = $count + 1; $empty < $blocks * 32; $empty++) {
+    $file[] = Core\Bytes::join([Core\Bytes::fill(68, 0), Core\Bytes::fill(12, 255), Core\Bytes::fill(48, 0)]);
+}
+bytes $raw = Core\Bytes::join($file);
+echo '2 ', Core\Bytes::length($raw), "\n";
+
+// 3. Set the CPU time limit of the whole program to 15 seconds, then read the file five times.
+Core\Config::set('limits.cpu_time', '15s');
+for (uint $round = 0; $round < 5; $round++) {
+    Message $message = Message::parse($raw);
+    echo '3 [', $message->subject(), "]\n";
+}

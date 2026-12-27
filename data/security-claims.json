@@ -15190,6 +15190,12 @@
     {
       "claim": "Supply chain",
       "table": "vendor",
+      "path": "vendor/cfb",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Supply chain",
+      "table": "vendor",
       "path": "vendor/crossbeam-channel",
       "state": "unexamined"
     },
