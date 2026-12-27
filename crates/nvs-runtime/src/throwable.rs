@@ -848,16 +848,40 @@ impl Thrown {
     /// crashes.
     #[must_use]
     pub fn message(&self) -> String {
+        self.with_message(|bytes| String::from_utf8_lossy(bytes).into_owned())
+    }
+
+    /// [`Self::message`] for a report, cut as [`crate::floor::bounded`] cuts it.
+    /// The copy is small, so it asks no memory limit.
+    #[must_use]
+    pub fn report_message(&self) -> String {
+        self.with_message(|bytes| crate::floor::bounded(bytes).into_owned())
+    }
+
+    /// [`Self::message`] where the running request can afford the copy, and
+    /// [`Self::report_message`] where it cannot. For a caller that gives the
+    /// message to a program, which gets it whole within the limit.
+    #[must_use]
+    pub fn affordable_message(&self) -> String {
+        let length = self.with_message(<[u8]>::len);
+        if crate::budget::headroom().is_none_or(|room| length <= room) {
+            self.message()
+        } else {
+            self.report_message()
+        }
+    }
+
+    /// Calls `read` with the bytes of the `message` property, which are empty in
+    /// the cases [`Self::message`] names.
+    fn with_message<R>(&self, read: impl FnOnce(&[u8]) -> R) -> R {
         let Some(obj) = self.borrow() else {
-            return String::new();
+            return read(&[]);
         };
         if obj.field_count() < SLOT_COUNT {
-            return String::new();
+            return read(&[]);
         }
         let slot = obj.field(MESSAGE_SLOT);
-        slot.as_str_bytes()
-            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
-            .unwrap_or_default()
+        read(slot.as_str_bytes().unwrap_or_default())
     }
 
     /// The exception's `location` property, `file:line`, as an owned string.
@@ -1077,7 +1101,7 @@ impl Thrown {
             let (frames, frames_cut) = Stack::bounded(link.spool_frames());
             stack.previous.push(Link {
                 class: link.class_name(),
-                message: link.message(),
+                message: link.report_message(),
                 file,
                 line,
                 frames,

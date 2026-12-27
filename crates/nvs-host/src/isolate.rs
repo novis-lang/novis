@@ -1818,7 +1818,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
             headers,
             error: Some(Failure {
                 class,
-                message: thrown.message(),
+                message: thrown.affordable_message(),
                 // A limit's stop is a `FATAL`, which reaches here as the
                 // throw no `catch` saw.
                 limit: isolate_ctx.limit_reached(),

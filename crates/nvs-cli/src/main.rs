@@ -3702,7 +3702,7 @@ fn run_run(
                     let thrown = ctx.take_thrown();
                     let record = nvs_runtime::floor::uncaught(&thrown);
                     if cancelled || !nvs_host::ladder::escalate(ctx, &record) {
-                        unreported.set(Some(thrown.message()));
+                        unreported.set(Some(thrown.report_message()));
                     }
                 }
                 // `exit` drains the queue and a `FATAL` runs none of it —

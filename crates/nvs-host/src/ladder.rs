@@ -246,7 +246,7 @@ fn off_the_request(ctx: &mut Ctx, path: &str, record: &Record) -> bool {
     let reporting = nvs_runtime::budget::Reporting::begin();
     let args = nvs_runtime::floor::report_argument(record);
     drop(reporting);
-    let record = record.clone();
+    let record = nvs_runtime::floor::affordable(record).into_owned();
     let slot = Slot(Rc::new(Cell::new(None)));
     let held = Slot(Rc::clone(&slot.0));
     let started = spawn_root(

@@ -84,6 +84,7 @@
 //! directive.
 
 use parking_lot::Mutex;
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::hash_map::DefaultHasher;
 use std::hash::Hasher;
@@ -158,7 +159,7 @@ pub fn uncaught_in_a_release(thrown: &Thrown) -> Record {
 
 /// The record of `thrown` with `properties` as the field after its class.
 fn uncaught_with(thrown: &Thrown, properties: Option<(&str, Node)>) -> Record {
-    let mut message = thrown.message();
+    let mut message = thrown.report_message();
     if let Some(sentence) = thrown.queue_note() {
         if !message.ends_with(['.', '!', '?']) {
             message.push('.');
@@ -166,7 +167,9 @@ fn uncaught_with(thrown: &Thrown, properties: Option<(&str, Node)>) -> Record {
         message.push(' ');
         message.push_str(sentence);
     }
-    let mut record = note(Level::Error, &message);
+    // Not `note`, which would cut the sentence off a message that is cut already.
+    let mut record = Record::at(Level::Error);
+    record.envelope.message = Some(Rendered::new(&message));
     record
         .envelope
         .fields
@@ -262,12 +265,89 @@ fn string(text: &str) -> Value {
 }
 
 /// A record carrying nothing but a level and a message — what the floor has to
-/// say when there is no `Throwable` behind the failure.
+/// say when there is no `Throwable` behind the failure. The message is cut as
+/// [`bounded`] cuts it.
 #[must_use]
 pub fn note(level: Level, message: &str) -> Record {
     let mut record = Record::at(level);
-    record.envelope.message = Some(Rendered::new(message));
+    record.envelope.message = Some(Rendered::new(&bounded(message.as_bytes())));
     record
+}
+
+/// The most bytes of a message the floor puts into a record.
+///
+/// A visitor may have written a part of an error's message, and the report is
+/// made where the request may have no memory left to ask for. So the floor asks
+/// nothing for a message and keeps the start of a long one. The program's own
+/// `$e->message` is whole.
+pub const MESSAGE_MAX: usize = 16 << 10;
+
+/// `message` for a record of the floor: whole up to [`MESSAGE_MAX`], and its
+/// start with the number of bytes left out past that. The cut is between two
+/// characters.
+#[must_use]
+pub fn bounded(message: &[u8]) -> Cow<'_, str> {
+    if message.len() <= MESSAGE_MAX {
+        return String::from_utf8_lossy(message);
+    }
+    let end = crate::record::text_end(message, MESSAGE_MAX);
+    let (kept, cut) = message.split_at(end);
+    Cow::Owned(format!(
+        "{} [elided: {} bytes]",
+        String::from_utf8_lossy(kept),
+        cut.len()
+    ))
+}
+
+/// The most frames [`affordable`] keeps, the innermost ones.
+const FRAMES_KEPT: usize = 64;
+
+/// The most bytes of one field that [`affordable`] keeps.
+const FIELD_KEPT: usize = 1024;
+
+/// `record` where the request can afford to copy and render it, and otherwise a
+/// small form of it: the level, the message, each short field and the innermost
+/// [`FRAMES_KEPT`] frames. A field that is left out says so.
+///
+/// The properties of an error are most of a large record, and they may have a
+/// visitor's text in many places. The small form is small enough to be written
+/// with no question, so a request at its memory limit still gets its report.
+///
+/// This asks for the room without a refusal ([`crate::budget::headroom`]),
+/// because a report that is made smaller breaks no limit.
+#[must_use]
+pub fn affordable(record: &Record) -> Cow<'_, Record> {
+    // One copy of the record and at most three of its line, because the old
+    // block of a growth is there beside the new one.
+    let needed = nvs_render::json::rendered_len(record).saturating_mul(4);
+    if crate::budget::headroom().is_none_or(|room| needed <= room) {
+        return Cow::Borrowed(record);
+    }
+    let envelope = &record.envelope;
+    let mut small = Record::at(envelope.level);
+    small.envelope.message.clone_from(&envelope.message);
+    small.envelope.source.clone_from(&envelope.source);
+    small.envelope.fields = envelope
+        .fields
+        .iter()
+        .map(|(name, node)| {
+            let node = match node {
+                Node::Scalar(Scalar::Str { text, .. }) if text.as_str().len() <= FIELD_KEPT => {
+                    node.clone()
+                }
+                _ => text("left out, because the memory limit has no room for it"),
+            };
+            (name.clone(), node)
+        })
+        .collect();
+    small.nodes = record
+        .nodes
+        .iter()
+        .filter(|node| matches!(node, Node::Frame { .. }))
+        .take(FRAMES_KEPT)
+        .cloned()
+        .collect();
+    Cow::Owned(small)
 }
 
 /// One string as a field's node, with `rule:errors/record-transformations`'s substitution applied.
@@ -308,18 +388,22 @@ pub fn text(value: &str) -> Node {
 ///
 /// Infallible by construction: nothing here can fail, and a sink that has
 /// already gone is ignored for the reason this module's docs give.
+///
+/// **A request at its memory limit still gets its report.** The record is made
+/// [`affordable`] first and is then written inside
+/// [`Reporting`](crate::budget::Reporting), where no copy of it is refused.
 pub fn report(ctx: &mut Ctx, record: &Record) {
+    let record = affordable(record);
+    let _reserve = crate::budget::Reporting::begin();
     if ctx.log_writes(record.envelope.level) {
-        ctx.spool_log(record);
+        ctx.spool_log(&record);
     }
-    let Some(count) = admit(key(record), Instant::now()) else {
+    let Some(count) = admit(key(&record), Instant::now()) else {
         return;
     };
     // Owned from here on, because everything left to do writes to the
-    // envelope: the multiplicity, and `rule:errors/log-write`'s request keys. The clone
-    // is the one [`key`] already takes per call, on the path a request has
-    // already failed on rather than on the one it is served by.
-    let mut carried = record.clone();
+    // envelope: the multiplicity, and `rule:errors/log-write`'s request keys.
+    let mut carried = record.into_owned();
     if count > 1 {
         carried.envelope.count = Some(count);
     }
@@ -709,14 +793,15 @@ mod tests {
 
     use super::{
         LOG_WINDOW_SLOTS, LOG_WINDOWS, Level, Node, Rendered, Value, Window, admit,
-        admit_log_record, admit_log_record_at, expire_log_windows, install_panic_hook, key, note,
-        report_panic, text, uncaught,
+        admit_log_record, admit_log_record_at, expire_coalescing_window, expire_log_windows,
+        install_panic_hook, key, note, report, report_panic, text, uncaught,
     };
+    use crate::array::NvsArray;
     use crate::ctx::CurrentCtx;
     use crate::object::{ClassTable, NvsObj};
 
     use crate::throwable::{SLOT_COUNT, Thrown, ThrownClass};
-    use crate::{Ctx, Inbound, OutputSink, TaskRoot, run_task};
+    use crate::{Ctx, Inbound, OutputSink, OwnedValue, TaskRoot, run_task};
     use parking_lot::Mutex;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -863,6 +948,73 @@ mod tests {
             !nvs_render::plain::render(&record).contains("hunter2-the-token"),
             "nor the plaintext rendering of the same record"
         );
+    }
+
+    /// A visitor may have written the message of an error and a text of its
+    /// properties, so the report of it stays near the memory limit however long
+    /// they are. It is written also where the whole of it does not fit.
+    #[test]
+    fn the_report_of_an_uncaught_error_stops_at_the_memory_limit() {
+        const LENGTH: usize = 4 << 20;
+        let mut table = ClassTable::new();
+        let mut slots: Vec<String> = THROWABLE_SLOTS.iter().map(|s| (*s).to_owned()).collect();
+        slots.push("rows".to_owned());
+        let id = table.define("ImportError", &slots, &[]);
+        let desc = table.desc(id);
+        // One text in 90 entries of an array that is in 90 entries itself.
+        let rows = || {
+            let cell = OwnedValue::text(&"\u{1}".repeat(1000));
+            let mut row = NvsArray::new();
+            for _ in 0..90 {
+                row.append(cell.clone().into_raw());
+            }
+            let row = OwnedValue::from(row);
+            let mut rows = NvsArray::new();
+            for _ in 0..90 {
+                rows.append(row.clone().into_raw());
+            }
+            Value::array(rows)
+        };
+        let error = |message: &str, rows: Value| {
+            #[expect(
+                unsafe_code,
+                reason = "the table outlives the exception, which takes over the one \
+                          reference of `rows`"
+            )]
+            unsafe {
+                Thrown::new_as(desc, ThrownClass::Runtime, message, &[(SLOT_COUNT, rows)])
+            }
+        };
+        let cases = [
+            ("a plain message", error(&"a".repeat(LENGTH), Value::null())),
+            (
+                "a message of controls",
+                error(&"\u{1}".repeat(LENGTH), Value::null()),
+            ),
+            ("a large property", error("no import", rows())),
+        ];
+        let mut found = Vec::new();
+        for (name, thrown) in &cases {
+            for limit in [1, 2, 4, 8, 16].map(|step: usize| step << 20) {
+                let mut ctx = Ctx::buffered();
+                ctx.set_diagnostic_sink(OutputSink::Sink);
+                ctx.set_memory_limit(limit);
+                expire_coalescing_window();
+                report(&mut ctx, &uncaught(thrown));
+                let past = ctx.memory_peak().saturating_sub(limit);
+                if past > 512 << 10 {
+                    found.push(format!("{name}, {limit}: {past} bytes past the limit"));
+                }
+                ctx.set_diagnostic_sink(OutputSink::Buffer(Vec::new()));
+                expire_coalescing_window();
+                report(&mut ctx, &uncaught(thrown));
+                let line = ctx.take_buffered_diagnostic().unwrap_or_default();
+                if !String::from_utf8_lossy(&line).contains("ImportError") {
+                    found.push(format!("{name}, {limit}: no report"));
+                }
+            }
+        }
+        assert!(found.is_empty(), "{found:#?}");
     }
 
     /// One `Core\Log::write`'s record, as the member and line its call site

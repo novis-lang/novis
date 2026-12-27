@@ -525,7 +525,10 @@ impl Child {
         }
         // `rule:concurrency/nothing-is-still-running-when-a-call-returns`: the second throw propagates nowhere and is never
         // swallowed. The module doc owns why this channel and not `Core\Log`.
-        let message = format!("uncaught in a cancelled sibling: {}\n", thrown.message());
+        let message = format!(
+            "uncaught in a cancelled sibling: {}\n",
+            thrown.report_message()
+        );
         drop(group);
         let _ = ctx.write_diagnostic_text(&message);
     }
@@ -801,7 +804,10 @@ fn collect(ctx: &mut Ctx, group: &Rc<RefCell<Group>>, ending: Option<Ending>) ->
         // The caller is being torn down, or stopped by a child's limit or
         // `exit`, so there is nobody left to propagate to — and `rule:concurrency/nothing-is-still-running-when-a-call-returns`'s "never swallowed"
         // holds all the same, through the channel a second throw already uses.
-        let message = format!("uncaught in a cancelled group: {}\n", thrown.message());
+        let message = format!(
+            "uncaught in a cancelled group: {}\n",
+            thrown.report_message()
+        );
         let _ = ctx.write_diagnostic_text(&message);
     }
     if fatal.is_some()

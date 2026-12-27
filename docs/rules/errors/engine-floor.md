@@ -28,6 +28,14 @@ rotates under a retention bound, `[log] max_size` and `[log] keep`, and repeated
 inside a window coalesce into one record carrying a `count`. Both bounds sit on the sink, so no
 caller has to be trusted to be rare.
 
+It is bounded against the request's memory too. A visitor may have written a part of an error's
+message, so a record keeps the first 16 KiB of one and says how many bytes it left out. `$e->message`
+is whole in the program. Where the request has no room for the rest of the record, the floor writes a
+small form: the level, the message, each short field and the innermost 64 frames. **A request at its
+memory limit still gets its report**, because the small form is written with no question. It costs at
+most a few hundred kilobytes past the limit, once per report. Declined: a whole report or none, which
+loses the error exactly where the limit was met.
+
 **It also restores the terminal**, before it writes and before it gives up. A CLI program holding
 raw mode, a hidden cursor or a live region has put the operator's shell into a state only this
 ladder can leave; a `finally` is not enough, because an internal panic bypasses user code by

@@ -13679,6 +13679,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/floor.rs",
+      "path": "the report of an uncaught error has a bounded message, and a small form where the memory limit has no room for the rest",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/floor.rs::the_report_of_an_uncaught_error_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/graph.rs",
       "path": "a value whose encoding the memory limit refuses is not published and not stored in the session",
       "state": "guarded",

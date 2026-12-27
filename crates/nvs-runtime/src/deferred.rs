@@ -386,7 +386,11 @@ fn run_one(ctx: &mut Ctx, work: Deferred) -> Option<String> {
                 .fields
                 .push(("origin".to_owned(), crate::floor::text(ORIGIN)));
             crate::floor::report(ctx, &record);
-            Some(format!("{}: {}", thrown.class_name(), thrown.message()))
+            Some(format!(
+                "{}: {}",
+                thrown.class_name(),
+                thrown.report_message()
+            ))
         }
         // A limit stopped the work. It is the work's ending and not the
         // request's, which has already answered, so it is reported at the

@@ -9,6 +9,10 @@ With `format = "text"` in the `[log]` table of `nvs.toml`, the report is text. T
 
 The report has the class of your own error, such as `BadInput`, when you throw one.
 
+A message longer than 16 KiB is cut in the report, and the report says how many bytes are left out.
+Where the program is near its `memory` limit, the report leaves out the long properties of your
+error too.
+
 The report does not have the error in `previous`. To see the cause, catch the error and print
 `$e->previous?->message` yourself.
 

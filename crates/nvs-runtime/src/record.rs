@@ -318,17 +318,24 @@ fn text_node(bytes: &[u8], caps: &Caps, walk: &mut Walk) -> Node {
         });
     }
     // Cut on a character boundary, so the kept prefix is still text.
-    let mut end = caps.text;
-    while end > 0 && !is_char_boundary(bytes, end) {
-        end -= 1;
-    }
+    let end = text_end(bytes, caps.text);
     Node::Elided(Elision::Text {
         kept: walk.text(&bytes[..end]),
         cut: bytes.len() - end,
     })
 }
 
-/// Whether `index` starts a UTF-8 sequence in `bytes` — `str::is_char_boundary`
+/// The end of the longest start of `bytes` that is at most `most` bytes and
+/// cuts no character.
+pub(crate) fn text_end(bytes: &[u8], most: usize) -> usize {
+    let mut end = most.min(bytes.len());
+    while end > 0 && !is_char_boundary(bytes, end) {
+        end -= 1;
+    }
+    end
+}
+
+/// Whether `index` starts a UTF-8 sequence in `bytes` —`str::is_char_boundary`
 /// over a slice that is not yet known to be one.
 fn is_char_boundary(bytes: &[u8], index: usize) -> bool {
     bytes

@@ -2186,7 +2186,7 @@ impl Exception {
             .unwrap_or_default();
         Self {
             class: thrown.class_name(),
-            message: thrown.message(),
+            message: thrown.report_message(),
             file,
             line,
             stack: thrown.stack(),

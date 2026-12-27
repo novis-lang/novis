@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "lang:errors/an-uncaught-throw",
+        "directive:log.handler"
+      ],
+      "text": "The log record of an uncaught error now contains at most the first 16 KiB of the message. Your `[log] handler` gets the same text. Before, a long text from a visitor in the message could use many times its size in memory, past the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Log::write"
       ],
       "text": "`Core\\Log::write` now checks the `memory` limit before it copies the message and the fields. Before, one long text from a visitor in a log record could use many times its size in memory, past the limit."
