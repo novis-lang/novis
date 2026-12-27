@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Passkey\\Credential::of"
+      ],
+      "text": "`Core\\Passkey\\Credential::of` now throws a `LogicError` for a public key that nests more than 16 levels. No real passkey has such a key, and a registration already did not accept one."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:L/SA:N",
       "features": [

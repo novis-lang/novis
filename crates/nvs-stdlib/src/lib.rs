@@ -722,6 +722,26 @@ mod tests {
         ctx.set_cpu_limit(1_000_000_000);
     }
 
+    /// What `body` returns on a thread that has the stack a member may start
+    /// with, [`nvs_runtime::STACK_RESERVE`]. For the readers of a crate that
+    /// recurse: an input at their depth limit has to fit. An overflow ends the
+    /// test process.
+    ///
+    /// A build with a sanitizer has larger frames, and no such build is
+    /// shipped, so there the thread has eight times as much. `ASAN_OPTIONS` is
+    /// how CI's job says that it runs one.
+    pub(crate) fn on_the_reserve<T: Send + 'static>(
+        body: impl FnOnce() -> T + Send + 'static,
+    ) -> T {
+        let instrumented = std::env::var_os("ASAN_OPTIONS").is_some();
+        std::thread::Builder::new()
+            .stack_size(nvs_runtime::STACK_RESERVE * if instrumented { 8 } else { 1 })
+            .spawn(body)
+            .expect("a test thread is spawnable")
+            .join()
+            .expect("the thread does not panic")
+    }
+
     /// The process's one outbound TLS client, and the self-signed `localhost`
     /// certificate it trusts — declared here for [`granting`]'s reason and one
     /// of its own.

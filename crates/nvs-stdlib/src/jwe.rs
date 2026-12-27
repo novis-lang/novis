@@ -1359,6 +1359,48 @@ mod tests {
         .expect("a short token is affordable")
     }
 
+    /// The header's reader recurses, and the sender of the token chooses the
+    /// depth. The deepest header `serde_json` reads runs here on the stack that
+    /// a member may start with. An `epk` is also written as text and read a
+    /// second time.
+    #[test]
+    fn the_deepest_header_is_read_on_a_small_stack() {
+        // The header itself is one more level than `levels`.
+        let token = |levels: usize| {
+            let mut deep = "7".to_owned();
+            for level in 0..levels {
+                deep = if level % 2 == 0 {
+                    format!("[{deep}]")
+                } else {
+                    format!(r#"{{"k":{deep}}}"#)
+                };
+            }
+            let protected = URL_SAFE_NO_PAD.encode(format!(
+                r#"{{"alg":"{ECDH_ES}","enc":"{ENC}","epk":{deep}}}"#
+            ));
+            assert!(protected.len() <= MAX_HEADER, "the cap is not what refuses");
+            compact(
+                &protected,
+                "",
+                &URL_SAFE_NO_PAD.encode([0_u8; crypto::GCM_NONCE_LEN]),
+                &[0_u8; TAG_LEN + 4],
+            )
+            .expect("a short token is affordable")
+        };
+        let (deepest, past) = (token(126), token(127));
+
+        crate::tests::on_the_reserve(move || {
+            let header = |token: &str| header_of(segments(token).expect("five segments")[0]);
+            assert!(header(&deepest).is_some(), "the limit itself is read");
+            assert!(header(&past).is_none(), "one level more is refused");
+            for token in [&deepest, &past] {
+                let opened = plaintext(&[(USE_OWN, b"", Some(KeyKind::P256))], token)
+                    .expect("nothing is derived");
+                assert_eq!(opened, None);
+            }
+        });
+    }
+
     /// `p2c` is chosen by whoever sent the token, so the derivation it names
     /// is checked against the request's CPU time before the first HMAC. A
     /// request with none left is stopped with the CPU-time `FATAL`, and a count

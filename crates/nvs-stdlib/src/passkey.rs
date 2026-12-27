@@ -79,7 +79,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig};
 use ciborium::Value as Cbor;
 use coset::iana::EnumI64 as _;
-use coset::{CborSerializable as _, CoseKey, Label, RegisteredLabel, RegisteredLabelWithPrivate};
+use coset::{AsCborValue as _, CoseKey, Label, RegisteredLabel, RegisteredLabelWithPrivate};
 use rand::Rng as _;
 use sha2::{Digest as _, Sha256};
 use subtle::ConstantTimeEq as _;
@@ -982,9 +982,18 @@ fn attested<'a>(auth: &AuthData<'a>) -> Result<Attested<'a>, String> {
 ///
 /// Every other key type, curve and algorithm is refused, naming the COSE algorithm number the
 /// authenticator chose.
+///
+/// The octets are read here to [`CBOR_DEPTH`] and not by `CoseKey::from_slice`, whose reader goes
+/// 256 levels deep. `Credential::of` passes octets that no registration has read.
 fn key_point(cose: &[u8]) -> Result<(Algorithm, Vec<u8>), String> {
     let not_one = || "the public key is not a COSE key.".to_owned();
-    let key = CoseKey::from_slice(cose).map_err(|_| not_one())?;
+    let mut reader = cose;
+    let value: Cbor = ciborium::de::from_reader_with_recursion_limit(&mut reader, CBOR_DEPTH)
+        .map_err(|_| not_one())?;
+    if !reader.is_empty() {
+        return Err(not_one());
+    }
+    let key = CoseKey::from_cbor_value(value).map_err(|_| not_one())?;
     let algorithm = match &key.alg {
         Some(RegisteredLabelWithPrivate::Assigned(algorithm)) => algorithm.to_i64(),
         Some(RegisteredLabelWithPrivate::PrivateUse(algorithm)) => *algorithm,
@@ -1663,6 +1672,101 @@ mod tests {
 
     /// The flags a passkey with user verification sets at registration.
     const FLAGS: u8 = USER_PRESENT | USER_VERIFIED | ATTESTED;
+
+    /// `levels` arrays, one inside the other, as CBOR.
+    fn nested_cbor(levels: usize) -> Cbor {
+        (0..levels).fold(Cbor::from(7), |inner, _| Cbor::Array(vec![inner]))
+    }
+
+    /// The COSE key `key` with one more parameter, so that the whole key nests `levels` levels.
+    fn nested_key(key: &[u8], levels: usize) -> Vec<u8> {
+        let read: Cbor = ciborium::de::from_reader(key).expect("the key is CBOR");
+        let Cbor::Map(mut entries) = read else {
+            panic!("a COSE key is a map");
+        };
+        entries.push((Cbor::from(-70_000), nested_cbor(levels - 1)));
+        let mut written = Vec::new();
+        ciborium::ser::into_writer(&Cbor::Map(entries), &mut written).expect("a map writes");
+        written
+    }
+
+    /// The JSON object `text` with one more member, so that the whole text nests 127 levels, the
+    /// most `serde_json` reads.
+    fn nested_json(text: &str) -> String {
+        let (open, close) = ("[".repeat(126), "]".repeat(126));
+        let rest = text.strip_prefix('{').expect("an object");
+        format!("{{\"deep\":{open}{close},{rest}")
+    }
+
+    /// Every reader of a response recurses, and the client chooses the depth. Each one runs here
+    /// at its depth limit on the stack that a member may start with.
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn the_deepest_response_is_read_on_a_small_stack() {
+        let challenge = [9_u8; CHALLENGE_LEN];
+        let id = [3_u8; 20];
+        let (key, signer) = authenticator(-8);
+        let key = nested_key(&key, CBOR_DEPTH);
+
+        let mut auth = Sha256::digest(RP_ID.as_bytes()).to_vec();
+        auth.push(FLAGS | EXTENSIONS);
+        auth.extend_from_slice(&7_u32.to_be_bytes());
+        auth.extend_from_slice(&[0; 16]);
+        auth.extend_from_slice(&u16::try_from(id.len()).expect("a short id").to_be_bytes());
+        auth.extend_from_slice(&id);
+        auth.extend_from_slice(&key);
+        ciborium::ser::into_writer(&nested_cbor(CBOR_DEPTH), &mut auth).expect("arrays write");
+        let client = serde_json::json!({
+            "type": "webauthn.create",
+            "challenge": URL_SAFE_NO_PAD.encode(challenge),
+            "origin": ORIGIN,
+        })
+        .to_string();
+        // The object and its statement are the two outer levels.
+        let statement = Cbor::Map(vec![(Cbor::from("x5c"), nested_cbor(CBOR_DEPTH - 2))]);
+        let created = nested_json(&wrapped(
+            nested_json(&client).as_bytes(),
+            &auth,
+            "none",
+            statement,
+            &id,
+        ));
+        let signed = nested_json(&assertion(&challenge, &signer, 8, SIGNED, &id));
+
+        crate::tests::on_the_reserve(move || {
+            let new = registration(&created, &challenge, RP_ID, ORIGIN)
+                .expect("a response at every depth limit verifies");
+            assert_eq!(new.key, key);
+            assert_eq!(sign_in(&signed, &challenge, &new, RP_ID, ORIGIN), Ok(8));
+        });
+    }
+
+    /// `Credential::of` reads a key that no registration has read, so the key's reader has the
+    /// depth limit itself.
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn a_public_key_that_nests_past_the_limit_is_refused() {
+        let key = cose(-8);
+        let read = |key: Vec<u8>| {
+            crate::tests::on_the_reserve(move || key_point(&key).map(|(algorithm, _)| algorithm))
+        };
+        let refused = Err("the public key is not a COSE key.".to_owned());
+
+        assert_eq!(read(nested_key(&key, CBOR_DEPTH)), Ok(Algorithm::Ed25519));
+        assert_eq!(read(nested_key(&key, CBOR_DEPTH + 1)), refused);
+        assert_eq!(read(nested_key(&key, 256)), refused);
+        assert_eq!(read(vec![0x81; 100_000]), refused);
+
+        let mut longer = key;
+        longer.push(0);
+        assert_eq!(read(longer), refused, "a byte after the key");
+    }
 
     #[cfg_attr(
         miri,
