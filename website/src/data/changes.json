@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:L/SA:N",
+      "features": [
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "Escaped text inside an SVG or MathML `<style>` element of a mail now stays text. Before, it could become HTML elements in the mail. A very long text could end the whole server."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:types/callable-classes-object-shapes"

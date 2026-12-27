@@ -35,6 +35,8 @@ pub enum InlineError {
     Stopped,
     /// Novis patch: a selector is deeper than [`MAX_SELECTOR_DEPTH`](crate::MAX_SELECTOR_DEPTH).
     SelectorTooDeep,
+    /// Novis patch: the document is deeper than [`MAX_TREE_DEPTH`](crate::MAX_TREE_DEPTH).
+    TreeTooDeep,
 }
 
 impl From<io::Error> for InlineError {
@@ -53,7 +55,8 @@ impl Error for InlineError {
             | InlineError::ParseError(_)
             | InlineError::UnsupportedFragmentOption
             | InlineError::Stopped
-            | InlineError::SelectorTooDeep => None,
+            | InlineError::SelectorTooDeep
+            | InlineError::TreeTooDeep => None,
         }
     }
 }
@@ -73,6 +76,7 @@ impl Display for InlineError {
             }
             Self::Stopped => f.write_str("The call was stopped"),
             Self::SelectorTooDeep => f.write_str("A selector is too deep"),
+            Self::TreeTooDeep => f.write_str("The document is too deep"),
         }
     }
 }

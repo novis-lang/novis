@@ -1727,6 +1727,10 @@ fn written(name: &QualName) -> String {
 /// time while it converts.
 fn taken(node: &mut Node) -> Parsed {
     let mut built = Parsed::new(node.kind);
+    built.foreign = node
+        .qual
+        .as_ref()
+        .is_some_and(|name| name.ns != html5ever::ns!(html));
     built.name = std::mem::take(&mut node.name);
     built.text = std::mem::take(&mut node.text);
     built.attributes = std::mem::take(&mut node.attributes);
@@ -2009,6 +2013,11 @@ const VOID: &[&str] = &[
 /// ampersand. `noscript` belongs here because [`parse`] runs with scripting
 /// enabled, which is the reading that member is written against.
 ///
+/// **Only an HTML element is one of these.** The parse reads the text of an SVG or MathML
+/// `<style>` as ordinary text, so `&lt;b&gt;` in it is three characters. Written back literally,
+/// a second parse would read a `<b>` element there, so [`Parsed::foreign`] is checked first.
+/// `Core\Mail` parses its HTML twice, and both parses must read the same document.
+///
 /// **This list is where a tree no parse produced stops round-tripping**, and
 /// the boundary is WHATWG's rather than one drawn here: text put inside a
 /// `<script>` by hand comes back out as source a reparse reads as elements
@@ -2172,7 +2181,8 @@ fn written_out<'a>(
                 out.push('\n');
             }
             work.push(Step::End(&node.name));
-            stacked(node, RAW_TEXT.contains(&node.name.as_str()), work);
+            let literal = !node.foreign && RAW_TEXT.contains(&node.name.as_str());
+            stacked(node, literal, work);
         }
     }
 }

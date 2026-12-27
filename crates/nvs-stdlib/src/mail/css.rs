@@ -27,9 +27,10 @@
 //! silent.
 //!
 //! It is handed the HTML [`crate::html::source`] writes from the parse [`super::parts::read_html`]
-//! already made, never the program's text. That parse caps the stack of open elements, so the
-//! document `css-inline` parses again is as deep as that tree and no deeper. Its serializer
-//! recurses once per level, so a tree deeper than [`DEPTH`] throws before it is handed over. A
+//! already made, never the program's text. That parse caps the stack of open elements, and the
+//! one of `css-inline` has no cap. The serializer of `css-inline` recurses once per level, so a
+//! tree deeper than [`DEPTH`] throws before it is handed over. The engine compares the depth of
+//! its own tree with the same bound, because nothing proves that two parses give one depth. A
 //! body with no `<style>` element is not handed over at all, and is sent as written.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): for an HTML body with a `<style>`
@@ -41,7 +42,7 @@ use std::cell::RefCell;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use css_inline::{InlineError, MAX_SELECTOR_DEPTH};
+use css_inline::{InlineError, MAX_SELECTOR_DEPTH, MAX_TREE_DEPTH};
 use nvs_runtime::{Ctx, Fault, NvsArray, Value};
 
 use super::parts::Html;
@@ -51,7 +52,7 @@ use crate::xml::Kind;
 /// The deepest element nesting an HTML body with a `<style>` element may have. `css-inline`
 /// writes its result with one native frame per level, and no mail a person writes is half this
 /// deep.
-pub(super) const DEPTH: usize = 256;
+pub(super) const DEPTH: usize = MAX_TREE_DEPTH;
 
 /// The sentence a stylesheet `<link>` throws, after the member's name.
 pub(super) const LINK_FIX: &str = "A mail cannot load a stylesheet. Put the CSS in a `<style>` \
@@ -95,6 +96,10 @@ pub(super) fn inline(ctx: &Ctx, html: &str, read: &Html, member: &str) -> Result
             "{member}: a CSS selector in the HTML body is too long. A selector can have at most \
              {MAX_SELECTOR_DEPTH} combinators, such as a space, `>` or `+`, and each selector \
              inside `:is()` or `:not()` counts as one more."
+        )),
+        InlineError::TreeTooDeep => Fault::thrown(format!(
+            "{member}: the HTML body is too deep. A body with a `<style>` element can be at most \
+             {DEPTH} elements deep."
         )),
         error => Fault::thrown(format!(
             "{member}: the CSS in the HTML body cannot be read: {error}"
@@ -673,6 +678,54 @@ mod tests {
         let styled = format!("<style>div {{ margin: 0 }}</style>{deep}");
         assert!(inline(&Ctx::buffered(), &styled, &read_html(&styled), "send").is_err());
         assert_eq!(inlined(&deep), deep);
+    }
+
+    /// Escaped text in an SVG or MathML element with the name of a raw-text element stays text
+    /// after the second parse, and does not become elements.
+    // covers: Core\Mail::send
+    #[cfg_attr(
+        miri,
+        ignore = "`css-inline` builds selectors with `servo_arc`, which breaks the Stacked Borrows rules Miri checks"
+    )]
+    #[test]
+    fn escaped_text_in_an_svg_or_mathml_element_stays_text() {
+        for root in ["svg", "math"] {
+            for name in ["script", "xmp", "iframe", "noembed", "noframes", "noscript"] {
+                let written = inlined(&format!(
+                    "<style>p{{color:red}}</style><{root}><{name}>&lt;div&gt;</{name}></{root}>\
+                     <p>Hi</p>"
+                ));
+                assert!(!written.contains("<div"), "{written}");
+                assert!(written.contains("&lt;div&gt;"), "{written}");
+            }
+            let deep = inlined(&format!(
+                "<style>p{{color:red}}</style><{root}><style>{}</style></{root}><p>Hi</p>",
+                "&lt;div&gt;".repeat(20_000)
+            ));
+            assert!(!deep.contains("<div"));
+        }
+    }
+
+    /// The engine itself refuses a document one level deeper than its bound, and writes one at
+    /// the bound. `<html>` and `<body>` are two of the levels.
+    // covers: Core\Mail::send
+    #[cfg_attr(
+        miri,
+        ignore = "`css-inline` builds selectors with `servo_arc`, which breaks the Stacked Borrows rules Miri checks"
+    )]
+    #[test]
+    fn the_engine_refuses_a_document_deeper_than_its_bound() {
+        let nested = |levels: usize| {
+            css_inline::CSSInliner::options()
+                .load_remote_stylesheets(false)
+                .build()
+                .inline(&"<i>".repeat(levels))
+        };
+        assert!(nested(MAX_TREE_DEPTH - 2).is_ok());
+        assert!(matches!(
+            nested(MAX_TREE_DEPTH - 1),
+            Err(InlineError::TreeTooDeep)
+        ));
     }
 
     /// Many rules over many elements end at the request's deadline, also where the stop is inside

@@ -308,6 +308,11 @@ impl<'a> Sink<'a> {
                     return Ok(());
                 }
 
+                // Novis patch: `stack` has one entry for the document and one per open element.
+                if serializer.stack.len() > crate::MAX_TREE_DEPTH {
+                    return Err(InlineError::TreeTooDeep);
+                }
+
                 let style_node_id = if *inlining_ignored {
                     None
                 } else {

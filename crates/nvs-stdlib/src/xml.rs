@@ -1328,6 +1328,10 @@ const _: () = assert!(KIND.cases.len() == Kind::ALL.len());
 pub(crate) struct Parsed {
     /// Which of the five this is.
     pub(crate) kind: Kind,
+    /// Whether an HTML parse built this element in SVG or MathML. There a name such as `style`
+    /// has no raw text, and [`crate::html::source`] escapes what is in it. Costs no memory: it
+    /// is in the padding beside `kind`.
+    pub(crate) foreign: bool,
     /// An element's tag name or a processing instruction's target.
     pub(crate) name: String,
     /// The character data this node carries itself.
@@ -1362,6 +1366,7 @@ impl Parsed {
     pub(crate) fn new(kind: Kind) -> Self {
         Self {
             kind,
+            foreign: false,
             name: String::new(),
             text: String::new(),
             attributes: Vec::new(),

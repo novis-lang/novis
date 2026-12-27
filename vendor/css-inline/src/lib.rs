@@ -52,6 +52,10 @@ pub use url::{ParseError, Url};
 /// combinator and per nested selector, so a deeper one could overflow the stack.
 pub const MAX_SELECTOR_DEPTH: usize = 64;
 
+/// Novis patch: how many elements deep a document may be. The serializer calls itself once per
+/// level, so a deeper one could overflow the stack.
+pub const MAX_TREE_DEPTH: usize = 256;
+
 /// An LRU Cache for external stylesheets.
 #[cfg(feature = "stylesheet-cache")]
 pub type StylesheetCache<S = DefaultHasher> = LruCache<String, String, S>;
