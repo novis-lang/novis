@@ -1980,6 +1980,14 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - Not run: `bun nv site --check changes` after the entry's new text. The stamp of `tools:server/nvs-serve` is stale.
 - Not measured: the cost of the new read at each pending turn of a connection.
 
+**The stack that deep calls reach counts as a request's memory.** The commit is "fix(server): the stack that a program's deep calls reach counts toward the server's memory". `safepoint.rs`, `gauge.rs`, `stack.rs`, `scheduler.rs`.
+
+- `a_deep_call_counts_the_stack_it_reached`, `a_task_gives_back_the_deep_stack_it_counted` and `the_deep_pages_of_a_program_count_while_they_stay` ran by name on Windows and are green. Each needs a function that is new, so none was shown red. Clippy over the whole tree, `bun nv rules --check` and `bun nv security-claims --check` are green.
+- No flood ran on this code. The Linux release build failed, because drive C: was full, and the disk of WSL gave I/O errors from then on.
+- Not run: every other test of `nvs-runtime`, `nvs-host`, `nvs-codegen`, `nvs-server`, `nvs-stdlib` and `nvs-cli`. These may be red: a test that compares `held_by_cores` or `nvs_memory_bytes` with an exact figure while a program runs, one that counts trims or resident pages of a pooled stack, a cost guard of a resume, and one that reaches `nvs_stack_check` with a context armed by hand.
+- Not run: `bun nv site --check changes` after the entry's new sentence. The stamp of `tools:server/nvs-serve` is stale.
+- Not measured: the two swaps of a thread-local cell per resume, and the page faults of a server whose programs call deep all the time.
+
 **A loop of new session identifiers stops at the memory limit** (534db1d216). It is a bug and no hole, because only the program chooses the loop, so its entry has no vector.
 
 - On the old code 60,000 moves went 15 MB past the limit. `a_loop_of_new_identifiers_stops_at_the_memory_limit` was red with 60,000 moves and is green with 10,000. It was not run on the old code with 10,000. Clippy and `bun nv security-claims --check` are green.
@@ -1989,7 +1997,9 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-**The fix for the flood of WebSockets and event streams is in the tree, and the real flood has not run on it.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. Its tests are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. A flood of sockets whose program called deep may still end the server, and the second item has that. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
+**Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
+
+**WSL did not work when the last session ended, so nothing ran on Linux.** Drive C: had 0 bytes free during the build, and 35 GB a few minutes later. Every command in the distro `novis-test` has given I/O errors since. Docker Desktop has a shell open in that distro, so the session did not stop it. The user was asked to restart it.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -2003,15 +2013,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`). The fix, its tests, its rules, its register row and its entry are done.
-  - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last session started this build and stopped it, so `/var/tmp/nvs-target-wsl/release/nvs` may be the old binary until it ends.
+- [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
+  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the item of the server's reader below, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
+  - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
   - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
   - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
-  - Delete `.agent-tmp/stackcost/` at the end of the next item.
-- [ ] **A program that called deep before it waits counts too little.** Start at `crates/nvs-runtime/src/ctx/safepoint.rs:1789` (`stack_check_slow_path`). On the code before the check at the opening, a socket whose program called 2,500 levels deep had 566 KiB of anonymous memory, and 1,025 of them ended the server. Run that again with the item above, with the depth 2500. Requests that call deep and then sleep did not end it: 243 waited and the rest got `503`.
-  - Proposed, not started: compiled code compares the stack pointer with `Ctx::stack_limit` at each entry already. Set that word to a mark near the top of the stack, and let the slow path lower it by a step of about 32 KiB and count the step in `STACKS`. The hot path pays nothing. `stack_bounds` must then return the floor plus `STACK_RESERVE`, because `json.rs:5584` and `test.rs:7278` compare with it. The scheduler adds the step to the task's stack after each `Task::resume` (`crates/nvs-host/src/scheduler.rs:771`), so that `Stacks::give` takes it back. Frames of native helpers are not seen.
-  - A pooled stack keeps its deep pages, and `IDLE_STACKS` assumes 36 KiB each. A pool bounded by bytes would close that. Not measured.
-- [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the two items above, because it lets more sockets in. Nothing was measured.
+  - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
+  - The frames of native helpers below the deepest compiled one are not counted.
+  - Delete `.agent-tmp/stackcost/` after these floods.
+- [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
 - [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/heads.rs:1`. Read, not run.
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
