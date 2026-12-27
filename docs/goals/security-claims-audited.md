@@ -424,6 +424,12 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+The full gate of cd811f7a11 and d397742a1c may be red in these, because each map and each release takes the changed code. None of them ran:
+
+- The other tests of `array.rs`, `object.rs`, `release.rs`, `budget.rs` and `arr.rs`, and each limit test with a map near its limit, because a map asks for more now.
+- A test that counts the bytes or the time of a release, and the fuzz target `runtime_arrays`.
+- The proofs and stamps of the members that the entries of these two commits in `changes.json` name.
+
 The full gate of `echo` and `Core\Cli` (7cfb8544b9) may be red in these. None of them ran:
 
 - A test that writes a large page or capture under a small `memory` limit, because a growing body asks for the whole new block.
@@ -1434,6 +1440,19 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 
 ### What the earlier sessions did
 
+**A map asks for its whole index and for the list it becomes** (cd811f7a11). Two causes, both measured:
+
+- The index of a map has a power of two of buckets, and the ask counted the keys alone. So building a map of 131,072 entries went 1.3 MB past the limit, with no member at all. `index_growth` (`crates/nvs-runtime/src/array.rs`) is the price now. `separation_cost` counts holes and buckets too, and `separated_write_cost` is what a write to a shared array asks.
+- `keep_window` and `rekey` made a list with no ask, 16 bytes per entry. `slice`, `values`, `appendAll` and `mapKeys` were red by 1.3 MB. Both ask now. `reverse` made its plan with no ask, 262 KB past the limit in the test, and its `check` asks for it now.
+
+**Freeing an array of objects allocates nothing** (d397742a1c). An array of more than eight slots keeps the containers that wait for their release in its own store (`Dying::Rest`, `keep_dying` and `take_dying`). `Worklist` made a list of them before, up to 32 bytes for each by reading. The order of the release is the same, and a test holds it. `object::dismantle` was read: its fields are bounded by the class.
+
+Both are judged a bug and no hole, as the freed map was: the overrun is less than the store that was asked for.
+
+Four new tests ran by name and are green: `a_list_changed_in_place_stops_at_the_memory_limit` and `a_map_changed_in_place_stops_at_the_memory_limit` (`arr.rs`), `freeing_an_array_of_arrays_allocates_nothing` (`array.rs`) and `an_array_frees_its_objects_from_the_last_to_the_first` (`object.rs`). The map test and the one of `array.rs` were red on the old code. The list test was red only because of the known moment of a full store that doubles, so its subject has room to spare now. The last one was green on the old code too, because it holds the order. Clippy and `bun nv security-claims --check` are green.
+
+Miri ran in WSL over the three tests of the release and three neighbours, with the feature `nvs-runtime/sanitizer` as `bun nv deep` has it, and all six are green. Without that feature Miri reports errors in writes to fresh blocks of the allocator, also in the test harness before a test starts. That is why the feature is there by our reading, and nobody traced it.
+
 **The reader of a received mail asks for each text before it writes it.** The commit is "fix(mail): a received mail asks the memory limit for the text it decodes". It is a hole, because a visitor may write the mail, and its entry has a vector. The figures are bytes past the limit on the old code, for a mail of 3 MiB.
 
 - The charset decoders (`vendor/mail-parser/src/decoders/charsets`) asked for nothing. A body in `utf-8` with `\xff` went 14.7 MB past it, and one in `windows-1252`, `utf-16be` or `utf-7` 5.2 MB. The Outlook headers went 5.3 MB past it.
@@ -1638,24 +1657,18 @@ Not run: every other test. These may be red, because each array of the language 
 
 What the last session did:
 
-**A map asks for its whole index and for the list it becomes** (cd811f7a11). Two causes, both measured:
+**`Core\Test::assertEqualsDeep` copies no entry and stops at the limits** (2e5d0053f5). `DeepWalk` (`crates/nvs-stdlib/src/test.rs`) reads both arrays in place, keeps the path as a borrowed chain and writes it only for a report. It polls once per pair of values, and it asks before the table of equal pairs grows.
 
-- The index of a map has a power of two of buckets, and the ask counted the keys alone. So building a map of 131,072 entries went 1.3 MB past the limit, with no member at all. `index_growth` (`crates/nvs-runtime/src/array.rs`) is the price now. `separation_cost` counts holes and buckets too, and `separated_write_cost` is what a write to a shared array asks.
-- `keep_window` and `rekey` made a list with no ask, 16 bytes per entry. `slice`, `values`, `appendAll` and `mapKeys` were red by 1.3 MB. Both ask now. `reverse` made its plan with no ask, 262 KB past the limit in the test, and its `check` asks for it now.
+- On the old code, five shapes went 7.6 MB to 28 MB past the limit: long keys, a long path, two long keys that differ, many lists with two owners, and a long `message`. The deadline did not end a comparison.
+- `failure_text` asks for the message of every assertion now, because a long `message` had no ask in any of them. A message that does not fit ends the test with a `FATAL` and leaves no entry in the ledger.
+- It is judged a bug and no hole, because the members of `Core\Test` are documented for tests. The entry has no vector.
 
-**Freeing an array of objects allocates nothing** (d397742a1c). An array of more than eight slots keeps the containers that wait for their release in its own store (`Dying::Rest`, `keep_dying` and `take_dying`). `Worklist` made a list of them before, up to 32 bytes for each by reading. The order of the release is the same, and a test holds it. `object::dismantle` was read: its fields are bounded by the class.
+Three new tests ran by name and are green: `a_deep_comparison_stops_at_the_memory_limit`, `a_deep_comparison_stops_at_the_deadline` and `a_deep_comparison_reads_a_list_and_a_map_with_the_same_keys_as_equal`. The first two were red on the old code. The third was green there too, because it holds the result. Clippy and `bun nv security-claims --check` are green.
 
-Both are judged a bug and no hole, as the freed map was: the overrun is less than the store that was asked for.
+Not run: every other test. These may be red:
 
-Four new tests ran by name and are green: `a_list_changed_in_place_stops_at_the_memory_limit` and `a_map_changed_in_place_stops_at_the_memory_limit` (`arr.rs`), `freeing_an_array_of_arrays_allocates_nothing` (`array.rs`) and `an_array_frees_its_objects_from_the_last_to_the_first` (`object.rs`). The map test and the one of `array.rs` were red on the old code. The list test was red only because of the known moment of a full store that doubles, so its subject has room to spare now. The last one was green on the old code too, because it holds the order. Clippy and `bun nv security-claims --check` are green.
-
-Miri ran in WSL over the three tests of the release and three neighbours, with the feature `nvs-runtime/sanitizer` as `bun nv deep` has it, and all six are green. Without that feature Miri reports errors in writes to fresh blocks of the allocator, also in the test harness before a test starts. That is why the feature is there by our reading, and nobody traced it.
-
-Not run: every other test. These may be red, because each map and each release takes the changed code:
-
-- The other tests of `array.rs`, `object.rs`, `release.rs`, `budget.rs` and `arr.rs`, and each limit test with a map near its limit, because a map asks for more now.
-- A test that counts the bytes or the time of a release, and the fuzz target `runtime_arrays`.
-- The proofs and stamps of the members that the three newest entries of `changes.json` name.
+- The other tests of `test.rs`, and the cases `tests/conformance/core/test-*` that read the message of a failed assertion. The text is meant to be the same.
+- The proofs and stamps of `Core\Test::assertEqualsDeep`.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1671,12 +1684,10 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: `Core\Test::assertEqualsDeep` copies and formats with no ask and no poll.** Start at `crates/nvs-stdlib/src/test.rs:5718` (`array_difference`). Read, not run.
-  - `entries` (`:5767`) copies every key and value of both arrays into a `Vec`, with no ask. `shown` (`:5881`) calls it only to count an array, where `count()` is enough.
-  - The path of each element is formatted, also where nothing differs. So a long key over many elements costs their product. Nothing polls the deadline.
-  - The plan: walk both arrays by `next_slot` with `slot_key` and copy nothing. Keep the path as a borrowed chain, one step per level (64 at most), and write it only for a `Diff` or the depth error. Ask before each insert into `proven`. Poll with `poll_deadline`: the one caller (`:4753`) has the `ctx`.
-  - `not_in_a_server` (`:3298`) is called at `:3251` alone, so by a search of the text it does not stop this member in a server.
-  - The test: `most_past_the_limit` with two equal maps of long keys, and a `cpu_time` case with one long key above many elements.
+- [ ] **First: `captures_of` copies each capture with no ask.** Start at `crates/nvs-stdlib/src/test.rs:4082`. Read, not run.
+  - It makes a `Vec` of 24 bytes per entry and a copy of each text. Its member is `Core\Test::request`. Read the other bags of that member for the same: `headers`, `cookies` and `body`.
+  - The plan: sum the lengths over the array first, ask once with `affordable`, and then copy. `most_past_the_limit_in` measures it, because it is a plain function.
+  - `DeepWalk` is the shape for a walk that copies nothing.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
@@ -1690,7 +1701,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
   - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first one name.
   - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
-- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/test.rs:4098`.
+- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/request.rs:2416`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
   - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
@@ -1778,6 +1789,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 ### Backlog
+
+- The error of `Core\Test::assertEqualsDeep` past 64 levels writes the whole path, also the array keys below a `secret` property. Only the values are redacted. Read in the code, not run.
 
 - A panic beneath a queue worker and outside its job ends that worker's task, and `Crew::keep` (`crates/nvs-cli/src/worker.rs`) starts none again before the configuration changes. No such panic is known. Read in the code, not run.
 
