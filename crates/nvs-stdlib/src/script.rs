@@ -740,6 +740,10 @@ fn narrowing_of(limits: &Value, grants: &Value) -> Result<Narrowing, Fault> {
 /// the same reason: the number the child is held to is read by one parser, not
 /// by this one and then again by that one.
 ///
+/// **A text longer than a quantity can be is left out.** The overlay refuses it
+/// and leaves the inherited ceiling, so the child runs the same without it, and
+/// the text of any length is never copied.
+///
 /// `crate::socket`'s upgrades read their own `limits:` through this one too,
 /// because the option is this one with the same spelling
 /// (`rule:concurrency/an-upgrades-options-are-spawn-scripts`).
@@ -783,6 +787,7 @@ pub(crate) fn limits_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
         };
         let entry = shape.field(slot);
         let written = match (entry.as_text(), entry.as_int()) {
+            (Some(text), _) if text.len() > nvs_config::value::QUANTITY_BYTES => continue,
             (Some(text), _) => text.to_owned(),
             (None, Some(count)) => count.to_string(),
             // Unreachable from source: every field of `sub_caps`' shape is a
@@ -805,9 +810,10 @@ pub(crate) fn limits_of(value: &Value) -> Result<Vec<(String, String)>, Fault> {
 ///
 /// The distinction the `Option` carries is the whole of what this reader
 /// decides: an empty list is a child that may ask for nothing, and no list at
-/// all is the parent's own set unchanged. The names are not checked against
-/// [`Cap::parse`] here — a name no capability has grants nothing, and dropping
-/// it from a list that only ever narrows fails closed.
+/// all is the parent's own set unchanged. A name no capability has grants
+/// nothing, so it is dropped here, which fails closed in a list that only ever
+/// narrows. Each capability is kept once. So the answer is never longer than
+/// `Cap::ALL`, however long the written list is.
 ///
 /// `crate::socket`'s upgrades read their own `grants:` through this one too,
 /// for [`limits_of`]'s reason.
@@ -824,7 +830,7 @@ pub(crate) fn grants_of(value: &Value) -> Result<Option<Vec<String>>, Fault> {
             value.tag_byte()
         ))
     })?;
-    let mut names = Vec::new();
+    let mut kept: Vec<nvs_config::Cap> = Vec::new();
     for entry in crate::str::Elements::of(array) {
         let name = entry.as_text().ok_or_else(|| {
             // Unreachable from source: the option is checked against
@@ -835,9 +841,13 @@ pub(crate) fn grants_of(value: &Value) -> Result<Option<Vec<String>>, Fault> {
                 entry.tag_byte()
             ))
         })?;
-        names.push(name.to_owned());
+        if let Some(cap) = nvs_config::Cap::parse(name)
+            && !kept.contains(&cap)
+        {
+            kept.push(cap);
+        }
     }
-    Ok(Some(names))
+    Ok(Some(kept.iter().map(|cap| cap.name().to_owned()).collect()))
 }
 
 nvs_runtime::nvs_helper! {
@@ -1432,6 +1442,28 @@ mod tests {
         /// *identity* against the object the program threw, for the reason
         /// `crate::fatal`'s own test states.
         error: u64,
+    }
+
+    /// A child's `grants:` may repeat one name many times, and each capability is
+    /// kept once.
+    #[test]
+    fn a_long_list_of_a_childs_grants_stops_at_the_memory_limit() {
+        let known = nvs_runtime::OwnedValue::text("fs.read");
+        let unknown = nvs_runtime::OwnedValue::text(&"a".repeat(1 << 20));
+        let mut names = nvs_runtime::NvsArray::new();
+        for _ in 0..100_000 {
+            names.append(known.clone().into_raw());
+            names.append(unknown.clone().into_raw());
+        }
+        let names = nvs_runtime::OwnedValue::from(names);
+        assert_eq!(
+            super::grants_of(&names.get()).ok(),
+            Some(Some(vec!["fs.read".to_owned()]))
+        );
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(super::grants_of(&names.get()));
+        });
+        assert!(past < 64 << 10, "{past} bytes past the limit");
     }
 
     /// `Core\Script::arguments` answers the value this isolate was handed, as a

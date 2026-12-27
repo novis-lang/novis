@@ -22,6 +22,9 @@ A request may change only these settings:
 
 A name in the call that is not in this list does not compile.
 
+A size, a duration or a count has at most 64 bytes. Any other value has at most 16 KiB. `set`
+returns `false` for a longer value.
+
 A limit has a ceiling: the highest value a request may set. It is the limit's value in
 `[limits.hard]`, or else its value in `[limits]`. A size or a time limit cannot be `0`.
 `mode.default` takes `development` only when `[mode] ceiling` allows it. `debug.inline` and

@@ -246,6 +246,12 @@ pub enum Quantity {
 /// Why a zero is refused for a [`Zero::Refused`] limit.
 const NO_ZERO: &str = "this limit cannot be zero";
 
+/// The longest text that is a quantity, in bytes. Every size, duration, count and ratio fits.
+///
+/// Zeros before a number and spaces around it do not change it, so without a bound a text of many
+/// megabytes would be a valid size, and each reader that keeps a limit as text would copy it.
+pub const QUANTITY_BYTES: usize = 64;
+
 impl Quantity {
     /// The quantity `value` spells, read in `unit`. `key` names the directive for the refusal, and
     /// decides whether a zero is a value at all ([`Limit::zero`]).
@@ -400,6 +406,9 @@ fn parse(unit: Unit, value: &Setting) -> Result<Quantity, &'static str> {
 /// The string spelling, which is what a file writes for anything with a suffix and what every
 /// `Core\Config::set` writes for everything (`rule:config/ini-set-is-core-config-set`).
 fn parse_text(unit: Unit, text: &str) -> Result<Quantity, &'static str> {
+    if text.len() > QUANTITY_BYTES {
+        return Err("this one is longer than 64 bytes");
+    }
     let text = text.trim();
     if text.eq_ignore_ascii_case("false") {
         return Ok(Quantity::Unbounded);

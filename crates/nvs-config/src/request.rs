@@ -373,6 +373,9 @@ impl Request {
         let Some(how) = settable::how(key) else {
             return false;
         };
+        if !fits(key, value) {
+            return false;
+        }
         // `rule:config/a-program-may-read-and-flip-its-mode`'s flip has a bound of its own —
         // `[mode] ceiling` and not `[limits.hard]` — and an effect beyond its own key, so it leaves
         // the quantity path here rather than threading two more conditions through it.
@@ -424,7 +427,7 @@ impl Request {
     /// [`restore_as_package`](Self::restore_as_package).
     pub fn set_as_package(&mut self, name: &str, value: &str) -> bool {
         let key = canonical(name);
-        if !key.starts_with("limits.") {
+        if !key.starts_with("limits.") || !fits(key, value) {
             return false;
         }
         let current = self
@@ -718,6 +721,23 @@ impl Request {
         }
         value_at(&self.base.table, key)?.clone().try_into().ok()
     }
+}
+
+/// The longest value [`Request::set`] takes for a key that is no quantity, in bytes. A quantity's
+/// bound is [`value::QUANTITY_BYTES`].
+///
+/// The overlay's readers copy a value with no ask of the request's memory limit, and a list of
+/// origins takes about 20 times its text. **What it spends:** at most 16 KiB per such key a request
+/// sets, and about 400 KB for a moment where one list is that long.
+pub const VALUE_BYTES: usize = 16 << 10;
+
+/// Whether `value` is short enough for `key`. [`Request::set`] checks it before its first copy.
+fn fits(key: &str, value: &str) -> bool {
+    let most = match unit_of(key) {
+        Some(_) => value::QUANTITY_BYTES,
+        None => VALUE_BYTES,
+    };
+    value.len() <= most
 }
 
 /// The dotted key a `Core\Config` name resolves to — the module doc's *A bare name is a limit's

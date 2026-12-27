@@ -246,7 +246,9 @@ const SET_DOC: MethodDoc = MethodDoc {
     ],
     ret: "`true` when the change was made. `false` when the change is not allowed, and the old \
           value stays. A change is not allowed for a setting a request may not change. It is \
-          not allowed for a value that is not a valid size, duration or count. A limit has a \
+          not allowed for a value that is not a valid size, duration or count. A size, a \
+          duration or a count has at most 64 bytes, and any other value at most 16 KiB. A \
+          limit has a \
           ceiling, the highest value a request may set. A value above it is not allowed. The \
           ceiling is the limit's value in `[limits.hard]`. Without one, the ceiling is the \
           limit's value in `nvs.toml`. `debug.inline` and `debug.store` take only `false`. \
@@ -402,15 +404,13 @@ nvs_runtime::nvs_helper! {
         let application = args[0].as_int() == Some(PREPARED_APPLICATION);
         let name = text(&args[1], "set")?;
         let value = text(&args[2], "set")?;
-        // Cloned out of the arguments because the overlay is borrowed mutably
-        // below and the arguments are borrowed from the same call frame; the
-        // pair is two short strings, on a member no request calls in a loop.
-        let (name, value) = (name.to_string(), value.to_string());
+        // Neither text is copied before the overlay has checked its length, which bounds
+        // every copy this call and a later reader makes (`nvs_config::request::VALUE_BYTES`).
         let accepted = ctx.config_mut().is_some_and(|config| {
             if application {
-                config.set(&name, &value)
+                config.set(name, value)
             } else {
-                config.set_as_package(&name, &value)
+                config.set_as_package(name, value)
             }
         });
         // A ceiling the runtime caches off the snapshot moved with it — see
@@ -418,7 +418,7 @@ nvs_runtime::nvs_helper! {
         // held as an integer and refreshed here rather than parsed per poll.
         if accepted {
             ctx.refresh_limits_at_run_time();
-            if decides_log(&name) {
+            if decides_log(name) {
                 ctx.forget_log_target();
             }
         }
@@ -440,16 +440,16 @@ nvs_runtime::nvs_helper! {
     /// (`rule:security/isolate-budget-is-the-trees`).
     fn nvs_core_config_restore(ctx, args: [2]) {
         let application = args[0].as_int() == Some(PREPARED_APPLICATION);
-        let name = text(&args[1], "restore")?.to_string();
+        let name = text(&args[1], "restore")?;
         if let Some(config) = ctx.config_mut() {
             if application {
-                config.restore(&name);
+                config.restore(name);
             } else {
-                config.restore_as_package(&name);
+                config.restore_as_package(name);
             }
         }
         ctx.refresh_limits_at_run_time();
-        if decides_log(&name) {
+        if decides_log(name) {
             ctx.forget_log_target();
         }
         Ok(Value::null())
@@ -688,6 +688,41 @@ mod tests {
                 )
             })
             .collect()
+    }
+
+    /// Each copy of a written name or value is asked for, or the call is refused before it.
+    #[test]
+    fn a_long_value_stops_at_the_memory_limit() {
+        let config = crate::tests::granting("[limits.hard]\nmemory = \"1g\"\n");
+        let application = Value::int(super::PREPARED_APPLICATION);
+        let policy = "p".repeat(2 << 20);
+        let origins = "a,".repeat(1 << 20);
+        let size = format!("{}1m", "0".repeat(4 << 20));
+        let mut past = Vec::new();
+        for (name, value) in [
+            ("http.headers.content_security_policy", policy.as_str()),
+            ("http.cors.origins", origins.as_str()),
+            ("http.cookies.path", policy.as_str()),
+            ("limits.memory", size.as_str()),
+            (policy.as_str(), "1"),
+        ] {
+            let short: String = name.chars().take(40).collect();
+            let (name, value) = (
+                nvs_runtime::OwnedValue::text(name),
+                nvs_runtime::OwnedValue::text(value),
+            );
+            let args = [application, name.get(), value.get()];
+            let most = crate::tests::limit::most_past_the_limit_under(
+                &config,
+                super::nvs_core_config_set::HELPER,
+                &args,
+            );
+            past.push((short, most));
+        }
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// `all` and `get` are one answer set, which is the claim no single line of

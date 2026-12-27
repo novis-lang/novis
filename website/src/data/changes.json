@@ -6,6 +6,18 @@
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Queue::push",
+        "Core\\Config::set",
+        "Core\\Socket::upgrade",
+        "lang:concurrency/isolates-spawn-script-and-await"
+      ],
+      "text": "A size, a duration or a count now has at most 64 bytes. This is checked in `Core\\Queue::push`, in `Core\\Config::set` and in `nvs.toml`. Before, a size of 4 MiB with zeros at its start was valid. One `push` with such a size could use about 20 MB more than the `memory` limit. Any other value of `Core\\Config::set` has at most 16 KiB. A long list in `grants` no longer uses extra memory in `push`, in `spawn script` and in `Core\\Socket::upgrade`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Queue::push",
         "Core\\Queue::retry"
       ],
       "text": "A job now keeps the errors of its newest 100 failed attempts. Before, it kept every error, also after `Core\\Queue::retry`. So a job that failed many times used more memory and time in the worker at each attempt."

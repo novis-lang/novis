@@ -4202,7 +4202,7 @@ fn grants_recorded(kept: Option<&[nvs_config::capability::Cap]>) -> Option<Strin
     Some(serde_json::Value::Array(names).to_string())
 }
 
-/// Why a written `grants:` stopped [`grants_written`], and the name that stopped it.
+/// Why a written `grants:` stopped [`grant_written`], and the name that stopped it.
 ///
 /// Two answers rather than one, because they are two different mistakes and the caller throws them
 /// as two classes. A name no capability has is a misspelling — the narrowing the program asked for
@@ -4217,8 +4217,8 @@ enum GrantRefused<'a> {
     NotHeld(&'a str),
 }
 
-/// A written `grants:` as the JSON the row's `grants` column holds, or the name that must be
-/// refused instead of recorded.
+/// The capability a name in a written `grants:` is, or the reason the name must be refused instead
+/// of recorded.
 ///
 /// **Every name is checked against what the request itself holds**, which is
 /// `rule:concurrency/a-jobs-budget-and-grants-are-recorded-at-enqueue` read in the one direction it
@@ -4233,30 +4233,25 @@ enum GrantRefused<'a> {
 /// applies is a name list over its own configuration ([`grants_recorded`] says why it cannot be
 /// anything else), so a scope recorded here would be a scope applied against the wrong tree.
 ///
-/// What comes back replaces [`grants_recorded`]'s reading rather than joining it, and is still a
-/// narrowing: every name in it has just been shown to be one the request holds, so the list is a
-/// subset of what that reading would have carried.
-fn grants_written<'a>(
-    names: &[&'a str],
+/// The written list replaces the context's own in [`grants_recorded`] rather than joining it, and is
+/// still a narrowing: every name in it has just been shown to be one the request holds.
+fn grant_written<'a>(
+    name: &'a str,
     held: &dyn Fn(nvs_config::Cap) -> bool,
-) -> Result<String, GrantRefused<'a>> {
-    let mut kept = Vec::with_capacity(names.len());
-    for &name in names {
-        let cap = nvs_config::Cap::parse(name).ok_or(GrantRefused::Unknown(name))?;
-        if !held(cap) {
-            return Err(GrantRefused::NotHeld(name));
-        }
-        kept.push(serde_json::Value::from(name));
+) -> Result<nvs_config::Cap, GrantRefused<'a>> {
+    let cap = nvs_config::Cap::parse(name).ok_or(GrantRefused::Unknown(name))?;
+    if held(cap) {
+        Ok(cap)
+    } else {
+        Err(GrantRefused::NotHeld(name))
     }
-    Ok(serde_json::Value::Array(kept).to_string())
 }
 
 /// `{ grants: … }` as the row's column: the call site's list where it wrote one, the enqueuing
 /// context's own narrowing ([`grants_recorded`]) where it did not.
 ///
-/// The names are copied out of their slots before they are judged, because a `Value` read off the
-/// array borrows for one step of the walk — one short `Vec` of names per push that wrote the
-/// option, released when the column is built.
+/// Each capability is recorded once, in the order the list first names it. **What it spends:** a
+/// `Vec` never longer than `Cap::ALL`, however long the list is, and no copy of a name.
 ///
 /// # Errors
 ///
@@ -4275,8 +4270,10 @@ fn grants_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
             args[GRANTS_ARG].tag_byte()
         ))
     })?;
-    let lengths = crate::str::Elements::of(written).map(|value| crate::str::octets_len(&value));
-    let mut names = crate::str::room_for_copies::<String>(lengths, PUSH)?;
+    let held = |cap: nvs_config::Cap| {
+        nvs_runtime::capability::granted(ctx, cap, nvs_config::capability::Scope::Unscoped)
+    };
+    let mut kept: Vec<nvs_config::Cap> = Vec::new();
     for value in crate::str::Elements::of(written) {
         let name = value.as_text().ok_or_else(|| {
             Fault::fatal(format!(
@@ -4284,14 +4281,17 @@ fn grants_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
                 value.tag_byte()
             ))
         })?;
-        names.push(name.to_owned());
+        let cap = grant_written(name, &held).map_err(grant_refused)?;
+        if !kept.contains(&cap) {
+            kept.push(cap);
+        }
     }
-    let names: Vec<&str> = names.iter().map(String::as_str).collect();
-    grants_written(&names, &|cap| {
-        nvs_runtime::capability::granted(ctx, cap, nvs_config::capability::Scope::Unscoped)
-    })
-    .map(Some)
-    .map_err(|refused| match refused {
+    Ok(grants_recorded(Some(&kept)))
+}
+
+/// The error `push` throws for a name in `grants` that [`grant_written`] refused.
+fn grant_refused(refused: GrantRefused<'_>) -> Fault {
+    match refused {
         GrantRefused::Unknown(name) => Fault::thrown_as(
             ThrownClass::Logic,
             format!(
@@ -4309,7 +4309,7 @@ fn grants_of(ctx: &nvs_runtime::Ctx, args: &[Value]) -> Result<Option<String>, F
                 |cap| cap.header("capabilities")
             )
         )),
-    })
+    }
 }
 
 /// The `limits` column for a call site that wrote at least one ceiling: the enqueuing request's own
@@ -10839,6 +10839,45 @@ mod tests {
         assert!(past < 512 << 10, "{past} bytes past the limit");
     }
 
+    /// A list may repeat a name that the request has, and the row stores each name once.
+    #[test]
+    fn a_long_list_of_granted_names_stops_at_the_memory_limit() {
+        let config = crate::tests::granting("[capabilities.fs]\nread = [\"/srv\"]\n");
+        let name = nvs_runtime::OwnedValue::text("fs.read");
+        let mut names = nvs_runtime::NvsArray::new();
+        for _ in 0..100_000 {
+            names.append(name.clone().into_raw());
+        }
+        let names = nvs_runtime::OwnedValue::from(names);
+        let mut args = [Value::null(); 13];
+        args[super::GRANTS_ARG] = names.get();
+        let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+            drop(super::grants_of(ctx, &args));
+        });
+        assert!(past < 512 << 10, "{past} bytes past the limit");
+
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_config(config);
+        assert_eq!(
+            super::grants_of(&ctx, &args).ok(),
+            Some(Some(r#"["fs.read"]"#.to_owned()))
+        );
+    }
+
+    /// Zeros before a size are part of its number, so a visitor's text may be long and still name
+    /// a size.
+    #[test]
+    fn a_long_limit_of_a_job_stops_at_the_memory_limit() {
+        let config = crate::tests::granting("[limits.hard]\nmemory = \"1g\"\n");
+        let long = nvs_runtime::OwnedValue::text(&format!("{}1m", "0".repeat(4 << 20)));
+        let mut args = [Value::null(); 13];
+        args[super::LIMITS_ARG] = long.get();
+        let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+            drop(super::limits_of(ctx, &args));
+        });
+        assert!(past < 512 << 10, "{past} bytes past the limit");
+    }
+
     /// A row's text is copied while the driver still has the row, and a job that failed many
     /// times has a long one.
     #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
@@ -11085,23 +11124,18 @@ mod tests {
         // name in it has been shown to be one this request could have asked for itself.
         let held = |cap: Cap| matches!(cap, Cap::FsRead | Cap::QueuePurge);
         assert_eq!(
-            super::grants_written(&["fs.read"], &held),
-            Ok(r#"["fs.read"]"#.to_owned()),
+            super::grant_written("fs.read", &held),
+            Ok(Cap::FsRead),
             "a name the request holds is a narrowing of what it holds, which is what the row takes"
         );
         assert_eq!(
-            super::grants_written(&[], &held),
-            Ok("[]".to_owned()),
-            "an empty list is a job that may ask for nothing, which every request can narrow to"
-        );
-        assert_eq!(
-            super::grants_written(&["fs.read", "net.connect"], &held),
+            super::grant_written("net.connect", &held),
             Err(super::GrantRefused::NotHeld("net.connect")),
             "a capability the request cannot ask for itself is not a narrowing of anything, so the \
              row never records it"
         );
         assert_eq!(
-            super::grants_written(&["fs.reed"], &held),
+            super::grant_written("fs.reed", &held),
             Err(super::GrantRefused::Unknown("fs.reed")),
             "a name no capability has is the narrowing the program asked for and did not get"
         );

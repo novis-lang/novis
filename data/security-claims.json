@@ -14224,6 +14224,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/config.rs",
+      "path": "a value of `Core\\Config::set` has a length bound, checked before the first copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/config.rs::a_long_value_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/crypto.rs",
       "path": "a sealed message is counted against the memory limit before it is built",
       "state": "guarded",
@@ -14789,6 +14798,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "a `memory`, `cpuTime`, `wallTime` or `maximumOutput` of a job has at most 64 bytes, checked before the first copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue.rs::a_long_limit_of_a_job_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/queue.rs",
       "path": "a job that keeps failing keeps a bounded number of errors, which the queue worker reads and writes with no memory limit",
       "state": "guarded",
       "guards": [
@@ -14816,10 +14834,11 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/queue.rs",
-      "path": "the names in `grants` of a job ask the memory limit for all copies before the first one",
+      "path": "the names in `grants` of a job are judged with no copy, and each capability is kept once",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/queue.rs::the_names_of_grants_stop_at_the_memory_limit"
+        "test:crates/nvs-stdlib/src/queue.rs::the_names_of_grants_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/queue.rs::a_long_list_of_granted_names_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14942,6 +14961,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/router.rs::params_that_share_their_arrays_stop_at_the_limits_of_the_request"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/script.rs",
+      "path": "the names in `grants` of a started script or an upgrade are kept once each, with no copy of an unknown one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/script.rs::a_long_list_of_a_childs_grants_stops_at_the_memory_limit"
       ]
     },
     {
