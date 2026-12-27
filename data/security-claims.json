@@ -13757,6 +13757,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/jwe.rs",
+      "path": "each copy of a payload or of a segment of a token is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/jwe.rs::a_token_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/jwt.rs",
       "path": "the claims, the header and the key set of a JWT are counted against the memory limit",
       "state": "guarded",

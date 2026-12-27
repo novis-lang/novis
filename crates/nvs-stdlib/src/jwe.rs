@@ -61,9 +61,10 @@
 //!
 //! # What it spends
 //!
-//! Per call: the payload's own buffer and the token's, both charged to the
-//! request through `nvs_runtime::affordable`, plus a few hundred octets of
-//! cipher or curve state on the stack. A `Jwe\Key` holds one copy of its
+//! Per call: one buffer for the payload and one for the token in `encrypt`, and
+//! one for the decoded ciphertext and one for the payload in `decrypt`. Each is
+//! asked of `nvs_runtime::affordable` before it is made. A few hundred octets of
+//! cipher or curve state are on the stack. A `Jwe\Key` holds one copy of its
 //! material for as long as the program holds the object — 32 octets for a
 //! shared key, a password's length, and a little under a hundred octets for
 //! either curve's key. Nothing is held between calls, so it is O(in-flight).
@@ -661,25 +662,31 @@ fn text_member<'a>(
     header.get(name).and_then(serde_json::Value::as_str)
 }
 
-/// The token assembled out of its five segments, charged to the request first.
+/// The token assembled out of its five segments.
+///
+/// The limit is asked for the token's exact length, and the ciphertext and the
+/// tag at the end of `body` are encoded straight into it. So this takes one
+/// block.
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when this process cannot spare the token's own buffer.
+/// The memory `FATAL` where the request cannot afford the token.
 fn compact(protected: &str, encrypted_key: &str, iv: &str, body: &[u8]) -> Result<String, Fault> {
-    let tag_at = body.len().saturating_sub(TAG_LEN);
-    let ciphertext = URL_SAFE_NO_PAD.encode(&body[..tag_at]);
-    let tag = URL_SAFE_NO_PAD.encode(&body[tag_at..]);
+    let (ciphertext, tag) = body.split_at(body.len().saturating_sub(TAG_LEN));
+    let short = protected.len() + encrypted_key.len() + iv.len() + 4;
+    let len = [ciphertext, tag].iter().try_fold(short, |len, part| {
+        len.checked_add(base64::encoded_len(part.len(), false)?)
+    });
+    nvs_runtime::affordable(len, "Core\\Jwe::encrypt")?;
 
-    let len = protected.len() + encrypted_key.len() + iv.len() + ciphertext.len() + tag.len() + 4;
-    nvs_runtime::affordable(Some(len), "Core\\Jwe::encrypt")?;
-
-    let mut token = String::with_capacity(len);
-    for part in [protected, encrypted_key, iv, &ciphertext] {
+    let mut token = String::with_capacity(len.unwrap_or_default());
+    for part in [protected, encrypted_key, iv] {
         token.push_str(part);
         token.push('.');
     }
-    token.push_str(&tag);
+    URL_SAFE_NO_PAD.encode_string(ciphertext, &mut token);
+    token.push('.');
+    URL_SAFE_NO_PAD.encode_string(tag, &mut token);
     Ok(token)
 }
 
@@ -696,9 +703,8 @@ fn compact(protected: &str, encrypted_key: &str, iv: &str, body: &[u8]) -> Resul
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when this process cannot spare the sealed payload's buffer
-/// or the token's, and a [`Fault::fatal`] for a key or a payload no program
-/// reaches.
+/// [`crypto::sealed_in_place`]'s and [`compact`]'s, and a [`Fault::fatal`] for
+/// a key no program reaches.
 fn sealed(
     cek: &[u8; crypto::KEY_LEN],
     iv: &[u8; crypto::GCM_NONCE_LEN],
@@ -713,32 +719,19 @@ fn sealed(
     let cipher = crypto::gcm_cipher(cek).ok_or_else(|| {
         Fault::fatal("Core\\Jwe::encrypt built no cipher from a 32-octet key".to_owned())
     })?;
-    nvs_runtime::affordable(
-        Some(payload.len().saturating_add(TAG_LEN)),
+    let sealed = crypto::sealed_in_place(
+        &cipher,
+        &Nonce::<Aes256Gcm>::from(*iv),
+        protected.as_bytes(),
+        payload,
         "Core\\Jwe::encrypt",
     )?;
-    let body = cipher
-        .encrypt(
-            &Nonce::<Aes256Gcm>::from(*iv),
-            Payload {
-                msg: payload,
-                aad: protected.as_bytes(),
-            },
-        )
-        .map_err(|_| {
-            // Unreachable from source: AES-GCM stops at 2^36 - 32 octets under
-            // one nonce, and no `string` a request can hold under any memory
-            // cap comes near it.
-            Fault::fatal(
-                "Core\\Jwe::encrypt was given a payload larger than one nonce can seal".to_owned(),
-            )
-        })?;
 
     compact(
         &protected,
         encrypted_key,
         &URL_SAFE_NO_PAD.encode(iv),
-        &body,
+        &sealed[crypto::GCM_NONCE_LEN..],
     )
 }
 
@@ -1162,6 +1155,11 @@ fn content_key(
             {
                 return Ok(None);
             }
+            // The sender chose this segment's length too. One of another length
+            // is no wrapped key, so it is neither decoded nor derived for.
+            if base64::encoded_len(crypto::WRAPPED_LEN, false) != Some(encrypted_key.len()) {
+                return Ok(None);
+            }
             let Ok(wrapped) = URL_SAFE_NO_PAD.decode(encrypted_key) else {
                 return Ok(None);
             };
@@ -1238,33 +1236,34 @@ fn plaintext(
     let Some(header) = header_of(protected) else {
         return Ok(None);
     };
-    let (Ok(iv), Ok(ciphertext), Ok(tag)) = (
-        URL_SAFE_NO_PAD.decode(iv),
-        URL_SAFE_NO_PAD.decode(ciphertext),
-        URL_SAFE_NO_PAD.decode(tag),
-    ) else {
+    // Two segments have one length each, so another length is refused before
+    // anything is decoded.
+    if base64::encoded_len(crypto::GCM_NONCE_LEN, false) != Some(iv.len())
+        || base64::encoded_len(TAG_LEN, false) != Some(tag.len())
+    {
+        return Ok(None);
+    }
+    let Ok(iv) = URL_SAFE_NO_PAD.decode(iv) else {
         return Ok(None);
     };
     let Ok(iv): Result<[u8; crypto::GCM_NONCE_LEN], _> = iv.try_into() else {
         return Ok(None);
     };
-    if tag.len() != TAG_LEN {
-        return Ok(None);
-    }
 
-    // The AEAD reads the ciphertext and the tag as one buffer, which compact
-    // serialization splits into two segments — so they are put back together
-    // once, before the ring is walked, rather than once per key.
+    // The AEAD reads the ciphertext and the tag as one buffer, so both segments
+    // are decoded into it once, before the ring is walked. The decoder grows a
+    // buffer to its estimate, which is a few octets more than it writes. So the
+    // limit is asked for the two estimates.
+    let room = base64::decoded_len_estimate(ciphertext.len())
+        .checked_add(base64::decoded_len_estimate(tag.len()));
+    nvs_runtime::affordable(room, "Core\\Jwe::decrypt")?;
     let mut body = Vec::new();
-    if body
-        .try_reserve_exact(ciphertext.len() + tag.len())
-        .is_err()
+    if body.try_reserve_exact(room.unwrap_or_default()).is_err()
+        || URL_SAFE_NO_PAD.decode_vec(ciphertext, &mut body).is_err()
+        || URL_SAFE_NO_PAD.decode_vec(tag, &mut body).is_err()
     {
         return Ok(None);
     }
-    body.extend_from_slice(&ciphertext);
-    body.extend_from_slice(&tag);
-    nvs_runtime::affordable(Some(ciphertext.len()), "Core\\Jwe::decrypt")?;
 
     for (picked, material, kind) in ring {
         let Some(cek) = content_key(ctx, *picked, material, *kind, &header, encrypted_key)? else {
@@ -1275,6 +1274,8 @@ fn plaintext(
         let cipher = crypto::gcm_cipher(&cek).ok_or_else(|| {
             Fault::fatal("Core\\Jwe::decrypt built no cipher from a 32-octet key".to_owned())
         })?;
+        // The AEAD copies the whole body and decrypts the copy.
+        nvs_runtime::affordable(Some(body.len()), "Core\\Jwe::decrypt")?;
         let Ok(plain) = cipher.decrypt(
             &Nonce::<Aes256Gcm>::from(iv),
             Payload {
@@ -1357,6 +1358,58 @@ mod tests {
             &[0_u8; TAG_LEN + 4],
         )
         .expect("a short token is affordable")
+    }
+
+    /// Each buffer that grows with the payload or with a segment of the token
+    /// is asked of the limit before it is made, also where the token opens
+    /// under no key.
+    // covers: Core\Jwe::encrypt, Core\Jwe::decrypt
+    #[cfg_attr(miri, ignore = "it seals megabytes under many limits")]
+    #[test]
+    fn a_token_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let ring_of = |key: Value| {
+            let mut ring = nvs_runtime::NvsArray::new();
+            ring.append(key);
+            OwnedValue::from(ring)
+        };
+        let payload = OwnedValue::text(&"p".repeat(3 << 20));
+        let key = owned(built(USE_SHARED, &[7_u8; crypto::KEY_LEN], NO_KIND));
+        let sealing = [payload.get(), key.get()];
+        let token = owned(
+            nvs_runtime::call(
+                nvs_core_jwe_encrypt::HELPER,
+                &mut nvs_runtime::Ctx::buffered(),
+                &sealing,
+            )
+            .expect("the payload seals under no limit"),
+        );
+
+        let long = "A".repeat(4 << 20);
+        let with = |at: usize, segment: &str| {
+            let token = naming(u64::from(crypto::MIN_ITERATIONS));
+            let mut parts = segments(&token).expect("five segments");
+            parts[at] = segment;
+            OwnedValue::text(&parts.join("."))
+        };
+        let (long_key, long_iv, long_tag) = (with(1, &long), with(2, &long), with(4, &long));
+
+        let shared = ring_of(built(USE_SHARED, &[7_u8; crypto::KEY_LEN], NO_KIND));
+        let password = ring_of(built(USE_PASSWORD, b"correct horse", NO_KIND));
+        let decrypt = nvs_core_jwe_decrypt::HELPER;
+        let past = [
+            most_past_the_limit(nvs_core_jwe_encrypt::HELPER, &sealing),
+            most_past_the_limit(decrypt, &[token.get(), shared.get()]),
+            most_past_the_limit(decrypt, &[long_key.get(), password.get()]),
+            most_past_the_limit(decrypt, &[long_iv.get(), password.get()]),
+            most_past_the_limit(decrypt, &[long_tag.get(), password.get()]),
+        ];
+        assert!(
+            past.iter().all(|most| *most < 256 << 10),
+            "bytes past the limit in `encrypt`, `decrypt`, and `decrypt` of a long key, IV and \
+             tag: {past:?}"
+        );
     }
 
     /// The header's reader recurses, and the sender of the token chooses the

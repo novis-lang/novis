@@ -1525,7 +1525,7 @@ pub(crate) fn wrong_key_length(who: &str, param: &str, got: usize) -> Fault {
 /// one nonce or than this process can hold. Both are unreachable from source:
 /// the lower of the two ciphers' bounds is 64 GiB, which no `bytes` a request
 /// can hold comes near under any memory cap.
-fn sealed_in_place<C: AeadInOut>(
+pub(crate) fn sealed_in_place<C: AeadInOut>(
     cipher: &C,
     nonce: &Nonce<C>,
     bound: &[u8],

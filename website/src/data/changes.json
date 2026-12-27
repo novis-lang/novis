@@ -3,6 +3,14 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Jwe::encrypt",
+        "Core\\Jwe::decrypt"
+      ],
+      "text": "These methods now check the `memory` limit before each copy of a long payload or token. Before, one call could use more memory than the limit, by up to twice the size of the payload."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Crypto::seal",
         "Core\\SignedCookie::seal",
         "Core\\SignedCookie::open"
