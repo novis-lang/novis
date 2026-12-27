@@ -5,6 +5,25 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::parse",
+        "Core\\Html::sanitize"
+      ],
+      "text": "`Core\\Html::parse` and `Core\\Html::sanitize` now stop at the `cpu_time` and `wall_time` limits while they read end tags that close no element. Before, a document of 4 MB used 3.5 seconds of CPU time under a limit of 0.5 seconds."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Html::sanitize"
+      ],
+      "text": "`Core\\Html::sanitize` is now fast for a document with many nested elements that it removes. Before, a document of 750 KB kept a CPU core busy for 11 seconds, and the `cpu_time` limit did not stop it in time."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Router::match",
         "Core\\Router::methodsFor"
       ],

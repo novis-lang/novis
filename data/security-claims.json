@@ -14193,10 +14193,28 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "a walk over the open elements of an HTML parse reads the deadline, also where it builds no node",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::end_tags_that_close_nothing_stop_at_an_expired_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html.rs",
       "path": "each list of children of a parsed HTML tree is counted against the memory limit before it grows",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "the sanitizer moves each node once, whatever the number of elements it removes around it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::children_under_many_unwrapped_elements_are_moved_no_level_at_a_time"
       ]
     },
     {

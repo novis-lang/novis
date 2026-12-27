@@ -1315,8 +1315,8 @@ struct Sink {
     /// agency made for them. [`settled`] reads it after the parse, which
     /// consumes the sink, so it is shared.
     moved: Rc<Cell<bool>>,
-    /// The request's deadline, counted once per node and once per text the
-    /// builder appends ([`Self::tick`]). `None` where the caller polls nothing.
+    /// The request's deadline, counted once per node, once per text the
+    /// builder appends and once per name it reads ([`Self::tick`]). `None` where the caller polls nothing.
     deadline: RefCell<Option<nvs_runtime::DeadlineBatch>>,
 }
 
@@ -1347,8 +1347,7 @@ impl Sink {
     /// the parse and [`TreeSink`] has no way to stop it, so the stop unwinds
     /// as [`OverLimit`] does. The deadline is read once every
     /// [`nvs_runtime::DEADLINE_POLL_BATCH`] steps. Cost: one `RefCell` borrow
-    /// and one decrement per node, beside the memory ask the node already
-    /// makes.
+    /// and one decrement per step.
     fn tick(&self) {
         let stopped = self
             .deadline
@@ -1472,7 +1471,11 @@ impl TreeSink for Sink {
         0
     }
 
+    /// Counted for the deadline, because each step of a walk over the open
+    /// elements reads a name. An end tag that closes nothing walks up to
+    /// [`DEPTH_CEILING`] of them and builds no node.
     fn elem_name<'a>(&'a self, target: &'a usize) -> Ref<'a, QualName> {
+        self.tick();
         Ref::map(self.nodes.borrow(), |nodes| {
             nodes[*target]
                 .qual
@@ -2667,55 +2670,58 @@ pub(crate) fn rebuilt(tree: &Parsed) -> Parsed {
 /// [`rebuilt`]'s tree with the whitespace it starts with, and whether it
 /// unwrapped an element other than `html`, `head` and `body`, which the parse
 /// inserts around every document.
+///
+/// Each node is moved once, whatever the number of unwrapped elements around
+/// it, so the cost is linear in the tree.
 fn rebuilt_noting(tree: &Parsed) -> (Parsed, bool) {
     let mut unwrapped = false;
-    let mut stack = vec![(tree.children.iter(), Parsed::new(Kind::Document))];
+    // Each open node's children that are left, and whether the node is on
+    // `open`. An unwrapped one is not, so what is under it goes straight to
+    // the element around it.
+    let mut walks = vec![(tree.children.iter(), true)];
+    let mut open = vec![Parsed::new(Kind::Document)];
     loop {
-        let next = stack
+        let (children, kept) = walks
             .last_mut()
-            .expect("the root frame is popped by the return below")
-            .0
-            .next();
-        if let Some(node) = next {
+            .expect("the root's walk is popped by the return below");
+        if let Some(node) = children.next() {
             match verdict(node) {
                 Verdict::Dropped => {}
-                Verdict::Leaf(built) => pushed(
-                    &mut stack
-                        .last_mut()
-                        .expect("the frame the child was read from is still open")
-                        .1
-                        .children,
-                    built,
-                ),
+                Verdict::Leaf(built) => pushed(innermost(&mut open), built),
                 Verdict::Opened(built) => {
+                    let keeps = built.kind != Kind::Document;
                     unwrapped |= node.kind == Kind::Element
-                        && built.kind == Kind::Document
+                        && !keeps
                         && !matches!(node.name.as_str(), "html" | "head" | "body");
-                    stack.push((node.children.iter(), built));
+                    walks.push((node.children.iter(), keeps));
+                    if keeps {
+                        open.push(built);
+                    }
                 }
             }
             continue;
         }
-        let (_, mut built) = stack.pop().expect("the frame just read to its end");
-        let Some(parent) = stack.last_mut() else {
-            return (built, unwrapped);
-        };
-        let siblings = &mut parent.1.children;
-        if built.kind != Kind::Document {
-            pushed(siblings, built);
-        } else if siblings.is_empty() {
-            *siblings = std::mem::take(&mut built.children);
-        } else {
-            let more = built.children.len();
-            if more > siblings.capacity() - siblings.len() {
-                afford(
-                    grown(siblings.len(), siblings.capacity(), more)
-                        .saturating_mul(size_of::<Parsed>()),
-                );
-            }
-            siblings.append(&mut built.children);
+        let kept = *kept;
+        walks.pop();
+        if !kept {
+            continue;
         }
+        let built = open
+            .pop()
+            .expect("a kept node is on `open` until its walk ends");
+        if walks.is_empty() {
+            return (built, unwrapped);
+        }
+        pushed(innermost(&mut open), built);
     }
+}
+
+/// The children of the last node of `open`.
+fn innermost(open: &mut [Parsed]) -> &mut Vec<Parsed> {
+    &mut open
+        .last_mut()
+        .expect("the document is open until the walk ends")
+        .children
 }
 
 /// How many times [`settled`] parses and rebuilds a document at most. The
@@ -4375,6 +4381,54 @@ mod tests {
             drop(parts);
             drop(separator);
         }
+    }
+
+    /// An end tag that closes nothing walks the open elements and builds no
+    /// node, so the walk itself counts for the deadline. The document has too
+    /// few nodes for a read of the deadline by its nodes alone.
+    // covers: Core\Html::parse, Core\Html::sanitize
+    #[test]
+    fn end_tags_that_close_nothing_stop_at_an_expired_deadline() {
+        let count = nvs_runtime::DEADLINE_POLL_BATCH / 4;
+        let document = format!("{}{}", "<x>".repeat(count), "</y>".repeat(count));
+        let text = OwnedValue::text(&document);
+        for (helper, member) in [
+            (nvs_core_html_parse::HELPER, "parse"),
+            (nvs_core_html_sanitize::HELPER, "sanitize"),
+        ] {
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            ctx.expire_deadline();
+            let result = call(helper, &mut ctx, &[text.get()]);
+            assert_eq!(
+                result.map(owned).err(),
+                Some(nvs_runtime::FATAL),
+                "{member}"
+            );
+        }
+    }
+
+    /// The children of an unwrapped element go straight to the element that
+    /// keeps them. A move from each unwrapped level to the next would allocate
+    /// a list per level and cost the depth times the children.
+    // covers: Core\Html::sanitize
+    #[test]
+    fn children_under_many_unwrapped_elements_are_moved_no_level_at_a_time() {
+        const LEVELS: usize = 400;
+        const CHILDREN: usize = 100;
+        let document = format!("{}{}", "a<x>".repeat(LEVELS), "<br>".repeat(CHILDREN));
+        let tree = parse(&document);
+        let before = nvs_runtime::budget::allocations();
+        let built = rebuilt(&tree);
+        let made = nvs_runtime::budget::allocations() - before;
+        assert_eq!(
+            source(&built),
+            format!("{}{}", "a".repeat(LEVELS), "<br>".repeat(CHILDREN))
+        );
+        // One text per level and one name per child. The two walks' lists and
+        // the one list of children double as they grow.
+        assert!(made <= LEVELS + CHILDREN + 64, "{made} allocations");
+        let mixed = parse("<x>a<p>b<x>c<x>d</x>e</x>f</p>g</x>h<x></x>");
+        assert_eq!(source(&rebuilt(&mixed)), "a<p>bcdef</p>gh");
     }
 
     /// A tree past the request's memory limit stops the parse at the limit.
