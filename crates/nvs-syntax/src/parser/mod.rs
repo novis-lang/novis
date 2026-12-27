@@ -127,7 +127,8 @@ pub struct Parser<'src, 'd> {
     /// the doc comments the lexer kept, and what is left documented nothing
     /// (`rule:tooling/doc-comment-attaches-to-the-next-declaration`).
     docs_attached: Vec<BytePos>,
-    /// The start of every `/** … */` block already warned about as sitting
+    /// The start, in source order, of every `/** … */` block already warned about as
+    /// sitting
     /// directly above a declaration, so a production that takes one
     /// declaration's run more than once reports the block once.
     docblocks_reported: Vec<BytePos>,
@@ -270,7 +271,8 @@ const TOKENS_PER_POLL: u32 = 1024;
 /// reserves an 8 MiB main thread (`crates/nvs-cli/build.rs`) for that reason;
 /// a debug test thread or an embedder's thread may still be 1 MiB. Probe a
 /// nesting limit with a release binary; raising this constant widens that
-/// debug-only window rather than closing it.
+/// debug-only window rather than closing it. `Core\Ast::parse` runs its parse
+/// on `nvs_host::on_deep_stack`, so no build overflows there.
 const MAX_RECURSION_DEPTH: u32 = 96;
 
 /// A saved parser position, for the three places this parser backtracks:
@@ -474,10 +476,15 @@ impl<'src, 'd> Parser<'src, 'd> {
             .get(span.start as usize..span.end as usize)
             .unwrap_or("");
         let docblock = body.starts_with("/**") && !body.starts_with("/**/");
-        if !docblock || self.docblocks_reported.contains(&span.start) {
+        if !docblock {
             return;
         }
-        self.docblocks_reported.push(span.start);
+        // Blocks come in source order but for a trial that was undone, so the
+        // list stays sorted and an insertion is nearly always at its end.
+        let Err(at) = self.docblocks_reported.binary_search(&span.start) else {
+            return;
+        };
+        self.docblocks_reported.insert(at, span.start);
         self.diags.report(
             Diagnostic::warning(
                 code::W_DOC_BLOCK_BEFORE_A_DECLARATION,
