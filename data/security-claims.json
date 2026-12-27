@@ -14045,6 +14045,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/csv.rs",
+      "path": "the list of a header's names is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/csv.rs::the_names_of_a_wide_header_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/bind.rs",
       "path": "each copy of a bound value that a statement makes for its driver, the markers of a long list, and the list of the sets of a batch are counted against the memory limit before they are allocated",
       "state": "guarded",

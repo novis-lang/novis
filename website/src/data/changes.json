@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Csv::parse",
+        "Core\\Csv::rows"
+      ],
+      "text": "`Core\\Csv::parse` and `Core\\Csv::rows` now check the `memory` limit before they make the list of the column names. Before, a file with 262,144 columns could use about 1 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

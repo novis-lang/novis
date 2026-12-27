@@ -1789,17 +1789,21 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run and green: the nine new tests, all tests of `group.rs`, and the older tests of `Core\Task::map` and `Core\Decimal::allocate` by name. Clippy is green.
 - Not run: every other test. These may be red: a test of a call by name or with `...` near its memory limit, and an allocation count of `Core\Task::map` (`crates/nvs-stdlib/tests/allocation_policy.rs`). The proofs and stamps of the features in the two change entries may be stale. The call with `...` and the start of an isolate have no change entry.
 
+**The slice of the names of a CSV header.**
+
+- On the old code, `Core\Csv::parse` held 1,052,832 bytes past the limit for a header of 262,144 columns with 20 characters each, because `header_names` (`csv.rs`) made its list with no ask. It passed the limit by less than its input, so it is judged no hole and has no vector.
+- `the_names_of_a_wide_header_stop_at_the_memory_limit` was red for `parse` and is green. For `Core\Csv::rows` it measured 0 bytes on the old code too, so it does not show that part. Both use the one fixed function.
+- Run and green: that test alone, clippy and `bun nv security-claims --check`.
+- Not run: every other test of `csv.rs`. The proofs and stamps of the two members may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**The eight suspects with the graph copy's cause are fixed.** They are one commit, and `Core\Task::map` has a vector.
-The figures, the tests and what was not run are at the end of § *The record for the full gate*.
-
-- An ask is no reservation. In `Core\Task::map` the rendered keys used the room that was asked for the boxes, so a
-  loop that asks once and then makes other values must also stop at the first refusal.
+**The list of the names of a CSV header stops at the memory limit**, and the search for the cause of `Core\Task::map`
+is done. The figures and what was not run are at the end of § *The record for the full gate*.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1815,7 +1819,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a search for the cause that `Core\Task::map` showed.** Start at `crates/nvs-stdlib/src/arr.rs:1`. An ask for a whole list is followed by a loop that makes other values, and the loop goes on after a refused one. Search each `affordable` with a `checked_mul` in `crates/nvs-stdlib/src` whose loop also makes an `NvsStr`, a `Box` or an object. This search was not made.
+- [ ] **First: the reader of an Outlook file asks nothing for the file's directory.** Start at `crates/nvs-stdlib/src/mail/receive/outlook.rs:396`. Read, not run.
+  - `Compound::open` gives the whole input to `cfb::CompoundFile::open` (`vendor/cfb`), which seems to keep every directory entry and the sector table in memory. An entry has 128 bytes in the file. No ask was found in front of it, and `vendor/cfb` was not read.
+  - `storages` (`outlook.rs:437`) collects a `PathBuf` per storage and cuts the list to `cap` only after that. `copied` (`outlook.rs:564`) collects a name per entry. Neither asks.
+  - Write the test first: a `Fixture` with many recipients that have no properties, measured with `most_past_the_limit_in` as in `the_headers_of_an_outlook_file_stop_at_the_memory_limit` (`outlook/tests.rs:1129`). A sender chooses the file, so a real overrun has a vector.
+- [ ] **What is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/csv.rs:994`.
+  - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
+  - The `collect()` calls of these files were listed by text, and only a part was read. Not read: those of `command.rs` 987 to 1331, `db/check.rs`, `keyring.rs`, `mail/account.rs`, `mail/dkim.rs`, `passkey.rs`, `queue.rs`, `reflect.rs` and `tnef.rs`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
   - The bytes that `Core\Time` parses with a pattern were not read for a copy with no ask. `render` and `compile` are done.
 - [ ] **Second: what the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/fields/address.rs:1`. They are `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`. The reader found no way from `crates` to `strip_charset_meta`.

@@ -870,7 +870,8 @@ nvs_runtime::nvs_helper! {
                     record.push(std::mem::take(&mut field));
                     if record_end {
                         if header && names.is_empty() {
-                            names = header_names(&mut record);
+                            names = header_names(&mut record)
+                                .ok_or_else(|| over_memory("parse"))?;
                         } else {
                             let built = row(&record, &names).ok_or_else(|| over_memory("parse"))?;
                             if !nvs_runtime::budget::affords(size_of::<Value>())
@@ -990,9 +991,14 @@ fn row(record: &[Vec<u8>], names: &[NvsStr]) -> Option<NvsArray> {
 }
 
 /// The header record's fields as the strings every keyed row shares, built
-/// once. `record` is left empty, ready for the next record.
-fn header_names(record: &mut Vec<Vec<u8>>) -> Vec<NvsStr> {
-    record.drain(..).map(|name| NvsStr::new(&name)).collect()
+/// once, or `None` where the request cannot afford their list. `record` is then
+/// left empty, ready for the next record.
+///
+/// The list is asked for whole, and each name's string asks for itself. A
+/// `None` has already recorded the breach.
+fn header_names(record: &mut Vec<Vec<u8>>) -> Option<Vec<NvsStr>> {
+    nvs_runtime::budget::affords(record.len().saturating_mul(size_of::<NvsStr>()))
+        .then(|| record.drain(..).map(|name| NvsStr::new(&name)).collect())
 }
 
 nvs_runtime::nvs_helper! {
@@ -1303,7 +1309,11 @@ impl RowReader {
                     self.record.push(std::mem::take(&mut self.field));
                     if record_end {
                         if self.header && self.names.is_empty() {
-                            self.names = header_names(&mut self.record);
+                            let Some(names) = header_names(&mut self.record) else {
+                                self.finish();
+                                return Step::OverMemory;
+                            };
+                            self.names = names;
                         } else {
                             let Some(built) = row(&self.record, &self.names) else {
                                 self.finish();
@@ -2570,6 +2580,37 @@ mod tests {
         assert!(
             past.iter().all(|(_, most)| *most < 512 << 10),
             "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The names of a header record are one list and one text per column, and each is counted
+    /// against the memory limit before it is made. The file chooses how many columns there are.
+    // covers: Core\Csv::parse, Core\Csv::rows
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads a header of 262,144 columns 16 times")]
+    fn the_names_of_a_wide_header_stop_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+
+        // The texts take more room than the record's last growth did, so the list of the names is
+        // what passes the limit.
+        let text = format!("{}\n", vec!["x".repeat(20); 1 << 18].join(","));
+        let args = [s(&text), s(","), s("\""), s(""), Value::bool(true)];
+        let parsed = most_past_the_limit(super::nvs_core_csv_parse::HELPER, &args);
+        for arg in args {
+            released(arg);
+        }
+
+        let mut chunks = NvsArray::new();
+        chunks.append(Value::bytes(NvsStr::new(text.as_bytes())));
+        let chunks = OwnedValue::from(chunks);
+        let walked = most_past_the_limit_in(|ctx| {
+            let rows = walk_in(ctx, chunks.clone().into_raw(), true, UTF8);
+            drop(super::rows_step(ctx, rows));
+            released(rows);
+        });
+        assert!(
+            parsed < 512 << 10 && walked < 512 << 10,
+            "bytes past the limit, of `parse` and of `rows`: {parsed}, {walked}"
         );
     }
 
