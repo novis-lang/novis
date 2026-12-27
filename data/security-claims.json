@@ -13711,6 +13711,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "the body of an outbound request is counted against the memory limit while it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_body_stops_at_the_memory_limit_while_it_is_built"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/path.rs",
       "path": "a path of many parts is counted against the memory limit",
       "state": "guarded",
@@ -13764,6 +13773,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/str.rs::a_table_of_a_search_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/uri.rs",
+      "path": "the names and the values of a query are counted against the memory limit while it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/uri.rs::a_built_query_stops_at_the_memory_limit"
       ]
     },
     {

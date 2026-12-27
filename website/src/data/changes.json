@@ -5,6 +5,21 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Uri::buildQuery",
+        "Core\\Uri::withQueryParameter",
+        "Core\\Http\\Client::post",
+        "Core\\Http\\Client::put",
+        "Core\\Http\\Client::patch",
+        "Core\\Http\\Client::delete",
+        "Core\\Http\\Client::request"
+      ],
+      "text": "Building a query and the body of an HTTP request now stops at the `memory` limit. Before, a form with one long text in many fields could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Signature::sign",
         "Core\\Signature::verify"
       ],
@@ -2845,10 +2860,7 @@
       "hash": "ce3cc7d0e11b4ec2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Http\\Client::delete": {
-      "hash": "5efad6aedc192f64",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Http\\Client::get": {
       "hash": "2a049d648e6434e0",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -2865,22 +2877,7 @@
       "hash": "02cd0211a58b1e43",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Http\\Client::patch": {
-      "hash": "895e64ed111dd929",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Client::post": {
-      "hash": "fafd3efad859aab3",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Client::put": {
-      "hash": "83bfd2ed3e221d8f",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Client::request": {
-      "hash": "9c18184141ae18de",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Http\\Identity::read": {
       "hash": "6aa9e679d88adc81",
       "why": "A new test passes outside text to the member. Its behaviour is the same."

@@ -1248,19 +1248,39 @@ impl Form {
             || matches!(byte, b'-' | b'_' | b'.')
             || (matches!(self, Self::Component) && byte == b'~')
     }
+
+    /// Whether `byte` is written as `%XX`. The one byte that is neither this
+    /// nor [`Form::unreserved`] is a form value's space, written `+`.
+    const fn escapes(self, byte: u8) -> bool {
+        !(self.unreserved(byte) || (byte == b' ' && matches!(self, Self::FormValue)))
+    }
 }
 
 /// The upper-case hex digits a percent-escape is written with — PHP's case and
 /// RFC 3986 § 2.1's recommendation.
 const HEX: [u8; 16] = *b"0123456789ABCDEF";
 
-/// `text` percent-encoded under `form`.
+/// `text` percent-encoded under `form`, in one allocation of its exact length.
 ///
-/// Capacity is the input's length rather than three times it: the common
-/// subject is mostly unreserved, so reserving for the worst case would triple
-/// the allocation of every call to pay for the rare one that needs it.
+/// It asks no memory limit, so it is for a text that is copied a few times and
+/// no more. A caller whose texts add up asks for [`encoded_len`] and then calls
+/// [`push_encoded`].
 pub(crate) fn encode(text: &[u8], form: Form) -> String {
-    let mut out = String::with_capacity(text.len());
+    let mut out = String::with_capacity(encoded_len(text, form));
+    push_encoded(&mut out, text, form);
+    out
+}
+
+/// How many bytes [`push_encoded`] writes for `text`. It saturates.
+pub(crate) fn encoded_len(text: &[u8], form: Form) -> usize {
+    text.iter().fold(0_usize, |len, &byte| {
+        len.saturating_add(if form.escapes(byte) { 3 } else { 1 })
+    })
+}
+
+/// Writes `text` percent-encoded under `form` behind `out`, which has the room
+/// already where its caller asked the memory limit for [`encoded_len`].
+pub(crate) fn push_encoded(out: &mut String, text: &[u8], form: Form) {
     for &byte in text {
         match byte {
             b' ' if form == Form::FormValue => out.push('+'),
@@ -1272,7 +1292,6 @@ pub(crate) fn encode(text: &[u8], form: Form) -> String {
             }
         }
     }
-    out
 }
 
 /// `text` percent-encoded under `form`, written once into the string the member
@@ -1285,18 +1304,14 @@ pub(crate) fn encode(text: &[u8], form: Form) -> String {
 /// costs one table test per byte, beside a write that costs more. A refused
 /// allocation returns an empty string, and the request's next poll ends it.
 fn encoded(text: &[u8], form: Form) -> HelperResult {
-    let escape = |byte: u8| !(form.unreserved(byte) || (byte == b' ' && form == Form::FormValue));
-    let len = text.iter().fold(0_usize, |len, &byte| {
-        len.saturating_add(if escape(byte) { 3 } else { 1 })
-    });
-    let built = NvsStr::build(len, |out| {
+    let built = NvsStr::build(encoded_len(text, form), |out| {
         let mut run = 0;
         for (at, &byte) in text.iter().enumerate() {
-            if !escape(byte) && !(byte == b' ' && form == Form::FormValue) {
+            if form.unreserved(byte) {
                 continue;
             }
             out.push(&text[run..at]);
-            if escape(byte) {
+            if form.escapes(byte) {
                 out.push(&[
                     b'%',
                     HEX[usize::from(byte >> 4)],
@@ -2486,20 +2501,27 @@ struct Level {
 /// converts is the second exception: it is its `toIso` text
 /// ([`crate::time::route_iso`]), the text the matcher reads back.
 ///
+/// A `string` and a `bytes` are borrowed from `value`, so one long text in many
+/// pairs is copied for none of them.
+///
 /// # Errors
 ///
 /// A [`Fault::thrown`] where the value is one `string` has no conversion from
 /// — any other object, or a callable. `null` never reaches here: [`build`] drops the
 /// pair instead, which is `http_build_query`'s behaviour and the only one that
 /// round-trips, since a query string cannot spell an absent value.
-fn scalar_text(
+/// [`parses_text`]'s for an object.
+fn scalar_text<'a>(
     ctx: &mut nvs_runtime::Ctx,
-    value: Value,
+    value: &'a Value,
     owner: &str,
     member: &str,
-) -> Result<Vec<u8>, Fault> {
+) -> Result<Cow<'a, [u8]>, Fault> {
     if let Some(set) = value.as_bool() {
-        return Ok(if set { b"1".to_vec() } else { b"0".to_vec() });
+        return Ok(Cow::Borrowed(if set { b"1" } else { b"0" }));
+    }
+    if let Some(text) = value.as_str_bytes() {
+        return Ok(Cow::Borrowed(text));
     }
     // A `bytes` is what `parseQuery` answers for a value now, and this member
     // is that one's inverse — so its octets are written straight into the
@@ -2508,18 +2530,19 @@ fn scalar_text(
     // has to survive being written back, and `value_to_string` refuses a
     // `bytes` exactly as `rule:types/conversion` says it should.
     if let Some(bytes) = value.as_bytes() {
-        return Ok(bytes.to_vec());
+        return Ok(Cow::Borrowed(bytes));
     }
     // A `Core\Time` value a route converts is its `toIso` text, a `DateTime`
     // with its offset and zone. The encoder writes its `+` as `%2B`, so a
     // query value the matcher reads back is the text written here.
-    if let Some(iso) = crate::time::route_iso(value) {
-        return Ok(iso.into_bytes());
+    if let Some(iso) = crate::time::route_iso(*value) {
+        return Ok(Cow::Owned(iso.into_bytes()));
     }
-    if let Some(text) = parses_text(ctx, value, owner, member)? {
-        return Ok(text.into_bytes());
+    if let Some(text) = parses_text(ctx, *value, owner, member)? {
+        return Ok(Cow::Owned(text.into_bytes()));
     }
-    let text = nvs_runtime::value_to_string(value).map_err(|_| {
+    // What is left with a text form is a number, whose text is short.
+    let text = nvs_runtime::value_to_string(*value).map_err(|_| {
         Fault::thrown(format!(
             "{owner}::{member}(): a parameter's value is neither a scalar nor a nested array, \
              so there is no text a query string could write it as"
@@ -2540,7 +2563,7 @@ fn scalar_text(
                   the bytes have been copied out of it"
     )]
     drop(unsafe { OwnedValue::from_raw(text) });
-    Ok(bytes)
+    Ok(Cow::Owned(bytes))
 }
 
 /// The `format()` text of `value` when its class implements `Parses`, `None`
@@ -2563,6 +2586,7 @@ fn scalar_text(
 ///
 /// A [`Fault::thrown`] for an object whose class does not implement `Parses`,
 /// naming `Parses` and `format`. [`Fault::Pending`] when `format` throws.
+/// [`crate::regex::grow`]'s `FATAL` for a text past the request's memory limit.
 pub(crate) fn parses_text(
     ctx: &mut nvs_runtime::Ctx,
     value: Value,
@@ -2609,20 +2633,23 @@ pub(crate) fn parses_text(
     let Some(written) = called? else {
         return Err(refused());
     };
-    // `Parses` declares `format(): tainted string`, and the checker holds every
-    // implementor to it, so the answer is a string.
-    let text = written.as_text().map(str::to_owned);
     #[expect(
         unsafe_code,
-        reason = "a compiled method hands back exactly one reference, and the \
-                  text has been copied out of it"
+        reason = "a compiled method hands back exactly one reference, which this handle takes"
     )]
-    drop(unsafe { OwnedValue::from_raw(written) });
-    text.map(Some).ok_or_else(|| {
+    let written = unsafe { OwnedValue::from_raw(written) };
+    let written = written.get();
+    // `Parses` declares `format(): tainted string`, and the checker holds every
+    // implementor to it, so the answer is a string.
+    let text = written.as_text().ok_or_else(|| {
         Fault::fatal(format!(
             "{what}: `format` answered something that is not a string"
         ))
-    })
+    })?;
+    let mut copy = String::new();
+    crate::regex::grow(&mut copy, text.len(), &what)?;
+    copy.push_str(text);
+    Ok(Some(copy))
 }
 
 /// `root` written as a query string: depth-first in entry order, every name
@@ -2684,6 +2711,8 @@ pub(crate) fn build(
         }
 
         name.truncate(prefix);
+        // A name is its whole path, so one key at many levels is in it many times.
+        crate::regex::grow_bytes(&mut name, key.as_bytes().len().saturating_add(2), &label)?;
         if prefix == 0 {
             name.extend_from_slice(key.as_bytes());
         } else {
@@ -2704,24 +2733,22 @@ pub(crate) fn build(
         if value.tag() == Some(Tag::Null) {
             continue;
         }
-        let pair_name = encode(&name, Form::FormValue);
-        let pair_value = encode(&scalar_text(ctx, value, owner, member)?, Form::FormValue);
+        let text = scalar_text(ctx, &value, owner, member)?;
         // Every pair repeats its whole path, so the text can be many times the
         // size of the array it came from: the budget is asked before it grows.
         crate::regex::grow(
             &mut out,
-            pair_name
-                .len()
-                .saturating_add(pair_value.len())
+            encoded_len(&name, Form::FormValue)
+                .saturating_add(encoded_len(&text, Form::FormValue))
                 .saturating_add(2),
             &label,
         )?;
         if !out.is_empty() {
             out.push('&');
         }
-        out.push_str(&pair_name);
+        push_encoded(&mut out, &name, Form::FormValue);
         out.push('=');
-        out.push_str(&pair_value);
+        push_encoded(&mut out, &text, Form::FormValue);
     }
     Ok(out)
 }
@@ -3994,6 +4021,45 @@ mod tests {
             ctx.memory_peak()
         );
         drop(parameters);
+    }
+
+    /// A value and a name are three times as long once they are encoded, and
+    /// many pairs may share one text, so each piece asks the memory limit
+    /// before it is written.
+    // covers: Core\Uri::buildQuery
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_built_query_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+        use nvs_runtime::{NvsArray, NvsStr};
+
+        let one = |key: &NvsStr, held: OwnedValue| {
+            let mut map = NvsArray::new();
+            map.set(key.clone(), held.into_raw());
+            OwnedValue::from(map)
+        };
+        let key = NvsStr::new(b"q");
+        let long_key = NvsStr::new("a".repeat(512 << 10).as_bytes());
+
+        let text = one(&key, OwnedValue::text(&"é".repeat(2 << 20)));
+        let octets = one(&key, OwnedValue::bytes(NvsStr::new(&vec![0xff; 4 << 20])));
+        let mut nested = OwnedValue::text("x");
+        for _ in 0..32 {
+            nested = one(&long_key, nested);
+        }
+        let past = [
+            ("a long text", &text),
+            ("long octets", &octets),
+            ("one key at each level", &nested),
+        ]
+        .map(|(name, held)| {
+            let helper = super::nvs_core_uri_build_query::HELPER;
+            (name, most_past_the_limit(helper, &[held.get()]))
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A name is the array key the pair is placed under and an array key is a

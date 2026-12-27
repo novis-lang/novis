@@ -3673,8 +3673,9 @@ fn given_url(args: &[Value], member: &str) -> Result<String, Fault> {
 ///
 /// [`crate::json::written`]'s `LogicError` for a `json` value this encoder
 /// refuses, [`nvs_runtime::capability::open_read`]'s refusal and `IOError` for a
-/// file part, and a thrown `RuntimeError` for a field name or filename that
-/// could end a header line early.
+/// file part, a thrown `RuntimeError` for a field name or filename that
+/// could end a header line early, and [`crate::regex::grow`]'s `FATAL` for a
+/// body past the request's memory limit.
 fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transport::Body>, Fault> {
     if !matches!(args[JSON].tag(), Some(Tag::Unset)) {
         // `Tag::Unset` and not `Tag::Null`: the document `null` is a body a
@@ -3694,18 +3695,21 @@ fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transpo
                     value.tag_byte()
                 ))
             })?;
+            let form = crate::uri::Form::FormValue;
+            // Many fields may share one text, so the limit is asked per field.
+            crate::regex::grow(
+                &mut encoded,
+                crate::uri::encoded_len(name.as_bytes(), form)
+                    .saturating_add(crate::uri::encoded_len(text.as_bytes(), form))
+                    .saturating_add(2),
+                member,
+            )?;
             if !encoded.is_empty() {
                 encoded.push('&');
             }
-            encoded.push_str(&crate::uri::encode(
-                name.as_bytes(),
-                crate::uri::Form::FormValue,
-            ));
+            crate::uri::push_encoded(&mut encoded, name.as_bytes(), form);
             encoded.push('=');
-            encoded.push_str(&crate::uri::encode(
-                text.as_bytes(),
-                crate::uri::Form::FormValue,
-            ));
+            crate::uri::push_encoded(&mut encoded, text.as_bytes(), form);
         }
         return Ok(Some(held(
             Some("application/x-www-form-urlencoded".to_owned()),
@@ -3733,10 +3737,37 @@ fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transpo
     if let Some(octets) = octets_of(&args[BODY]) {
         return Ok(Some(held(
             args[CONTENT_TYPE].as_text().map(str::to_owned),
-            octets.to_vec(),
+            copy_of(octets, member)?,
         )));
     }
     Ok(None)
+}
+
+/// A copy of `octets`, once the request can afford it.
+///
+/// Many fields of one body may share a text or a part, and each has a copy in
+/// the body, so the array they came from bounds nothing.
+///
+/// # Errors
+///
+/// [`crate::regex::grow_bytes`]'s.
+fn copy_of(octets: &[u8], member: &str) -> Result<Vec<u8>, Fault> {
+    let mut copy = Vec::new();
+    crate::regex::grow_bytes(&mut copy, octets.len(), member)?;
+    copy.extend_from_slice(octets);
+    Ok(copy)
+}
+
+/// [`copy_of`] for a text.
+///
+/// # Errors
+///
+/// [`crate::regex::grow`]'s.
+fn text_copy_of(text: &str, member: &str) -> Result<String, Fault> {
+    let mut copy = String::new();
+    crate::regex::grow(&mut copy, text.len(), member)?;
+    copy.push_str(text);
+    Ok(copy)
 }
 
 /// Where a bag that takes the client's body keys keeps each one: the five
@@ -3773,7 +3804,8 @@ pub(crate) struct BodySlots {
 ///
 /// [`crate::json::written`]'s for a `json` value it cannot encode, [`part_of`]'s
 /// for a part, [`quotable`]'s for a multipart field the framing cannot carry,
-/// and a thrown `RuntimeError` for a file part that cannot be read.
+/// a thrown `RuntimeError` for a file part that cannot be read, and
+/// [`copy_of`]'s.
 pub(crate) fn spec_body_of(
     ctx: &mut Ctx,
     args: &[Value],
@@ -3796,7 +3828,7 @@ pub(crate) fn spec_body_of(
                     value.tag_byte()
                 ))
             })?;
-            pairs.push((name, text.to_owned()));
+            pairs.push((name, text_copy_of(text, member)?));
         }
         return Ok(Some((nvs_runtime::SpecBody::Form(pairs), None)));
     }
@@ -3806,7 +3838,10 @@ pub(crate) fn spec_body_of(
             quotable(&name, "field name", member)?;
             if matches!(value.tag(), Some(Tag::Object)) {
                 let (bytes, filename, content_type) = part_octets(ctx, value, member)?;
-                let filename = filename.unwrap_or_else(|| name.clone());
+                let filename = match filename {
+                    Some(filename) => filename,
+                    None => text_copy_of(&name, member)?,
+                };
                 quotable(&filename, "filename", member)?;
                 let content_type =
                     content_type.unwrap_or_else(|| "application/octet-stream".to_owned());
@@ -3829,7 +3864,7 @@ pub(crate) fn spec_body_of(
                     name,
                     filename: None,
                     content_type: None,
-                    bytes: text.as_bytes().to_vec(),
+                    bytes: copy_of(text.as_bytes(), member)?,
                 });
             }
         }
@@ -3846,7 +3881,7 @@ pub(crate) fn spec_body_of(
     }
     if let Some(octets) = octets_of(&args[slots.body]) {
         return Ok(Some((
-            nvs_runtime::SpecBody::Raw(octets.to_vec()),
+            nvs_runtime::SpecBody::Raw(copy_of(octets, member)?),
             content_type,
         )));
     }
@@ -3901,8 +3936,9 @@ fn held(content_type: Option<String>, octets: Vec<u8>) -> transport::Body {
 ///
 /// # Errors
 ///
-/// [`part_of`]'s, and a thrown `RuntimeError` for a field name or filename
-/// holding a quote or a control byte.
+/// [`part_of`]'s, a thrown `RuntimeError` for a field name or filename
+/// holding a quote or a control byte, and [`crate::regex::grow`]'s `FATAL` for a
+/// segment past the request's memory limit.
 fn multipart(ctx: &Ctx, args: &[Value], member: &str) -> Result<transport::Body, Fault> {
     let boundary = format!(
         "----NovisBoundary{:016x}{:016x}",
@@ -3929,16 +3965,37 @@ fn multipart(ctx: &Ctx, args: &[Value], member: &str) -> Result<transport::Body,
     }
 
     for (name, value) in fields {
-        let mut head = format!("--{boundary}\r\nContent-Disposition: form-data; name=\"{name}\"");
+        // Each piece is written into `head` behind an ask for all of them, so
+        // no segment is held twice and none is held past the limit.
+        let mut head = String::new();
+        let mut write = |pieces: &[&str]| {
+            let len = pieces
+                .iter()
+                .fold(0_usize, |len, piece| len.saturating_add(piece.len()));
+            crate::regex::grow(&mut head, len, member)?;
+            for piece in pieces {
+                head.push_str(piece);
+            }
+            Ok::<(), Fault>(())
+        };
+        let field = [
+            "--",
+            &boundary,
+            "\r\nContent-Disposition: form-data; name=\"",
+            &name,
+        ];
         if matches!(value.tag(), Some(Tag::Object)) {
             let part = part_of(ctx, value, member)?;
-            let filename = part.filename.unwrap_or_else(|| name.clone());
-            let content_type = part
-                .content_type
-                .unwrap_or_else(|| "application/octet-stream".to_owned());
-            head.push_str(&format!(
-                "; filename=\"{filename}\"\r\nContent-Type: {content_type}\r\n\r\n"
-            ));
+            write(&field)?;
+            write(&[
+                "\"; filename=\"",
+                part.filename.as_deref().unwrap_or(&name),
+                "\"\r\nContent-Type: ",
+                part.content_type
+                    .as_deref()
+                    .unwrap_or("application/octet-stream"),
+                "\r\n\r\n",
+            ])?;
             length += head.len() as u64 + part.length;
             pieces.push(transport::Piece::Held(head.into_bytes()));
             pieces.push(part.piece);
@@ -3950,8 +4007,8 @@ fn multipart(ctx: &Ctx, args: &[Value], member: &str) -> Result<transport::Body,
                     value.tag_byte()
                 ))
             })?;
-            head.push_str("\r\n\r\n");
-            head.push_str(text);
+            write(&field)?;
+            write(&["\"\r\n\r\n", text])?;
             length += head.len() as u64;
             pieces.push(transport::Piece::Held(head.into_bytes()));
         }
@@ -4014,15 +4071,17 @@ struct Framed {
 ///
 /// [`nvs_runtime::capability::open_read`]'s refusal and `IOError`, and a
 /// [`Fault::fatal`] for a value that is not a part or a part whose slots this
-/// crate did not write — both unreachable from source.
+/// crate did not write — both unreachable from source. [`copy_of`]'s.
 fn part_of(ctx: &Ctx, value: Value, member: &str) -> Result<Framed, Fault> {
     let part = crate::instance::receiver(value, &PART, member)?;
     let filename = crate::instance::slot(part, PART_FILENAME_SLOT)
         .as_text()
-        .map(str::to_owned);
+        .map(|text| text_copy_of(text, member))
+        .transpose()?;
     let content_type = crate::instance::slot(part, PART_CONTENT_TYPE_SLOT)
         .as_text()
-        .map(str::to_owned);
+        .map(|text| text_copy_of(text, member))
+        .transpose()?;
 
     let path = crate::instance::slot(part, PART_PATH_SLOT);
     if let Some(path) = path.as_text() {
@@ -4051,13 +4110,12 @@ fn part_of(ctx: &Ctx, value: Value, member: &str) -> Result<Framed, Fault> {
     }
 
     let data = crate::instance::slot(part, PART_DATA_SLOT);
-    let octets = octets_of(&data)
-        .ok_or_else(|| {
-            Fault::fatal(format!(
-                "{member} found a `Core\\Http\\Part` it cannot read"
-            ))
-        })?
-        .to_vec();
+    let octets = octets_of(&data).ok_or_else(|| {
+        Fault::fatal(format!(
+            "{member} found a `Core\\Http\\Part` it cannot read"
+        ))
+    })?;
+    let octets = copy_of(octets, member)?;
     Ok(Framed {
         length: octets.len() as u64,
         piece: transport::Piece::Held(octets),
@@ -4081,7 +4139,7 @@ fn octets_of(value: &Value) -> Option<&[u8]> {
 /// # Errors
 ///
 /// A [`Fault::fatal`] for an argument that is not an array or a key that is not
-/// text, both ruled out by the row's own type.
+/// text, both ruled out by the row's own type, and [`copy_of`]'s.
 fn fields_of(
     args: &[Value],
     at: usize,
@@ -4101,7 +4159,7 @@ fn fields_of(
         // the reasons `Core\Str::replaceAll`'s own cursor states in full.
         let name = std::str::from_utf8(name.as_bytes())
             .map_err(|_| Fault::fatal(format!("{member} found a `{key}` key that is not text")))?;
-        fields.push((name.to_owned(), value));
+        fields.push((text_copy_of(name, member)?, value));
     }
     Ok(fields)
 }
@@ -8245,6 +8303,77 @@ mod tests {
         drop(typed);
         drop(from_text);
         drop(from_bytes);
+    }
+
+    /// Many fields of a body may share one text or one part, and the body has
+    /// a copy for each. So every copy asks the memory limit before it is made,
+    /// for a client's body and for the one a test sends.
+    // covers: Core\Http\Client::post, Core\Test::request
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_body_stops_at_the_memory_limit_while_it_is_built() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        const POST: &str = r"Core\Http\Client::post";
+        const SLOTS: super::BodySlots = super::BodySlots {
+            json: JSON,
+            form: super::FORM,
+            body: super::BODY,
+            content_type: super::CONTENT_TYPE,
+            multipart: super::MULTIPART,
+        };
+
+        let shared = |held: &OwnedValue| {
+            let mut map = NvsArray::new();
+            for n in 0..64 {
+                map.set(
+                    NvsStr::new(format!("k{n}").as_bytes()),
+                    held.clone().into_raw(),
+                );
+            }
+            OwnedValue::from(map)
+        };
+        let text = OwnedValue::text(&"é".repeat(256 << 10));
+        let short = OwnedValue::text("x");
+        let filename = OwnedValue::text(&"a".repeat(512 << 10));
+        let part = |data: &OwnedValue, filename: &OwnedValue| {
+            owned_call(
+                super::nvs_core_http_part_bytes::HELPER,
+                &mut Ctx::buffered(),
+                &[data.get(), filename.get(), Value::null()],
+            )
+            .expect("a part")
+        };
+        let long = part(&text, &short);
+        let named = part(&short, &filename);
+        let texts = shared(&text);
+        let parts = shared(&long);
+        let names = shared(&named);
+        let octets = OwnedValue::text(&"a".repeat(24 << 20));
+
+        let past = [
+            ("a form", super::FORM, texts.get()),
+            ("many texts", super::MULTIPART, texts.get()),
+            ("many parts", super::MULTIPART, parts.get()),
+            ("many file names", super::MULTIPART, names.get()),
+            ("one text", super::BODY, octets.get()),
+        ]
+        .map(|(name, slot, held)| {
+            let (_headers, mut args) = asking(Value::null());
+            args[slot] = held;
+            (
+                name,
+                most_past_the_limit_in(|ctx| drop(super::body_of(ctx, &args, POST))),
+                most_past_the_limit_in(|ctx| {
+                    drop(super::spec_body_of(ctx, &args, &SLOTS, POST));
+                }),
+            )
+        });
+        assert!(
+            past.iter()
+                .all(|(_, sent, tested)| *sent.max(tested) < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// `Core\Http\Identity::read` keeps what it checked: the chain exactly as
