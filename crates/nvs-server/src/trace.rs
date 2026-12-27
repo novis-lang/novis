@@ -556,15 +556,22 @@ const WARNED_HOSTS: usize = 64;
 /// How long a host's `Warn` line stands for its repeats.
 const WARNED_FOR: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// How many bytes of a refused host [`first_this_minute`] compares and keeps. A DNS name is at most
+/// 253 bytes long. A `Host` header may be as long as the request's head.
+const WARNED_HOST_BYTES: usize = 253;
+
 /// Each host the guard refused, with when its `Warn` line was written.
 /// Process-wide, because the guard's line is about the setup, not about one
-/// connection. At most [`WARNED_HOSTS`] entries, so a few kilobytes at most.
+/// connection. At most [`WARNED_HOSTS`] entries of [`WARNED_HOST_BYTES`], so
+/// about 20 KiB at most.
 static WARNED: parking_lot::Mutex<Vec<(Box<str>, std::time::Instant)>> =
     parking_lot::Mutex::new(Vec::new());
 
 /// Whether a refused `host` gets its `Warn` line at `now`: true when no line
-/// for it was written in the last minute, and then it is remembered.
+/// for it was written in the last minute, and then it is remembered. Two hosts
+/// that start with the same [`WARNED_HOST_BYTES`] count as one.
 fn first_this_minute(host: &str, now: std::time::Instant) -> bool {
+    let host = &host[..host.floor_char_boundary(WARNED_HOST_BYTES)];
     let mut warned = WARNED.lock();
     warned.retain(|(_, at)| now.saturating_duration_since(*at) < WARNED_FOR);
     if warned.iter().any(|(seen, _)| &**seen == host) {
@@ -1227,6 +1234,23 @@ mod tests {
             host,
             start + std::time::Duration::from_secs(61)
         ));
+    }
+
+    /// A refused host is kept up to its bound, so long `Host` headers cannot
+    /// fill the list with megabytes.
+    #[test]
+    fn a_long_refused_host_is_kept_cut() {
+        let host = format!("cut-{}", "é".repeat(30_000));
+        assert!(super::first_this_minute(&host, std::time::Instant::now()));
+        let kept = super::WARNED
+            .lock()
+            .iter()
+            .find(|(seen, _)| seen.starts_with("cut-"))
+            .map(|(seen, _)| seen.len());
+        assert!(
+            kept.is_some_and(|bytes| bytes <= super::WARNED_HOST_BYTES),
+            "the list keeps {kept:?} bytes of one host"
+        );
     }
 
     /// `rule:http-server/the-access-log-is-a-mode-default`: one line per

@@ -42,9 +42,12 @@
 //! connections), and the list's spare room is given back once it is a quarter
 //! full. Each connection turn pays one thread-local read for the excess, and
 //! after its poll, the connection's figure ([`nvs_runtime::Ctx::held_between_requests`])
-//! and three cell writes. A shed sorts the core's connections once.
+//! and three cell writes. A shed reads each of the core's connections once, and pays a
+//! logarithmic step for each one it closes.
 
 use std::cell::{Cell, RefCell};
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
@@ -228,25 +231,26 @@ fn shed(left: isize, counted: &Shed) -> bool {
 /// head before any idle one, each group largest first, until their figures
 /// reach `left`. A connection with a request in flight, one that holds nothing
 /// and one already closing are never chosen.
+///
+/// A heap and not a sort, because most sheds close one connection of many.
 fn chosen(waiting: &[Rc<Entry>], left: isize) -> Vec<Rc<Entry>> {
-    let mut open: Vec<&Rc<Entry>> = waiting
+    let mut open: BinaryHeap<(bool, isize, Reverse<usize>)> = waiting
         .iter()
-        .filter(|entry| entry.closing.get() == 0 && entry.held.get().is_some_and(|held| held > 0))
+        .enumerate()
+        .filter(|(_, entry)| entry.closing.get() == 0)
+        .filter_map(|(at, entry)| {
+            let held = entry.held.get().filter(|held| *held > 0)?;
+            Some((entry.in_head.get(), held, Reverse(at)))
+        })
         .collect();
-    open.sort_by_key(|entry| {
-        (
-            std::cmp::Reverse(entry.in_head.get()),
-            std::cmp::Reverse(entry.held.get().unwrap_or(0)),
-        )
-    });
     let mut freed = 0_isize;
     let mut chosen = Vec::new();
-    for entry in open {
-        if freed >= left {
+    while freed < left {
+        let Some((_, held, Reverse(at))) = open.pop() else {
             break;
-        }
-        freed = freed.saturating_add(entry.held.get().unwrap_or(0));
-        chosen.push(Rc::clone(entry));
+        };
+        freed = freed.saturating_add(held);
+        chosen.push(Rc::clone(&waiting[at]));
     }
     chosen
 }
