@@ -13887,6 +13887,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/csv.rs",
+      "path": "a field of a CSV document and the copy of a chunk are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/csv.rs::a_field_that_never_ends_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/bind.rs",
       "path": "each copy of a bound value that a statement makes for its driver, and the markers of a long list, are counted against the memory limit before they are allocated",
       "state": "guarded",
@@ -13937,6 +13946,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/http.rs::a_body_stops_at_the_memory_limit_while_it_is_built"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/transport.rs",
+      "path": "the body of a reply is counted against the memory limit before its buffer grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_long_reply_body_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14014,6 +14032,15 @@
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_recipients_and_the_references_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_composed_and_a_signed_message_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/each.rs",
+      "path": "the copy of a Markdown document and its text not yet cut are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::to_html_each_of_a_long_document_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14154,6 +14181,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/uri.rs::a_built_query_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "the window of an XML reader over bytes is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::a_long_text_of_a_byte_source_stops_at_the_memory_limit"
       ]
     },
     {

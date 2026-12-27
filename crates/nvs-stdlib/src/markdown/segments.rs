@@ -82,8 +82,9 @@ pub(super) struct Segments {
     /// Whether it reads the text at every new line end, not once it has
     /// doubled.
     eager: bool,
-    /// Whether the request could not afford to parse the text to find a cut
-    /// ([`parse_cost`]). The text is then not read, and the caller stops.
+    /// Whether the request could not afford to add a piece of text, or to parse
+    /// the text to find a cut ([`parse_cost`]). The text is then not read, and
+    /// the caller stops.
     over: bool,
 }
 
@@ -162,12 +163,23 @@ impl Segments {
 
     /// `text` prepared as `super::prepared` prepares a whole document, and
     /// added to the buffer.
+    ///
+    /// The request must afford the whole block the buffer grows into. Where it
+    /// does not, nothing is added and [`Self::over`] says so.
     fn append(&mut self, mut text: &str) {
         if !self.started && !text.is_empty() {
             self.started = true;
             text = text.strip_prefix('\u{FEFF}').unwrap_or(text);
         }
-        self.buffer.reserve(text.len());
+        // A NUL is one byte, and the U+FFFD it becomes is three.
+        let nuls = text.bytes().filter(|byte| *byte == 0).count();
+        let more = text.len().saturating_add(nuls.saturating_mul(2));
+        let (len, capacity) = (self.buffer.len(), self.buffer.capacity());
+        if !nvs_runtime::budget::affords_growth(len, capacity, more, 1) {
+            self.over = true;
+            return;
+        }
+        self.buffer.reserve(more);
         for ch in text.chars() {
             let cr = std::mem::replace(&mut self.cr, false);
             match ch {
@@ -193,8 +205,8 @@ impl Segments {
         self.buffer.len() + self.partial.len()
     }
 
-    /// Whether the request could not afford the parse that finds the next
-    /// cut, so no segment comes before the memory limit is raised.
+    /// Whether the request could not afford the text or the parse that finds the
+    /// next cut, so no segment comes before the memory limit is raised.
     pub(super) fn over(&self) -> bool {
         self.over
     }

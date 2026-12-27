@@ -2983,11 +2983,12 @@ impl Window {
     /// # Errors
     ///
     /// The `ParseError` for bytes that are not text, which [`Self::broken`]
-    /// then keeps.
+    /// then keeps, and the memory limit's `FATAL`.
     fn take(&mut self, chunk: &[u8], last: bool) -> Result<(), Fault> {
         let Some(head) = &mut self.head else {
             return self.decode(chunk, last);
         };
+        crate::regex::grow_bytes(head, chunk.len(), READER_MEMBER)?;
         head.extend_from_slice(chunk);
         if head.len() < StreamDecoder::MARK && !last {
             return Ok(());
@@ -3002,12 +3003,18 @@ impl Window {
 
     /// Appends `chunk` to [`Self::text`], decoded, keeping a cut UTF-8
     /// sequence in [`Self::raw`] until the next chunk ends it.
+    ///
+    /// Each buffer asks the request's memory limit for the whole block it grows
+    /// into, because the old block is there until its bytes are moved.
     fn decode(&mut self, chunk: &[u8], last: bool) -> Result<(), Fault> {
         if let Some(decoder) = &mut self.decoder {
+            let most = decoder.room(chunk.len()).unwrap_or(usize::MAX);
+            crate::regex::grow_bytes(&mut self.raw, most, READER_MEMBER)?;
             if let Err(offset) = decoder.decode(chunk, last, &mut self.raw) {
                 return Err(self.not_text(offset, "UTF-16"));
             }
         } else {
+            crate::regex::grow_bytes(&mut self.raw, chunk.len(), READER_MEMBER)?;
             self.raw.extend_from_slice(chunk);
         }
         let valid = match std::str::from_utf8(&self.raw) {
@@ -3025,6 +3032,7 @@ impl Window {
         self.text.drain(..self.start);
         self.start = 0;
         if let Ok(text) = std::str::from_utf8(&self.raw[..valid]) {
+            crate::regex::grow(&mut self.text, text.len(), READER_MEMBER)?;
             self.text.push_str(text);
         }
         self.raw.drain(..valid);
@@ -3167,10 +3175,7 @@ fn grow(ctx: &mut Ctx, key: u64, holder: Value, want: usize) -> Result<(), Fault
             Ok(Some(chunk)) => {
                 let bytes = chunk.bytes();
                 added = added.saturating_add(bytes.len());
-                // UTF-16 decodes to at most one and a half times its bytes.
-                nvs_runtime::affordable(Some(bytes.len().saturating_mul(2).max(1)), READER_MEMBER)
-                    .and_then(|_| window_at(ctx, key))
-                    .and_then(|window| window.take(bytes, false))
+                window_at(ctx, key).and_then(|window| window.take(bytes, false))
             }
             Ok(None) => window_at(ctx, key).and_then(|window| {
                 window.ended = true;
@@ -4832,6 +4837,44 @@ mod tests {
         assert!(
             past.iter().all(|most| *most < 512 << 10),
             "past the limit, for a read of a wide tag, a read of a long text and a parse: {past:?}"
+        );
+    }
+
+    /// A reader over bytes asks for the block its window grows into, not for the next chunk alone.
+    /// So a document with one long text ends at the memory limit, in UTF-8 and in UTF-16.
+    // covers: Core\Xml::reader
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads megabytes 16 times")]
+    fn a_long_text_of_a_byte_source_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        let text = format!("<r>{}</r>", "x".repeat(12 << 20));
+        let wide: Vec<u8> = std::iter::once(0xFEFF)
+            .chain(text.encode_utf16())
+            .flat_map(u16::to_le_bytes)
+            .collect();
+        let past = [text.as_bytes(), &wide].map(|document| {
+            let document = Value::bytes(nvs_runtime::NvsStr::new(document));
+            let most = most_past_the_limit_in(|ctx| {
+                let Ok(reader) = call(super::nvs_core_xml_reader::HELPER, ctx, &[document]) else {
+                    return;
+                };
+                // The second node is the long text.
+                for _ in 0..2 {
+                    let Ok(node) = call(super::nvs_core_xml_reader_read::HELPER, ctx, &[reader])
+                    else {
+                        break;
+                    };
+                    dropped(node);
+                }
+                dropped(reader);
+            });
+            dropped(document);
+            most
+        });
+        assert!(
+            past.iter().all(|most| *most < 512 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

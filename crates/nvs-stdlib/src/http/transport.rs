@@ -684,32 +684,28 @@ impl Pending {
 
     /// Drops the taken octets from the buffer once they are at least as many
     /// as those left, so the move this costs is paid for by the takes before it.
-    fn make_room(&mut self) {
+    /// Then makes room for `more` octets.
+    ///
+    /// The other host chooses how much is held, so the whole block the buffer
+    /// grows into is asked of the request's memory limit first. The old block
+    /// is there until its octets are moved.
+    ///
+    /// # Errors
+    ///
+    /// The memory `FATAL` for `member`.
+    fn make_room(&mut self, more: usize, member: &str) -> Result<(), Fault> {
         if self.start > 0 && self.start >= self.bytes.len() - self.start {
             self.bytes.drain(..self.start);
             self.start = 0;
         }
+        crate::regex::grow_bytes(&mut self.bytes, more, member)
     }
 
-    fn extend_from_slice(&mut self, octets: &[u8]) {
-        self.make_room();
+    /// Appends `octets`, with [`Self::make_room`]'s errors.
+    fn extend_from_slice(&mut self, octets: &[u8], member: &str) -> Result<(), Fault> {
+        self.make_room(octets.len(), member)?;
         self.bytes.extend_from_slice(octets);
-    }
-
-    fn append(&mut self, octets: &mut Vec<u8>) {
-        self.make_room();
-        self.bytes.append(octets);
-    }
-
-    /// Reads from `source` onto the end of the untaken octets, at most `most`
-    /// of them, and returns how many arrived.
-    fn read_from<R: Read + ?Sized>(
-        &mut self,
-        source: &mut R,
-        most: usize,
-    ) -> std::io::Result<usize> {
-        self.make_room();
-        read_onto(&mut self.bytes, source, most)
+        Ok(())
     }
 
     /// The octets not yet taken, as one buffer.
@@ -940,7 +936,8 @@ impl Framed {
     ///
     /// `TimeoutError` for a silence past `idle` or a body past its lifetime,
     /// `IOError` for a connection that failed mid-body, and a `RuntimeError`
-    /// for chunked framing the other end never finished.
+    /// for chunked framing the other end never finished. The memory `FATAL`
+    /// for a read the request cannot afford to hold.
     fn pull(&mut self) -> Result<bool, Fault> {
         let had = self.held.len();
         while !self.ended {
@@ -960,12 +957,20 @@ impl Framed {
             // every other body is read straight onto what a reader takes from.
             // `raw` is empty for those once `over` has framed the head's octets.
             let read = match self.frame {
-                Frame::Chunked => read_onto(&mut self.raw, &mut *source, READ_STEP),
-                Frame::Sized(left) => {
-                    let most = usize::try_from(left).map_or(READ_STEP, |left| left.min(READ_STEP));
-                    self.held.read_from(&mut *source, most)
+                Frame::Chunked => {
+                    crate::regex::grow_bytes(&mut self.raw, READ_STEP, &self.member)?;
+                    read_onto(&mut self.raw, &mut *source, READ_STEP)
                 }
-                Frame::UntilClose => self.held.read_from(&mut *source, READ_STEP),
+                Frame::Sized(_) | Frame::UntilClose => {
+                    let most = match self.frame {
+                        Frame::Sized(left) => {
+                            usize::try_from(left).map_or(READ_STEP, |left| left.min(READ_STEP))
+                        }
+                        _ => READ_STEP,
+                    };
+                    self.held.make_room(most, &self.member)?;
+                    read_onto(&mut self.held.bytes, &mut *source, most)
+                }
             };
             match read {
                 Ok(0) => {
@@ -1021,7 +1026,8 @@ impl Framed {
     ///
     /// # Errors
     ///
-    /// A `RuntimeError` for a chunk header that is not a hexadecimal length.
+    /// A `RuntimeError` for a chunk header that is not a hexadecimal length, and
+    /// [`Pending::make_room`]'s.
     fn deframe(&mut self) -> Result<bool, Fault> {
         match self.frame {
             Frame::Chunked => self.dechunk(),
@@ -1029,14 +1035,16 @@ impl Framed {
                 let take = usize::try_from(left)
                     .unwrap_or(usize::MAX)
                     .min(self.raw.len());
-                self.held.extend_from_slice(&self.raw[..take]);
+                self.held
+                    .extend_from_slice(&self.raw[..take], &self.member)?;
                 self.raw.drain(..take);
                 let left = left - u64::try_from(take).unwrap_or(u64::MAX);
                 self.frame = Frame::Sized(left);
                 Ok(left == 0)
             }
             Frame::UntilClose => {
-                self.held.append(&mut self.raw);
+                self.held.extend_from_slice(&self.raw, &self.member)?;
+                self.raw.clear();
                 Ok(false)
             }
         }
@@ -1054,6 +1062,7 @@ impl Framed {
     /// A `RuntimeError` for a chunk header that is not text, not a length, or
     /// longer than [`LINE_CEILING`] without a line end, for a chunk with no
     /// `\r\n` after it, and for a trailer line longer than [`LINE_CEILING`].
+    /// [`Pending::make_room`]'s for a piece of a chunk.
     fn dechunk(&mut self) -> Result<bool, Fault> {
         let mut from = 0_usize;
         let ended = loop {
@@ -1077,7 +1086,8 @@ impl Framed {
                 // body. A read may end between the two, and then one is left.
                 let data = self.chunk_left.saturating_sub(2);
                 let body = usize::try_from(data).map_or(take, |data| data.min(take));
-                self.held.extend_from_slice(&self.raw[from..from + body]);
+                self.held
+                    .extend_from_slice(&self.raw[from..from + body], &self.member)?;
                 let line_end = &self.raw[from + body..from + take];
                 self.chunk_left -= u64::try_from(take).unwrap_or(u64::MAX);
                 let expected: &[u8] = match (line_end.len(), self.chunk_left) {
@@ -1271,7 +1281,8 @@ impl Incoming {
     /// `TimeoutError` for a silence past `idle` or a body past its lifetime,
     /// `IOError` for a connection that failed mid-body, a `RuntimeError` for
     /// chunked framing the other end never finished, and a `ParseError` for a
-    /// coded body whose frame is not what its `Content-Encoding` said.
+    /// coded body whose frame is not what its `Content-Encoding` said. The
+    /// memory `FATAL` for octets the request cannot afford to hold.
     pub(crate) fn pull(&mut self) -> Result<bool, Fault> {
         let (decoder, held, ended) = match &mut self.body {
             Coding::As(framed) => return framed.pull(),
@@ -1301,7 +1312,7 @@ impl Incoming {
             *ended = true;
             return Ok(false);
         }
-        held.extend_from_slice(&step[..read]);
+        held.extend_from_slice(&step[..read], decoder.member())?;
         Ok(true)
     }
 
@@ -1309,17 +1320,12 @@ impl Incoming {
     ///
     /// # Errors
     ///
-    /// [`Incoming::pull`]'s, a `RuntimeError` for a body past `ceiling`, and the
-    /// memory `FATAL` for a pull the request cannot afford to hold.
+    /// [`Incoming::pull`]'s, and a `RuntimeError` for a body past `ceiling`.
     ///
-    /// Each pull's room is asked of the request's memory ceiling before the
-    /// pull holds it, so a reply under `ceiling` but over what the request has
-    /// left stops at the ceiling inside the read. One compare per pull.
+    /// Each pull asks the request's memory limit for its room, so a reply under
+    /// `ceiling` but over what the request has left stops inside the read.
     pub(crate) fn whole(&mut self, ceiling: usize) -> Result<Vec<u8>, Fault> {
-        while {
-            nvs_runtime::affordable(Some(READ_STEP), self.member())?;
-            self.pull()?
-        } {
+        while self.pull()? {
             if self.held().len() > ceiling {
                 return Err(Fault::thrown(format!(
                     "{}: the reply passed {ceiling} bytes, which is as much of one another host \
@@ -4587,6 +4593,112 @@ pub(crate) mod tests {
         ))
     }
 
+    /// The octets another host sends, shared by many replies of one test.
+    struct Wire {
+        sent: Rc<Vec<u8>>,
+        at: usize,
+    }
+
+    impl Read for Wire {
+        fn read(&mut self, out: &mut [u8]) -> std::io::Result<usize> {
+            let rest = &self.sent[self.at..];
+            let take = out.len().min(rest.len());
+            out[..take].copy_from_slice(&rest[..take]);
+            self.at += take;
+            Ok(take)
+        }
+    }
+
+    impl Write for Wire {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl super::Connection for Wire {
+        fn bound_by(&mut self, _at: Option<Instant>) {}
+
+        fn tls(&self) -> Option<nvs_host::tls::Session> {
+            None
+        }
+
+        fn has_waiting(&mut self) -> bool {
+            false
+        }
+    }
+
+    /// A reply's body asks for the block its buffer grows into, not for the next read alone. So
+    /// a long body from another host ends at the memory limit: under each framing, under a
+    /// coding, and in a walk that finds no element in it.
+    // covers: Core\Http\Client::openStream
+    #[cfg_attr(miri, ignore = "reads megabytes 16 times")]
+    #[test]
+    fn a_long_reply_body_stops_at_the_memory_limit() {
+        use super::Frame;
+        use crate::tests::limit::most_past_the_limit_in;
+
+        const BLOCK: usize = 64 << 10;
+        const BLOCKS: usize = 192;
+        let plain = Rc::new(vec![b'x'; BLOCK * BLOCKS]);
+        let mut chunked = format!("{:x}\r\n", plain.len()).into_bytes();
+        chunked.extend_from_slice(&plain);
+        chunked.extend_from_slice(b"\r\n0\r\n\r\n");
+        // A zstd frame of blocks that are not compressed, with a window of 128 KiB.
+        let mut coded = vec![0x28, 0xB5, 0x2F, 0xFD, 0x00, 7 << 3];
+        for block in 1..=BLOCKS {
+            let header = (BLOCK << 3) | usize::from(block == BLOCKS);
+            coded.extend_from_slice(&header.to_le_bytes()[..3]);
+            coded.extend_from_slice(&plain[..BLOCK]);
+        }
+        let sized = Frame::Sized(u64::try_from(plain.len()).expect("a length"));
+
+        let past = |sent: &Rc<Vec<u8>>, frame: Frame, coding: bool, walked: bool| {
+            most_past_the_limit_in(|_| {
+                let wait = Duration::from_secs(60);
+                let wire = Wire {
+                    sent: Rc::clone(sent),
+                    at: 0,
+                };
+                let until = Instant::now() + wait;
+                let mut body =
+                    Incoming::over(Box::new(wire), Vec::new(), frame, wait, until, "test", None)
+                        .expect("a body with nothing read yet");
+                if coding {
+                    body = body.under(crate::compress::Codec::Zstd, "test");
+                }
+                if walked {
+                    while let Ok(true) = body.pull() {}
+                } else {
+                    drop(body.whole(super::REPLY_CEILING));
+                }
+            })
+        };
+        let (chunked, coded) = (Rc::new(chunked), Rc::new(coded));
+        let found = [
+            ("sized", past(&plain, sized, false, false)),
+            (
+                "to the close",
+                past(&plain, Frame::UntilClose, false, false),
+            ),
+            ("chunked", past(&chunked, Frame::Chunked, false, false)),
+            ("coded", past(&coded, Frame::UntilClose, true, false)),
+            ("a walk", past(&plain, sized, false, true)),
+            (
+                "a walk of chunks",
+                past(&chunked, Frame::Chunked, false, true),
+            ),
+            ("a coded walk", past(&coded, Frame::UntilClose, true, true)),
+        ];
+        assert!(
+            found.iter().all(|(_, most)| *most < 512 << 10),
+            "bytes past the limit: {found:?}"
+        );
+    }
+
     /// The two slots a `Core\Http\Response` holds are what a real exchange
     /// fills: the status line's code, and the body the framing said was there.
     #[test]
@@ -5110,7 +5222,7 @@ pub(crate) mod tests {
             (6, 1),
             "a take moved octets"
         );
-        held.extend_from_slice(b"g");
+        held.extend_from_slice(b"g", "test").expect("no limit");
         assert_eq!(
             (held.bytes.len(), held.start),
             (7, 1),
@@ -5118,7 +5230,7 @@ pub(crate) mod tests {
         );
         held.consume(4);
         assert_eq!(&*held, b"fg");
-        held.extend_from_slice(b"h");
+        held.extend_from_slice(b"h", "test").expect("no limit");
         assert_eq!(&*held, b"fgh");
         assert_eq!(
             (held.bytes.len(), held.start),

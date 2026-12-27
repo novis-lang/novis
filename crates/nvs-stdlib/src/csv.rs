@@ -835,11 +835,11 @@ nvs_runtime::nvs_helper! {
 
         let mut reader = reader_for(dialect);
 
-        // Unescaping only ever removes bytes, so one buffer the size of the
-        // whole document holds any single field this reader can produce and
-        // never has to grow. `max(1)` because `csv-core` reads an empty output
-        // buffer as `OutputFull` rather than as "nothing to write".
-        let mut cell = vec![0_u8; text.len().max(1)];
+        // Unescaping only ever removes bytes, so a buffer as long as one
+        // slice of input has room for what one call into the reader writes.
+        // Never empty, because `csv-core` reads an empty output buffer as
+        // `OutputFull`.
+        let mut cell = vec![0_u8; text.len().clamp(1, DFA_INPUT)];
         let mut field: Vec<u8> = Vec::new();
         let mut record: Vec<Vec<u8>> = Vec::new();
         let mut names: Vec<NvsStr> = Vec::new();
@@ -854,6 +854,7 @@ nvs_runtime::nvs_helper! {
             let input = &text.as_bytes()[read..text.len().min(read + DFA_INPUT)];
             let (result, taken, written) = reader.read_field(input, &mut cell);
             read += taken;
+            crate::regex::grow_bytes(&mut field, written, PARSE_MEMBER)?;
             field.extend_from_slice(&cell[..written]);
             match result {
                 // The document is exhausted mid-field, or one field is longer
@@ -943,8 +944,7 @@ fn over_memory(member: &str) -> Fault {
 ///
 /// A full record's storage doubles, and that is the largest single step a
 /// parse takes, so the doubling is asked for in front of itself. A field's own
-/// bytes were allocated before this ask, so they are noticed here, one field
-/// late. `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself`
+/// bytes were asked for as the field grew. `rule:errors/an-allocation-past-the-ceiling-is-refused-in-front-of-itself`
 /// is the rule, and says why every ask here is the size of its step and never
 /// zero: here, the field's place in the record.
 fn affords_field(record: &Vec<Vec<u8>>) -> bool {
@@ -1239,7 +1239,8 @@ enum Step {
 enum Unfed {
     /// The byte at this offset in the source is not text in the charset.
     NotText(u64),
-    /// The decoder's `FATAL` for a charset value that is no case.
+    /// The decoder's `FATAL` for a charset value that is no case, or the
+    /// memory limit's.
     Fault(Fault),
 }
 
@@ -1272,22 +1273,18 @@ impl RowReader {
             self.begun = true;
             let (result, taken, written) = self.reader.read_field(input, &mut self.cell);
             self.at += taken;
+            // A field that never ends grows for as long as the source lasts.
+            if crate::regex::grow_bytes(&mut self.field, written, ROWS_MEMBER).is_err() {
+                self.finish();
+                return Step::OverMemory;
+            }
             self.field.extend_from_slice(&self.cell[..written]);
             match result {
                 // The chunk ended mid-field, or the field is longer than the
                 // buffer: keep what has been written and go round for more.
                 // Reading past the end is how the reader is told the document
                 // has ended, which is what closes the final record.
-                // A field that never ends would grow one chunk at a time for
-                // as long as the file lasts, so the next chunk is asked for.
-                // The input ends at each [`DFA_INPUT`] slice too, so a long
-                // field asks once per slice.
-                csv_core::ReadFieldResult::InputEmpty | csv_core::ReadFieldResult::OutputFull => {
-                    if !nvs_runtime::budget::affords(CELL) {
-                        self.finish();
-                        return Step::OverMemory;
-                    }
-                }
+                csv_core::ReadFieldResult::InputEmpty | csv_core::ReadFieldResult::OutputFull => {}
                 csv_core::ReadFieldResult::Field { record_end } => {
                     // The file's bytes are checked here, where they become a
                     // `string` (`rule:types/string-is-utf8`). `line()` counts
@@ -1340,6 +1337,7 @@ impl RowReader {
         self.at = 0;
         let last = chunk.is_empty();
         if let Some(head) = &mut self.head {
+            crate::regex::grow_bytes(head, chunk.len(), ROWS_MEMBER).map_err(Unfed::Fault)?;
             head.extend_from_slice(chunk);
             if head.len() < crate::encoding::StreamDecoder::MARK && !last {
                 return Ok(());
@@ -1361,8 +1359,15 @@ impl RowReader {
     }
 
     /// Appends `raw` to [`RowReader::pending`], decoded where the source is
-    /// not UTF-8.
+    /// not UTF-8. A chunk of the program's own may be a whole document, so its
+    /// room is asked of the request's memory limit first.
     fn take(&mut self, raw: &[u8], last: bool) -> Result<(), Unfed> {
+        let room = self
+            .decoder
+            .as_ref()
+            .map_or(Some(raw.len()), |decoder| decoder.room(raw.len()))
+            .unwrap_or(usize::MAX);
+        crate::regex::grow_bytes(&mut self.pending, room, ROWS_MEMBER).map_err(Unfed::Fault)?;
         match &mut self.decoder {
             None => {
                 self.pending.extend_from_slice(raw);
@@ -2523,6 +2528,49 @@ mod tests {
                 released(arg);
             }
         }
+    }
+
+    /// A field asks for the block its buffer grows into, and a chunk for the block its text grows
+    /// into. So a document with a quote that never closes ends at the memory limit.
+    // covers: Core\Csv::parse, Core\Csv::rows
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads megabytes 16 times")]
+    fn a_field_that_never_ends_stops_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+
+        let text = format!("\"{}", "x".repeat(12 << 20));
+        let args = [s(&text), s(","), s("\""), s(""), Value::bool(false)];
+        let mut past = vec![(
+            "parse",
+            most_past_the_limit(super::nvs_core_csv_parse::HELPER, &args),
+        )];
+        for arg in args {
+            released(arg);
+        }
+
+        let one = |size: usize| {
+            let mut chunks = NvsArray::new();
+            for piece in text.as_bytes().chunks(size) {
+                chunks.append(Value::bytes(NvsStr::new(piece)));
+            }
+            OwnedValue::from(chunks)
+        };
+        for (what, source, charset) in [
+            ("small chunks", one(64 << 10), UTF8),
+            ("one chunk", one(text.len()), UTF8),
+            ("one chunk to decode", one(text.len()), LATIN1),
+        ] {
+            let most = most_past_the_limit_in(|ctx| {
+                let rows = walk_in(ctx, source.clone().into_raw(), false, charset);
+                drop(super::rows_step(ctx, rows));
+                released(rows);
+            });
+            past.push((what, most));
+        }
+        assert!(
+            past.iter().all(|(_, most)| *most < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The reader is given its input in slices of `DFA_INPUT` bytes, and a

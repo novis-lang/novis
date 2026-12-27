@@ -834,13 +834,13 @@ mod tests {
     )]
     fn a_walk_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit_in;
-        let walked = |text: &str, at: &str| {
+        let walked_in = |text: &str, at: &str, size: usize| {
             // Made before the context, so the arguments are not on its balance.
             let args = [
                 Value::null(),
                 Value::bool(false),
                 Value::null(),
-                chunks(text, text.len()),
+                chunks(text, size),
                 Value::text(at),
                 Value::bool(false),
                 Value::uint(u64::from(super::super::DEFAULT_MAX_DEPTH_U32)),
@@ -858,6 +858,8 @@ mod tests {
             }
             most
         };
+        let walked = |text: &str, at: &str| walked_in(text, at, text.len());
+        let string = format!("[\"{}\"]", "s".repeat(12 << 20));
         let long = "k".repeat(3 << 20);
         let spaces = format!("[1]{}", " ".repeat(3 << 20));
         let past = [
@@ -866,6 +868,10 @@ mod tests {
             ("no pointer", walked("[1]", &long)),
             ("a bad escape", walked("[1]", &format!("/{long}~2"))),
             ("one large chunk", walked(&spaces, "")),
+            (
+                "a string over many chunks",
+                walked_in(&string, "", 64 << 10),
+            ),
         ];
         assert!(
             past.iter().all(|(_, most)| *most < 256 << 10),

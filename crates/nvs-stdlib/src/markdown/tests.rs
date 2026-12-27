@@ -1093,6 +1093,47 @@ fn to_html_each_holds_one_block_group_of_a_file_not_the_document() {
     );
 }
 
+/// The first pass asks the memory limit for the block its copy of the document and the text not
+/// yet cut grow into. So a long document that comes in chunks ends at the limit.
+// covers: Core\Markdown::toHtmlEach
+#[test]
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
+fn to_html_each_of_a_long_document_stops_at_the_memory_limit() {
+    let null = Value::null();
+    let mut past = Vec::new();
+    for (what, text) in [
+        ("short paragraphs", "word word\n\n".repeat((12 << 20) / 11)),
+        ("one paragraph", "word ".repeat((12 << 20) / 5)),
+        ("one paragraph of NUL", "\0".repeat(4 << 20)),
+    ] {
+        let mut chunks = nvs_runtime::NvsArray::new();
+        for piece in text.as_bytes().chunks(64 << 10) {
+            chunks.append(Value::bytes(nvs_runtime::NvsStr::new(piece)));
+        }
+        let sources = [
+            OwnedValue::from(chunks),
+            OwnedValue::bytes(nvs_runtime::NvsStr::new(text.as_bytes())),
+        ];
+        for (kind, source) in ["chunks", "bytes"].into_iter().zip(&sources) {
+            let source = source.get();
+            let most = crate::tests::limit::most_past_the_limit_in(|ctx| {
+                let groups = nvs_runtime::call(
+                    each::nvs_core_markdown_to_html_each::HELPER,
+                    ctx,
+                    &[source, null, null, null, null],
+                )
+                .expect("nothing is read before the first group");
+                drop(each::advanced(ctx, groups));
+                #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+                drop(unsafe { OwnedValue::from_raw(groups) });
+            });
+            past.push((what, kind, most));
+        }
+    }
+    past.retain(|(_, _, past)| *past > 512 << 10);
+    assert!(past.is_empty(), "bytes past the limit: {past:?}");
+}
+
 use crate::fuzz::html_meaning as meaning;
 
 /// `text` as HTML text.

@@ -1273,8 +1273,9 @@ impl<S: Source> Reader<S> {
     }
 }
 
-/// Appends `bytes` to `scratch`, asking the request's budget for any growth
-/// first. `false` where the budget or the allocator refuses.
+/// Appends `bytes` to `scratch`, asking the request's budget for the whole
+/// block it grows into first, because the old block is there until its bytes
+/// are moved. `false` where the budget or the allocator refuses.
 fn extend(scratch: &mut Vec<u8>, bytes: &[u8]) -> bool {
     let spare = scratch.capacity() - scratch.len();
     if bytes.len() > spare {
@@ -1283,7 +1284,7 @@ fn extend(scratch: &mut Vec<u8>, bytes: &[u8]) -> bool {
             .saturating_add(bytes.len())
             .max(scratch.capacity().saturating_mul(2))
             .max(16);
-        if !nvs_runtime::budget::affords(want - scratch.capacity())
+        if !nvs_runtime::budget::affords(want)
             || scratch.try_reserve_exact(want - scratch.len()).is_err()
         {
             return false;

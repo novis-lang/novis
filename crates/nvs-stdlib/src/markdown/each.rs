@@ -202,11 +202,9 @@ fn first_pass(
         let mut bytes = Vec::new();
         while let Some(chunk) = source.next_chunk(ctx, holder)? {
             let piece = chunk.bytes();
-            // Growing the copy can double it, so the request must afford the
-            // larger of the two before it grows.
-            if bytes.capacity() - bytes.len() < piece.len()
-                && !nvs_runtime::budget::affords(bytes.len().max(piece.len()))
-            {
+            // The old block is there until its bytes are moved, so the request
+            // must afford the whole new one.
+            if !nvs_runtime::budget::affords_growth(bytes.len(), bytes.capacity(), piece.len(), 1) {
                 drop(chunk);
                 return Err(over_memory(ctx));
             }

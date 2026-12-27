@@ -2,6 +2,42 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http\\Client::openStream"
+      ],
+      "text": "A reply that `Core\\Http` reads now stops at the `memory` limit before its buffer grows. Before, another server with a very long reply could make a request use more than twice its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Csv::parse",
+        "Core\\Csv::rows"
+      ],
+      "text": "`Core\\Csv::parse` and `Core\\Csv::rows` now check the `memory` limit before they copy the text and before a long field grows. Before, a CSV file from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Xml::reader",
+        "Core\\Markdown::toHtmlEach"
+      ],
+      "text": "`Core\\Xml::reader` and `Core\\Markdown::toHtmlEach` now check the `memory` limit for the whole memory that a long text needs. Before, a long document from a visitor could make a request use more than its limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Json::decodeEach"
+      ],
+      "text": "`Core\\Json::decodeEach` now checks the `memory` limit for the whole memory that a long string needs. Before, a long string could use more than the limit for a moment."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Debug::dump"
       ],

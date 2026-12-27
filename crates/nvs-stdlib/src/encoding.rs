@@ -879,7 +879,7 @@ impl StreamDecoder {
 
     /// The most bytes of UTF-8 that [`StreamDecoder::decode`] makes room for
     /// when it is given `len` octets, or `None` where that is no size at all.
-    fn room(&self, len: usize) -> Option<usize> {
+    pub(crate) fn room(&self, len: usize) -> Option<usize> {
         match &self.kind {
             Stream::Ascii => Some(len),
             Stream::Latin1 => len.checked_mul(2),
