@@ -884,7 +884,8 @@
 # `[tls.client] min_version`.
 #tls_min_version = "1.3"              # default: `[tls.client] min_version`
 # How many server-side prepared statements one connection keeps alive. A written `0` is not a
-# broken cache: it is the unnamed statement every time.
+# broken cache: it is the unnamed statement every time. The SQL text of the kept statements is at
+# most 256 KiB together, or one longer statement. A SQLite statement over 16 KiB is not kept.
 #statement_cache = 16                 # default
 # How long a statement on this connection may take before it is also written to `Core\Log`
 # (`rule:observability/a-slow-query-is-logged-past-a-threshold`). A slow-query log every deployment

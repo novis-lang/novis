@@ -2099,6 +2099,58 @@ fn simple_command(conn: &SqliteConn, sql: &str) -> io::Result<QuerySpan> {
     Ok(span)
 }
 
+/// The longest text whose compiled statement the connection keeps: 16 KiB.
+///
+/// `statement_cache` counts statements, and a compiled one takes many times its
+/// text. An `inList` makes one marker per value, so a list that a client sends
+/// decides how long the text is. SQLite's memory is counted against no request,
+/// so without a bound a few long lists would stay for as long as the connection
+/// is open.
+///
+/// **What it spends:** a longer statement is compiled each time it runs.
+const KEPT_TEXT: usize = 16 << 10;
+
+/// A statement ready to run: one the connection keeps, or one that is freed
+/// after this run.
+enum Ready<'c> {
+    Kept(rusqlite::CachedStatement<'c>),
+    Once(rusqlite::Statement<'c>),
+}
+
+impl<'c> std::ops::Deref for Ready<'c> {
+    type Target = rusqlite::Statement<'c>;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            Self::Kept(statement) => statement,
+            Self::Once(statement) => statement,
+        }
+    }
+}
+
+impl std::ops::DerefMut for Ready<'_> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        match self {
+            Self::Kept(statement) => statement,
+            Self::Once(statement) => statement,
+        }
+    }
+}
+
+/// Compiles `sql`, or takes the statement the connection keeps for it. A text
+/// past [`KEPT_TEXT`] is compiled for this run alone.
+///
+/// # Errors
+///
+/// SQLite's own, for a text it does not compile.
+fn prepared<'c>(guard: &'c rusqlite::Connection, sql: &str) -> rusqlite::Result<Ready<'c>> {
+    if sql.len() > KEPT_TEXT {
+        guard.prepare(sql).map(Ready::Once)
+    } else {
+        guard.prepare_cached(sql).map(Ready::Kept)
+    }
+}
+
 /// [`SqliteConn::execute_many`]'s loop on a connection already locked: one prepare, one execution
 /// per set, and the affected counts summed.
 ///
@@ -2112,7 +2164,7 @@ fn apply_many(
     headroom: Option<usize>,
 ) -> io::Result<u64> {
     let capped = cap_length(guard, headroom, sets.iter().flatten());
-    let mut statement = guard.prepare_cached(sql).map_err(server_error)?;
+    let mut statement = prepared(guard, sql).map_err(server_error)?;
     let mut affected = 0_u64;
     for set in sets {
         affected += statement
@@ -2356,7 +2408,7 @@ fn step(
     headroom: Option<usize>,
 ) -> io::Result<Read> {
     let capped = cap_length(guard, headroom, params.iter());
-    let mut statement = guard.prepare_cached(sql).map_err(server_error)?;
+    let mut statement = prepared(guard, sql).map_err(server_error)?;
     // Read before the statement runs, because what `sqlite3_changes` answers
     // afterwards is only this statement's where this statement changed rows.
     let before = guard.total_changes();
@@ -2444,7 +2496,7 @@ fn walk(
     };
     let guard = lock(handle);
     let capped = cap_length(&guard, headroom, params.iter());
-    let mut statement = match guard.prepare_cached(sql) {
+    let mut statement = match prepared(&guard, sql) {
         Ok(statement) => statement,
         Err(refused) => {
             open.answer(Answered::Failed(server_error(refused)));
@@ -4038,6 +4090,27 @@ mod tests {
                 said.is_some_and(|said| said.contains("not authorized")),
                 "`{sql}` failed for another reason: {said:?}"
             );
+        }
+    }
+
+    /// How often the statement that the connection keeps for `sql` has run, or
+    /// `0` where it keeps none.
+    fn runs_of_the_kept(conn: &SqliteConn, sql: &str) -> i32 {
+        super::lock(&conn.handle)
+            .prepare_cached(sql)
+            .expect("the statement prepares")
+            .get_status(rusqlite::StatementStatus::Run)
+    }
+
+    /// A compiled statement takes many times its text, and a list that a client
+    /// sends decides how long the text of an `inList` is.
+    #[test]
+    fn a_long_statement_is_not_kept_after_it_ran() {
+        let conn = connect();
+        let long = format!("select 1 in ({}1)", "1,".repeat(20_000));
+        for (sql, kept) in [("select 1 in (1)", 1), (long.as_str(), 0)] {
+            drop(conn.query(sql, Vec::new()).expect("the query runs"));
+            assert_eq!(runs_of_the_kept(&conn, sql), kept);
         }
     }
 

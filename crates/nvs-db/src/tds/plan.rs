@@ -114,8 +114,10 @@ pub(crate) fn open_result<S: Read + Write>(
         // cache never holds two under one key, and the plan is unprepared
         // because nothing else will ever name it again.
         Some(plan) => {
-            cache.forget(sql, params.len());
             stale = Some(plan.handle);
+            // First, so the cache is the one that frees the declaration.
+            drop(plan);
+            cache.forget(sql, params.len());
         }
         None => {}
     }
@@ -125,7 +127,12 @@ pub(crate) fn open_result<S: Read + Write>(
     let markers = cache_declaration(&declared);
     let request = prepexec_request(sql, &bound, markers, descriptor, room)?;
     drop(bound);
-    if let Some(handle) = stale.or_else(|| cache.make_room().map(|plan| plan.handle)) {
+    let evicted = std::iter::from_fn(|| {
+        // The plan's declaration is the cache's, so it is freed as the process's.
+        let _process = Detached::begin();
+        cache.make_room(sql).map(|plan| plan.handle)
+    });
+    for handle in stale.into_iter().chain(evicted) {
         send_request(
             wire,
             state,

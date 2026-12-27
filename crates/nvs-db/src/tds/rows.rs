@@ -513,10 +513,13 @@ impl<S: Read + Write> Walk<'_, S> {
         if let (Some(filing), Some(handle), Some(cache)) =
             (filing, handle, self.cache.as_deref_mut())
         {
-            let plan = TdsPlan {
-                handle,
-                declared: filing.declared,
+            // The cache keeps the declaration past this request, so it gets a
+            // copy that is the process's.
+            let declared = {
+                let _process = Detached::begin();
+                Rc::from(&*filing.declared)
             };
+            let plan = TdsPlan { handle, declared };
             cache.commit(&filing.sql, filing.arity, plan);
         }
         if !self.reading.last || self.reading.at < self.reading.buffer.len() {

@@ -13699,6 +13699,26 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/sql.rs",
+      "path": "the prepared statements a connection keeps have a bound in bytes, and no request is charged or credited for them",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sql.rs::long_statements_take_no_more_memory_than_the_bound",
+        "test:crates/nvs-db/src/sql.rs::a_kept_statement_is_charged_to_no_request_and_credited_to_none",
+        "test:crates/nvs-db/src/pg.rs::a_long_statement_closes_every_one_it_evicts"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/sqlite.rs",
+      "path": "a SQLite connection keeps no compiled statement of a long text",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sqlite.rs::a_long_statement_is_not_kept_after_it_ran"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-db/src/tds/plan.rs",
       "path": "the request that SQL Server gets for a statement, with its values as UCS-2 and its packets, is counted against the memory limit before the first copy",
       "state": "guarded",

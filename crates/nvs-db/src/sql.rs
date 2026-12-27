@@ -76,6 +76,7 @@
 use std::io;
 
 use nvs_config::tree::Database;
+use nvs_runtime::budget::Detached;
 
 use crate::conn::Driver;
 
@@ -409,6 +410,18 @@ pub fn block_view<'a>(keys: &BlockTls<'a>) -> nvs_host::tls::PolicyView<'a> {
 /// Everything above the handle is shared, which is the reason for the type
 /// parameter rather than a second cache: the key, the LRU order, the capacity
 /// and the eviction are one set of rules, stated once.
+///
+/// # The texts are bounded, and their bytes are the process's
+///
+/// An `inList` makes one marker per value, so a list that a client sends decides
+/// how long a text is. [`STATEMENT_TEXT`] therefore bounds the texts of one
+/// connection beside their number. A longer text is kept alone, so a statement
+/// that a loop repeats is still prepared once.
+///
+/// A connection outlives the request that filled its cache. So every path that
+/// allocates or frees an entry runs inside [`Detached`], and no request is
+/// charged for a text or gets room for one it evicted
+/// (`rule:concurrency/a-cross-request-stores-bytes-are-its-own-balance`).
 #[derive(Debug)]
 pub struct StatementCache<H = String> {
     /// Most recently used first. A `Vec` rather than a map because the capacity
@@ -416,6 +429,8 @@ pub struct StatementCache<H = String> {
     /// the LRU order is then the vector's own with nothing to maintain.
     entries: Vec<Entry<H>>,
     capacity: usize,
+    /// The bytes of every entry's text.
+    held: usize,
     /// Names are minted and never reused, so a `Close` still in flight can
     /// never collide with a `Parse` that follows it.
     ///
@@ -423,6 +438,18 @@ pub struct StatementCache<H = String> {
     /// is the server's, so its cache leaves the counter at zero.
     next: u64,
 }
+
+/// How many bytes of SQL text one connection keeps for its cached statements,
+/// where they are more than one: 256 KiB.
+///
+/// Sixteen statements of 16 KiB fit, which is far past what a program writes by
+/// hand. It is a constant and no setting, because only a generated list passes
+/// it, and such a statement seldom comes twice with the same length.
+///
+/// **What it spends:** at most this much per open connection, or one longer
+/// text. A protocol here takes at most 65,535 parameters, which bounds the
+/// markers of that text.
+pub const STATEMENT_TEXT: usize = 256 << 10;
 
 /// One statement the server is holding for us.
 #[derive(Debug)]
@@ -443,13 +470,13 @@ pub enum Prepared {
     /// `Parse` at all — the "cached re-executions cost one round trip" of
     /// `rule:core-classes/db-one-api`.
     Hit(String),
-    /// It must be parsed under this name, and `evicted` is the name that had to
-    /// leave to make room, to be closed in the same batch.
+    /// It must be parsed under this name, and `evicted` has the names that had
+    /// to leave to make room, to be closed in the same batch.
     Miss {
         /// The fresh name to parse under.
         name: String,
-        /// The statement to deallocate alongside it, if the cache was full.
-        evicted: Option<String>,
+        /// The statements to deallocate alongside it, if the cache was full.
+        evicted: Vec<String>,
     },
     /// No caching: the unnamed statement, parsed every time. What a capacity of
     /// zero means, and it is a supported configuration rather than a failure.
@@ -472,9 +499,11 @@ impl<H: Clone> StatementCache<H> {
     /// An empty cache holding at most `capacity` statements; `0` disables it.
     #[must_use]
     pub fn new(capacity: usize) -> StatementCache<H> {
+        let _process = Detached::begin();
         StatementCache {
             entries: Vec::with_capacity(capacity.min(64)),
             capacity,
+            held: 0,
             next: 0,
         }
     }
@@ -515,22 +544,31 @@ impl<H: Clone> StatementCache<H> {
         Some(handle)
     }
 
-    /// The handle that has to leave before one more statement can be recorded,
-    /// dropped from the cache here and deallocated on the server by its caller.
+    /// A handle that has to leave before `sql` can be recorded, dropped from the
+    /// cache here and deallocated on the server by its caller.
     ///
-    /// `None` when there is already room, which is the common answer. It is the
+    /// `None` when there is already room, which is the common answer. A long
+    /// `sql` may need the room of several, so a caller asks until it gets
+    /// `None`. It is the
     /// *caller's* job to close what this hands back, and calling it without
     /// closing leaks a server-side statement for the life of the connection —
     /// which is why it is spelled as a question about room rather than as a
     /// side effect of [`Self::commit`].
-    pub fn make_room(&mut self) -> Option<H> {
-        (self.entries.len() >= self.capacity)
-            .then(|| self.entries.pop().map(|entry| entry.handle))
-            .flatten()
+    pub fn make_room(&mut self, sql: &str) -> Option<H> {
+        if self.entries.len() < self.capacity && self.held + sql.len() <= STATEMENT_TEXT {
+            return None;
+        }
+        let oldest = self.entries.pop()?;
+        self.held -= oldest.sql.len();
+        // The caller frees its handle, so it gets one of its own.
+        let handle = oldest.handle.clone();
+        let _process = Detached::begin();
+        drop(oldest);
+        Some(handle)
     }
 
-    /// Drops the statement recorded under this key, handing back the handle its
-    /// caller must now deallocate, or `None` for a key the cache does not hold.
+    /// Drops the statement recorded under this key, if there is one. Its caller
+    /// has the handle from [`Self::lookup`] and must now deallocate it.
     ///
     /// The eviction [`Self::make_room`] does not cover: a driver reaches for
     /// this when a *hit* turns out to be unusable rather than when there is no
@@ -540,12 +578,16 @@ impl<H: Clone> StatementCache<H> {
     /// `crate::tds::TdsPlan`'s own doc owns that reading. Removing the entry
     /// rather than committing over it is what keeps the cache from holding two
     /// under one key, which [`Self::lookup`]'s linear scan could not tell apart.
-    pub fn forget(&mut self, sql: &str, arity: usize) -> Option<H> {
-        let at = self
+    pub fn forget(&mut self, sql: &str, arity: usize) {
+        let found = self
             .entries
             .iter()
-            .position(|entry| entry.arity == arity && entry.sql == sql)?;
-        Some(self.entries.remove(at).handle)
+            .position(|entry| entry.arity == arity && entry.sql == sql);
+        if let Some(at) = found {
+            self.held -= sql.len();
+            let _process = Detached::begin();
+            drop(self.entries.remove(at));
+        }
     }
 
     /// Records a statement the server has now prepared, as most-recently-used.
@@ -557,12 +599,15 @@ impl<H: Clone> StatementCache<H> {
         if self.capacity == 0 {
             return;
         }
+        self.held += sql.len();
+        let _process = Detached::begin();
         self.entries.insert(
             0,
             Entry {
                 sql: sql.to_string(),
                 arity,
-                handle,
+                // A copy, because the caller's request allocated `handle`.
+                handle: handle.clone(),
             },
         );
     }
@@ -576,7 +621,16 @@ impl<H: Clone> StatementCache<H> {
     /// deliberately not `DISCARD ALL`, and calls this only when the server's
     /// statements are not the ones recorded here.
     pub fn clear(&mut self) {
+        let _process = Detached::begin();
         self.entries.clear();
+        self.held = 0;
+    }
+}
+
+impl<H> Drop for StatementCache<H> {
+    fn drop(&mut self) {
+        let _process = Detached::begin();
+        self.entries = Vec::new();
     }
 }
 
@@ -602,7 +656,7 @@ impl StatementCache<String> {
         if let Some(name) = self.lookup(sql, arity) {
             return Prepared::Hit(name);
         }
-        let evicted = self.make_room();
+        let evicted = std::iter::from_fn(|| self.make_room(sql)).collect();
         let name = format!("s{}", self.next);
         self.next += 1;
         Prepared::Miss { name, evicted }
@@ -1265,6 +1319,7 @@ mod tests {
         StatementCache, holds_an_unterminated_region, rewrite, statement_cache_for, time_zone_for,
     };
     use crate::conn::Driver;
+    use nvs_runtime::budget;
 
     /// The rewritten text alone, for the cases that are about the scan.
     fn pg(sql: &str, slots: &[Binding]) -> String {
@@ -1857,7 +1912,7 @@ mod tests {
     fn the_first_execution_parses_and_every_later_one_does_not() {
         let mut cache = StatementCache::new(4);
         let first = cached(&mut cache, "select 1", 0);
-        assert!(matches!(first, Prepared::Miss { evicted: None, .. }));
+        assert!(matches!(&first, Prepared::Miss { evicted, .. } if evicted.is_empty()));
         assert_eq!(cache.len(), 1);
         let second = cached(&mut cache, "select 1", 0);
         assert_eq!(second, Prepared::Hit(first.name().to_string()));
@@ -1891,7 +1946,7 @@ mod tests {
             Prepared::Miss { evicted, .. } => evicted,
             other => panic!("a third statement should not fit: {other:?}"),
         };
-        assert_eq!(evicted.as_deref(), Some(b.name()));
+        assert_eq!(evicted, [b.name()]);
         assert_eq!(
             cache.len(),
             1,
@@ -2027,6 +2082,51 @@ mod tests {
             cache.prepare("select 1", 0),
             Prepared::Miss { .. }
         ));
+    }
+
+    /// A list a client sends decides how long the text of an `inList` is, so the
+    /// texts are bounded and not only their number.
+    #[test]
+    fn long_statements_take_no_more_memory_than_the_bound() {
+        const LONG: usize = 400 << 10;
+        let taken = || budget::live_bytes() + budget::detached_bytes();
+        let before = taken();
+        let mut cache = StatementCache::new(16);
+        for n in 0..16 {
+            let sql = format!("select {n} {}", "$1,".repeat(LONG / 3));
+            cached(&mut cache, &sql, n);
+        }
+        let most = LONG.cast_signed() + (8 << 10);
+        let after = taken() - before;
+        assert!(after <= most, "16 long statements left {after} bytes");
+
+        cached(&mut cache, "select 1", 0);
+        let after = taken() - before;
+        assert!(after < 8 << 10, "a short one left {after} bytes");
+        assert!(matches!(cache.prepare("select 1", 0), Prepared::Hit(_)));
+    }
+
+    /// The statement one request leaves is evicted by a later one, and the
+    /// later one gets no room under its memory limit for that.
+    #[test]
+    fn a_kept_statement_is_charged_to_no_request_and_credited_to_none() {
+        let sql = "x".repeat(100 << 10);
+        let before = budget::live_bytes();
+        let mut cache = StatementCache::new(1);
+        cached(&mut cache, &sql, 0);
+        assert_eq!(
+            budget::live_bytes(),
+            before,
+            "the first request was charged"
+        );
+        cached(&mut cache, "select 1", 0);
+        assert_eq!(budget::live_bytes(), before, "the later one was credited");
+        cached(&mut cache, &sql, 1);
+        cache.clear();
+        assert_eq!(budget::live_bytes(), before, "a reset was credited");
+        cached(&mut cache, &sql, 2);
+        drop(cache);
+        assert_eq!(budget::live_bytes(), before, "a close was credited");
     }
 
     #[test]

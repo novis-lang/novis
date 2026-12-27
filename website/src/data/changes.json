@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::inList"
+      ],
+      "text": "A database connection now keeps at most 256 KiB of SQL text for its prepared statements, or one longer statement. Before, long lists in `Core\\Db::inList` could leave several megabytes on each open connection. A SQLite statement longer than 16 KiB is now prepared again each time it runs."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Cache\\Store::put",

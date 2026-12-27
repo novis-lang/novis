@@ -216,6 +216,8 @@ pub use schema::{
     Node, ScalarType, Schema, SchemaError, Table, is_bare_identifier, is_niladic_name,
 };
 pub use span::{QuerySpan, SQL_LIMIT};
-pub use sql::{Binding, Dialect, Params, Prepared, Source, Statement, StatementCache, rewrite};
+pub use sql::{
+    Binding, Dialect, Params, Prepared, STATEMENT_TEXT, Source, Statement, StatementCache, rewrite,
+};
 pub use sqlite::{SqliteColumn, SqliteRows, SqliteTarget, SqliteValue};
 pub use tds::TdsTarget;

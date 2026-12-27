@@ -2851,7 +2851,7 @@ fn cached_statement<S: Read + Write>(
     if let Some(stmt) = cache.lookup(sql, arity) {
         return Ok(stmt);
     }
-    if let Some(evicted) = cache.make_room() {
+    while let Some(evicted) = cache.make_room(sql) {
         close_statement(wire, evicted)?;
     }
     let stmt = prepare(wire, capabilities, sql)?;

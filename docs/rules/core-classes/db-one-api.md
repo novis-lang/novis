@@ -8,6 +8,15 @@ connection holds an LRU cache of server-side prepared statements keyed by SQL te
 arity, sized by `statement_cache` in the connection's config block. Two spellings of one operation
 would buy nothing the cache does not already provide.
 
+The cache is bounded in bytes too, because an `inList` makes one marker per value and a client may
+decide how long the list is. The texts of one connection take at most 256 KiB together
+(`nvs_db::STATEMENT_TEXT`), or one longer text alone. SQLite's compiled statements take many times
+their text and are counted against no request, so one with a text past 16 KiB is compiled for each
+run and not kept. The kept texts are the process's bytes
+(`rule:concurrency/a-cross-request-stores-bytes-are-its-own-balance`). It costs a new prepare for
+short statements after a long one evicted them. Never keeping a long text was declined for the
+drivers with a wire, because a loop that repeats one would prepare it each time.
+
 The cost is recorded rather than hidden: on MySQL and MariaDB a statement's first execution in a
 request costs two round trips and cached re-executions cost one, while PostgreSQL's extended protocol
 pays nothing extra. Emulated prepares — string interpolation inside the driver — do not exist in any

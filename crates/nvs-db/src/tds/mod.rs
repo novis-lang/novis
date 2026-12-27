@@ -102,6 +102,7 @@ use std::time::Instant;
 use nvs_config::tree::Database;
 use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
+use nvs_runtime::budget::Detached;
 use nvs_runtime::{Decimal, NvsStr, OwnedValue, Tag, Value};
 
 use crate::conn::afford_statement;

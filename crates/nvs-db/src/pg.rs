@@ -3330,7 +3330,7 @@ fn open_portal<S: Read + Write>(
         // The server has it: no `Parse`, and the batch is four messages.
         Prepared::Hit(_) => {}
         Prepared::Miss { name, evicted } => {
-            if let Some(closing) = evicted {
+            for closing in evicted {
                 // `b'S'` is the statement, not the portal. It goes first so the
                 // server is never holding both at once.
                 frontend::close(b'S', closing, &mut out)?;
@@ -3552,7 +3552,7 @@ fn execute_many<S: Read + Write>(
     match &prepared {
         Prepared::Hit(_) => {}
         Prepared::Miss { name, evicted } => {
-            if let Some(closing) = evicted {
+            for closing in evicted {
                 frontend::close(b'S', closing, &mut out)?;
             }
             frontend::parse(name, sql, [], &mut out)?;
@@ -5761,6 +5761,26 @@ mod tests {
         assert_eq!(tags(&wire.peer().sent[0]), b"PBDES".to_vec());
         assert_eq!(tags(&wire.peer().sent[1]), b"CPBDES".to_vec());
         assert_eq!(cache.len(), 1, "the cache outgrew its capacity");
+    }
+
+    /// A long text may need the room of several statements, and the server is
+    /// told of each one that left.
+    #[test]
+    fn a_long_statement_closes_every_one_it_evicts() {
+        let state = Cell::new(State::Idle);
+        let mut cache = StatementCache::new(4);
+        let mut wire = Wire::new(Peer::new(|_: &[u8]| statement_answer(true, true)));
+        let texts = [100, 101, 200].map(|kib: usize| "x".repeat(kib << 10));
+
+        for sql in &texts {
+            let mut rows = start_statement(&mut wire, &state, &mut cache, sql, &[])
+                .expect("the portal described itself");
+            while rows.next_row().expect("the stream drained").is_some() {}
+        }
+
+        let sent: Vec<u8> = wire.peer().sent[2..].concat();
+        assert_eq!(tags(&sent), b"CCPBDES".to_vec());
+        assert_eq!(cache.len(), 1);
     }
 
     /// A statement the server refused leaves the cache exactly as it was: the
