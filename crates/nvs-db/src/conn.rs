@@ -502,6 +502,24 @@ pub(crate) fn copy_of_server_text(sent: &[u8]) -> std::io::Result<String> {
     Ok(text)
 }
 
+/// The most room a wire driver's inbox keeps while its connection waits in the
+/// pool. It fits four reads, so the usual connection frees and allocates
+/// nothing at a release.
+///
+/// **What it spends:** at most this much per idle connection, or twice it where
+/// the buffer grew in steps.
+pub(crate) const KEPT_ROOM: usize = 64 * 1024;
+
+/// Frees the block of `inbox` where `room`, the most it was grown to, is past
+/// [`KEPT_ROOM`], and copies the bytes still in it to a new one. A connection at
+/// a message boundary has at most one read of them.
+pub(crate) fn free_spare_room(inbox: &mut bytes::BytesMut, room: &mut usize) {
+    if *room > KEPT_ROOM {
+        *inbox = bytes::BytesMut::from(&inbox[..]);
+        *room = inbox.len();
+    }
+}
+
 impl State {
     /// Whether a new statement may be written on a connection in this state.
     ///
@@ -1482,6 +1500,17 @@ impl nvs_runtime::HeldConnection for Connection {
     /// this type to ask.
     fn is_poolable(&self) -> bool {
         Connection::is_poolable(self)
+    }
+
+    /// The inbox of the drivers that take a whole message into one. A TDS
+    /// packet has at most 32 KiB, and SQLite has no wire.
+    fn free_spare_room(&mut self) {
+        match self {
+            Connection::Postgres(c) => c.wire.free_spare_room(),
+            Connection::MySql(c) => c.wire.free_spare_room(),
+            Connection::MariaDb(c) => c.wire.free_spare_room(),
+            Connection::SqlServer(_) | Connection::Sqlite(_) => {}
+        }
     }
 }
 

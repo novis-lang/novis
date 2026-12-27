@@ -613,11 +613,15 @@ impl Drop for Waiting {
 /// request's teardown covers every connection it held — and so that a test can
 /// name an instant the future has already passed.
 ///
+/// A connection that stays gives back the room of a large message first
+/// ([`HeldConnection::free_spare_room`]), so what an idle one holds does not
+/// grow with what a request sent through it.
+///
 /// The [`Lease`] is consumed on every one of those paths, which is how the
 /// slot goes back under `max` whether the connection was pooled or closed. It
 /// carries the key and the bounds, so this is also the whole of what the pool
 /// needs to be handed.
-pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) {
+pub fn release(lease: Lease, now: Instant, mut connection: Box<dyn HeldConnection>) {
     let ticket = &lease.ticket;
     if !ticket.bounds.enabled || !connection.is_poolable() {
         return;
@@ -635,6 +639,7 @@ pub fn release(lease: Lease, now: Instant, connection: Box<dyn HeldConnection>) 
         .idle_time
         .and_then(|idle_time| now.checked_add(idle_time))
         .map_or(ends, |unused| unused.min(ends));
+    connection.free_spare_room();
     let bound = usize::try_from(ticket.bounds.idle).unwrap_or(usize::MAX);
     let ceiling = usize::try_from(ticket.bounds.max).unwrap_or(usize::MAX);
     // Dropped after the borrow ends: a connection's own `Drop` closes a socket
@@ -820,6 +825,8 @@ mod tests {
     struct Fake {
         id: u32,
         poolable: bool,
+        /// What a large message left, which only a release frees.
+        spare: Vec<u8>,
     }
 
     impl HeldConnection for Fake {
@@ -834,11 +841,32 @@ mod tests {
         fn is_poolable(&self) -> bool {
             self.poolable
         }
+
+        fn free_spare_room(&mut self) {
+            self.spare = Vec::new();
+        }
     }
 
     /// A poolable connection, boxed as the trait object the pool stores.
     fn fake(id: u32) -> Box<dyn HeldConnection> {
-        Box::new(Fake { id, poolable: true })
+        Box::new(Fake {
+            id,
+            poolable: true,
+            spare: vec![0; 64],
+        })
+    }
+
+    /// An idle connection keeps no large message of the request before.
+    #[test]
+    fn a_released_connection_frees_its_spare_room_before_it_waits() {
+        let generation = generation();
+        let now = std::time::Instant::now();
+        let lease = admit(ticket(&generation, "spare", 1)).expect("a free slot");
+        release(lease, now, fake(1));
+        let lease = admit(ticket(&generation, "spare", 1)).expect("a free slot");
+        let mut kept = take(&lease, now).expect("the released connection");
+        let kept = kept.as_any_mut().downcast_mut::<Fake>().expect("a fake");
+        assert_eq!((kept.id, kept.spare.capacity()), (1, 0));
     }
 
     /// Which connection came back, or `None`.
@@ -1074,6 +1102,7 @@ mod tests {
             Box::new(Fake {
                 id: 1,
                 poolable: false,
+                spare: Vec::new(),
             }),
         );
 

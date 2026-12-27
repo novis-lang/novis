@@ -16,6 +16,13 @@ pub(crate) struct Sink<'a> {
     written: usize,
 }
 
+impl<'a> Sink<'a> {
+    /// A server that sends `answer`.
+    pub(crate) fn of(answer: &'a [u8]) -> Self {
+        Sink { answer, written: 0 }
+    }
+}
+
 impl Write for Sink<'_> {
     fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
         self.written += buf.len();
@@ -64,7 +71,7 @@ pub(crate) fn most_past_the_limit(
     for limit in limits {
         let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
         ctx.set_memory_limit(limit);
-        let mut server = Sink { answer, written: 0 };
+        let mut server = Sink::of(answer);
         let state = Cell::new(State::Idle);
         match statement(&mut server, &state) {
             Ok(()) => ran += 1,

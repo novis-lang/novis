@@ -3,6 +3,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::connect",
+        "Core\\Db::open",
+        "Core\\Ldap::connect",
+        "Core\\Ldap::open"
+      ],
+      "text": "An idle connection to PostgreSQL, MySQL, MariaDB or an LDAP server now keeps at most about 128 KiB for the data it reads. Before, it kept as much memory as the largest value it ever read, until the connection closed."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Regex::quote",

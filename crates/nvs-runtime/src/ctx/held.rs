@@ -181,6 +181,16 @@ pub trait HeldConnection: std::fmt::Debug + std::any::Any {
     fn is_poolable(&self) -> bool {
         false
     }
+
+    /// Frees what the last request left on this connection and the next one
+    /// does not need: the room of a large message, and results nobody read.
+    ///
+    /// [`crate::pool::release`] calls it before the connection waits, inside
+    /// the request that took the memory. An idle connection would otherwise
+    /// keep the largest message it ever read for its whole lifetime. Like
+    /// [`Self::is_poolable`], it does no I/O. The default is for a connection
+    /// whose buffers have a small bound of their own.
+    fn free_spare_room(&mut self) {}
 }
 
 /// A socket a request is holding open — `nvs-host`'s parking stream or its

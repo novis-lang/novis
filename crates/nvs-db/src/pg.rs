@@ -563,6 +563,10 @@ pub fn socket_endpoint(directory: &str, _port: u16) -> io::Result<crate::conn::E
 pub(crate) struct Wire<S: Read + Write = PgStream> {
     stream: S,
     inbox: BytesMut,
+    /// The most room [`Self::grow_inbox`] made since the last
+    /// [`Self::free_spare_room`]. The inbox cannot say it: a message taken off
+    /// its front takes the capacity along, and the block stays.
+    room: usize,
     /// Whether the last failure was a read this end stopped — its deadline
     /// passed, or its task was cancelled — with every write whole.
     ///
@@ -588,6 +592,7 @@ impl<S: Read + Write> Wire<S> {
         Wire {
             stream,
             inbox: BytesMut::new(),
+            room: 0,
             stalled: false,
         }
     }
@@ -687,7 +692,15 @@ impl<S: Read + Write> Wire<S> {
             wanted
         };
         self.inbox.reserve(room - filled);
+        self.room = self.room.max(room);
         Ok(())
+    }
+
+    /// Frees the inbox's block where a message made it larger than
+    /// [`crate::conn::KEPT_ROOM`], and keeps the bytes in it that nobody read
+    /// yet.
+    pub(crate) fn free_spare_room(&mut self) {
+        crate::conn::free_spare_room(&mut self.inbox, &mut self.room);
     }
 
     /// Reads until the inbox holds a whole message, and takes it.
@@ -4979,6 +4992,31 @@ mod tests {
             panic!("the frame did not arrive");
         };
         assert!(data.data()[..] == body[..], "the bytes changed");
+    }
+
+    /// The pool calls `free_spare_room` before a connection waits. One large
+    /// value read once would otherwise stay with it.
+    #[test]
+    fn a_wire_that_waits_keeps_no_room_of_a_large_message() {
+        const LARGE: usize = 4 << 20;
+        let mut answer = message(b'd', &vec![7; LARGE]);
+        answer.extend_from_slice(&message(b'd', b"small"));
+        let before = nvs_runtime::budget::live_bytes();
+        let mut wire = Wire::new(crate::limit::Sink::of(&answer));
+        wire.read_message().expect("the large message arrives");
+        let held = nvs_runtime::budget::live_bytes() - before;
+        assert!(held >= LARGE.cast_signed(), "the block stays: {held}");
+
+        wire.free_spare_room();
+        let held = nvs_runtime::budget::live_bytes() - before;
+        assert!(
+            held <= crate::conn::KEPT_ROOM.cast_signed(),
+            "{held} bytes stay"
+        );
+        let Ok(super::backend::Message::CopyData(data)) = wire.read_message() else {
+            panic!("the next message did not arrive");
+        };
+        assert_eq!(data.data(), b"small");
     }
 
     /// The message of a statement is a copy of every value it binds, and a batch's is a copy of

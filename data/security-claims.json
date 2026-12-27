@@ -13859,6 +13859,18 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/pool.rs",
+      "path": "a pooled database or directory connection keeps no room of a large message, and no search result",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/pool.rs::a_released_connection_frees_its_spare_room_before_it_waits",
+        "test:crates/nvs-db/src/pg.rs::a_wire_that_waits_keeps_no_room_of_a_large_message",
+        "test:crates/nvs-db/src/mysql.rs::a_wire_that_waits_keeps_no_room_of_a_large_packet",
+        "test:crates/nvs-ldap/src/conn.rs::a_connection_that_waits_keeps_no_room_of_a_large_answer"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "connections and waiting requests of a client with no login are bounded",
       "state": "guarded",

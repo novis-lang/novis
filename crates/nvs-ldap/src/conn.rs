@@ -234,6 +234,10 @@ impl Write for Wire {
 /// How much one read asks the socket for.
 const READ_CHUNK: usize = 16 * 1024;
 
+/// The most room the inbox keeps while the connection waits in a pool, four
+/// reads.
+const KEPT_ROOM: usize = 4 * READ_CHUNK;
+
 /// An open LDAP connection.
 #[derive(Debug)]
 pub struct Connection {
@@ -379,6 +383,13 @@ impl Connection {
     #[must_use]
     pub fn is_settled(&self) -> bool {
         self.settled && self.paging == 0
+    }
+
+    /// Frees the inbox's room past 64 KiB, which one large message took. A pool
+    /// calls it, because an idle connection would keep that room for as long as
+    /// it lives.
+    pub fn free_spare_room(&mut self) {
+        self.inbox.shrink_to(KEPT_ROOM);
     }
 
     /// Files a deadline for the reads and writes that follow, or lifts it.
@@ -1329,6 +1340,30 @@ mod tests {
     fn a_password_is_quoted_and_utf16le() {
         assert_eq!(unicode_pwd("ab"), b"\"\0a\0b\0\"\0");
         assert_eq!(unicode_pwd("é"), b"\"\0\xe9\0\"\0");
+    }
+
+    /// A pool calls `free_spare_room` before a connection waits. One large
+    /// answer read once would otherwise stay with it.
+    #[test]
+    fn a_connection_that_waits_keeps_no_room_of_a_large_answer() {
+        const LARGE: usize = 4 << 20;
+        // An operation this client does not know, whose content is `LARGE` bytes.
+        let mut op = vec![0x5e, 0x84];
+        op.extend_from_slice(&u32::try_from(LARGE).unwrap().to_be_bytes());
+        op.resize(op.len() + LARGE, 7);
+        let mut sent = proto::message(1, &op, &[]);
+        sent.extend_from_slice(&proto::message(2, &[0x5e, 1, 7], &[]));
+        let mut server = &sent[..];
+        let (mut connection, _server) = open();
+        let first = next_message(&mut server, &mut connection.inbox, "the read").unwrap();
+        assert_eq!(first.id, 1);
+        assert!(connection.inbox.capacity() >= LARGE);
+
+        connection.free_spare_room();
+        let room = connection.inbox.capacity();
+        assert!(room <= KEPT_ROOM, "{room} bytes stay");
+        let next = next_message(&mut server, &mut connection.inbox, "the read").unwrap();
+        assert_eq!(next.id, 2);
     }
 
     #[test]

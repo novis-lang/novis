@@ -307,6 +307,14 @@ impl nvs_runtime::HeldConnection for Held {
     fn is_poolable(&self) -> bool {
         self.conn.is_settled()
     }
+
+    /// The searches go too. One the request left unread holds no page the
+    /// server is still sending, or the connection would not be poolable, and its
+    /// id belongs to an `Ldap\Entries` that request freed.
+    fn free_spare_room(&mut self) {
+        self.searches.clear();
+        self.conn.free_spare_room();
+    }
 }
 
 /// What `Core\Ldap::open` dials: the fields of `Ldap\Settings` that decide the
@@ -567,10 +575,6 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
         Some(warm) => *warm,
         None => walk(ctx, CONNECT, name, block, &settings, &policy, fault_of)?,
     };
-    // A search the last request left unread holds no page the server is
-    // still sending, or the connection would not have been pooled, and its id
-    // belongs to an `Ldap\Entries` that request freed.
-    held.searches.clear();
     held.base.clone_from(&block.base);
     held.pool = Some(pool);
     Ok(ctx.hold_open_connection(Some(memo), Some(lease), Box::new(held)))

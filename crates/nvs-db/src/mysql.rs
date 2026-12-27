@@ -695,6 +695,10 @@ pub(crate) const MYSQL: Backend = Backend {
 pub(crate) struct Wire<S: Read + Write = MyStream> {
     stream: S,
     inbox: BytesMut,
+    /// The most room [`Self::grow_inbox`] made since the last
+    /// [`Self::free_spare_room`]. The inbox cannot say it: a message taken off
+    /// its front takes the capacity along, and the block stays.
+    room: usize,
     /// Which server is on the other end — see [`Backend`].
     pub(crate) backend: &'static Backend,
     /// `mysql_common`'s framing, and the sequence counter with it. It survives
@@ -763,6 +767,7 @@ impl<S: Read + Write> Wire<S> {
         Wire {
             stream,
             inbox: BytesMut::new(),
+            room: 0,
             backend,
             codec,
             owed: Owed::Nothing,
@@ -805,6 +810,7 @@ impl<S: Read + Write> Wire<S> {
         Ok(Wire {
             stream: wrap(self.stream)?,
             inbox: self.inbox,
+            room: self.room,
             backend: self.backend,
             codec: self.codec,
             owed: self.owed,
@@ -854,7 +860,13 @@ impl<S: Read + Write> Wire<S> {
             return Err(packet_refused(wanted));
         }
         self.inbox.reserve(wanted - filled);
+        self.room = self.room.max(wanted);
         Ok(())
+    }
+
+    /// Frees the inbox's block after a large packet, as [`crate::pg`]'s does.
+    pub(crate) fn free_spare_room(&mut self) {
+        crate::conn::free_spare_room(&mut self.inbox, &mut self.room);
     }
 
     /// Asks the request's budget before `packet` takes `chunk` more bytes,
@@ -5113,6 +5125,27 @@ mod tests {
         out.push(seq);
         out.extend_from_slice(payload);
         out
+    }
+
+    /// [`crate::pg`]'s case of the same name, for this protocol's packets.
+    #[test]
+    fn a_wire_that_waits_keeps_no_room_of_a_large_packet() {
+        const LARGE: usize = 4 << 20;
+        let mut answer = packet(0, &vec![7; LARGE]);
+        answer.extend_from_slice(&packet(1, b"small"));
+        let before = nvs_runtime::budget::live_bytes();
+        let mut wire = Wire::new(crate::limit::Sink::of(&answer));
+        wire.read_packet().expect("the large packet arrives");
+        let held = nvs_runtime::budget::live_bytes() - before;
+        assert!(held >= LARGE.cast_signed(), "the block stays: {held}");
+
+        wire.free_spare_room();
+        let held = nvs_runtime::budget::live_bytes() - before;
+        assert!(
+            held <= crate::conn::KEPT_ROOM.cast_signed(),
+            "{held} bytes stay"
+        );
+        assert_eq!(wire.read_packet().expect("the next one"), b"small");
     }
 
     /// A server greeting naming `plugin`, with `capabilities` on top of the set
