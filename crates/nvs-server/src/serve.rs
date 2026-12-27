@@ -3833,9 +3833,6 @@ fn unusable_forward() -> Response<Answer> {
     response
 }
 
-/// `400` with `Connection: close`, carrying nothing, for a head
-/// [`crate::heads`] refused. Closing, because the bytes after that head were
-/// framed by it.
 /// The empty answer to a CORS preflight with `status`. A `4xx` is the policy refusing the
 /// origin, and carries that cause to the debug spool's `request` line.
 fn preflighted(status: StatusCode) -> Response<Answer> {
@@ -3847,6 +3844,9 @@ fn preflighted(status: StatusCode) -> Response<Answer> {
     response
 }
 
+/// `400` with `Connection: close`, carrying nothing, for a head
+/// [`crate::heads`] refused. Closing, because the bytes after that head were
+/// framed by it.
 fn malformed_head() -> Response<Answer> {
     closing_refusal(StatusCode::BAD_REQUEST)
 }
