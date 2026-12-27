@@ -13634,13 +13634,33 @@
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "connections and waiting requests of a client with no login are bounded",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::an_over_capacity_request_is_refused_with_503_before_it_is_allocated",
+        "test:crates/nvs-server/src/serve.rs::unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered",
+        "test:crates/nvs-server/src/serve.rs::a_head_sent_one_byte_at_a_time_is_closed_at_the_header_deadline",
+        "test:crates/nvs-server/src/serve.rs::a_connection_that_sends_no_head_is_closed_by_the_keepalive_wait",
+        "test:crates/nvs-server/src/serve.rs::a_head_one_byte_over_its_byte_limit_is_a_431_that_closes",
+        "test:crates/nvs-server/src/serve.rs::an_upgrade_past_max_open_is_closed_with_1013",
+        "test:crates/nvs-server/src/serve.rs::an_event_stream_past_max_open_is_answered_503",
+        "test:crates/nvs-server/src/serve.rs::an_event_stream_takes_a_max_open_place_and_gives_it_back",
+        "test:crates/nvs-server/src/serve.rs::a_connection_that_upgraded_holds_no_place_in_flight",
+        "test:crates/nvs-server/src/serve.rs::a_disconnected_request_keeps_its_admission_place_until_it_ends"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/body.rs",
       "path": "bodies and uploads of a client with no login are bounded",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::an_upload_total_over_the_cap_is_refused_before_dispatch",
+        "test:crates/nvs-cli/tests/request.rs::a_configured_upload_total_bounds_a_streamed_body",
+        "test:crates/nvs-cli/tests/request.rs::a_chunked_form_past_request_body_fails_every_post",
+        "test:crates/nvs-server/src/serve.rs::a_stalled_body_is_closed_at_the_body_wait",
+        "test:crates/nvs-stdlib/src/multipart.rs::the_part_count_cap_is_asserted_at_the_last_accepted_and_the_first_refused",
+        "test:crates/nvs-stdlib/src/multipart.rs::a_part_header_block_one_byte_over_its_limit_is_refused"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
