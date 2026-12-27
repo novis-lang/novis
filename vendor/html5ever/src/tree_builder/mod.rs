@@ -29,6 +29,7 @@ use std::collections::hash_map::RandomState;
 use std::collections::VecDeque;
 use std::hash::BuildHasher;
 use std::iter::{Enumerate, Rev};
+use std::mem;
 use std::{fmt, slice};
 
 use crate::tokenizer::states::RawKind;
@@ -107,6 +108,13 @@ pub struct TreeBuilderOpts {
     /// does not close an open `<p>`, and `<p>a<table></p>` builds a `p` inside
     /// a `p`, which no serialization can bring back.
     pub never_quirks: bool,
+
+    // Novis: how the caller stops a parse whose copies grow too large.
+    /// Called with a number of bytes before the tree builder allocates them for
+    /// a copy of a tag's attributes, the list of active formatting elements or
+    /// the pending text of a table. It may unwind, which ends the parse.
+    /// Default: a function that does nothing
+    pub ask: fn(usize),
 }
 
 impl Default for TreeBuilderOpts {
@@ -120,6 +128,7 @@ impl Default for TreeBuilderOpts {
             max_open_elements: None,
             max_copied_bytes: None,
             never_quirks: false,
+            ask: |_| {},
         }
     }
 }
@@ -785,6 +794,25 @@ where
         }
     }
 
+    // Novis: the questions `TreeBuilderOpts::ask` adds.
+    /// Asks for `copies` copies of the attribute list of `tag`. A copy shares
+    /// each name and value with the original, so the list is all it allocates.
+    fn ask_for_copies(&self, tag: &Tag, copies: usize) {
+        if !tag.attrs.is_empty() {
+            (self.opts.ask)(tag.attrs.len() * copies * mem::size_of::<Attribute>());
+        }
+    }
+
+    /// Pushes `item` onto `items`, and asks first for the block a full list
+    /// moves into.
+    fn ask_and_push<T>(&self, items: &RefCell<Vec<T>>, item: T) {
+        let mut items = items.borrow_mut();
+        if items.len() == items.capacity() {
+            (self.opts.ask)(items.len().max(2) * 2 * mem::size_of::<T>());
+        }
+        items.push(item);
+    }
+
     // Novis: the check `TreeBuilderOpts::max_copied_bytes` adds.
     /// Counts one copy of the formatting element `tag` opened, and reports
     /// whether it fits. The count is the length of its two tags as text.
@@ -907,7 +935,10 @@ where
                 .active_formatting_end_to_marker()
                 .iter()
                 .find(|&(_, _, tag)| tag.name == subject)
-                .map(|(i, h, t)| (i, h.clone(), t.clone()));
+                .map(|(i, h, t)| {
+                    self.ask_for_copies(t, 1);
+                    (i, h.clone(), t.clone())
+                });
 
             let Some((fmt_elem_index, fmt_elem, fmt_elem_tag)) = maybe_fmt_entry else {
                 return self.process_end_tag_in_body(Tag {
@@ -1015,6 +1046,7 @@ where
                 let (tag, fingerprint) = match self.active_formatting.borrow()[node_formatting_index] {
                     FormatEntry::Element(ref h, ref t, fingerprint) => {
                         assert!(self.sink.same_node(h, &node));
+                        self.ask_for_copies(t, 1);
                         (t.clone(), fingerprint)
                     },
                     FormatEntry::Marker => panic!("Found marker during adoption agency"),
@@ -1030,6 +1062,7 @@ where
 
                 // FIXME: Is there a way to avoid cloning the attributes twice here (once on their
                 // own, once as part of t.clone() above)?
+                self.ask_for_copies(&tag, 1);
                 let new_element = create_element_with_flags(
                     &self.sink,
                     QualName::new(None, ns!(html), tag.name.clone()),
@@ -1063,6 +1096,7 @@ where
             // 15.
             // FIXME: Is there a way to avoid cloning the attributes twice here (once on their own,
             // once as part of t.clone() above)?
+            self.ask_for_copies(&fmt_elem_tag, 1);
             let new_element = create_element_with_flags(
                 &self.sink,
                 QualName::new(None, ns!(html), fmt_elem_tag.name.clone()),
@@ -1230,7 +1264,10 @@ where
             // Step 8. Create: Insert an HTML element for the token for which the element entry was created,
             // to obtain new element.
             let (tag, fingerprint) = match self.active_formatting.borrow()[entry_index] {
-                FormatEntry::Element(_, ref t, fingerprint) => (t.clone(), fingerprint),
+                FormatEntry::Element(_, ref t, fingerprint) => {
+                    self.ask_for_copies(t, 1);
+                    (t.clone(), fingerprint)
+                },
                 FormatEntry::Marker => {
                     panic!("Found marker during formatting element reconstruction")
                 },
@@ -1250,6 +1287,7 @@ where
 
             // FIXME: Is there a way to avoid cloning the attributes twice here (once on their own,
             // once as part of t.clone() above)?
+            self.ask_for_copies(&tag, 1);
             let new_element = self.insert_element(
                 PushFlag::Push,
                 ns!(html),
@@ -1771,9 +1809,14 @@ where
             let FormatEntry::Element(_, old_tag, old_fingerprint) = entry else {
                 break;
             };
-            if *old_fingerprint == fingerprint && tag.equiv_modulo_attr_order(old_tag) {
-                first_match = Some(i);
-                matches += 1;
+            if *old_fingerprint == fingerprint {
+                // The comparison sorts a copy of each list, and a sort may need
+                // up to one list more.
+                self.ask_for_copies(&tag, 3);
+                if tag.equiv_modulo_attr_order(old_tag) {
+                    first_match = Some(i);
+                    matches += 1;
+                }
             }
         }
 
@@ -1783,6 +1826,7 @@ where
                 .remove(first_match.expect("matches with no index"));
         }
 
+        self.ask_for_copies(&tag, 1);
         let elem = self.insert_element(
             PushFlag::Push,
             ns!(html),
@@ -1790,9 +1834,10 @@ where
             tag.attrs.clone(),
             tag.had_duplicate_attributes,
         );
-        self.active_formatting
-            .borrow_mut()
-            .push(FormatEntry::Element(elem.clone(), tag, fingerprint));
+        self.ask_and_push(
+            &self.active_formatting,
+            FormatEntry::Element(elem.clone(), tag, fingerprint),
+        );
         elem
     }
 

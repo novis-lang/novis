@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::parse",
+        "Core\\Html::sanitize",
+        "Core\\Markdown::fromHtml"
+      ],
+      "text": "Reading HTML now checks the `memory` limit for the text of a table and for each copy of an element with many attributes. Before, such HTML could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::fromHtml"
       ],
       "text": "`Core\\Markdown::fromHtml` now checks the `memory` limit while it writes the Markdown. Before, HTML with a long text or many line breaks could use more memory than the limit."

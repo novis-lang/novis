@@ -190,6 +190,7 @@ where
                     Token::Tag(tag!(<html>)) => self.step(InsertionMode::InBody, token),
 
                     Token::Tag(tag @ tag!(<base> | <basefont> | <bgsound> | <link> | <meta>)) => {
+                        self.ask_for_copies(&tag, 1);
                         self.insert_and_pop_element_for(tag.clone());
 
                         // Step 1. If the element has a charset attribute, and getting an encoding from its value
@@ -255,14 +256,10 @@ where
                     Token::Tag(tag!(</body> | </html> | </br>)) => anything_else(token),
 
                     Token::Tag(tag @ tag!(<template>)) => {
-                        self.active_formatting
-                            .borrow_mut()
-                            .push(FormatEntry::Marker);
+                        self.ask_and_push(&self.active_formatting, FormatEntry::Marker);
                         self.frameset_ok.set(false);
                         self.mode.set(InsertionMode::InTemplate);
-                        self.template_modes
-                            .borrow_mut()
-                            .push(InsertionMode::InTemplate);
+                        self.ask_and_push(&self.template_modes, InsertionMode::InTemplate);
 
                         if (self.should_attach_declarative_shadow(&tag)) {
                             // Attach shadow path
@@ -274,6 +271,7 @@ where
                             }
 
                             // Step 2. Let template be the result of insert a foreign element for template start tag, with HTML namespace and true.
+                            self.ask_for_copies(&tag, 1);
                             let template =
                                 self.insert_foreign_element(tag.clone(), ns!(html), true);
 
@@ -765,9 +763,7 @@ where
                 Token::Tag(tag @ tag!(<applet> | <marquee> | <object>)) => {
                     self.reconstruct_active_formatting_elements();
                     self.insert_element_for(tag);
-                    self.active_formatting
-                        .borrow_mut()
-                        .push(FormatEntry::Marker);
+                    self.ask_and_push(&self.active_formatting, FormatEntry::Marker);
                     self.frameset_ok.set(false);
                     ProcessResult::Done
                 },
@@ -1041,9 +1037,7 @@ where
 
                 Token::Tag(tag @ tag!(<caption>)) => {
                     self.pop_until_current(table_scope);
-                    self.active_formatting
-                        .borrow_mut()
-                        .push(FormatEntry::Marker);
+                    self.ask_and_push(&self.active_formatting, FormatEntry::Marker);
                     self.insert_element_for(tag);
                     self.mode.set(InsertionMode::InCaption);
                     ProcessResult::Done
@@ -1138,7 +1132,7 @@ where
                 Token::NullCharacter => self.unexpected(&token),
 
                 Token::Characters(split, text) => {
-                    self.pending_table_text.borrow_mut().push((split, text));
+                    self.ask_and_push(&self.pending_table_text, (split, text));
                     ProcessResult::Done
                 },
 
@@ -1303,9 +1297,7 @@ where
                     self.pop_until_current(table_row_context);
                     self.insert_element_for(tag);
                     self.mode.set(InsertionMode::InCell);
-                    self.active_formatting
-                        .borrow_mut()
-                        .push(FormatEntry::Marker);
+                    self.ask_and_push(&self.active_formatting, FormatEntry::Marker);
                     ProcessResult::Done
                 },
 
@@ -1411,31 +1403,25 @@ where
 
                 Token::Tag(tag!(<caption> | <colgroup> | <tbody> | <tfoot> | <thead>)) => {
                     self.template_modes.borrow_mut().pop();
-                    self.template_modes
-                        .borrow_mut()
-                        .push(InsertionMode::InTable);
+                    self.ask_and_push(&self.template_modes, InsertionMode::InTable);
                     ProcessResult::Reprocess(InsertionMode::InTable, token)
                 },
 
                 Token::Tag(tag!(<col>)) => {
                     self.template_modes.borrow_mut().pop();
-                    self.template_modes
-                        .borrow_mut()
-                        .push(InsertionMode::InColumnGroup);
+                    self.ask_and_push(&self.template_modes, InsertionMode::InColumnGroup);
                     ProcessResult::Reprocess(InsertionMode::InColumnGroup, token)
                 },
 
                 Token::Tag(tag!(<tr>)) => {
                     self.template_modes.borrow_mut().pop();
-                    self.template_modes
-                        .borrow_mut()
-                        .push(InsertionMode::InTableBody);
+                    self.ask_and_push(&self.template_modes, InsertionMode::InTableBody);
                     ProcessResult::Reprocess(InsertionMode::InTableBody, token)
                 },
 
                 Token::Tag(tag!(<td> | <th>)) => {
                     self.template_modes.borrow_mut().pop();
-                    self.template_modes.borrow_mut().push(InsertionMode::InRow);
+                    self.ask_and_push(&self.template_modes, InsertionMode::InRow);
                     ProcessResult::Reprocess(InsertionMode::InRow, token)
                 },
 
@@ -1454,7 +1440,7 @@ where
 
                 Token::Tag(tag @ tag!(<>)) => {
                     self.template_modes.borrow_mut().pop();
-                    self.template_modes.borrow_mut().push(InsertionMode::InBody);
+                    self.ask_and_push(&self.template_modes, InsertionMode::InBody);
                     ProcessResult::Reprocess(InsertionMode::InBody, Token::Tag(tag))
                 },
 

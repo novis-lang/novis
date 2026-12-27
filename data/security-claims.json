@@ -14012,6 +14012,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "vendor/html5ever/src/tree_builder/mod.rs",
+      "path": "each copy of a tag and each list of the HTML tree builder is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::each_copy_of_the_tree_builder_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "cache.memory.fill_wait",
       "state": "guarded",

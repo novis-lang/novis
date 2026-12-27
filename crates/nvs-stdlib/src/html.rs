@@ -1878,11 +1878,13 @@ pub(crate) fn parsed_in_pieces<'a>(pieces: impl IntoIterator<Item = &'a str>) ->
     parser.finish()
 }
 
-/// The options [`parse`] runs `html5ever` with. The tokenizer's own buffers
-/// ask the memory limit before they grow, as the [`Sink`] does.
+/// The options [`parse`] runs `html5ever` with. The buffers of the
+/// tokenizer and the copies of the tree builder ask the memory limit before
+/// they grow, as the [`Sink`] does.
 fn options() -> html5ever::ParseOpts {
     let mut opts = html5ever::ParseOpts::default();
     opts.tokenizer.ask = afford;
+    opts.tree_builder.ask = afford;
     opts.tree_builder.max_open_elements = Some(OPEN_ELEMENTS_CAP);
     opts
 }
@@ -4789,6 +4791,57 @@ mod tests {
             past.push((
                 what,
                 most_past_the_limit(nvs_core_html_parse::HELPER, &[argument.get()]),
+            ));
+        }
+        past.retain(|(_, past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// The tree builder's own copies of a tag and its lists ask the memory
+    /// limit before they grow.
+    // covers: Core\Html::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn each_copy_of_the_tree_builder_stops_at_the_memory_limit() {
+        use std::fmt::Write as _;
+
+        use crate::tests::limit::most_past_the_limit_in;
+
+        // The heap rounds the size of each small name up.
+        const SLACK: usize = 256 << 10;
+        let mut attributes = String::new();
+        for at in 0..3 << 14 {
+            write!(attributes, " a{at}").expect("a string takes every write");
+        }
+        let tag = format!("<b{attributes}>");
+        let mut past = Vec::new();
+        for (what, document) in [
+            ("a formatting element", format!("{tag}x")),
+            ("two equal formatting elements", format!("{tag}{tag}x")),
+            (
+                "an element opened again",
+                format!("<p>{tag}x</p><p>y</p><p>z"),
+            ),
+            ("a misnested end tag", format!("{tag}<p>x</b>y")),
+            (
+                "an element inside a misnested one",
+                format!("<i>{tag}<p>x</i>y"),
+            ),
+            ("a meta element", format!("<meta{attributes}>x")),
+            ("a template", format!("<template{attributes}>x")),
+            (
+                "the text of a table",
+                format!("<table>{}", "&amp;".repeat(3 << 16)),
+            ),
+            ("the markers of a list", "<applet>".repeat(3 << 16)),
+        ] {
+            // The parse alone. The array of the result's attributes passes the
+            // limit for a moment by its old store, which is not measured here.
+            past.push((
+                what,
+                most_past_the_limit_in(|ctx| {
+                    drop(bounded_polled(ctx, &document, "a test"));
+                }),
             ));
         }
         past.retain(|(_, past)| *past > SLACK);
