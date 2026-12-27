@@ -888,16 +888,29 @@ impl Region {
     /// preceded by an erase and the row's own bytes only where the row changed.
     /// A frame with fewer rows than the last erases the extras and comes back
     /// up to sit below the new region.
+    ///
+    /// The bytes for the screen ask the running request's memory limit first. A
+    /// refused frame is not painted, and the request stops at its next poll.
     fn paint(&mut self) {
         let Some(frame) = self.pending.take() else {
             return;
         };
-        let frame: Vec<String> = frame.iter().map(|row| clamp(row, self.width)).collect();
-        let mut out = String::new();
+        let frame: Vec<String> = frame
+            .into_iter()
+            .map(|row| clamp(row, self.width))
+            .collect();
+        // Each row has an erase of five bytes and a line feed, and the two moves
+        // of the cursor have at most 23 bytes each.
+        let rows = frame.len().max(self.painted.len());
+        let room = frame.iter().map(String::len).sum::<usize>() + rows * 6 + 46;
+        if !crate::budget::affords(room) {
+            return;
+        }
+        let mut out = String::with_capacity(room);
         if !self.painted.is_empty() {
             out.push_str(&format!("\x1b[{}A", self.painted.len()));
         }
-        for at in 0..frame.len().max(self.painted.len()) {
+        for at in 0..rows {
             match frame.get(at) {
                 Some(row) if self.painted.get(at) != Some(row) => {
                     out.push_str("\r\x1b[2K");
@@ -1017,9 +1030,10 @@ fn advance(cluster: &str, at: usize) -> usize {
     at + cluster.width()
 }
 
-/// `row`, cut to `width` terminal columns.
+/// `row`, cut to `width` terminal columns in its own buffer, so a long row is
+/// never copied.
 ///
-/// Escape sequences are copied through and cost no width, because a styled
+/// Escape sequences are kept and cost no width, because a styled
 /// `Cli\Text` carries the SGR its `Cli\Style` put there and those bytes occupy
 /// no column. A row that was cut while styled is closed with a reset, so the
 /// colour cannot leak onto the rest of the screen.
@@ -1032,20 +1046,20 @@ fn advance(cluster: &str, at: usize) -> usize {
 /// A row holds no newline of its own: `rule:tooling/terminal-output-is-a-sink`'s substitution has already
 /// replaced every control byte a `Cli\Text` was built from with a visible
 /// glyph, so one `Cli\Text` is one terminal row by construction.
-fn clamp(row: &str, width: usize) -> String {
-    let mut out = String::with_capacity(row.len());
+fn clamp(mut row: String, width: usize) -> String {
+    let mut kept = 0usize;
     let mut column = 0usize;
     let mut styled = false;
     let mut clusters = row.graphemes(true);
     while let Some(cluster) = clusters.next() {
         if cluster == "\x1b" {
             styled = true;
-            out.push_str(cluster);
+            kept += cluster.len();
             if let Some(next) = clusters.next() {
-                out.push_str(next);
+                kept += next.len();
                 if next == "[" {
                     for part in clusters.by_ref() {
-                        out.push_str(part);
+                        kept += part.len();
                         if matches!(part.chars().next(), Some('\x40'..='\x7e')) {
                             break;
                         }
@@ -1056,15 +1070,17 @@ fn clamp(row: &str, width: usize) -> String {
         }
         let reaches = advance(cluster, column);
         if reaches > width {
+            row.truncate(kept);
+            row.shrink_to_fit();
             if styled {
-                out.push_str("\x1b[0m");
+                row.push_str("\x1b[0m");
             }
-            return out;
+            return row;
         }
-        out.push_str(cluster);
+        kept += cluster.len();
         column = reaches;
     }
-    out
+    row
 }
 
 /// The controlling terminal's screen, opened by name — `/dev/tty` on Unix.
@@ -1176,6 +1192,7 @@ mod tests {
     /// whole, and the row that comes back is never wider than it was asked for.
     #[test]
     fn a_clamped_row_stops_short_of_the_edge_rather_than_past_it() {
+        let clamp = |row: &str, width| clamp(row.to_owned(), width);
         assert_eq!(clamp("日本語", 4), "日本");
         assert_eq!(clamp("日本語", 3), "日");
         assert!(display_width(&clamp("日本語", 3)) <= 3);
@@ -1187,6 +1204,7 @@ mod tests {
     /// itself rather than calling [`display_width`].
     #[test]
     fn a_row_cut_while_styled_is_closed() {
+        let clamp = |row: &str, width| clamp(row.to_owned(), width);
         assert_eq!(clamp("\u{1b}[31mabcd", 2), "\u{1b}[31mab\u{1b}[0m");
         assert_eq!(clamp("\u{1b}[31mab\u{1b}[0m", 2), "\u{1b}[31mab\u{1b}[0m");
     }

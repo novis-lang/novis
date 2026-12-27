@@ -184,7 +184,8 @@ impl Ctx {
         // Zero retries, and the failure the request reports is the one that
         // reached the root — so a handler's own throw ends here rather than
         // travelling on as this request's status.
-        drop(self.take_pending());
+        // The error is freed as it is, because a copy of its message has no use.
+        drop(self.pending.take());
         // SAFETY: the slot held one owned reference, which this frame now
         // holds. An `Ok` answer is a fresh value this frame owns, and releasing
         // a `null` — which is what a `void` callable returns — is a no-op. The

@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Cli::showLive",
+        "Core\\Cli\\Live::set",
+        "Core\\Cli\\Progress::advance"
+      ],
+      "text": "`Core\\Cli\\Live::set` and `Core\\Cli\\Progress::advance` now check the `memory` limit before they copy the rows or the label. Before, a list with one long text in many rows could use many times the limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

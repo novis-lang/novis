@@ -13793,6 +13793,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/cli.rs",
+      "path": "each row of a live region and the caption of a progress bar are counted against the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cli.rs::a_frame_of_a_region_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cli.rs",
       "path": "each text and each menu that Core\\Cli makes for a terminal or a page is counted against the memory limit before it is allocated",
       "state": "guarded",
       "guards": [

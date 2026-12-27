@@ -3375,7 +3375,11 @@ nvs_runtime::nvs_helper! {
             )));
         };
 
-        let mut frame = Vec::new();
+        // One text may be in many rows, so each row asks the memory limit for its copy.
+        let count = crate::str::Elements::of(lines).count();
+        let list = count.checked_mul(size_of::<String>());
+        nvs_runtime::affordable(list, "Core\\Cli\\Live::set")?;
+        let mut frame = Vec::with_capacity(count);
         for row in crate::str::Elements::of(lines) {
             let carrier = crate::instance::receiver(row, &TEXT, "set")?;
             let held = crate::instance::slot(carrier, nvs_runtime::CARRIER_TEXT_SLOT);
@@ -3387,6 +3391,7 @@ nvs_runtime::nvs_helper! {
                     held.tag_byte()
                 ))
             })?;
+            nvs_runtime::affordable(Some(text.len()), "Core\\Cli\\Live::set")?;
             frame.push(text.to_owned());
         }
 
@@ -3441,7 +3446,11 @@ const BAR_CELLS: u64 = 24;
 /// A total of `0` reads as complete, and so does a `done` past its total: a
 /// loop that miscounted draws a finished bar rather than a bar past its end,
 /// which is the failure that would otherwise wrap the row.
-fn bar(done: u64, total: u64, label: &str) -> String {
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, for the copy of `label`.
+fn bar(done: u64, total: u64, label: &str, member: &str) -> Result<String, Fault> {
     let percent = if total == 0 {
         100
     } else {
@@ -3451,7 +3460,8 @@ fn bar(done: u64, total: u64, label: &str) -> String {
     };
     let filled = usize::try_from(percent * BAR_CELLS / 100).unwrap_or(0);
     let cells = usize::try_from(BAR_CELLS).unwrap_or(0);
-    let mut row = String::with_capacity(cells + label.len() + 8);
+    let room = nvs_runtime::affordable(Some(cells + label.len() + 8), member)?;
+    let mut row = String::with_capacity(room);
     row.push('[');
     for at in 0..cells {
         row.push(if at < filled { '#' } else { '-' });
@@ -3461,7 +3471,7 @@ fn bar(done: u64, total: u64, label: &str) -> String {
         row.push(' ');
         row.push_str(label);
     }
-    row
+    Ok(row)
 }
 
 nvs_runtime::nvs_helper! {
@@ -3503,7 +3513,7 @@ nvs_runtime::nvs_helper! {
         };
         // The empty bar is drawn before the body runs, so a program that takes
         // a second to reach its first `advance` is on screen for it.
-        paint(open.tree, open.depth, vec![bar(0, total, "")]);
+        paint(open.tree, open.depth, vec![bar(0, total, "", "Core\\Cli::showProgress")?]);
         let outcome = nvs_runtime::call_callable(ctx, args[1], &[handle.get()]);
         drop(handle);
         drop(open);
@@ -3541,21 +3551,12 @@ nvs_runtime::nvs_helper! {
 
         // An absent `label` leaves the caption as it was, which is what makes
         // `advance()` inside a counting loop cheap to write.
-        let label = match args[2].as_text() {
-            Some(given) => {
-                let written = neutral_copy(given, "advance")?;
-                crate::instance::set_slot(
-                    receiver,
-                    PROGRESS_LABEL,
-                    Value::text(&written),
-                );
-                written
-            }
-            None => crate::instance::slot(receiver, PROGRESS_LABEL)
-                .as_text()
-                .unwrap_or_default()
-                .to_owned(),
-        };
+        if let Some(given) = args[2].as_text() {
+            let written = neutral_copy(given, "Core\\Cli\\Progress::advance")?;
+            crate::instance::set_slot(receiver, PROGRESS_LABEL, Value::text(&written));
+        }
+        let caption = crate::instance::slot(receiver, PROGRESS_LABEL);
+        let label = caption.as_text().unwrap_or_default();
 
         if !innermost(ctx.tree_key(), depth) {
             // A literal for [`nvs_core_cli_live_set`]'s reason.
@@ -3566,7 +3567,8 @@ nvs_runtime::nvs_helper! {
                  call that made it, and only the innermost open region paints",
             ));
         }
-        paint(ctx.tree_key(), depth, vec![bar(done, total, &label)]);
+        let row = bar(done, total, label, "Core\\Cli\\Progress::advance")?;
+        paint(ctx.tree_key(), depth, vec![row]);
         Ok(Value::null())
     }
 }
@@ -3645,6 +3647,82 @@ mod tests {
                     found.push(format!("{name}, {member}: {past}"));
                 }
             }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
+    }
+
+    /// Each copy of a frame asks the memory limit first: the rows of a live region, where many rows
+    /// may be one text, and the caption of a progress bar.
+    #[test]
+    fn a_frame_of_a_region_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 1 << 20;
+        let row = |text: &str| {
+            let text = OwnedValue::text(text);
+            let mut ctx = nvs_runtime::Ctx::buffered();
+            owned(
+                nvs_runtime::call(nvs_core_cli_text_plain::HELPER, &mut ctx, &[text.get()])
+                    .expect("a row of plain text"),
+            )
+        };
+        let frame = |row: &OwnedValue, count: usize| {
+            let mut rows = NvsArray::new();
+            for _ in 0..count {
+                rows.append(row.clone().into_raw());
+            }
+            OwnedValue::from(rows)
+        };
+        let frames = [
+            ("long rows", frame(&row(&"a".repeat(LENGTH)), 32)),
+            // A mark over a letter takes no column, so the edge of the screen cuts none of them.
+            (
+                "rows of marks",
+                frame(&row(&"\u{301}".repeat(LENGTH / 2)), 4),
+            ),
+            ("many rows", frame(&row(""), 400_000)),
+        ];
+        let caption = OwnedValue::text(&"a".repeat(LENGTH));
+        // The region of a test has no terminal, so it gets one that keeps nothing.
+        let opened = |ctx: &nvs_runtime::Ctx| {
+            let open = Open::region(ctx.tree_key());
+            REGIONS.with(|regions| {
+                regions.borrow_mut()[open.depth].1 =
+                    nvs_runtime::terminal::Region::painting_on(Box::new(std::io::sink()));
+            });
+            open
+        };
+        let mut found = Vec::new();
+        for (name, frame) in &frames {
+            let past = most_past_the_limit_in(|ctx| {
+                let open = opened(ctx);
+                let depth = Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX));
+                let handle = owned(crate::instance::build(&LIVE, [depth]));
+                let _ = nvs_runtime::call(
+                    nvs_core_cli_live_set::HELPER,
+                    ctx,
+                    &[handle.get(), frame.get()],
+                );
+            });
+            if past > LENGTH / 16 {
+                found.push(format!("{name}: {past}"));
+            }
+        }
+        let past = most_past_the_limit_in(|ctx| {
+            let open = opened(ctx);
+            let depth = Value::int(i64::try_from(open.depth).unwrap_or(i64::MAX));
+            let slots = [depth, Value::uint(4), Value::uint(0), Value::text("")];
+            let handle = owned(crate::instance::build(&PROGRESS, slots));
+            // The second call writes the caption that the bar has.
+            for label in [caption.get(), Value::null()] {
+                let _ = nvs_runtime::call(
+                    nvs_core_cli_progress_advance::HELPER,
+                    ctx,
+                    &[handle.get(), Value::uint(1), label],
+                );
+            }
+        });
+        if past > LENGTH / 16 {
+            found.push(format!("a caption: {past}"));
         }
         assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
     }
