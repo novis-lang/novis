@@ -2845,7 +2845,8 @@ nvs_runtime::nvs_helper! {
     } apply(keys, subject) {
         if subject.is_sole() && keys.len() == subject.count() {
             let mut subject = subject;
-            // The length is the count, so nothing is given back.
+            // The length is the count, so only the memory limit gives the keys
+            // back, and the request ends at that.
             let _ = subject.rekey(keys);
             return Value::array(subject);
         }
@@ -4338,12 +4339,14 @@ nvs_runtime::nvs_helper! {
     /// `rule:programs/memory-priority`'s ordering buys without discussion.
     ///
     /// A sole subject is reversed in its own storage ([`apply_permutation`]).
-    fn nvs_core_arr_reverse(_ctx, args: [2]) -> bool, owns NvsArray {
-        subject(args, "reverse")?;
-        preserve_keys(&args[1], "reverse")
-    } apply(preserve_keys, subject) {
-        let plan: Vec<usize> = (0..subject.count()).rev().collect();
-        apply_permutation(&plan, !preserve_keys, subject)
+    fn nvs_core_arr_reverse(_ctx, args: [2]) -> (Vec<usize>, bool), owns NvsArray {
+        let count = subject(args, "reverse")?.count();
+        let preserve_keys = preserve_keys(&args[1], "reverse")?;
+        ask(count.saturating_mul(size_of::<usize>()), "reverse")?;
+        Ok(((0..count).rev().collect(), preserve_keys))
+    } apply(plan, subject) {
+        let (order, preserve_keys) = plan;
+        apply_permutation(&order, !preserve_keys, subject)
     }
 }
 
@@ -4413,7 +4416,8 @@ nvs_runtime::nvs_helper! {
         }
         if subject.is_sole() && keys.len() == old.len() {
             let mut subject = subject;
-            // Both lengths are the count, so neither call gives anything back.
+            // Both lengths are the count. Only the memory limit gives the keys
+            // back, and the request ends at that.
             if let Err(refused) = subject.rewrite_values(old) {
                 release_all(refused);
             }
@@ -7233,7 +7237,7 @@ mod tests {
         OutputSink, OwnedValue, ShapeCodec, Tag, ThrownClass, Value, call,
     };
 
-    use crate::tests::limit::most_past_the_limit;
+    use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
 
     /// The two halves of an inline shape's contract: the class whose slots the
     /// fields land in, and the [`ShapeCodec`] carrying their wire types.
@@ -11826,5 +11830,139 @@ mod tests {
         }
         let named = OwnedValue::from(named);
         a_refused_result_stops_at_the_limit(named.get());
+    }
+
+    /// Answers `0` for every entry, so each one names the same key.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver and one argument, each \
+                  retained for this callee to release, and `abi::call` passes \
+                  the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn names_zero(_ctx: *mut Ctx, args: *const Value, out: *mut Value) -> i32 {
+        for index in 0..2 {
+            dropped(unsafe { *args.add(index) });
+        }
+        unsafe {
+            *out = Value::int(0);
+        }
+        nvs_runtime::OK
+    }
+
+    /// How many entries the subject of [`past_the_limit_as_sole_owner`] has.
+    const SOLE_ENTRIES: usize = 1 << 17;
+
+    /// The most bytes a member goes past its memory limit where it is the only
+    /// owner of its subject. `owned` is the entry that takes the subject's
+    /// reference, and `rest` the arguments after it. `keys` are the keys of a map,
+    /// or none for a list. The request makes the subject under its own limit,
+    /// and a limit that refuses the subject calls nothing.
+    fn past_the_limit_as_sole_owner(
+        owned: nvs_runtime::NvsFn,
+        keys: &[NvsStr],
+        rest: &[Value],
+    ) -> usize {
+        most_past_the_limit_in(|ctx| {
+            let mut subject = NvsArray::new();
+            for entry in 0..SOLE_ENTRIES {
+                if let Some(key) = keys.get(entry) {
+                    subject.set(key.clone(), Value::int(7));
+                } else {
+                    subject.append(Value::int(7));
+                }
+                // The room is taken once, with some to spare for what a member
+                // adds. A store that is full has its old block beside the new
+                // one for a moment, and this test is not about that.
+                if entry == 0 && !subject.reserve_within_budget(SOLE_ENTRIES + 8) {
+                    return;
+                }
+            }
+            if nvs_runtime::budget::refused() {
+                return;
+            }
+            let mut args = vec![Value::array(subject)];
+            args.extend_from_slice(rest);
+            #[expect(
+                unsafe_code,
+                reason = "`rest` has the member's other arguments, the entry takes the \
+                          subject's one reference, and the answer is this test's"
+            )]
+            if let Ok(answer) = unsafe { nvs_runtime::call_unchecked(owned, ctx, &args) } {
+                dropped(answer);
+            }
+        })
+    }
+
+    /// Fails where a member that is the only owner of its subject passes the
+    /// memory limit by more than a small block. The subject has the keys `keys`,
+    /// or is a list.
+    fn each_sole_owner_stops_at_the_limit(keys: &[NvsStr]) {
+        let mut one_value = NvsArray::new();
+        one_value.append(Value::int(7));
+        let one_value = OwnedValue::from(one_value);
+        let mut layers = NvsArray::new();
+        layers.append(one_value.clone().into_raw());
+        let layers = OwnedValue::from(layers);
+        #[expect(unsafe_code, reason = "the caller owns the one reference")]
+        let zero = unsafe { OwnedValue::from_raw(callable_of(1, names_zero)) };
+        let (few, none) = (one_value.get(), Value::null());
+        let (yes, no) = (Value::bool(true), Value::bool(false));
+        let (one, two) = (Value::int(1), Value::int(2));
+        let more = Value::int((1 << 17) + 1);
+
+        let slice = super::nvs_core_arr_slice::owned;
+        let pad_start = super::nvs_core_arr_pad_start::owned;
+        let pad_end = super::nvs_core_arr_pad_end::owned;
+        let append_all = super::nvs_core_arr_append_all::owned;
+        let replace = super::nvs_core_arr_replace_range::owned;
+        let reverse = super::nvs_core_arr_reverse::owned;
+        let map_keys = super::nvs_core_arr_map_keys::owned;
+        let without_first = super::nvs_core_arr_without_first::owned;
+        let cases: &[(&str, nvs_runtime::NvsFn, &[Value])] = &[
+            ("slice", slice, &[one, none, no]),
+            ("slice with keys", slice, &[one, none, yes]),
+            ("values", super::nvs_core_arr_values::owned, &[]),
+            ("padStart of nothing", pad_start, &[one, one]),
+            ("padStart", pad_start, &[more, one]),
+            ("padEnd", pad_end, &[more, one]),
+            ("prepend", super::nvs_core_arr_prepend::owned, &[few]),
+            ("appendAll", append_all, &[layers.get()]),
+            ("replaceRange", replace, &[one, two, few]),
+            ("reverse", reverse, &[no]),
+            ("reverse with keys", reverse, &[yes]),
+            ("flip", super::nvs_core_arr_flip::owned, &[]),
+            ("mapKeys", map_keys, &[zero.get()]),
+            ("withoutFirst", without_first, &[]),
+        ];
+        let past: Vec<(&str, usize)> = cases
+            .iter()
+            .map(|(name, owned, rest)| (*name, past_the_limit_as_sole_owner(*owned, keys, rest)))
+            .filter(|(_, most)| *most >= 256 << 10)
+            .collect();
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// A member that is the only owner of a list changes it in place, and asks
+    /// the memory limit for what it makes on the way.
+    // covers: Core\Arr::slice, Core\Arr::reverse, Core\Arr::withoutFirst
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_list_changed_in_place_stops_at_the_memory_limit() {
+        each_sole_owner_stops_at_the_limit(&[]);
+    }
+
+    /// The same for a map, which many members make a list first. The room of
+    /// the map itself is asked for whole, its index included.
+    // covers: Core\Arr::slice, Core\Arr::values, Core\Arr::padStart
+    // covers: Core\Arr::padEnd, Core\Arr::prepend, Core\Arr::appendAll
+    // covers: Core\Arr::replaceRange, Core\Arr::reverse, Core\Arr::flip
+    // covers: Core\Arr::mapKeys, Core\Arr::withoutFirst
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_map_changed_in_place_stops_at_the_memory_limit() {
+        let keys: Vec<NvsStr> = (0..SOLE_ENTRIES)
+            .map(|entry| NvsStr::new(format!("k{entry}").as_bytes()))
+            .collect();
+        each_sole_owner_stops_at_the_limit(&keys);
     }
 }

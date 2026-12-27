@@ -491,9 +491,28 @@ impl Hasher for PassDigest {
 /// holds per entry, and so the stride that prices the index's growth.
 const INDEX_BUCKET: usize = size_of::<Filed>() + size_of::<usize>() + 1;
 
-/// What one entry of the hash form takes: its place in the order and its
-/// bucket in the index.
-const HASHED_ENTRY: usize = size_of::<Option<Entry>>() + INDEX_BUCKET;
+/// The bytes a key index with room for `room` keys takes. The index allocates a
+/// power of two of buckets, so this is up to twice what its room alone names.
+fn index_bytes(room: usize) -> usize {
+    // `table_bytes` counts the control byte itself.
+    crate::budget::table_bytes(room, INDEX_BUCKET - 1)
+}
+
+/// What a key index of `capacity` holding `len` keys adds to the balance when
+/// it takes `additional` more: nothing while there is room, and otherwise the
+/// grown table less the old one.
+fn index_growth(len: usize, capacity: usize, additional: usize) -> usize {
+    let needed = len.saturating_add(additional);
+    if needed <= capacity {
+        return 0;
+    }
+    let old = if capacity == 0 {
+        0
+    } else {
+        index_bytes(capacity)
+    };
+    index_bytes(needed.max(capacity.saturating_add(1))).saturating_sub(old)
+}
 
 /// The slots a store's first allocation takes, however few are asked of it.
 const FIRST_SLOTS: usize = 4;
@@ -651,9 +670,7 @@ impl Table {
     fn hashed_mut(&mut self) -> &mut Hashed {
         if let Shape::Packed(values) = &mut self.shape {
             let packed = std::mem::take(values);
-            // The index rounds its buckets up to a power of two, and
-            // `table_bytes` counts the control byte itself.
-            let index = crate::budget::table_bytes(packed.capacity(), INDEX_BUCKET - 1);
+            let index = index_bytes(packed.capacity());
             let entries = packed.capacity().saturating_mul(size_of::<Option<Entry>>());
             let fits = crate::budget::affords(entries.saturating_add(index));
             let reserve = if fits { packed.capacity() } else { 0 };
@@ -912,10 +929,10 @@ impl Table {
                 hashed.entries.capacity(),
                 size_of::<Option<Entry>>(),
             )
-            .saturating_add(amortized(
+            .saturating_add(index_growth(
                 hashed.index.len(),
                 hashed.index.capacity(),
-                INDEX_BUCKET,
+                1,
             )),
         }
     }
@@ -938,11 +955,10 @@ impl Table {
                 additional,
                 size_of::<Option<Entry>>(),
             )
-            .saturating_add(reserved(
+            .saturating_add(index_growth(
                 hashed.index.len(),
                 hashed.index.capacity(),
                 additional,
-                INDEX_BUCKET,
             )),
         }
     }
@@ -967,13 +983,31 @@ impl Table {
         }
     }
 
-    /// The bytes a copy-on-write separation of this table asks for: the live
-    /// entries and no room past them, which is what [`Table::separate`]
-    /// reserves.
+    /// The bytes a copy-on-write separation of this table asks for: the
+    /// entries with their holes, an index of the live ones, and no room past
+    /// them, which is what [`Table::separate`] reserves.
     fn separation_cost(&self) -> usize {
         match &self.shape {
             Shape::Packed(values) => values.len().saturating_mul(size_of::<Value>()),
-            Shape::Hashed(hashed) => hashed.live.saturating_mul(HASHED_ENTRY),
+            Shape::Hashed(hashed) => hashed
+                .entries
+                .len()
+                .saturating_mul(size_of::<Option<Entry>>())
+                .saturating_add(index_bytes(hashed.live)),
+        }
+    }
+
+    /// [`Table::separation_cost`] and the growth of the copy for one more
+    /// entry, which doubles the full stores the copy has.
+    fn separated_write_cost(&self) -> usize {
+        match &self.shape {
+            Shape::Packed(_) => self.separation_cost().saturating_mul(2),
+            Shape::Hashed(hashed) => hashed
+                .entries
+                .len()
+                .saturating_mul(2)
+                .saturating_mul(size_of::<Option<Entry>>())
+                .saturating_add(index_bytes(hashed.live.saturating_add(1))),
         }
     }
 
@@ -1358,6 +1392,23 @@ impl Table {
             }
         }
         Ok(())
+    }
+
+    /// The bytes [`Table::rekey`] asks for to make a list of these keys: the
+    /// values of a map, and a second list where a key repeats. Keys that make a
+    /// map cost nothing here, because [`Table::hashed_mut`] asks for itself.
+    fn rekey_cost(&self, keys: &[NvsStr]) -> usize {
+        let Some(length) = list_length(keys) else {
+            return 0;
+        };
+        let taken = match &self.shape {
+            Shape::Packed(_) => 0,
+            Shape::Hashed(hashed) => hashed.live,
+        };
+        let repeats = if length == self.len() { 0 } else { length };
+        taken
+            .saturating_add(repeats)
+            .saturating_mul(size_of::<Value>())
     }
 
     /// Gives the live entry at position `i` the key `keys[i]`, rebuilding
@@ -2247,7 +2298,7 @@ impl NvsArray {
         let ask = if self.refcount() == 1 {
             table.growth_cost()
         } else {
-            size_of::<ArrayHeader>().saturating_add(table.separation_cost().saturating_mul(2))
+            size_of::<ArrayHeader>().saturating_add(table.separated_write_cost())
         };
         crate::budget::affords_store(ask)
     }
@@ -3073,9 +3124,20 @@ impl NvsArray {
     /// first. **Cost:** O(k) for the k entries released on a list, and on a
     /// map that keeps its keys. A list's room is freed once it is more than
     /// three times the entries left. A renumbered map rebuilds its list.
+    ///
+    /// That list is asked of the request's memory ceiling first. A refusal
+    /// ends the request, and the entries of the window then keep their keys.
     pub fn keep_window(&mut self, start: usize, end: usize, renumber: bool) {
         self.make_unique();
-        self.header().table_mut().keep_window(start, end, renumber);
+        let mut table = self.header().table_mut();
+        if renumber && matches!(table.shape, Shape::Hashed(_)) {
+            table.keep_window(start, end, false);
+            if crate::budget::affords_store(table.list_cost(0)) {
+                table.renumber();
+            }
+            return;
+        }
+        table.keep_window(start, end, renumber);
     }
 
     /// Releases the first `count` entries: [`Self::keep_window`] from
@@ -3165,13 +3227,18 @@ impl NvsArray {
     /// Gives the entry at position `i` the key `keys[i]`, taking over each
     /// reference. A key that repeats an earlier one writes its value into
     /// the earlier entry, as `$a[$k] = $v` would. The next append follows
-    /// the new keys. Hands `keys` back where its length is not the count.
+    /// the new keys. Hands `keys` back where its length is not the count, and
+    /// where the request's memory ceiling refuses the lists it makes.
     /// **Cost:** O(n). Keys that a build would keep as a list make a list,
     /// with no index. Other keys make a map: a map rebuilds its index in the
     /// same storage, and a list becomes a map once.
     pub fn rekey(&mut self, keys: Vec<NvsStr>) -> Result<(), Vec<NvsStr>> {
         self.make_unique();
-        self.header().table_mut().rekey(keys)
+        let mut table = self.header().table_mut();
+        if !crate::budget::affords_store(table.rekey_cost(&keys)) {
+            return Err(keys);
+        }
+        table.rekey(keys)
     }
 
     /// One bit for each tag of a value ever written into this array

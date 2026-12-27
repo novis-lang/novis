@@ -13809,7 +13809,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/arr.rs",
-      "path": "the tables that a member of an array keeps beside its result are counted against the memory limit before they grow, a list that the limit stops from becoming a map frees its values, no array grows after a refusal, and freeing an array allocates nothing",
+      "path": "the tables that a member of an array keeps beside its result are counted against the memory limit before they grow, a list that the limit stops from becoming a map frees its values, no array grows after a refusal, a map asks for its whole index and for the list it becomes, and freeing an array allocates nothing",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/arr.rs::a_set_member_stops_at_the_memory_limit",
@@ -13818,7 +13818,9 @@
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_list_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_map_stops_at_the_memory_limit",
         "test:crates/nvs-runtime/src/array.rs::an_array_of_a_refused_request_grows_only_for_a_report_or_a_store",
-        "test:crates/nvs-runtime/src/array.rs::freeing_an_array_allocates_nothing"
+        "test:crates/nvs-runtime/src/array.rs::freeing_an_array_allocates_nothing",
+        "test:crates/nvs-stdlib/src/arr.rs::a_list_changed_in_place_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/arr.rs::a_map_changed_in_place_stops_at_the_memory_limit"
       ]
     },
     {

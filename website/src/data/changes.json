@@ -5,6 +5,24 @@
       "features": [
         "lang:types/array-t"
       ],
+      "text": "Before an array with string keys grows, Novis now checks its full new size against the `memory` limit. Before, a large array could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Arr::slice",
+        "Core\\Arr::values",
+        "Core\\Arr::appendAll",
+        "Core\\Arr::mapKeys",
+        "Core\\Arr::reverse"
+      ],
+      "text": "`Core\\Arr::slice`, `values`, `appendAll`, `mapKeys` and `reverse` now check the `memory` limit before they build a list from a large array. Before, they could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:types/array-t"
+      ],
       "text": "When Novis frees an array with string keys, it no longer uses extra memory. Before, a large array could go past the `memory` limit for a moment while it was freed."
     },
     {

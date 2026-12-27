@@ -119,6 +119,11 @@ It would copy its entries until both stores together passed the ceiling. So `aff
 `crates/nvs-runtime/src/budget.rs` refuses every growth and every copy of a refused request. A write
 into room that is there still stores. The cost is one thread-local read per growth, and no memory.
 
+**A map asks for the buckets of its index and not for the keys they have room for.** The index has a
+power of two of buckets, so it can be more than twice the size its keys need. `index_growth` in
+`crates/nvs-runtime/src/array.rs` asks for the table the index allocates, less the one it replaces. A
+map that becomes a list asks for that list first, also where a member changes its subject in place.
+
 The check is one load from the counter struct the allocation has already looked up, and one compare,
 per growing allocation, in front of a heap round
 trip that costs far more; a request whose `memory` is `false` arms zero and stops at the first compare.
