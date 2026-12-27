@@ -2084,12 +2084,22 @@ always divided by at least five, for its imports too. A refusal of such componen
 - Not run: the other 468 tests of `nvs-db`, and every test on a real server. The readers of `bytea`, of an escaped array element and of `own_text_cell` changed their form, so their tests matter most. None is expected to be red.
 - No second search for the cause was made outside `nvs-db`. The next item of the handoff is that search.
 
+**What an SFTP server sends during a transfer is counted against the memory limit** (f6e0203d0b). It was a hole, and its entry has a vector.
+On the old code, 64 replies that arrived before the awaited one passed the limit by 15.9 MB, and a handle of 250 KB by 28.3 MB.
+`Wire::wait` (`crates/nvs-stdlib/src/file_transfer/sftp.rs`) asks before each read of the socket, and `MAX_HANDLE` (`crates/nvs-ssh/src/sftp.rs`) is 256 bytes.
+
+- `replies_that_wait_for_the_oldest_one_stop_at_the_memory_limit` and `a_handle_longer_than_the_protocol_allows_is_refused` were red on the old code and are green. `a_handle_past_the_bound_is_refused` is new and green.
+- The other SFTP tests of `nvs-stdlib` and the unit tests of `sftp.rs` in `nvs-ssh` ran and are green. Clippy is green. After that, only one comment and the formatting changed.
+- Not run: `ssh_auth.rs`, `ssh_interop.rs` and `ssh_transport.rs`, `file_transfer_interop.rs`, and the fuzz checks `sftp_message` and `ssh_packet`. The sign-in frees the server's list of algorithms now. None is expected to be red.
+- One `Explore` searched `nvs-stdlib`, `nvs-ldap` and `nvs-db` for the same cause, mostly by text, and named no other place.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **What an SFTP server sends during a transfer asks the memory limit**, and a handle has at most 256 bytes (f6e0203d0b).
 - **What a database sends asks the memory limit before each copy of it** (`afford_answer`, `crates/nvs-db/src/conn.rs`).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
 - **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
@@ -2101,7 +2111,7 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It has 181 now, and none names the entry of the unknown member name. The new one was not looked for. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
+`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -2113,11 +2123,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the crates below `nvs-stdlib`, from `crates/nvs-ssh/src/sftp.rs:537`. Ask which `Vec`, `String` or hash table grows with a server's data or a program's argument with no ask.
+**Take first:** the copies of `Core\Ldap\Dn` with no ask, from `crates/nvs-ldap/src/dn.rs:35`. Nothing is written for it yet.
 
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ssh/src/sftp.rs:537`. The session reads it alone, by a text search for each growth and then the function.
-  - `nvs-ssh` has no ask at all. Its places that grow with a server's bytes: `sftp.rs` 415, 503 to 511, 537 and 561, `transport.rs:203`, `channel.rs` 245 and 311, `wire.rs:85` and `auth.rs:194`. Look first whether a packet's or a window's bound makes each small. None was read.
-  - `nvs-ldap` asks in most places. Not read: `conn.rs` 945 to 975 and 1115, `proto.rs` 1006 and 1092, `schema.rs` 76 to 113 and 184, and `dn.rs:144`.
+- [ ] **`Core\Ldap\Dn` copies its text with no ask.** Start at `crates/nvs-ldap/src/dn.rs:35`. It is a suspect by reading, and not run. `of` and `child` take a `tainted` value, so a request may choose its length.
+  - `Ava::new` copies the attribute and the value. `Dn::child` (`:143`) and `Dn::parent` (`:152`) copy each level. `Ava::same` (`:48`) makes two texts in lower case per comparison, which `isWithin` reaches.
+  - Write the test first, beside `a_filter_and_a_write_stop_at_the_memory_limit` (`crates/nvs-stdlib/src/ldap/write.rs:737`), with `most_past_the_limit` and a value of 8 MiB, for the helpers `nvs_core_ldap_dn_of`, `_child`, `_parent` and `_is_within`.
+  - The plan of the fix: `afford::text` in `Ava::new` with a new `PartError` for the memory limit, `child` and `parent` that take `self` and so copy no level, and one ask in `nvs_core_ldap_dn_is_within` for the texts in lower case. Callers of `parent` and `child`: `crates/nvs-ldap/src/conn.rs:501`, `crates/nvs-fuzz-checks/src/ldap.rs:243`, `crates/nvs-stdlib/tests/ldap.rs:879` and the tests of `dn.rs`.
+
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ldap/src/schema.rs:72`. The session reads it alone, by a text search for each growth and then the function.
+  - `nvs-ssh` is read, except `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs`. A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth. Nobody doubted it.
+  - `nvs-ldap`: `Cursor` (`conn.rs` 905 to 1140) and the controls of `proto.rs` (985 to 1113) are read. The page asks after each entry, and a cookie is a part of a message that was asked for.
+  - `Schema::parse` (`crates/nvs-ldap/src/schema.rs:72`) looks whether the limit is passed before each name, and not for the new block of a table. So a growth of `by_key` or `syntaxes` may pass the limit once by that block. By reading, not run. `table_growth` (`crates/nvs-runtime/src/budget.rs`) is the ask for it.
   - `nvs-db` is read where the wire's bytes are copied. Not read there: `catalog.rs`, `direct.rs`, `ddl.rs`, `plan.rs`, `schema.rs`, `maria.rs` and `span.rs`.
   - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
   - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
@@ -2128,7 +2144,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).
   - `NvsArray::append` asks for each object and array it stores (`may_write`, `crates/nvs-runtime/src/array.rs:2319`). So a loop that builds one object per element needs no ask, such as the `date[]` column of PostgreSQL.
   - `queue.rs`: `push` was read before, and `job_of`, `jobs`, `purge` and the readers of rows are read now. `afford_names` asks for six copies of each name.
-  - Still open: `ldap/sid.rs`, `db/mod.rs`, `test.rs` from line 5740 (the text of a deep comparison) and the rest of `queue.rs`.
+  - `ldap/sid.rs` is safe down to line 60, and a text search for growth in it and in `db/mod.rs` named only the texts of errors. Still open: `test.rs` from line 5740 (the text of a deep comparison) and the rest of `queue.rs`.
 
 - [x] **What was left of the extensions.** The lists that cross typed are safe by reading: wasmtime makes each `Vec<T>` once at its
   exact size (`linear_lift_list_from_memory`), and it counts `size_of::<T>()` per entry. Nobody doubted it.
