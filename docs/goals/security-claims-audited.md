@@ -1851,11 +1851,7 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 
 Clippy over the whole tree is green for both. Not run: the other tests of `routes.rs`, `router.rs`, `uri.rs` and `html.rs`, the Markdown tests, the conformance cases and attacks of `Core\Router` and `Core\Html`, and any benchmark. No test is known to be red from it. The proofs and stamps of the four members may be red.
 
-## Handoff
-
-### State
-
-What the last session did. It fixed two holes in one commit, and each has an entry with a vector and a `guarded` row.
+**The memory cache and four copies of a long text** (0949285914).
 
 **The memory cache stays below `max_size`** (`crates/nvs-stdlib/src/cache.rs`). An entry counts about 430 bytes and not 64, the most its tables take. `Entries::fitted` makes the tables smaller when entries go.
 
@@ -1873,6 +1869,24 @@ The build, clippy over the whole tree, `bun nv security-claims --check` and `bun
 - A test or an attack that counts how many entries a small `max_size` keeps.
 - The proofs and stamps of the six members and of the page of `[cache.memory]`, whose `about.md` changed, `docs/ground-rules.md` and `data/rules/` for the changed rule, and a doc link.
 
+## Handoff
+
+### State
+
+What the last session did. It fixed one hole in one commit, with an entry, a vector and two `guarded` rows.
+
+**A database connection keeps a bounded amount of SQL text** (`crates/nvs-db/src/sql.rs`, `sqlite.rs`). An `inList` makes one marker per value, so a client's list decides how long a text is. The cache counted 16 statements and no bytes.
+
+- The wire drivers keep at most 256 KiB of texts per connection (`STATEMENT_TEXT`), or one longer text. `make_room` takes the text, and each caller asks until it gets `None`.
+- SQLite keeps no compiled statement of a text past 16 KiB (`KEPT_TEXT`).
+- The entries are the process's bytes now (`Detached`). Before, the request that filled the cache was charged for a text, and the one that evicted it got room for it.
+- `long_statements_take_no_more_memory_than_the_bound` (6,554,668 bytes on the old code), `a_kept_statement_is_charged_to_no_request_and_credited_to_none` and `a_long_statement_is_not_kept_after_it_ran` were red and are green. `a_long_statement_closes_every_one_it_evicts` is new and green. The loop of evictions of MySQL and of SQL Server has no test of its own, and neither has the plan's declaration, which SQL Server's 2,100 parameters bound.
+
+The build and clippy over the whole tree are green. Not run: every other test of `nvs-db`, the database tests of `nvs-stdlib`, any real server, and any benchmark. These may be red:
+
+- A test of `nvs-db` that measures memory over a statement, because the kept text is no longer the request's.
+- A copy of `crates/nvs-config/src/default.toml`, whose comment for `statement_cache` changed, `docs/ground-rules.md`, `docs/rules/core-classes.md` and `data/rules/` for `rule:core-classes/db-one-api`, and the proofs and stamps of `Core\Db::inList`.
+
 What older changes may turn red is in § *The record for the full gate*.
 
 - `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run this time.
@@ -1887,9 +1901,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the search for the cause of the cache's hole.** Start at `crates/nvs-stdlib/src/cache.rs:826`.
-  - The cause is a store that outlives a request and counts its entries at less than their tables take, or a table that keeps its room when its entries go. Nobody searched for it yet.
-  - Places to look: `crates/nvs-runtime/src/spool.rs:1833`, the statement caches of `crates/nvs-db`, the pools, the metrics' series and `Core\Topic`.
+- [ ] **First: what is left of the search for the cause of the cache's hole.** Start at `crates/nvs-runtime/src/metrics.rs:866`.
+  - The cause is a store that outlives a request and counts its entries at less than they take, or a table that keeps its room when its entries go.
+  - A suspect, by reading: `max_series` is 10,000 per core and counts no bytes. A series may have 64 labels of 1 KiB each for name and value, so its key may take 128 KiB. A program must put a client's text into a label for that. Judge whether the registry needs a bound in bytes.
+  - One `Explore` search listed every store in a `static` or a `thread_local!`. The session read `Core\Topic`, `bus.rs`, the inbox of a connection, the writer of `spool.rs` and the mail accounts, and each is bounded. Nobody doubted it.
+  - Listed and not read by the session: the pools (`crates/nvs-runtime/src/pool.rs:284`, `crates/nvs-stdlib/src/http/pool.rs:66`, `cache.rs:2285`), and whether a pooled connection keeps the room of a large read or write buffer. Also the caches of `regex.rs:1097` (256 patterns, no bytes) and `cldr.rs:701` (64), and the OTLP queue (`crates/nvs-server/src/otlp.rs:340`, 8,192 spans).
+  - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
   - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
 - [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
   - A search by text for `append`, `extend` and `mem::take` over children, in `nvs-stdlib`, `nvs-render`, `nvs-runtime`, `vendor/html5ever` and `vendor/mail-parser`, was made. Its hits with children are `html.rs:1651`, `:1793`, `:1808` and `:1837`, `xml.rs:1357`, `:1363` and `:2622`, and `close` of `markdown.rs`. Nobody read `html.rs:1651` or the three of `xml.rs` for this cause.
@@ -2021,6 +2038,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
 
 ### Backlog
+
+- With `statement_cache = 0`, MySQL, MariaDB and SQL Server prepare each statement and never close it before the pool's reset, because `commit` records nothing (`cached_statement`, `crates/nvs-db/src/mysql.rs`, and `open_result`, `crates/nvs-db/src/tds/plan.rs`). A long loop may then reach the server's limit of prepared statements. Read in the code, not run.
 
 - The error of `Core\Test::assertEqualsDeep` past 64 levels writes the whole path, also the array keys below a `secret` property. Only the values are redacted. Read in the code, not run.
 
