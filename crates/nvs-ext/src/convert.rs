@@ -35,7 +35,7 @@
 //! not `?T`, a required shape field that is absent, a key that is neither `int` nor `string`, and a
 //! `Val` of another shape than the type's. The checker has already typed the call, so a refusal is a
 //! host bug or a guest that wasmtime let lift something the export did not declare, and the message
-//! names the type that was expected.
+//! names the type that was expected. It says what kind of value came and never writes the value.
 //!
 //! **Two rows always cross as handles, and only a call has them.** [`to_wit_with`] and
 //! [`from_wit_with`] take the call's [`Crossing`]; [`to_wit`] and [`from_wit`] have no call and
@@ -59,6 +59,10 @@
 //! world's call, and a conversion with no call, give the `list<u8>` instead, one `Val` per byte. A
 //! `Core` record's byte field is always `list<u8>`, because each one is small.
 //!
+//! **A result asks before it is converted.** Its [`Value`] is made while the guest's `Val` still
+//! exists and is several times larger, so each list, each shape and each name goes to
+//! [`Crossing::afford`] first. A text moves and asks nothing.
+//!
 //! What it costs: one copy of the value each way, on top of the canonical ABI's own, and one `Val`
 //! per element of a list. Only a third-party extension comes here, because its types are known
 //! only at run time. Every built-in world has generated bindings, and `crate::typed` calls its
@@ -66,7 +70,7 @@
 
 use wasmtime::component::{ResourceAny, Val};
 
-use crate::types::{Field, NovisType};
+use crate::types::{CoreRecord, Field, NovisType};
 
 /// A Novis value as it crosses an extension call.
 #[derive(Debug, Clone, PartialEq)]
@@ -162,6 +166,44 @@ pub trait Crossing {
     fn take_bytes(&mut self, val: Val) -> Result<Vec<u8>, String> {
         list_to_bytes(val)
     }
+
+    /// Asks the request's memory for `bytes`, which the conversion of a result is about to
+    /// allocate beside the value the guest returned. The default has no request and refuses
+    /// nothing.
+    ///
+    /// # Errors
+    ///
+    /// When the request has less than that left.
+    fn afford(&mut self, _bytes: usize) -> Result<(), String> {
+        Ok(())
+    }
+}
+
+/// An empty list with room for `count` entries, asked of the memory `call` has left.
+pub(crate) fn room(count: usize, call: &mut dyn Crossing) -> Result<Vec<(Key, Value)>, String> {
+    call.afford(count.saturating_mul(size_of::<(Key, Value)>()))?;
+    Ok(Vec::with_capacity(count))
+}
+
+/// [`room`] for one shape of `fields`, whose array has a copy of each field's name.
+pub(crate) fn shape_room(
+    fields: &[Field],
+    call: &mut dyn Crossing,
+) -> Result<Vec<(Key, Value)>, String> {
+    call.afford(fields.iter().map(|(name, ..)| name.len()).sum())?;
+    room(fields.len(), call)
+}
+
+/// An empty list with room for the fields of the class `core`, asked of the memory `call` has left
+/// together with the copies of the names.
+pub(crate) fn core_room(
+    core: &CoreRecord,
+    call: &mut dyn Crossing,
+) -> Result<Vec<(String, Value)>, String> {
+    let names: usize = core.fields.iter().map(|(name, _)| name.len()).sum();
+    let count = core.fields.len();
+    call.afford(core.class.len() + names + count * size_of::<(String, Value)>())?;
+    Ok(Vec::with_capacity(count))
 }
 
 /// The `list<u8>` of the byte string `value`, one [`Val`] per byte.
@@ -403,28 +445,32 @@ pub fn from_wit_with(ty: &NovisType, val: Val, call: &mut dyn Crossing) -> Resul
         (NovisType::Bytes, val) => Value::Bytes(call.take_bytes(val)?),
         (NovisType::Optional(_), Val::Option(None)) => Value::Null,
         (NovisType::Optional(inner), Val::Option(Some(val))) => from_wit_with(inner, *val, call)?,
-        (NovisType::List(item), Val::List(items)) => Value::Array(
-            (0_i64..)
-                .zip(items)
-                .map(|(at, val)| Ok((Key::Int(at), from_wit_with(item, val, call)?)))
-                .collect::<Result<_, String>>()?,
-        ),
-        (NovisType::Keyed(key, value), Val::List(items)) => Value::Array(
-            items
-                .into_iter()
-                .map(|item| match item {
-                    Val::Tuple(pair) => match <[Val; 2]>::try_from(pair) {
-                        Ok([k, v]) => Ok((key_from_wit(key, k)?, from_wit_with(value, v, call)?)),
-                        Err(pair) => Err(wit_mismatch(ty, &Val::Tuple(pair))),
-                    },
-                    other => Err(wit_mismatch(ty, &other)),
-                })
-                .collect::<Result<_, String>>()?,
-        ),
+        (NovisType::List(item), Val::List(items)) => {
+            let mut entries = room(items.len(), call)?;
+            for (at, val) in (0_i64..).zip(items) {
+                entries.push((Key::Int(at), from_wit_with(item, val, call)?));
+            }
+            Value::Array(entries)
+        }
+        (NovisType::Keyed(key, value), Val::List(items)) => {
+            let mut entries = room(items.len(), call)?;
+            for item in items {
+                let pair = match item {
+                    Val::Tuple(pair) => <[Val; 2]>::try_from(pair).map_err(Val::Tuple),
+                    other => Err(other),
+                };
+                let [k, v] = pair.map_err(|other| wit_mismatch(ty, &other))?;
+                entries.push((key_from_wit(key, k)?, from_wit_with(value, v, call)?));
+            }
+            Value::Array(entries)
+        }
         (NovisType::Shape(fields), val) => shape_from_wit(ty, fields, val, call)?,
         (NovisType::Enum { cases, .. }, Val::Enum(wit)) => {
             match cases.iter().find(|case| crate::kebab(case) == wit) {
-                Some(case) => Value::Case(case.clone()),
+                Some(case) => {
+                    call.afford(case.len())?;
+                    Value::Case(case.clone())
+                }
                 None => return Err(wit_mismatch(ty, &Val::Enum(wit))),
             }
         }
@@ -435,20 +481,17 @@ pub fn from_wit_with(ty: &NovisType, val: Val, call: &mut dyn Crossing) -> Resul
             }
         }
         (NovisType::Core(core), Val::Record(record)) if record.len() == core.fields.len() => {
+            let mut fields = core_room(core, call)?;
+            for ((name, ty), (_, val)) in core.fields.iter().zip(record) {
+                let value = match ty {
+                    NovisType::Bytes => Value::Bytes(list_to_bytes(val)?),
+                    ty => from_wit_with(ty, val, call)?,
+                };
+                fields.push(((*name).to_owned(), value));
+            }
             Value::Core {
                 class: core.class.to_owned(),
-                fields: core
-                    .fields
-                    .iter()
-                    .zip(record)
-                    .map(|((name, ty), (_, val))| {
-                        let value = match ty {
-                            NovisType::Bytes => Value::Bytes(list_to_bytes(val)?),
-                            ty => from_wit_with(ty, val, call)?,
-                        };
-                        Ok(((*name).to_owned(), value))
-                    })
-                    .collect::<Result<_, String>>()?,
+                fields,
             }
         }
         (ty, val) => return Err(wit_mismatch(ty, &val)),
@@ -467,7 +510,7 @@ fn shape_from_wit(
         Val::Record(record) if record.len() == fields.len() => record,
         other => return Err(wit_mismatch(ty, &other)),
     };
-    let mut entries = Vec::with_capacity(fields.len());
+    let mut entries = shape_room(fields, call)?;
     for ((name, optional, ty), (_, val)) in fields.iter().zip(record) {
         let value = match (optional, val) {
             (true, Val::Option(None)) => continue,
@@ -495,15 +538,57 @@ fn key_from_wit(ty: &NovisType, val: Val) -> Result<Key, String> {
         Value::Int(n) => Ok(Key::Int(n)),
         Value::String(s) => Ok(Key::String(s)),
         other => Err(format!(
-            "an array key is an `int` or a `string`, and the guest returned {other:?}"
+            "an array key is an `int` or a `string`, and the guest returned {}",
+            kind(&other)
         )),
     }
 }
 
-fn mismatch(ty: &NovisType, value: &Value) -> String {
-    format!("{value:?} is not a value of the type {ty:?}")
+/// The error for a Novis value that is not one of the type `ty`.
+pub(crate) fn mismatch(ty: &NovisType, value: &Value) -> String {
+    format!("{} is not a value of the type {ty:?}", kind(value))
 }
 
 fn wit_mismatch(ty: &NovisType, val: &Val) -> String {
-    format!("the WIT value {val:?} is not one the type {ty:?} crosses as")
+    format!(
+        "{} is not a WIT value the type {ty:?} crosses as",
+        wit_kind(val)
+    )
+}
+
+/// What `value` is, for an error. The value itself is never written: it may be as large as the
+/// request's memory, and it may be a secret.
+pub(crate) const fn kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "`null`",
+        Value::Bool(_) => "a `bool`",
+        Value::Int(_) => "an `int`",
+        Value::Uint(_) => "a `uint`",
+        Value::Float(_) => "a `float`",
+        Value::String(_) => "a `string`",
+        Value::Bytes(_) => "a `bytes`",
+        Value::Lent { .. } => "a byte source",
+        Value::Array(_) => "an array",
+        Value::Case(_) => "an enum case",
+        Value::Core { .. } | Value::Object(_) => "an object",
+        Value::Resource { .. } => "a resource",
+    }
+}
+
+/// [`kind`] for a WIT value.
+pub(crate) const fn wit_kind(val: &Val) -> &'static str {
+    match val {
+        Val::Bool(_) => "a `bool`",
+        Val::String(_) => "a `string`",
+        Val::List(_) => "a `list`",
+        Val::Record(_) => "a `record`",
+        Val::Tuple(_) => "a `tuple`",
+        Val::Variant(..) => "a `variant`",
+        Val::Enum(_) => "an `enum`",
+        Val::Option(_) => "an `option`",
+        Val::Result(_) => "a `result`",
+        Val::Flags(_) => "a `flags`",
+        Val::Resource(_) => "a resource",
+        _ => "a value of another type",
+    }
 }

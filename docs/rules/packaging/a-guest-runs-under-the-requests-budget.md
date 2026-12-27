@@ -10,8 +10,10 @@ time. A crossing is bounded by the hostcall fuel, which is what the request has 
 starts, and the call asks the request's memory after it lowers the arguments and again after it
 lifts the results. A request over its ceiling at either point ends at the memory limit. Each copy of
 an argument is asked for before it is made, because one text in many entries of an array is one copy
-per entry (`an_argument_that_crosses_stops_at_the_memory_limit`). So a 40 MiB
-result is 40 MiB of the request's memory, not 80. Only guest linear memory, which is mapped and not
+per entry (`an_argument_that_crosses_stops_at_the_memory_limit`). The conversion of a result asks before
+each list, shape and name it makes, because the guest's form of the result still exists beside it. The
+message of an `err` moves (`a_result_that_crosses_stops_at_the_memory_limit`). So a 40 MiB
+text is 40 MiB of the request's memory, not 80. Only guest linear memory, which is mapped and not
 allocated, is charged by hand. A
 host import that allocates a size the guest chose asks what the request has left before it allocates:
 random bytes, `as-bytes` on a lent file or a byte string, `as-string`, `key` with a text key, `append`

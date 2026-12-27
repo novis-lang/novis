@@ -760,7 +760,7 @@ fn a_guest_calling_exit_throws_extension_error_and_the_next_call_succeeds() {
     let (request, extension, _) = libc();
     let failure = ask(&request, &extension, "quit").expect_err("`exit` does not return");
     assert!(matches!(failure, Failure::Trap(_)), "{failure:?}");
-    let Outcome::Throw(class, message) = failure.outcome() else {
+    let Outcome::Throw(class, message) = failure.clone().outcome() else {
         panic!("`exit` is not a limit: {failure:?}");
     };
     assert_eq!(class, Class::Extension);

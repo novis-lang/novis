@@ -13775,6 +13775,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-ext/src/convert.rs",
+      "path": "the conversion of an extension's result asks the memory limit before each list, and the message of its error is moved",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::a_result_that_crosses_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",

@@ -160,7 +160,7 @@ fn bump(request: &Request, extension: &Extension) -> i64 {
 /// The failure of `method`, and what the program sees of it.
 fn failure(request: &Request, extension: &Extension, method: &str) -> (Failure, Outcome) {
     let failure = call(request, extension, method, &[]).expect_err("the call fails");
-    let outcome = failure.outcome();
+    let outcome = failure.clone().outcome();
     (failure, outcome)
 }
 
@@ -288,10 +288,10 @@ fn a_guest_past_the_request_memory_limit_ends_the_request_with_a_resource_limit_
     let out = call(&request, &extension, "grow", &[Val::U32(100)]);
     let failure = out.expect_err("the growth is past the limit");
     assert_eq!(failure, Failure::Limit(Limit::Memory));
+    let outcome = failure.outcome();
     assert!(
-        matches!(failure.outcome(), Outcome::Fatal(Limit::Memory, _)),
-        "{:?}",
-        failure.outcome()
+        matches!(outcome, Outcome::Fatal(Limit::Memory, _)),
+        "{outcome:?}"
     );
 }
 

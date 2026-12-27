@@ -46,7 +46,9 @@
 //! Every host byte a crossing allocates is counted once, by the request's allocator, as any other
 //! allocation of the request is. Nothing here measures a value a second time. The call asks
 //! [`Budget::memory_spent`] after it lowers the arguments and again after it lifts the results,
-//! and a request over its ceiling at either point is [`Limit::Memory`]. So a 40 MiB result is
+//! and a request over its ceiling at either point is [`Limit::Memory`]. The conversion of a
+//! result asks [`Budget::left`] before each list it makes, because the guest's form of the result
+//! still exists beside it. So a 40 MiB text is
 //! 40 MiB of the request's memory, and the request holds it until it drops it. A host import
 //! asks [`afford`] before it allocates a size the guest chose. Only guest linear memory, which
 //! is mapped and not allocated, goes through [`Budget::charge`]. A request with no memory limit
@@ -769,18 +771,21 @@ pub enum Outcome {
 
 impl Failure {
     /// What the program sees of this failure.
+    ///
+    /// The message of an export's `err` moves, because the request may have room for it only once.
     #[must_use]
-    pub fn outcome(&self) -> Outcome {
-        let class = match self {
-            Self::Limit(limit) => return Outcome::Fatal(*limit, self.to_string()),
-            Self::Error(Error::Invalid(_)) => Class::Logic,
-            Self::Error(Error::Parse(_)) => Class::Parse,
-            Self::Error(Error::Runtime(_)) => Class::Runtime,
+    pub fn outcome(self) -> Outcome {
+        match self {
+            Self::Limit(limit) => Outcome::Fatal(limit, Self::Limit(limit).to_string()),
+            Self::Error(Error::Invalid(message)) => Outcome::Throw(Class::Logic, message),
+            Self::Error(Error::Parse(message)) => Outcome::Throw(Class::Parse, message),
+            Self::Error(Error::Runtime(message)) => Outcome::Throw(Class::Runtime, message),
             // The loader refuses a manifest that does not match the exports, so a missing method
             // is a component the loader did not check, and that is the extension's fault.
-            Self::Trap(_) | Self::NoMethod(_) => Class::Extension,
-        };
-        Outcome::Throw(class, self.to_string())
+            other @ (Self::Trap(_) | Self::NoMethod(_)) => {
+                Outcome::Throw(Class::Extension, other.to_string())
+            }
+        }
     }
 }
 
@@ -1248,7 +1253,7 @@ impl Request {
                     };
                     convert::from_wit_with(&ty, val, &mut call)
                         .map(Some)
-                        .map_err(|err| at.crash(err))
+                        .map_err(|err| unconverted(call.store, err, at))
                 }
                 Err(results) => {
                     Err(at.crash(format!("it returned {} values, not one", results.len())))
@@ -1303,7 +1308,7 @@ impl Request {
             };
             out.into_value(&ty, &mut call)
                 .map(Some)
-                .map_err(|err| at.crash(err))
+                .map_err(|err| unconverted(call.store, err, at))
         };
         self.run(extension, declared, lower, lift).await
     }
@@ -1581,11 +1586,11 @@ impl Live {
     fn dynamic_results(results: Vec<Val>, at: At<'_>) -> Result<Vec<Val>, Failure> {
         match <[Val; 1]>::try_from(results) {
             Ok([Val::Result(Ok(value))]) => Ok(value.map(|value| vec![*value]).unwrap_or_default()),
-            Ok([Val::Result(Err(err))]) => Err(match err.as_deref() {
-                Some(Val::Variant(case, Some(message))) => match (case.as_str(), &**message) {
-                    ("invalid", Val::String(m)) => Failure::Error(Error::Invalid(m.clone())),
-                    ("parse", Val::String(m)) => Failure::Error(Error::Parse(m.clone())),
-                    ("runtime", Val::String(m)) => Failure::Error(Error::Runtime(m.clone())),
+            Ok([Val::Result(Err(err))]) => Err(match err.map(|err| *err) {
+                Some(Val::Variant(case, Some(message))) => match (case.as_str(), *message) {
+                    ("invalid", Val::String(m)) => Failure::Error(Error::Invalid(m)),
+                    ("parse", Val::String(m)) => Failure::Error(Error::Parse(m)),
+                    ("runtime", Val::String(m)) => Failure::Error(Error::Runtime(m)),
                     _ => at.crash("its error is not the world's `error` variant"),
                 },
                 _ => at.crash("its error is not the world's `error` variant"),
@@ -1639,9 +1644,20 @@ impl Crossing for Call<'_> {
             }
             val if !self.lends_bytes => convert::list_to_bytes(val),
             other => Err(format!(
-                "the extension returned {other:?} where a `bytes` is an `own<bytes>`"
+                "the extension returned {} where a `bytes` is an `own<bytes>`",
+                convert::wit_kind(&other)
             )),
         }
+    }
+
+    fn afford(&mut self, bytes: usize) -> Result<(), String> {
+        let guest = self.store.data_mut();
+        let short = |left| u64::try_from(bytes).map_or(true, |bytes| bytes > left);
+        if guest.budget.left().is_some_and(short) {
+            guest.reached = Some(Limit::Memory);
+            return Err("the result is larger than the request's memory".to_owned());
+        }
+        Ok(())
     }
 
     fn pass(&mut self, name: &str, id: u64) -> Result<Val, String> {
@@ -1684,6 +1700,15 @@ impl At<'_> {
             export: self.export.to_owned(),
             reason: reason.into(),
         })
+    }
+}
+
+/// The failure of a result that did not convert: the limit [`Crossing::afford`] recorded in
+/// `store`, or else the extension's fault, for the reason `err`.
+fn unconverted(store: &Store<Guest>, err: String, at: At<'_>) -> Failure {
+    match store.data().reached {
+        Some(limit) => Failure::Limit(limit),
+        None => at.crash(err),
     }
 }
 

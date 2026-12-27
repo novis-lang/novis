@@ -257,7 +257,10 @@ pub(crate) fn lend_bytes(
     value: Value,
 ) -> Result<Val, String> {
     if !matches!(value, Value::Bytes(_) | Value::Lent { .. }) {
-        return Err(format!("{value:?} is not a value of the type Bytes"));
+        return Err(crate::convert::mismatch(
+            &crate::types::NovisType::Bytes,
+            &value,
+        ));
     }
     let rep = store
         .data_mut()

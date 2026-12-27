@@ -29,7 +29,7 @@ use wasmtime::component::{Func, ResourceAny, Val};
 use wasmtime::{AsContextMut, Store};
 
 use crate::call::{Error, Guest};
-use crate::convert::{self, Crossing, Key, Value};
+use crate::convert::{self, Crossing, Key, Value, mismatch};
 use crate::types::{Field, NovisType};
 
 /// A built-in world whose exports this module calls typed, by the interface its manifest maps.
@@ -161,13 +161,11 @@ pub(crate) trait FromValue: Sized {
     fn from_entry(
         _: &NovisType,
         _: &NovisType,
-        key: Key,
+        _: Key,
         _: Value,
         _: &mut dyn Crossing,
     ) -> Result<Self, String> {
-        Err(format!(
-            "the array entry {key:?} is not a pair of a keyed array"
-        ))
+        Err("the array entry is not a pair of a keyed array".to_owned())
     }
 
     /// `bytes` as a list of this type. Only `u8` has it, so `Vec<u8>` takes a `bytes` value.
@@ -337,17 +335,20 @@ impl<T: IntoValue> IntoValue for Vec<T> {
             NovisType::Bytes => T::list_into_bytes(self)
                 .map(Value::Bytes)
                 .map_err(|_| back(ty, "a list that is not bytes")),
-            NovisType::List(item) => Ok(Value::Array(
-                (0_i64..)
-                    .zip(self)
-                    .map(|(at, value)| Ok((Key::Int(at), value.into_value(item, call)?)))
-                    .collect::<Result<_, String>>()?,
-            )),
-            NovisType::Keyed(key, value) => Ok(Value::Array(
-                self.into_iter()
-                    .map(|entry| entry.into_entry(key, value, call))
-                    .collect::<Result<_, String>>()?,
-            )),
+            NovisType::List(item) => {
+                let mut entries = convert::room(self.len(), call)?;
+                for (at, value) in (0_i64..).zip(self) {
+                    entries.push((Key::Int(at), value.into_value(item, call)?));
+                }
+                Ok(Value::Array(entries))
+            }
+            NovisType::Keyed(key, value) => {
+                let mut entries = convert::room(self.len(), call)?;
+                for entry in self {
+                    entries.push(entry.into_entry(key, value, call)?);
+                }
+                Ok(Value::Array(entries))
+            }
             ty => Err(back(ty, "a list")),
         }
     }
@@ -428,7 +429,8 @@ impl<K: IntoValue, V: IntoValue> IntoValue for (K, V) {
             Value::String(s) => Key::String(s),
             other => {
                 return Err(format!(
-                    "an array key is an `int` or a `string`, and the guest returned {other:?}"
+                    "an array key is an `int` or a `string`, and the guest returned {}",
+                    convert::kind(&other)
                 ));
             }
         };
@@ -450,7 +452,10 @@ impl FromValue for ResourceAny {
         };
         match val {
             Val::Resource(resource) => Ok(resource),
-            val => Err(format!("the call crossed {val:?}, which is not a handle")),
+            val => Err(format!(
+                "the call crossed {}, which is not a handle",
+                convert::wit_kind(&val)
+            )),
         }
     }
 }
@@ -621,21 +626,30 @@ pub(crate) fn enum_case<'t>(ty: &'t NovisType, value: &Value) -> Result<&'t str,
         Value::Int(number) => usize::try_from(*number).ok().and_then(|at| cases.get(at)),
         _ => None,
     };
-    found
-        .map(String::as_str)
-        .ok_or_else(|| format!("{value:?} is not a case of the enum `{name}`"))
+    found.map(String::as_str).ok_or_else(|| {
+        format!(
+            "{} is not a case of the enum `{name}`",
+            convert::kind(value)
+        )
+    })
 }
 
-/// The Novis value of the generated enum case `rust`, where the manifest's type is `ty`.
-pub(crate) fn enum_value(ty: &NovisType, rust: &str) -> Result<Value, String> {
-    match ty {
-        NovisType::Enum { cases, .. } => cases
-            .iter()
-            .find(|case| same_name(case, rust))
-            .map(|case| Value::Case(case.clone()))
-            .ok_or_else(|| back(ty, rust)),
-        ty => Err(back(ty, rust)),
-    }
+/// The Novis value of the generated enum case `rust`, where the manifest's type is `ty`, with the
+/// copy of its name asked of the memory `call` has left.
+pub(crate) fn enum_value(
+    ty: &NovisType,
+    rust: &str,
+    call: &mut dyn Crossing,
+) -> Result<Value, String> {
+    let NovisType::Enum { cases, .. } = ty else {
+        return Err(back(ty, rust));
+    };
+    let case = cases
+        .iter()
+        .find(|case| same_name(case, rust))
+        .ok_or_else(|| back(ty, rust))?;
+    call.afford(case.len())?;
+    Ok(Value::Case(case.clone()))
 }
 
 /// The case of the closed union `ty` the array of `entries` is a value of, and its shape.
@@ -686,11 +700,6 @@ fn kebab(name: &str) -> impl Iterator<Item = char> + '_ {
     })
 }
 
-/// The error for a Novis value that is not one of the type `ty`.
-pub(crate) fn mismatch(ty: &NovisType, value: &Value) -> String {
-    format!("{value:?} is not a value of the type {ty:?}")
-}
-
 /// The error for a result the guest returned that the type `ty` does not describe.
 pub(crate) fn back(ty: &NovisType, what: &str) -> String {
     format!("the guest's {what} is not one the type {ty:?} crosses as")
@@ -731,7 +740,7 @@ macro_rules! records {
                 call: &mut dyn $crate::convert::Crossing,
             ) -> Result<$crate::convert::Value, String> {
                 let mut at = fields.iter();
-                let mut entries = Vec::with_capacity(fields.len());
+                let mut entries = $crate::convert::shape_room(fields, call)?;
                 $($crate::typed::put(at.next(), &mut entries, stringify!($field), self.$field, call)?;)*
                 Ok($crate::convert::Value::Array(entries))
             }
@@ -747,7 +756,7 @@ macro_rules! records {
                     ($crate::types::NovisType::Shape(fields), $crate::convert::Value::Array(entries)) => {
                         $crate::typed::Shape::from_shape(fields, entries, call)
                     }
-                    (ty, value) => Err($crate::typed::mismatch(ty, &value)),
+                    (ty, value) => Err($crate::convert::mismatch(ty, &value)),
                 }
             }
         }
@@ -782,7 +791,7 @@ macro_rules! enums {
                 $(if $crate::typed::same_name(case, stringify!($case)) {
                     return Ok(Self::$case);
                 })*
-                Err($crate::typed::mismatch(ty, &value))
+                Err($crate::convert::mismatch(ty, &value))
             }
         }
 
@@ -790,11 +799,11 @@ macro_rules! enums {
             fn into_value(
                 self,
                 ty: &$crate::types::NovisType,
-                _: &mut dyn $crate::convert::Crossing,
+                call: &mut dyn $crate::convert::Crossing,
             ) -> Result<$crate::convert::Value, String> {
                 $crate::typed::enum_value(ty, match self {
                     $(Self::$case => stringify!($case),)*
-                })
+                }, call)
             }
         }
     )*};
@@ -812,7 +821,7 @@ macro_rules! variants {
             ) -> Result<Self, String> {
                 let entries = match value {
                     $crate::convert::Value::Array(entries) => entries,
-                    value => return Err($crate::typed::mismatch(ty, &value)),
+                    value => return Err($crate::convert::mismatch(ty, &value)),
                 };
                 let (case, fields) = $crate::typed::union_case(ty, &entries)?;
                 $(if $crate::typed::same_name(case, stringify!($case)) {
@@ -862,7 +871,7 @@ macro_rules! cores {
                             )?,)*
                         })
                     }
-                    (ty, value) => Err($crate::typed::mismatch(ty, &value)),
+                    (ty, value) => Err($crate::convert::mismatch(ty, &value)),
                 }
             }
         }
@@ -877,7 +886,7 @@ macro_rules! cores {
                     return Err($crate::typed::back(ty, stringify!($ty)));
                 };
                 let mut at = core.fields.iter();
-                let mut fields = Vec::with_capacity(core.fields.len());
+                let mut fields = $crate::convert::core_room(core, call)?;
                 $(fields.push($crate::typed::core_put(
                     at.next(), stringify!($field), self.$field, call,
                 )?);)*

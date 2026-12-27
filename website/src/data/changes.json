@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/nvs-ext-new-and-nvs-ext-build",
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "The result of an extension method now checks the `memory` limit before Novis converts each list in it. Before, a method that returned a long list or a long error text could make a request use several times its limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Db\\Connection::query",
         "Core\\Db::connect"
