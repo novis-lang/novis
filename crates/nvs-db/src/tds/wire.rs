@@ -176,7 +176,7 @@ impl<S: Read + Write> Wire<S> {
     ///
     /// Whatever the stream reported.
     pub fn send(&mut self, kind: PacketType, status: Status, payload: &[u8]) -> io::Result<()> {
-        let mut out = Vec::with_capacity(payload.len() + HEADER);
+        let mut out = Vec::with_capacity(self.codec.framed_len(payload.len()));
         self.codec.encode(kind, status, payload, &mut out);
         self.stalled = false;
         self.stream.write_all(&out)?;

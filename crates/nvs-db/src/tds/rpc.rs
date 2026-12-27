@@ -167,7 +167,9 @@ pub fn sp_prepexec_request(
     descriptor: u64,
 ) -> io::Result<Vec<u8>> {
     let bound = bind(params)?;
-    prepexec_request(sql, &bound, declarations(&bound).as_deref(), descriptor)
+    let declared = declarations(&bound);
+    let room = request_room(sql, params);
+    prepexec_request(sql, &bound, declared.as_deref(), descriptor, room)
 }
 
 /// One bound value in the form it goes out in, which is the one question
@@ -234,14 +236,16 @@ pub(super) fn rpc_header(proc_id: u16, descriptor: u64) -> Vec<u8> {
 
 /// [`sp_prepexec_request`] over values already bound and a declaration already
 /// derived, which is what [`start_statement`] is holding by the time it knows
-/// this is the shape to send.
+/// this is the shape to send. `room` is [`request_room`]'s.
 pub(super) fn prepexec_request(
     sql: &str,
     bound: &[Option<Bound>],
     declared: Option<&str>,
     descriptor: u64,
+    room: usize,
 ) -> io::Result<Vec<u8>> {
     let mut out = rpc_header(PROC_SP_PREPEXEC, descriptor);
+    out.reserve_exact(room);
     // `@handle`, sent null and by reference: the server allocates the plan and
     // writes the number back in the `RETURNVALUE` [`TdsRows::returned`] keeps.
     int_param(&mut out, true, None);
@@ -259,7 +263,8 @@ pub(super) fn prepexec_request(
 /// of what a hit buys on this protocol — a four-byte handle where the first
 /// execution carried the statement. The declaration the plan was compiled
 /// against is therefore not this call's to change, which is why
-/// [`TdsPlan::declared`] is compared before one is sent.
+/// [`TdsPlan::declared`] is compared before one is sent. `room` is
+/// [`request_room`]'s.
 ///
 /// # Errors
 ///
@@ -268,8 +273,10 @@ pub(super) fn execute_request(
     handle: i32,
     bound: &[Option<Bound>],
     descriptor: u64,
+    room: usize,
 ) -> io::Result<Vec<u8>> {
     let mut out = rpc_header(PROC_SP_EXECUTE, descriptor);
+    out.reserve_exact(room);
     // By value rather than by reference: this one is read and never written
     // back, so there is nothing for the server to return.
     int_param(&mut out, false, Some(handle));
@@ -351,7 +358,37 @@ pub(super) fn text_of(value: &[u8], marker: usize) -> io::Result<&str> {
 
 /// Text as UCS-2LE, which is the one form TDS carries a character value in.
 pub(super) fn ucs2_of(text: &str) -> Vec<u8> {
-    text.encode_utf16().flat_map(u16::to_le_bytes).collect()
+    let mut out = Vec::with_capacity(ucs2_len(text.as_bytes()));
+    for unit in text.encode_utf16() {
+        out.extend_from_slice(&unit.to_le_bytes());
+    }
+    out
+}
+
+/// The length of UTF-8 `text` as UCS-2: two bytes per character, and four for
+/// one past `U+FFFF`, whose UTF-8 form starts at `0xF0`.
+pub(super) fn ucs2_len(text: &[u8]) -> usize {
+    let units = |byte: &u8| usize::from(byte & 0xC0 != 0x80) + usize::from(*byte >= 0xF0);
+    text.iter().map(units).sum::<usize>().saturating_mul(2)
+}
+
+/// The room for the request that runs `sql` with `params`, whichever of the two
+/// requests it is. It has no growth to do in it.
+pub(super) fn request_room(sql: &str, params: &[Option<&[u8]>]) -> usize {
+    /// More than a value's declaration as UCS-2 and its header in the request
+    /// together, and more than its [`Bound`], its declaration and the copy of
+    /// that together. The header of the request takes less than one too.
+    const PER_VALUE: usize = 128;
+
+    let text = ucs2_len(sql.as_bytes()).saturating_add(PER_VALUE);
+    params.iter().fold(text, |room, value| {
+        let length = match value {
+            None => 0,
+            Some([BINARY_MARK, octets @ ..]) => octets.len(),
+            Some(text) => ucs2_len(text),
+        };
+        room.saturating_add(length).saturating_add(PER_VALUE)
+    })
 }
 
 /// Whether a text value needs the `MAX` form — the one decision `@params` and

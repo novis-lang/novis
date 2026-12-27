@@ -10,6 +10,18 @@
         "Core\\Db\\Connection::executeMany",
         "Core\\Db\\Connection::queryEach"
       ],
+      "text": "A statement for PostgreSQL, MySQL, MariaDB or SQL Server now checks the `memory` limit before it builds the message for the server. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Connection::execute",
+        "Core\\Db\\Connection::executeMany",
+        "Core\\Db\\Connection::queryEach"
+      ],
       "text": "A database statement now checks the `memory` limit before it copies its bound values. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
     },
     {

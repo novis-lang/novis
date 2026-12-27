@@ -104,6 +104,7 @@ use nvs_host::net::NvsTcp;
 use nvs_host::tls::{CallPolicy, NvsTls};
 use nvs_runtime::{Decimal, NvsStr, OwnedValue, Tag, Value};
 
+use crate::conn::afford_statement;
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Isolation, ServerError, State, TdsConn,
     is_socket_host, written_value,

@@ -136,6 +136,7 @@ use postgres_protocol::authentication::sasl::{ChannelBinding, ScramSha256};
 use postgres_protocol::message::{backend, frontend};
 use postgres_protocol::{IsNull, Oid};
 
+use crate::conn::afford_statement;
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, PgConn, ServerError, State,
     written_value,
@@ -3318,9 +3319,9 @@ fn open_portal<S: Read + Write>(
     // The arity is the parameter count, which `rule:core-classes/db-parameters`'s `inList` expansion
     // has already moved by the time the SQL reaches here.
     let arity = params.len();
+    let mut out = message_buffer(sql, &[params])?;
     let prepared = cache.prepare(sql, arity);
 
-    let mut out = BytesMut::new();
     match &prepared {
         // The server has it: no `Parse`, and the batch is four messages.
         Prepared::Hit(_) => {}
@@ -3419,6 +3420,33 @@ fn open_portal<S: Read + Write>(
     })
 }
 
+/// The buffer for the messages that run `sql` once per set of `sets`, with room
+/// for all of them, asked of the request's memory limit first.
+///
+/// The room is the text, each value with its length, and [`FRAMING`] once for
+/// the parse and once per set. So the buffer never grows. **Cost:** one
+/// addition per value.
+///
+/// # Errors
+///
+/// [`afford_statement`]'s.
+fn message_buffer(sql: &str, sets: &[&[Option<&[u8]>]]) -> io::Result<BytesMut> {
+    /// More than the fixed fields of a `Close` and a `Parse`, or of a `Bind`, a
+    /// `Describe`, an `Execute` and a `Sync`, with the statement's name.
+    const FRAMING: usize = 128;
+
+    let mut room = sql.len().saturating_add(FRAMING);
+    for set in sets {
+        room = room.saturating_add(FRAMING);
+        for value in *set {
+            let length = value.map_or(0, <[u8]>::len);
+            room = room.saturating_add(length).saturating_add(size_of::<i32>());
+        }
+    }
+    afford_statement(room)?;
+    Ok(BytesMut::with_capacity(room))
+}
+
 /// [`open_portal`] with the read state lent out beside a borrow of the
 /// connection: the shape every buffered member of `rule:core-classes/db-statement-members` wants, and the
 /// one `Core\Db\Connection::queryEach` is the single caller that cannot use.
@@ -3514,9 +3542,9 @@ fn execute_many<S: Read + Write>(
         ));
     }
 
+    let mut out = message_buffer(sql, sets)?;
     let prepared = cache.prepare(sql, arity);
 
-    let mut out = BytesMut::new();
     match &prepared {
         Prepared::Hit(_) => {}
         Prepared::Miss { name, evicted } => {
@@ -4947,6 +4975,40 @@ mod tests {
             panic!("the frame did not arrive");
         };
         assert!(data.data()[..] == body[..], "the bytes changed");
+    }
+
+    /// The message of a statement is a copy of every value it binds, and a batch's is a copy of
+    /// all of its sets. The memory limit is asked for the whole message before it is built.
+    #[test]
+    fn the_message_of_a_statement_stops_at_the_memory_limit() {
+        let long = vec![b'v'; crate::limit::LONG];
+        let one: [Option<&[u8]>; 1] = [Some(&long)];
+        let many = vec![Some(&b"7"[..]); 60_000];
+        let mut past = Vec::new();
+        for params in [&one[..], &many[..]] {
+            let answer = one_statement(Vec::new());
+            past.push(crate::limit::most_past_the_limit(
+                &answer,
+                |server, state| {
+                    let mut wire = Wire::new(server);
+                    start_statement(&mut wire, state, &mut no_cache(), "select $1", params)
+                        .map(drop)
+                },
+            ));
+        }
+        let answer = many_answer(&[Some("INSERT 0 1"); 3]);
+        past.push(crate::limit::most_past_the_limit(
+            &answer,
+            |server, state| {
+                let mut wire = Wire::new(server);
+                let sets = [&one[..], &one[..], &one[..]];
+                execute_many(&mut wire, state, &mut no_cache(), "insert $1", &sets).map(drop)
+            },
+        ));
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A row's columns are read in order from where the last one ended, and

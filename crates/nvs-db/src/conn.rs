@@ -453,6 +453,26 @@ pub enum State {
     Poisoned,
 }
 
+/// Asks the request's memory limit for `bytes`, all of the copies that a wire
+/// driver makes of one statement and the values it binds.
+///
+/// A driver asks before it builds anything, so a refused statement has sent
+/// nothing and its connection stays idle.
+///
+/// # Errors
+///
+/// `OutOfMemory` when the request cannot afford them. The breach is recorded,
+/// so the request ends at its next poll.
+pub(crate) fn afford_statement(bytes: usize) -> std::io::Result<()> {
+    if nvs_runtime::budget::affords(bytes) {
+        return Ok(());
+    }
+    Err(std::io::Error::new(
+        std::io::ErrorKind::OutOfMemory,
+        format!("a statement needs {bytes} bytes to send, more than the request's memory limit"),
+    ))
+}
+
 impl State {
     /// Whether a new statement may be written on a connection in this state.
     ///

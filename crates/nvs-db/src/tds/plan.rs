@@ -85,6 +85,12 @@ pub(crate) fn open_result<S: Read + Write>(
     // and never `params` — `crate::span`'s module doc owns why that is a
     // signature rather than a rule.
     let span = QuerySpan::opened(Driver::SqlServer, sql);
+    // The bound values and the request are there at once, and then the request
+    // and its packets, so the ask is for two copies. The last copy of `sql` is
+    // the plan's.
+    let room = request_room(sql, params);
+    let framed = wire.framing().framed_len(room);
+    afford_statement(room.saturating_add(framed).saturating_add(sql.len()))?;
     let bound = bind(params)?;
     let declared = declarations(&bound);
     let declared: Rc<str> = Rc::from(declared.as_deref().unwrap_or_default());
@@ -98,7 +104,8 @@ pub(crate) fn open_result<S: Read + Write>(
     let mut stale = None;
     match cache.lookup(sql, params.len()) {
         Some(plan) if plan.declared == declared => {
-            let request = execute_request(plan.handle, &bound, descriptor)?;
+            let request = execute_request(plan.handle, &bound, descriptor, room)?;
+            drop(bound);
             send_request(wire, state, PacketType::Rpc, Status::NORMAL, &request)?;
             return read_shape(wire, state, None, span, None);
         }
@@ -115,7 +122,9 @@ pub(crate) fn open_result<S: Read + Write>(
 
     // Built before anything is written, so a value this driver will not send
     // costs neither an eviction nor a byte on the wire.
-    let request = prepexec_request(sql, &bound, cache_declaration(&declared), descriptor)?;
+    let markers = cache_declaration(&declared);
+    let request = prepexec_request(sql, &bound, markers, descriptor, room)?;
+    drop(bound);
     if let Some(handle) = stale.or_else(|| cache.make_room().map(|plan| plan.handle)) {
         send_request(
             wire,
@@ -231,7 +240,9 @@ pub fn execute_many<S: Read + Write>(
         match execute_one(wire, state, cache, sql, set) {
             Ok(count) => affected += count,
             Err(e) => {
-                if state.get() == State::Poisoned {
+                // A request past its memory limit is over, so the later sets do
+                // not run either.
+                if state.get() == State::Poisoned || e.kind() == io::ErrorKind::OutOfMemory {
                     return Err(e);
                 }
                 refused.get_or_insert(e);
@@ -1074,6 +1085,50 @@ mod tests {
             flushed(&wire.peer().sent).len(),
             3,
             "the sets that disagree are refused before the first of them is written"
+        );
+    }
+
+    /// A statement copies every value it binds: a text as UCS-2, then the request, and then its
+    /// packets. The memory limit is asked for all of it before the first copy, and a batch ends
+    /// at the set that does not fit.
+    #[test]
+    fn the_request_of_a_statement_stops_at_the_memory_limit() {
+        let ascii = vec![b'v'; crate::limit::LONG];
+        let wide = "\u{20ac}".repeat(crate::limit::LONG / 3);
+        let mut octets = ascii.clone();
+        octets[0] = BINARY_MARK;
+        let many = vec![Some(&b"7"[..]); 60_000];
+        let message = |payload: &[u8]| packet(PacketType::TabularResult, Status::EOM, 1, payload);
+        let prepared = message(&prepexec_answer(9));
+        let executed = message(&done_token(DONE_COUNT, 1));
+        let mut past = Vec::new();
+        for params in [
+            &[Some(&ascii[..])][..],
+            &[Some(wide.as_bytes())][..],
+            &[Some(&octets[..])][..],
+            &many[..],
+        ] {
+            past.push(crate::limit::most_past_the_limit(
+                &prepared,
+                |server, state| {
+                    let mut wire = Wire::new(server);
+                    execute_one(&mut wire, state, &mut plans(2), "select @p1", params).map(drop)
+                },
+            ));
+        }
+        let batch = [&prepared[..], &executed[..], &executed[..]].concat();
+        past.push(crate::limit::most_past_the_limit(
+            &batch,
+            |server, state| {
+                let mut wire = Wire::new(server);
+                let one = [Some(&ascii[..])];
+                let sets = [&one[..], &one[..], &one[..]];
+                execute_many(&mut wire, state, &mut plans(2), "insert @p1", &sets).map(drop)
+            },
+        ));
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

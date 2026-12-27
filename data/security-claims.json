@@ -13652,6 +13652,33 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/mysql.rs",
+      "path": "the packets that MySQL and MariaDB get for a statement or a window of a batch are counted against the memory limit before the first copy of a value",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/mysql.rs::the_packet_of_a_statement_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/pg.rs",
+      "path": "the message that PostgreSQL gets for a statement or a whole batch is counted against the memory limit before it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/pg.rs::the_message_of_a_statement_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-db/src/tds/plan.rs",
+      "path": "the request that SQL Server gets for a statement, with its values as UCS-2 and its packets, is counted against the memory limit before the first copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/tds/plan.rs::the_request_of_a_statement_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",

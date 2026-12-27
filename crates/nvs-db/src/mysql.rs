@@ -178,6 +178,7 @@ use nvs_host::net::NvsUnix;
 use nvs_host::tls::{CallPolicy, NvsTls, Upgrade, not_offered};
 use nvs_runtime::{Decimal, NotDecimal, NvsStr, OwnedValue, Tag, Value};
 
+use crate::conn::afford_statement;
 use crate::conn::{
     BlockError, ColumnType, DbErrorKind, Driver, Endpoint, Isolation, MySqlConn, ServerError,
     State, written_value,
@@ -2669,7 +2670,8 @@ pub(crate) fn prepare<S: Read + Write>(
     capabilities: CapabilityFlags,
     sql: &str,
 ) -> io::Result<Prepared> {
-    let mut payload = vec![COM_STMT_PREPARE];
+    let mut payload = Vec::with_capacity(1 + sql.len());
+    payload.push(COM_STMT_PREPARE);
     payload.extend_from_slice(sql.as_bytes());
     // Every command starts a new packet sequence, and a stale counter is a wire
     // the codec cannot find a boundary in.
@@ -2775,9 +2777,44 @@ fn execute_payload(stmt: Prepared, params: &[Option<&[u8]>]) -> io::Result<Vec<u
              a parameter in pieces",
         ));
     }
-    let mut payload = Vec::new();
+    let mut payload = Vec::with_capacity(payload_room(params));
     request.serialize(&mut payload);
     Ok(payload)
+}
+
+/// The room for the `COM_STMT_EXECUTE` payload of `params`, and as much as its
+/// [`MyValue`] copies take: each value, and a fixed part per value.
+fn payload_room(params: &[Option<&[u8]>]) -> usize {
+    /// More than a [`MyValue`] and the reference to it, and more than a value's
+    /// type, its length prefix and its bit in the null bitmap.
+    const PER_VALUE: usize = 64;
+
+    params.iter().fold(PER_VALUE, |room, value| {
+        room.saturating_add(value.map_or(0, <[u8]>::len))
+            .saturating_add(PER_VALUE)
+    })
+}
+
+/// Asks the request's memory limit for the packets that run `sql` over `sets`.
+///
+/// At most two copies are there at once: the values and the payload, or the
+/// payload and its framed packet. The prepare has two copies of `sql`, and both
+/// are gone before the first value is copied. A batch has one window of
+/// payloads at a time, which is [`BATCH_WINDOW`] bytes and one set more at
+/// most. **Cost:** one addition per value.
+///
+/// # Errors
+///
+/// [`afford_statement`]'s.
+fn afford_packets(sql: &str, sets: &[&[Option<&[u8]>]]) -> io::Result<()> {
+    let (mut all, mut largest) = (0_usize, 0_usize);
+    for set in sets {
+        let room = payload_room(set);
+        all = all.saturating_add(room);
+        largest = largest.max(room);
+    }
+    let window = all.min(largest.saturating_add(BATCH_WINDOW));
+    afford_statement(window.max(sql.len()).saturating_mul(2))
 }
 
 /// `rule:core-classes/db-one-api`'s cache in front of [`prepare`]: the statement this connection is
@@ -2870,6 +2907,7 @@ pub(crate) fn open_result<S: Read + Write>(
     if !state.get().may_start_statement() {
         return Err(crate::pg::second_statement(state));
     }
+    afford_packets(sql, &[params])?;
 
     // `rule:observability/a-query-is-a-trace-event`'s span, opened before the prepare rather than around the
     // execute alone: `rule:core-classes/db-one-api` says a statement's first run
@@ -3041,6 +3079,7 @@ pub(crate) fn execute_many<S: Read + Write>(
         ));
     }
 
+    afford_packets(sql, sets)?;
     state.set(State::Executing);
     let stmt = match cached_statement(wire, capabilities, cache, sql, arity) {
         Ok(stmt) => stmt,
@@ -8524,6 +8563,56 @@ mod tests {
             state.get(),
             State::Idle,
             "a batch that ended leaves the connection reusable"
+        );
+    }
+
+    /// The packet of a statement copies every value it binds twice: into the command and into
+    /// the framed packet. The memory limit is asked for both copies before the first one.
+    #[test]
+    fn the_packet_of_a_statement_stops_at_the_memory_limit() {
+        let long = vec![b'v'; crate::limit::LONG];
+        let one: [Option<&[u8]>; 1] = [Some(&long)];
+        let many = vec![Some(&b"7"[..]); 60_000];
+        let prepared = |count: u16| {
+            let mut answer = packet(1, &prepare_ok(21, 0, count));
+            let mut id = 1_u8;
+            for _ in 0..count {
+                id = id.wrapping_add(1);
+                answer.extend_from_slice(&packet(id, &column_def("a")));
+            }
+            answer
+        };
+        let mut past = Vec::new();
+        for (count, params) in [(1, &one[..]), (60_000, &many[..])] {
+            let mut answer = prepared(count);
+            answer.extend_from_slice(&packet(1, &ok_packet(1, 0)));
+            past.push(crate::limit::most_past_the_limit(
+                &answer,
+                |server, state| {
+                    let mut wire = Wire::new(server);
+                    let mut cache = sized_cache(2);
+                    let caps = CLIENT_CAPABILITIES;
+                    open_result(&mut wire, state, caps, &mut cache, "select ?", params).map(drop)
+                },
+            ));
+        }
+        let mut answer = prepared(1);
+        for _ in 0..3 {
+            answer.extend_from_slice(&packet(1, &ok_packet(1, 0)));
+        }
+        past.push(crate::limit::most_past_the_limit(
+            &answer,
+            |server, state| {
+                let mut wire = Wire::new(server);
+                let mut cache = sized_cache(2);
+                let caps = CLIENT_CAPABILITIES;
+                let sets = [&one[..], &one[..], &one[..]];
+                execute_many(&mut wire, state, caps, &mut cache, "insert ?", &sets).map(drop)
+            },
+        ));
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

@@ -178,6 +178,8 @@ pub mod ddl;
 pub mod direct;
 #[doc(hidden)]
 pub mod fuzz;
+#[cfg(test)]
+mod limit;
 pub mod maria;
 pub mod matrix;
 pub mod mysql;

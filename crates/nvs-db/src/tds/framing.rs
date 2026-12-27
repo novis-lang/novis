@@ -232,6 +232,14 @@ impl Codec {
         Ok(())
     }
 
+    /// The bytes that [`Self::encode`] appends for a payload of `length` bytes.
+    #[must_use]
+    pub fn framed_len(self, length: usize) -> usize {
+        let limit = usize::from(self.packet_size) - HEADER;
+        let packets = length.div_ceil(limit).max(1);
+        length.saturating_add(packets.saturating_mul(HEADER))
+    }
+
     /// Appends `payload` to `out` as one whole message: as many packets as the
     /// packet size needs, headers and all.
     ///
