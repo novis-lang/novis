@@ -231,6 +231,9 @@ job with more failures its oldest errors. `rule:concurrency/attempts-are-finite-
 the cookies past it, because a hidden second `__Host-` cookie would then count as the only one, and an ask of the memory limit, because the server's CSRF check reads a cookie before
 the request has a limit. It costs a program that reads many names of such a head one walk per name.
 
+**The user restarts the WSL distro.** When `novis-test` gives I/O errors, the user quits Docker Desktop and runs `wsl --shutdown`, and
+keeps about 30 GB free on C: for the build. No session stops the distro. Until it works, sessions do work that needs no Linux.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -2023,18 +2026,38 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - Not run: every other test of `nvs-ext`, `nvs-db` and `nvs-cli`, and the conformance corpus. A test of a third-party extension with a memory limit and a returned list may be red, because such a list has a quarter of the fuel or less. So may a case that expects `kind` to be `null`, or the old text, for a syntax error of SQLite. None is known.
 - The stamps of `Core\Db\Connection::query` were not looked at.
 
-## Handoff
+**The flood of WebSockets and event streams, the texts in UTF-16 of an extension, and the read buffer of a socket.** The flood ran on
+Linux in a cgroup of 512 MB, as § *Handoff* says. Not run since the changes: the integration tests of `nvs-ext`, whose five helpers got
+the field `wide_text`, the conformance cases of extensions, and the tests of `nvs-server` that are not named here. Run by name and
+green: `a_result_that_crosses_stops_at_the_memory_limit`, `a_text_that_is_not_utf8_is_found_in_any_function_of_a_component`,
+`an_open_socket_holds_one_small_input_buffer`, `a_flood_of_open_connections_leaves_room_for_requests`, the two tests of `max_frame` and
+`max_message`, and `a_received_message_stops_at_the_memory_limit_before_it_is_copied`. None is expected to be red.
 
-### State
+**The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran in WSL on a release build, 9,500 openings per
+run, and each run ended with `oom_kill 0` and the server up:
 
-**Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
+| Run | Open at the end | Peak | With the read buffer of 128 KiB |
+|---|---|---|---|
+| `socket` | 3,375 | 352 MiB | 2,181 open, 366 MiB |
+| `socket`, 2,500 calls deep | 1,621 | 356 MiB | 1,707 open, 368 MiB |
+| `sse` | 2,920 | 404 MiB | 2,934 open, 405 MiB |
 
-**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. Five sessions looked once each and did not stop the distro. A command gives `getpwuid(1000) failed 5`. Decision d41 asks the user who restarts it, and it is open.
+The server refused the other openings with a `503` or a close. Most of those closes were read as an ended connection, so the script
+counted the code `1013` only a few times. The frames of native helpers below the deepest compiled one are still not counted.
+
+**A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`). It was 128 KiB, and each read wrote zeros
+over all of it. The new test was red at 131,160 bytes. A message of 8 MiB takes up to 512 reads now, by reading. Its time was not
+measured.
+
+**A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`,
+and `WIDE_TEXT`, `lifted.rs`). It passed the limit by 3.3 MB. The loader finds the encoding, and the fuel of such an extension is
+always divided by at least five, for its imports too. A refusal of such components was declined, because their extensions are correct.
+
+**WSL works again, and no session stops it.** The user answered d41: the user restarts it. No decision is open.
 
 **The result of an extension asks the memory limit before each list, shape and name of it is converted, and the message of an extension's error is moved** (`Crossing::afford`, `crates/nvs-ext/src/convert.rs`, and `Failure::outcome`, `crates/nvs-ext/src/call.rs`). A list of 131,072 entries passed the limit by 13.2 MB, and an error text of 4 MiB by 3.3 MB. They are under 256 KiB now. An error about a value of the wrong type names its kind and never writes the value.
 
-- wasmtime's own form of a result is bounded too. A dynamic call divides its fuel by the most host bytes that one unit stands for in the result's type (`crates/nvs-ext/src/lifted.rs`). Before, a list of 65,536 records passed the limit by 12.9 MB. What is left is the first item of `### Next` that needs no Linux.
-- The tests of `nvs-ext` were built by clippy and did not run, and neither did the conformance cases of extensions. `crates/nvs-ext/tests/failure.rs` changed with `outcome`, which takes the failure now. None is expected to be red.
+- wasmtime's own form of a result is bounded too. A dynamic call divides its fuel by the most host bytes that one unit stands for in the result's type (`crates/nvs-ext/src/lifted.rs`). Before, a list of 65,536 records passed the limit by 12.9 MB. - The tests of `nvs-ext` were built by clippy and did not run, and neither did the conformance cases of extensions. `crates/nvs-ext/tests/failure.rs` changed with `outcome`, which takes the failure now. None is expected to be red.
 
 **A syntax error of SQLite has its kind and its code, and the message has no whole statement** (`server_error`, `crates/nvs-db/src/sqlite.rs`). `rusqlite` gives another error where the engine knows the place, and its text had the whole SQL. It is judged a bug and no hole, because the program chooses the SQL, so its entry has no vector. `rusqlite` itself still copies the statement once into its error.
 
@@ -2054,6 +2077,20 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 `Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`). The arms of MySQL, MariaDB and SQL Server have the same call as PostgreSQL's and did not run.
 
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
+- **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
+- **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
+  `crates/nvs-ext/src/section.rs`).
+
+The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
+The fixes of the sessions before are there too.
+
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It has 181 now, and none names the entry of the unknown member name. The new one was not looked for. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
@@ -2068,26 +2105,18 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: run the flood on the new code.** Start at `crates/nvs-server/src/admit.rs:342` (`Admission::a_connection_fits`) and `crates/nvs-runtime/src/ctx/safepoint.rs:42` (`Ctx::count_stack_below`). Both fixes, their tests, rules, register rows and the entry are done.
-  - Look first whether WSL works: `wsl.exe -d novis-test -- id`. While it gives an I/O error, take the next item, which needs no Linux. Do not stop the distro while Docker Desktop uses it, unless the user's answer allows it. `df -h /c` must show about 30 GB free before the build.
-  - Build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes, in the background. The last build failed, so `/var/tmp/nvs-target-wsl/release/nvs` is no binary of this code until one ends well.
-  - Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs <kind> <port>` for the kinds `socket` and `sse`, side by side on ports at least 200 apart. `oom_kill 0` is the pass. A depth and a number of connections may follow the port. The kind `sse` and the count of the closes with `1013` are new in the script and never ran.
-  - If a kind still ends the server, compare the KiB per connection with `nvs_memory_bytes` of the scope `request`. The gap is what no count has. The entry of `tools:server/nvs-serve` in `changes.json` says that the flood no longer ends the server, so correct it then.
-  - Run the kind `socket` also with the depth 2500. Before both fixes such a socket had 566 KiB of anonymous memory, and 1,025 of them ended the server. Many sockets that open at once may pass the check before their programs call deep, so look at that count too.
-  - The frames of native helpers below the deepest compiled one are not counted.
-  - Delete `.agent-tmp/stackcost/` after these floods.
-- [ ] **Second: a text that a guest returns as UTF-16.** Start at `crates/nvs-ext/src/lifted.rs:46` (`repeated`) and `check` in `crates/nvs-ext/src/load.rs`. Read in wasmtime 51.0.2, not run.
-  - A component may lift a string with `string-encoding=utf16`. wasmtime counts two bytes per unit then, and `decode_utf16` (`src/runtime/component/func/typed.rs`) collects up to three bytes per unit into a `String` that doubles. So a text may take about 4.5 times its fuel. `lifted.rs` counts a text at its size.
-  - First add a method to `a_result_that_crosses_stops_at_the_memory_limit` (`crates/nvs-cli/src/extensions.rs`) that returns 1 MiB of such units, and see it red. The type of a function does not name the encoding. One fix is that the loader refuses a component with another encoding than UTF-8. `wasmparser` is a dependency already.
-  - Not measured: the lists that the built-in extensions return typed (`crates/nvs-ext/src/typed.rs`), and the lists that a guest passes to a host import. wasmtime collects a typed `Vec` in the same way, by reading.
-  - The divided fuel also counts for each import that the guest calls during a dynamic call, because the store has one value. So one write of a large `list<u8>` through `wasi:http` may end at the memory limit sooner. By reading, not run.
+**Take first:** *What is left of the readers that never ask the memory limit*, one file at a time, from `crates/nvs-stdlib/src/test.rs:1`. Linux works now, so an item that needs it is open too.
+
+- [x] **What was left of the extensions.** The lists that cross typed are safe by reading: wasmtime makes each `Vec<T>` once at its
+  exact size (`linear_lift_list_from_memory`), and it counts `size_of::<T>()` per entry. Nobody doubted it.
+  - The divided fuel also counts for each import that the guest calls during a dynamic call, because the store has one value. So one
+    write of a large `list<u8>` through `wasi:http` may end at the memory limit sooner. By reading, not run.
 - [x] **The queue worker copies a claimed job's texts with no ask.** Start at `crates/nvs-cli/src/worker.rs:1287`. An ask there would check nothing, and none was added.
   - The claim and the write-back run with no limits on purpose (`reroot_for_a_worker`), so that a large job of one application cannot end the worker of the others.
   - A worker has one claimed row at a time. `push` bounds `args`, `grants` and `limits` by the memory limit of the request that calls it. `errors` had no bound, and it has one now.
   - The debug snapshot reads at most 20 dead rows per queue, so at most about 8 MB of errors at once. It reads them once a minute at most, and only when a count changed.
   - The copies of a job's token (`queue.rs:5500`, `:5709`, `:5989`) stay without an ask. The program that shares the database writes that column, and `push` writes a short one.
   - Read by the session alone, except the test of the array. Nobody doubted it.
-- [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the item above, because it lets more sockets in. Nothing was measured.
 - [x] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:4110` (`serve_on_this_core`). Read, not run.
   - `serve.rs` 742 to 1603 and 4005 to 4667, `share.rs` and the accept of `crates/nvs-host/src/net.rs` are read and safe, with no second reader. The listener registers with the poller once, at its first park (`arm`, `net.rs:1603`), so a shortage in a later registration cannot end the accept loop. The `Location` of a moved route names no host (`fill_raw` and `write_raw`, `crates/nvs-runtime/src/routes.rs`).
   - Read by an earlier session and safe, with no second reader: `heads.rs` outside its tests, `serve.rs` 360 to 725 and 1604 to 4004, and `Heartbeat` and `EventStream` of `bounds.rs`. A framing that the scanner cannot follow refuses each later request. Each place goes back on every way out, also for a `HEAD` on an event stream, where the dropped body empties the wake's cell.
@@ -2101,9 +2130,9 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Read by the session and safe, with no second reader: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `store/mod.rs` to line 560, and in `decoders/` `preview.rs`, `prefix.rs`, `html/meta.rs` and the decoders of `charsets/`. A window of `prefix.rs` grows four times per step, so its work is linear. UTF-7 gives at most two bytes per byte, which its ask counts.
   - `view/serialize.rs` is behind the feature `serde`, which is off. `html/entities.rs`, `charsets/label.rs` and `charsets/tables.rs` were looked at by their function names alone, and each has one lookup or a table.
 - Settled by reading, for `Core\Config`: `get`, `all` and the folds of `[http]` copy a value with no ask, and the bound of `set` makes each small. `setting` and `secret` borrow the value, and `Value::text` asks before it copies. A value that `nvs.toml` writes is the operator's. Nobody doubted it.
-- [ ] **What is left of the suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:473`. Bounded by reading, and nothing was changed.
-  - A 5xx writes the path into the log twice. The size of the head bounds it.
-  - `HeaderMap::append` (`serve.rs:3774`) may panic for a program with tens of thousands of distinct header names. That ends one connection.
+- [x] **What was left of the suspects of the server's log.** A 5xx writes the path twice, and the size of the head bounds it.
+  `HeaderMap::append` (`overrides`, `crates/nvs-server/src/serve.rs`) panics for a program with more than about 24,000 distinct
+  header names. The panic ends that connection alone, so it was left so. By reading.
 - Settled by reading, for Markdown: `autolink::spans`, `Balance::feed` and `Trusted::spliced` are linear. Nobody doubted it.
 - [ ] **What is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
@@ -2126,7 +2155,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `quoted` is the fix for a message, `room_for_copies`, `text_copy_of` and `copy_of` (`http.rs`) for a copy. 
   - The errors of the extensions are done, as `### State` says.
   - Settled by the session, by reading: the names in `callable.rs` come from the compiled source, and the certificate text of `tls/diagnosis.rs` is bounded by the handshake. No panic text with a client's long text was found, but no search was made. Nobody doubted it.
-  - Not settled: `crates/nvs-config/src/capture.rs:85` quotes a record name of a remote debug request whole. Whether the body of that request is bounded (`crates/nvs-cli/src/reload_endpoint.rs:658`) was not read.
+  - Settled by reading: `crates/nvs-config/src/capture.rs:85` quotes a record name whole, and a line of that endpoint has at most
+    4,096 bytes (`LINE`, `crates/nvs-cli/src/reload_endpoint.rs:125`).
   - The codec's own buffers for a frame and for the pieces of a message grow with no ask. `max_frame` and `max_message` bound them, so a connection may pass its limit by a few times `max_message`, 4 MiB by default, for one message. Read in `tungstenite` 0.30, not measured. It was left so.
   - One `Explore` search called `argv_of`, `env_of`, `read_bytes`, `cli.rs` and `scoped` of `cache.rs` safe, and nobody doubted it. It did not open `sse.rs`, `db/mod.rs` and `db/bind.rs`, and searched `storage.rs`, `log.rs`, `metrics.rs`, `net.rs`, `mail/smtp.rs`, `db/open.rs`, `db/execute.rs`, `command.rs` and `ldap/` by text alone.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. The store of a sole array that is full (the known moment) was measured once, 0.5 MB in `Core\Ldap\Entry::sids`. `chunk` stops at the limit, by one run of a test that is not in the tree.
