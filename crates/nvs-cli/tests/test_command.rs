@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 /// A directory of the case's own under the target's scratch, emptied first,
 /// so two cases running in parallel never share a fixture.
@@ -261,6 +262,169 @@ final class MeterTest {
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(0), "{stdout}{stderr}");
     assert!(stdout.contains("0 failed, 2 passed"), "{stdout}{stderr}");
+}
+
+/// Runs `nvs test` over `program` under each `(case, limit, endless, verdict)` row, all at once,
+/// with `endless` in place of the program's `ENDLESS`. Each run is killed after 40 seconds, so
+/// one that no limit stops fails here and does not hang. Returns what each run printed.
+fn under_time_limits(name: &str, program: &str, rows: &[(&str, &str, &str, &str)]) -> Vec<String> {
+    let run = |&(case, limit, endless, verdict): &(&str, &str, &str, &str)| {
+        let dir = scratch(&format!("{name}-{case}"));
+        fs::write(
+            dir.join("nvs.toml"),
+            format!(
+                "[limits]\n{limit}\n\n[capabilities.net]\nconnect = [\"127.0.0.1\"]\ninternal = \
+                 [\"127.0.0.1\"]\n"
+            ),
+        )
+        .unwrap();
+        fs::write(dir.join("main.nvs"), program.replace("ENDLESS", endless)).unwrap();
+        let data = nvs_repo::scratch_private("nvsdata");
+        let log = fs::File::create(dir.join("said.txt")).unwrap();
+        let mut child = nvs_repo::spawn(env!("CARGO_BIN_EXE_nvs"), &[])
+            .arg("--data")
+            .arg(&*data)
+            .args(["test", "main.nvs"])
+            .current_dir(&dir)
+            .stdout(log.try_clone().unwrap())
+            .stderr(log)
+            .spawn()
+            .expect("the `nvs` binary this test was built beside runs");
+        let until = Instant::now() + Duration::from_secs(40);
+        let ended = loop {
+            if child.try_wait().unwrap().is_some() {
+                break true;
+            }
+            if Instant::now() > until {
+                child.kill().unwrap();
+                child.wait().unwrap();
+                break false;
+            }
+            std::thread::sleep(Duration::from_millis(20));
+        };
+        let said = fs::read_to_string(dir.join("said.txt")).unwrap();
+        assert!(ended, "{case}: no limit stopped the run: {said}");
+        assert!(said.contains(verdict), "{case}: {said}");
+        said
+    };
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = rows
+            .iter()
+            .map(|row| scope.spawn(move || run(row)))
+            .collect();
+        runs.into_iter()
+            .map(|run| {
+                run.join()
+                    .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+            })
+            .collect()
+    })
+}
+
+/// A loop that never ends, for the `ENDLESS` of [`under_time_limits`].
+const SPINS: &str = "int $turns = 0; while ($turns >= 0) { $turns = ($turns + 1) % 1000; }";
+
+/// A wait far past the 40 seconds of [`under_time_limits`].
+const WAITS: &str = "Core\\Time::sleep(600s);";
+
+/// `[limits] cpu_time` and `wall_time` stop a class hook and a fixture, which `nvs test` runs
+/// outside a test's own isolate. Each limit counts for that hook or fixture alone, so
+/// `#[AfterClass]` and the class after it run.
+#[test]
+fn a_time_limit_stops_a_class_hook_and_a_fixture() {
+    const HOOKS: &str = "<?nvs
+use Core\\Test;
+
+final class Built {
+}
+
+final class HookTest {
+    #[Core\\Test\\BeforeClass]
+    public static function prepare(): void {
+        ENDLESS
+    }
+
+    #[Test]
+    public function neverRuns(): void {
+        Test::assertTrue(true);
+    }
+
+    #[Core\\Test\\AfterClass]
+    public static function clean(): void {
+        echo \"cleaned\\n\";
+    }
+}
+
+final class FixtureTest {
+    #[Core\\Test\\Fixture]
+    public static function build(): Built {
+        ENDLESS
+        return new Built();
+    }
+
+    #[Test]
+    public function needsIt(Built $built): void {
+        Test::assertTrue(true);
+    }
+}
+
+final class LaterTest {
+    #[Core\\Test\\BeforeClass]
+    public static function prepare(): void {
+        Core\\Time::sleep(100ms);
+    }
+
+    #[Test]
+    public function runs(): void {
+        Test::assertTrue(true);
+    }
+}
+";
+    let verdict = "2 failed, 1 passed";
+    for said in under_time_limits(
+        "hook-limit",
+        HOOKS,
+        &[
+            ("cpu", "cpu_time = \"500ms\"", SPINS, verdict),
+            ("wall", "wall_time = \"1s\"", WAITS, verdict),
+            ("wall-spin", "wall_time = \"1s\"", SPINS, verdict),
+        ],
+    ) {
+        assert_eq!(said.matches("time limit").count(), 2, "{said}");
+        assert!(said.contains("cleaned"), "{said}");
+    }
+}
+
+/// `[limits] cpu_time` stops a request to the listener of a `#[Test(server: true)]`, and the test
+/// reads the `500`. The `wall_time` of the test counts from before its request, so there the test
+/// is stopped too, and the run ends.
+#[test]
+fn a_time_limit_stops_a_request_to_a_tests_listener() {
+    const SERVED: &str = "<?nvs
+use Core\\Test;
+
+final class WireTest {
+    #[Test(server: true)]
+    public function asksForAnEndlessPage(): void {
+        var $url = Test::serverUrl() ?? '';
+        Test::assertSame(Core\\Http\\Client::get($url)->status(), 500);
+    }
+}
+
+if (Core\\Env::context() == Core\\Env::Context::Request) {
+    ENDLESS
+}
+";
+    let stopped = "1 failed, 0 passed";
+    under_time_limits(
+        "served-limit",
+        SERVED,
+        &[
+            ("cpu", "cpu_time = \"500ms\"", SPINS, "0 failed, 1 passed"),
+            ("wall", "wall_time = \"1s\"", WAITS, stopped),
+            ("wall-spin", "wall_time = \"1s\"", SPINS, stopped),
+        ],
+    );
 }
 
 /// A program whose test reads `Core\Program::id()` in its own body and through a run of the

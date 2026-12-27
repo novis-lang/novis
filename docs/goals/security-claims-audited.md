@@ -390,6 +390,7 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafety" is `unexamined`. The register has 134 `unexamined` rows. 68 rows of `limits` are `guarded` now, and 20 are not.
 
+- **Under `nvs test`, `cpu_time` and `wall_time` stop a class hook, a fixture and a request to the listener of a `#[Test(server: true)]`** (`within_limits`, `crates/nvs-cli/src/runner.rs`, and `Isolate::watched_here`, `crates/nvs-host/src/isolate.rs`). It is no hole by `SECURITY.md`, because only the developer's own run waits, so the entry has no vector. Two new tests in `crates/nvs-cli/tests/test_command.rs` ran by name and are green: `a_time_limit_stops_a_class_hook_and_a_fixture` and `a_time_limit_stops_a_request_to_a_tests_listener`. On the old code the run hung under `cpu_time` in the fixture's class. The other cases and the listener were not reached there. The build and clippy are green. No test covers a `finally` that a fixture's release runs, or an endless `#[AfterClass]`. A setup that is slower than a written `wall_time` fails now.
 - **`cpu_time` and `wall_time` stop a scheduled run and a queue job** (`background`, `Isolate::start`, `crates/nvs-host/src/isolate.rs`, `Ctx::root_a_run`, and `round`, `crates/nvs-cli/src/worker.rs`). It was a hole, and its entry has a vector. A worker gets a fresh tree for each job, and one with no `wall_time` for its own statements and waits. Two new tests in `crates/nvs-cli/tests/live_config.rs` are green: `a_time_limit_stops_a_scheduled_run` and `a_time_limit_stops_a_queue_job_and_the_worker_runs_the_next_one`. On the old code both were red in their CPU case, where the core stopped turning, and their wall case was not reached. The build and clippy are green. By reading, an idle worker with a written `wall_time` ended for good once that time passed. No test covers that alone. Not covered either: a job under `nvs run`, and the narrowed limits of a `[[schedule]]` entry or a push.
 - **Under `nvs run`, a program that `cpu_time` or `wall_time` stopped reaches `[log] handler`** (the `FATAL` arm inside the task of `run_run`, `crates/nvs-cli/src/main.rs`). `Core\Test::run` does the same (`ended`,
   `crates/nvs-cli/src/runner.rs`), and no test covers that. `a_log_handler_reports_a_program_that_a_time_limit_stopped` (`run_command.rs`) ran by name and is green. A program that `memory` stopped still prints only its `FATAL`. It was run.
@@ -416,12 +417,11 @@ Stages 1 to 6 are done, and stage 7 is open. No row of the claim "Memory unsafet
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First (`crates/nvs-cli/src/runner.rs:4819`): finish the search for a tree that no clock reads** (`own_tree`, `Isolate::start`, `crates/nvs-host/src/isolate.rs`). Scheduled runs and jobs are fixed.
-  - A reader named two places of `nvs test`: a request to a `#[Test(server: true)]` server (`runner.rs:4819`, `:5267`) and the class hooks (`runner.rs:1122`, `:3587`). It called requests, connections, after-response work, `Core\Test` children and
-    placed children safe. It did not read the mutation runner, the debugger, the LSP or `slice.rs`. Nothing of this was run.
-  - Add a case for a job under `nvs run`, which has the same code path, and one for an idle worker past a written `wall_time`, both on the SQLite queue of `crates/nvs-cli/tests/live_config.rs` (`queue`).
+- [ ] **First (`crates/nvs-cli/tests/live_config.rs:1056`, `queue`): two cases for the queue worker**, on the SQLite queue. A job under `nvs run` that never ends, which has the code path of the server's job,
+  and an idle worker past a written `wall_time` that still runs the next job.
+  - Not read by the search for a tree that no clock reads: the mutation runner, the debugger, the LSP and `crates/nvs-host/src/slice.rs`. The two places of `nvs test` that it named are fixed.
 - [ ] A program that `limits.memory` stopped under `nvs run` does not reach `[log] handler`: `escalate` (`crates/nvs-host/src/ladder.rs:129`) returned `false`. The cause is not known. Run: `memory = "8M"` and a loop that appends
-  `Core\Str::repeat("x", 1000)` to an array. Look at `resolve`, which compiles the handler before `Reporting::begin`, and at whether a served request has the same gap. Then add the case to the test of the time limits.
+  `Core\Str::repeat("x", 1000)` to an array. Look at `resolve`, which compiles the handler before `Reporting::begin` (`off_the_request`, `ladder.rs:228`, has the same order), and at whether a served request has the same gap. Then add the case to the test of the time limits.
 - [ ] Judge (`crates/nvs-host/src/ladder.rs:209`): `handler_reserve_time` is CPU time, so a handler that only waits is ended by a written `wall_time` alone. It keeps one of the four places of its core, and the floor writes the records past them.
 - [ ] The other rows of `limits` (`crates/nvs-config/src/defaults.rs:533`), 20 of them.
   - **The ports are no limit.** They choose the address: `mail.<name>.port` (`crates/nvs-stdlib/src/mail/mod.rs:2600`) and `imap.<name>.port` (`crates/nvs-cli/tests/client_relax.rs:709`). Their rows are still `unexamined`.
@@ -447,6 +447,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not read in the runtime: the order in which `crates/nvs-cli/src/runner.rs` drops its contexts, and the callers of `decode`, `of_operand` and `restricted`.
 - Not compared by `emit_helper`'s check: `emit_extension_call`, the call of `nvs_object_new_refused`, the variadic calls, and the floors of
   `nvs_runtime::bodiless_floor`, whose slots the virtual call fills. The first and the third pass their count.
+
+The full gate of the limits of `nvs test` may be red in these. None of them ran:
+
+- The other tests of `test_command.rs`, `wire_request_is_armed.rs`, `test_coverage.rs`, `test_grants.rs`, the unit tests of `runner.rs` and those of `nvs-host/src/isolate.rs`. A test that counts the memory of a suite's hooks, because each has a fresh tree.
+- The proofs and website stamps of `tools:cli/nvs-test` and of the test attributes, whose pages do not name the new behaviour, `bun nv site --check changes`, `docs/ground-rules.md` for the two changed rules, and a doc link.
 
 The full gate of the stopped scheduled run and job may be red in these. None of them ran:
 

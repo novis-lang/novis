@@ -186,6 +186,9 @@ pub struct Isolate {
     /// CPU ceiling — [`Isolate::watched_by`], and `None` for every isolate
     /// nobody handed a registration to.
     watch: Option<Rc<Registration>>,
+    /// Whether it publishes itself on the registration of the core it runs on
+    /// — [`Isolate::watched_here`].
+    watched_here: bool,
     /// What the spawn site or the upgrade wrote to hold this child to less
     /// than its parent holds — [`Isolate::narrowed_by`], and the default for
     /// every isolate started without `limits:` or `grants:`.
@@ -276,6 +279,7 @@ impl Isolate {
             event_stream: None,
             inbox: None,
             watch: None,
+            watched_here: false,
             narrowing: Narrowing::default(),
             awaited: None,
             connection_of: None,
@@ -337,6 +341,19 @@ impl Isolate {
     #[must_use]
     pub fn watched_by(mut self, watch: Rc<Registration>) -> Self {
         self.watch = Some(watch);
+        self
+    }
+
+    /// [`Self::watched_by`] for a caller that has no registration in hand: this
+    /// isolate is the request, and it is published on the registration of the
+    /// core it runs on. On a core that registered with no watchdog, it runs
+    /// unwatched.
+    ///
+    /// The listener of a `#[Test(server: true)]` is that caller. It answers on
+    /// the core of its test, which the test registered.
+    #[must_use]
+    pub const fn watched_here(mut self) -> Self {
+        self.watched_here = true;
         self
     }
 
@@ -730,6 +747,7 @@ impl Isolate {
             event_stream,
             inbox,
             watch,
+            watched_here,
             narrowing,
             awaited,
             connection_of,
@@ -866,7 +884,7 @@ impl Isolate {
         // connection's. Its `Core\Config::set("cpu_time", …)` then moves the
         // ceiling the sweep compares with, as the root's does under `nvs run`.
         // The handler is charged to the engine's reserve and never takes it.
-        if watch.is_some() && charge == Charge::Tree {
+        if (watch.is_some() || watched_here) && charge == Charge::Tree {
             isolate_ctx.take_tree_cpu_limit(ctx);
         }
         // An upgraded connection's isolate is the root of the fresh tree its
@@ -971,10 +989,10 @@ impl Isolate {
             ctx.open_spawn(SpawnForm::Script)
         };
         // The root of a tree of its own that no `Registration` was handed for:
-        // a connection, a scheduled run, a queued job, or a `[log] handler`
-        // ([`Ctx::handler_isolate`]). No clock reads an unpublished tree, so an
+        // a connection, a scheduled run, a queued job, a `[log] handler`
+        // ([`Ctx::handler_isolate`]), or a request to a test's listener. No clock reads an unpublished tree, so an
         // endless loop in it would keep the core for good.
-        let own_tree = connection || background || charge == Charge::EngineReserve;
+        let own_tree = connection || background || watched_here || charge == Charge::EngineReserve;
         Ok(match Wake::current() {
             Some(wake) => start_as_task(
                 isolate_ctx,
@@ -1254,8 +1272,8 @@ struct Parts {
     /// The registration a request's isolate publishes itself on.
     watch: Option<Rc<Registration>>,
     /// Whether this is the root of a tree that `watch` does not publish: an
-    /// upgraded connection's isolate, a scheduled run, a queued job, or a
-    /// `[log] handler`.
+    /// upgraded connection's isolate, a scheduled run, a queued job, a
+    /// `[log] handler`, or a request to a test's listener.
     own_tree: bool,
     /// The child's half of the event's split, as a flag rather than a flags read
     /// on the other side: a request nobody is observing must not read a clock,

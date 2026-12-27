@@ -2677,7 +2677,7 @@ fn run_suite(
     if !shared.routes.rows().is_empty() {
         ctx.set_routes(Arc::clone(&shared.routes));
     }
-    let mut queue = Queue::new(unit, ctx, shape, hits, cores);
+    let mut queue = Queue::new(unit, ctx, shape, hits, cores, Arc::clone(&shared));
     queue.interrupt = stop;
     let mut order = shape.shuffle.map(Order);
     let mut not_run = 0;
@@ -2726,14 +2726,21 @@ fn run_suite(
         let hooks = hooks.as_ref();
         let setup = hooks
             .and_then(|hooks| hooks.before_class.as_ref())
-            .and_then(|hook| run_class_hook(unit, queue.ctx, class, hook, "#[BeforeClass]", None));
+            .and_then(|hook| {
+                within_limits(queue.ctx, shared.watchdog.as_ref(), |ctx| {
+                    run_class_hook(unit, ctx, class, hook, "#[BeforeClass]", None)
+                })
+            });
         // `rule:testing/fixtures`'s "built once, in the parent" is this call: one set per class,
         // built before its first test and dropped after its last, so a fixture
         // is not rebuilt per test and not kept past the class that declared it.
         let mut fixtures = nvs_runtime::Fixtures::new();
         let unbuilt = match setup {
             Some(_) => None,
-            None => build_fixtures(unit, queue.ctx, class, roster, tests, &mut fixtures),
+            None if roster.is_empty() => None,
+            None => within_limits(queue.ctx, shared.watchdog.as_ref(), |ctx| {
+                build_fixtures(unit, ctx, class, roster, tests, &mut fixtures)
+            }),
         };
         if capture {
             let printed = queue.ctx.end_capture().unwrap_or_default();
@@ -2819,7 +2826,7 @@ fn run_suite(
         }
         if queue.push(Entry::ClassEnd {
             name: class.to_owned(),
-            fixtures,
+            fixtures: (!roster.is_empty()).then_some(fixtures),
             after: hooks.and_then(|hooks| hooks.after_class.clone()),
         }) {
             break;
@@ -3237,7 +3244,8 @@ enum Entry {
     /// `#[AfterClass]`.
     ClassEnd {
         name: String,
-        fixtures: nvs_runtime::Fixtures,
+        /// `None` for a class that declares no fixture.
+        fixtures: Option<nvs_runtime::Fixtures>,
         after: Option<nvs_types::test_hooks::HookMethod>,
     },
     /// An `exit(n)` in a class's `#[BeforeClass]`, which ends the run here.
@@ -3289,6 +3297,8 @@ struct Queue<'a> {
     class_failures: Vec<(String, String)>,
     /// The run's own cores, which [`Self::start`] posts each test to.
     cores: Arc<nvs_host::worker::Cores>,
+    /// What the run's tests share, for the watchdog that `#[AfterClass]` runs under.
+    shared: Arc<Shared>,
     /// `--fail-fast`, which [`Self::stopped`] reads.
     fail_fast: bool,
     /// [`Flags::stop`], which [`Self::stopped`] reads.
@@ -3302,6 +3312,7 @@ impl<'a> Queue<'a> {
         shape: Shape,
         hits: Option<Arc<nvs_runtime::StmtHits>>,
         cores: Arc<nvs_host::worker::Cores>,
+        shared: Arc<Shared>,
     ) -> Self {
         Self {
             unit,
@@ -3311,6 +3322,7 @@ impl<'a> Queue<'a> {
             interrupt: None,
             hits,
             cores,
+            shared,
             entries: VecDeque::new(),
             running: 0,
             cases: Vec::new(),
@@ -3419,8 +3431,10 @@ impl<'a> Queue<'a> {
                 after,
             } => {
                 // Released before `#[AfterClass]`, which may remove what a
-                // fixture still has open.
-                drop(fixtures);
+                // fixture still has open. A release may run a `finally`.
+                if let Some(fixtures) = fixtures {
+                    within_limits(self.ctx, self.shared.watchdog.as_ref(), |_| drop(fixtures));
+                }
                 if let Some(hook) = after {
                     self.after_class(&name, &hook);
                 }
@@ -3520,7 +3534,11 @@ impl<'a> Queue<'a> {
         let summary = hook
             .takes_value
             .then(|| nvs_stdlib::test_summary(class, self.class, &self.failed_tests));
-        match run_class_hook(self.unit, self.ctx, class, hook, "#[AfterClass]", summary) {
+        let unit = self.unit;
+        let ran = within_limits(self.ctx, self.shared.watchdog.as_ref(), |ctx| {
+            run_class_hook(unit, ctx, class, hook, "#[AfterClass]", summary)
+        });
+        match ran {
             None => {}
             Some(FixtureFailure::Exited(code)) => self.exited = Some(code),
             Some(FixtureFailure::Threw(message)) => {
@@ -3577,6 +3595,34 @@ fn abandon(entry: Entry) {
 /// verdict can see.
 fn say(ctx: &mut nvs_runtime::Ctx, text: &str) {
     drop(ctx.write_output(text.as_bytes()));
+}
+
+/// Runs `work` on the suite's own context under the run's `[limits]`, whose `cpu_time` and
+/// `wall_time` count for this call alone, as they do for one test (`rule:testing/class-hooks`).
+///
+/// `work` runs in a request tree of its own, published on this thread, so the watchdog reads it.
+/// The tree after it is fresh too and has no `wall_time`: a limit that stopped `work` stops nothing
+/// of the report.
+///
+/// **What it spends:** two tree states, one at a time, one registration, and a thread of
+/// [`crate::wall`]'s where the run has a `wall_time`.
+fn within_limits<R>(
+    ctx: &mut nvs_runtime::Ctx,
+    watchdog: Option<&nvs_host::Watchdog>,
+    work: impl FnOnce(&mut nvs_runtime::Ctx) -> R,
+) -> R {
+    // Before the fresh tree, because a registered thread moves the running task to it.
+    let watched = watchdog.map(nvs_host::Watchdog::register_requests);
+    ctx.reroot();
+    if let Some(watched) = &watched {
+        watched.publish(ctx.safepoint_view());
+    }
+    let clock = crate::wall::start(ctx.safepoint_view());
+    let done = work(ctx);
+    drop(clock);
+    drop(watched);
+    ctx.reroot_for_a_connection();
+    done
 }
 
 /// Calls one of `rule:testing/class-hooks`'s two hooks of `class`, in the
@@ -5269,7 +5315,9 @@ fn answer_on_the_wire(
         nvs_runtime::Value::null(),
         nvs_runtime::host::Output::Capture,
     )
-    .answering(inbound);
+    .answering(inbound)
+    // The core is registered by the test that bound this listener ([`Job::run`]).
+    .watched_here();
     if let Some(folder) = &tree.folder {
         isolate = isolate.in_folder(std::sync::Arc::clone(folder));
     }

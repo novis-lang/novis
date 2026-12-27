@@ -98,7 +98,9 @@ tree's, so a request it answers, and every connection that request upgrades, hol
 `[capabilities]` the run's configuration names, as a request `Core\Test::request` sends does. A
 served request runs on a fresh context that copies nothing from the test's, so the listener hands
 each one the run's snapshot and app folder; without them an app that opens its database could not be
-tested over the wire at all. **What it spends:** two reference counts per request. The two
+tested over the wire at all. Each request it answers is a request tree of its own that the watchdog
+reads, so `cpu_time` and `wall_time` stop it as they stop a served one. **What it spends:** two
+reference counts and one publication per request. The two
 mechanisms are both kept because they answer measurably different questions: the in-process path
 never builds a response head, so the wire is not something it can be asked about.
 

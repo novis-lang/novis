@@ -30,6 +30,11 @@ Tests of one class share what the setup wrote, so a test that writes to it runs 
 order of the tests matters again, which is what an isolate per test exists to prevent
 (`rule:testing/isolate-per-test`).
 
+Each hook, the build of a class's fixtures and their release each run under `[limits]` like one test:
+`cpu_time` and `wall_time` count from its own start. A `#[BeforeClass]` or a fixture that a limit
+stopped fails its tests as one that throws does. It costs two request trees, one at a time, and one
+registration with the watchdog per call.
+
 A hook that writes a static property in its own body is refused where it is written. Every test runs
 in its own isolate and reads the static's declared initial value, so the write would look like setup
 and set up nothing.

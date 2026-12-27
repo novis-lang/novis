@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "tools:cli/nvs-test"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop a class hook, a fixture and a request to a test's own server under `nvs test`. Before, one that never ended could stop the whole test run."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
