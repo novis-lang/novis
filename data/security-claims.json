@@ -13735,6 +13735,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/byte_source.rs",
+      "path": "the bytes that a reader of an open file keeps are counted against the memory limit before their buffer grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/byte_source.rs::a_read_of_a_large_file_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/io.rs::a_reader_of_an_open_file_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/compress.rs",
       "path": "decompression is bounded",
       "state": "guarded",

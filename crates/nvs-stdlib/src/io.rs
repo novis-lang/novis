@@ -67,7 +67,7 @@ use std::path::{Path, PathBuf};
 use nvs_runtime::capability::Access;
 use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, ThrownClass, Value};
 
-use crate::byte_source::read_bounded;
+use crate::byte_source::{read_bounded, read_up_to};
 use crate::registry::{
     CaseDoc, ClassDoc, Const, CoreClass, CoreEnum, CoreMethod, CoreOption, CoreTy, EnumDoc,
     ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -1502,12 +1502,6 @@ const FILE_MODE_SLOT: usize = 2;
 /// costs one more read per this many bytes, and a larger buffer for the rest
 /// of the handle's life.
 const LINE_CHUNK: usize = 8 * 1024;
-
-/// How much [`nvs_core_io_file_read`] reads before it asks the request whether
-/// it can afford the answer so far. A read past the memory limit therefore holds
-/// at most this much more than the limit allowed before it is refused. A larger
-/// `$max` costs one more read per chunk and nothing else.
-const READ_CHUNK: u64 = 64 * 1024;
 
 /// `Core\IO\File`'s class card — `rule:core-api/reference-card`.
 const FILE_CARD: ClassDoc = ClassDoc {
@@ -3422,12 +3416,10 @@ nvs_runtime::nvs_helper! {
     ///
     /// `$max` is the program's number, so a huge one on a huge file would grow
     /// a Rust buffer the request's balance does not see to the size of the file.
-    /// The read is taken [`READ_CHUNK`] bytes at a time, and after each chunk
-    /// [`nvs_runtime::affordable`] is asked for the answer so far: a read past
-    /// the memory limit ends the request as that limit's `FATAL` while the
-    /// buffer is within one chunk of it. **What it spends:** nothing more than
-    /// the single read did; a read of more than one chunk costs one more
-    /// syscall per chunk.
+    /// [`read_up_to`] reads the file, and asks the memory limit before its
+    /// buffer grows. The text is a copy, which is asked for too. A refusal ends
+    /// the request as that limit's `FATAL`. **What it spends:** the answer
+    /// twice while it is copied, and one syscall per 64 KiB.
     ///
     /// # Decision: a read ends on a whole character, and a refused read does
     /// not move the handle
@@ -3465,21 +3457,9 @@ nvs_runtime::nvs_helper! {
             .ok_or_else(|| already_closed("read", &path))?
             .map_err(|err| failed(&err))?;
         let mut octets = Vec::new();
-        loop {
-            let chunk = (max - octets.len() as u64).min(READ_CHUNK);
-            if chunk == 0 {
-                break;
-            }
-            let read = (&mut *file)
-                .take(chunk)
-                .read_to_end(&mut octets)
-                .map_err(|err| failed(&err))?;
-            nvs_runtime::affordable(Some(octets.len()), "Core\\IO\\File::read")?;
-            // A chunk that came back short is the end of the file.
-            if (read as u64) < chunk {
-                break;
-            }
-        }
+        let most = usize::try_from(max).unwrap_or(usize::MAX);
+        read_up_to(file, &mut octets, most, "Core\\IO\\File::read", &failed)?;
+        nvs_runtime::affordable(Some(octets.len()), "Core\\IO\\File::read")?;
         // Only a ceiling that was reached can have cut a character: fewer bytes
         // than `$max` means the file ended, and a character it ends inside is
         // not text.
@@ -3519,11 +3499,9 @@ nvs_runtime::nvs_helper! {
     /// `Core\IO\File::readBytes(uint $max): bytes` — `fread` for a file that
     /// is not text.
     ///
-    /// [`nvs_core_io_file_read`]'s loop with no UTF-8 check after it: the
-    /// buffer grows to what the file had, [`READ_CHUNK`] bytes at a time, and
-    /// [`nvs_runtime::affordable`] is asked after each chunk. Nothing is given
-    /// back, so the position ends past every byte returned. **What it spends:**
-    /// the answer, and one syscall per chunk.
+    /// [`nvs_core_io_file_read`]'s read with no UTF-8 check after it, so
+    /// nothing is given back and the position ends past every byte returned.
+    /// **What it spends:** what that read does.
     fn nvs_core_io_file_read_bytes(ctx, args: [2]) {
         const MEMBER: &str = "Core\\IO\\File::readBytes";
         let (key, path) = handle_of(args[0], "readBytes")?;
@@ -3534,35 +3512,21 @@ nvs_runtime::nvs_helper! {
                 args[1].tag_byte()
             ))
         })?;
+        let failed = |err: &std::io::Error| {
+            nvs_runtime::capability::io_failure(
+                MEMBER,
+                Path::new(path.as_text().unwrap_or("?")),
+                err,
+            )
+        };
         let file = ctx
             .open_file_mut(key)
             .ok_or_else(|| already_closed("readBytes", &path))?
-            .map_err(|err| {
-                nvs_runtime::capability::io_failure(
-                    MEMBER,
-                    Path::new(path.as_text().unwrap_or("?")),
-                    &err,
-                )
-            })?;
+            .map_err(|err| failed(&err))?;
         let mut octets = Vec::new();
-        loop {
-            let chunk = (max - octets.len() as u64).min(READ_CHUNK);
-            if chunk == 0 {
-                break;
-            }
-            let read = (&mut *file).take(chunk).read_to_end(&mut octets).map_err(|err| {
-                nvs_runtime::capability::io_failure(
-                    MEMBER,
-                    Path::new(path.as_text().unwrap_or("?")),
-                    &err,
-                )
-            })?;
-            nvs_runtime::affordable(Some(octets.len()), MEMBER)?;
-            // A chunk that came back short is the end of the file.
-            if (read as u64) < chunk {
-                break;
-            }
-        }
+        let most = usize::try_from(max).unwrap_or(usize::MAX);
+        read_up_to(file, &mut octets, most, MEMBER, &failed)?;
+        nvs_runtime::affordable(Some(octets.len()), MEMBER)?;
         Ok(Value::bytes(nvs_runtime::NvsStr::new(&octets)))
     }
 }
@@ -3671,8 +3635,8 @@ nvs_runtime::nvs_helper! {
 /// The unread bytes move to the front first, so the buffer keeps one
 /// allocation while lines are shorter than half of [`LINE_CHUNK`]. Past that,
 /// the buffer grows by a whole [`LINE_CHUNK`], so a long line costs one read
-/// per [`LINE_CHUNK`] of it. The request's memory limit is checked before each
-/// growth. The buffer keeps its size and is zeroed only where it grows, so a
+/// per [`LINE_CHUNK`] of it. Its block doubles, and the request's memory limit
+/// is asked for the whole new block first. The buffer keeps its size and is zeroed only where it grows, so a
 /// file of long lines grows it once and a read zeroes nothing.
 fn read_ahead(
     file: &mut nvs_runtime::capability::File,
@@ -3693,7 +3657,8 @@ fn read_ahead(
         pending + LINE_CHUNK
     };
     if ahead.bytes.len() < room {
-        nvs_runtime::affordable(Some(room), "Core\\IO\\File::readLine")?;
+        let more = room - ahead.bytes.len();
+        crate::regex::grow_bytes(&mut ahead.bytes, more, "Core\\IO\\File::readLine")?;
         ahead.bytes.resize(room, 0);
     }
     let read = file
@@ -7676,7 +7641,7 @@ mod tests {
             .stream_position()
             .expect("an open file has a position");
         assert!(
-            at <= (1 << 20) + READ_CHUNK,
+            at <= 1 << 20,
             "the member read {at} bytes it could not afford"
         );
         // A request past its limit reaches no member, `close` included; ending it closes
@@ -7684,6 +7649,42 @@ mod tests {
         let_go(file);
         drop(ctx);
         let _ = std::fs::remove_file(&path);
+    }
+
+    /// Each reader of an open file asks for the block its buffer grows into, not for the bytes
+    /// it has. So a file larger than the request may hold ends the read at the memory limit.
+    // covers: Core\IO\File::read
+    // covers: Core\IO\File::readBytes
+    // covers: Core\IO\File::readLine
+    #[cfg_attr(miri, ignore = "reads megabytes 48 times")]
+    #[test]
+    fn a_reader_of_an_open_file_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        let (_dir, path) = scratch("file-limit.txt");
+        std::fs::write(&path, vec![b'x'; 6 << 20]).expect("a file of one long line");
+        let past = |helper: nvs_runtime::Helper, rest: &[Value]| {
+            most_past_the_limit_in(|ctx| {
+                let key = ctx.hold_open_file(std::fs::File::open(&path).expect("the file opens"));
+                let file = file_handle(key, Value::text("file-limit.txt"), Access::Read);
+                let mut args = vec![file];
+                args.extend_from_slice(rest);
+                if let Ok(read) = nvs_runtime::call(helper, ctx, &args) {
+                    let_go(read);
+                }
+                let_go(file);
+            })
+        };
+        let text = past(nvs_core_io_file_read::HELPER, &[Value::uint(u64::MAX)]);
+        let bytes = past(
+            nvs_core_io_file_read_bytes::HELPER,
+            &[Value::uint(u64::MAX)],
+        );
+        let line = past(nvs_core_io_file_read_line::HELPER, &[]);
+        assert!(
+            text < 1 << 20 && bytes < 1 << 20 && line < 1 << 20,
+            "past the limit: `read` {text} bytes, `readBytes` {bytes}, `readLine` {line}"
+        );
     }
 
     /// `Core\IO\File::readLine` on `handle`: the line it returned, `None` at the end of the

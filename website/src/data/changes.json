@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\IO\\File::read",
+        "Core\\IO\\File::readBytes",
+        "Core\\IO\\File::readLine"
+      ],
+      "text": "These methods now check the `memory` limit before they need more memory for the bytes of the file. Before, one call could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

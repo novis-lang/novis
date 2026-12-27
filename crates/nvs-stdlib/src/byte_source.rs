@@ -425,7 +425,7 @@ impl ByteSource {
     /// # Errors
     ///
     /// [`Self::prefix`]'s, and the memory limit's fatal for a read the request
-    /// cannot hold, checked before each [`READ_CHUNK`].
+    /// cannot hold, asked for before the buffer grows.
     pub(crate) fn range(
         &mut self,
         ctx: &mut Ctx,
@@ -720,9 +720,9 @@ impl FileSource {
         Ok(Some(&self.buffer[..read]))
     }
 
-    /// At most `len` bytes at `offset` of a seekable file, read in
-    /// [`READ_CHUNK`] pieces with the memory limit checked before each. The
-    /// position the program had is kept for [`ByteSource::finish`].
+    /// At most `len` bytes at `offset` of a seekable file, through
+    /// [`read_up_to`]. The position the program had is kept for
+    /// [`ByteSource::finish`].
     fn read_at(
         &mut self,
         ctx: &mut Ctx,
@@ -739,23 +739,12 @@ impl FileSource {
             .seek(SeekFrom::Start(offset))
             .map_err(|err| failed(&err))?;
         let mut out = Vec::new();
-        while out.len() < len {
-            let piece = (len - out.len()).min(READ_CHUNK);
-            nvs_runtime::affordable(Some(piece), member)?;
-            let read = (&self.file)
-                .take(piece as u64)
-                .read_to_end(&mut out)
-                .map_err(|err| failed(&err))?;
-            if read < piece {
-                break;
-            }
-        }
+        read_up_to(&self.file, &mut out, len, member, &failed)?;
         Ok(out)
     }
 
     /// Reads a file that cannot seek forward into [`FileSource::kept`] until
-    /// it has `want` bytes or the file ends, with the memory limit checked
-    /// before each [`READ_CHUNK`].
+    /// it has `want` bytes or the file ends, through [`read_up_to`].
     fn keep(&mut self, ctx: &mut Ctx, member: &str, want: usize) -> Result<(), Fault> {
         self.check_open(ctx, member)?;
         if self.started && !self.kept_whole && self.kept_at >= self.kept.len() {
@@ -767,19 +756,75 @@ impl FileSource {
                 ),
             ));
         }
-        while self.kept.len() < want && !self.kept_whole {
-            let piece = (want - self.kept.len()).min(READ_CHUNK);
-            nvs_runtime::affordable(Some(piece), member)?;
-            let read = (&self.file)
-                .take(piece as u64)
-                .read_to_end(&mut self.kept)
-                .map_err(|err| failed(member, &self.path, &err))?;
-            if read < piece {
-                self.kept_whole = true;
-            }
+        if !self.kept_whole {
+            self.kept_whole = read_up_to(&self.file, &mut self.kept, want, member, &|err| {
+                failed(member, &self.path, err)
+            })?;
         }
         Ok(())
     }
+}
+
+/// Reads `file` on from its position into `out`, until `out` has `most` bytes
+/// or the file ends, and returns whether it ended.
+///
+/// The memory limit is asked for each block `out` grows into, in front of the
+/// growth, because the old block is still there while the bytes move. The first
+/// block is at most [`READ_CHUNK`] bytes. The second one has room for the rest
+/// of a file that can seek, so its bytes move once. A file that cannot seek, or
+/// one that grew under the read, doubles the block.
+///
+/// **What it spends:** the bytes read, and for a pipe up to as much room again.
+/// A file past the first block costs the calls that read its size and position,
+/// once.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, and `failed` of the operating system's error.
+pub(crate) fn read_up_to(
+    file: &nvs_runtime::capability::File,
+    out: &mut Vec<u8>,
+    most: usize,
+    member: &str,
+    failed: &dyn Fn(&std::io::Error) -> Fault,
+) -> Result<bool, Fault> {
+    let mut sized = false;
+    while out.len() < most {
+        if out.len() == out.capacity() {
+            let doubling = out.len().max(READ_CHUNK);
+            let step = if out.is_empty() || sized {
+                doubling
+            } else {
+                sized = true;
+                // The one byte more finds the end in the read of the last byte.
+                left_in(file).map_or(doubling, |left| left.saturating_add(1))
+            };
+            let step = step.min(most - out.len());
+            nvs_runtime::affordable(out.len().checked_add(step), member)?;
+            out.reserve_exact(step);
+        }
+        let piece = (out.capacity() - out.len())
+            .min(READ_CHUNK)
+            .min(most - out.len());
+        let read = file
+            .take(piece as u64)
+            .read_to_end(out)
+            .map_err(|err| failed(&err))?;
+        if read < piece {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+/// How many bytes `file` has after its position, or `None` for one that cannot
+/// seek or does not say.
+fn left_in(mut file: &nvs_runtime::capability::File) -> Option<usize> {
+    if !nvs_runtime::os::can_seek(file) {
+        return None;
+    }
+    let size = file.metadata().ok()?.len();
+    usize::try_from(size.saturating_sub(file.stream_position().ok()?)).ok()
 }
 
 /// Every byte `input` gives, read no further than the request can hold.
@@ -1323,5 +1368,45 @@ mod tests {
         drop(source);
         released(holder);
         released(value);
+    }
+
+    /// A read of a whole file asks for the block its buffer grows into, not for
+    /// the next piece alone. So it stops at the memory limit, whether the file
+    /// can seek or not.
+    #[test]
+    #[cfg_attr(miri, ignore = "reads megabytes 32 times, and opens a pipe")]
+    fn a_read_of_a_large_file_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        let content = vec![b'x'; 6 << 20];
+        let sent = &content;
+        let (_dir, path) = scratch("large.bin", &content);
+        let seekable = most_past_the_limit_in(|ctx| {
+            let file = std::fs::File::open(&path).expect("the case opens its file");
+            let (value, _) = handle(ctx, file, "large.bin");
+            let read = super::extension_source_range(ctx, value, 0, u64::MAX);
+            assert!(read.is_err() || read.is_ok_and(|all| all == content));
+            released(value);
+        });
+        let piped = most_past_the_limit_in(|ctx| {
+            let (reader, mut writer) = std::io::pipe().expect("the case opens a pipe");
+            #[cfg(unix)]
+            let file = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+            #[cfg(windows)]
+            let file = std::fs::File::from(std::os::windows::io::OwnedHandle::from(reader));
+            let (value, key) = handle(ctx, file, "pipe");
+            std::thread::scope(|threads| {
+                // A refused read closes the pipe under the writer.
+                threads.spawn(move || drop(writer.write_all(sent)));
+                let size = super::extension_source_size(ctx, value).expect("a file is lent");
+                assert!(size.is_err() || size.is_ok_and(|size| size == content.len() as u64));
+                ctx.close_open_file(key).expect("the pipe is still open");
+            });
+            released(value);
+        });
+        assert!(
+            seekable < 1 << 20 && piped < 1 << 20,
+            "a file that can seek went {seekable} bytes past its limit, and a pipe {piped}"
+        );
     }
 }

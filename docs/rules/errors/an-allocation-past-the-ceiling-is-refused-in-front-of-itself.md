@@ -57,8 +57,10 @@ field already makes.
 **A whole source is read by one reader.** `read_bounded` in `crates/nvs-stdlib/src/byte_source.rs`
 asks the ceiling before each growth of its buffer, stops at `[limits] max_output`, and asks for the
 copy its caller makes. `Core\IO::read`, `::readText`, `::lines`, `::stdin` and `Core\Storage::get`
-read through it. Any other `read_to_end` or `read_to_string` in `nvs-stdlib` sits behind a `take`
-whose piece was asked first, and `no_member_reads_a_whole_source_outside_the_bounded_reader` fails on
+read through it. `read_up_to` beside it reads a part of an open file for `Core\IO\File::read`,
+`::readBytes` and every member that takes a file as its source. It asks for the whole new block, and
+sizes the second one from the file, so the bytes move once. Any other `read_to_end` or
+`read_to_string` in `nvs-stdlib` sits behind a `take` whose piece was asked first, and `no_member_reads_a_whole_source_outside_the_bounded_reader` fails on
 one that does not. A stored object of any size stops at the ceiling inside the read. The cost is one
 compare per growth.
 
