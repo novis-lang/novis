@@ -391,6 +391,8 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+- The repeated `IN` list. Only the new tests and one neighbour ran. Not run after the change: the other tests of `crates/nvs-db/src/sql.rs` and `crates/nvs-stdlib/src/db/bind.rs`, the conformance cases of `Core\Db`, every test against a real server, and any benchmark or count guard of a statement.
+- 48e03ebf88, the limits of a login, a wrong unit and a list of attributes. `crates/nvs-stdlib/tests/ldap.rs` changed and only compiled. Not run after the change: the older tests of `ldap/write.rs`, `html/attributes.rs`, `session.rs`, `xml.rs`, `time.rs` and `duration.rs`.
 - a79be53f7e, the bound of the compiled patterns. Only its own tests and five neighbours of `regex.rs` ran. Every other test of `nvs-stdlib` and any benchmark of `Core\Regex` did not. These may be red: a test or a count guard over `Core\Regex`, `data/rules/` for `rule:core-classes/regex-two-tiers`, and the proofs and stamps of `Core\Regex::quote` and `Core\Regex::compile`.
 
 **A request waits for the program of the streamed answer before it** (c6afeba227). A streamed body can be over while its program runs: for a `HEAD`, once a stated length is all sent, and where the program ends its stream. The next request on the connection then replaced the streamed one in `writing`, so its debug line and its trace were lost. Or it could be counted as idle while it ran. `streamed_before_ended` (`crates/nvs-server/src/serve.rs`) waits now. It is a bug and no hole: the place in flight came back by reading, and one connection had two requests in flight at most. Its entry has no vector.
@@ -1907,16 +1909,16 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-What the last session did. Five readers read the files that nobody had read function by function. It made two commits.
+What the last session did. It took the first item, the named `IN` list that a statement uses more than once. It was a hole, and it is fixed with its entry and its row.
 
-- A test for `Core\Markdown\Live`: a refused `push` ends the document and frees its text.
-- Five fixes with their tests, each red on the old code. `Core\Ldap\Connection` borrows a login and a password. `Core\Time\Duration::parse` and `source()` of an XML node quote a part. `Core\Html::attributes` and `mergeAttributes` read the deadline per value. A shared session has at most 32,764 keys.
+- `rewrite` (`crates/nvs-db/src/sql.rs`) asks the memory limit for each use of a list. The old code went 34 MB past the limit. It finds a name through a table where there are more than 16, because 40,000 names took about 6 seconds per statement on the debug build.
+- `$params` counts the real size of its entries, and `executeMany` reads the deadline once per set.
 
-The six new tests ran by name and are green, and clippy over the whole tree is green. `crates/nvs-stdlib/tests/ldap.rs` changed for the `Option` that `unicode_pwd` returns now, and it only compiled. The older tests of `ldap/write.rs`, `html/attributes.rs`, `session.rs`, `xml.rs`, `time.rs` and `duration.rs` did not run after the change. What was not run before is in § *What may be red*.
+The three new tests ran by name and are green, and so is `the_bound_values_of_a_statement_stop_at_the_memory_limit`. The two of `bind.rs` were red on the old code. `many_names_bind_as_few_names_do` compares the table with the search and was not run there. Clippy over the whole tree is green.
 
 What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. The last session read its lines on its own four entries alone. It says of the entry on the keys of a session that the behaviour of `setLongLived` and `setShortLived` has not moved.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It says of an older entry on the keys of a session that the behaviour of `setLongLived` and `setShortLived` has not moved. The last session searched its output for the members of its own entry and found no line.
 
 The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -1933,11 +1935,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
   - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
   - Settled by reading: `mail/css.rs` is linear outside the engine, and the engine polls. The list of active formatting elements in `vendor/html5ever/src/tree_builder/mod.rs` has at most about as many elements as may be open, and each walk of it is followed by a new element, a shorter list or a read of a name. Markers past that cap were not counted. Nobody doubted it.
-- [ ] **First: a named `IN` list that a statement uses more than once.** Start at `crates/nvs-stdlib/src/db/bind.rs:559`. A reader reported it, and nothing was run.
-  - A statement that has `:ids` k times writes the list k times (`crates/nvs-db/src/sql.rs:749` and `:952`). `afford_markers` counts it once, and `afford_values` runs after the rewrite. On MySQL, MariaDB and SQLite the binds grow by the same factor. A client chooses the length of the list, so test it red first with `most_past_the_limit_in`.
-  - In the same function, each marker searches the list of names (`sql.rs:744`), so many names cost their square with no poll.
-  - `executeMany` rewrites the whole statement once per set with no poll (`bind.rs:933`).
-- [ ] **What the readers reported and nobody ran.** Start at `crates/nvs-db/src/plan.rs:472`.
+- [ ] **First: what the readers reported and nobody ran.** Start at `crates/nvs-db/src/plan.rs:472`.
+  - The search for the cause of the repeated `IN` list named these. Each compares a list of names with itself, and none was run:
+    - `Filter::attributes` (`crates/nvs-ldap/src/proto.rs:143`) and `changes` (`crates/nvs-ldap/src/conn.rs:942`), in the distinct names that a filter tests. A `tainted` name does not compile there, so by reading a visitor chooses values alone.
+    - `Table::new`, `Schema::new` and the names of a key (`crates/nvs-db/src/schema.rs:657`, `:775`, `:832`), and the indexes that a server's catalog lists (`crates/nvs-db/src/catalog.rs:1066`, `:1177`).
+    - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask.
   - The schema difference clones the whole table once per changed column, with no ask. `Table::new`, `Schema::new` and `diff_on` compare names by a scan. `Schema::fromArray` copies a long key once per child (`crates/nvs-stdlib/src/db/schema.rs:162`).
   - No limit on the open files of one request was found (`hold_open_file`, `crates/nvs-runtime/src/ctx/held.rs:546`), nor on the pools that `Db::open` makes with different settings (`crates/nvs-stdlib/src/db/open.rs:887`). The other requests share the descriptors of the process. A program must loop over a visitor's input to reach it. Decide whether a limit is needed.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
