@@ -342,6 +342,24 @@ impl Framed {
     }
 }
 
+/// Asks the memory limit for the copy of a message of `len` bytes.
+///
+/// The codec still has the message while it is copied, so the connection holds
+/// it twice. `max_message` may be larger than what the connection has left.
+///
+/// # Errors
+///
+/// A refusal, which has recorded the breach: `Core\Socket::receive` ends the
+/// connection with the limit's `FATAL`.
+fn affords_copy(len: usize) -> Result<(), PeerError> {
+    if nvs_runtime::budget::affords(len) {
+        return Ok(());
+    }
+    Err(PeerError::new(
+        "the message does not fit in the connection's memory limit",
+    ))
+}
+
 /// Whatever the codec or the socket said, in the one shape the seam carries.
 fn failed(error: &tungstenite::Error) -> PeerError {
     PeerError::new(error.to_string())
@@ -436,9 +454,11 @@ impl PeerSocket for Framed {
             self.arm_until(idle_at);
             return match self.socket.read() {
                 Ok(Message::Text(text)) => {
+                    affords_copy(text.len())?;
                     Ok(Received::Frame(PeerFrame::Text(text.as_str().to_owned())))
                 }
                 Ok(Message::Binary(bytes)) => {
+                    affords_copy(bytes.len())?;
                     Ok(Received::Frame(PeerFrame::Binary(bytes.to_vec())))
                 }
                 Ok(Message::Ping(_) | Message::Pong(_)) => {
@@ -806,6 +826,38 @@ mod tests {
             Ok(None)
         );
         assert_eq!(close_reason(&mut client), Closing::Idle.reason());
+    }
+
+    /// How many bytes a `receive` of `frame` held past `limit`, the most bytes
+    /// it held, and whether it returned without an error.
+    fn received_under(limit: usize, frame: &[u8]) -> (usize, usize, bool) {
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_memory_limit(limit);
+        let (mut framed, mut client) = framed_bounded(1 << 20, 1 << 20);
+        let frame = frame.to_vec();
+        let sending = std::thread::spawn(move || {
+            client.write_all(&frame).expect("the write failed");
+            client
+        });
+        let received = framed.receive().is_ok();
+        let peak = ctx.memory_peak();
+        drop(framed);
+        drop(sending.join().expect("the client half panicked"));
+        (peak.saturating_sub(limit), peak, received)
+    }
+
+    /// The codec has the whole message while it is copied, so the copy asks the
+    /// memory limit first. The limit has room for the codec's own bytes here.
+    #[test]
+    fn a_received_message_stops_at_the_memory_limit_before_it_is_copied() {
+        const MESSAGE: usize = 1 << 20;
+        for opcode in [0x81, 0x82] {
+            let frame = client_frame(opcode, &vec![b'a'; MESSAGE]);
+            let (_, whole, received) = received_under(64 << 20, &frame);
+            assert!(received, "the message fits in a large limit");
+            let (past, _, received) = received_under(whole - MESSAGE / 2, &frame);
+            assert_eq!((past, received), (0, false), "opcode {opcode:#x}");
+        }
     }
 
     /// `[server.connection] max_lifetime`: a connection past its lifetime is

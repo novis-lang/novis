@@ -1133,15 +1133,18 @@ pub(crate) fn io(message: String) -> Fault {
     Fault::thrown_as(ThrownClass::Io, message)
 }
 
+/// The most bytes a path may have, which is the longest path Linux takes (`PATH_MAX`).
+const LONGEST_PATH: usize = 4096;
+
 /// `written` as a path relative to the block's root, with every part checked
 /// (`rule:core-classes/file-transfer` § *Paths are judged before they are joined*). The empty
 /// string is the root, and only a folder parameter takes it (`folder`).
 ///
 /// # Errors
 ///
-/// A catchable `RuntimeError` for a path that starts with `/`, for an empty part or a `..` part,
-/// and for a NUL, CR or LF anywhere. CR and LF matter most on FTP, where a path is part of a
-/// command line.
+/// A catchable `RuntimeError` for a path longer than [`LONGEST_PATH`], for one that starts with
+/// `/`, for an empty part or a `..` part, and for a NUL, CR or LF anywhere. CR and LF matter most
+/// on FTP, where a path is part of a command line.
 pub(crate) fn judge(written: &str, folder: bool, member: &str) -> Result<String, Fault> {
     let refused = |why: &str| {
         Fault::thrown(format!(
@@ -1157,6 +1160,14 @@ pub(crate) fn judge(written: &str, folder: bool, member: &str) -> Result<String,
                 "it is empty, and a file path names a file below the block's `root`",
             ))
         };
+    }
+    // Every later step copies the path, and so does each error. A path over the limit is not
+    // copied into this one.
+    if written.len() > LONGEST_PATH {
+        return Err(Fault::thrown(format!(
+            "{member}: a path of {} bytes is not allowed: a path has at most {LONGEST_PATH} bytes",
+            written.len()
+        )));
     }
     if written.contains(['\0', '\r', '\n']) {
         return Err(refused("it has a NUL, CR or LF character"));
@@ -2140,4 +2151,23 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
         _ => return None,
     };
     Some(nvs_runtime::Entry::borrowed(helper))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{LONGEST_PATH, judge};
+
+    /// A path over the bound is refused before anything copies it, also into
+    /// the error, where each control character would take several bytes.
+    #[test]
+    fn a_path_over_the_longest_one_is_refused_before_it_is_copied() {
+        let longest = "a".repeat(LONGEST_PATH);
+        assert!(judge(&longest, false, "member").is_ok_and(|path| path == longest));
+
+        let long = "\u{1}".repeat(4 << 20);
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            assert!(judge(&long, false, "member").is_err());
+        });
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
 }

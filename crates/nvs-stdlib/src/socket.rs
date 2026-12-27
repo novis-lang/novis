@@ -1238,6 +1238,11 @@ nvs_runtime::nvs_helper! {
                 }
                 Ok(Received::Interrupted) => {}
                 Err(failed) => {
+                    // A message whose copy the limit refused ends the request
+                    // here, and is no throw a `catch` could see.
+                    if let Some(breach) = ctx.memory_breach() {
+                        return Err(breach);
+                    }
                     // No case can reach this: a `.nvst` case runs a script that was
                     // handed no socket, so it never gets past the refusal above.
                     // `receive_reports_a_failed_socket_as_a_throw` is the `#[test]`

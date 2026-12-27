@@ -13804,6 +13804,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/socket.rs",
+      "path": "a frame from a visitor asks the memory limit before it is copied out of the codec",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/socket.rs::a_received_message_stops_at_the_memory_limit_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src",
       "path": "a loop or an allocation that grows with its input is counted against a limit",
       "state": "unexamined"
@@ -13937,6 +13946,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/encoding.rs::every_encoding_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/mod.rs",
+      "path": "a path over 4,096 bytes is refused before a step or an error copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/mod.rs::a_path_over_the_longest_one_is_refused_before_it_is_copied"
       ]
     },
     {

@@ -676,9 +676,10 @@ fn offers(args: &[Value]) -> Result<Vec<String>, Fault> {
                 |byte: u8| byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte);
             if name.is_empty() || !name.bytes().all(token) {
                 return Err(Fault::thrown(format!(
-                    "{MEMBER}: {name:?} is not a subprotocol name — a name is one word of letters, \
+                    "{MEMBER}: {:?} is not a subprotocol name — a name is one word of letters, \
                      digits and the characters !#$%&'*+-.^_`|~, with no space, comma or control \
-                     character"
+                     character",
+                    nvs_runtime::quoted(name)
                 )));
             }
             names.push(name.to_owned());
@@ -1564,6 +1565,16 @@ mod tests {
             drop(super::offers(&args));
         });
         past.push(("protocols", most));
+
+        let bad = nvs_runtime::OwnedValue::text(&"\u{1}".repeat(2 << 20));
+        let mut list = nvs_runtime::NvsArray::new();
+        list.append(bad.into_raw());
+        let list = nvs_runtime::OwnedValue::from(list);
+        args[super::SOCKET_PROTOCOLS] = list.get();
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(super::offers(&args));
+        });
+        past.push(("a refused protocol", most));
 
         past.retain(|(_, most)| *most >= 256 << 10);
         assert!(past.is_empty(), "bytes past the limit: {past:?}");

@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Http\\Client::openSocket",
+        "Core\\FileTransfer\\Connection::write"
+      ],
+      "text": "`Core\\Socket::receive` now checks the `memory` limit before it copies a message. An error of `Core\\Http\\Client::openSocket` shows at most 64 bytes of a wrong subprotocol name. The methods of `Core\\FileTransfer\\Connection` throw an error for a path with more than 4096 bytes."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

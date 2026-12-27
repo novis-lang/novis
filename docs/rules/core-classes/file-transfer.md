@@ -94,7 +94,8 @@ Every string is `tainted`, because the server chose it.
 
 **Paths are judged before they are joined** (`rule:security/writes-open-beneath-a-handle`'s order).
 Each path is split on `/`, and a part that is `..`, empty, or holds NUL, CR or LF is a `RuntimeError`
-before a byte is sent; an absolute path is too, since every path is relative to `root`. CR and LF
+before a byte is sent; an absolute path is too, since every path is relative to `root`. So is a path
+over 4,096 bytes, Linux's `PATH_MAX`, because every later step and every error copies the path. CR and LF
 matter most on FTP, where a file name is part of a command line and `a\r\nDELE b` would be a second
 command. The judged path is joined to `root` on the client. A symbolic link inside `root` on the server
 is the server's own access control, and the client does not resolve it.
