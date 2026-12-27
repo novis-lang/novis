@@ -13720,6 +13720,12 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/jwt.rs",
+      "path": "the claims, the header and the key set of a JWT are counted against the memory limit",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/ldap/search.rs",
       "path": "a filter, a DN, a search and a write of LDAP are counted against the memory limit",
       "state": "guarded",
