@@ -648,7 +648,7 @@ impl Stacks {
     }
 
     /// Makes every reservation either pool would make from now on fail.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn refuse_fresh(&mut self) {
         self.host.refuse_fresh();
         self.program.refuse_fresh();
@@ -766,7 +766,7 @@ pub(crate) struct StackPool {
     /// schedulers have a cap.
     cap: Option<Rc<dyn Fn() -> usize>>,
     /// Whether a fresh reservation fails, which only a test sets.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     refuse_fresh: bool,
 }
 
@@ -788,7 +788,7 @@ impl StackPool {
             role,
             free: Vec::new(),
             cap: None,
-            #[cfg(test)]
+            #[cfg(any(test, debug_assertions))]
             refuse_fresh: false,
         }
     }
@@ -820,7 +820,7 @@ impl StackPool {
         if let Some(pooled) = self.free.pop() {
             return Ok(pooled.stack);
         }
-        #[cfg(test)]
+        #[cfg(any(test, debug_assertions))]
         if self.refuse_fresh {
             return Err(std::io::Error::other("the test refused the reservation"));
         }
@@ -829,7 +829,7 @@ impl StackPool {
 
     /// Makes every reservation this pool would make from now on fail, so a
     /// test can reach the refusal without exhausting the address space.
-    #[cfg(test)]
+    #[cfg(any(test, debug_assertions))]
     pub(crate) fn refuse_fresh(&mut self) {
         self.refuse_fresh = true;
     }

@@ -255,7 +255,7 @@ fn chosen(waiting: &[Rc<Entry>], left: isize) -> Vec<Rc<Entry>> {
 const NEVER_WRITTEN: u64 = u64::MAX;
 
 /// The connections shed on one core, and the limit of one warning a minute
-/// about them: `crate::serve`'s `TlsOnPlainPort` with a byte count beside it.
+/// about them: `crate::serve`'s `OncePerWindow` with a byte count beside it.
 ///
 /// [`shed_if_due`] counts each connection it closes. The accept loop calls
 /// [`Self::due`] on its next pass and writes the line. A line is due when none

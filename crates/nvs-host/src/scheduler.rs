@@ -1159,7 +1159,8 @@ impl Scheduler {
     /// which is what a request boundary already reads. A child's context has no
     /// reader, so its body is dropped unrun while [`REFUSED`] holds the
     /// message, and a guard the body captured files the limit with whoever
-    /// waits on the child — [`crate::group`]'s does.
+    /// waits on the child — [`crate::group`]'s does, and so does an isolate's.
+    /// Each refusal is counted for [`take_refused_tasks`].
     fn refuse(
         &mut self,
         id: TaskId,
@@ -1168,6 +1169,7 @@ impl Scheduler {
         error: &std::io::Error,
     ) {
         let message = format!("the server could not reserve memory for a new task: {error}");
+        REFUSALS.set(REFUSALS.get().saturating_add(1));
         REFUSED.set(Some(message.clone()));
         drop(body);
         REFUSED.set(None);
@@ -1186,9 +1188,11 @@ impl Scheduler {
     }
 
     /// Makes every stack this worker would reserve from now on fail, so a test
-    /// can reach [`Scheduler::refuse`].
-    #[cfg(test)]
-    pub(crate) fn refuse_fresh_stacks(&mut self) {
+    /// can reach [`Scheduler::refuse`]. In debug builds only, for the reason
+    /// `crate::counts` gives: a test of another crate does not see `cfg(test)`.
+    #[cfg(any(test, debug_assertions))]
+    #[doc(hidden)]
+    pub fn refuse_fresh_stacks(&mut self) {
         self.stacks.refuse_fresh();
     }
 
@@ -2010,6 +2014,20 @@ thread_local! {
     /// task, which failed, from one cancelled before its first resume, which
     /// did not.
     static REFUSED: RefCell<Option<String>> = const { RefCell::new(None) };
+    /// How many tasks this thread refused a stack since [`take_refused_tasks`]
+    /// last read it.
+    static REFUSALS: Cell<u64> = const { Cell::new(0) };
+}
+
+/// How many tasks this core ended because it had no stack for them, since the
+/// last call. Each one is a connection, a program or a child task that never
+/// ran, and nothing else tells the operator about a connection. The server's
+/// accept loop reads it on each pass and writes a warning.
+///
+/// **What it spends:** one thread-local word per thread, and one read per call.
+#[must_use]
+pub fn take_refused_tasks() -> u64 {
+    REFUSALS.replace(0)
 }
 
 /// The limit a task body being dropped unrun was refused with, or `None` when

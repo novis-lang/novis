@@ -13798,7 +13798,8 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-host/tests/stack_mappings.rs::parked_tasks_leave_the_process_room_to_map_memory",
-        "test:crates/nvs-host/src/stack.rs::connections_leave_stacks_for_programs"
+        "test:crates/nvs-host/src/stack.rs::connections_leave_stacks_for_programs",
+        "test:crates/nvs-server/src/serve.rs::a_connection_refused_for_its_stack_is_closed_and_warned_about"
       ]
     },
     {

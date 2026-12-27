@@ -179,7 +179,7 @@ pub use reactor::{
 pub use scheduler::{
     Finished, PastWallTime, RunReport, Scheduler, TaskId, Waiting, Wake, cancel_task,
     children_still_running, current_task, detach_current, running_beneath, spawn_child,
-    spawn_child_next, spawn_root, suspend, suspend_current,
+    spawn_child_next, spawn_root, suspend, suspend_current, take_refused_tasks,
 };
 pub use slice::SliceClock;
 pub use stack::{Suspendable, TASK_STACK_SIZE, on_deep_stack, suspendable};

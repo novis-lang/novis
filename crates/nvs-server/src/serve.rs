@@ -75,7 +75,7 @@
 //! - **A TLS handshake on this plain listener is named.** `hyper` answers it
 //!   the bare `400` it gives any head it cannot parse. On that failed path
 //!   alone, [`serve_connection`] reads the first two bytes `hyper` kept, and
-//!   [`TlsOnPlainPort`] limits the warning to one line a minute per listener.
+//!   [`OncePerWindow`] limits the warning to one line a minute per listener.
 //! - **One core.** The name says so: a listener bound once and handed to several
 //!   cores through [`nvs_host::NvsListener::from_std`] is the fan-out, and it is
 //!   the same loop on each of them.
@@ -1512,10 +1512,13 @@ pub struct OnCore {
     record: RefCell<Rc<Record>>,
     /// The TLS handshakes this core's listener received, and the limit on the
     /// warning about them.
-    tls_on_plain_port: TlsOnPlainPort,
+    tls_on_plain_port: OncePerWindow,
     /// The connections this core closed because the server's memory was full,
     /// and the limit on the warning about them (`crate::shed`).
     shed: crate::shed::Shed,
+    /// The tasks this core had no stack for, and the limit on the warning
+    /// about them ([`report_no_stack`]).
+    no_stack: OncePerWindow,
 }
 
 impl OnCore {
@@ -1527,8 +1530,9 @@ impl OnCore {
         Self {
             serving,
             record,
-            tls_on_plain_port: TlsOnPlainPort::new(Instant::now()),
+            tls_on_plain_port: OncePerWindow::new(Instant::now()),
             shed: crate::shed::Shed::new(Instant::now()),
+            no_stack: OncePerWindow::new(Instant::now()),
         }
     }
 
@@ -4130,6 +4134,7 @@ where
         crate::shed::shed_if_due(&on_core.shed);
         report_tls_on_plain_port(&on_core, listener, &mut report);
         report_shed(&on_core, &mut report);
+        report_no_stack(&on_core, &mut report);
         // Read here rather than only through `keep_serving` below, because the
         // two answers arrive differently: a caller's seam is a decision this
         // loop asks for after a connection, and a drain is a fact some other
@@ -4292,7 +4297,39 @@ where
     // The connections the tail waited for may have counted a handshake too.
     report_tls_on_plain_port(&on_core, listener, &mut report);
     report_shed(&on_core, &mut report);
+    report_no_stack(&on_core, &mut report);
     Ok(())
+}
+
+/// Writes the warning about tasks this core had no stack for, when one is due.
+///
+/// Such a task never runs. A connection is closed with no response, and
+/// `Served` wakes the accept loop then, so the next pass reports it. A
+/// request's program is answered as a failed request. One thread-local read
+/// and one atomic load on a pass with nothing counted.
+fn report_no_stack(on_core: &OnCore, report: &mut impl FnMut(&str)) {
+    let refused = nvs_host::take_refused_tasks();
+    if refused > 0 {
+        on_core.no_stack.count(refused);
+    }
+    if let Some(unwritten) = on_core.no_stack.due(Instant::now()) {
+        report(&no_stack_line(unwritten.saturating_add(1)));
+    }
+}
+
+/// The warning for `refused` tasks that got no stack.
+fn no_stack_line(refused: u64) -> String {
+    let times = if refused == 1 {
+        "1 time".to_owned()
+    } else {
+        format!("{refused} times")
+    };
+    format!(
+        "The server could not reserve memory for a new connection or request. This happened \
+         {times} since the last warning. The server closed the connection, or the request failed. \
+         Check how many connections the proxy in front of Novis keeps open. On Linux, a larger \
+         `vm.max_map_count` allows more connections."
+    )
 }
 
 /// Writes the warning about connections closed because the server's memory
@@ -4311,7 +4348,7 @@ fn starts_a_tls_handshake(read: &[u8]) -> bool {
 }
 
 /// Writes the warning about TLS handshakes on this plain listener through
-/// `report`, when [`TlsOnPlainPort::due`] says one is due.
+/// `report`, when [`OncePerWindow::due`] says one is due.
 ///
 /// One atomic load on a pass with nothing counted. The clock and the address
 /// are read only when a handshake was counted.
@@ -4354,33 +4391,35 @@ fn tls_on_plain_port_line(address: Option<&str>, unwritten: u64) -> String {
     line
 }
 
-/// The value of [`TlsOnPlainPort`]'s `written_at` before its first line.
+/// The value of [`OncePerWindow`]'s `written_at` before its first line.
 const NEVER_WRITTEN: u64 = u64::MAX;
 
-/// TLS handshakes that reached a plain HTTP listener, and the limit of one
-/// warning a minute about them.
+/// Events of one kind on this core, and the limit of one warning a minute
+/// about them: TLS handshakes that reached a plain HTTP listener, or tasks
+/// that got no stack.
 ///
 /// A connection whose head `hyper` could not parse, and whose first bytes are
-/// a TLS handshake, calls [`Self::seen`]. The accept loop calls [`Self::due`]
-/// on its next pass and writes the line. A line is due when none was written
-/// in the last [`REPORT_WINDOW`], and it gives the count of handshakes that
-/// got no line of their own. A handshake inside the window is only counted.
+/// a TLS handshake, calls [`Self::seen`], and [`report_no_stack`] calls
+/// [`Self::count`]. The accept loop calls [`Self::due`] on its next pass and
+/// writes the line. A line is due when none was written in the last
+/// [`REPORT_WINDOW`], and it gives the count of events that got no line of
+/// their own. An event inside the window is only counted.
 ///
-/// What it spends: two atomics and one `Instant` per listener on each core,
+/// What it spends: two atomics and one `Instant` for each kind and listener on each core,
 /// and one atomic load per pass of the accept loop. Nothing grows with
 /// traffic.
 #[derive(Debug)]
-pub(crate) struct TlsOnPlainPort {
+pub(crate) struct OncePerWindow {
     /// The instant `written_at` counts from.
     since: Instant,
     /// When the last line was written, in milliseconds after `since`, or
     /// [`NEVER_WRITTEN`].
     written_at: AtomicU64,
-    /// The handshakes counted since the last line was written.
+    /// The events counted since the last line was written.
     unwritten: AtomicU64,
 }
 
-impl TlsOnPlainPort {
+impl OncePerWindow {
     /// Nothing counted and no line written yet. `since` is the instant every
     /// later `now` is measured from.
     pub(crate) fn new(since: Instant) -> Self {
@@ -4391,18 +4430,23 @@ impl TlsOnPlainPort {
         }
     }
 
-    /// Counts one TLS handshake.
+    /// Counts one event.
     pub(crate) fn seen(&self) {
-        self.unwritten.fetch_add(1, Ordering::Relaxed);
+        self.count(1);
     }
 
-    /// Whether a handshake is counted and has no line yet.
+    /// Counts `events` more.
+    fn count(&self, events: u64) {
+        self.unwritten.fetch_add(events, Ordering::Relaxed);
+    }
+
+    /// Whether an event is counted and has no line yet.
     pub(crate) fn waiting(&self) -> bool {
         self.unwritten.load(Ordering::Relaxed) > 0
     }
 
     /// `Some` when a line is due at `now`, with the number of counted
-    /// handshakes that line covers beyond its own. `None` when nothing is
+    /// events that line covers beyond its own. `None` when nothing is
     /// counted, or a line was written less than [`REPORT_WINDOW`] before `now`.
     pub(crate) fn due(&self, now: Instant) -> Option<u64> {
         if !self.waiting() {
@@ -4435,7 +4479,7 @@ const LONGEST_WAIT: Duration = Duration::from_secs(1);
 
 /// How often an episode is reported. `rule:http-server/the-accept-loop-backs-off`'s own reason for a window
 /// rather than a line per attempt: at [`LONGEST_WAIT`] the log alone would be a
-/// line a second for as long as the condition lasts. [`TlsOnPlainPort`]'s
+/// line a second for as long as the condition lasts. [`OncePerWindow`]'s
 /// warning uses the same window, for the same reason.
 pub(crate) const REPORT_WINDOW: Duration = Duration::from_secs(60);
 
@@ -16093,6 +16137,73 @@ pub(crate) mod tests {
         );
     }
 
+    /// A connection its core has no stack for is closed with no response, and
+    /// the accept loop goes on and warns about it. Two of them in one minute
+    /// give one line, because the second one is only counted.
+    #[cfg(debug_assertions)]
+    #[test]
+    fn a_connection_refused_for_its_stack_is_closed_and_warned_about() {
+        const CLIENTS: usize = 2;
+        let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let client = std::thread::spawn(move || {
+            for _ in 0..CLIENTS {
+                let mut socket =
+                    TcpStream::connect(addr).expect("the loopback refused a connection");
+                socket
+                    .set_read_timeout(Some(CLIENT_PATIENCE))
+                    .expect("a read deadline");
+                let mut byte = [0_u8; 1];
+                let read = std::io::Read::read(&mut socket, &mut byte);
+                let open = match &read {
+                    Ok(read) => *read > 0,
+                    Err(error) => matches!(
+                        error.kind(),
+                        io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                    ),
+                };
+                assert!(!open, "a refused connection was not closed: {read:?}");
+            }
+        });
+
+        let reported = Rc::new(RefCell::new(Vec::new()));
+        let lines = Rc::clone(&reported);
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            let mut accepted = 0;
+            serve_on_this_core(
+                &mut listener,
+                &echo_the_path(),
+                Waits::default(),
+                &wide_open(),
+                &Draining::detached(),
+                |note| lines.borrow_mut().push(note.to_owned()),
+                || {
+                    accepted += 1;
+                    if accepted < CLIENTS {
+                        ControlFlow::Continue(())
+                    } else {
+                        ControlFlow::Break(())
+                    }
+                },
+            )
+            .expect("the accept loop failed");
+        });
+        // The accept loop has its stack, and every connection needs a new one.
+        sched.refuse_fresh_stacks();
+        run_the_core(&mut sched);
+        client.join().expect("the client panicked");
+
+        let lines = reported.borrow();
+        assert_eq!(lines.len(), 1, "one line a minute: {lines:?}");
+        assert!(lines[0].contains(" 1 time since"), "{lines:?}");
+    }
+
     /// The start of a TLS ClientHello record, as a proxy that connects with
     /// `https://` sends it. `hyper` fails on its first byte, so the rest of the
     /// handshake is not needed.
@@ -16210,7 +16321,7 @@ pub(crate) mod tests {
     #[test]
     fn tls_on_the_wrong_port_limit_is_one_line_a_minute_and_counts_the_rest() {
         let opened = Instant::now();
-        let counted = TlsOnPlainPort::new(opened);
+        let counted = OncePerWindow::new(opened);
         assert_eq!(
             counted.due(opened),
             None,

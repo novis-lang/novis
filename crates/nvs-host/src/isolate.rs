@@ -1238,13 +1238,26 @@ pub(crate) fn hand_over(mut completion: Completion, output: Output, ctx: &mut Ct
 /// The same shape `group::Child`'s own `Drop` has, and for the same reason: the
 /// awaiting side is parked on this, and a cancelled child that only signalled
 /// from the end of its body would leave that park with nothing to wake it.
+///
+/// A child its core had no stack for never ran, so it files no answer. This
+/// files the refusal's message for it, and the parent does not read that the
+/// child was cancelled. **What it spends:** one word per isolate.
 struct Ended {
     done: Rc<Cell<bool>>,
     wake: Rc<Wake>,
+    /// [`Parts::filed`], for a child that was refused.
+    filed: Rc<RefCell<Option<Completion>>>,
 }
 
 impl Drop for Ended {
     fn drop(&mut self) {
+        if let Some(message) = crate::scheduler::refusal() {
+            let mut refused = cancelled_completion();
+            if let Some(failure) = &mut refused.error {
+                failure.message = message;
+            }
+            self.filed.replace(Some(refused));
+        }
         self.done.set(true);
         self.wake.wake();
     }
@@ -1456,6 +1469,7 @@ fn start_as_task(
         ended: Ended {
             done: Rc::clone(&done),
             wake,
+            filed: Rc::clone(&slot),
         },
     };
     // A served request runs before the next ready connection is admitted, so
@@ -2974,6 +2988,35 @@ pub(crate) mod tests {
         let owner = (*held).clone();
         owner.set_field(1, Value::null());
         drop(owner);
+    }
+
+    /// A program its core has no stack for never runs, and its parent reads
+    /// that reason in the answer and not that the isolate was cancelled. The
+    /// core counts it once, for the server's warning.
+    #[test]
+    fn an_isolate_the_worker_cannot_give_a_stack_says_so() {
+        let mut sched = crate::Scheduler::new();
+        let _ = crate::take_refused_tasks();
+        let seen = Rc::new(RefCell::new(None));
+        let out = Rc::clone(&seen);
+        sched.spawn(parent(), TaskRoot::Request, move |ctx| {
+            let program: Program = Box::new(|_: &mut Ctx, _args| Value::int(1));
+            let done = Isolate::new(program, Value::null(), Output::Capture)
+                .run(ctx)
+                .expect("the argument crossed");
+            *out.borrow_mut() = done.error.map(|failure| failure.message);
+        });
+        // After the parent has its stack, so only the isolate is refused.
+        sched.refuse_fresh_stacks();
+        sched.run();
+
+        let message = seen.borrow_mut().take().expect("a refused isolate failed");
+        assert!(
+            message.starts_with("the server could not reserve memory for a new task"),
+            "{message}"
+        );
+        assert_eq!(crate::take_refused_tasks(), 1);
+        assert_eq!(crate::take_refused_tasks(), 0, "a read takes the count");
     }
 
     /// `rule:classes/graph-copy`'s third bullet, at this boundary: an object whose class the

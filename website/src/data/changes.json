@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "`nvs serve` now writes a warning when it cannot reserve memory for a new connection or request. It writes at most one line a minute for each worker. Before, it closed the connection and wrote nothing."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [

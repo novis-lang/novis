@@ -50,7 +50,8 @@ the work does not.
 them all, and the allocator would then fail and end the process. So the process counts its stacks, and a
 fresh one is refused where they would pass a share of the limit: 13 sixteenths for the server's own tasks,
 14 for compiled code. The last eighth is for the allocator, threads and compiled units. A refused task ends
-as a limit (`rule:errors/on-limit`), and a refused connection closes. At the stock 65,530 mappings that is
+as a limit (`rule:errors/on-limit`), and a refused connection closes. Each core counts what it refused,
+and its accept loop writes one warning a minute that names the sysctl. At the stock 65,530 mappings that is
 26,617 connections and 28,665 stacks in all. Raising the sysctl raises both, from the next start on. It
 costs one atomic add per fresh reservation, and nothing for a pooled stack. Windows and macOS limit no such
 count.
