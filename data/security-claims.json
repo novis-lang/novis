@@ -14203,6 +14203,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/test.rs",
+      "path": "a deep comparison copies no entry, reads the deadline per pair, and asks the memory limit for its table and its message",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/test.rs::a_deep_comparison_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/test.rs::a_deep_comparison_stops_at_the_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/uri.rs",
       "path": "the names and the values of a query are counted against the memory limit while it is built",
       "state": "guarded",

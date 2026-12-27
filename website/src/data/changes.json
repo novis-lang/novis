@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Test::assertEqualsDeep"
+      ],
+      "text": "`Core\\Test::assertEqualsDeep` no longer copies the arrays that it compares, and it now stops at the `memory` and `cpu_time` limits. Before, a comparison of two large arrays could use more than these limits allow."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "lang:types/array-t"
       ],
       "text": "When Novis frees a large array of objects or arrays, it no longer uses extra memory. Before, a request could go past the `memory` limit for a moment while the array was freed."

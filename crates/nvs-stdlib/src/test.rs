@@ -319,7 +319,7 @@
 //! frame `nvs-ir` cannot lower, and a callable carries no name for the record to
 //! be keyed by.
 
-use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value, identity};
+use nvs_runtime::{Ctx, Fault, SlotKey, Tag, ThrownClass, Value, identity};
 
 pub(crate) mod commands;
 pub(crate) mod hooks;
@@ -4750,7 +4750,11 @@ nvs_runtime::nvs_helper! {
     /// — `rule:testing/assertions-are-typed`'s structural walk, which reports **where** the two differ rather
     /// than only that they do.
     fn nvs_core_test_assert_equals_deep(ctx, args: [3]) {
-        let Some(diff) = difference(args[0], args[1], 0, "", &mut Proven::new())? else {
+        let mut walk = DeepWalk {
+            ctx,
+            proven: Proven::new(),
+        };
+        let Some(diff) = walk.difference(args[0], args[1], 0, &Path::Subject)? else {
             return Ok(held(ctx, "assertEqualsDeep"));
         };
         let at = if diff.path.is_empty() {
@@ -5510,8 +5514,14 @@ nvs_runtime::nvs_helper! {
 /// order matters: the entry is recorded before the [`Fault`] is handed back, so
 /// there is no edge on which the throw exists and the record does not. That is
 /// the whole of what makes the ledger something a `catch` cannot erase.
+///
+/// A message the request cannot afford is the `FATAL` of [`failure_text`], and
+/// leaves no entry.
 fn failed(ctx: &mut Ctx, member: &'static str, detail: &str, message: Value) -> Fault {
-    let text = failure_text(member, detail, message);
+    let text = match failure_text(member, detail, message) {
+        Ok(text) => text,
+        Err(past_the_limit) => return past_the_limit,
+    };
     ctx.record_assertion(member, Some(text.clone()));
     Fault::thrown_as(ThrownClass::TestFailure, text)
 }
@@ -5534,7 +5544,10 @@ fn failed_comparison(
     if !ctx.owned_by_test() {
         return failed(ctx, member, detail, message);
     }
-    let text = failure_text(member, detail, message);
+    let text = match failure_text(member, detail, message) {
+        Ok(text) => text,
+        Err(past_the_limit) => return past_the_limit,
+    };
     let compared = nvs_runtime::Compared {
         actual: nvs_runtime::record::node(actual),
         expected: nvs_runtime::record::node(expected),
@@ -5545,13 +5558,24 @@ fn failed_comparison(
 
 /// A failed assertion's message, with the `{ message?: string }` option in
 /// front of it where one was given.
-fn failure_text(member: &str, detail: &str, message: Value) -> String {
-    match message.as_text() {
-        Some(given) if !given.is_empty() => {
-            format!("{given}: Core\\Test::{member} failed: {detail}")
-        }
-        _ => format!("Core\\Test::{member} failed: {detail}"),
-    }
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit. The ask is
+/// for the text as it grows and for the copy the ledger keeps.
+fn failure_text(member: &str, detail: &str, message: Value) -> Result<String, Fault> {
+    let given = message.as_text().filter(|given| !given.is_empty());
+    let length = given
+        .map_or(0, |given| given.len())
+        .saturating_add(detail.len());
+    nvs_runtime::affordable(
+        Some(length.saturating_mul(4)),
+        &format!("Core\\Test::{member}"),
+    )?;
+    Ok(match given {
+        Some(given) => format!("{given}: Core\\Test::{member} failed: {detail}"),
+        None => format!("Core\\Test::{member} failed: {detail}"),
+    })
 }
 
 /// [`failed`]'s other half: the entry an assertion that **held** leaves, and
@@ -5635,51 +5659,113 @@ fn equals(
         })
 }
 
-/// Where `actual` and `expected` first differ under `rule:testing/assertions-are-typed`'s structural walk, or
-/// `None` when they agree everywhere.
+/// One walk of `Core\Test::assertEqualsDeep` over two values.
 ///
-/// The scalar, `string` and `bytes` rows are [`identity::value_identical`]'s,
-/// so nothing about `rule:expressions/equality-semantics` is read a second time here; what this adds is
-/// the two container rows and the object one, each of which the deep member
-/// exists to descend rather than to answer by identity.
-///
-/// # Errors
-///
-/// A catchable [`Fault::thrown`] past [`MAX_DEPTH`] levels of containment.
-/// An Novis array cannot contain itself (`rule:expressions/equality-semantics`), so the only structure
-/// that can recur is an object graph, and a depth cap is what bounds it —
-/// refusing to answer is the honest outcome, an assertion that quietly compared
-/// half a graph being worse than one that says it could not.
-fn difference(
-    actual: Value,
-    expected: Value,
-    depth: usize,
-    path: &str,
-    proven: &mut Proven,
-) -> Result<Option<Diff>, Fault> {
-    if depth >= MAX_DEPTH {
-        return Err(Fault::thrown(format!(
-            "Core\\Test::assertEqualsDeep walked {MAX_DEPTH} levels of containment at \
-             `$actual{path}` without reaching a scalar — compare a narrower subject, or \
-             `Core\\Test::assertSame` if identity is what was meant"
-        )));
+/// It copies no entry and no key of an array. It asks the memory limit before
+/// [`Proven`] grows and before it writes a path or a key, and it reads the
+/// deadline once per pair of values.
+struct DeepWalk<'c> {
+    /// The request, for its deadline.
+    ctx: &'c Ctx,
+    /// The pairs this walk has found equal.
+    proven: Proven,
+}
+
+/// The member [`DeepWalk`] stops for.
+const DEEP: &str = "Core\\Test::assertEqualsDeep";
+
+/// Where a [`DeepWalk`] is: one step per level, each borrowed from the level
+/// above, so a pair that is equal writes no path. [`MAX_DEPTH`] bounds the
+/// chain.
+enum Path<'a> {
+    /// The value the assertion was given.
+    Subject,
+    /// An array's entry, below the array.
+    Key(&'a Path<'a>, &'a SlotKey),
+    /// An object's property, below the object.
+    Property(&'a Path<'a>, &'a str),
+}
+
+impl Path<'_> {
+    /// At least the bytes [`Self::write`] adds, where every key is UTF-8.
+    fn length(&self) -> usize {
+        match self {
+            Self::Subject => 0,
+            Self::Key(above, key) => above.length().saturating_add(key_length(key) + 4),
+            Self::Property(above, name) => above.length().saturating_add(name.len() + 2),
+        }
     }
-    match (actual.tag(), expected.tag()) {
-        (Some(Tag::Array), Some(Tag::Array)) => {
-            array_difference(actual, expected, depth, path, proven)
+
+    /// Adds the path to `out`, as a program would subscript it.
+    fn write(&self, out: &mut String) {
+        match self {
+            Self::Subject => {}
+            Self::Key(above, key) => {
+                above.write(out);
+                out.push_str("[\"");
+                match key {
+                    SlotKey::Index(index) => out.push_str(&index.to_string()),
+                    SlotKey::Str(key) => out.push_str(&String::from_utf8_lossy(key.as_bytes())),
+                }
+                out.push_str("\"]");
+            }
+            Self::Property(above, name) => {
+                above.write(out);
+                out.push_str("->");
+                out.push_str(name);
+            }
         }
-        (Some(Tag::Object), Some(Tag::Object)) => {
-            object_difference(actual, expected, depth, path, proven)
-        }
-        _ => Ok(leaf(actual, expected, path)),
+    }
+
+    /// The path as text, for a report.
+    ///
+    /// # Errors
+    ///
+    /// [`report_room`]'s.
+    fn written(&self) -> Result<String, Fault> {
+        let length = self.length();
+        report_room(length)?;
+        let mut out = String::with_capacity(length);
+        self.write(&mut out);
+        Ok(out)
     }
 }
 
-/// How deep [`difference`] descends before it refuses to answer.
+/// Asks the memory limit for a report with `length` bytes of keys: the text
+/// itself, and the copies the member makes of it before [`failure_text`] asks
+/// for its own.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the limit.
+fn report_room(length: usize) -> Result<(), Fault> {
+    nvs_runtime::affordable(Some(length.saturating_mul(8)), DEEP).map(|_| ())
+}
+
+/// The most bytes `key` has as text.
+fn key_length(key: &SlotKey) -> usize {
+    match key {
+        // The decimal of an `i64`, with its sign.
+        SlotKey::Index(_) => 20,
+        SlotKey::Str(key) => key.as_bytes().len(),
+    }
+}
+
+/// Whether two arrays have the same key at one place. A list's position and a
+/// map's decimal text are one key.
+fn same_key(actual: &SlotKey, expected: &SlotKey) -> bool {
+    match (actual, expected) {
+        (SlotKey::Index(actual), SlotKey::Index(expected)) => actual == expected,
+        (SlotKey::Str(actual), SlotKey::Str(expected)) => actual.as_bytes() == expected.as_bytes(),
+        _ => actual.to_str().as_bytes() == expected.to_str().as_bytes(),
+    }
+}
+
+/// How deep [`DeepWalk::difference`] descends before it refuses to answer.
 const MAX_DEPTH: usize = 64;
 
 /// The pairs of objects, and of arrays where one has a second owner, that one
-/// [`difference`] walk has already found equal, by address.
+/// [`DeepWalk`] has already found equal, by address.
 ///
 /// Two graphs that each reach one node along many paths — a node whose two
 /// properties hold the same child, repeated down [`MAX_DEPTH`] levels — would
@@ -5704,149 +5790,215 @@ struct Diff {
     expected: String,
 }
 
-/// [`difference`]'s non-container rows, answered by identity.
-fn leaf(actual: Value, expected: Value, path: &str) -> Option<Diff> {
-    (!identity::value_identical(actual, expected)).then(|| Diff {
-        path: path.to_owned(),
-        actual: shown(actual),
-        expected: shown(expected),
-    })
-}
+impl DeepWalk<'_> {
+    /// Where `actual` and `expected` first differ under `rule:testing/assertions-are-typed`'s structural walk, or
+    /// `None` when they agree everywhere.
+    ///
+    /// The scalar, `string` and `bytes` rows are [`identity::value_identical`]'s,
+    /// so nothing about `rule:expressions/equality-semantics` is read a second time here; what this adds is
+    /// the two container rows and the object one, each of which the deep member
+    /// exists to descend rather than to answer by identity.
+    ///
+    /// # Errors
+    ///
+    /// A catchable [`Fault::thrown`] past [`MAX_DEPTH`] levels of containment.
+    /// An Novis array cannot contain itself (`rule:expressions/equality-semantics`), so the only structure
+    /// that can recur is an object graph, and a depth cap is what bounds it —
+    /// refusing to answer is the honest outcome, an assertion that quietly compared
+    /// half a graph being worse than one that says it could not.
+    ///
+    /// A `FATAL` past the deadline or the memory limit.
+    fn difference(
+        &mut self,
+        actual: Value,
+        expected: Value,
+        depth: usize,
+        path: &Path<'_>,
+    ) -> Result<Option<Diff>, Fault> {
+        nvs_runtime::poll_deadline(self.ctx, DEEP)?;
+        if depth >= MAX_DEPTH {
+            return Err(Fault::thrown(format!(
+                "Core\\Test::assertEqualsDeep walked {MAX_DEPTH} levels of containment at \
+                 `$actual{}` without reaching a scalar — compare a narrower subject, or \
+                 `Core\\Test::assertSame` if identity is what was meant",
+                path.written()?
+            )));
+        }
+        match (actual.tag(), expected.tag()) {
+            (Some(Tag::Array), Some(Tag::Array)) => {
+                self.array_difference(actual, expected, depth, path)
+            }
+            (Some(Tag::Object), Some(Tag::Object)) => {
+                self.object_difference(actual, expected, depth, path)
+            }
+            _ => leaf(actual, expected, path),
+        }
+    }
 
-/// `rule:expressions/equality-semantics`'s array row, descended rather than answered: the same length,
-/// the same keys in the same order, and every value equal by this walk.
-fn array_difference(
-    actual: Value,
-    expected: Value,
-    depth: usize,
-    path: &str,
-    proven: &mut Proven,
-) -> Result<Option<Diff>, Fault> {
-    let (Some(mine), Some(theirs)) = (actual.array_ptr(), expected.array_ptr()) else {
-        return Ok(leaf(actual, expected, path));
-    };
-    // An array with one owner is reached again only through a pair that is met
-    // again itself, so it needs no entry of its own.
-    let shared =
-        crate::arr::borrowed(mine).refcount() > 1 || crate::arr::borrowed(theirs).refcount() > 1;
-    let pair = (mine.addr(), theirs.addr());
-    if shared && proven.contains(&pair) {
-        return Ok(None);
-    }
-    let (Some(left), Some(right)) = (entries(actual), entries(expected)) else {
-        return Ok(leaf(actual, expected, path));
-    };
-    if left.len() != right.len() {
-        return Ok(Some(Diff {
-            path: path.to_owned(),
-            actual: format!("an array of {}", left.len()),
-            expected: format!("an array of {}", right.len()),
-        }));
-    }
-    for ((key, mine), (theirs_key, theirs)) in left.into_iter().zip(right) {
-        let at = format!("{path}[\"{key}\"]");
-        if key != theirs_key {
+    /// `rule:expressions/equality-semantics`'s array row, descended rather than answered: the same length,
+    /// the same keys in the same order, and every value equal by this walk.
+    fn array_difference(
+        &mut self,
+        actual: Value,
+        expected: Value,
+        depth: usize,
+        path: &Path<'_>,
+    ) -> Result<Option<Diff>, Fault> {
+        let (Some(mine), Some(theirs)) = (actual.array_ptr(), expected.array_ptr()) else {
+            return leaf(actual, expected, path);
+        };
+        let pair = (mine.addr(), theirs.addr());
+        let (left, right) = (crate::arr::borrowed(mine), crate::arr::borrowed(theirs));
+        // An array with one owner is reached again only through a pair that is met
+        // again itself, so it needs no entry of its own.
+        let shared = left.refcount() > 1 || right.refcount() > 1;
+        if shared && self.proven.contains(&pair) {
+            return Ok(None);
+        }
+        if left.count() != right.count() {
             return Ok(Some(Diff {
-                path: path.to_owned(),
-                actual: format!("a key `{key}`"),
-                expected: format!("a key `{theirs_key}`"),
+                path: path.written()?,
+                actual: shown(actual),
+                expected: shown(expected),
             }));
         }
-        if let Some(diff) = difference(mine, theirs, depth + 1, &at, proven)? {
-            return Ok(Some(diff));
+        let (mut from, mut from_theirs) = (0_usize, 0_usize);
+        while let (Some(slot), Some(slot_theirs)) =
+            (left.next_slot(from), right.next_slot(from_theirs))
+        {
+            (from, from_theirs) = (slot + 1, slot_theirs + 1);
+            let (Some(key), Some(key_theirs)) = (left.slot_key(slot), right.slot_key(slot_theirs))
+            else {
+                continue;
+            };
+            if !same_key(&key, &key_theirs) {
+                report_room(key_length(&key).saturating_add(key_length(&key_theirs)))?;
+                let named = |key: &SlotKey| {
+                    let text = key.to_str();
+                    format!("a key `{}`", String::from_utf8_lossy(text.as_bytes()))
+                };
+                return Ok(Some(Diff {
+                    actual: named(&key),
+                    expected: named(&key_theirs),
+                    path: path.written()?,
+                }));
+            }
+            let mine = left.value_at(slot).unwrap_or_else(Value::null);
+            let theirs = right.value_at(slot_theirs).unwrap_or_else(Value::null);
+            let at = Path::Key(path, &key);
+            if let Some(diff) = self.difference(mine, theirs, depth + 1, &at)? {
+                return Ok(Some(diff));
+            }
         }
+        if shared {
+            self.prove(pair)?;
+        }
+        Ok(None)
     }
-    if shared {
-        proven.insert(pair);
-    }
-    Ok(None)
-}
 
-/// Every live `(key, value)` of an array, in iteration order — which `rule:types/arrays` makes part of the value, so this walk preserves it rather than keying a
-/// map with it.
-fn entries(value: Value) -> Option<Vec<(String, Value)>> {
-    let array = crate::arr::borrowed(value.array_ptr()?);
-    let mut out = Vec::new();
-    let mut from = 0usize;
-    while let Some(slot) = array.next_slot(from) {
-        from = slot + 1;
-        let Some(key) = array.key_at(slot) else {
-            continue;
+    /// Records that `pair` is equal.
+    ///
+    /// # Errors
+    ///
+    /// [`nvs_runtime::affordable`]'s, a `FATAL` where the memory limit has no
+    /// room for the larger table.
+    fn prove(&mut self, pair: (usize, usize)) -> Result<(), Fault> {
+        let growth = nvs_runtime::budget::table_growth(
+            self.proven.len(),
+            self.proven.capacity(),
+            size_of::<(usize, usize)>(),
+        );
+        if growth > 0 {
+            nvs_runtime::affordable(Some(growth), DEEP)?;
+        }
+        self.proven.insert(pair);
+        Ok(())
+    }
+
+    /// `rule:testing/assertions-are-typed`'s walk of an object: the same class, then every declared property
+    /// compared by this walk.
+    ///
+    /// The class is compared first and by **name**, because two objects of two
+    /// classes that happen to share a field set are not the same value and saying
+    /// so at the first differing property would name the wrong thing.
+    fn object_difference(
+        &mut self,
+        actual: Value,
+        expected: Value,
+        depth: usize,
+        path: &Path<'_>,
+    ) -> Result<Option<Diff>, Fault> {
+        let (Some(left), Some(right)) = (actual.obj_ptr(), expected.obj_ptr()) else {
+            return leaf(actual, expected, path);
         };
-        out.push((
-            String::from_utf8_lossy(key.as_bytes()).into_owned(),
-            array.value_at(slot).unwrap_or_else(Value::null),
-        ));
+        let pair = (left as usize, right as usize);
+        // The one shortcut, and the reason a shared sub-object in both graphs does
+        // not spend the depth budget twice: one allocation is equal to itself under
+        // every row of this walk.
+        if std::ptr::eq(left, right) || self.proven.contains(&pair) {
+            return Ok(None);
+        }
+        let left = handle(left);
+        let right = handle(right);
+        if left.class_name() != right.class_name() {
+            return Ok(Some(Diff {
+                path: path.written()?,
+                actual: shown(actual),
+                expected: shown(expected),
+            }));
+        }
+        #[expect(
+            unsafe_code,
+            reason = "the descriptor is of the unit's class table, of a `Core` table or of \
+                      `DOUBLES`. Each outlives every instance of its classes, and the \
+                      caller's value keeps this instance for the walk"
+        )]
+        let desc = unsafe { &*left.class() };
+        for slot in (0..left.field_count().min(right.field_count()))
+            .filter(|slot| !desc.is_hidden_slot(*slot))
+        {
+            let number;
+            let name = if let Some(name) = desc.field_name(slot) {
+                name
+            } else {
+                number = slot.to_string();
+                &number
+            };
+            let at = Path::Property(path, name);
+            let Some(diff) =
+                self.difference(left.field(slot), right.field(slot), depth + 1, &at)?
+            else {
+                continue;
+            };
+            // `rule:errors/record-transformations`'s redaction row, at the one place this module renders a
+            // value a program declared `secret`: the comparison still descends —
+            // whether two secrets agree is not itself a secret — but neither side is
+            // quoted back into a message a build log keeps.
+            return Ok(Some(if desc.field_is_secret(slot) {
+                Diff {
+                    path: at.written()?,
+                    actual: REDACTED.to_owned(),
+                    expected: REDACTED.to_owned(),
+                }
+            } else {
+                diff
+            }));
+        }
+        self.prove(pair)?;
+        Ok(None)
     }
-    Some(out)
 }
 
-/// `rule:testing/assertions-are-typed`'s walk of an object: the same class, then every declared property
-/// compared by this walk.
-///
-/// The class is compared first and by **name**, because two objects of two
-/// classes that happen to share a field set are not the same value and saying
-/// so at the first differing property would name the wrong thing.
-fn object_difference(
-    actual: Value,
-    expected: Value,
-    depth: usize,
-    path: &str,
-    proven: &mut Proven,
-) -> Result<Option<Diff>, Fault> {
-    let (Some(left), Some(right)) = (actual.obj_ptr(), expected.obj_ptr()) else {
-        return Ok(leaf(actual, expected, path));
-    };
-    // The one shortcut, and the reason a shared sub-object in both graphs does
-    // not spend the depth budget twice: one allocation is equal to itself under
-    // every row of this walk.
-    if std::ptr::eq(left, right) || proven.contains(&(left as usize, right as usize)) {
+/// [`DeepWalk::difference`]'s non-container rows, answered by identity.
+fn leaf(actual: Value, expected: Value, path: &Path<'_>) -> Result<Option<Diff>, Fault> {
+    if identity::value_identical(actual, expected) {
         return Ok(None);
     }
-    let pair = (left as usize, right as usize);
-    let left = handle(left);
-    let right = handle(right);
-    if left.class_name() != right.class_name() {
-        return Ok(Some(Diff {
-            path: path.to_owned(),
-            actual: format!("a `{}`", left.class_name()),
-            expected: format!("a `{}`", right.class_name()),
-        }));
-    }
-    #[expect(
-        unsafe_code,
-        reason = "the descriptor is of the unit's class table, of a `Core` table or of \
-                  `DOUBLES`. Each outlives every instance of its classes, and the \
-                  caller's value keeps this instance for the walk"
-    )]
-    let desc = unsafe { &*left.class() };
-    for slot in
-        (0..left.field_count().min(right.field_count())).filter(|slot| !desc.is_hidden_slot(*slot))
-    {
-        let name = desc
-            .field_name(slot)
-            .map_or_else(|| slot.to_string(), ToOwned::to_owned);
-        let at = format!("{path}->{name}");
-        let Some(diff) = difference(left.field(slot), right.field(slot), depth + 1, &at, proven)?
-        else {
-            continue;
-        };
-        // `rule:errors/record-transformations`'s redaction row, at the one place this module renders a
-        // value a program declared `secret`: the comparison still descends —
-        // whether two secrets agree is not itself a secret — but neither side is
-        // quoted back into a message a build log keeps.
-        return Ok(Some(if desc.field_is_secret(slot) {
-            Diff {
-                path: at,
-                actual: REDACTED.to_owned(),
-                expected: REDACTED.to_owned(),
-            }
-        } else {
-            diff
-        }));
-    }
-    proven.insert(pair);
-    Ok(None)
+    Ok(Some(Diff {
+        path: path.written()?,
+        actual: shown(actual),
+        expected: shown(expected),
+    }))
 }
 
 /// What a `secret`-typed property, and a recorded argument of a `secret`
@@ -5891,9 +6043,9 @@ fn shown(value: Value) -> String {
             .map_or_else(|| "0".to_owned(), |decimal| decimal.to_string()),
         Some(Tag::Str) => format!("\"{}\"", quoted(value.as_str_bytes().unwrap_or_default())),
         Some(Tag::Bytes) => format!("{} bytes", value.as_bytes().unwrap_or_default().len()),
-        Some(Tag::Array) => entries(value).map_or_else(
+        Some(Tag::Array) => value.array_ptr().map_or_else(
             || "an array".to_owned(),
-            |entries| format!("an array of {}", entries.len()),
+            |array| format!("an array of {}", crate::arr::borrowed(array).count()),
         ),
         Some(Tag::Object) => value.obj_ptr().map_or_else(
             || "an object".to_owned(),
@@ -9889,6 +10041,142 @@ mod tests {
         .expect_err("the lists part at index 1");
         assert!(
             why.contains("differ at `$actual[\"1\"]`: `$actual` is 2, `$expected` is 9"),
+            "{why}"
+        );
+    }
+
+    /// Two lists of the same `many` lists of one value, so each inner list has
+    /// two owners.
+    fn lists_with_two_owners(many: usize) -> [Value; 2] {
+        let mut first = nvs_runtime::NvsArray::new();
+        let mut second = nvs_runtime::NvsArray::new();
+        for _ in 0..many {
+            let mut inner = nvs_runtime::NvsArray::new();
+            inner.append(Value::int(1));
+            let inner = nvs_runtime::OwnedValue::from(inner);
+            first.append(inner.clone().into_raw());
+            second.append(inner.into_raw());
+        }
+        [Value::array(first), Value::array(second)]
+    }
+
+    /// A map of `keys` keys of `length` bytes, each to a list of the one `leaf`.
+    fn map_of_long_keys(keys: usize, length: usize, leaf: i64) -> Value {
+        let mut map = nvs_runtime::NvsArray::new();
+        for key in 0..keys {
+            let mut inner = nvs_runtime::NvsArray::new();
+            inner.append(Value::int(leaf));
+            let mut name = key.to_string();
+            name.push_str(&"k".repeat(length));
+            map.set(
+                nvs_runtime::NvsStr::new(name.as_bytes()),
+                Value::array(inner),
+            );
+        }
+        Value::array(map)
+    }
+
+    /// `assertEqualsDeep` copies no entry of its two arrays, and asks the
+    /// memory limit for the pairs it remembers, for the path it writes and for
+    /// the message of the failure.
+    // covers: Core\Test::assertEqualsDeep
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_deep_comparison_stops_at_the_memory_limit() {
+        let none = Value::null();
+        let [actual, actual_owner] = lists_with_two_owners(1 << 17);
+        let [expected, expected_owner] = lists_with_two_owners(1 << 17);
+        let message = Value::text(&"m".repeat(4 << 20));
+        let equal = map_of_long_keys(64, 64 << 10, 1);
+        let same = map_of_long_keys(64, 64 << 10, 1);
+        let one = map_of_long_keys(1, 2 << 20, 1);
+        let two = map_of_long_keys(1, 2 << 20, 2);
+        let long = map_of_long_keys(1, 3 << 20, 1);
+        let past: Vec<(&str, usize)> = [
+            ("long keys", [equal, same, none]),
+            ("a long path", [one, two, none]),
+            ("two long keys", [one, long, none]),
+            ("shared lists", [actual, expected, none]),
+            ("a long message", [Value::int(1), Value::int(2), message]),
+        ]
+        .into_iter()
+        .map(|(name, args)| {
+            let deep = nvs_core_test_assert_equals_deep::HELPER;
+            (name, crate::tests::limit::most_past_the_limit(deep, &args))
+        })
+        .filter(|(_, most)| *most >= 256 << 10)
+        .collect();
+        for value in [
+            actual,
+            actual_owner,
+            expected,
+            expected_owner,
+            message,
+            equal,
+            same,
+            one,
+            two,
+            long,
+        ] {
+            dropped(value);
+        }
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// `assertEqualsDeep` reads the deadline as it walks, so `cpu_time` ends a
+    /// comparison of two large values.
+    // covers: Core\Test::assertEqualsDeep
+    #[test]
+    fn a_deep_comparison_stops_at_the_deadline() {
+        let (actual, expected) = (map_of_long_keys(4, 16, 1), map_of_long_keys(4, 16, 1));
+        let mut ctx = Ctx::buffered();
+        ctx.expire_deadline();
+        let answered = nvs_runtime::call(
+            nvs_core_test_assert_equals_deep::HELPER,
+            &mut ctx,
+            &[actual, expected, Value::null()],
+        );
+        dropped(actual);
+        dropped(expected);
+        assert_eq!(answered.map(|_| ()), Err(nvs_runtime::FATAL));
+    }
+
+    /// A list and a map with the same decimal keys are equal, and a failure
+    /// names the whole path through both.
+    // covers: Core\Test::assertEqualsDeep
+    #[test]
+    fn a_deep_comparison_reads_a_list_and_a_map_with_the_same_keys_as_equal() {
+        fn nested(as_map: bool, leaf: i64) -> Value {
+            let mut inner = nvs_runtime::NvsArray::new();
+            if as_map {
+                // An array that had a string key stays a map without it.
+                inner.set(nvs_runtime::NvsStr::new(b"extra"), Value::null());
+                inner.set(nvs_runtime::NvsStr::new(b"0"), Value::int(leaf));
+                inner.unset(b"extra");
+            } else {
+                inner.append(Value::int(leaf));
+            }
+            let mut outer = nvs_runtime::NvsArray::new();
+            outer.set(nvs_runtime::NvsStr::new(b"rows"), Value::array(inner));
+            Value::array(outer)
+        }
+        let mut ctx = Ctx::buffered();
+        let mut deep = |actual: Value, expected: Value| {
+            let args = [actual, expected, Value::null()];
+            let answered =
+                nvs_runtime::call(nvs_core_test_assert_equals_deep::HELPER, &mut ctx, &args);
+            dropped(actual);
+            dropped(expected);
+            answered.map(dropped).map_err(|_| {
+                ctx.take_pending()
+                    .expect("a failed assertion says why")
+                    .into_owned()
+            })
+        };
+        assert_eq!(deep(nested(false, 1), nested(true, 1)), Ok(()));
+        let why = deep(nested(false, 1), nested(true, 2)).expect_err("1 is not 2");
+        assert!(
+            why.contains("differ at `$actual[\"rows\"][\"0\"]`: `$actual` is 1, `$expected` is 2"),
             "{why}"
         );
     }
