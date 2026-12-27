@@ -7,6 +7,17 @@
       "features": [
         "Core\\Markdown::toHtml",
         "Core\\Markdown::toHtmlEach",
+        "Core\\Markdown::live"
+      ],
+      "text": "These methods now check the `memory` limit before the Markdown parser copies a long title, URL, label, code span or HTML tag. Before, a request could use more memory than its limit. A link of 4 MB used up to 16 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
         "Core\\Xml\\Writer::writeText",
         "Core\\Xml\\Writer::writeAttribute",
         "Core\\Xml\\Node::source",

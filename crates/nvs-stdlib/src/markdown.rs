@@ -66,7 +66,7 @@ use pulldown_cmark::{Alignment, CodeBlockKind, Event, LinkType, Options, Parser,
 
 use crate::html::{
     MARKUP, MARKUP_NAME, OPEN_ELEMENTS_CAP, RAW_SOURCE, addressable, afford, appended, bounded,
-    caught, language_class, markdown_id, pushed, roomy, settled, source_with,
+    caught, copied, language_class, markdown_id, pushed, roomy, settled, source_with,
 };
 use crate::registry::{
     ClassDoc, Const, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -1534,10 +1534,10 @@ impl<'a, 'h> Renderer<'a, 'h> {
         let (number, first) = match self.numbers.get(label) {
             Some(&number) => (number, false),
             None => {
-                pushed(&mut self.order, label.to_owned());
+                pushed(&mut self.order, copied(label));
                 let number = self.order.len();
                 before_insert(&self.numbers);
-                self.numbers.insert(label.to_owned(), number);
+                self.numbers.insert(copied(label), number);
                 (number, true)
             }
         };

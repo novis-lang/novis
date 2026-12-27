@@ -1208,6 +1208,95 @@ fn a_long_url_of_an_image_stops_at_the_memory_limit() {
     );
 }
 
+/// How far `work` goes past the memory limit with each of `documents`, by its name. Each document
+/// has a thread of its own, because one takes seconds on a debug build.
+fn past_the_limit_by_name(
+    documents: &[(&'static str, String)],
+    work: impl Fn(&str) + Sync,
+) -> Vec<(&'static str, usize)> {
+    let work = &work;
+    std::thread::scope(|scope| {
+        let threads: Vec<_> = documents
+            .iter()
+            .map(|(name, markdown)| {
+                let measured =
+                    move || crate::tests::limit::most_past_the_limit_in(|_| work(markdown));
+                (*name, scope.spawn(measured))
+            })
+            .collect();
+        threads
+            .into_iter()
+            .map(|(name, thread)| (name, thread.join().expect("the document renders")))
+            .collect()
+    })
+}
+
+/// The parser builds a text of its own where the source is not the result, such as at an entity or
+/// at a line end in a container. Each of them asks the memory limit before it grows.
+// covers: Core\Markdown::toHtml
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn a_long_text_the_parser_copies_stops_at_the_memory_limit() {
+    let long = "a".repeat(4 << 20);
+    let documents = [
+        ("a link's title", format!("[a](b \"{long}&#13;\")")),
+        ("an image's title", format!("![a](b \"{long}&#13;\")")),
+        ("an escaped title", format!("[a](b \"{long}\\*\")")),
+        ("a destination", format!("[a](<{long}&amp;>)")),
+        ("an info string", format!("```{long}&amp;\nb\n```")),
+        ("a definition's URL", format!("[a]: <{long}&amp;>\n\n[a]")),
+        (
+            "a definition's title",
+            format!("[a]: b \"{long}&amp;\"\n\n[a]"),
+        ),
+        (
+            "a title of two lines",
+            format!("[a]: b \"{long}\nc\"\n\n[a]"),
+        ),
+        ("a label", format!("[{long}  b]: c\n\n[{long}  b]")),
+        ("a code span", format!("`{long}\nb`")),
+        ("a code span in spaces", format!("` {long}\nb `")),
+        ("a tag", format!("> a <b title='{long}\n> b'>")),
+        ("a comment", format!("> a <!-- {long}\n> b -->")),
+        ("an autolink", format!("<https://example.com/{long}&amp;>")),
+        ("a footnote", format!("[^{long}  b]\n\n[^{long}  b]: c")),
+    ];
+    let past = past_the_limit_by_name(&documents, |markdown| {
+        drop(rendered(markdown, "member"));
+    });
+    assert!(
+        past.iter().all(|(_, past)| *past < 256 << 10),
+        "bytes past the limit: {past:?}"
+    );
+}
+
+/// The text of a group that is still open is kept, and so is the URL of each definition.
+// covers: Core\Markdown::live
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn the_open_text_of_a_live_document_stops_at_the_memory_limit() {
+    let long = "a".repeat(4 << 20);
+    let documents = [
+        ("an open list", format!("- {long}\n\n- b\n\n")),
+        ("a definition", format!("[a]: {long}\n\nb\n\n")),
+        ("two groups", format!("{long}\n\n{long}\n\n")),
+        (
+            "a footnote",
+            format!("[^{long}]\n\n[^{long}]: b\n\n- [^c]\n\n"),
+        ),
+    ];
+    let past = past_the_limit_by_name(&documents, |markdown| {
+        let mut text = super::live::Text::new();
+        if text.push(markdown, &mut NoCallbacks).is_ok() {
+            drop(text.push("c", &mut NoCallbacks));
+        }
+    });
+    assert!(
+        past.iter().all(|(_, past)| *past < 256 << 10),
+        "bytes past the limit: {past:?}"
+    );
+}
+
 use crate::fuzz::html_meaning as meaning;
 
 /// `text` as HTML text.

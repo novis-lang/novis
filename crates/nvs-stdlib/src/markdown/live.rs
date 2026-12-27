@@ -92,7 +92,7 @@ impl Text {
         while let Some(segment) = self.segments.next() {
             self.walk.segment(&segment, hooks)?;
         }
-        let done = self.done();
+        let done = self.done()?;
         let open = self.walk.open(self.segments.unread(), hooks)?;
         Ok((done, open))
     }
@@ -111,12 +111,21 @@ impl Text {
             self.walk.segment(&segment, hooks)?;
         }
         self.walk.finish(hooks)?;
-        Ok(self.done())
+        self.done()
     }
 
     /// Every group written and not yet given out, joined.
-    fn done(&mut self) -> String {
-        std::iter::from_fn(|| self.walk.pop()).collect()
+    ///
+    /// # Errors
+    ///
+    /// The memory limit's, before the join allocates.
+    fn done(&mut self) -> Result<String, Fault> {
+        let mut done = self.walk.pop().unwrap_or_default();
+        while let Some(group) = self.walk.pop() {
+            crate::regex::grow(&mut done, group.len(), MEMBER)?;
+            done.push_str(&group);
+        }
+        Ok(done)
     }
 }
 

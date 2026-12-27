@@ -22,6 +22,7 @@
 
 use unicase::UniCase;
 
+use crate::afford::{finished, push_str, Afford};
 use crate::scanners::{is_ascii_punctuation, is_ascii_whitespace, scan_eol};
 use crate::strings::CowStr;
 
@@ -41,10 +42,13 @@ pub(crate) type FootnoteLabel<'a> = UniCase<CowStr<'a>>;
 /// either returns `Some(k)`, where `k` is the number of bytes to skip,
 /// or `None` to abort parsing the label.
 /// Returns the number of bytes read (including closing bracket) and label on success.
+/// Novis: `afford` is called before the label is copied. A label of ASCII
+/// letters has no limit on its length.
 pub(crate) fn scan_link_label_rest<'t>(
     text: &'t str,
     linebreak_handler: &dyn Fn(&[u8]) -> Option<usize>,
     is_in_table: bool,
+    afford: Afford,
 ) -> Option<(usize, CowStr<'t>)> {
     let bytes = text.as_bytes();
     let mut ix = 0;
@@ -68,16 +72,16 @@ pub(crate) fn scan_link_label_rest<'t>(
             // passing the changed string to the inline parser.
             b'|' if is_in_table && ix != 0 && bytes.get(ix - 1) == Some(&b'\\') => {
                 // only way to reach this spot is to have `\\|` (even number of `\` before `|`)
-                label.push_str(&text[mark..ix - 1]);
-                label.push('|');
+                push_str(&mut label, &text[mark..ix - 1], afford);
+                push_str(&mut label, "|", afford);
                 ix += 1;
                 only_white_space = false;
                 mark = ix;
             }
             b'\\' if is_in_table && bytes.get(ix + 1) == Some(&b'|') => {
                 // only way to reach this spot is to have `\|` (odd number of `\` before `|`)
-                label.push_str(&text[mark..ix]);
-                label.push('|');
+                push_str(&mut label, &text[mark..ix], afford);
+                push_str(&mut label, "|", afford);
                 ix += 2;
                 codepoints += 1;
                 only_white_space = false;
@@ -110,8 +114,8 @@ pub(crate) fn scan_link_label_rest<'t>(
                     }
                 }
                 if whitespaces > 1 {
-                    label.push_str(&text[mark..whitespace_start]);
-                    label.push(' ');
+                    push_str(&mut label, &text[mark..whitespace_start], afford);
+                    push_str(&mut label, " ", afford);
                     mark = ix;
                     codepoints += ix - whitespace_start;
                 } else {
@@ -135,7 +139,7 @@ pub(crate) fn scan_link_label_rest<'t>(
             let asciiws = &[' ', '\r', '\n', '\t'][..];
             text[..ix].trim_matches(asciiws).into()
         } else {
-            label.push_str(&text[mark..ix]);
+            push_str(&mut label, &text[mark..ix], afford);
             while matches!(
                 label.as_bytes().last(),
                 Some(&b' ' | &b'\r' | &b'\n' | &b'\t')
@@ -150,7 +154,7 @@ pub(crate) fn scan_link_label_rest<'t>(
                 crate::steps::add(1);
                 label.remove(0);
             }
-            label.into()
+            finished(label, afford)
         };
         Some((ix + 1, cow))
     }
@@ -159,19 +163,21 @@ pub(crate) fn scan_link_label_rest<'t>(
 #[cfg(test)]
 mod test {
     use super::scan_link_label_rest;
+    use crate::afford::unasked;
 
     #[test]
     fn whitespace_normalization() {
         let input = "«\t\tBlurry Eyes\t\t»][blurry_eyes]";
         let expected_output = "« Blurry Eyes »"; // regular spaces!
 
-        let (_bytes, normalized_label) = scan_link_label_rest(input, &|_| None, false).unwrap();
+        let (_bytes, normalized_label) =
+            scan_link_label_rest(input, &|_| None, false, unasked).unwrap();
         assert_eq!(expected_output, normalized_label.as_ref());
     }
 
     #[test]
     fn return_carriage_linefeed_ok() {
         let input = "hello\r\nworld\r\n]";
-        assert!(scan_link_label_rest(input, &|_| Some(0), false).is_some());
+        assert!(scan_link_label_rest(input, &|_| Some(0), false, unasked).is_some());
     }
 }

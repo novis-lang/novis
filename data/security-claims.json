@@ -14260,17 +14260,20 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown.rs",
-      "path": "the URL of a Markdown image is counted against the memory limit before each copy",
+      "path": "each text the Markdown parser builds itself, such as a title, a URL, an info string, a label, a code span or a tag, is counted against the memory limit before it is copied",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_long_url_of_an_image_stops_at_the_memory_limit"
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_long_text_the_parser_copies_stops_at_the_memory_limit"
       ]
     },
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown.rs",
-      "path": "the title of a Markdown link or image that the parser unescapes is counted against the memory limit before it is copied",
-      "state": "unexamined"
+      "path": "the URL of a Markdown image is counted against the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_long_url_of_an_image_stops_at_the_memory_limit"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
@@ -14298,6 +14301,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_text_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/markdown/tests.rs::from_html_of_a_node_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/segments.rs",
+      "path": "the open text, the definitions and the joined groups of a live Markdown document are counted against the memory limit before each copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::the_open_text_of_a_live_document_stops_at_the_memory_limit"
       ]
     },
     {

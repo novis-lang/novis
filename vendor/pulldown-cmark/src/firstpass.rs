@@ -15,7 +15,7 @@ use crate::{
     linklabel::{scan_link_label_rest, LinkLabel},
     HeadingLevel,
 };
-use crate::afford::{before_insert, Afford};
+use crate::afford::{before_insert, copy, finished, push_str, Afford};
 use crate::{scanners::*, MetadataBlockKind};
 use core::cell::Cell;
 
@@ -1567,7 +1567,11 @@ impl<'a, 'b> FirstPass<'a, 'b> {
         // to just do a forward scan here?
         let mut ix = info_start + scan_nextline(&bytes[info_start..]);
         let info_end = ix - scan_rev_while(&bytes[info_start..ix], is_ascii_whitespace);
-        let info_string = unescape(&self.text[info_start..info_end], self.tree.is_in_table());
+        let info_string = unescape(
+            &self.text[info_start..info_end],
+            self.tree.is_in_table(),
+            self.tree.afford,
+        );
         self.tree.append(Item {
             start: start_ix,
             end: 0, // will get set later
@@ -1903,7 +1907,12 @@ impl<'a, 'b> FirstPass<'a, 'b> {
             // GitHub doesn't allow footnote definition labels to contain line breaks.
             // It actually does allow this for link definitions under certain circumstances,
             // but for this it's simpler to avoid it.
-            scan_link_label_rest(&self.text[start + 2..], &|_| None, self.tree.is_in_table())?
+            scan_link_label_rest(
+                &self.text[start + 2..],
+                &|_| None,
+                self.tree.is_in_table(),
+                self.tree.afford,
+            )?
         } else {
             self.parse_refdef_label(start + 2)?
         };
@@ -1928,10 +1937,11 @@ impl<'a, 'b> FirstPass<'a, 'b> {
             i += scan_whitespace_no_nl(&bytes[i..]);
         }
         before_insert(&self.allocs.footdefs.0, self.tree.afford);
+        let key = UniCase::new(copy(&label, self.tree.afford));
         self.allocs
             .footdefs
             .0
-            .insert(UniCase::new(label.clone()), FootnoteDef { use_count: 0 });
+            .insert(key, FootnoteDef { use_count: 0 });
         self.tree.append(Item {
             start,
             end: 0, // will get set later
@@ -1967,6 +1977,7 @@ impl<'a, 'b> FirstPass<'a, 'b> {
                 }
             },
             self.tree.is_in_table(),
+            self.tree.afford,
         )
     }
 
@@ -2058,9 +2069,9 @@ impl<'a, 'b> FirstPass<'a, 'b> {
                         linebuf = Some(String::new());
                         linebuf.as_mut().unwrap()
                     };
-                    linebuf.push_str(&text[linestart..bytecount]);
-                    linebuf.push('\n'); // normalize line breaks
-                                        // skip line break
+                    push_str(linebuf, &text[linestart..bytecount], self.tree.afford);
+                    push_str(linebuf, "\n", self.tree.afford); // normalize line breaks
+                                                               // skip line break
                     bytecount += 1;
                     if c == b'\r' && bytes.get(bytecount) == Some(&b'\n') {
                         bytecount += 1;
@@ -2097,8 +2108,8 @@ impl<'a, 'b> FirstPass<'a, 'b> {
                 }
                 c if c == closing_delim => {
                     let cow = if let Some(mut linebuf) = linebuf {
-                        linebuf.push_str(&text[linestart..bytecount]);
-                        CowStr::from(linebuf)
+                        push_str(&mut linebuf, &text[linestart..bytecount], self.tree.afford);
+                        finished(linebuf, self.tree.afford)
                     } else {
                         CowStr::from(&text[linestart..bytecount])
                     };
@@ -2125,7 +2136,7 @@ impl<'a, 'b> FirstPass<'a, 'b> {
         if dest_length == 0 {
             return None;
         }
-        let dest = unescape(dest, self.tree.is_in_table());
+        let dest = unescape(dest, self.tree.is_in_table(), self.tree.afford);
         i += dest_length;
 
         // no title
@@ -2162,7 +2173,8 @@ impl<'a, 'b> FirstPass<'a, 'b> {
             if scan_blank_line(&bytes[i..]).is_some() {
                 backup.0 = i - start;
                 backup.1.span = span_start..i;
-                backup.1.title = Some(unescape(title, self.tree.is_in_table()));
+                backup.1.title =
+                    Some(unescape(title, self.tree.is_in_table(), self.tree.afford));
                 return Some(backup);
             }
         }
@@ -2499,7 +2511,7 @@ fn scan_paragraph_interrupt_no_table(
             && bytes.starts_with(b":")
         || (has_footnote
             && text.starts_with("[^")
-            && scan_link_label_rest(&text[2..], &|_| None, tree.is_in_table())
+            && scan_link_label_rest(&text[2..], &|_| None, tree.is_in_table(), tree.afford)
                 .map_or(false, |(len, _)| bytes.get(2 + len) == Some(&b':')))
 }
 

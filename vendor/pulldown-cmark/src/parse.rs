@@ -29,7 +29,10 @@ use std::ops::{Index, Range};
 
 use unicase::UniCase;
 
-use crate::afford::{before_insert, before_push, doubled, unasked, Afford};
+use crate::afford::{
+    before_insert, before_push, copy, doubled, finished, owned, push_bytes, push_str, unasked,
+    with_room, Afford,
+};
 use crate::firstpass::run_first_pass;
 use crate::linklabel::{scan_link_label_rest, FootnoteLabel, LinkLabel, ReferenceLabel};
 use crate::scanners::*;
@@ -450,6 +453,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             let (url, title) = &outside.defs[at];
             Some((link_type, CowStr::Borrowed(url.as_str()), CowStr::Borrowed(title.as_str())))
         });
+        let afford = self.tree.afford;
         let (link_type, url, title) = outside
             .or_else(|| self
             .allocs
@@ -460,9 +464,8 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                 let title = matching_def
                     .title
                     .as_ref()
-                    .cloned()
-                    .unwrap_or_else(|| "".into());
-                let url = matching_def.dest.clone();
+                    .map_or_else(|| "".into(), |title| copy(title, afford));
+                let url = copy(&matching_def.dest, afford);
                 (link_type, url, title)
             })
             .or_else(|| {
@@ -530,14 +533,15 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                         // Novis: entities in an autolink resolve, as cmark
                         // reads them (`scanners::resolve_entities`).
                         let start = self.tree[cur_ix].item.start + 1;
-                        let shown = resolve_entities(block_text[start..ix - 1].into());
+                        let afford = self.tree.afford;
+                        let shown = resolve_entities(block_text[start..ix - 1].into(), afford);
                         let body = match shown {
                             CowStr::Borrowed(_) => ItemBody::Text {
                                 backslash_escaped: false,
                             },
                             shown => ItemBody::SynthesizeText(self.allocs.allocate_cow(shown)),
                         };
-                        let uri = resolve_entities(uri);
+                        let uri = resolve_entities(uri, afford);
                         let text_node = self.tree.create_node(Item {
                             start,
                             end: ix - 1,
@@ -568,9 +572,8 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                             self.tree[cur_ix].item.body = if !span.is_empty() {
                                 let converted_string =
                                     String::from_utf8(span).expect("invalid utf8");
-                                ItemBody::OwnedInlineHtml(
-                                    self.allocs.allocate_cow(converted_string.into()),
-                                )
+                                let html = finished(converted_string, self.tree.afford);
+                                ItemBody::OwnedInlineHtml(self.allocs.allocate_cow(html))
                             } else {
                                 ItemBody::InlineHtml
                             };
@@ -916,24 +919,21 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                             let id = match &label {
                                 Some(
                                     (ReferenceLabel::Link(l), _) | (ReferenceLabel::Footnote(l), _),
-                                ) => l.clone(),
+                                ) => copy(l, self.tree.afford),
                                 None => "".into(),
                             };
 
                             // see if it's a footnote reference
                             if let Some((ReferenceLabel::Footnote(l), end)) = label {
+                                let key = copy(&l, self.tree.afford);
                                 let footref = self.allocs.allocate_cow(l);
-                                if let Some(def) = self
-                                    .allocs
-                                    .footdefs
-                                    .get_mut(self.allocs.cows[footref.0].to_owned())
-                                {
+                                if let Some(def) = self.allocs.footdefs.get_mut(key) {
                                     def.use_count += 1;
                                 }
                                 // Novis: a label defined outside the text is
                                 // a reference too.
                                 let outside = self.outside.is_some_and(|outside| {
-                                    outside.notes.contains(&UniCase::new(
+                                    outside.notes.contains_key(&UniCase::new(
                                         self.allocs.cows[footref.0].as_ref().into(),
                                     ))
                                 });
@@ -1367,7 +1367,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
         scan_separator(&mut ix);
 
         let (dest_length, dest) = scan_link_dest(underlying, ix, LINK_MAX_NESTED_PARENS)?;
-        let dest = unescape(dest, self.tree.is_in_table());
+        let dest = unescape(dest, self.tree.is_in_table(), self.tree.afford);
         ix += dest_length;
 
         let after_dest = ix;
@@ -1407,6 +1407,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             _ => return None,
         };
         let close = if open == b'(' { b')' } else { open };
+        let afford = self.tree.afford;
 
         let mut title = String::new();
         let mut mark = start_ix + 1;
@@ -1417,11 +1418,14 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             let c = bytes[i];
 
             if c == close {
-                let cow = if mark == 1 {
+                // Novis: a title with nothing to replace is the source's own
+                // text. The published 0.13.6 compares `mark` with 1, so it
+                // copied each title.
+                let cow = if mark == start_ix + 1 {
                     (i - start_ix + 1, text[mark..i].into())
                 } else {
-                    title.push_str(&text[mark..i]);
-                    (i - start_ix + 1, title.into())
+                    push_str(&mut title, &text[mark..i], afford);
+                    (i - start_ix + 1, finished(title, afford))
                 };
 
                 return Some(cow);
@@ -1433,8 +1437,8 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             if c == b'\n' || c == b'\r' {
                 if let Some(node_ix) = scan_nodes_to_ix(&self.tree, node, i + 1) {
                     if self.tree[node_ix].item.start > i {
-                        title.push_str(&text[mark..i]);
-                        title.push('\n');
+                        push_str(&mut title, &text[mark..i], afford);
+                        push_str(&mut title, "\n", afford);
                         i = self.tree[node_ix].item.start;
                         mark = i;
                         continue;
@@ -1443,8 +1447,8 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             }
             if c == b'&' {
                 if let (n, Some(value)) = scan_entity(&bytes[i..]) {
-                    title.push_str(&text[mark..i]);
-                    title.push_str(&value);
+                    push_str(&mut title, &text[mark..i], afford);
+                    push_str(&mut title, &value, afford);
                     i += n;
                     mark = i;
                     continue;
@@ -1458,12 +1462,12 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             {
                 // this runs if there are an even number of pipes in a table
                 // if it's odd, then it gets parsed as normal
-                title.push_str(&text[mark..i]);
+                push_str(&mut title, &text[mark..i], afford);
                 i += 2;
                 mark = i;
             }
             if c == b'\\' && i + 1 < bytes.len() && is_ascii_punctuation(bytes[i + 1]) {
-                title.push_str(&text[mark..i]);
+                push_str(&mut title, &text[mark..i], afford);
                 i += 1;
                 mark = i;
             }
@@ -1556,6 +1560,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
         let span_start = self.tree[open].item.end;
         let span_end = self.tree[close].item.start;
         let mut buf: Option<String> = None;
+        let afford = self.tree.afford;
 
         let spanned_text = &self.text[span_start..span_end];
         let spanned_bytes = spanned_text.as_bytes();
@@ -1565,7 +1570,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             crate::steps::add(1);
             let c = spanned_bytes[ix];
             if c == b'\r' || c == b'\n' {
-                let buf = buf.get_or_insert_with(|| String::with_capacity(spanned_bytes.len()));
+                let buf = buf.get_or_insert_with(|| with_room(spanned_bytes.len(), afford));
                 buf.push_str(&spanned_text[start_ix..ix]);
                 buf.push(' ');
                 ix += 1;
@@ -1579,7 +1584,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                 && spanned_bytes.get(ix + 1) == Some(&b'|')
                 && self.tree.is_in_table()
             {
-                let buf = buf.get_or_insert_with(|| String::with_capacity(spanned_bytes.len()));
+                let buf = buf.get_or_insert_with(|| with_room(spanned_bytes.len(), afford));
                 buf.push_str(&spanned_text[start_ix..ix]);
                 buf.push('|');
                 ix += 2;
@@ -1609,12 +1614,12 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                     buf.remove(0);
                     buf.pop();
                 }
-                buf.into()
+                finished(buf, afford)
             } else {
                 spanned_text[1..(spanned_text.len() - 1).max(1)].into()
             }
         } else if let Some(buf) = buf {
-            buf.into()
+            finished(buf, afford)
         } else {
             spanned_text.into()
         };
@@ -1650,6 +1655,7 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
                 // Subtract 1 to include the < character
                 &bytes[(ix - 1)..],
                 Some(&|bytes| skip_container_prefixes(&self.tree, bytes, self.options)),
+                self.tree.afford,
             )?;
             Some((span, i + ix - 1))
         }
@@ -1676,13 +1682,13 @@ impl<'input, F: BrokenLinkCallback<'input>> Parser<'input, F> {
             i += scan_eol(&bytes[i..]).unwrap_or(1);
             let skipped = skip_container_prefixes(&self.tree, &bytes[i..], self.options).min(end - i);
             if skipped > 0 {
-                buffer.extend_from_slice(&bytes[copied..i]);
+                push_bytes(&mut buffer, &bytes[copied..i], self.tree.afford);
                 copied = i + skipped;
             }
             i += skipped;
         }
         if !buffer.is_empty() {
-            buffer.extend_from_slice(&bytes[copied..end]);
+            push_bytes(&mut buffer, &bytes[copied..end], self.tree.afford);
         }
         buffer
     }
@@ -2084,13 +2090,13 @@ fn scan_link_label<'text>(
             &linebreak_handler
         };
         if let Some((byte_index, cow)) =
-            scan_link_label_rest(&text[2..], linebreak_handler, tree.is_in_table())
+            scan_link_label_rest(&text[2..], linebreak_handler, tree.is_in_table(), tree.afford)
         {
             return Some((byte_index + 2, ReferenceLabel::Footnote(cow)));
         }
     }
     let (byte_index, cow) =
-        scan_link_label_rest(&text[1..], &linebreak_handler, tree.is_in_table())?;
+        scan_link_label_rest(&text[1..], &linebreak_handler, tree.is_in_table(), tree.afford)?;
     Some((byte_index + 1, ReferenceLabel::Link(cow)))
 }
 
@@ -2365,7 +2371,8 @@ pub struct Outside {
     refs: HashMap<UniCase<CowStr<'static>>, usize>,
     /// Each definition's URL and title.
     defs: Vec<(String, String)>,
-    notes: std::collections::HashSet<UniCase<CowStr<'static>>>,
+    /// Each footnote label. A map to nothing, so its growth asks as `refs` does.
+    notes: HashMap<UniCase<CowStr<'static>>, ()>,
     fuel: Cell<usize>,
 }
 
@@ -2379,24 +2386,28 @@ impl Outside {
 
     /// Adds the definitions `parser`'s text holds. A label already defined
     /// keeps its first definition, so segments are added in document order.
-    /// Call it before the first event.
+    /// Call it before the first event. Each copy asks `parser`'s `afford`.
     pub fn add<F>(&mut self, parser: &Parser<'_, F>) {
+        let afford = parser.tree.afford;
         for (label, def) in parser.allocs.refdefs.0.iter() {
             crate::steps::add(1);
-            let label: CowStr<'static> = label.as_ref().to_owned().into();
+            before_insert(&self.refs, afford);
+            before_push(&self.defs, afford);
+            let label: CowStr<'static> = owned(label.as_ref(), afford).into();
             if let std::collections::hash_map::Entry::Vacant(entry) =
                 self.refs.entry(UniCase::new(label))
             {
                 entry.insert(self.defs.len());
                 let title = def.title.as_ref().map_or("", |title| title.as_ref());
-                self.defs
-                    .push((def.dest.as_ref().to_owned(), title.to_owned()));
+                let url = owned(def.dest.as_ref(), afford);
+                self.defs.push((url, owned(title, afford)));
             }
         }
         for label in parser.allocs.footdefs.0.keys() {
             crate::steps::add(1);
-            let label: CowStr<'static> = label.as_ref().to_owned().into();
-            self.notes.insert(UniCase::new(label));
+            let label: CowStr<'static> = owned(label.as_ref(), afford).into();
+            before_insert(&self.notes, afford);
+            self.notes.insert(UniCase::new(label), ());
         }
     }
 
@@ -2416,7 +2427,7 @@ impl Outside {
     pub fn bytes(&self) -> usize {
         let labels: usize = self.refs.keys().map(|label| label.len()).sum();
         let defs: usize = self.defs.iter().map(|(url, title)| url.len() + title.len()).sum();
-        labels + defs + self.notes.iter().map(|label| label.len()).sum::<usize>()
+        labels + defs + self.notes.keys().map(|label| label.len()).sum::<usize>()
     }
 }
 

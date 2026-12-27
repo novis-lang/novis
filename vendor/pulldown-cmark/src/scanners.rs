@@ -22,6 +22,7 @@
 
 use std::char;
 
+use crate::afford::{finished, push_bytes, push_str, unasked, Afford};
 use crate::parse::HtmlScanGuard;
 pub(crate) use crate::puncttable::{is_ascii_punctuation, is_punctuation};
 use crate::strings::CowStr;
@@ -1081,6 +1082,7 @@ fn scan_attribute(
     newline_handler: Option<&dyn Fn(&[u8]) -> usize>,
     buffer: &mut Vec<u8>,
     buffer_ix: &mut usize,
+    afford: Afford,
 ) -> Option<usize> {
     ix += scan_attribute_name(&data[ix..])?;
     let ix_after_attribute = ix;
@@ -1092,10 +1094,18 @@ fn scan_attribute(
             newline_handler,
             buffer,
             buffer_ix,
+            afford,
         )?;
         ix += 1;
-        ix = scan_whitespace_with_newline_handler(data, ix, newline_handler, buffer, buffer_ix)?;
-        ix = scan_attribute_value(data, ix, newline_handler, buffer, buffer_ix)?;
+        ix = scan_whitespace_with_newline_handler(
+            data,
+            ix,
+            newline_handler,
+            buffer,
+            buffer_ix,
+            afford,
+        )?;
+        ix = scan_attribute_value(data, ix, newline_handler, buffer, buffer_ix, afford)?;
         Some(ix)
     } else {
         // Leave whitespace for next attribute.
@@ -1112,6 +1122,7 @@ fn scan_whitespace_with_newline_handler(
     newline_handler: Option<&dyn Fn(&[u8]) -> usize>,
     buffer: &mut Vec<u8>,
     buffer_ix: &mut usize,
+    afford: Afford,
 ) -> Option<usize> {
     while i < data.len() {
         crate::steps::add(1);
@@ -1124,7 +1135,7 @@ fn scan_whitespace_with_newline_handler(
             let skipped_bytes = handler(&data[i..]);
 
             if skipped_bytes > 0 {
-                buffer.extend(&data[*buffer_ix..i]);
+                push_bytes(buffer, &data[*buffer_ix..i], afford);
                 *buffer_ix = i + skipped_bytes;
             }
 
@@ -1174,6 +1185,7 @@ fn scan_attribute_value(
     newline_handler: Option<&dyn Fn(&[u8]) -> usize>,
     buffer: &mut Vec<u8>,
     buffer_ix: &mut usize,
+    afford: Afford,
 ) -> Option<usize> {
     match *data.get(i)? {
         b @ b'"' | b @ b'\'' => {
@@ -1189,7 +1201,7 @@ fn scan_attribute_value(
                     let skipped_bytes = handler(&data[i..]);
 
                     if skipped_bytes > 0 {
-                        buffer.extend(&data[*buffer_ix..i]);
+                        push_bytes(buffer, &data[*buffer_ix..i], afford);
                         *buffer_ix = i + skipped_bytes;
                     }
                     i += skipped_bytes;
@@ -1214,7 +1226,7 @@ fn scan_attribute_value(
 /// Novis: `input` with its entities resolved and its backslashes kept, as cmark
 /// reads an autolink's text and destination. The published 0.13.6 resolved
 /// neither, so `<dvi:&#64;>` linked to `dvi:&#64;`.
-pub(crate) fn resolve_entities(input: CowStr<'_>) -> CowStr<'_> {
+pub(crate) fn resolve_entities(input: CowStr<'_>, afford: Afford) -> CowStr<'_> {
     let bytes = input.as_bytes();
     let mut result = String::new();
     let mut mark = 0;
@@ -1223,8 +1235,8 @@ pub(crate) fn resolve_entities(input: CowStr<'_>) -> CowStr<'_> {
         crate::steps::add(1);
         if bytes[i] == b'&' {
             if let (n, Some(value)) = scan_entity(&bytes[i..]) {
-                result.push_str(&input[mark..i]);
-                result.push_str(&value);
+                push_str(&mut result, &input[mark..i], afford);
+                push_str(&mut result, &value, afford);
                 i += n;
                 mark = i;
                 continue;
@@ -1235,12 +1247,16 @@ pub(crate) fn resolve_entities(input: CowStr<'_>) -> CowStr<'_> {
     if mark == 0 {
         return input;
     }
-    result.push_str(&input[mark..]);
-    result.into()
+    push_str(&mut result, &input[mark..], afford);
+    finished(result, afford)
 }
 
 // Remove backslash escapes and resolve entities
-pub(crate) fn unescape<'a, I: Into<CowStr<'a>>>(input: I, is_in_table: bool) -> CowStr<'a> {
+pub(crate) fn unescape<'a, I: Into<CowStr<'a>>>(
+    input: I,
+    is_in_table: bool,
+    afford: Afford,
+) -> CowStr<'a> {
     let input = input.into();
     let mut result = String::new();
     let mut mark = 0;
@@ -1255,26 +1271,26 @@ pub(crate) fn unescape<'a, I: Into<CowStr<'a>>>(input: I, is_in_table: bool) -> 
             [b'\\', b'\\', b'|', ..] if is_in_table => {
                 // even number of `\`s before pipe
                 // odd number is handled in the normal way below
-                result.push_str(&input[mark..i]);
+                push_str(&mut result, &input[mark..i], afford);
                 mark = i + 2;
                 i += 3;
             }
             [b'\\', cx, ..] if is_ascii_punctuation(cx) => {
-                result.push_str(&input[mark..i]);
+                push_str(&mut result, &input[mark..i], afford);
                 mark = i + 1;
                 i += 2;
             }
             [b'&', ..] => match scan_entity(&bytes[i..]) {
                 (n, Some(value)) => {
-                    result.push_str(&input[mark..i]);
-                    result.push_str(&value);
+                    push_str(&mut result, &input[mark..i], afford);
+                    push_str(&mut result, &value, afford);
                     i += n;
                     mark = i;
                 }
                 _ => i += 1,
             },
             [b'\r', ..] => {
-                result.push_str(&input[mark..i]);
+                push_str(&mut result, &input[mark..i], afford);
                 i += 1;
                 mark = i;
             }
@@ -1284,8 +1300,8 @@ pub(crate) fn unescape<'a, I: Into<CowStr<'a>>>(input: I, is_in_table: bool) -> 
     if mark == 0 {
         input
     } else {
-        result.push_str(&input[mark..]);
-        result.into()
+        push_str(&mut result, &input[mark..], afford);
+        finished(result, afford)
     }
 }
 
@@ -1335,7 +1351,7 @@ fn is_html_tag(tag: &[u8]) -> bool {
 pub(crate) fn scan_html_type_7(data: &[u8]) -> Option<usize> {
     // Block type html does not allow for newlines, so we
     // do not pass a newline handler.
-    let (_span, i) = scan_html_block_inner(data, None)?;
+    let (_span, i) = scan_html_block_inner(data, None, unasked)?;
     scan_blank_line(&data[i..])?;
     Some(i)
 }
@@ -1350,6 +1366,7 @@ pub(crate) fn scan_html_type_7(data: &[u8]) -> Option<usize> {
 pub(crate) fn scan_html_block_inner(
     data: &[u8],
     newline_handler: Option<&dyn Fn(&[u8]) -> usize>,
+    afford: Afford,
 ) -> Option<(Vec<u8>, usize)> {
     let mut buffer = Vec::new();
     let mut last_buf_index = 0;
@@ -1387,7 +1404,7 @@ pub(crate) fn scan_html_block_inner(
                     );
 
                     if skipped_bytes > 0 {
-                        buffer.extend(&data[last_buf_index..i]);
+                        push_bytes(&mut buffer, &data[last_buf_index..i], afford);
                         i += skipped_bytes;
                         last_buf_index = i;
                     }
@@ -1402,7 +1419,14 @@ pub(crate) fn scan_html_block_inner(
                 // No whitespace, which is mandatory.
                 return None;
             }
-            i = scan_attribute(data, i, newline_handler, &mut buffer, &mut last_buf_index)?;
+            i = scan_attribute(
+                data,
+                i,
+                newline_handler,
+                &mut buffer,
+                &mut last_buf_index,
+                afford,
+            )?;
         }
     } else {
         // Novis: a closing tag's name may be followed by spaces, tabs and up
@@ -1417,7 +1441,7 @@ pub(crate) fn scan_html_block_inner(
             i += eol_bytes;
             let skipped_bytes = handler(&data[i..]);
             if skipped_bytes > 0 {
-                buffer.extend(&data[last_buf_index..i]);
+                push_bytes(&mut buffer, &data[last_buf_index..i], afford);
                 i += skipped_bytes;
                 last_buf_index = i;
             }
@@ -1435,7 +1459,7 @@ pub(crate) fn scan_html_block_inner(
     } else {
         i += 1;
         if !buffer.is_empty() {
-            buffer.extend(&data[last_buf_index..i]);
+            push_bytes(&mut buffer, &data[last_buf_index..i], afford);
         }
         Some((buffer, i))
     }

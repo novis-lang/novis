@@ -1763,13 +1763,22 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run by name and green: the five new tests, `roll_back_survives_an_intervening_catch_of_throwable`, and the FTP and SFTP tests `every_member_works_*`, `a_listing_stops_at_the_memory_limit_while_it_arrives` and `the_memory_of_a_connection_and_a_transfer_is_bounded`. Clippy is green.
 - Not run: every other test, also all older tests of `markdown` and `xml` and the transactions over a real database. The proofs and stamps of the members in the entries may be stale.
 
+**Each text that the vendored Markdown parser builds itself asks the memory limit before it grows.** It is a hole with a vector. `vendor/pulldown-cmark/src/afford.rs` has the helpers.
+
+- On the old code a text of 4 MiB went 11.5 MB past the limit as a title, a destination, an info string, a definition's URL or title, a label, a tag or a comment in a block quote. An autolink went 15.7 MB past it, and a code span over two lines 3.2 to 7.4 MB. `a_long_text_the_parser_copies_stops_at_the_memory_limit` was red with these and is green. Its case of a footnote's label came with the fix, so it was never seen red.
+- A live document went 3.1 MB past the limit with an open list and with a definition. `the_open_text_of_a_live_document_stops_at_the_memory_limit` was red with these two and is green. Its cases of two groups and of a footnote came with the fix.
+- The title of an inline link with nothing to replace is borrowed now. The published parser copied each one, because it compared `mark` with 1.
+- The math and smart punctuation extensions of the parser still copy with no ask. Novis turns neither on.
+- Run by name and green: the two new tests and `a_long_url_of_an_image_stops_at_the_memory_limit`. Clippy is green.
+- Not run: every other test of `markdown`, the known-bug catalogue, the parser's own unit tests, of which two in `linklabel.rs` changed, and the Markdown fuzz targets. The proofs and stamps of the three members may be stale.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**Markdown callbacks and image URLs, escaped XML text, FTP listings and reads, and a rollback's reason stop at the memory limit.** It is one commit with a vector.
+**Each text that the Markdown parser builds itself, and the open text of `Core\Markdown::live`, stop at the memory limit.** It is one commit with a vector.
 
 - The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
@@ -1778,7 +1787,7 @@ Not run: every other test. What may be red is in § *The record for the full gat
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-**One confirmed overrun is open:** the title of a Markdown link or image, the first item of `### Next`. The other items are suspects, read and not run. The register has 116 `unexamined` rows, and one of them is this title. Stages 1 to 6 are done, and stage 7 is open.
+**No confirmed overrun is open.** The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1788,12 +1797,8 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the title of a Markdown link or image goes past the memory limit.** Start at `vendor/pulldown-cmark/src/parse.rs:1398`.
-  - Confirmed: `[a](b "<4 MiB of a>&#13;")` and the same for an image go 11.5 MB past the limit. The figure did not change with the fix of `line_feeds`, so the copy is made before it.
-  - By reading, the cause is the vendored parser. `scan_link_title` (`parse.rs:1398`) and `unescape` (`vendor/pulldown-cmark/src/scanners.rs:1243`) grow a `String` with no ask. The callers of `unescape` are `firstpass.rs:1570`, `:2128`, `:2165` and `parse.rs:1370`: an info string, a destination and a title. The parser's `afford` (`vendor/pulldown-cmark/src/afford.rs`) is in `self.tree.afford` there.
-  - Put the two titles back into `a_long_url_of_an_image_stops_at_the_memory_limit` (`crates/nvs-stdlib/src/markdown/tests.rs`), and add a long info string, a destination and a reference definition with an entity. Then guard the `unexamined` row of `crates/nvs-stdlib/src/markdown.rs`, and write an entry with a vector.
-- [ ] **The weaker copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/markdown/segments.rs:463`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
-  - `pending` of the live reader (`markdown/segments.rs:463`, `:488`, and `live.rs:119`), `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
+- [ ] **First: the weaker copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/ldap/search.rs:929`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
+  - `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
   - Not settled: the depth of a PostgreSQL array in `column_value` (`db/column.rs:219`), and the `walked` table of `encode_within` (`crates/nvs-runtime/src/graph.rs:1274`).
 - [ ] **Second: a long delimiter line of a mail is read once per part.** Start at `vendor/mail-parser/src/parser/builder.rs:1058`.
   - On a memo hit, `seek` calls `delimiter_at`, and `line_after` (`parser/delimiter.rs`) reads to the end of that line. The mail: an outer multipart, a child whose delimiters are mid-line only, with many small parts, and then one line `--outer ` with megabytes and no line feed.

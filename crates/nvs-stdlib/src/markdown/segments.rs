@@ -48,7 +48,7 @@ use pulldown_cmark::{Outside, Parser};
 use super::callbacks::Callbacks;
 use super::groups::Written;
 use super::{ADDED_OUTPUT_SLACK, Renderer, State, options};
-use crate::html::{afford, caught};
+use crate::html::{afford, appended, caught};
 
 /// How many cuts [`Segments`] tries from the end of the text it read, each
 /// with a second parse of the text after it.
@@ -460,7 +460,7 @@ impl Walk {
             }
             if open {
                 let from = ended_at.unwrap_or(0).min(segment.len());
-                pending.push_str(segment.get(from..).unwrap_or(segment));
+                appended(pending, segment.get(from..).unwrap_or(segment));
             }
             // A later segment reads this one's definitions. One already
             // defined keeps its first definition, as in the whole document.
@@ -485,10 +485,20 @@ impl Walk {
         if pending.is_empty() && rest.trim().is_empty() {
             return Ok(String::new());
         }
-        let text = format!("{pending}{rest}");
+        let len = pending.len().saturating_add(rest.len());
+        nvs_runtime::affordable(Some(len), self.member)?;
+        let text = [pending, rest].concat();
         let mut state = State::new(walked.budget.saturating_add(text.len()));
         if text.contains("[^") {
-            // A footnote referenced before keeps its number.
+            // A footnote referenced before keeps its number. Each label is in
+            // the list and in the map.
+            let labels: usize = walked.order.iter().map(String::len).sum();
+            let slots = walked
+                .order
+                .len()
+                .saturating_mul(size_of::<(String, usize)>() + size_of::<String>());
+            let copies = labels.saturating_mul(2).saturating_add(slots);
+            nvs_runtime::affordable(Some(copies), self.member)?;
             state.numbers.clone_from(&walked.numbers);
             state.order.clone_from(&walked.order);
         }
