@@ -166,6 +166,8 @@ impl SignIn {
             }
             (MSG_USERAUTH_SUCCESS, State::Trying(method)) => {
                 self.state = State::Done;
+                // The list may fill a packet, and the connection may stay in a pool.
+                self.sig_algs = None;
                 if self.signed_in_by.is_none() {
                     self.signed_in_by = Some(method.name().to_owned());
                 }

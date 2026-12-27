@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\FileTransfer\\Connection::readBytes",
+        "Core\\FileTransfer\\Connection::write"
+      ],
+      "text": "What an SFTP server sends is now counted against the `memory` limit while a transfer waits for a reply. A file handle from the server has at most 256 bytes. Before, a hostile server could make one transfer use about 28 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db\\Connection::query"
       ],
       "text": "The answer of a database is now counted against the `memory` limit each time it is copied. Before, a `bytea` or an array from PostgreSQL could use up to about twice its size more than the limit. A result with very many columns could do the same."

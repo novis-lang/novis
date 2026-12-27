@@ -62,7 +62,10 @@ are read, before a buffer is made for it. At most 64 KiB is read before the serv
 replies to the server's own requests wait for one key exchange to end (`MAX_WAITING_REPLIES`), and one
 more ends the connection: a server that never sends its `KEXINIT` could otherwise add a reply per
 request until the call's `timeout`. What the client itself sends is not counted there, because the
-layer above bounds it.
+layer above bounds it. An SFTP handle longer than 256 bytes, the protocol's own maximum, ends the
+session (`MAX_HANDLE`): each of the 64 requests in flight carries the handle. The server chooses the
+order of its replies, so the ones that arrive before the awaited one are kept, and each read of the
+socket asks the request's memory limit first.
 
 **Sign-in** tries what the block holds in the order `publickey`, then `password`, then
 `keyboard-interactive`, which answers each prompt with the password, since many servers offer only

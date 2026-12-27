@@ -504,6 +504,64 @@ fn a_reply_of_many_short_names_stops_at_the_memory_limit() {
     assert!(most < 1 << 20, "{most} bytes past the limit");
 }
 
+/// The most bytes that the first chunk of a download holds past the memory limit, over limits from
+/// 1 to 8 MiB, and the last fault, which is empty where the chunk was read. `make` gives the server for a folder.
+fn most_past_the_limit_of_a_download(
+    name: &str,
+    make: impl Fn(&Path) -> SftpServer + Clone + Send + 'static,
+) -> (usize, String) {
+    let mut most = 0;
+    let mut last = String::new();
+    for limit in (1..=8).map(|step: usize| step << 20) {
+        let (_dir, root) = scratch(name);
+        std::fs::write(root.join("a.bin"), b"a").unwrap();
+        let make = make.clone();
+        let (address, thread) = serve_each(1, move || make(&root));
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(limit);
+        let mut sftp = Sftp::over(&ctx, server(address), MEMBER).expect("the connection opens");
+        let read = sftp
+            .read_from(&mut ctx, "a.bin", 0, MEMBER)
+            .and_then(|mut download| download.next(&mut ctx, MEMBER));
+        last = read.map_or_else(|fault| said(&fault), |_| String::new());
+        most = most.max(ctx.memory_peak().saturating_sub(limit));
+        drop(sftp);
+        drop(ctx);
+        drop(thread.join());
+    }
+    (most, last)
+}
+
+/// A server may answer the oldest of 64 reads last, and each of the other replies may have 256 KiB.
+// covers: Core\FileTransfer\Connection::readBytes
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn replies_that_wait_for_the_oldest_one_stop_at_the_memory_limit() {
+    let (most, fault) = most_past_the_limit_of_a_download("late-replies", |root| {
+        SftpServer::new(root).with_late_reads(DEPTH, 250_000)
+    });
+    assert!(most < 1 << 20, "{most} bytes past the limit");
+    assert!(fault.contains("memory limit"), "{fault}");
+}
+
+/// Each of 64 reads carries the handle, so the client refuses one longer than the protocol allows.
+// covers: Core\FileTransfer\Connection::readBytes
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_handle_longer_than_the_protocol_allows_is_refused() {
+    let (most, fault) = most_past_the_limit_of_a_download("long-handle", |root| {
+        SftpServer::new(root).with_long_handles(250_000)
+    });
+    assert!(most < 1 << 20, "{most} bytes past the limit");
+    assert!(fault.contains("handle"), "{fault}");
+}
+
 /// What one SFTP connection and one transfer hold, on the thread that holds them.
 #[cfg_attr(
     miri,

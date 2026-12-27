@@ -42,6 +42,12 @@ pub struct SftpServer {
     listed: usize,
     /// How many names of one byte a listing has, in place of its folder's own.
     short_names: Option<usize>,
+    /// How many bytes a handle has at least.
+    handle_length: usize,
+    /// The reads kept until this many wait, and the length of the error text each then gets.
+    late_reads: Option<(usize, usize)>,
+    /// The ids of the reads kept.
+    kept_reads: Vec<u32>,
     requests: HashMap<u8, usize>,
 }
 
@@ -65,6 +71,9 @@ impl SftpServer {
             posix_rename: true,
             listed: 1,
             short_names: None,
+            handle_length: 0,
+            late_reads: None,
+            kept_reads: Vec::new(),
             requests: HashMap::new(),
         }
     }
@@ -89,6 +98,23 @@ impl SftpServer {
     #[must_use]
     pub fn with_short_names(mut self, count: usize) -> Self {
         self.short_names = Some(count);
+        self
+    }
+
+    /// The same server with handles of at least `length` bytes, for a client that must refuse one
+    /// longer than the protocol allows.
+    #[must_use]
+    pub fn with_long_handles(mut self, length: usize) -> Self {
+        self.handle_length = length;
+        self
+    }
+
+    /// The same server that keeps every read until `count` of them wait, and then refuses each with
+    /// a text of `text` bytes, the newest read first. So a client that waits for the oldest one has
+    /// all the others by then.
+    #[must_use]
+    pub fn with_late_reads(mut self, count: usize, text: usize) -> Self {
+        self.late_reads = Some((count, text));
         self
     }
 
@@ -125,6 +151,21 @@ impl SftpServer {
             }
             let mut r = Reader::new(&message[1..]);
             let id = r.uint32()?;
+            if let Some((count, text)) = self.late_reads
+                && message[0] == FXP_READ
+            {
+                self.kept_reads.push(id);
+                if self.kept_reads.len() == count {
+                    let refused = Reply::Status {
+                        code: status::FAILURE,
+                        message: "a".repeat(text),
+                    };
+                    for id in self.kept_reads.drain(..).rev() {
+                        out.extend(refused.encode(id));
+                    }
+                }
+                continue;
+            }
             let reply = self.answer(message[0], &mut r)?;
             out.extend(reply.encode(id));
         }
@@ -350,7 +391,8 @@ impl SftpServer {
 
     fn file_handle(&mut self, handle: Handle) -> Vec<u8> {
         self.next_handle += 1;
-        let name = format!("h{}", self.next_handle).into_bytes();
+        let mut name = format!("h{}", self.next_handle).into_bytes();
+        name.resize(name.len().max(self.handle_length), b'.');
         self.handles.insert(name.clone(), handle);
         name
     }

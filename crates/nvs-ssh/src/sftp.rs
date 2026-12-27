@@ -35,6 +35,11 @@ pub const MAX_MESSAGE: usize = 256 * 1024;
 /// the largest every server takes.
 pub const READ_LENGTH: u32 = 32 * 1024;
 
+/// The most bytes a handle may have, as the draft of SFTP version 3 says. Every request on an open
+/// file carries its handle, and many are sent before a reply is read, so a longer one would be copied
+/// once per request.
+pub const MAX_HANDLE: usize = 256;
+
 /// The protocol version this client speaks.
 pub const VERSION: u32 = 3;
 
@@ -504,7 +509,16 @@ impl Reply {
                     .unwrap_or_default();
                 Self::Status { code, message }
             }
-            FXP_HANDLE => Self::Handle(r.string()?.to_vec()),
+            FXP_HANDLE => {
+                let handle = r.string()?;
+                if handle.len() > MAX_HANDLE {
+                    return Err(Error::Protocol(format!(
+                        "an SFTP handle of {} bytes, and the most is {MAX_HANDLE}",
+                        handle.len()
+                    )));
+                }
+                Self::Handle(handle.to_vec())
+            }
             FXP_DATA => Self::Data(r.string()?.to_vec()),
             FXP_NAME => Self::Name(Names::decode(&mut r)?),
             FXP_ATTRS => Self::Attrs(Attrs::decode(&mut r)?),
@@ -637,7 +651,7 @@ impl Session {
     ///
     /// # Errors
     ///
-    /// A message over [`MAX_MESSAGE`], a malformed one, a version other than 3, and a reply that
+    /// A message over [`MAX_MESSAGE`], a handle over [`MAX_HANDLE`], a malformed message, a version other than 3, and a reply that
     /// names a request id that has no reply waiting. Each ends the session.
     pub fn feed(&mut self, bytes: &[u8]) -> Result<(), Error> {
         self.framer.feed(bytes);
@@ -696,7 +710,8 @@ impl Session {
 #[cfg(test)]
 mod tests {
     use super::{
-        Attrs, FXP_VERSION, Framer, MAX_MESSAGE, Name, Names, Reply, Request, Session, framed, open,
+        Attrs, FXP_VERSION, Framer, MAX_HANDLE, MAX_MESSAGE, Name, Names, Reply, Request, Session,
+        framed, open,
     };
     use crate::wire::Writer;
 
@@ -801,6 +816,20 @@ mod tests {
             session.feed(&ok.encode(id)).is_err(),
             "a second reply to one request"
         );
+    }
+
+    #[test]
+    fn a_handle_past_the_bound_is_refused() {
+        let read = |length: usize| {
+            let mut session = ready();
+            let (id, _) = session.request(&Request::Opendir(b"a"));
+            let sent = Reply::Handle(vec![b'h'; length]);
+            session.feed(&sent.encode(id))?;
+            Ok::<_, crate::Error>(session.next_reply() == Some((id, sent)))
+        };
+        assert_eq!(read(MAX_HANDLE), Ok(true));
+        let refused = read(MAX_HANDLE + 1).unwrap_err().to_string();
+        assert!(refused.contains("handle of 257 bytes"), "{refused}");
     }
 
     #[test]

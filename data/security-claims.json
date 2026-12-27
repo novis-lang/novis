@@ -14506,11 +14506,30 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/file_transfer/sftp.rs",
+      "path": "a handle of an SFTP server has at most 256 bytes, so the requests in flight copy no long one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ssh/src/sftp.rs::a_handle_past_the_bound_is_refused",
+        "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::a_handle_longer_than_the_protocol_allows_is_refused"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/sftp.rs",
       "path": "each name of an SFTP listing is read and counted against the memory limit before it is kept",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-ssh/src/sftp.rs::the_names_of_a_reply_are_read_one_at_a_time",
         "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::a_reply_of_many_short_names_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/sftp.rs",
+      "path": "each read of an SFTP reply asks the memory limit, also where the server sends the awaited reply last",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::replies_that_wait_for_the_oldest_one_stop_at_the_memory_limit"
       ]
     },
     {

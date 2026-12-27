@@ -314,6 +314,14 @@ impl Wire {
     }
 
     /// The reply to request `id`, read from the socket as it arrives.
+    ///
+    /// The server chooses the order of its replies, so every other one may arrive first and is kept
+    /// until somebody takes it. Each read of the socket therefore asks the request's memory limit.
+    ///
+    /// # Errors
+    ///
+    /// The `FATAL` of that limit, which leaves the connection in step, and an `IOError` for a
+    /// session that failed.
     fn wait(&mut self, id: u32, member: &str) -> Result<Reply, Fault> {
         if let Some(reply) = self.arrived.remove(&id) {
             return Ok(reply);
@@ -322,6 +330,7 @@ impl Wire {
             self.waits += 1;
         }
         loop {
+            nvs_runtime::affordable(Some(READ_BUFFER), member)?;
             self.read_once(member).map_err(|failure| match failure {
                 Failure::Ssh(why) => io(format!("{member}: the SFTP session failed: {why}")),
                 Failure::Fault(fault) => fault,
