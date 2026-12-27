@@ -670,9 +670,10 @@ copied in and copied out by the same graph copy both tiers use
 This is the mutable state the cores share, so the map is sharded behind read/write locks and `get` takes
 a read lock and never a write, which is what keeps a lookup off a `&mut` on the request path. The shard
 count is a fixed constant rather than a directive or a function of `[server] workers`: the map is created
-before the workers exist under `nvs serve`, and there is one worker under `nvs run`. The constant is 64:
-a mask over the one hash the key already needs, so sharding costs no second hash, and 64 covers the core
-counts a serving box plausibly has. Contention here is write-side only, and sharding is invisible to a
+before the workers exist under `nvs serve`, and there is one worker under `nvs run`. The constant is 64,
+which covers the core counts a serving box plausibly has. The shard comes from a hash of its own with a
+random key, which costs one more short hash per operation. A visitor often writes part of a key, and with
+a known hash they could evict one entry, such as the count of a login limit, by filling one shard. Contention here is write-side only, and sharding is invisible to a
 program, so the number can move without anything in this contract changing.
 
 **Its memory is not attributable to a request.** It is the deliberate, bounded exception to the rule
@@ -2570,7 +2571,7 @@ would be precisely wrong.
 
 `rule:concurrency/the-parking-contract`
 
-Five rules govern a task that waits on I/O, and the first two are ordering rules a reader will
+Six rules govern a task that waits on I/O, and the first two are ordering rules a reader will
 otherwise get backwards.
 
 1. **Register, then suspend.** A task tells the reactor what it is waiting for, keyed by its own task
@@ -2590,6 +2591,9 @@ otherwise get backwards.
    connection or an expired timer from its turn. There is no fourth state.
 5. **One reactor per worker**, not shared. A descriptor a request owns is registered with, and woken
    by, that request's own core — which is what keeps refcounts non-atomic.
+6. **A stack that a panic unwinds never parks.** A `Drop` may call a member that waits. The suspend
+   answers `Resumed::Unwinding` there, and the caller stops waiting. A switch would run other requests
+   in the middle of the unwind. It costs one relaxed load per park.
 
 <sub>See also [`concurrency/the-reactor-reports-readiness`](concurrency.md#concurrency-the-reactor-reports-readiness), [`concurrency/try-the-syscall-then-park`](concurrency.md#concurrency-try-the-syscall-then-park), [`programs/memory-priority`](programs.md#programs-memory-priority).</sub>
 
