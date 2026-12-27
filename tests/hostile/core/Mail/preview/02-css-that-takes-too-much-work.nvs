@@ -1,0 +1,22 @@
+<?nvs
+// Attack: the CSS of a mail has a selector that is too long, and then too many rules.
+// The selector should throw an error. The rules should stop at the CPU time limit.
+// hostile: ends-early 2 FATAL
+
+// 1. A selector with 19000 `+` throws an error.
+string $long = '<style>p' . Core\Str::repeat('+p', 19000) . '{color:red}</style>';
+string $body = Core\Str::repeat('<p>Hi</p>', 20000);
+try {
+    Core\Mail::preview(Core\Html::fromSource($long . $body, 'a test of the limit'));
+    echo "the long selector was accepted\n";
+} catch (RuntimeError $e) {
+    echo "the long selector throws an error\n";
+}
+
+// 2. Lower the CPU time limit to 300ms, then use 2000 rules on 20000 elements.
+//    The program stops with a fatal error.
+echo "step 2\n";
+Core\Config::set('limits.cpu_time', '300ms');
+string $rules = Core\Str::repeat('<style>p{color:red;margin:0}</style>', 2000);
+Core\Mail::preview(Core\Html::fromSource($rules . $body, 'a test of the limit'));
+echo "the preview ran to its end\n";

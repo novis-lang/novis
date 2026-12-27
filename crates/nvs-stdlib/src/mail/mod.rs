@@ -1113,11 +1113,12 @@ const PREVIEW_BODY: BodySlots = BodySlots {
 ///
 /// [`body_of`]'s, [`attachments_of`]'s and [`parts::check_cids`]'s.
 fn message_of(
+    ctx: &Ctx,
     args: &[Value],
     slots: &BodySlots,
     member: &str,
 ) -> Result<(Body, Vec<parts::Part>), Fault> {
-    let (body, cids) = body_of(args, slots, member)?;
+    let (body, cids) = body_of(ctx, args, slots, member)?;
     let attachments = attachments_of(args, slots.attachments, member)?;
     parts::check_cids(&cids, &attachments, member)?;
     Ok((body, attachments))
@@ -1132,7 +1133,12 @@ fn message_of(
 /// A catchable `RuntimeError` for a `text` option beside a `string` body, which would be a second
 /// plain text with nothing to choose between the two, [`css::inline`]'s, and a [`Fault::fatal`]
 /// for a value [`BODY_TY`] rules out from source.
-fn body_of(args: &[Value], slots: &BodySlots, member: &str) -> Result<(Body, Vec<String>), Fault> {
+fn body_of(
+    ctx: &Ctx,
+    args: &[Value],
+    slots: &BodySlots,
+    member: &str,
+) -> Result<(Body, Vec<String>), Fault> {
     let text = optional_of(args, slots.text);
     if let Some(body) = args[slots.body].as_text() {
         if text.is_some() {
@@ -1155,7 +1161,7 @@ fn body_of(args: &[Value], slots: &BodySlots, member: &str) -> Result<(Body, Vec
         )));
     };
     let read = parts::read_html(html);
-    let inlined = css::inline(html, &read, member)?;
+    let inlined = css::inline(ctx, html, &read, member)?;
     let body = Body {
         text: text.map_or(read.text, str::to_owned),
         html: Some(inlined),
@@ -1223,9 +1229,9 @@ nvs_runtime::nvs_helper! {
     /// `Core\Mail::preview(string|Core\Html\Markup $body, {text?, attachments?}):
     /// Core\Mail\Preview` — the body `send` would send, through the same [`message_of`], with
     /// nothing sent and no block read.
-    fn nvs_core_mail_preview(_ctx, args: [3]) {
+    fn nvs_core_mail_preview(ctx, args: [3]) {
         let member = format!("{NAME}::preview");
-        let (body, _attachments) = message_of(args, &PREVIEW_BODY, &member)?;
+        let (body, _attachments) = message_of(ctx, args, &PREVIEW_BODY, &member)?;
         Ok(css::preview(body.html.as_deref(), &body.text))
     }
 }
@@ -1270,7 +1276,7 @@ fn send(
         Some(mailbox_of(args[REPLY_TO], "replyTo", member)?)
     };
     let subject = text_of(args, SUBJECT, "subject", member)?;
-    let (body, attachments) = message_of(args, &SEND_BODY, member)?;
+    let (body, attachments) = message_of(ctx, args, &SEND_BODY, member)?;
     let in_reply_to = match optional_of(args, IN_REPLY_TO) {
         Some(id) => Some(compose::message_id_of(id, "inReplyTo", member)?),
         None => None,

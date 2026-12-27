@@ -1180,7 +1180,7 @@ idna = "1"
 # parser and matcher Firefox uses. Its default features are off: `http`, `file`,
 # `cli` and the stylesheet cache, so it reads nothing from the network or the
 # disk and holds no state between calls. A matcher of our own is declined: a
-# specificity mistake would be silent.
+# specificity mistake would be silent. It builds from a patched copy in `vendor/`.
 css-inline = { version = "0.27", default-features = false }
 
 # --- Reading a received message (`Core\Mail\Message`) ---
@@ -1435,6 +1435,11 @@ panic = "unwind"
 # already, and the bench profile keeps `debug = true` for its own reasons.
 debug = "line-tables-only"
 
+# A search of `vendor/css-inline` that is stopped sees an element with no sibling. `selectors`
+# computes a position among siblings twice where debug assertions are on, and would panic there.
+[profile.dev.package.selectors]
+debug-assertions = false
+
 [profile.release]
 panic = "unwind"
 lto = "thin"
@@ -1553,6 +1558,15 @@ fancy-regex = { path = "vendor/fancy-regex" }
 # release: `src/util/poll.rs` and each `Novis patch` comment. Upstream's tests
 # and dev-dependencies are not copied.
 regex-automata = { path = "vendor/regex-automata" }
+# The published 0.27.0 with patches for `rule:http-server/time-is-bounded-inside-a-helper`, each
+# with a `Novis patch` comment. `poll::with` (`src/poll.rs`) sets a function for the calls of a
+# thread. The loops whose length is rules times elements call it once per 4,096 units of work, and
+# the call ends with an error once it returns `true`. A selector deeper than `MAX_SELECTOR_DEPTH`
+# is an error too, because the matcher calls itself once per combinator. Two searches of a list
+# are a hash set and a binary search. `crates/nvs-stdlib/src/mail/css.rs` has the tests. The
+# version stays 0.27.0, and upgrading means carrying the patches onto the new release. Upstream's
+# binary, benches and dev-dependencies are not copied, so its unit tests do not build here.
+css-inline = { path = "vendor/css-inline" }
 # The published 0.5.17 with one patch: the lock in each channel's waker is a
 # `parking_lot` mutex. Upstream's is `std`'s, which on macOS allocates its
 # pthread object at the first blocking receive, so a channel's first wait after

@@ -37,7 +37,12 @@
 //! without one costs nothing more than stage 4's parse. `preview` parses the inlined HTML once
 //! more to list the rules left in `<style>`.
 
-use nvs_runtime::{Fault, NvsArray, Value};
+use std::cell::RefCell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+use css_inline::{InlineError, MAX_SELECTOR_DEPTH};
+use nvs_runtime::{Ctx, Fault, NvsArray, Value};
 
 use super::parts::Html;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, TextOrigin};
@@ -58,9 +63,10 @@ pub(super) const LINK_FIX: &str = "A mail cannot load a stylesheet. Put the CSS 
 ///
 /// # Errors
 ///
-/// A catchable `RuntimeError` for a stylesheet `<link>`, for a tree deeper than [`DEPTH`], and
-/// for CSS the engine cannot read.
-pub(super) fn inline(html: &str, read: &Html, member: &str) -> Result<String, Fault> {
+/// A catchable `RuntimeError` for a stylesheet `<link>`, for a tree deeper than [`DEPTH`], for a
+/// selector deeper than [`MAX_SELECTOR_DEPTH`], and for CSS the engine cannot read. The `FATAL`
+/// of [`stopped`] where the request passes its time or memory limit.
+pub(super) fn inline(ctx: &Ctx, html: &str, read: &Html, member: &str) -> Result<String, Fault> {
     if read.linked {
         return Err(Fault::thrown(format!("{member}: {LINK_FIX}")));
     }
@@ -75,17 +81,73 @@ pub(super) fn inline(html: &str, read: &Html, member: &str) -> Result<String, Fa
         )));
     }
     let written = crate::html::source(&read.tree);
-    css_inline::CSSInliner::options()
-        .load_remote_stylesheets(false)
-        .keep_link_tags(true)
-        .remove_inlined_selectors(true)
-        .build()
-        .inline(&written)
-        .map_err(|error| {
-            Fault::thrown(format!(
-                "{member}: the CSS in the HTML body cannot be read: {error}"
-            ))
+    let inlined = polled(ctx, || {
+        css_inline::CSSInliner::options()
+            .load_remote_stylesheets(false)
+            .keep_link_tags(true)
+            .remove_inlined_selectors(true)
+            .build()
+            .inline(&written)
+    });
+    inlined.map_err(|error| match error {
+        InlineError::Stopped => stopped(ctx, member),
+        InlineError::SelectorTooDeep => Fault::thrown(format!(
+            "{member}: a CSS selector in the HTML body is too long. A selector can have at most \
+             {MAX_SELECTOR_DEPTH} combinators, such as a space, `>` or `+`, and each selector \
+             inside `:is()` or `:not()` counts as one more."
+        )),
+        error => Fault::thrown(format!(
+            "{member}: the CSS in the HTML body cannot be read: {error}"
+        )),
+    })
+}
+
+thread_local! {
+    /// The deadline word of the request whose CSS this thread inlines, for the length of
+    /// [`polled`].
+    static DEADLINE: RefCell<Option<Arc<AtomicU64>>> = const { RefCell::new(None) };
+}
+
+/// Runs `call`, one call of the engine, while the engine's poll reads `ctx`'s deadline and the
+/// request's memory.
+///
+/// `rule:http-server/time-is-bounded-inside-a-helper`: the work is the rules times the elements,
+/// and nothing outside the engine can end it. The poll function has no context, so the word is in
+/// [`DEADLINE`]. **What it spends:** one reference count per call, and two loads per 4,096 units
+/// of the engine's work.
+fn polled<T>(ctx: &Ctx, call: impl FnOnce() -> T) -> T {
+    /// Puts back the word that was there before, on every way out.
+    struct Restore(Option<Arc<AtomicU64>>);
+    impl Drop for Restore {
+        fn drop(&mut self) {
+            let before = self.0.take();
+            DEADLINE.with(|word| *word.borrow_mut() = before);
+        }
+    }
+    let _restore = Restore(DEADLINE.with(|word| word.replace(Some(ctx.deadline_word()))));
+    css_inline::poll::with(must_stop, call)
+}
+
+/// The engine's poll: whether the request is past its time or its memory limit.
+fn must_stop() -> bool {
+    nvs_runtime::budget::over_ceiling()
+        || DEADLINE.with(|word| {
+            word.borrow()
+                .as_ref()
+                .is_some_and(|word| word.load(Ordering::Relaxed) != 0)
         })
+}
+
+/// The `FATAL` of a call that [`must_stop`] ended.
+fn stopped(ctx: &Ctx, member: &str) -> Fault {
+    if let Err(fault) = nvs_runtime::poll_deadline(ctx, member) {
+        return fault;
+    }
+    ctx.memory_breach().unwrap_or_else(|| {
+        Fault::fatal(format!(
+            "{member}: the HTML does not fit in the request's memory limit"
+        ))
+    })
 }
 
 /// The rules an inlined HTML body kept in its `<style>` elements, and those of them that matched
@@ -386,7 +448,7 @@ mod tests {
 
     /// `html` as `send` sends it.
     fn inlined(html: &str) -> String {
-        inline(html, &read_html(html), "send").expect("CSS the engine reads")
+        inline(&Ctx::buffered(), html, &read_html(html), "send").expect("CSS the engine reads")
     }
 
     /// The opening tag of the first element with `marker` in it, such as `id="a"`.
@@ -554,7 +616,8 @@ mod tests {
             "<link rel=\"stylesheet\" href=\"https://example.com/mail.css\"><p>One</p>",
             "<html><head><LINK REL=\"Alternate StyleSheet\" href=\"a.css\"></head><p>One</p>",
         ] {
-            let error = inline(html, &read_html(html), "send").expect_err("a stylesheet link");
+            let error = inline(&Ctx::buffered(), html, &read_html(html), "send")
+                .expect_err("a stylesheet link");
             let Fault::Thrown(_, message) = &error else {
                 panic!("a catchable error: {error:?}");
             };
@@ -608,7 +671,69 @@ mod tests {
     fn a_body_deeper_than_the_bound_with_css_throws() {
         let deep = "<div>".repeat(DEPTH + 1);
         let styled = format!("<style>div {{ margin: 0 }}</style>{deep}");
-        assert!(inline(&styled, &read_html(&styled), "send").is_err());
+        assert!(inline(&Ctx::buffered(), &styled, &read_html(&styled), "send").is_err());
         assert_eq!(inlined(&deep), deep);
+    }
+
+    /// Many rules over many elements end at the request's deadline, also where the stop is inside
+    /// a walk over siblings.
+    #[test]
+    #[cfg_attr(
+        miri,
+        ignore = "inlines thousands of elements, which Miri runs for minutes"
+    )]
+    fn an_inlining_stops_at_an_expired_deadline() {
+        for selector in ["p", "p ~ p", "p:nth-child(2n)", "div:has(> b)"] {
+            let html = format!(
+                "<style>{}</style><div>{}</div>",
+                format!("{selector}{{color:red;margin:0}}").repeat(20),
+                "<p>Hi</p>".repeat(3000)
+            );
+            let read = read_html(&html);
+            let expired = Ctx::buffered();
+            expired.expire_deadline();
+            assert!(
+                matches!(
+                    inline(&expired, &html, &read, "send"),
+                    Err(Fault::Fatal { .. })
+                ),
+                "{selector}"
+            );
+        }
+    }
+
+    /// The longest selector that is allowed, over the deepest tree, fits a task's stack of 1 MiB
+    /// with a quarter of it left. One combinator more throws, in every nesting.
+    #[test]
+    #[cfg_attr(miri, ignore = "Miri has frames of its own size")]
+    fn a_selector_deeper_than_the_bound_throws_and_the_deepest_one_fits_the_stack() {
+        let run = || {
+            let deep = DEPTH - 4;
+            let tree = format!("{}{}", "<i>".repeat(deep), "</i>".repeat(deep));
+            let siblings = "<p>Hi</p>".repeat(80);
+            let chain = |links: usize| format!("p{}", "+p".repeat(links));
+            let most = MAX_SELECTOR_DEPTH;
+            for (selector, allowed) in [
+                (chain(most), true),
+                (chain(most + 1), false),
+                (format!(":is({})", chain(most - 1)), true),
+                (format!(":is({})", chain(most)), false),
+                (format!(":not({})", chain(most)), false),
+                (format!("div:has({})", "i ".repeat(most - 2)), true),
+                (format!("div:has({})", "i ".repeat(most + 2)), false),
+            ] {
+                let html =
+                    format!("<style>{selector}{{color:red}}</style><div>{tree}{siblings}</div>");
+                let ctx = Ctx::buffered();
+                let done = inline(&ctx, &html, &read_html(&html), "send");
+                assert_eq!(done.is_ok(), allowed, "{selector}: {:?}", done.err());
+            }
+        };
+        std::thread::Builder::new()
+            .stack_size(768 << 10)
+            .spawn(run)
+            .expect("a thread")
+            .join()
+            .expect("no selector fails its assertion");
     }
 }

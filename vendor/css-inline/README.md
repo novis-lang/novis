@@ -1,0 +1,469 @@
+# css-inline
+
+[<img alt="build status" src="https://img.shields.io/github/actions/workflow/status/Stranger6667/css-inline/build.yml?style=flat-square&labelColor=555555&logo=github" height="20">](https://github.com/Stranger6667/css-inline/actions/workflows/build.yml)
+[<img alt="crates.io" src="https://img.shields.io/crates/v/css-inline.svg?style=flat-square&color=fc8d62&logo=rust" height="20">](https://crates.io/crates/css-inline)
+[<img alt="docs.rs" src="https://img.shields.io/badge/docs.rs-css_inline-66c2a5?style=flat-square&labelColor=555555&logo=docs.rs" height="20">](https://docs.rs/css-inline)
+[<img alt="codecov.io" src="https://img.shields.io/codecov/c/gh/Stranger6667/css-inline?logo=codecov&style=flat-square&token=tOzvV4kDY0" height="20">](https://app.codecov.io/github/Stranger6667/css-inline)
+
+`css_inline` inlines CSS into HTML `style` attributes. Use it to prepare HTML emails or to embed HTML into third-party web pages.
+
+It turns this HTML:
+
+```html
+<html>
+  <head>
+    <style>h1 { color:blue; }</style>
+  </head>
+  <body>
+    <h1>Big Text</h1>
+  </body>
+</html>
+```
+
+into:
+
+```html
+<html>
+  <head></head>
+  <body>
+    <h1 style="color: blue;">Big Text</h1>
+  </body>
+</html>
+```
+
+- Inlines a 4-9 KB email in under 100 µs (see [Performance](#performance))
+- Parses with `html5ever` and `cssparser` from Mozilla's Servo project
+- Inlines CSS from `style` and `link` tags
+- Removes `style` and `link` tags
+- Resolves external stylesheets, including local files
+- Caches external stylesheets (optional)
+- Works on Linux, Windows, and macOS
+- Parses HTML5 and CSS3
+- Bindings for [Python](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-python), [Ruby](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-ruby), [JavaScript](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-js), [Java](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-java), [C](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-c), [PHP](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-php), and a [WebAssembly](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-js/wasm) module to run in browsers.
+- [Elixir bindings](https://github.com/knocklabs/css_inline) maintained by [Knock](https://github.com/knocklabs)
+- [Command Line Interface](#command-line-interface)
+
+## Playground
+
+Try `css-inline` in the WebAssembly-powered [playground](https://css-inline.org/).
+
+## Used by
+
+- [Outline](https://github.com/outline/outline/blob/main/package.json) - email notifications
+- [PostHog](https://github.com/PostHog/posthog/blob/master/pyproject.toml) - email notifications
+- [Zulip](https://github.com/zulip/zulip/blob/main/pyproject.toml) - email notifications
+- [Defguard](https://github.com/DefGuard/defguard/blob/main/crates/defguard_core/Cargo.toml) - email templates
+- [Great Tables](https://github.com/posit-dev/great-tables/blob/main/pyproject.toml) - HTML table export with inline styles
+- [pretix](https://github.com/pretix/pretix/blob/master/pyproject.toml) - emails
+- [pretalx](https://github.com/pretalx/pretalx/blob/main/pyproject.toml) - emails
+- [Bencher](https://github.com/bencherdev/bencher/blob/main/Cargo.toml) - emails
+- [@nestjs-modules/mailer](https://github.com/nest-modules/mailer/blob/main/packages/mailer/package.json) - built-in CSS inlining for mail templates
+- [MRML](https://github.com/jdrouet/mrml/blob/main/packages/mrml-core/Cargo.toml) - `mj-style inline="inline"`
+- [Quarto](https://github.com/quarto-dev/q2/blob/main/crates/quarto-core/Cargo.toml) - inlining `style` blocks in its render pipeline
+- [Travetto](https://github.com/travetto/travetto/blob/main/module/email-compiler/package.json) - email template compiler
+- [HTTP Toolkit](https://github.com/httptoolkit/accounts/blob/main/api/package.json) - account emails
+
+## Installation
+
+Add `css-inline` to the dependencies in your `Cargo.toml`:
+
+```toml
+[dependencies]
+css-inline = "0.27"
+```
+
+Minimum Supported Rust Version: 1.88.
+
+Cargo features:
+
+| Feature | Default | Enables |
+|---------|---------|---------|
+| `http` | yes | Loading remote stylesheets over `http(s)` (pulls in `reqwest`) |
+| `file` | yes | Loading stylesheets from the local filesystem |
+| `stylesheet-cache` | yes | `StylesheetCache` and the `cache` option (pulls in `lru`) |
+| `cli` | yes | The `css-inline` binary (pulls in `lexopt`) |
+| `async` | no | Non-blocking `*_async` inlining functions and `StylesheetResolver::retrieve_async` |
+
+For library-only use, list the features you need:
+
+```toml
+[dependencies]
+css-inline = { version = "0.27", default-features = false, features = ["http", "file", "stylesheet-cache"] }
+```
+
+Without `http` and `file`, `css-inline` returns an error for any `link` stylesheet it cannot load.
+
+## Usage
+
+```rust
+const HTML: &str = r#"<html>
+<head>
+<style>h1 { color:blue; }</style>
+</head>
+<body>
+    <h1>Big Text</h1>
+</body>
+</html>"#;
+
+fn main() -> css_inline::Result<()> {
+    let inlined = css_inline::inline(HTML)?;
+    assert_eq!(
+        inlined,
+        r#"<html><head>
+
+</head>
+<body>
+    <h1 style="color: blue;">Big Text</h1>
+
+</body></html>"#
+    );
+    Ok(())
+}
+```
+
+`inline` adds missing `html` and `body` tags, so the output is a complete HTML document.
+
+To inline CSS into an HTML fragment, call `inline_fragment` with the fragment and the CSS. The output stays a fragment: `inline_fragment` does not add `<html>`, `<head>` or `<body>`, and if the input contains them, it keeps only their contents. Use `inline` for full documents:
+
+```rust
+const FRAGMENT: &str = r#"<main>
+<h1>Hello</h1>
+<section>
+<p>who am i</p>
+</section>
+</main>"#;
+
+const CSS: &str = r#"
+p {
+    color: red;
+}
+
+h1 {
+    color: blue;
+}
+"#;
+
+fn main() -> css_inline::Result<()> {
+    let inlined = css_inline::inline_fragment(FRAGMENT, CSS)?;
+    assert_eq!(
+        inlined,
+        r#"<main>
+<h1 style="color: blue;">Hello</h1>
+<section>
+<p style="color: red;">who am i</p>
+</section>
+</main>"#
+    );
+    Ok(())
+}
+```
+
+`inline` and `inline_fragment` return `css_inline::Result<String>`, with `css_inline::InlineError` as the error type:
+
+- `MissingStyleSheet`: a local stylesheet file does not exist
+- `Network`: fetching a remote stylesheet failed (`http` feature)
+- `IO`: reading a stylesheet failed, or writing to the target of `inline_to` / `inline_fragment_to` (which write into any `std::io::Write`) failed
+- `ParseError`: a CSS syntax error that `css-inline` cannot skip
+
+A stylesheet that fails to load aborts inlining with an error. Inside a `style` tag or stylesheet, `css-inline` skips rules with invalid or unsupported selectors and inlines the rest.
+
+### Configuration
+
+Configure `css-inline` with the builder that `CSSInliner::options()` returns:
+
+```rust
+const HTML: &str = "...";
+
+fn main() -> css_inline::Result<()> {
+    let inliner = css_inline::CSSInliner::options()
+        .load_remote_stylesheets(false)
+        .build();
+    let inlined = inliner.inline(HTML)?;
+    // Do something with inlined HTML, e.g. send an email
+    Ok(())
+}
+```
+
+`CSSInliner` is `Send + Sync`: build it once and reuse it across calls and threads.
+
+- `inline_style_tags`. Inline CSS from `style` tags. With `false`, `css-inline` ignores their CSS and still removes the tags unless `keep_style_tags` is `true`. Default: `true`
+- `keep_style_tags`. Keep `style` tags after inlining. Default: `false`
+- `keep_link_tags`. Keep `link` tags after inlining. Default: `false`
+- `keep_at_rules`. Keep at-rules (starting with `@`) after inlining. Errors in fragment inlining. Default: `false`
+- `minify_css`. Remove trailing semicolons and spaces between properties and values. Default: `false`
+- `base_url`. Base URL for relative stylesheet `link` hrefs. Use the `file://` scheme to load stylesheets from the filesystem. Default: `None`
+- `rewrite_urls_against`. Rewrite relative URLs in `href`, `src`, `srcset`, `poster` and `background` attributes and in CSS `url()` values to absolute URLs against this base, e.g. `https://example.com/`. `url()` values from `link` stylesheets resolve against it too, not the stylesheet's own URL. Default: `None`
+- `load_remote_stylesheets`. Load stylesheets from `link` tags, over the network or from local files. A `link` tag can point to any URL the process can reach or any file it can read, so disable this for untrusted HTML or restrict it with a custom `StylesheetResolver`. Default: `true`
+- `cache`. Cache for external stylesheets. Default: `None`
+- `extra_css`. Extra CSS to inline. Default: `None`
+- `preallocate_node_capacity`. **Advanced**. Number of HTML nodes to preallocate during parsing. Set it to your expected node count to avoid reallocations. Default: `32`
+- `remove_inlined_selectors`. Remove inlined selectors from `<style>` blocks and keep the blocks for rules that could not be inlined (e.g. `p:hover`), even when `keep_style_tags` is `false`. Default: `false`
+- `apply_width_attributes`. Add `width` HTML attributes from CSS `width` properties on `table`, `td`, `th` and `img`. Default: `false`
+- `apply_height_attributes`. Add `height` HTML attributes from CSS `height` properties on `table`, `td`, `th` and `img`. Default: `false`
+- `resolve_css_variables`. Replace `var()` references with the values of the custom properties they refer to and drop the `--*` declarations. Default: `false`
+- `media_type`. Inline rules from `@media` blocks whose query lists this media type or `all`, e.g. `@media print` or `@media screen, print` for `print`. Queries with media features, such as `print and (min-width: 600px)`, never apply. An inlined block is not kept as an at-rule. Ignored when `keep_at_rules` is enabled and `inline_style_tags` is disabled. `style` and `link` tags follow the same rule for their `media` attribute, matched against `screen` when this option is unset. Default: `None`
+- `keep_classes`. Keep `class` attributes in the output. When disabled, class selectors in kept `<style>` blocks and at-rules match nothing. Default: `true`
+- `keep_ids`. Keep `id` attributes in the output. When disabled, id selectors in kept `<style>` blocks and at-rules match nothing. Default: `true`
+- `remove_unused_at_rules`. Remove rules that match no element from kept at-rules (`@media`, `@supports`, ...), along with blocks left empty. Needs `keep_at_rules` or `remove_inlined_selectors`. Matching ignores `:hover`, `::before` and similar. This also removes rules that target markup injected by an email client (e.g. Gmail's `u ~ div .x`). Default: `false`
+
+Add `data-css-inline="ignore"` to a tag to skip inlining styles into it and keep its URLs as written by `rewrite_urls_against`:
+
+```html
+<head>
+  <style>h1 { color:blue; }</style>
+</head>
+<body>
+  <!-- The tag below won't receive additional styles -->
+  <h1 data-css-inline="ignore">Big Text</h1>
+</body>
+```
+
+On a `link` or `style` tag, the same attribute excludes its styles from inlining:
+
+```html
+<head>
+  <!-- Styles below are ignored -->
+  <style data-css-inline="ignore">h1 { color:blue; }</style>
+</head>
+<body>
+  <h1>Big Text</h1>
+</body>
+```
+
+Add `data-css-inline="keep"` to a `style` tag to keep it in the output, for example to preserve `@media` queries for responsive emails.
+The tag stays even when `keep_style_tags` is `false`.
+
+```html
+<head>
+  <!-- Styles below are not removed -->
+  <style data-css-inline="keep">h1 { color:blue; }</style>
+</head>
+<body>
+  <h1>Big Text</h1>
+</body>
+```
+
+A `style` attribute cannot hold at-rules, so `css-inline` drops them by default.
+Set `keep_at_rules` to `true` to inline regular rules and keep at-rules such as `@media` in a `style` tag.
+That tag stays even when `keep_style_tags` is `false`.
+`@layer` is the exception: rules inside cascade layers are inlined with layer precedence, and at-rules nested in a layer are kept wrapped in it.
+
+```html
+<head>
+  <!-- With keep_at_rules=true "color:blue" will get inlined into <h1> but @media will be kept in <style> -->
+  <style>h1 { color: blue; } @media (max-width: 600px) { h1 { font-size: 18px; } }</style>
+</head>
+<body>
+  <h1>Big Text</h1>
+</body>
+```
+
+Set `minify_css` to `true` to drop trailing semicolons and spaces between properties and values in inlined styles:
+
+```html
+<head>
+  <!-- With minify_css=true, the <h1> will have `style="color:blue;font-weight:bold"` -->
+  <style>h1 { color: blue; font-weight: bold; }</style>
+</head>
+<body>
+  <h1>Big Text</h1>
+</body>
+```
+
+Set `resolve_css_variables` to `true` for CSS that uses custom properties (e.g. Tailwind v4 or design tokens), which email clients do not support. `var()` references are replaced with the values the properties have on each element, with fallbacks for undefined or cyclic ones, and the `--*` declarations are dropped:
+
+```html
+<html>
+  <head>
+    <style>
+      :root { --brand: #17bebb; --space: 4px; }
+      .cta { color: var(--brand); padding: calc(var(--space) * 2); border: var(--w, 1px) solid; }
+    </style>
+  </head>
+  <body>
+    <!-- With resolve_css_variables=true, the <a> will have
+         `style="color: #17bebb;padding: calc(4px * 2);border: 1px solid;"` -->
+    <a class="cta">Buy</a>
+  </body>
+</html>
+```
+
+A declaration whose `var()` cannot be resolved and has no fallback is dropped. Custom properties defined inside `@media` and other at-rules are not inlined, so they do not take part.
+
+To load stylesheets from the filesystem, set `base_url` with the `file://` scheme.
+`css-inline` joins relative `link` hrefs onto it, so end the directory with `/`: with `file://styles/email/`, `href="main.css"` resolves to `styles/email/main.css`; without the slash, to `styles/main.css`.
+A standard URL parser reads `styles` in `file://styles/email/` as a host. `css-inline` instead treats `styles/email/` as a path relative to the current directory. Use `file:///abs/path/` for an absolute path.
+
+```rust
+const HTML: &str = "...";
+
+fn main() -> css_inline::Result<()> {
+    let base_url = css_inline::Url::parse("file://styles/email/").expect("Invalid URL");
+    let inliner = css_inline::CSSInliner::options()
+        .base_url(Some(base_url))
+        .build();
+    let inlined = inliner.inline(HTML)?;
+    // Do something with inlined HTML, e.g. send an email
+    Ok(())
+}
+```
+
+To control how `css-inline` fetches external stylesheets, implement `StylesheetResolver`. Override `retrieve`, or only `retrieve_from_url` / `retrieve_from_path`. The trait's default `unsupported` method builds an `InlineError::IO` with `std::io::ErrorKind::Unsupported` for locations your resolver rejects:
+
+```rust
+#[derive(Debug, Default)]
+pub struct CustomStylesheetResolver;
+
+impl css_inline::StylesheetResolver for CustomStylesheetResolver {
+    fn retrieve(&self, location: &str) -> css_inline::Result<String> {
+        Err(self.unsupported("External stylesheets are not supported"))
+    }
+}
+
+fn main() -> css_inline::Result<()> {
+    let inliner = css_inline::CSSInliner::options()
+        .resolver(std::sync::Arc::new(CustomStylesheetResolver))
+        .build();
+    Ok(())
+}
+```
+
+Every inlining function has a non-blocking `*_async` counterpart behind the `async` feature:
+
+```toml
+css-inline = { version = "0.27", features = ["async"] }
+```
+
+External stylesheets of a document are fetched concurrently, each URL once, and stylesheets already in the `cache` are not fetched again. The returned futures are `Send`. The default resolver reads local files on a separate thread and fetches remote ones with async `reqwest` (requires the `http` feature and a Tokio runtime):
+
+```rust
+const HTML: &str = "...";
+
+#[cfg(feature = "async")]
+#[tokio::main(flavor = "current_thread")]
+async fn main() -> css_inline::Result<()> {
+    let inlined = css_inline::inline_async(HTML).await?;
+    // Or with a configured inliner
+    let inliner = css_inline::CSSInliner::options()
+        .keep_style_tags(true)
+        .build();
+    let inlined = inliner.inline_async(HTML).await?;
+    Ok(())
+}
+
+// This block is here for testing purposes
+#[cfg(not(feature = "async"))]
+fn main() -> css_inline::Result<()> {
+    Ok(())
+}
+```
+
+`StylesheetResolver::retrieve_async` calls the blocking `retrieve` by default, so a custom resolver that implements only `retrieve` blocks the executor while it runs. Override `retrieve_async` instead, using the re-exported `css_inline::async_trait` attribute. Custom resolvers work with any executor:
+
+```rust
+#[derive(Debug, Default)]
+pub struct CustomStylesheetResolver;
+
+#[cfg_attr(feature = "async", css_inline::async_trait)]
+impl css_inline::StylesheetResolver for CustomStylesheetResolver {
+    #[cfg(feature = "async")]
+    async fn retrieve_async(&self, location: &str) -> css_inline::Result<String> {
+        // Fetch `location` with your async client
+        Ok(String::new())
+    }
+}
+```
+
+To fetch each external stylesheet once, enable the cache (requires the `stylesheet-cache` feature, on by default):
+
+```rust
+use std::num::NonZeroUsize;
+
+#[cfg(feature = "stylesheet-cache")]
+fn main() -> css_inline::Result<()> {
+    let inliner = css_inline::CSSInliner::options()
+        .cache(
+            // LRU cache keyed by resolved URL; holds up to 5 stylesheets
+            css_inline::StylesheetCache::new(
+                NonZeroUsize::new(5).expect("Invalid cache size")
+            )
+        )
+        .build();
+    Ok(())
+}
+
+// This block is here for testing purposes
+#[cfg(not(feature = "stylesheet-cache"))]
+fn main() -> css_inline::Result<()> {
+    Ok(())
+}
+```
+
+The `cache` option defaults to `None`, so `css-inline` fetches stylesheets on every call until you set it.
+
+## Performance
+
+The table shows absolute timings of the Rust crate. The [Python](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-python#performance), [Ruby](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-ruby#performance) and [JavaScript](https://github.com/Stranger6667/css-inline/tree/master/crates/css-inline-js#performance) READMEs compare `css-inline` with other inliners.
+
+Benchmarks for `css-inline==0.26.0`:
+
+| Case | Bench ID | Time | Size |
+|------|----------|------|------|
+| Basic | `simple` | **3.77 µs** | 230 bytes |
+| Realistic-1 | `big_email_1` | **72.42 µs** | 8.58 KB |
+| Realistic-2 | `big_email_2` | **40.11 µs** | 4.30 KB |
+| GitHub page | `big_page` | **11.55 ms** | 1.81 MB |
+
+Criterion mean time, measured with `rustc 1.100` on a Ryzen 9 9950X.
+
+The harness is [`crates/css-inline/benches/inliner.rs`](https://github.com/Stranger6667/css-inline/blob/master/crates/css-inline/benches/inliner.rs) (Criterion); inputs are in [`benchmarks/benchmarks.json`](https://github.com/Stranger6667/css-inline/blob/master/benchmarks/benchmarks.json). Run it with `cargo bench -p css-inline`.
+
+## Command Line Interface
+
+### Installation
+
+Download a prebuilt binary for Linux, macOS or Windows from [GitHub Releases](https://github.com/Stranger6667/css-inline/releases), or install it with `cargo`:
+
+```text
+cargo binstall css-inline
+# or build from source
+cargo install css-inline
+```
+
+### Usage
+
+This command inlines CSS in two documents in parallel and writes `inlined.email1.html` and `inlined.email2.html` next to the input files:
+
+```text
+css-inline email1.html email2.html
+```
+
+Piped input goes to stdout: `cat email.html | css-inline > out.html`.
+
+Key flags:
+
+- `--base-url`: base URL for relative stylesheet links
+- `--extra-css-file <PATH>`: inline extra CSS from a file (repeatable)
+- `--media-type <TYPE>`: inline rules from `@media` blocks that apply to the media type, e.g. `print`
+- `--output-filename-prefix`: output prefix instead of `inlined.`
+
+List all options with `--help`:
+
+```text
+css-inline --help
+```
+
+## Further reading
+
+Articles on how this library was built and how it works:
+
+- [Rust crate](https://dygalo.dev/blog/rust-for-a-pythonista-2/)
+- [Python bindings](https://dygalo.dev/blog/rust-for-a-pythonista-3/)
+
+## Support
+
+Ask questions or report bugs in [GitHub issues](https://github.com/Stranger6667/css-inline/issues).
+
+## License
+
+This project is licensed under the terms of the <a href="LICENSE">MIT license</a>.

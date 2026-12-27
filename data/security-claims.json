@@ -15187,6 +15187,12 @@
     {
       "claim": "Supply chain",
       "table": "vendor",
+      "path": "vendor/css-inline",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Supply chain",
+      "table": "vendor",
       "path": "vendor/fancy-regex",
       "state": "unexamined"
     },

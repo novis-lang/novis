@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "`cpu_time`, `wall_time` and `memory` now stop the work on the CSS of a mail. A CSS selector with more than 64 combinators now throws a `RuntimeError`. Before, a very long selector could end the whole server."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Path::matches",
         "Core\\IO::walk",
         "Core\\Str::contains",
