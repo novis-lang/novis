@@ -320,12 +320,13 @@ mod registry;
 use registry::Balance;
 pub use registry::process_live_bytes;
 
+pub(crate) use gauge::program_stack_grew;
 pub use gauge::{
     CONNECTION_OUTSIDE_HEAP, CoreGauge, PROGRAM_STACK_OUTSIDE_HEAP, STEP as GAUGE_STEP,
     close_connection, connection_runs_a_program, give_share_back, held_between_requests,
     held_by_cores, held_by_this_core, held_outside_cores, held_past_the_limit,
     held_with_connections, hold_share, open_connection, process_limit, program_stack_given_back,
-    program_stack_taken, publish_held, set_process_limit, take_shed,
+    program_stack_taken, publish_held, set_process_limit, swap_stack_growth, take_shed,
 };
 
 /// What [`Accounting`] forwards to: the calling thread's block cache wherever

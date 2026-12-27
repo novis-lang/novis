@@ -13794,6 +13794,17 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/stack.rs",
+      "path": "the stack that a program's deep calls reached counts toward the server's memory limit while its pages stay",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-codegen/tests/stack_limit.rs::a_deep_call_counts_the_stack_it_reached",
+        "test:crates/nvs-host/src/scheduler.rs::a_task_gives_back_the_deep_stack_it_counted",
+        "test:crates/nvs-host/src/stack.rs::the_deep_pages_of_a_program_count_while_they_stay"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/stack.rs",
       "path": "the stacks of idle connections leave the process mappings for its allocator, its threads and its programs",
       "state": "guarded",
       "guards": [

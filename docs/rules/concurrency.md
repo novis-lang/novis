@@ -2766,7 +2766,11 @@ burst does not leave its stacks resident for the life of the worker. That is the
 **The idle stacks of all cores fit in the engine's memory reserve.** An idle stack keeps its pages while
 its core stays busy, and no balance counts them. So a client could open 10,000 connections, close them, and
 then fill the heap up to the server's limit, and a container's limit counts both. 910 stacks per role take
-half of the reserve at 36 KiB each. A program that called deeper leaves a larger stack. A host that answers
+half of the reserve at 36 KiB each. A program's usual stack takes 24 KiB of that. What deep calls left on
+the stacks of one pool may take the other 12 KiB per stack of its cap. A stack past that gives its pages
+back as it returns to the pool, with one system call, and the next deep call on it pays the page faults
+again. Until then the pages count again for the next program on the stack
+([`http-server/admission-is-arithmetic-not-a-number`](http-server.md#http-server-admission-is-arithmetic-not-a-number)). A host that answers
 no memory budget keeps the share of `max_in_flight` alone. A core whose tasks in flight fall and rise by
 more than its share pays a `munmap` and an `mmap` for each stack past it: security wins over that latency.
 
@@ -2779,7 +2783,7 @@ share idle, which is one connection stack and one program stack per request in f
 **An idle core gives the pages back.** When a core is about to wait with nothing ready and has taken
 no stack for a whole second, each idle stack returned since the last trim gives back all but its top
 8 KiB, through `madvise(MADV_DONTNEED)` on Unix and `DiscardVirtualMemory` on Windows. The stack
-keeps its mapping and its place in the pool. A trim never runs when a stack comes back, which would
+keeps its mapping and its place in the pool. A trim never runs when a usual stack comes back, which would
 be a system call per request, and never while the core keeps taking stacks. It costs one system call
 per idle stack on Unix and a few on Windows, once per quiet period, and up to two wakes of a quiet
 core. A trim is not a scrubbing guarantee, and on macOS the old bytes may stay: Novis code cannot

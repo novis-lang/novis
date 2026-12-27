@@ -747,6 +747,10 @@ struct Task {
     tree: usize,
     /// Which pool its stack came from, and so which pool it goes back to.
     role: Role,
+    /// The bytes its program reached on the stack that no task had reached
+    /// since the stack's pages last went back
+    /// ([`nvs_runtime::budget::swap_stack_growth`]).
+    deepened: usize,
     /// Whether a turn of this task is work, which restarts the core's quiet
     /// clock: a [`TaskRoot::Request`] root. `crate::quiet` owns why.
     work: bool,
@@ -769,12 +773,26 @@ impl Task {
     /// side of the same switch, and [`nvs_runtime::budget::ArmedStack`] owns
     /// why the arming is per stack.
     fn resume(&mut self, resume: Resume) -> CoroutineResult<Suspended, Finished> {
-        let Self { coro, fiber, .. } = self;
+        let Self {
+            coro,
+            fiber,
+            deepened,
+            ..
+        } = self;
         let outside = nvs_runtime::budget::ArmedStack::take();
+        let outer_growth = nvs_runtime::budget::swap_stack_growth(0);
         let result = fiber.around(|| coro.resume(resume));
+        *deepened += nvs_runtime::budget::swap_stack_growth(outer_growth);
         drop(nvs_runtime::budget::ArmedStack::take());
         outside.restore();
         result
+    }
+
+    /// The stack of a task that has ended, with what the task grew it by.
+    fn into_stack(self) -> crate::stack::TaskStack {
+        let mut stack = self.coro.into_stack();
+        stack.deepen(self.deepened);
+        stack
     }
 
     /// Unwinds this task's stack where it stands, telling the sanitizer that
@@ -1063,6 +1081,9 @@ impl Scheduler {
         let tree = ctx.tree_key();
         let (base, ceiling) = crate::stack::bounds(&stack);
         ctx.arm_stack_limit(base, ceiling);
+        if role == Role::Program {
+            ctx.count_stack_below(stack.mark());
+        }
         // Boxed, so what this Rust closure *captures* is a pointer rather than
         // a whole context: `CORO_TRANSFER_LIMIT` is why, and the assertion below
         // is what says so when a future field pushes it back over. The box is
@@ -1137,6 +1158,7 @@ impl Scheduler {
             told: false,
             tree,
             role,
+            deepened: 0,
             work,
             fiber: Fiber::new(),
         };
@@ -1330,7 +1352,7 @@ impl Scheduler {
                         // stack is recyclable, and letting `task` drop here
                         // instead would hand every request's mapping back to the
                         // OS.
-                        self.stacks.give(task.role, task.coro.into_stack());
+                        self.stacks.give(task.role, task.into_stack());
                     }
                 }
                 self.drain_pending();
@@ -1434,9 +1456,10 @@ impl Scheduler {
         }
         // Unwound is finished as far as the stack is concerned, so the mapping
         // is recyclable here exactly as it is for a task that returned.
-        self.stacks.give(task.role, task.coro.into_stack());
-        self.orphan(task.id);
-        self.ended.push(task.id);
+        let id = task.id;
+        self.stacks.give(task.role, task.into_stack());
+        self.orphan(id);
+        self.ended.push(id);
         report.cancelled += 1;
     }
 
@@ -2860,6 +2883,71 @@ mod tests {
             "{message}"
         );
         assert_eq!(sched.tracked_tasks(), 0, "the refused task left the tree");
+    }
+
+    /// A program's task counts the stack below its mark once the call-stack check meets it, keeps
+    /// the count while it waits, and gives it back as it ends. A connection's task has no mark.
+    #[test]
+    fn a_task_gives_back_the_deep_stack_it_counted() {
+        use nvs_runtime::budget::{CoreGauge, held_by_this_core, publish_held};
+        const DEEP: isize = 256 << 10;
+
+        /// The core's figure while a task that reached [`DEEP`] waits, and after it ended.
+        fn counted(role: Role) -> (isize, isize) {
+            std::thread::spawn(move || {
+                let _core = CoreGauge::claim();
+                let held = || {
+                    publish_held();
+                    held_by_this_core().expect("this thread is a core")
+                };
+                let mut sched = Scheduler::new();
+                let waiting = Rc::new(Cell::new(0));
+                let seen = Rc::clone(&waiting);
+                let before = held();
+                let id = sched.tree.borrow_mut().issue(None);
+                let mut own = Box::new(ctx());
+                own.leave_this_stack();
+                sched.start(
+                    id,
+                    own,
+                    TaskRoot::Request,
+                    Box::new(move |ctx| {
+                        let deep = nvs_runtime::stack_pointer() - DEEP.unsigned_abs();
+                        #[allow(
+                            unsafe_code,
+                            reason = "the entry point compiled code calls, with a live context"
+                        )]
+                        // SAFETY: `ctx` is this task's own, borrowed for the whole call.
+                        let status = unsafe { nvs_runtime::nvs_stack_check(ctx, deep as u64) };
+                        assert_eq!(status, nvs_runtime::OK);
+                        suspend(ctx, Waiting::Yielded);
+                        publish_held();
+                        seen.set(held_by_this_core().expect("this thread is a core"));
+                    }),
+                    false,
+                    role,
+                    false,
+                );
+                sched.run();
+                (waiting.get() - before, held() - before)
+            })
+            .join()
+            .expect("the core thread panicked")
+        }
+
+        // The heap of the scheduler's own lists and of the context moves too.
+        const NEAR: isize = 64 << 10;
+        let (waiting, ended) = counted(Role::Program);
+        assert!(
+            waiting > DEEP - NEAR,
+            "a deep program counted {waiting} bytes"
+        );
+        assert!(ended < NEAR, "an ended program left {ended} bytes counted");
+        let (waiting, _) = counted(Role::Host);
+        assert!(
+            waiting < NEAR,
+            "a connection counted {waiting} bytes of stack"
+        );
     }
 
     #[test]

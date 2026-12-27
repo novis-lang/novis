@@ -124,8 +124,9 @@ pub const ENGINE_RESERVE: u64 = 128 * 1024 * 1024;
 /// An idle stack keeps the pages its last task touched while its core stays busy, and no balance
 /// has them. So a client could open many connections, close them, and then fill the heap up to the
 /// room. The stacks of both roles take at most half of [`ENGINE_RESERVE`] here, each counted as
-/// [`nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP`]. That figure is a connection's. A program that
-/// called deeper leaves a larger stack, up to `nvs_host::TASK_STACK_SIZE`.
+/// [`nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP`]. That figure is a connection's. A program's
+/// usual stack takes less, and what deep calls left on the stacks of a pool fits in the difference
+/// (`nvs_host::stack`'s *A stack that a program grew deep*).
 const IDLE_STACKS: usize =
     (ENGINE_RESERVE / 2 / (2 * nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP as u64)) as usize;
 

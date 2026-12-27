@@ -46,7 +46,9 @@
 //! **The stack of a running program counts [`PROGRAM_STACK_OUTSIDE_HEAP`].** An open socket, an
 //! event stream and a request that waits each keep a second stack, their program's. It is a
 //! request's memory, so [`program_stack_taken`] adds the figure to what admission reads
-//! ([`STACKS`]) and not to [`IDLE`]. No request's own limit counts it.
+//! ([`STACKS`]) and not to [`IDLE`]. No request's own limit counts it. A program that calls deeper
+//! than the figure counts each further [`STACK_STEP`](crate::STACK_STEP) as it first reaches it
+//! ([`program_stack_grew`]), until its stack's pages go back.
 //!
 //! **A core publishes when its balance has moved by [`STEP`] since its last publish**, and at a
 //! request's start and end ([`publish_held`]). The allocation path compares the balance against the
@@ -88,6 +90,7 @@
 //! is one relaxed store, plus one relaxed load per core when a limit is set and the balance grew.
 //! [`BESIDE`] is one more thread-local cell, and a connection's start and end each pay two adds.
 //! [`STACKS`] and its mark are two more, and a program's start and end each pay an add and a compare.
+//! [`GROWN`] is one more, and each resume of a task swaps it twice.
 //! [`IDLE`] is two more thread-local cells, and an idle
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
@@ -117,7 +120,7 @@ pub const CONNECTION_OUTSIDE_HEAP: isize = 36 * 1024;
 ///
 /// Measured on a release build on Linux with 2,000 open WebSockets whose program waits in
 /// `receive()`: 18 KiB of stack and 2.5 KiB of page tables, rounded up. A request that only sleeps
-/// takes about 6 KiB and counts the same. A program that called deeper before it waits takes more.
+/// takes about 6 KiB and counts the same. [`program_stack_grew`] counts what a deeper call adds.
 pub const PROGRAM_STACK_OUTSIDE_HEAP: isize = 24 * 1024;
 
 /// How many gauges one block holds. The first block is a `static`, so a process with this many
@@ -195,6 +198,9 @@ thread_local! {
     static STACKS: Cell<isize> = const { Cell::new(0) };
     /// [`STACKS`] at this thread's last publish.
     static STACKS_MARK: Cell<isize> = const { Cell::new(0) };
+    /// How many bytes the running task's stack grew since the task was resumed:
+    /// [`swap_stack_growth`].
+    static GROWN: Cell<usize> = const { Cell::new(0) };
     /// How many requests admitted on this core have not yet grown a whole [`STEP`]: the module
     /// doc's *a request admitted and not yet grown counts one step*. A publish adds a step for each.
     static SHARES: Cell<isize> = const { Cell::new(0) };
@@ -248,16 +254,31 @@ pub fn connection_runs_a_program(runs: bool) {
     });
 }
 
-/// Counts the stack of one more program on this core at [`PROGRAM_STACK_OUTSIDE_HEAP`]. The
-/// scheduler calls it as a task takes the stack, and [`program_stack_given_back`] on the same core
-/// as the task ends.
-pub fn program_stack_taken() {
-    stacks(PROGRAM_STACK_OUTSIDE_HEAP);
+/// Counts the stack of one more program on this core at [`PROGRAM_STACK_OUTSIDE_HEAP`] and `deep`,
+/// the bytes below it that earlier programs left resident. The scheduler calls it as a task takes
+/// the stack, and [`program_stack_given_back`] on the same core as the task ends.
+pub fn program_stack_taken(deep: usize) {
+    stacks(PROGRAM_STACK_OUTSIDE_HEAP.wrapping_add(deep.cast_signed()));
 }
 
-/// Takes back what [`program_stack_taken`] counted.
-pub fn program_stack_given_back() {
-    stacks(-PROGRAM_STACK_OUTSIDE_HEAP);
+/// Takes back what [`program_stack_taken`] counted, and what [`program_stack_grew`] added since:
+/// `deep` is the sum of both.
+pub fn program_stack_given_back(deep: usize) {
+    stacks(-PROGRAM_STACK_OUTSIDE_HEAP.wrapping_add(deep.cast_signed()));
+}
+
+/// Counts `by` more bytes of the running program's stack, which it has now reached for the first
+/// time. The call-stack check's slow path calls it once per [`STACK_STEP`](crate::STACK_STEP).
+pub(crate) fn program_stack_grew(by: usize) {
+    GROWN.with(|grown| grown.set(grown.get().saturating_add(by)));
+    stacks(by.cast_signed());
+}
+
+/// Puts `now` in place of the stack growth counted on this thread, and returns what was there. The
+/// scheduler puts `0` before it resumes a task and the earlier figure back after it, so each task
+/// gets its own growth, also where one task drives another scheduler.
+pub fn swap_stack_growth(now: usize) -> usize {
+    GROWN.with(|grown| grown.replace(now))
 }
 
 /// Moves [`STACKS`] by `by`, and publishes once it has moved a whole [`STEP`] since the last

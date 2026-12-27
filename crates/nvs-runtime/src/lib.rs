@@ -328,7 +328,7 @@ pub use ctx::{
     OnDeprecated, OpenSpawn, OutputSink, POLL_GAP, PlacedIsolate, ProcessAnswer, ProcessSent,
     ProfileFormat, ProfileTrack, Profiler, QuerySites, RELEASE_HOLD_OFFSET, ReadAhead, RequestBody,
     Returned, RosterKey, RunKind, SAFEPOINT_OFFSET, SPAN_EVENT_CEILING, SPEEDSCOPE_SCHEMA,
-    STACK_CEILING, STACK_LIMIT_OFFSET, STACK_RESERVE, STATICS_OFFSET, SWEEP_LINES_ENV,
+    STACK_CEILING, STACK_LIMIT_OFFSET, STACK_RESERVE, STACK_STEP, STATICS_OFFSET, SWEEP_LINES_ENV,
     SafepointFlags, SafepointView, Scheme, Session, Settled, SiteTable, SnapshotMismatch,
     SocketAnswer, SocketFrame, SpawnForm, SpecBody, SpecPart, SseSlot, Step, StepKind, StmtHits,
     StmtLines, StopCause, TaskSlot, TraceEvent, TraceKind, TraceSink, TreeReplaced, TreeState,

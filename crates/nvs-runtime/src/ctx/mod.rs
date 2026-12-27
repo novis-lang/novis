@@ -61,9 +61,18 @@
 //!   resource limit. The reserve between the two is the room the throw has to
 //!   unwind in.
 //!
-//! Compiled code compares against the soft address only; [`nvs_stack_check`]
-//! decides which of the two it is. [`Ctx::arm_stack_limit`] is the one place
+//! Compiled code compares against one word only, and [`nvs_stack_check`]
+//! decides what a crossing is. [`Ctx::arm_stack_limit`] is the one place
 //! the pair is computed, so they cannot be written inconsistently.
+//!
+//! That word is the soft address, or a mark above it on a program's own stack
+//! ([`Ctx::count_stack_below`]). The pages of a deep call stay resident until
+//! the stack goes back, and no balance has them. So a crossing of the mark
+//! counts them toward the server's memory and lowers the mark by whole
+//! [`STACK_STEP`]s, until it is the soft address. The compare is the same one,
+//! so a function entry pays nothing for it. A stack pays one slow call per step
+//! that it reaches for the first time. The frames of a native helper below the
+//! deepest compiled one are not counted.
 //!
 //! The pair is armed twice, and the second arming is the one a program runs
 //! under. [`Ctx::new`] arms from the stack pointer at construction and
@@ -382,8 +391,9 @@ pub struct Ctx {
     /// and the batch is what makes it affordable.
     deadline: std::sync::Arc<std::sync::atomic::AtomicU64>,
     /// Hot. Read inline by every non-leaf function entry; see the module docs'
-    /// call-stack-limit section. The **soft** address: below it, a
-    /// [`ThrownClass::Recursion`] throws.
+    /// call-stack-limit section. The **soft** address, below which a
+    /// [`ThrownClass::Recursion`] throws, or the mark above it that
+    /// [`Ctx::count_stack_below`] set.
     stack_limit: usize,
     /// The **hard** address beneath [`Self::stack_limit`], read only by
     /// [`nvs_stack_check`]'s slow path: below it, the request is over.
@@ -2141,6 +2151,11 @@ pub const STACK_CEILING: usize = 8 << 20;
 /// passed the compare with this much stack still under it, so a frame that
 /// allocates no further calls cannot cross the floor.
 pub const STACK_RESERVE: usize = 256 << 10;
+
+/// How much of a program's stack one crossing of its mark counts
+/// ([`Ctx::count_stack_below`]): 32 KiB, so a program that uses all of its stack
+/// makes 24 slow calls, once.
+pub const STACK_STEP: usize = 32 << 10;
 
 /// The stack [`Ctx::native_stack_step`] keeps above the hard floor: room for
 /// one native step's frame and for the fault that ends the request.

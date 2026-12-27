@@ -84,6 +84,47 @@ fn a_leaf_function_under_the_slack_emits_no_stack_check() {
     assert!(ctx.pending().is_none());
 }
 
+/// A program that calls deep counts the stack it reached, once, and its limit stays where it was.
+/// `nvs_host` puts the figure on the task's stack, and admission reads it.
+#[test]
+fn a_deep_call_counts_the_stack_it_reached() {
+    const DEEP: &str = "<?nvs
+class Deep {
+    public static function down(int $n): int {
+        if ($n == 0) {
+            return 0;
+        }
+        return Deep::down($n - 1) + 1;
+    }
+}
+echo Deep::down(1000);
+echo Deep::down(1000);
+";
+    let mut ctx = Ctx::buffered();
+    let here = std::ptr::from_ref(&ctx) as usize;
+    ctx.arm_stack_limit(here, 4 * STACK_RESERVE);
+    let bounds = ctx.stack_bounds();
+    nvs_runtime::budget::swap_stack_growth(0);
+
+    // No mark, as on a thread's own stack: nothing is counted.
+    run_with(&mut ctx, DEEP).expect("the calls fit");
+    assert_eq!(nvs_runtime::budget::swap_stack_growth(0), 0);
+
+    ctx.count_stack_below(here);
+    run_with(&mut ctx, DEEP).expect("the calls fit");
+    let once = nvs_runtime::budget::swap_stack_growth(0);
+    assert!(
+        (1000 * 16..=3 * STACK_RESERVE).contains(&once)
+            && once.is_multiple_of(nvs_runtime::STACK_STEP),
+        "1,000 levels counted {once} bytes"
+    );
+    assert_eq!(ctx.stack_bounds(), bounds, "the mark moved the limit");
+
+    // The pages are counted already, so the same depth counts nothing more.
+    run_with(&mut ctx, DEEP).expect("the calls fit");
+    assert_eq!(nvs_runtime::budget::swap_stack_growth(0), 0);
+}
+
 #[test]
 fn a_runaway_recursion_reports_a_limit_rather_than_faulting() {
     let mut ctx = Ctx::buffered();

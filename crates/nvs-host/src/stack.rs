@@ -107,7 +107,8 @@
 //!
 //! The trim never runs on a give, which would be a system call per request, and
 //! never while the core is busy, which would fault the pages of a hot stack back
-//! in once a second. While a stack waits for its trim, the core's wait is
+//! in once a second. A stack a program grew deep is the exception, below. While a
+//! stack waits for its trim, the core's wait is
 //! bounded by the interval, so a core that then goes quiet wakes at most twice
 //! more to trim. A trim is not a scrubbing guarantee: on macOS the old bytes may
 //! stay. Novis code cannot read them, because the language is memory-safe.
@@ -122,6 +123,22 @@
 //! What it spends: one system call per idle stack per trim on Unix and a few on
 //! Windows, and up to two wakes of a quiet core. It gives back all but 8 KiB of
 //! each trimmed stack.
+//!
+//! # A stack that a program grew deep
+//!
+//! A program that recursed leaves up to 1 MiB resident on its stack. The
+//! call-stack check counts what it reaches past
+//! [`PROGRAM_STACK_OUTSIDE_HEAP`] toward the server's memory
+//! (`nvs_runtime::Ctx::count_stack_below`), [`Task`](crate::scheduler) adds it
+//! up, and [`TaskStack`] keeps the sum for as long as the pages stay. So the next
+//! task on the stack counts them from its start, and the mark it is checked
+//! against begins below them.
+//!
+//! No balance counts an idle stack, so a capped pool keeps at most
+//! [`DEEP_PER_IDLE_STACK`] of such bytes per stack of its cap. A stack past that
+//! gives its pages back as it comes back, and stays in the pool. That is one
+//! system call, and the page faults of the next deep call, for each deep stack a
+//! core has past its share.
 //!
 //! # The long idle frees every idle stack
 //!
@@ -223,6 +240,7 @@ use std::time::{Duration, Instant};
 use corosensei::stack::StackTebFields;
 use corosensei::stack::{DefaultStack, Stack, StackPointer};
 use corosensei::{Coroutine, CoroutineResult, Yielder};
+use nvs_runtime::budget::{CONNECTION_OUTSIDE_HEAP, PROGRAM_STACK_OUTSIDE_HEAP};
 
 use crate::tsan::Fiber;
 
@@ -295,9 +313,25 @@ pub(crate) struct TaskStack {
     // Declared first, so the mappings are gone before the place is free.
     stack: DefaultStack,
     _counted: Counted,
+    /// The bytes below [`PROGRAM_STACK_OUTSIDE_HEAP`] that programs reached on
+    /// this stack since its pages last went back.
+    deep: usize,
 }
 
 impl TaskStack {
+    /// Adds what the task that ran on this stack grew it by.
+    pub(crate) fn deepen(&mut self, by: usize) {
+        self.deep = self.deep.saturating_add(by);
+    }
+
+    /// The address above which this stack's bytes are counted already.
+    pub(crate) fn mark(&self) -> usize {
+        self.base()
+            .get()
+            .saturating_sub(PROGRAM_STACK_OUTSIDE_HEAP.unsigned_abs())
+            .saturating_sub(self.deep)
+    }
+
     /// Reserves `size` bytes for a task of `role`.
     ///
     /// # Errors
@@ -309,6 +343,7 @@ impl TaskStack {
         Ok(Self {
             stack: DefaultStack::new(size)?,
             _counted: counted,
+            deep: 0,
         })
     }
 }
@@ -518,6 +553,12 @@ pub(crate) const TRIM_INTERVAL: Duration = Duration::from_secs(1);
 /// first frames write.
 pub(crate) const KEPT_RESIDENT: usize = 8 << 10;
 
+/// How many deep bytes a capped pool keeps per stack of its cap: what is left of
+/// the figure `nvs_server`'s admission sizes the cap by, once a program's usual
+/// stack is taken off. The module doc's *A stack that a program grew deep* owns it.
+const DEEP_PER_IDLE_STACK: usize =
+    (CONNECTION_OUTSIDE_HEAP - PROGRAM_STACK_OUTSIDE_HEAP).unsigned_abs();
+
 /// Which pool a task's stack comes from. The module doc's *One pool per role*
 /// owns the split.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -573,7 +614,7 @@ impl Stacks {
         self.taken = true;
         let stack = self.pool(role).take()?;
         if role == Role::Program {
-            nvs_runtime::budget::program_stack_taken();
+            nvs_runtime::budget::program_stack_taken(stack.deep);
         }
         #[cfg(debug_assertions)]
         LIVE.with_borrow_mut(|live| live.push((role, stack.base().get())));
@@ -590,7 +631,7 @@ impl Stacks {
             }
         });
         if role == Role::Program {
-            nvs_runtime::budget::program_stack_given_back();
+            nvs_runtime::budget::program_stack_given_back(stack.deep);
         }
         self.pool(role).give(stack);
     }
@@ -651,8 +692,8 @@ impl Stacks {
     /// pools' room. The module doc's *The long idle frees every idle stack*
     /// says when and why.
     pub(crate) fn free_idle(&mut self) {
-        self.host.free.clear();
-        self.program.free.clear();
+        self.host.clear();
+        self.program.clear();
     }
 
     /// Makes every reservation either pool would make from now on fail.
@@ -759,6 +800,19 @@ struct Pooled {
     resident: bool,
 }
 
+impl Pooled {
+    /// Gives the stack's pages back, except its top [`KEPT_RESIDENT`] bytes.
+    fn discard(&mut self) {
+        let base = self.stack.base().get();
+        // `bounds`' floor: at or above the first byte the task may write,
+        // so the range is inside the stack's writable part.
+        let floor = base - TASK_STACK_SIZE;
+        discard(floor, base - KEPT_RESIDENT - floor);
+        self.stack.deep = 0;
+        self.resident = false;
+    }
+}
+
 /// One role's supply of task stacks on one worker.
 ///
 /// Not `Send`: it holds no lock because it is never reached from a second
@@ -768,6 +822,8 @@ pub(crate) struct StackPool {
     /// Whose stacks these are, which decides how many the process may have.
     role: Role,
     free: Vec<Pooled>,
+    /// The sum of [`TaskStack::deep`] over `free`.
+    deep: usize,
     /// How many idle stacks the pool keeps, read each time one comes back.
     /// `None` keeps every one, so the pool is bounded by the most tasks its
     /// scheduler has had in flight at once. The module doc owns which
@@ -795,6 +851,7 @@ impl StackPool {
         Self {
             role,
             free: Vec::new(),
+            deep: 0,
             cap: None,
             #[cfg(any(test, debug_assertions))]
             refuse_fresh: false,
@@ -825,7 +882,7 @@ impl StackPool {
     /// (`rule:errors/on-limit`), so a refusal fails that task's request and
     /// the worker goes on serving the others.
     pub(crate) fn take(&mut self) -> std::io::Result<TaskStack> {
-        if let Some(pooled) = self.free.pop() {
+        if let Some(pooled) = self.pop() {
             return Ok(pooled.stack);
         }
         #[cfg(any(test, debug_assertions))]
@@ -846,18 +903,35 @@ impl StackPool {
     /// the pool is already at its cap. A cap lowered since the last call frees
     /// the idle stacks past it here.
     pub(crate) fn give(&mut self, stack: TaskStack) {
-        let pooled = Pooled {
+        let mut pooled = Pooled {
             stack,
             resident: true,
         };
-        let Some(cap) = self.cap.as_ref().map(|cap| cap()) else {
-            self.free.push(pooled);
-            return;
-        };
+        let cap = self.cap.as_ref().map_or(usize::MAX, |cap| cap());
         if self.free.len() < cap {
+            let deep = self.deep.saturating_add(pooled.stack.deep);
+            if pooled.stack.deep > 0 && deep > cap.saturating_mul(DEEP_PER_IDLE_STACK) {
+                pooled.discard();
+            }
+            self.deep = self.deep.saturating_add(pooled.stack.deep);
             self.free.push(pooled);
         }
-        self.free.truncate(cap);
+        while self.free.len() > cap {
+            self.pop();
+        }
+    }
+
+    /// Takes the idle stack that came back last off the list.
+    fn pop(&mut self) -> Option<Pooled> {
+        let pooled = self.free.pop()?;
+        self.deep = self.deep.saturating_sub(pooled.stack.deep);
+        Some(pooled)
+    }
+
+    /// Frees every idle stack and keeps the list's room.
+    fn clear(&mut self) {
+        self.free.clear();
+        self.deep = 0;
     }
 
     /// How many stacks are idle in this pool.
@@ -875,13 +949,9 @@ impl StackPool {
     /// per such stack on Unix, and a few on Windows.
     fn trim(&mut self) {
         for pooled in self.free.iter_mut().filter(|pooled| pooled.resident) {
-            let base = pooled.stack.base().get();
-            // `bounds`' floor: at or above the first byte the task may write,
-            // so the range is inside the stack's writable part.
-            let floor = base - TASK_STACK_SIZE;
-            discard(floor, base - KEPT_RESIDENT - floor);
-            pooled.resident = false;
+            pooled.discard();
         }
+        self.deep = 0;
     }
 }
 
@@ -1133,6 +1203,62 @@ mod tests {
             near(during, 0) && near(after, 0),
             "connections' stacks counted as requests' memory: {during}, then {after}"
         );
+    }
+
+    /// What a program's deep calls left on its stack counts until the stack comes back, and again
+    /// for the next program on it, because the pages are still there. A pool past its share of
+    /// such bytes gives them back, and then neither counts.
+    #[test]
+    fn the_deep_pages_of_a_program_count_while_they_stay() {
+        use nvs_runtime::budget::{CoreGauge, held_by_this_core, publish_held};
+        const DEEP: usize = 512 << 10;
+        std::thread::spawn(|| {
+            let _core = CoreGauge::claim();
+            let held = || {
+                publish_held();
+                held_by_this_core().expect("this thread is a core")
+            };
+            let mut stacks = Stacks::new();
+            stacks.reserve(2);
+            let room = std::rc::Rc::new(std::cell::Cell::new(DEEP / DEEP_PER_IDLE_STACK + 1));
+            let cap = std::rc::Rc::clone(&room);
+            stacks.bound_by(Rc::new(move || cap.get()));
+
+            let mut stack = stacks.take(Role::Program).expect("a test stack");
+            let shallow = held();
+            let fresh = stack.mark();
+            // The scheduler adds what the check counted, so the count is made here by hand.
+            nvs_runtime::budget::program_stack_given_back(0);
+            stack.deepen(DEEP);
+            nvs_runtime::budget::program_stack_taken(DEEP);
+            assert_eq!(held() - shallow, DEEP.cast_signed());
+            stacks.give(Role::Program, stack);
+            assert_eq!(
+                held() - shallow,
+                -PROGRAM_STACK_OUTSIDE_HEAP,
+                "an idle stack still counts"
+            );
+
+            let stack = stacks.take(Role::Program).expect("a test stack");
+            assert_eq!(
+                held() - shallow,
+                DEEP.cast_signed(),
+                "the pages came uncounted"
+            );
+            assert_eq!(fresh - stack.mark(), DEEP, "the pages would count twice");
+            room.set(1);
+            stacks.give(Role::Program, stack);
+            assert_eq!(
+                stacks.pooled_for(Role::Program),
+                1,
+                "the stack left the pool"
+            );
+            let stack = stacks.take(Role::Program).expect("a test stack");
+            assert_eq!(held(), shallow, "the pool kept more than its share");
+            assert_eq!(stack.mark(), fresh);
+        })
+        .join()
+        .expect("the core thread panicked");
     }
 
     #[test]

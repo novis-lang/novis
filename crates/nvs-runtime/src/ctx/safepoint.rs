@@ -25,23 +25,42 @@ impl Ctx {
     /// this with them.
     pub fn arm_stack_limit(&mut self, base: usize, ceiling: usize) {
         self.stack_floor = base.saturating_sub(ceiling);
-        self.stack_limit = self.stack_floor.saturating_add(STACK_RESERVE);
+        self.stack_limit = self.soft_stack_limit();
+    }
+
+    /// The soft address, whatever mark stands above it.
+    fn soft_stack_limit(&self) -> usize {
+        self.stack_floor.saturating_add(STACK_RESERVE)
+    }
+
+    /// Counts the stack that compiled code reaches below `mark` toward the
+    /// server's memory, from here on. The scheduler calls it after
+    /// [`Ctx::arm_stack_limit`], for a stack whose bytes above `mark` are counted
+    /// already. The module docs' call-stack-limit section owns how.
+    pub fn count_stack_below(&mut self, mark: usize) {
+        self.stack_limit = mark.max(self.soft_stack_limit());
+    }
+
+    /// Counts the stack from the mark down to `sp`, in whole [`STACK_STEP`]s, and
+    /// lowers the mark to where the count ends. Does nothing where no mark stands
+    /// above the soft address.
+    fn count_deeper_stack(&mut self, sp: usize) {
+        let soft = self.soft_stack_limit();
+        let below = self.stack_limit.saturating_sub(sp.max(soft));
+        if below == 0 {
+            return;
+        }
+        let counted = below.div_ceil(STACK_STEP).saturating_mul(STACK_STEP);
+        let mark = self.stack_limit.saturating_sub(counted).max(soft);
+        crate::budget::program_stack_grew(self.stack_limit.saturating_sub(mark));
+        self.stack_limit = mark;
     }
 
     /// The armed `(soft, hard)` stack addresses — see
     /// [`Ctx::arm_stack_limit`].
     #[must_use]
     pub fn stack_bounds(&self) -> (usize, usize) {
-        (self.stack_limit, self.stack_floor)
-    }
-
-    /// Sets the armed pair to `bounds`, a pair [`Ctx::stack_bounds`] returned.
-    ///
-    /// A native helper that runs compiled code on a second stack arms the
-    /// context for that stack with [`Ctx::arm_stack_limit`], and gives the
-    /// task's pair back with this on every way out.
-    pub fn restore_stack_bounds(&mut self, bounds: (usize, usize)) {
-        (self.stack_limit, self.stack_floor) = bounds;
+        (self.soft_stack_limit(), self.stack_floor)
     }
 
     /// Whether native code may take one more recursive step: an `Err` with
@@ -1749,12 +1768,13 @@ fn safepoint_slow_path(ctx: &mut Ctx) -> i32 {
 /// The call-stack limit's slow path — reached only when the stack pointer
 /// compiled code compared was already below [`Ctx::stack_limit`].
 ///
-/// Compiled code tests the **soft** address alone, so which of
+/// Compiled code tests one word alone, so which of
 /// `rule:errors/on-limit`'s two
 /// tiers this is gets decided here: a catchable [`ThrownClass::Recursion`]
 /// between the soft address and the floor, and a [`crate::FATAL`] no `catch`
 /// sees below it. That is what makes two tiers cost the same as one at the
-/// site.
+/// site. Above the soft address the crossing is of a mark
+/// ([`Ctx::count_stack_below`]), and the frame goes on.
 ///
 /// `sp` is the callee's own stack pointer, passed rather than re-read: this
 /// frame's is a different and lower address, and the compare that got here was
@@ -1793,17 +1813,17 @@ fn stack_check_slow_path(ctx: &mut Ctx, sp: u64) -> i32 {
     // `usize` is therefore not this machine's stack pointer, and the safe
     // reading of a value that cannot be one is the one that stops the request.
     let sp = usize::try_from(sp).unwrap_or(0);
+    ctx.count_deeper_stack(sp);
     if sp < ctx.stack_floor {
         ctx.set_pending("the request exceeded its call-stack limit");
         return crate::FATAL;
     }
-    if sp < ctx.stack_limit {
+    if sp < ctx.soft_stack_limit() {
         ctx.set_pending_as(ThrownClass::Recursion, "the call stack is too deep");
         return crate::THROWN;
     }
-    // The compare at the site was against the caller's stack pointer, and an
-    // embedder may re-arm the bounds mid-request; neither is a reason to stop
-    // a frame that is in fact within them.
+    // The crossing was of a mark, or an embedder re-armed the bounds
+    // mid-request. Neither is a reason to stop a frame that is within them.
     crate::OK
 }
 
