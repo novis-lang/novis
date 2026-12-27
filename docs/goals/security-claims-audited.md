@@ -391,6 +391,17 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**A request waits for the program of the streamed answer before it** (c6afeba227). A streamed body can be over while its program runs: for a `HEAD`, once a stated length is all sent, and where the program ends its stream. The next request on the connection then replaced the streamed one in `writing`, so its debug line and its trace were lost. Or it could be counted as idle while it ran. `streamed_before_ended` (`crates/nvs-server/src/serve.rs`) waits now. It is a bug and no hole: the place in flight came back by reading, and one connection had two requests in flight at most. Its entry has no vector.
+
+- `a_request_behind_a_streamed_one_starts_when_its_program_has_ended` was red with the wait switched off, 2 in flight, and is green. Clippy over the whole tree is green. Not run: the lost line, the shed, the end of the wait at a drain, and the other tests of `nvs-server`. A test that sends a request behind a stream may be red.
+
+**A `wall_time` that ends in the `finally` of a freed generator also ends the request** (933be30b70). It was a suspect and is no hole: two probe programs ended at about 306 ms of 300 ms, on the debug build of `nvs run`. The new case in `tests/conformance/iter/` ran by name and is green.
+
+**Two readers read more files, and nobody doubted them.** What they found went into `### Next`.
+
+- `nvs-server`: `serve.rs` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted/mod.rs`, `otlp.rs` and `schedule.rs`. No input of a client panics there, grows without a bound or keeps a place.
+- `nvs-stdlib`: `cache.rs`, `session.rs` 860 to 3058, `router.rs` 1355 to 3720, `html.rs` 700 to 2171 and 2495 to 2871, and `cldr.rs` 701 to 1116. Of `time.rs` and `cli.rs` it read short regions.
+
 **An accept loop that panics starts again.** `kept_accepting` (`crates/nvs-cli/src/serve.rs`) runs the loop of each `[server] listen` entry and of `[metrics] listen`. It catches a panic, writes it to the log, and starts the loop again after 100 ms on the same task. So the connections that the loop had accepted go on. No input that causes such a panic is known, so it is no security fix and has no entry in `changes.json`.
 
 - Clippy over the whole tree is green, and so are the two new tests, run by name. The restart of the metrics listener has no test of its own.
@@ -1830,25 +1841,25 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 
 ### State
 
-What the last session did:
+What the last session did. It fixed three holes, and each has an entry with a vector and a `guarded` row.
 
-**A request waits for the program of the streamed answer before it** (c6afeba227). A streamed body can be over while its program runs: for a `HEAD`, once a stated length is all sent, and where the program ends its stream. The next request on the connection then replaced the streamed one in `writing`, so its debug line and its trace were lost. Or it could be counted as idle while it ran. `streamed_before_ended` (`crates/nvs-server/src/serve.rs`) waits now. It is a bug and no hole: the place in flight came back by reading, and one connection had two requests in flight at most. Its entry has no vector.
+**A match of a long path stops at the memory limit** (c6fa24f73f). `Pieces` (`crates/nvs-runtime/src/routes.rs`) splits one segment more than the table's longest path has, and a rest capture is a slice. `Core\Router::match` and `methodsFor` ask for the captures' copies.
 
-- `a_request_behind_a_streamed_one_starts_when_its_program_has_ended` was red with the wait switched off, 2 in flight, and is green. Clippy over the whole tree is green. Not run: the lost line, the shed, the end of the wait at a drain, and the other tests of `nvs-server`. A test that sends a request behind a stream may be red.
+- `a_match_of_a_long_path_stops_at_the_memory_limit` was red on the old code, with 201 MB held for a path of 4 MB, and is green. `a_path_longer_than_the_table_is_matched_whole` is new and green.
+- The search for the cause, `.split(` or `.lines()` with a `collect` in `nvs-runtime` and `nvs-stdlib`, found no more. `http_date` (`http/transport.rs:3159`) makes such a list from one header, which the 64 KiB of a reply's head bound. It was left so.
 
-**A `wall_time` that ends in the `finally` of a freed generator also ends the request** (933be30b70). It was a suspect and is no hole: two probe programs ended at about 306 ms of 300 ms, on the debug build of `nvs run`. The new case in `tests/conformance/iter/` ran by name and is green.
+**An HTML parse stops at the time limit in each walk, and `sanitize` is linear** (3b5d612657). `elem_name` of the sink counts for the deadline. `rebuilt_noting` moves each node once (`crates/nvs-stdlib/src/html.rs`).
 
-**Two readers read more files, and nobody doubted them.** What they found is in the first items of `### Next`.
+- On the old release build a parse of 4 MB used 3,546 ms under a `cpu_time` of 500 ms, and a `sanitize` of 750 KB took 11.6 seconds. Neither program ran again on the new code, because no release build was made.
+- `end_tags_that_close_nothing_stop_at_an_expired_deadline` and `children_under_many_unwrapped_elements_are_moved_no_level_at_a_time` were red on the old code and are green. In the first, only the part of `sanitize` was red, because `parse` also reads the deadline after the parse.
 
-- `nvs-server`: `serve.rs` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted/mod.rs`, `otlp.rs` and `schedule.rs`. No input of a client panics there, grows without a bound or keeps a place.
-- `nvs-stdlib`: `cache.rs`, `session.rs` 860 to 3058, `router.rs` 1355 to 3720, `html.rs` 700 to 2171 and 2495 to 2871, and `cldr.rs` 701 to 1116. Of `time.rs` and `cli.rs` it read short regions.
+Clippy over the whole tree is green for both. Not run: the other tests of `routes.rs`, `router.rs`, `uri.rs` and `html.rs`, the Markdown tests, the conformance cases and attacks of `Core\Router` and `Core\Html`, and any benchmark. No test is known to be red from it. The proofs and stamps of the four members may be red.
 
-What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
+What older changes may turn red is in § *The record for the full gate*.
 
-- `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
+- `bun nv site --check changes` was red with lines about older entries, which the goal's end settles. It did not run this time.
 
-
-**One overrun is read in the code by the session and not run:** the first item of `### Next`. The other items are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1858,15 +1869,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: `Core\Router::match` and `methodsFor` split a path with no ask.** Start at `crates/nvs-runtime/src/routes.rs:1306`.
-  - `match_request` (:1306) and `methods_for` (:1363) run `path.split('/').collect::<Vec<&str>>()`, 16 bytes per segment and the old block beside the new one while it grows. By reading, 100 MB of `/` take 2 to 3 GB in one step, and both members take a `tainted string`. A `{rest...}` capture is joined (:726, :987) and copied again by `convert`, for each row that matches, and `decode_capture` (`crates/nvs-stdlib/src/uri.rs:1477`) copies it twice more with no ask.
-  - The test first: `most_past_the_limit_in` with `ctx.set_routes(...)` in its closure and a path of 4 MB of `/`, for `nvs_core_router_match::HELPER` (2 arguments) and `nvs_core_router_methods_for::HELPER` (1). `a_link_stops_at_the_memory_limit` (`crates/nvs-stdlib/src/router.rs:4879`) is the shape, and a table with `/files/{rest...}` covers the capture.
-  - The plan of the fix: one function in `routes.rs` counts the segments and makes the `Vec` at its exact size, and the two members (`crates/nvs-stdlib/src/router.rs:2582`, `:2635`) ask `affordable` for it and for the copies of the capture before the walk. The door's own call has a path of at most the head's size, so it needs no ask. It is a hole by the measure of `Core\Task::map`, so its entry has that vector, `AT:P` and `VA:H`. Search for the same cause: `.split(` or `.lines()` with `.collect::<Vec` in `nvs-runtime` and `nvs-stdlib`.
-- [ ] **What the second reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/html.rs:1380`.
-  - `Core\Html::parse` and `sanitize` read the deadline in `push` and `merged` alone (:1380, :1436). So many end tags that match nothing, behind about 512 open elements, may each walk the open elements with no poll. Measure it on a release build with `cpu_time` set.
-  - The passes of `sanitize` that rebuild and write the tree never poll (:2670 to :2719, :2786 to :2803). They cost at most 512 times the nodes, by the report.
+- [ ] **First: what is left of the second reader's list. Nobody doubted or ran it.** Start at `crates/nvs-stdlib/src/cache.rs:826`.
   - The memory cache counts 64 bytes per entry beside the key and the value (`crates/nvs-stdlib/src/cache.rs:826`), and the reader estimates about 200. So many tiny entries may take 2 to 3 times `max_size`.
-  - One copy with no ask each: `cache.rs:1555` (the key in `FILLS`), `session.rs:1731` (the id, before its length is checked), `router.rs:1446` and `:2380`, and `html.rs:778`.
+  - One copy with no ask each: `cache.rs:1555` (the key in `FILLS`), `session.rs:1731` (the id, before its length is checked), `router.rs:1446` and `:2380`, and `option_bytes` of `html.rs`.
+  - `serialized` (`crates/nvs-stdlib/src/html.rs`) reads no deadline. By reading, it is linear in the tree and the text.
+- [ ] **The search for the cause of the two HTML holes.** Start at `crates/nvs-stdlib/src/markdown.rs:968`.
+  - The first cause is a walk of a parser's stack that builds nothing and so reads no deadline. The second is a list of children that moves up one level at a time.
+  - The session searched `nvs-stdlib`, `nvs-runtime`, `nvs-render` and `vendor/html5ever` for `.append(&mut` alone. `close` of `markdown.rs` has the same move, and by reading a transparent node nests about one deep there. Nobody doubted it.
+  - Not searched: `extend` with `drain` or `mem::take`, the mail parser, the CSS inliner, and the walks of the active formatting list that read no name.
 - [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve/exporters.rs:263`.
   - A panic in the schedule ticker (`crates/nvs-cli/src/serve.rs:1767`), the watcher of the exporters or the two pushes ends that task, and nothing starts it again. No such panic is known. `kept_accepting` is the shape of a fix.
   - A panic in a fired run of a schedule gives its counters back and skips `failed()`, so an entry with `on = "failed"` does not run (`crates/nvs-server/src/schedule.rs:1415`). By reading.
