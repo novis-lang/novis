@@ -1487,9 +1487,7 @@ From the session before, about the other copies of a mail:
 - The three tests of `mail/tests/mail_limit.rs` are green. Only the first ran on the old code, where it was red. The tests of `mail::compose`, `dkim`, `css`, `parts` and `mail::tests` were green just before that last ask and before a test's two cases were removed. Clippy is green.
 - Not tested: the asks of `capture::spool` and of the kept message.
 
-## Handoff
-
-### State
+From the two sessions before, about the records and `echo`:
 
 **`Core\Log::write` asks before each copy of a record** (55c86754d0). It was a hole, and its entry has a vector. The register has its row.
 
@@ -1507,10 +1505,26 @@ From the session before, about the other copies of a mail:
 - `escalate` (`crates/nvs-host/src/ladder.rs`) writes the output of a `[log] handler` inside `Reporting`. It has no test of its own. By reading, the output of a `Core\Task` child (`collect`, `group.rs`) is lost where the parent is past its limit.
 - The three new tests, clippy and `bun nv security-claims --check` are green. No other test ran.
 
+## Handoff
+
+### State
+
+**The report of an uncaught error stays within the memory limit** (4c1c682cac). It was a hole, and its entry has a vector. The register has its row.
+
+- On the old code a message of 4 MiB held up to 24 MB past the limit, and a property with one text in many places 16 MB. A request at its limit got no report at all, because 55c86754d0 refused the line of the log.
+- `bounded` (`crates/nvs-runtime/src/floor.rs`) keeps the first 16 KiB of a message in each record of the floor. `affordable` makes the small form of a record where the request has no room, and `report` writes inside `Reporting`. `rule:errors/engine-floor` states both.
+- `Thrown::report_message` is the cut text, for the debug spool, deferred work and a cancelled group. `affordable_message` is the whole one within the limit, for the parent of an isolate (`crates/nvs-host/src/isolate.rs`).
+- `the_report_of_an_uncaught_error_stops_at_the_memory_limit` was red on the old code and is green. Clippy and `bun nv security-claims --check` are green. No other test ran.
+- No test covers `affordable_message`, the small form that a `[log] handler` of a server keeps (`off_the_request`, `crates/nvs-host/src/ladder.rs`), or the cut text in the spool.
+- These may be red, because their code changed: the tests of `floor.rs`, `record.rs`, `throwable.rs` and `spool.rs` of `nvs-runtime`, and those of `ladder.rs`, `group.rs` and `isolate.rs` of `nvs-host`. A test that gives the floor a message over 16 KiB sees it cut.
+- The search for the same cause was one text search for `thrown.message()` and `floor::note` in `crates`. What it left is in the first item of `### Next`.
+
+The tests that the two changes before this one may turn red are at the end of § *The record for the full gate*.
+
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One suspected hole is open, read and not run: the first item of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No hole is known to be open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1520,8 +1534,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the records.** Start at `uncaught_with` (`crates/nvs-runtime/src/floor.rs:160`). The report of an uncaught error copies the message of the `Throwable` several times. By an earlier session's reading, it runs in the reserve of `Reporting`, which refuses nothing. Judge a message of many megabytes first, with a test. A cut of the message in the record is one way.
-  - `extension_line` (`crates/nvs-stdlib/src/log.rs`) copies the message of an extension's guest with `Rendered::new` and no ask.
+- [ ] **What is left of the records.** Start at `extension_line` (`crates/nvs-stdlib/src/log.rs:374`). It copies the message of an extension's guest with `Rendered::new` and no ask. `record` in the same file is the shape of the fix.
+  - `Pending::message`, `take_fatal` and `take_pending` (`crates/nvs-runtime/src/ctx/error.rs:203`, `:287`, `:896`) copy the whole message of a thrown error with no ask. Their callers were not read.
+  - `Thrown::frames` copies each frame of the backtrace with no ask, and nothing but the depth of the stack bounds how many there are. A deep recursion was not measured.
   - The HTML of a dump (`render_nodes`, `crates/nvs-render/src/html.rs:343`) and `append_inline_debug` (`crates/nvs-runtime/src/ctx/output.rs`) have no ask. They run only where `[debug] inline` is on. `Out` can take the HTML too.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/cli.rs:3425`: `paint`, `bar` (`:3444`) and `advance` (`:3523`) copy the label of a progress bar with no ask. `write_diagnostic_text` (`crates/nvs-runtime/src/ctx/output.rs:493`) and `Core\Command::help` (`crates/nvs-stdlib/src/command.rs:275`) substitute with no ask. Each was read and not run.
   - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again. `write` of `session.rs` (`:2148`) copies a key up to three times, and `read_bytes` (`:2032`) copies a value.
