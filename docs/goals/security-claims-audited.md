@@ -220,6 +220,10 @@ a `munmap` and an `mmap` per stack where a core's load swings by more than its s
 **The systemd unit has no `MemoryMax`.** It was `[limits] memory`, the limit of one request. A server that respects it has room for one request at a time.
 An operator sets one in a drop-in, and the server reads it. `rule:packaging/the-generated-unit-is-hardened` has the reason.
 
+**A settable value has a length bound, and no reader asks for its copies.** A quantity has 64 bytes and any other value 16 KiB. The other way was an ask of the memory limit
+in front of each copy, which every later reader of the overlay would have to remember. It costs a program a policy or a list of origins past 16 KiB, which `nvs.toml` still
+takes. `rule:config/a-refused-set-returns-false` has the reason.
+
 **A job keeps the errors of its newest 100 failed attempts.** Nothing else bounds the array, and the worker that writes it has no memory limit. It costs a
 job with more failures its oldest errors. `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` has the reason and the declined ways.
 
@@ -2002,13 +2006,19 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 **Two fixes for the flood of WebSockets and event streams are in the tree, and the real flood has run on neither.** `Admission::a_connection_fits` asks for the memory as each one opens, and an open one counts its 36 KiB outside the heap for admission. The stack that a program's deep calls reach counts too now (`Ctx::count_stack_below`). The tests of both are green. Whether a server in a container of 512 MB survives now is not measured, and the first item of `### Next` measures it. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
-**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. The last session looked once and did not stop the distro. Decision d41 asks the user who restarts it, and it is open.
+**WSL still does not work, so nothing ran on Linux.** Drive C: had 0 bytes free during a build, and it has 33 GB now. Every command in the distro `novis-test` has given I/O errors since. Two sessions looked once each and did not stop the distro. A command gives `getpwuid(1000) failed 5`. Decision d41 asks the user who restarts it, and it is open.
+
+**A value of `Core\Config::set` has a length bound, and a list of `grants` is read with no copy.** A size, a duration or a count has at most 64 bytes, in a file too (`QUANTITY_BYTES`, `crates/nvs-config/src/value.rs`). Any other value of `set` has at most 16 KiB (`VALUE_BYTES`, `request.rs`). `push` accepts a `tainted` limit, and a size of 4 MiB with zeros at its start was valid and took 20 MB past the memory limit.
+
+- Three of the four new tests were red on the old code: `a_long_limit_of_a_job_stops_at_the_memory_limit`, `a_long_list_of_granted_names_stops_at_the_memory_limit` (`queue.rs`) and `a_long_value_stops_at_the_memory_limit` (`config.rs`). The fourth, `a_long_list_of_a_childs_grants_stops_at_the_memory_limit` (`script.rs`), was written with its fix and not shown red. All four are green, and so are the 28 tests of `nvs-stdlib` with `grant` in their name.
+- Clippy, `rules --check` and `security-claims --check` are green. The tests of `nvs-config` were built and did not run. The conformance cases of `Core\Queue::push` and of `spawn script` with `limits` or `grants` did not run. None is expected to be red.
+- A row of the queue has each name of `grants` once now. `spawn script` and the upgrades leave out a name that is no capability, and a limit longer than 64 bytes, which the child refused before.
 
 **A job keeps the errors of its newest 100 failed attempts** (`ERRORS_KEPT`, `attempt_errors` in `crates/nvs-stdlib/src/queue.rs`). Before, the array had no bound, because `Core\Queue::retry` starts the attempts again and keeps it. `a_job_that_keeps_failing_keeps_its_newest_errors` was red on the old code and is green now. The two older tests of the array and of its last entry, the build of the test binaries, clippy, `rules --check` and `security-claims --check` are green. The tests of the entries in `crates/nvs-cli/src/worker.rs`, the snapshot's tests and `crates/nvs-stdlib/tests/queue*.rs` did not run since. None of them is expected to be red.
 
 `Core\Queue::jobs` and `status` ask the memory limit before each copy of a row's text (`row_text`). The arms of MySQL, MariaDB and SQL Server have the same call as PostgreSQL's and did not run.
 
-A build of all test binaries ended once with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough.
+A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -2044,11 +2054,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
   - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back.
-- [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:4223`. Read, not run.
-  - `push` asks for the copies of `grants` and not for the JSON text or the two lists beside them (`:4223`, `:4269`, `:5161`).
+- [ ] **What the reader of the mail parser did not read.** Start at `vendor/mail-parser/src/view/received.rs:1`. Read, not run.
+  - `queue.rs` is done. `push` reads `grants` with no copy now. The functions that were not read are read by the session: each loop of a push runs at most three times and copies an id and a token. The rest of the file is the text of statements. Nobody doubted it.
   - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
-  - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, and most of 5440 to 5803.
   - Not read in `vendor/mail-parser/src`: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `view/serialize.rs`, most of `store/mod.rs`, and in `decoders/` `preview.rs`, `prefix.rs`, `html/entities.rs`, `html/meta.rs` and the tables of `charsets/`.
+- Settled by reading, for `Core\Config`: `get`, `all` and the folds of `[http]` copy a value with no ask, and the bound of `set` makes each small. `setting` and `secret` borrow the value, and `Value::text` asks before it copies. A value that `nvs.toml` writes is the operator's. Nobody doubted it.
 - [ ] **What is left of the suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:473`. Bounded by reading, and nothing was changed.
   - A 5xx writes the path into the log twice. The size of the head bounds it.
   - `HeaderMap::append` (`serve.rs:3774`) may panic for a program with tens of thousands of distinct header names. That ends one connection.
