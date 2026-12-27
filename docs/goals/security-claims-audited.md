@@ -391,6 +391,13 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**An accept loop that panics starts again.** `kept_accepting` (`crates/nvs-cli/src/serve.rs`) runs the loop of each `[server] listen` entry and of `[metrics] listen`. It catches a panic, writes it to the log, and starts the loop again after 100 ms on the same task. So the connections that the loop had accepted go on. No input that causes such a panic is known, so it is no security fix and has no entry in `changes.json`.
+
+- Clippy over the whole tree is green, and so are the two new tests, run by name. The restart of the metrics listener has no test of its own.
+- A drain does not wait for the connections of a run that panicked. The doc comment says so.
+- The other loops that serve more than one connection are the debug viewer's (`debug/listen.rs`) and the reload endpoint's (`reload_endpoint.rs`). Each gives a connection its own thread and a guard for its place, and the reload check catches a panic. Read, and nobody doubted it.
+- `read` and `read_date` of `cldr.rs` are read to their ends and safe: the offset only moves past whole names, literals and digits, and the arithmetic is checked or bounded. `lookup`, `known`, `canonical`, `parse` and `trim_blank_end` of the mail parser's `header_name.rs` are safe too. Nobody doubted them.
+
 **`Core\Test::assertEqualsDeep` copies no entry and stops at the limits** (2e5d0053f5). It is judged a bug and no hole, so its entry has no vector. Its three new tests ran by name and are green, and no other test ran. These may be red:
 
 - The other tests of `test.rs`, and the cases `tests/conformance/core/test-*` that read the message of a failed assertion. The text is meant to be the same.
@@ -1825,19 +1832,23 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 
 What the last session did:
 
-**An accept loop that panics starts again.** `kept_accepting` (`crates/nvs-cli/src/serve.rs`) runs the loop of each `[server] listen` entry and of `[metrics] listen`. It catches a panic, writes it to the log, and starts the loop again after 100 ms on the same task. So the connections that the loop had accepted go on. No input that causes such a panic is known, so it is no security fix and has no entry in `changes.json`.
+**A request waits for the program of the streamed answer before it** (c6afeba227). A streamed body can be over while its program runs: for a `HEAD`, once a stated length is all sent, and where the program ends its stream. The next request on the connection then replaced the streamed one in `writing`, so its debug line and its trace were lost. Or it could be counted as idle while it ran. `streamed_before_ended` (`crates/nvs-server/src/serve.rs`) waits now. It is a bug and no hole: the place in flight came back by reading, and one connection had two requests in flight at most. Its entry has no vector.
 
-- Clippy over the whole tree is green, and so are the two new tests, run by name. The restart of the metrics listener has no test of its own.
-- A drain does not wait for the connections of a run that panicked. The doc comment says so.
-- The other loops that serve more than one connection are the debug viewer's (`debug/listen.rs`) and the reload endpoint's (`reload_endpoint.rs`). Each gives a connection its own thread and a guard for its place, and the reload check catches a panic. Read, and nobody doubted it.
-- `read` and `read_date` of `cldr.rs` are read to their ends and safe: the offset only moves past whole names, literals and digits, and the arithmetic is checked or bounded. `lookup`, `known`, `canonical`, `parse` and `trim_blank_end` of the mail parser's `header_name.rs` are safe too. Nobody doubted them.
+- `a_request_behind_a_streamed_one_starts_when_its_program_has_ended` was red with the wait switched off, 2 in flight, and is green. Clippy over the whole tree is green. Not run: the lost line, the shed, the end of the wait at a drain, and the other tests of `nvs-server`. A test that sends a request behind a stream may be red.
+
+**A `wall_time` that ends in the `finally` of a freed generator also ends the request** (933be30b70). It was a suspect and is no hole: two probe programs ended at about 306 ms of 300 ms, on the debug build of `nvs run`. The new case in `tests/conformance/iter/` ran by name and is green.
+
+**Two readers read more files, and nobody doubted them.** What they found is in the first items of `### Next`.
+
+- `nvs-server`: `serve.rs` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted/mod.rs`, `otlp.rs` and `schedule.rs`. No input of a client panics there, grows without a bound or keeps a place.
+- `nvs-stdlib`: `cache.rs`, `session.rs` 860 to 3058, `router.rs` 1355 to 3720, `html.rs` 700 to 2171 and 2495 to 2871, and `cldr.rs` 701 to 1116. Of `time.rs` and `cli.rs` it read short regions.
 
 What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
 
-**No confirmed overrun is open.** The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+**One overrun is read in the code by the session and not run:** the first item of `### Next`. The other items are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1847,15 +1858,24 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a pipelined request and an unfinished streamed response.** Start at `crates/nvs-server/src/serve.rs:2810`.
-  - Seen in passing and not checked: a pipelined request may replace the unfinished streamed response there, and its log line would be lost. Ask also whether its place in flight comes back.
-  - The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back. Not read: `serve.rs` of `nvs-server` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted`, `otlp.rs`, `schedule.rs`, and whether the drop of a `Ctx` can panic outside `catch_unwind`.
-  - A panic in another task of a core, such as the schedule ticker, the watcher of the exporters or the two pushes, still ends that task with no line in the log. No such panic is known.
+- [ ] **First: `Core\Router::match` and `methodsFor` split a path with no ask.** Start at `crates/nvs-runtime/src/routes.rs:1306`.
+  - `match_request` (:1306) and `methods_for` (:1363) run `path.split('/').collect::<Vec<&str>>()`, 16 bytes per segment and the old block beside the new one while it grows. By reading, 100 MB of `/` take 2 to 3 GB in one step, and both members take a `tainted string`. A `{rest...}` capture is joined (:726, :987) and copied again by `convert`, for each row that matches, and `decode_capture` (`crates/nvs-stdlib/src/uri.rs:1477`) copies it twice more with no ask.
+  - The test first: `most_past_the_limit_in` with `ctx.set_routes(...)` in its closure and a path of 4 MB of `/`, for `nvs_core_router_match::HELPER` (2 arguments) and `nvs_core_router_methods_for::HELPER` (1). `a_link_stops_at_the_memory_limit` (`crates/nvs-stdlib/src/router.rs:4879`) is the shape, and a table with `/files/{rest...}` covers the capture.
+  - The plan of the fix: one function in `routes.rs` counts the segments and makes the `Vec` at its exact size, and the two members (`crates/nvs-stdlib/src/router.rs:2582`, `:2635`) ask `affordable` for it and for the copies of the capture before the walk. The door's own call has a path of at most the head's size, so it needs no ask. It is a hole by the measure of `Core\Task::map`, so its entry has that vector, `AT:P` and `VA:H`. Search for the same cause: `.split(` or `.lines()` with `.collect::<Vec` in `nvs-runtime` and `nvs-stdlib`.
+- [ ] **What the second reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/html.rs:1380`.
+  - `Core\Html::parse` and `sanitize` read the deadline in `push` and `merged` alone (:1380, :1436). So many end tags that match nothing, behind about 512 open elements, may each walk the open elements with no poll. Measure it on a release build with `cpu_time` set.
+  - The passes of `sanitize` that rebuild and write the tree never poll (:2670 to :2719, :2786 to :2803). They cost at most 512 times the nodes, by the report.
+  - The memory cache counts 64 bytes per entry beside the key and the value (`crates/nvs-stdlib/src/cache.rs:826`), and the reader estimates about 200. So many tiny entries may take 2 to 3 times `max_size`.
+  - One copy with no ask each: `cache.rs:1555` (the key in `FILLS`), `session.rs:1731` (the id, before its length is checked), `router.rs:1446` and `:2380`, and `html.rs:778`.
+- [ ] **What is left of the server's long-lived tasks.** Start at `crates/nvs-cli/src/serve/exporters.rs:263`.
+  - A panic in the schedule ticker (`crates/nvs-cli/src/serve.rs:1767`), the watcher of the exporters or the two pushes ends that task, and nothing starts it again. No such panic is known. `kept_accepting` is the shape of a fix.
+  - A panic in a fired run of a schedule gives its counters back and skips `failed()`, so an entry with `on = "failed"` does not run (`crates/nvs-server/src/schedule.rs:1415`). By reading.
+  - Not read: whether the drop of a `Ctx` can panic outside `catch_unwind`.
 - [ ] **What is left of the copies with no ask.** Start at `crates/nvs-stdlib/src/db/schema.rs:442`.
   - Read by an earlier session, and nobody doubted it: the listed copies of `command.rs` (the program's own table and the command line), `reflect.rs` (the class table, or the fields of one attribute) and `queue.rs` (names that were asked for, and rows under `limit`). They are bounded.
   - Each `affordable` and `affords` with a product in `crates/nvs-stdlib/src` was listed. The session read the loops behind those of `arr.rs`, `bytes.rs`, `cli.rs`, `random.rs`, `str.rs`, `time.rs`, `zip.rs`, `session.rs`, `db/bind.rs`, `db/schema.rs`, `mail/mod.rs`, `file_transfer/` and `imap/directory.rs`, and found no second one like `Core\Task::map`. Nobody doubted it. An array that takes an object asks by `may_write`.
   - Read by an earlier session and safe for a copy of an array with no ask: every `Vec::with_capacity` over a count in `arr.rs`, `db/bind.rs` (`afford_markers`), `db/schema.rs`, `signature.rs`, `cli.rs`, `metrics.rs`, `record.rs` and `sequence.rs`. Nobody doubted them. `read_rows` (`crates/nvs-stdlib/src/db/schema.rs:442`) has one entry per row of the server's catalog, and it was left so.
-- [ ] **What the readers of `crates/nvs-stdlib/src` did not read function by function.** Start at `crates/nvs-stdlib/src/cache.rs:1`. They are `cache.rs`, `session.rs`, `io.rs`, `html.rs`, `xml.rs`, `router.rs`, `time.rs`, `cli.rs`, `reflect.rs`, `db/{mod,span,pool,registry,open,bind,schema}.rs`, `mail/{account,pool}.rs` and `ldap/{registry,write}.rs`. They found no work that grows faster than its input and no unbounded recursion in the rest.
+- [ ] **What the readers of `crates/nvs-stdlib/src` did not read function by function.** Start at `crates/nvs-stdlib/src/io.rs:1`. They are `io.rs`, `xml.rs`, `session.rs` 1 to 859, `session/sqlite.rs`, `cache/redis.rs`, `html/attributes.rs`, `html.rs` 183 to 699, `router.rs` 1 to 1354, `time.rs`, `cli.rs`, `reflect.rs`, `db/{mod,span,pool,registry,open,bind,schema}.rs`, `mail/{account,pool}.rs` and `ldap/{registry,write}.rs`. They found no work that grows faster than its input and no unbounded recursion in the rest.
 - [ ] **What a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
   - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
   - `limits_of` (`queue.rs`) was judged by reading: the value is quoted in the error. Whether a very long value is accepted as a limit was not checked.
@@ -1918,7 +1938,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
   - Settled by the session alone, by reading: a child on another core whose parent left is cancelled and was not seen to escape its request's tree (`Posted::abandon`). A mail account's place goes back in the `Drop` of `Connection`. `captures` of the debug viewer has one thread behind a flag and reads at most 1 MiB per reply. The accept loops of the viewer and of the reload endpoint go on after an error.
 
-  - A pipelined request may be reported idle while it runs (`crates/nvs-server/src/serve.rs:3156`), so a memory shed may close it. `Peer::drop` in an unwind (:1663) is covered by 596a453f5e.
+  - `Peer::drop` in an unwind (`crates/nvs-server/src/serve.rs:1663`) is covered by 596a453f5e.
   - Not read: `io.rs`, and most of `mount.rs`, `trace.rs`, `forwarded.rs`, `cors.rs`, `route.rs` and the request handler of `crates/nvs-cli/src/serve.rs`.
 - [ ] **The rest of the mail parser's reader**, from `vendor/mail-parser/src/view/part.rs:693` on.
   - `strip_charset_meta` (`vendor/mail-parser/src/decoders/html/meta.rs:31`) is quadratic by the reader's report. Its one caller is `vendor/mail-parser/src/view/part.rs:693`, and a search by text found no use in `crates`.
@@ -2063,9 +2083,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Not run, from the older fixes of stage 5: the last six of them on a new release build, `Ctx::runs_an_abandoned_finally` with a
   `Core\Signal` handler or the `[log] handler` wait of `nvs run`, the stop in `nvs dap` with `Summary::ANYTHING`, and a `finally` that
   removes a later entry during the walk of `revoke`. Not checked: whether the compile cache's key covers an older debug record.
-- A `FATAL` inside the `finally` of a freed generator ends that block alone, and the request goes on. `wall_time_breach`
-  (`crates/nvs-runtime/src/ctx/limits.rs`) claims the wall stop first, so no clock raises the flag again. A `Core\Time::sleep` in such a
-  `finally` may then let the request run past its `wall_time`. Read in the code, not run. Stage 7 should test it.
 - `part_content_step`, `files_step` and `body_stream_pull` (`crates/nvs-stdlib/src/request.rs`) hold a `&mut` to the request's body across a
   read that may park. Whether a child of `Core\Task` reaches the same body then was not checked. Reported by a reader.
 - The case of the lent property has a nested write, a nested `unset` and `Core\Arr::withoutLast` now. It is green. It was not run with
