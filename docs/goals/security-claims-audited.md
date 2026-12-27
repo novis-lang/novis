@@ -2093,12 +2093,24 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - Not run: `ssh_auth.rs`, `ssh_interop.rs` and `ssh_transport.rs`, `file_transfer_interop.rs`, and the fuzz checks `sftp_message` and `ssh_packet`. The sign-in frees the server's list of algorithms now. None is expected to be red.
 - One `Explore` searched `nvs-stdlib`, `nvs-ldap` and `nvs-db` for the same cause, mostly by text, and named no other place.
 
+**A value in a DN, and what an LDAP server sends in a page or a schema, are counted against the memory limit** (a8a59578fa, 0787b32fba). Both were holes, and each entry has a vector.
+
+- On the old code, a value of 3 MiB passed the limit by 2 MB in `Dn::of` and `child`, and by 3 MB in `isWithin`. `parent`, and `child` of a long DN, did not pass it. They copy no level now either.
+- On the old code, the lists of a page passed a limit of 1 MiB by 1.3 MB. The references were copied whole, 3 MB for 3 MB of them, when they were read and at the end of the search. `Schema::parse` passed the limit by 3.8 MB for many types, 5.4 MB for many names, 2 MB for one long name or `SUP`, and 17.8 MB for a value that is not UTF-8.
+- Red on the old code and green now: `a_dn_of_a_long_value_stops_at_the_memory_limit`, `the_lists_of_a_page_stop_at_the_memory_limit`, `the_references_of_a_search_are_never_copied` and `a_schema_stops_at_the_memory_limit`.
+- `isWithin` reads `ς` and `σ` as one letter now. The lower case of a whole word chose between them, so `ΟΣ` and `οσ` were different names. No conformance case has it. `a_greek_word_is_the_same_in_either_case` (`dn.rs`) does.
+- All unit tests of `nvs-ldap` are green, and so are `dn_escapes`, `ranged_member`, `schema_is` and `dirsync` of `crates/nvs-stdlib/tests/ldap.rs`. No Samba container was seen, so the parts of these tests that need it did not run. Clippy is green.
+- Not run: `crates/nvs-ldap/tests/samba.rs`, the other tests of `ldap.rs`, the fuzz check `ldap` (`new_level` and `name` changed), the conformance cases and the attacks of `Core\Ldap`. None is expected to be red.
+- One `Explore` searched `nvs-ldap`, `nvs-stdlib`, `nvs-runtime` and `nvs-server` for a comparison or a `&self` method that copies. What it named and nobody read is in the handoff.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **A value in a DN asks the memory limit before it is copied**, and a comparison of two DNs copies nothing (a8a59578fa).
+- **The lists of an LDAP page and the server's schema ask before each growth**, and the references are never copied (0787b32fba).
 - **What an SFTP server sends during a transfer asks the memory limit**, and a handle has at most 256 bytes (f6e0203d0b).
 - **What a database sends asks the memory limit before each copy of it** (`afford_answer`, `crates/nvs-db/src/conn.rs`).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
@@ -2123,17 +2135,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the copies of `Core\Ldap\Dn` with no ask, from `crates/nvs-ldap/src/dn.rs:35`. Nothing is written for it yet.
+**Take first:** the copies that the last search named, from `crates/nvs-stdlib/src/file_transfer/ftp/list.rs:73`. Nothing is written for them yet.
 
-- [ ] **`Core\Ldap\Dn` copies its text with no ask.** Start at `crates/nvs-ldap/src/dn.rs:35`. It is a suspect by reading, and not run. `of` and `child` take a `tainted` value, so a request may choose its length.
-  - `Ava::new` copies the attribute and the value. `Dn::child` (`:143`) and `Dn::parent` (`:152`) copy each level. `Ava::same` (`:48`) makes two texts in lower case per comparison, which `isWithin` reaches.
-  - Write the test first, beside `a_filter_and_a_write_stop_at_the_memory_limit` (`crates/nvs-stdlib/src/ldap/write.rs:737`), with `most_past_the_limit` and a value of 8 MiB, for the helpers `nvs_core_ldap_dn_of`, `_child`, `_parent` and `_is_within`.
-  - The plan of the fix: `afford::text` in `Ava::new` with a new `PartError` for the memory limit, `child` and `parent` that take `self` and so copy no level, and one ask in `nvs_core_ldap_dn_is_within` for the texts in lower case. Callers of `parent` and `child`: `crates/nvs-ldap/src/conn.rs:501`, `crates/nvs-fuzz-checks/src/ldap.rs:243`, `crates/nvs-stdlib/tests/ldap.rs:879` and the tests of `dn.rs`.
-
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ldap/src/schema.rs:72`. The session reads it alone, by a text search for each growth and then the function.
+- [ ] **The copies that the last search named.** Start at `crates/nvs-stdlib/src/file_transfer/ftp/list.rs:73`. Each is a suspect of one `Explore`, and none was run.
+  - `list.rs` 73 and 74 make a lower-case copy of the key and the value of each MLSD fact. The server chooses their length. Read whether the length of a line bounds it.
+  - `Body::bytes` (`crates/nvs-runtime/src/spool.rs:925`) copies a recorded body, and `to_bytes` (`crates/nvs-runtime/src/host.rs:588`) joins a body of many chunks. The callers of both are not read.
+  - `Cursor::changes` (`crates/nvs-ldap/src/conn.rs`) copies the cookie twice, and `had` has a lower-case copy of each selected name. The program chooses both, and a cookie may come from a request. Seen by the session, not run.
+  - The search did not check `html/attributes.rs`, `markdown/groups.rs:492`, `webpush.rs` 650 and 672, `mail/parts.rs:515` and the case mapping of `str.rs`.
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-db/src/catalog.rs:1`. The session reads it alone, by a text search for each growth and then the function.
   - `nvs-ssh` is read, except `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs`. A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth. Nobody doubted it.
   - `nvs-ldap`: `Cursor` (`conn.rs` 905 to 1140) and the controls of `proto.rs` (985 to 1113) are read. The page asks after each entry, and a cookie is a part of a message that was asked for.
-  - `Schema::parse` (`crates/nvs-ldap/src/schema.rs:72`) looks whether the limit is passed before each name, and not for the new block of a table. So a growth of `by_key` or `syntaxes` may pass the limit once by that block. By reading, not run. `table_growth` (`crates/nvs-runtime/src/budget.rs`) is the ask for it.
   - `nvs-db` is read where the wire's bytes are copied. Not read there: `catalog.rs`, `direct.rs`, `ddl.rs`, `plan.rs`, `schema.rs`, `maria.rs` and `span.rs`.
   - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
   - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
