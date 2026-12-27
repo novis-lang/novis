@@ -266,11 +266,11 @@ impl Connection {
     /// Never the credential itself, which no message this client writes names.
     fn handshake(&mut self) -> Result<(), String> {
         if let Some(password) = &self.dial.password {
-            let request = wire_command(&[b"AUTH", password.as_bytes()]);
+            let request = wire_command(&[b"AUTH", password.as_bytes()])?;
             self.applied(&request, "AUTH")?;
         }
         if let Some(index) = self.dial.database {
-            let request = wire_command(&[b"SELECT", index.to_string().as_bytes()]);
+            let request = wire_command(&[b"SELECT", index.to_string().as_bytes()])?;
             self.applied(&request, "SELECT")?;
         }
         Ok(())
@@ -547,8 +547,9 @@ impl Connection {
     /// only proved the old socket had gone — except for a command that may not
     /// be replayed once its request has left, whose first failure is the one
     /// reported precisely because a second attempt would be a second effect.
+    /// [`wire_command`]'s, before anything is sent.
     fn command(&mut self, parts: &[&[u8]], replay: Replay) -> Result<Reply, String> {
-        let request = wire_command(parts);
+        let request = wire_command(parts)?;
         if self.stream.is_some() {
             match self.exchange(&request) {
                 Ok(reply) => return Ok(reply),
@@ -941,8 +942,9 @@ impl Wire<'_> {
     ///
     /// # Errors
     ///
-    /// A read failure, end of file part-way through a reply, or a reply that has
-    /// already passed [`REPLY_CEILING`].
+    /// A read failure, end of file part-way through a reply, a reply that has
+    /// already passed [`REPLY_CEILING`], or a buffer the request cannot afford
+    /// to grow.
     fn fill(&mut self) -> Result<(), String> {
         let mut chunk = [0_u8; CHUNK];
         let read = self
@@ -961,8 +963,21 @@ impl Wire<'_> {
                 self.target
             ));
         }
+        if !nvs_runtime::budget::affords_growth(self.buf.len(), self.buf.capacity(), read, 1) {
+            return Err(self.unaffordable(self.buf.len() + read));
+        }
         self.buf.extend_from_slice(&chunk[..read]);
         Ok(())
+    }
+
+    /// The failure of a reply of `len` bytes that the request's memory limit has
+    /// no room for. The refused ask has recorded the breach already, so the
+    /// member that called this ends with the memory `FATAL` and never this text.
+    fn unaffordable(&self, len: usize) -> String {
+        format!(
+            "{} answered {len} bytes, more than the request's memory limit has left",
+            self.target
+        )
     }
 
     /// The next CRLF-terminated line, without its terminator.
@@ -997,18 +1012,26 @@ impl Wire<'_> {
     /// [`Wire::fill`]'s, a body whose terminator is not where its length says
     /// it is, or a body the request cannot afford to hold.
     ///
-    /// The body's length is asked of the request's memory ceiling before any of
-    /// it is read. A refusal records the breach, so the member that called this
-    /// ends with the memory `FATAL` and never the text below. One compare per
-    /// bulk reply.
+    /// The body is held twice, in the buffer and in the copy this returns. Both
+    /// are asked of the request's memory ceiling before any of it is read: the
+    /// copy, and the buffer's new block where it has to grow. That block has
+    /// room for one more read, so no read under it grows the buffer again. One
+    /// compare per bulk reply.
     fn exact(&mut self, len: usize) -> Result<Vec<u8>, String> {
-        nvs_runtime::affordable(Some(len), "a shared store's reply").map_err(|_| {
-            format!(
-                "{} answered {len} bytes, more than the request's memory limit has left",
-                self.target
-            )
-        })?;
-        while self.buf.len() < self.at + len + 2 {
+        let end = self.at + len + 2;
+        let capacity = self.buf.capacity();
+        let block = if end > capacity {
+            (end + CHUNK).max(capacity.saturating_mul(2))
+        } else {
+            0
+        };
+        if !nvs_runtime::budget::affords(len.saturating_add(block)) {
+            return Err(self.unaffordable(len));
+        }
+        if block > 0 {
+            self.buf.reserve_exact(block - self.buf.len());
+        }
+        while self.buf.len() < end {
             self.fill()?;
         }
         let start = self.at;
@@ -1043,14 +1066,36 @@ fn expiry(ttl: Duration) -> String {
 /// Bulk strings and never inline text, because a key is whatever the program
 /// wrote and a payload is arbitrary bytes: a length-prefixed frame has nothing
 /// to quote and so nothing to get wrong.
-fn wire_command(parts: &[&[u8]]) -> Vec<u8> {
-    let mut out = format!("*{}\r\n", parts.len()).into_bytes();
+///
+/// # Errors
+///
+/// A text for a command the request cannot afford a copy of. The refused ask has
+/// recorded the breach, so the member that called this ends with the memory
+/// `FATAL` and never that text.
+fn wire_command(parts: &[&[u8]]) -> Result<Vec<u8>, String> {
+    // A marker, the digits of the number and the CRLF after them.
+    let head = |number: usize| number.checked_ilog10().unwrap_or(0) as usize + 4;
+    let length = parts.iter().fold(head(parts.len()), |length, part| {
+        length
+            .saturating_add(head(part.len()))
+            .saturating_add(part.len())
+            .saturating_add(2)
+    });
+    if !nvs_runtime::budget::affords(length) {
+        return Err(format!(
+            "the command takes {length} bytes, more than the request's memory limit has left"
+        ));
+    }
+
+    let mut out = Vec::with_capacity(length);
+    out.extend_from_slice(format!("*{}\r\n", parts.len()).as_bytes());
     for part in parts {
         out.extend_from_slice(format!("${}\r\n", part.len()).as_bytes());
         out.extend_from_slice(part);
         out.extend_from_slice(b"\r\n");
     }
-    out
+    debug_assert_eq!(out.len(), length, "the length asked for is the command's");
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -1062,6 +1107,38 @@ pub(crate) mod tests {
     use nvs_host::tls::CallPolicy;
 
     use super::{Connection, Dial, Renamed, Target};
+
+    /// The text of a command is a second copy of its key and its value, and a
+    /// reply is read into a buffer before its value is copied out. Both are
+    /// asked of the memory limit.
+    #[test]
+    fn a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 4 << 20;
+        let key = vec![b'k'; LENGTH];
+        let reply = [
+            format!("${LENGTH}\r\n").as_bytes(),
+            &vec![b'v'; LENGTH],
+            b"\r\n",
+        ]
+        .concat();
+        let past = [
+            (
+                "a command",
+                most_past_the_limit_in(|_| drop(super::wire_command(&[b"SET", &key, &key]))),
+            ),
+            (
+                "a reply",
+                most_past_the_limit_in(|_| {
+                    drop(super::fuzz_door::redis_reply(&reply, super::CHUNK));
+                }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
 
     /// A listener on loopback and the address it took — the shape
     /// `crate::http::transport`'s own cases use, and the reason this module

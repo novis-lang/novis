@@ -1512,23 +1512,20 @@ static FILLS: LazyLock<Mutex<HashMap<Vec<u8>, usize>>> =
 /// a `fill` that throws, a request cancelled while it fetched and the ordinary
 /// answer alike leave the key to the next caller rather than wedging it for the
 /// life of the process.
-struct Filling {
-    /// The table key this hold was taken under, which is this frame's own
-    /// allocation — the table's copy is [`elected`]'s, made and freed on the
-    /// process's balance.
-    key: Vec<u8>,
+struct Filling<'a> {
+    /// The table key this hold was taken under, which the caller has. The
+    /// table's copy is [`elected`]'s, made and freed on the process's balance.
+    key: &'a [u8],
 }
 
-impl Drop for Filling {
+impl Drop for Filling<'_> {
     fn drop(&mut self) {
         // The entry the table holds is the process's, so its release lands on
         // the balance the claim moved —
         // `rule:concurrency/a-cross-request-stores-bytes-are-its-own-balance`'s
-        // symmetry, owed here exactly as [`memory_put`] owes it. This frame's
-        // own copy of the key is freed after the bracket, where it was
-        // allocated.
+        // symmetry, owed here exactly as [`memory_put`] owes it.
         let _bracket = budget::Detached::begin();
-        FILLS.lock().remove(&self.key);
+        FILLS.lock().remove(self.key);
     }
 }
 
@@ -1540,7 +1537,7 @@ impl Drop for Filling {
 /// A `LogicError` when the call already holding `key` is this one, which is a
 /// `fill` asking for the key it is filling. Waiting would be a wait on itself,
 /// so it is said here rather than discovered when the bound runs out.
-fn elected(ctx: &Ctx, key: &[u8], who: &str) -> Result<Option<Filling>, Fault> {
+fn elected<'a>(ctx: &Ctx, key: &'a [u8], who: &str) -> Result<Option<Filling<'a>>, Fault> {
     let mine = std::ptr::from_ref(ctx).addr();
     let mut fills = FILLS.lock();
     match fills.get(key) {
@@ -1557,7 +1554,7 @@ fn elected(ctx: &Ctx, key: &[u8], who: &str) -> Result<Option<Filling>, Fault> {
                 let _bracket = budget::Detached::begin();
                 fills.insert(key.to_vec(), mine);
             }
-            Ok(Some(Filling { key: key.to_vec() }))
+            Ok(Some(Filling { key }))
         }
     }
 }
@@ -1619,9 +1616,25 @@ fn waited<T>(
     }
 }
 
+/// `parts` one after another, in one allocation that is asked of the request's
+/// memory ceiling first. A key may be a visitor's text of any length, so every
+/// longer key this module and its callers make of one is made here.
+///
+/// # Errors
+///
+/// The memory `FATAL`, from [`nvs_runtime::affordable`], naming `who`.
+pub(crate) fn joined(parts: &[&[u8]], who: &str) -> Result<Vec<u8>, Fault> {
+    let length = parts
+        .iter()
+        .try_fold(0_usize, |length, part| length.checked_add(part.len()));
+    nvs_runtime::affordable(length, who)?;
+    Ok(parts.concat())
+}
+
 /// The key an entry is really held under: the `[[app]]` it was written for and
 /// the configuration generation that was live when it was written, ahead of the
-/// key the program wrote.
+/// key the program wrote. `key` is that key in parts, so a caller that puts a
+/// prefix before it makes no copy of its own.
 ///
 /// That scoping is `rule:concurrency/the-memory-tier-is-one-store-per-process`
 /// and it answers two questions at once — two applications on one server never
@@ -1647,18 +1660,27 @@ fn waited<T>(
 ///
 /// Crate-visible because [`crate::ratelimit`]'s `consumeLocally` keeps its arrivals in
 /// this tier, under keys scoped the same way.
-pub(crate) fn scoped(ctx: &Ctx, key: &[u8]) -> Vec<u8> {
+///
+/// # Errors
+///
+/// [`joined`]'s.
+pub(crate) fn scoped(ctx: &Ctx, key: &[&[u8]], who: &str) -> Result<Vec<u8>, Fault> {
     let snapshot = ctx.config().map(nvs_config::Request::snapshot);
-    let app = application(ctx);
     let generation = snapshot.map_or(0, |snapshot| snapshot.generation);
-
-    let mut real = Vec::with_capacity(app.len() + key.len() + 24);
+    let app = application(ctx);
+    // A `u64` has at most 20 digits, beside the two separators.
+    let length = key.iter().try_fold(app.len() + 22, |length, part| {
+        length.checked_add(part.len())
+    });
+    let mut real = Vec::with_capacity(nvs_runtime::affordable(length, who)?);
     real.extend_from_slice(app);
     real.push(0);
     real.extend_from_slice(generation.to_string().as_bytes());
     real.push(0);
-    real.extend_from_slice(key);
-    real
+    for part in key {
+        real.extend_from_slice(part);
+    }
+    Ok(real)
 }
 
 /// The application this request belongs to, as the bytes that name it, or
@@ -1714,11 +1736,12 @@ const RUNTIME_SPACE: &str = "nvs:";
 /// the same space — a record is an array rather than a tier, and what the two
 /// share is the rule that one program-visible name reaches a sealed value only
 /// through the sealed door.
-pub(crate) fn sealed_key(key: &[u8]) -> Vec<u8> {
-    let mut stored = Vec::with_capacity(SEALED_SPACE.len() + key.len());
-    stored.extend_from_slice(SEALED_SPACE);
-    stored.extend_from_slice(key);
-    stored
+///
+/// # Errors
+///
+/// [`joined`]'s.
+pub(crate) fn sealed_key(key: &[u8], who: &str) -> Result<Vec<u8>, Fault> {
+    joined(&[SEALED_SPACE, key], who)
 }
 
 /// What a sealed entry is bound to: this construction, the application that
@@ -1742,13 +1765,12 @@ pub(crate) fn sealed_key(key: &[u8]) -> Vec<u8> {
 /// be varied one at a time by whatever is asking. `domain` is the door's own
 /// octet — [`SEAL_DOMAIN`] here, `crate::session`'s beside it — so that the two
 /// doors share this construction instead of each writing one.
-pub(crate) fn bound(domain: u8, app: &[u8], key: &[u8]) -> Vec<u8> {
-    let mut aad = Vec::with_capacity(app.len() + key.len() + 2);
-    aad.push(domain);
-    aad.extend_from_slice(app);
-    aad.push(0);
-    aad.extend_from_slice(key);
-    aad
+///
+/// # Errors
+///
+/// [`joined`]'s.
+pub(crate) fn bound(domain: u8, app: &[u8], key: &[u8], who: &str) -> Result<Vec<u8>, Fault> {
+    joined(&[&[domain], app, b"\0", key], who)
 }
 
 /// How wide the expiry written ahead of a sealed value is.
@@ -1795,12 +1817,14 @@ struct Held<T> {
 /// is a fraction of it and there is nowhere else to read it from: the shared
 /// tier keeps no deadline this process can see, and a tier's own lifetime is
 /// what an operator may have copied the entry forward under.
-fn sealed_plaintext(expiry: i64, lifetime: i64, value: &[u8]) -> Vec<u8> {
-    let mut plain = Vec::with_capacity(EXPIRY_LEN + LIFETIME_LEN + value.len());
-    plain.extend_from_slice(&expiry.to_be_bytes());
-    plain.extend_from_slice(&lifetime.to_be_bytes());
-    plain.extend_from_slice(value);
-    plain
+///
+/// # Errors
+///
+/// [`joined`]'s.
+fn sealed_plaintext(expiry: i64, lifetime: i64, value: &[u8], who: &str) -> Result<Vec<u8>, Fault> {
+    let expiry: [u8; EXPIRY_LEN] = expiry.to_be_bytes();
+    let lifetime: [u8; LIFETIME_LEN] = lifetime.to_be_bytes();
+    joined(&[&expiry, &lifetime, value], who)
 }
 
 /// What an opened entry holds at `now`, or `None` for one whose sealed expiry
@@ -1859,8 +1883,8 @@ struct Sealing<'a> {
 /// # Errors
 ///
 /// [`crate::keyring`]'s `LogicError` for a ring whose newest entry is not a
-/// key, and a thrown `IOError` on the shared tier for a store that cannot be
-/// reached or that refuses the write.
+/// key, a thrown `IOError` on the shared tier for a store that cannot be
+/// reached or that refuses the write, and [`joined`]'s.
 fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> Result<(), Fault> {
     let &Sealing {
         tier,
@@ -1878,16 +1902,16 @@ fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> 
     // for. A zero stays zero, which is the lifetime that is already over.
     let ttl = nanos.max(0).saturating_add(999_999) / 1_000_000;
     let expiry = clock_ms(ctx, member)?.saturating_add(ttl);
-    let aad = bound(SEAL_DOMAIN, application(ctx), key);
-    let plain = sealed_plaintext(expiry, ttl, value);
+    let aad = bound(SEAL_DOMAIN, application(ctx), key, who)?;
+    let plain = sealed_plaintext(expiry, ttl, value, who)?;
     let sealed = crate::crypto::seal_under(ctx, &cipher, &aad, &plain, who)?;
+    drop((aad, plain));
 
-    let stored = sealed_key(key);
     let lifetime = Lifetime::of(nanos);
     match tier {
         Tier::Memory => {
             memory_put_at(
-                &scoped(ctx, &stored),
+                &scoped(ctx, &[SEALED_SPACE, key], who)?,
                 sealed,
                 lifetime,
                 memory_cap(ctx),
@@ -1897,15 +1921,18 @@ fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> 
         // [`nvs_core_cache_put`]'s three commands, unchanged: the store keeps
         // its own clock, so it is told a length of time, and a lifetime already
         // over leaves it in the state the memory tier is left in.
-        Tier::Shared => on_configured(ctx, member, |open| {
-            if lifetime.elapsed() {
-                return open.del(&stored).map(drop);
-            }
-            match lifetime {
-                Lifetime::Forever => open.set(&stored, &sealed),
-                Lifetime::For(ttl) => open.set_expiring(&stored, &sealed, ttl),
-            }
-        })?,
+        Tier::Shared => {
+            let stored = sealed_key(key, who)?;
+            on_configured(ctx, member, |open| {
+                if lifetime.elapsed() {
+                    return open.del(&stored).map(drop);
+                }
+                match lifetime {
+                    Lifetime::Forever => open.set(&stored, &sealed),
+                    Lifetime::For(ttl) => open.set_expiring(&stored, &sealed, ttl),
+                }
+            })?;
+        }
     }
     Ok(())
 }
@@ -1929,7 +1956,8 @@ fn seal_and_store(ctx: &mut Ctx, at: &Sealing<'_>, value: &[u8], nanos: i64) -> 
 /// # Errors
 ///
 /// [`crate::keyring`]'s `LogicError` for an entry of the ring that is not a key,
-/// and a thrown `IOError` on the shared tier for a store that cannot be reached.
+/// a thrown `IOError` on the shared tier for a store that cannot be reached, and
+/// [`joined`]'s.
 fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<OwnedValue>>, Fault> {
     let &Sealing {
         tier,
@@ -1938,16 +1966,22 @@ fn opened(ctx: &Ctx, at: &Sealing<'_>) -> Result<Option<Held<OwnedValue>>, Fault
         member,
         who,
     } = at;
-    let stored = sealed_key(key);
     let held = match tier {
-        Tier::Memory => memory_get(&scoped(ctx, &stored), member, ctx.fixed_clock())?,
-        Tier::Shared => on_configured(ctx, member, |open| open.get(&stored))?,
+        Tier::Memory => memory_get(
+            &scoped(ctx, &[SEALED_SPACE, key], who)?,
+            member,
+            ctx.fixed_clock(),
+        )?,
+        Tier::Shared => {
+            let stored = sealed_key(key, who)?;
+            on_configured(ctx, member, |open| open.get(&stored))?
+        }
     };
     let Some(sealed) = held else {
         return Ok(None);
     };
 
-    let aad = bound(SEAL_DOMAIN, application(ctx), key);
+    let aad = bound(SEAL_DOMAIN, application(ctx), key, who)?;
     let now = clock_ms(ctx, member)?;
     for (slot, entry) in crate::keyring::entries(ring) {
         let cipher = crate::keyring::cipher_at(&entry, slot, who)?;
@@ -3062,7 +3096,7 @@ nvs_runtime::nvs_helper! {
         let target = args[1].as_text();
         crate::site::watched_with(ctx, site, TraceKind::Cache, r"Core\Cache\Store::put", target, |ctx| {
             let tier = tier_of(args, "put")?;
-            let key = key_of(args, 1, "put")?.as_bytes().to_vec();
+            let key = key_of(args, 1, "put")?.as_bytes();
             let lifetime = lifetime_of(args, 3, "put")?;
 
             // The walk consumes one reference and the argument slot keeps its own,
@@ -3090,7 +3124,7 @@ nvs_runtime::nvs_helper! {
                 // Only the memory tier passes a limit, and `Entries::put` takes the
                 // same exit for an arrival past it: what was under the key goes.
                 Err(nvs_runtime::budget::Stopped::Over) => {
-                    memory_forget(&scoped(ctx, &key));
+                    memory_forget(&scoped(ctx, &[key], r"Core\Cache\Store::put")?);
                     return Ok(Value::null());
                 }
                 // The request's memory ceiling refused the encoding, so the request
@@ -3101,7 +3135,8 @@ nvs_runtime::nvs_helper! {
 
             match tier {
                 Tier::Memory => {
-                    memory_put_at(&scoped(ctx, &key), payload, lifetime, cap, ctx.fixed_clock());
+                    let scoped = scoped(ctx, &[key], r"Core\Cache\Store::put")?;
+                    memory_put_at(&scoped, payload, lifetime, cap, ctx.fixed_clock());
                 }
                 Tier::Shared => on_configured(ctx, "put", |open| {
                     // The store keeps its own clock, so it is told a length of
@@ -3109,11 +3144,11 @@ nvs_runtime::nvs_helper! {
                     // is not a write here either, which is the one command that
                     // leaves the same state the memory tier does.
                     if lifetime.elapsed() {
-                        return open.del(&key).map(drop);
+                        return open.del(key).map(drop);
                     }
                     match lifetime {
-                        Lifetime::Forever => open.set(&key, &payload),
-                        Lifetime::For(ttl) => open.set_expiring(&key, &payload, ttl),
+                        Lifetime::Forever => open.set(key, &payload),
+                        Lifetime::For(ttl) => open.set_expiring(key, &payload, ttl),
                     }
                 })?,
             }
@@ -3147,13 +3182,14 @@ nvs_runtime::nvs_helper! {
         let target = args[1].as_text();
         crate::site::watched_with(ctx, site, TraceKind::Cache, r"Core\Cache\Store::get", target, |ctx| {
             let tier = tier_of(args, "get")?;
-            let key = key_of(args, 1, "get")?.as_bytes().to_vec();
+            let key = key_of(args, 1, "get")?.as_bytes();
 
             let held = match tier {
                 Tier::Memory => {
-                    memory_get(&scoped(ctx, &key), r"Core\Cache\Store::get", ctx.fixed_clock())?
+                    let who = r"Core\Cache\Store::get";
+                    memory_get(&scoped(ctx, &[key], who)?, who, ctx.fixed_clock())?
                 }
-                Tier::Shared => on_configured(ctx, "get", |open| open.get(&key))?,
+                Tier::Shared => on_configured(ctx, "get", |open| open.get(key))?,
             };
             let Some(payload) = held else {
                 return Ok(Value::null());
@@ -3193,11 +3229,13 @@ nvs_runtime::nvs_helper! {
         let target = args[1].as_text();
         crate::site::watched_with(ctx, site, TraceKind::Cache, r"Core\Cache\Store::forget", target, |ctx| {
             let tier = tier_of(args, "forget")?;
-            let key = key_of(args, 1, "forget")?.as_bytes().to_vec();
+            let key = key_of(args, 1, "forget")?.as_bytes();
 
             match tier {
-                Tier::Memory => memory_forget(&scoped(ctx, &key)),
-                Tier::Shared => on_configured(ctx, "forget", |open| open.del(&key).map(drop))?,
+                Tier::Memory => {
+                    memory_forget(&scoped(ctx, &[key], r"Core\Cache\Store::forget")?);
+                }
+                Tier::Shared => on_configured(ctx, "forget", |open| open.del(key).map(drop))?,
             }
             Ok(Value::null())
         }, |_| outcome_of(args, None))
@@ -3234,7 +3272,7 @@ nvs_runtime::nvs_helper! {
         let site = args[5];
         crate::site::watched_with(ctx, site, TraceKind::Cache, r"Core\Cache\Store::putSecret", None, |ctx| {
             let tier = tier_of(args, "putSecret")?;
-            let key = key_of(args, 1, "putSecret")?.as_bytes().to_vec();
+            let key = key_of(args, 1, "putSecret")?.as_bytes();
             let value = secret_of(args, 2, "putSecret")?;
             let nanos = crate::time::nanos_of(args, 3, "putSecret")?;
 
@@ -3243,7 +3281,7 @@ nvs_runtime::nvs_helper! {
 
             let at = Sealing {
                 tier,
-                key: &key,
+                key,
                 ring: &ring,
                 member: "putSecret",
                 who: &who,
@@ -3294,14 +3332,14 @@ nvs_runtime::nvs_helper! {
         let site = args[5];
         crate::site::watched_with(ctx, site, TraceKind::Cache, r"Core\Cache\Store::getSecret", None, |ctx| {
             let tier = tier_of(args, "getSecret")?;
-            let key = key_of(args, 1, "getSecret")?.as_bytes().to_vec();
+            let key = key_of(args, 1, "getSecret")?.as_bytes();
 
             let who = format!("{STORE_NAME}::getSecret");
             let ring = crate::keyring::borrow(args, 2, &who)?;
 
             let at = Sealing {
                 tier,
-                key: &key,
+                key,
                 ring: &ring,
                 member: "getSecret",
                 who: &who,
@@ -3311,7 +3349,7 @@ nvs_runtime::nvs_helper! {
             if matches!(fill.tag(), Some(Tag::Null)) {
                 return Ok(held.map_or_else(Value::null, |held| held.value.into_raw()));
             }
-            let filling = scoped(ctx, &sealed_key(&key));
+            let filling = scoped(ctx, &[SEALED_SPACE, key], &who)?;
 
             let Some(held) = held else {
                 // Read before the election so that what this call waits for does
@@ -3415,11 +3453,32 @@ pub(crate) mod tests {
     use super::{
         CLASS, Ctx, DEFAULT_FILL_WAIT, DEFAULT_MAX_SIZE, ENTRY_OVERHEAD, Entries, FILL_WAIT,
         GET_DOC, Lifetime, MAX_SIZE, MEMORY, MEMORY_DOC, SEAL_DOMAIN, SECRET_ENTRY, SHARDS,
-        SHARED_DOC, Sealing, Tier, Value, bound, charged, dial_of, elected, endpoint, memory_cap,
+        SHARED_DOC, Sealing, Tier, Value, charged, dial_of, elected, endpoint, memory_cap,
         memory_forget, memory_get, memory_put, memory_update, nvs_core_cache_secret_entry_of,
-        open_configured, opened, scoped, seal_and_store, sealed_key, sealed_plaintext,
-        sealed_value, shard_cap, shard_of, wait_of, waited,
+        open_configured, opened, seal_and_store, sealed_value, shard_cap, shard_of, wait_of,
+        waited,
     };
+
+    /// [`super::scoped`] for a test, which arms no ceiling and so is refused nothing.
+    pub(crate) fn scoped(ctx: &Ctx, key: &[u8]) -> Vec<u8> {
+        super::scoped(ctx, &[key], "test").expect("a test arms no memory ceiling")
+    }
+
+    /// [`super::sealed_key`] for a test, as [`scoped`] is.
+    pub(crate) fn sealed_key(key: &[u8]) -> Vec<u8> {
+        super::sealed_key(key, "test").expect("a test arms no memory ceiling")
+    }
+
+    /// [`super::bound`] for a test, as [`scoped`] is.
+    pub(crate) fn bound(domain: u8, app: &[u8], key: &[u8]) -> Vec<u8> {
+        super::bound(domain, app, key, "test").expect("a test arms no memory ceiling")
+    }
+
+    /// [`super::sealed_plaintext`] for a test, as [`scoped`] is.
+    fn sealed_plaintext(expiry: i64, lifetime: i64, value: &[u8]) -> Vec<u8> {
+        super::sealed_plaintext(expiry, lifetime, value, "test")
+            .expect("a test arms no memory ceiling")
+    }
 
     /// Closes this thread's connections to the shared store, so a test's fake store sees the end
     /// of its input before the test's thread exits.
@@ -5586,6 +5645,62 @@ pub(crate) mod tests {
             ),
             (1, 1),
             "requests that do not overlap use one connection to each store"
+        );
+    }
+
+    /// A key is a visitor's text, and each member of the store makes a longer
+    /// key of it. Every one of those copies is asked of the memory limit.
+    #[test]
+    fn a_long_key_of_the_cache_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+        let _serial = TIER.lock();
+        let store = crate::instance::build(&super::STORE, [Value::text(super::MEMORY_TIER)]);
+        let text = "k".repeat(4 << 20);
+        let key = Value::text(&text);
+        let secret = Value::text("a token");
+        let ttl = crate::time::duration_of(3_600 * 1_000_000_000);
+        let ring = crate::keyring::tests::ring_of(&[&[7_u8; 32]]);
+        let (null, site) = (Value::null(), Value::int(0));
+
+        let put = [store, key, Value::int(1), null, site];
+        let read = [store, key, site];
+        let put_secret = [store, key, secret, ttl, ring, site];
+        let get_secret = [store, key, ring, null, null, site];
+        let past = [
+            (
+                "put",
+                most_past_the_limit(super::nvs_core_cache_put::HELPER, &put),
+            ),
+            (
+                "get",
+                most_past_the_limit(super::nvs_core_cache_get::HELPER, &read),
+            ),
+            (
+                "forget",
+                most_past_the_limit(super::nvs_core_cache_forget::HELPER, &read),
+            ),
+            (
+                "putSecret",
+                most_past_the_limit(super::nvs_core_cache_put_secret::HELPER, &put_secret),
+            ),
+            (
+                "getSecret",
+                most_past_the_limit(super::nvs_core_cache_get_secret::HELPER, &get_secret),
+            ),
+        ];
+        let ctx = Ctx::buffered();
+        memory_forget(&scoped(&ctx, text.as_bytes()));
+        memory_forget(&scoped(&ctx, &sealed_key(text.as_bytes())));
+        for value in [store, key, secret, ttl, ring] {
+            #[expect(
+                unsafe_code,
+                reason = "this case owns each value it built, and the members borrowed them"
+            )]
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+        }
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 

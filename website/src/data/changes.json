@@ -2,6 +2,29 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache\\Store::put",
+        "Core\\Cache\\Store::get",
+        "Core\\Cache\\Store::forget",
+        "Core\\Cache\\Store::putSecret",
+        "Core\\Cache\\Store::getSecret",
+        "Core\\RateLimit::consume",
+        "Core\\RateLimit::consumeLocally"
+      ],
+      "text": "The cache and the rate limiter now check the `memory` limit before they copy a key, a value or a reply of the cache server. Before, a long key from a visitor could make a request use several times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Session::setShortLived",
+        "Core\\Session::getSecret"
+      ],
+      "text": "A session now checks the `memory` limit before it copies a key or an encrypted value. A write that is over the limit does not change the session."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:errors/an-uncaught-throw"
       ],

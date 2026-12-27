@@ -127,8 +127,12 @@ const OPEN: &str = r"Core\SignedCookie::open";
 const COOKIE_DOMAIN: u8 = 3;
 
 /// The additional data a cookie named `name` is sealed and opened under.
-fn bound_to(name: &str) -> Vec<u8> {
-    bound(COOKIE_DOMAIN, &[], name.as_bytes())
+///
+/// # Errors
+///
+/// [`crate::cache::joined`]'s, naming `who`.
+fn bound_to(name: &str, who: &str) -> Result<Vec<u8>, Fault> {
+    bound(COOKIE_DOMAIN, &[], name.as_bytes(), who)
 }
 
 /// `Core\SignedCookie`'s class card — `rule:core-api/reference-card`.
@@ -303,7 +307,7 @@ nvs_runtime::nvs_helper! {
         let cipher = crate::keyring::cipher_at(&held, slot, SEAL)?;
 
         let sealed =
-            crate::crypto::seal_under(ctx, &cipher, &bound_to(name), value.as_bytes(), SEAL)?;
+            crate::crypto::seal_under(ctx, &cipher, &bound_to(name, SEAL)?, value.as_bytes(), SEAL)?;
         nvs_runtime::affordable(base64::encoded_len(sealed.len(), false), SEAL)?;
         let cookie = URL_SAFE_NO_PAD.encode(&sealed);
         // Freed before the answer is made, so at most two blocks live at once.
@@ -334,7 +338,7 @@ nvs_runtime::nvs_helper! {
         let name = crate::string_arg(&args[0], format_args!("{NAME}::open"))?;
         let cookie = crate::string_arg(&args[1], format_args!("{NAME}::open"))?;
         let ring = crate::keyring::borrow(args, 2, OPEN)?;
-        let aad = bound_to(name);
+        let aad = bound_to(name, OPEN)?;
 
         // A cookie that is not base64 is not authentic, and it is not a
         // *different* kind of not-authentic: the ring is still walked, so the

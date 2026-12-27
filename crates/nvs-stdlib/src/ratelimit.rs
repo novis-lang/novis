@@ -792,7 +792,8 @@ nvs_runtime::nvs_helper! {
                     "; a limit enforced across every machine has no in-process store to fall back to",
                 )?;
 
-                let namespaced = format!("{PREFIX}{key}");
+                let namespaced =
+                    crate::cache::joined(&[PREFIX.as_bytes(), key.as_bytes()], &member)?;
                 let arguments = [
                     window.interval.to_string(),
                     window.tau.to_string(),
@@ -803,7 +804,7 @@ nvs_runtime::nvs_helper! {
                         arguments.iter().map(|text| text.as_bytes()).collect();
                     open.eval(
                         SCRIPT,
-                        namespaced.as_bytes(),
+                        &namespaced,
                         &argv,
                         crate::cache::redis::Replay::OnlyIfUnsent,
                     )
@@ -839,7 +840,8 @@ nvs_runtime::nvs_helper! {
     /// # Errors
     ///
     /// A thrown `RuntimeError` for a limit that cannot be enforced, from
-    /// [`window`] and from nowhere else.
+    /// [`window`] and from nowhere else, and the memory `FATAL` for a key the
+    /// request cannot afford a copy of.
     fn nvs_core_ratelimit_consume_locally(ctx, args: [5]) {
         let key = crate::string_arg(&args[0], format_args!("{NAME}::consumeLocally's $key"))?;
         let limit = uint_of(args, 1, "consumeLocally")?.unwrap_or(0);
@@ -872,8 +874,11 @@ nvs_runtime::nvs_helper! {
                 )),
             ),
         };
-        let namespaced = format!("{PREFIX}{timeline}{key}");
-        let scoped = crate::cache::scoped(ctx, namespaced.as_bytes());
+        let scoped = crate::cache::scoped(
+            ctx,
+            &[PREFIX.as_bytes(), timeline.as_bytes(), key.as_bytes()],
+            r"Core\RateLimit::consumeLocally",
+        )?;
         let reply = crate::cache::memory_update(
             &scoped,
             // The cap bounds a limiter's entries, and the lifetime above takes
@@ -999,6 +1004,32 @@ mod tests {
         let allowed = crate::instance::slot(object, ALLOWED_SLOT).as_bool() == Some(true);
         released([answered]);
         allowed
+    }
+
+    /// A key is a visitor's text, such as the name of a login. The copies that
+    /// put the limiter's prefix and the application before it are asked of the
+    /// memory limit.
+    #[test]
+    fn a_long_key_of_a_limiter_stops_at_the_memory_limit() {
+        let _serial = crate::cache::tests::TIER.lock();
+        let text = "k".repeat(4 << 20);
+        let arguments = [
+            Value::text(&text),
+            Value::uint(1),
+            crate::time::duration_of(3_600 * 1_000_000_000),
+            Value::null(),
+            Value::null(),
+        ];
+        let past = crate::tests::limit::most_past_the_limit(
+            nvs_core_ratelimit_consume_locally::HELPER,
+            &arguments,
+        );
+        released(arguments);
+        crate::cache::tests::forget(&crate::cache::tests::scoped(
+            &Ctx::buffered(),
+            format!("{PREFIX}{text}").as_bytes(),
+        ));
+        assert!(past < 512 << 10, "{past} bytes past the limit");
     }
 
     /// Drops the one reference this frame owns of each value: the arguments it
@@ -1356,7 +1387,7 @@ mod tests {
         let _serial = crate::cache::tests::TIER.lock();
 
         let mut ctx = Ctx::buffered();
-        let entry = crate::cache::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());
+        let entry = crate::cache::tests::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());
         crate::cache::tests::forget(&entry);
         assert!(
             arrival(&mut ctx),
@@ -1374,7 +1405,10 @@ mod tests {
             "an arrival is an entry in `Core\\Cache`'s memory tier, and nothing else holds one"
         );
         assert_eq!(
-            crate::cache::tests::memory_held(&crate::cache::scoped(&ctx, SHED_KEY.as_bytes())),
+            crate::cache::tests::memory_held(&crate::cache::tests::scoped(
+                &ctx,
+                SHED_KEY.as_bytes()
+            )),
             None,
             "a program's own cache entry of the same name is a different entry"
         );
@@ -1437,8 +1471,9 @@ mod tests {
         let _serial = crate::cache::tests::TIER.lock();
 
         let mut ctx = Ctx::buffered();
-        let monotonic = crate::cache::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());
-        let fixed = crate::cache::scoped(&ctx, format!("{PREFIX}fixed:{SHED_KEY}").as_bytes());
+        let monotonic = crate::cache::tests::scoped(&ctx, format!("{PREFIX}{SHED_KEY}").as_bytes());
+        let fixed =
+            crate::cache::tests::scoped(&ctx, format!("{PREFIX}fixed:{SHED_KEY}").as_bytes());
         crate::cache::tests::forget(&monotonic);
         crate::cache::tests::forget(&fixed);
         assert!(arrival(&mut ctx), "the first arrival on the host's clock");

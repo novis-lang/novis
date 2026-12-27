@@ -1932,7 +1932,8 @@ const SEAL_DOMAIN: u8 = 2;
 /// # Errors
 ///
 /// [`crate::keyring`]'s `LogicError` for a ring whose newest entry is not a key, and a
-/// `RuntimeError` for a sealed value this process cannot spare the buffer for, and [`write`]'s.
+/// `RuntimeError` for a sealed value this process cannot spare the buffer for,
+/// [`crate::cache::joined`]'s, and [`write`]'s.
 fn sealed_into(
     ctx: &mut Ctx,
     key: &str,
@@ -1944,13 +1945,13 @@ fn sealed_into(
     let member = who.rsplit_once("::").map_or(who, |(_, member)| member);
     let (slot, newest) = crate::keyring::newest(ring);
     let cipher = crate::keyring::cipher_at(&newest, slot, who)?;
-    let aad = bound(SEAL_DOMAIN, application(ctx), key.as_bytes());
+    let aad = bound(SEAL_DOMAIN, application(ctx), key.as_bytes(), who)?;
     let sealed = crate::crypto::seal_under(ctx, &cipher, &aad, value, who)?;
     let encoded = encoded(Value::bytes(NvsStr::new(&sealed)), member)?;
     write(
         ctx,
         member,
-        &sealed_key(key.as_bytes()),
+        &sealed_key(key.as_bytes(), who)?,
         Some(encoded),
         lifetime,
     )
@@ -1972,13 +1973,14 @@ fn sealed_into(
 /// # Errors
 ///
 /// [`read_bytes`]'s, [`crate::keyring`]'s `LogicError` for an entry of the ring that is not a key,
-/// and a `RuntimeError` for a plaintext this process cannot spare the buffer for.
+/// a `RuntimeError` for a plaintext this process cannot spare the buffer for, and
+/// [`crate::cache::joined`]'s.
 fn opened_from(ctx: &Ctx, key: &str, ring: &NvsArray, who: &str) -> Result<Option<Value>, Fault> {
-    let Some(sealed) = read_bytes(ctx, "getSecret", &sealed_key(key.as_bytes()))? else {
+    let Some(sealed) = read_bytes(ctx, "getSecret", &sealed_key(key.as_bytes(), who)?)? else {
         return Ok(None);
     };
 
-    let aad = bound(SEAL_DOMAIN, application(ctx), key.as_bytes());
+    let aad = bound(SEAL_DOMAIN, application(ctx), key.as_bytes(), who)?;
     for (slot, entry) in crate::keyring::entries(ring) {
         let cipher = crate::keyring::cipher_at(&entry, slot, who)?;
         if let Some(plain) = crate::crypto::open_under(&cipher, &aad, &sealed, who)?
@@ -2021,19 +2023,23 @@ fn read(ctx: &Ctx, member: &str, key: &[u8]) -> Result<Option<Value>, Fault> {
 ///
 /// # Errors
 ///
-/// As [`read`].
+/// As [`read`], and the memory `FATAL` for a value the request cannot afford a copy of.
 fn read_bytes(ctx: &Ctx, member: &str, key: &[u8]) -> Result<Option<Vec<u8>>, Fault> {
     let Some(found) = read(ctx, member, key)? else {
         return Ok(None);
     };
-    let copied = found.as_bytes().map(<[u8]>::to_vec);
     #[expect(
         unsafe_code,
         reason = "`read` answers with one reference nothing else holds, and nothing reads \
                   `found` after this"
     )]
-    drop(unsafe { OwnedValue::from_raw(found) });
-    Ok(copied)
+    let owned = unsafe { OwnedValue::from_raw(found) };
+    let found = owned.get();
+    let Some(bytes) = found.as_bytes() else {
+        return Ok(None);
+    };
+    nvs_runtime::affordable(Some(bytes.len()), &format!("{NAME}::{member}"))?;
+    Ok(Some(bytes.to_vec()))
 }
 
 /// `value` encoded by the byte carrier, as one session value. **Consumes one reference to
@@ -2074,9 +2080,13 @@ pub(crate) enum Lifetime {
 /// a write needs is sent before the session changes, so a cookie that cannot be sent leaves the
 /// session as it was.
 ///
+/// **Each copy of `key` the session keeps is asked of the memory limit first**, before a cookie
+/// is sent: one in its entries, one in the keys it changed and one in its long-lived keys, where
+/// each does not have the key yet. So a refused write leaves the session as it was too.
+///
 /// # Errors
 ///
-/// [`first_use`]'s, and where a cookie must be drawn,
+/// [`first_use`]'s, the memory `FATAL` for the copies of `key`, and where a cookie must be drawn,
 /// [`crate::response::head_open`]'s and [`issue_cookie`]'s.
 fn write(
     ctx: &mut Ctx,
@@ -2091,10 +2101,17 @@ fn write(
     let long = lifetime == Lifetime::Long && value.is_some();
     let session = ctx.session().ok_or_else(|| unstarted(member))?;
     let drawn = session.id.is_empty();
+    if drawn && value.is_none() {
+        return Ok(());
+    }
+    let copies = [
+        value.is_some() && !session.entries.contains_key(key),
+        long && !session.long.contains(key),
+        !session.touched.contains(key),
+    ];
+    let copies = copies.into_iter().filter(|copied| *copied).count();
+    nvs_runtime::affordable(key.len().checked_mul(copies), &who)?;
     if drawn {
-        if value.is_none() {
-            return Ok(());
-        }
         // The first write to a session opened with no identifier.
         crate::response::head_open(ctx, &who)?;
         let id = mint(ctx);
@@ -2144,16 +2161,23 @@ fn write(
     }
 
     let session = ctx.session_mut().ok_or_else(|| unstarted(member))?;
-    match value {
-        Some(value) => session.entries.insert(key.to_vec(), value),
-        None => session.entries.remove(key),
-    };
-    if long {
-        session.long.insert(key.to_vec());
-    } else {
-        session.long.remove(key);
+    match (value, session.entries.get_mut(key)) {
+        (Some(value), Some(held)) => *held = value,
+        (Some(value), None) => {
+            session.entries.insert(key.to_vec(), value);
+        }
+        (None, _) => {
+            session.entries.remove(key);
+        }
     }
-    session.touched.insert(key.to_vec());
+    if !long {
+        session.long.remove(key);
+    } else if !session.long.contains(key) {
+        session.long.insert(key.to_vec());
+    }
+    if !session.touched.contains(key) {
+        session.touched.insert(key.to_vec());
+    }
     session.dirty = true;
     Ok(())
 }
@@ -3013,10 +3037,10 @@ mod tests {
         Changes, Clocks, Entries, Lifetime, LongKeys, PREFIX, SEAL_DOMAIN, SHORT_FIELD, Saved,
         Store, Whole, backend, cookie, counted, destroy, encoded, fetched, field_of, forgot, issue,
         issued, key_of, load, mint, opened, opened_from, read, read_bytes, regenerated, saved,
-        sealed_into, sealed_key, sent_to, short_lived, sqlite, write,
+        sealed_into, sent_to, short_lived, sqlite, write,
     };
     use crate::cache::redis::Connection;
-    use crate::cache::tests::memory_held;
+    use crate::cache::tests::{memory_held, sealed_key};
     use crate::cache::{Dial, Target};
 
     /// The block that chooses the shared tier, which every case driving it through a member writes.
@@ -3116,6 +3140,53 @@ mod tests {
         let value = encoded(value, "set").expect("the value encodes");
         write(ctx, "set", key, Some(value), Lifetime::Short)
             .expect("a started session takes the value");
+    }
+
+    /// A write keeps the key up to three times, and a read of a sealed value copies its bytes.
+    /// Each copy is asked of the memory limit, and a refused write leaves the session as it was.
+    #[test]
+    fn a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        const LENGTH: usize = 4 << 20;
+        let key = vec![b'k'; LENGTH];
+        let started = |ctx: &mut Ctx, entries: Entries| {
+            let mut session = loaded(entries);
+            session.by_hand = true;
+            ctx.open_session(session);
+        };
+        let past = [
+            (
+                "a write",
+                most_past_the_limit_in(|ctx| {
+                    started(ctx, Entries::new());
+                    let value = encoded(Value::int(1), "set").expect("an integer encodes");
+                    let written = write(ctx, "set", &key, Some(value), Lifetime::Long);
+                    let open = ctx.session().expect("the session stays open");
+                    assert_eq!(
+                        written.is_ok(),
+                        open.dirty,
+                        "a refused write changes nothing"
+                    );
+                    assert_eq!(written.is_ok(), !open.entries.is_empty());
+                }),
+            ),
+            (
+                "a sealed value",
+                most_past_the_limit_in(|ctx| {
+                    let sealed = {
+                        let _bracket = nvs_runtime::budget::Detached::begin();
+                        encoded(Value::bytes(NvsStr::new(&vec![1; LENGTH])), "set")
+                            .expect("bytes encode")
+                    };
+                    started(ctx, Entries::from([(b"token".to_vec(), sealed)]));
+                    drop(read_bytes(ctx, "getSecret", b"token"));
+                }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The integer the session holds under `key`, read as `Core\Session::get` reads it.
@@ -5569,8 +5640,8 @@ mod tests {
             crate::keyring::cipher_at(&newest, slot, "test").expect("the fixture is a key");
 
         let app = crate::cache::application(&ctx).to_vec();
-        let cached = crate::cache::bound(crate::cache::SEAL_DOMAIN, &app, KEY);
-        let sessioned = crate::cache::bound(SEAL_DOMAIN, &app, KEY);
+        let cached = crate::cache::tests::bound(crate::cache::SEAL_DOMAIN, &app, KEY);
+        let sessioned = crate::cache::tests::bound(SEAL_DOMAIN, &app, KEY);
 
         let for_the_cache = crate::crypto::seal_under(&mut ctx, &cipher, &cached, TOKEN, "test")
             .expect("a short value seals");
