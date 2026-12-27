@@ -1734,17 +1734,27 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Run by name and green: `an_array_of_arrays_stops_at_the_ceiling_between_two_growths` (`tests/refusal.rs`), `many_sids_stop_at_the_memory_limit`, `the_bound_values_of_a_statement_stop_at_the_memory_limit` and `the_last_error_is_the_newest_entry_capped_and_checked`.
 - Not run: every other test. These may be red: a test that builds an array under a limit it has already passed and expects the object to be stored, and a cost guard that counts the instructions of a member with a list of objects. The proofs and stamps of the members in the entry may be stale.
 
+**A listing of an SFTP server or a `directory` block, and `Core\Db\Schema::fromArray`, stop at the memory limit.** The first has an entry with a vector. The schema has one without, because no page tells a program to build a schema from a visitor's data.
+
+- **SFTP is confirmed.** On the old code, replies of 20,000 names of one byte went 7.2 MB past the limit. `Reply::Name` (`crates/nvs-ssh/src/sftp.rs`) keeps the bytes of the reply now (`Names`), and `list` reads one name at a time and asks for each (`room_for_item`, `file_transfer/mod.rs`). The test allows 1 MiB past the limit, for the buffers of one message. The real figure was not printed.
+- An SFTP session keeps two flags and not the server's list of extension names, so a pooled connection keeps nothing of it.
+- **The `directory` block and the schema were not shown red.** The test of the block was green on the old code with 5,000 files. It has 8,000 now, and that was not run on the old code. The test of the schema was written with its fix. Both holes are by reading.
+- `listed` (`imap/directory.rs`) asks for its tables. It has no test of a refusal.
+- Run by name and green: the new tests, three older SFTP tests, all of `db::schema`, `imap::directory` and `sftp` of `nvs-ssh`. The test of the block takes about 16 seconds. Clippy is green.
+- Not run: the fuzz target `sftp_message`, whose `Reply` changed its shape, `file_transfer_interop.rs`, `ssh_interop.rs` and every other test.
+- In one run with many other tests, `an_open_past_the_written_max_is_refused_at_the_written_acquire` and `an_open_of_a_silent_server_ends_at_the_written_timeout` were red. Each is green alone. The Backlog has a likely cause for the second one.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**A member that returns an array of objects checks the memory limit for each one.** The check is in the array and not at each member. `executeMany` asks for its lists of sets, and a stored job error is read without a tree of values. It is one commit with a vector.
+**A listing of an SFTP server or a `directory` block, and `Core\Db\Schema::fromArray`, stop at the memory limit.** It is one commit, and SFTP has a vector.
 
-- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The four tests, clippy and `bun nv security-claims --check` are green.
+- The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
-The session before it bounded `Core\Sse::send`, `Core\Reflect::steps` and `Core\Queue::push`. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+The session before it made an array check the limit for each object it stores. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1760,11 +1770,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: objects that a member keeps in a `Vec` or a map before it stores them.** Start at `crates/nvs-stdlib/src/regex.rs:2308`. An array checks the balance for each object it takes from Rust (`may_write`, `crates/nvs-runtime/src/array.rs`). A `Vec<Value>` does not.
-  - Search for `Vec<Value>` and `collect` beside `instance::build`. The fix there is `nvs_runtime::affordable(Some(0), member)?` once per row.
-  - A refused `append` lets the loop go on. It ends at the member's return, or at `cpu_time` where the loop polls. Loops with no poll over a long list were not searched.
+- [ ] **First: what is left of the items kept in a `Vec` or a map before they are stored.** Start at `crates/nvs-stdlib/src/session.rs:1323`. A reader listed these, and nobody doubted or ran them.
+  - The load of a session from Redis puts short-lived fields into a `HashMap` with no ask. The bound of `hash_all` was not read. `session.rs:1799` and `:2672` copy the keys of a session with no ask.
+  - `Writer` (`zip/write.rs:404`) keeps each added name with no ask. An earlier reader called it safe.
+  - The reader found no loop that goes on after a refused `append` with much work per step. It read these by a text search alone: `cldr`, `log`, `net`, `objmap`, `objset`, `storage`, `process`, `router`, `topic`, `validate`, most of `markdown`, `db/{check,mod,open,plan,span,registry,pool,transaction}`, `http/{pool,span,stream}`, `imap/mod` and most of `mail`. It did not open `test/{commands,hooks,records,run}.rs`.
+  - `regex.rs:2308`, `task.rs`, `router.rs`, `cli.rs` and `html/attributes.rs` store through an array or ask, by reading.
 - [ ] **Second: what a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
-  - An SFTP `NAME` reply of 256 KiB may have about 21,800 names, by reading (`Reply::decode`, `crates/nvs-ssh/src/sftp.rs`), each with two `Vec`s and its attributes. By that count it is about 2.5 MB for one reply. The names of the server's extensions stay with a pooled connection. Neither was measured.
   - `attempt_errors` (`queue.rs:1477`) still parses the whole `errors` column into a `serde_json::Value` at each failed attempt.
   - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
   - `limits_of` (`queue.rs`) was judged by reading: the value is quoted in the error. Whether a very long value is accepted as a limit was not checked.

@@ -43,6 +43,35 @@ use super::*;
 /// with the depth too, so this caps what they can cost.
 const DEPTH_LIMIT: usize = 16;
 
+/// The member a refused ask names while an array is read.
+const READING: &str = r"Core\Db\Schema::fromArray";
+
+/// The bytes `node` and everything below it take. It calls itself once per level, which
+/// [`DEPTH_LIMIT`] bounds. **Cost:** one step per node.
+fn node_bytes(node: &nvs_db::schema::Node) -> usize {
+    use nvs_db::schema::Node;
+
+    size_of::<Node>()
+        + match node {
+            Node::Text(text) => text.len(),
+            Node::List(items) => items.iter().map(node_bytes).sum(),
+            Node::Map(pairs) => pairs
+                .iter()
+                .map(|(key, item)| size_of::<String>() + key.len() + node_bytes(item))
+                .sum(),
+            Node::Int(_) | Node::Uint(_) | Node::Float(_) | Node::Bool(_) => 0,
+        }
+}
+
+/// The schema `node` describes, for `member`.
+///
+/// The builders copy each name and each text, and `fromArray` then writes the canonical nodes from
+/// the result. So the ask is for three more copies of `node`.
+fn built(node: &nvs_db::schema::Node, member: &str) -> Result<nvs_db::schema::Schema, Fault> {
+    nvs_runtime::affordable(Some(node_bytes(node).saturating_mul(3)), READING)?;
+    nvs_db::schema::Schema::from_array(node).map_err(|why| refused(member, &why))
+}
+
 /// One Novis value as a node of the canonical form.
 ///
 /// The vocabulary's own leaves and nothing else: a `decimal`, a `bytes`, an
@@ -74,8 +103,12 @@ fn node_of(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::Node,
         // rather than lossily rendered into a name nobody wrote.
         Some(Tag::Str) => value
             .as_text()
-            .map(|text| Node::Text(text.to_owned()))
-            .ok_or_else(|| refused("a string that is not UTF-8")),
+            .ok_or_else(|| refused("a string that is not UTF-8"))
+            .and_then(|text| {
+                // Many entries may share one string, and each gets a copy of its own here.
+                nvs_runtime::affordable(Some(text.len()), READING)?;
+                Ok(Node::Text(text.to_owned()))
+            }),
         Some(Tag::Array) => array_node(value, at, depth),
         Some(Tag::Decimal) => Err(refused(
             "a `decimal`. Write an exact default as its digits in a string",
@@ -118,34 +151,41 @@ fn array_node(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::No
     let positioned = (0..source.count())
         .all(|index| i64::try_from(index).is_ok_and(|at| source.get_index(at).is_some()));
     if positioned {
+        nvs_runtime::affordable(source.count().checked_mul(size_of::<Node>()), READING)?;
         let mut items = Vec::with_capacity(source.count());
         for index in 0..source.count() {
             let element = i64::try_from(index)
                 .ok()
                 .and_then(|position| source.get_index(position))
                 .expect("every position is there, which is what `positioned` just asked");
+            // The path of the entry, whose buffer doubles as it grows.
+            nvs_runtime::affordable(Some(at.len().saturating_mul(3)), READING)?;
             items.push(node_of(element, &format!("{at}[{index}]"), depth + 1)?);
         }
         return Ok(Node::List(items));
     }
-    // Insertion order on both walks — `keys` is the array's own order and so is
-    // the slot cursor — which is what makes zipping them the pairing rather
-    // than a lookup per key. Key order is data here (`rule:core-classes/schema-is-a-value`), so nothing sorts.
-    let keys = source.keys();
-    let mut pairs = Vec::with_capacity(keys.len());
+    // The slots are in insertion order. Key order is data here
+    // (`rule:core-classes/schema-is-a-value`), so nothing sorts.
+    nvs_runtime::affordable(
+        source.count().checked_mul(size_of::<(String, Node)>()),
+        READING,
+    )?;
+    let mut pairs = Vec::with_capacity(source.count());
     let mut from = 0usize;
-    for key in keys {
-        let slot = source
-            .next_slot(from)
-            .expect("one live slot per key the array just listed");
+    while let Some(slot) = source.next_slot(from) {
         from = slot + 1;
+        let key = match source.slot_key(slot) {
+            Some(nvs_runtime::SlotKey::Str(key)) => key,
+            Some(nvs_runtime::SlotKey::Index(index)) => NvsStr::new(index.to_string().as_bytes()),
+            None => continue,
+        };
         let element = source
             .value_at(slot)
             .expect("next_slot only names live entries");
         // The key, and the path with it, whose buffer doubles as it grows.
         let copied = at.len().saturating_add(key.len()).saturating_mul(4);
-        nvs_runtime::affordable(Some(copied), "Core\\Db\\Schema::fromArray")?;
-        let key = String::from_utf8_lossy(&key).into_owned();
+        nvs_runtime::affordable(Some(copied), READING)?;
+        let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
         let node = node_of(element, &format!("{at}[\"{key}\"]"), depth + 1)?;
         pairs.push((key, node));
     }
@@ -208,8 +248,7 @@ nvs_runtime::nvs_helper! {
     /// this member has no rule of its own to disagree with them about.
     fn nvs_core_db_schema_from_array(_ctx, args: [1]) {
         let node = node_of(args[0], "the array", 0)?;
-        let schema = nvs_db::schema::Schema::from_array(&node)
-            .map_err(|why| refused("fromArray", &why))?;
+        let schema = built(&node, "fromArray")?;
         Ok(crate::instance::build(&SCHEMA, [value_of(&schema.to_array())]))
     }
 }
@@ -252,7 +291,7 @@ fn schema_of(receiver: Value, member: &str) -> Result<nvs_db::schema::Schema, Fa
         "the schema",
         0,
     )?;
-    nvs_db::schema::Schema::from_array(&node).map_err(|why| refused(member, &why))
+    built(&node, member)
 }
 
 /// One catalog read, as the rows `Core\Db::query` would have answered.
@@ -746,6 +785,38 @@ mod tests {
     use super::*;
 
     use nvs_runtime::{Ctx, OutputSink};
+
+    /// The entries of an array may share one string, and the form copies it for each. So a small
+    /// array may describe many megabytes, and the copies stop at the memory limit.
+    // covers: Core\Db\Schema::fromArray
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn an_array_that_repeats_a_long_text_stops_at_the_memory_limit() {
+        let long = OwnedValue::text(&"a".repeat(100_000));
+        let mut list = NvsArray::new();
+        let mut map = NvsArray::new();
+        for index in 0..500 {
+            list.append(long.clone().into_raw());
+            map.set(
+                NvsStr::new(format!("k{index}").as_bytes()),
+                long.clone().into_raw(),
+            );
+        }
+        let short = NvsArray::new();
+        let mut empty = NvsArray::new();
+        let nothing = OwnedValue::from(short);
+        for _ in 0..200_000 {
+            empty.append(nothing.clone().into_raw());
+        }
+        for (what, given) in [("list", list), ("map", map), ("empty", empty)] {
+            let given = OwnedValue::from(given);
+            let past = crate::tests::limit::most_past_the_limit(
+                nvs_core_db_schema_from_array::HELPER,
+                &[given.get()],
+            );
+            assert!(past < 256 << 10, "{what}: {past} bytes past the limit");
+        }
+    }
 
     /// What a refusal said, for a case that asserts a message rather than a
     /// class. [`Fault`] carries its own text and answers no accessor for it, so

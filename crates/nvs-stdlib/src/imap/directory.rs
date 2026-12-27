@@ -309,7 +309,11 @@ fn uids(ctx: &Ctx, dir: &Path, member: &str) -> Result<Vec<u32>, Fault> {
 fn listed(ctx: &Ctx, dir: &Path, member: &str) -> Result<Vec<(u32, bool)>, Fault> {
     let mut messages: Vec<u32> = Vec::new();
     let mut flagged: std::collections::HashSet<u32> = std::collections::HashSet::new();
-    for entry in capability::read_dir(ctx, dir, member)? {
+    let entries = capability::read_dir(ctx, dir, member)?;
+    // The two tables and the result, each at the moment it has just doubled. Anyone who can send a
+    // mail makes the folder longer.
+    nvs_runtime::affordable(entries.len().checked_mul(32), member)?;
+    for entry in entries {
         let name = entry.name.to_string_lossy();
         if let Some(uid) = name
             .strip_suffix(".flags")

@@ -20,15 +20,15 @@ use crate::Error;
 use crate::sftp::{
     Attrs, FSYNC, FXP_CLOSE, FXP_EXTENDED, FXP_FSTAT, FXP_INIT, FXP_LSTAT, FXP_MKDIR, FXP_OPEN,
     FXP_OPENDIR, FXP_READ, FXP_READDIR, FXP_REALPATH, FXP_REMOVE, FXP_RENAME, FXP_RMDIR,
-    FXP_SETSTAT, FXP_STAT, FXP_VERSION, FXP_WRITE, Framer, MAX_MESSAGE, Name, POSIX_RENAME, Reply,
-    TYPE_DIRECTORY, TYPE_FILE, TYPE_LINK, framed, open, status,
+    FXP_SETSTAT, FXP_STAT, FXP_VERSION, FXP_WRITE, Framer, MAX_MESSAGE, Name, Names, POSIX_RENAME,
+    Reply, TYPE_DIRECTORY, TYPE_FILE, TYPE_LINK, framed, open, status,
 };
 use crate::wire::{Reader, Writer};
 
 enum Handle {
     File(File),
     /// A folder's names, and how many more `SSH_FXP_READDIR` requests give them.
-    Folder(Vec<Name>, usize),
+    Folder(Names, usize),
 }
 
 /// An SFTP server over the folder `root`.
@@ -40,6 +40,8 @@ pub struct SftpServer {
     posix_rename: bool,
     /// How many times a listing gives the names of its folder.
     listed: usize,
+    /// How many names of one byte a listing has, in place of its folder's own.
+    short_names: Option<usize>,
     requests: HashMap<u8, usize>,
 }
 
@@ -62,6 +64,7 @@ impl SftpServer {
             next_handle: 0,
             posix_rename: true,
             listed: 1,
+            short_names: None,
             requests: HashMap::new(),
         }
     }
@@ -78,6 +81,14 @@ impl SftpServer {
     #[must_use]
     pub fn with_repeated_names(mut self, times: usize) -> Self {
         self.listed = times;
+        self
+    }
+
+    /// The same server with listings of `count` names of one byte and no attributes, for the most
+    /// names a reply can have.
+    #[must_use]
+    pub fn with_short_names(mut self, count: usize) -> Self {
+        self.short_names = Some(count);
         self
     }
 
@@ -228,9 +239,21 @@ impl SftpServer {
                 let Some(path) = self.local(r.string()?) else {
                     return Ok(denied());
                 };
-                match names_in(&path) {
+                let names = match self.short_names {
+                    Some(count) => Ok(vec![
+                        Name {
+                            filename: b"a".to_vec(),
+                            longname: Vec::new(),
+                            attrs: Attrs::default(),
+                        };
+                        count
+                    ]),
+                    None => names_in(&path),
+                };
+                match names {
                     Ok(names) => {
-                        Reply::Handle(self.file_handle(Handle::Folder(names, self.listed)))
+                        let folder = Handle::Folder(Names::of(&names), self.listed);
+                        Reply::Handle(self.file_handle(folder))
                     }
                     Err(err) => failed(&err),
                 }
@@ -262,11 +285,11 @@ impl SftpServer {
                     }
                 }
                 let real = format!("/{}", parts.join("/"));
-                Reply::Name(vec![Name {
+                Reply::Name(Names::of(&[Name {
                     filename: real.clone().into_bytes(),
                     longname: real.into_bytes(),
                     attrs: Attrs::default(),
-                }])
+                }]))
             }
             FXP_RENAME => {
                 let (Some(from), Some(to)) = (self.local(r.string()?), self.local(r.string()?))

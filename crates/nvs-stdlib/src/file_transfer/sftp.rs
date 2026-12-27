@@ -727,8 +727,8 @@ impl Transport for Sftp {
         wire.call(&Request::Stat(b"."), member).map(drop)
     }
 
-    /// Each reply's names are checked against the request's memory limit as they arrive
-    /// ([`super::listing_fits`]). A listing stopped there closes its handle, and its fault is the
+    /// Each name is checked against the request's memory limit before it is kept
+    /// ([`super::room_for_item`]). A listing stopped there closes its handle, and its fault is the
     /// limit's `FATAL`.
     fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         self.with(ctx, member, |wire, remote| {
@@ -740,14 +740,17 @@ impl Transport for Sftp {
             let listed = loop {
                 match wire.call(&Request::Readdir(&handle), member) {
                     Ok(Reply::Name(names)) => {
-                        for name in names {
-                            if name.filename == b"." || name.filename == b".." {
-                                continue;
-                            }
-                            let text = String::from_utf8_lossy(&name.filename).into_owned();
-                            items.push(item_of(text, &name.attrs));
-                        }
-                        if let Err(full) = super::listing_fits(member) {
+                        let kept = names
+                            .iter()
+                            .filter(|(name, _)| *name != b"." && *name != b"..")
+                            .try_for_each(|(name, attrs)| {
+                                // A byte that is no UTF-8 becomes three.
+                                super::room_for_item(&items, name.len() * 3, member)?;
+                                let text = String::from_utf8_lossy(name).into_owned();
+                                items.push(item_of(text, &attrs));
+                                Ok(())
+                            });
+                        if let Err(full) = kept {
                             break Err(full);
                         }
                     }

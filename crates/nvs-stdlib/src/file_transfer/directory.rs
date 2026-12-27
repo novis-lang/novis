@@ -134,8 +134,11 @@ impl Transport for Directory {
     fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         let at = self.at(folder, member)?;
         let names = nvs_runtime::capability::read_dir(ctx, &at, member)?;
+        nvs_runtime::affordable(names.len().checked_mul(size_of::<Item>()), member)?;
         let mut items = Vec::with_capacity(names.len());
         for entry in names {
+            // A name that is no UTF-8 may grow threefold.
+            super::room_for_item(&items, entry.name.len().saturating_mul(3), member)?;
             if entry.kind == nvs_runtime::capability::Kind::Link {
                 items.push(link_item(entry.name.to_string_lossy().into_owned()));
                 continue;

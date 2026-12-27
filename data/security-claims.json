@@ -14008,6 +14008,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/schema.rs",
+      "path": "each text, key and node that reading a schema array copies is counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/schema.rs::an_array_that_repeats_a_long_text_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/debug.rs",
       "path": "the HTML of a dump, and the blocks kept for the end of the page, are counted against the memory limit before they grow",
       "state": "guarded",
@@ -14026,6 +14035,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/directory.rs",
+      "path": "the items of a listing of a `directory` block are counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/mod.rs::a_listing_of_a_directory_block_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
       "path": "a reply of an FTP server is cut before a message copies it",
       "state": "guarded",
@@ -14040,6 +14058,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/file_transfer/mod.rs::a_path_over_the_longest_one_is_refused_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/sftp.rs",
+      "path": "each name of an SFTP listing is read and counted against the memory limit before it is kept",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ssh/src/sftp.rs::the_names_of_a_reply_are_read_one_at_a_time",
+        "test:crates/nvs-stdlib/src/file_transfer/sftp/tests.rs::a_reply_of_many_short_names_stops_at_the_memory_limit"
       ]
     },
     {

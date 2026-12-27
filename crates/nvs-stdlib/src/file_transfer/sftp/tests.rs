@@ -473,6 +473,37 @@ fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
     assert_eq!(served.open_handles(), 0);
 }
 
+/// One reply may have about 20,000 names of one byte. Each is read and kept only once the request
+/// can afford it, so a listing does not pass the limit by what one reply decodes to.
+// covers: Core\FileTransfer\Connection::list
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_reply_of_many_short_names_stops_at_the_memory_limit() {
+    let mut most = 0;
+    for limit in (1..=8).map(|step: usize| step << 19) {
+        let (_dir, root) = scratch("short-names");
+        let (address, thread) = serve_each(1, move || {
+            SftpServer::new(&root)
+                .with_repeated_names(20)
+                .with_short_names(20_000)
+        });
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_memory_limit(limit);
+        let mut sftp = Sftp::over(&ctx, server(address), MEMBER).expect("the connection opens");
+        let read = sftp.list(&mut ctx, "", MEMBER).map(drop);
+        let fault = read.expect_err("a listing past the limit was read whole");
+        assert!(said(&fault).contains("memory limit"), "{fault:?}");
+        most = most.max(ctx.memory_peak().saturating_sub(limit));
+        drop(sftp);
+        drop(ctx);
+        drop(thread.join());
+    }
+    assert!(most < 1 << 20, "{most} bytes past the limit");
+}
+
 /// What one SFTP connection and one transfer hold, on the thread that holds them.
 #[cfg_attr(
     miri,

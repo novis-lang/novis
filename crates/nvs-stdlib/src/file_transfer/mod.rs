@@ -1489,6 +1489,18 @@ fn listing_fits(member: &str) -> Result<(), Fault> {
     Ok(())
 }
 
+/// Asks the request's memory limit for one more item in `items`, whose name has at most `name`
+/// bytes. **Cost:** one comparison per item.
+fn room_for_item(items: &Vec<Item>, name: usize, member: &str) -> Result<(), Fault> {
+    let slots = if items.len() < items.capacity() {
+        0
+    } else {
+        // The new block of a full list, which doubles.
+        items.len().max(4).saturating_mul(2 * size_of::<Item>())
+    };
+    nvs_runtime::affordable(Some(slots.saturating_add(name)), member).map(drop)
+}
+
 /// Whether `name` can be the name of one item in a folder. The server chose it, and a walk joins it
 /// to its folder's path, so a name with a `/` or a `..` would leave that folder.
 fn is_item_name(name: &str) -> bool {
@@ -2173,6 +2185,28 @@ mod tests {
         let long = "\u{1}".repeat(4 << 20);
         let past = crate::tests::limit::most_past_the_limit_in(|_| {
             assert!(judge(&long, false, "member").is_err());
+        });
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
+    /// The door asks for the names of a folder as it reads them, and the listing asks for the
+    /// items it builds from them.
+    // covers: Core\FileTransfer\Connection::list
+    #[test]
+    #[cfg_attr(miri, ignore = "it makes thousands of files")]
+    fn a_listing_of_a_directory_block_stops_at_the_memory_limit() {
+        use super::Transport as _;
+
+        let dir = nvs_repo::scratch("directory-block-listing");
+        for number in 0..8000 {
+            std::fs::write(dir.path().join(format!("{number:0120}")), b"").expect("a file");
+        }
+        let config = crate::tests::granting("[capabilities.fs]\nread = true\nwrite = []\n");
+        let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+            let root = dir.path().to_path_buf();
+            let opened = super::directory::Directory::open(ctx, root, "local", "member");
+            let mut folder = opened.expect("the folder is granted");
+            drop(folder.list(ctx, "", "member"));
         });
         assert!(past < 256 << 10, "bytes past the limit: {past}");
     }

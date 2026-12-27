@@ -181,6 +181,11 @@ impl<'a> Reader<'a> {
         Ok(&bytes[start..])
     }
 
+    /// The number of bytes not yet read.
+    pub(crate) fn left(&self) -> usize {
+        self.bytes.len()
+    }
+
     pub(crate) fn is_empty(&self) -> bool {
         self.bytes.is_empty()
     }

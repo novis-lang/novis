@@ -5,6 +5,23 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\FileTransfer\\Connection::list",
+        "Core\\FileTransfer\\Connection::walk"
+      ],
+      "text": "A listing from an SFTP server now checks the `memory` limit for each name. Before, it checked only after each reply. A reply with many short names could use about 7 MB more than the limit. A listing of a `directory` block now checks the limit too."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Db\\Schema::fromArray"
+      ],
+      "text": "`Core\\Db\\Schema::fromArray` now checks the `memory` limit before it copies the array. Before, an array that contained the same long string many times could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Ldap\\Entry::sids",
         "Core\\Db\\Connection::executeMany",
         "Core\\Queue::jobs"

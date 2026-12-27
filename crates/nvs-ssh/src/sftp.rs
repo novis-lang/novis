@@ -44,6 +44,9 @@ pub const POSIX_RENAME: &str = "posix-rename@openssh.com";
 /// `fsync@openssh.com`: the server writes an open file to its disk before it replies.
 pub const FSYNC: &str = "fsync@openssh.com";
 
+/// The extensions a session remembers.
+const EXTENSIONS: [&str; 2] = [POSIX_RENAME, FSYNC];
+
 pub(crate) const FXP_INIT: u8 = 1;
 pub(crate) const FXP_VERSION: u8 = 2;
 pub(crate) const FXP_OPEN: u8 = 3;
@@ -361,7 +364,7 @@ pub(crate) fn framed(mut message: Vec<u8>) -> Vec<u8> {
     message
 }
 
-/// One name of an `SSH_FXP_NAME` reply.
+/// One name of an `SSH_FXP_NAME` reply, as a server writes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Name {
     /// The name, without its folder, as the server sent it.
@@ -370,6 +373,62 @@ pub struct Name {
     pub longname: Vec<u8>,
     /// Its attributes.
     pub attrs: Attrs,
+}
+
+/// The names of an `SSH_FXP_NAME` reply, kept as the bytes the server sent.
+///
+/// A name with no attributes takes 12 bytes on the wire and several times that once it is read. So
+/// [`Names::iter`] reads one at a time, and the caller decides what it keeps. Every name was read
+/// once as the reply arrived, so a malformed one already ended the session.
+///
+/// **What it spends:** the bytes of the reply, at most [`MAX_MESSAGE`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Names {
+    count: u32,
+    bytes: Vec<u8>,
+}
+
+impl Names {
+    /// The reply that carries `names`. The test server writes its listings with this.
+    pub fn of(names: &[Name]) -> Self {
+        let mut w = Writer::new();
+        for name in names {
+            w.string(&name.filename).string(&name.longname);
+            name.attrs.encode(&mut w);
+        }
+        Self {
+            count: u32::try_from(names.len()).unwrap_or(u32::MAX),
+            bytes: w.0,
+        }
+    }
+
+    /// Reads the count and checks every name after it, and copies their bytes once.
+    fn decode(r: &mut Reader<'_>) -> Result<Self, Error> {
+        let count = r.uint32()?;
+        let all = r.rest();
+        let mut each = Reader::new(all);
+        for _ in 0..count {
+            Self::next(&mut each)?;
+        }
+        Ok(Self {
+            count,
+            bytes: all[..all.len() - each.left()].to_vec(),
+        })
+    }
+
+    /// The next name without its folder, and its attributes. The `ls -l` line between the two is
+    /// passed over, because no caller should parse it.
+    fn next<'a>(r: &mut Reader<'a>) -> Result<(&'a [u8], Attrs), Error> {
+        let filename = r.string()?;
+        r.string()?;
+        Ok((filename, Attrs::decode(r)?))
+    }
+
+    /// Each name without its folder, as the server sent it, with its attributes.
+    pub fn iter(&self) -> impl Iterator<Item = (&[u8], Attrs)> {
+        let mut r = Reader::new(&self.bytes);
+        (0..self.count).map_while(move |_| Self::next(&mut r).ok())
+    }
 }
 
 /// One reply the server sent.
@@ -387,7 +446,7 @@ pub enum Reply {
     /// `SSH_FXP_DATA`: the bytes of a read.
     Data(Vec<u8>),
     /// `SSH_FXP_NAME`: names of a folder, or a real path.
-    Name(Vec<Name>),
+    Name(Names),
     /// `SSH_FXP_ATTRS`: the attributes of a path or handle.
     Attrs(Attrs),
     /// `SSH_FXP_EXTENDED_REPLY`: the data of an extension's reply.
@@ -417,11 +476,8 @@ impl Reply {
             Self::Name(names) => {
                 w.byte(FXP_NAME)
                     .uint32(id)
-                    .uint32(u32::try_from(names.len()).unwrap_or(u32::MAX));
-                for name in names {
-                    w.string(&name.filename).string(&name.longname);
-                    name.attrs.encode(&mut w);
-                }
+                    .uint32(names.count)
+                    .raw(&names.bytes);
             }
             Self::Attrs(attrs) => {
                 w.byte(FXP_ATTRS).uint32(id);
@@ -450,21 +506,7 @@ impl Reply {
             }
             FXP_HANDLE => Self::Handle(r.string()?.to_vec()),
             FXP_DATA => Self::Data(r.string()?.to_vec()),
-            FXP_NAME => {
-                let count = r.uint32()?;
-                let mut names = Vec::new();
-                for _ in 0..count {
-                    let filename = r.string()?.to_vec();
-                    let longname = r.string()?.to_vec();
-                    let attrs = Attrs::decode(&mut r)?;
-                    names.push(Name {
-                        filename,
-                        longname,
-                        attrs,
-                    });
-                }
-                Self::Name(names)
-            }
+            FXP_NAME => Self::Name(Names::decode(&mut r)?),
             FXP_ATTRS => Self::Attrs(Attrs::decode(&mut r)?),
             FXP_EXTENDED_REPLY => Self::Extended(r.rest().to_vec()),
             other => {
@@ -539,9 +581,10 @@ impl Framer {
 #[derive(Debug, Default)]
 pub struct Session {
     framer: Framer,
-    /// The names of the server's extensions, once its `SSH_FXP_VERSION` arrived. Its version is
-    /// always [`VERSION`]: any other is refused.
-    extensions: Option<Vec<String>>,
+    /// Which of [`EXTENSIONS`] the server named, once its `SSH_FXP_VERSION` arrived. Any other
+    /// name is passed over, because the session may stay in a pool. The version is always
+    /// [`VERSION`]: any other is refused.
+    extensions: Option<[bool; EXTENSIONS.len()]>,
     next_id: u32,
     /// The requests sent that have no reply yet.
     waiting: HashSet<u32>,
@@ -566,11 +609,15 @@ impl Session {
         self.extensions.is_some()
     }
 
-    /// Whether the server named `extension` in its `SSH_FXP_VERSION`.
+    /// Whether `extension` is one of [`EXTENSIONS`] and the server named it in its
+    /// `SSH_FXP_VERSION`.
     pub fn has_extension(&self, extension: &str) -> bool {
-        self.extensions
-            .as_ref()
-            .is_some_and(|list| list.iter().any(|name| name == extension))
+        self.extensions.is_some_and(|named| {
+            EXTENSIONS
+                .iter()
+                .zip(named)
+                .any(|(known, named)| named && *known == extension)
+        })
     }
 
     /// The bytes of `request` and the id its reply will name.
@@ -628,10 +675,13 @@ impl Session {
                 "the SFTP server speaks version {version}, and this client speaks {VERSION}"
             )));
         }
-        let mut extensions = Vec::new();
+        let mut extensions = [false; EXTENSIONS.len()];
         while !r.is_empty() {
-            extensions.push(String::from_utf8_lossy(r.string()?).into_owned());
+            let name = r.string()?;
             r.string()?;
+            for (known, named) in EXTENSIONS.iter().zip(&mut extensions) {
+                *named |= known.as_bytes() == name;
+            }
         }
         self.extensions = Some(extensions);
         Ok(())
@@ -645,7 +695,9 @@ impl Session {
 
 #[cfg(test)]
 mod tests {
-    use super::{Attrs, FXP_VERSION, Framer, MAX_MESSAGE, Reply, Request, Session, framed, open};
+    use super::{
+        Attrs, FXP_VERSION, Framer, MAX_MESSAGE, Name, Names, Reply, Request, Session, framed, open,
+    };
     use crate::wire::Writer;
 
     fn version(extensions: &[&str]) -> Vec<u8> {
@@ -691,6 +743,45 @@ mod tests {
         assert!(matches!(reply, Reply::Attrs(Attrs { size: Some(5), .. })));
         assert_eq!(session.next_reply().unwrap().0, second);
         assert_eq!(session.in_flight(), 0);
+    }
+
+    /// A listing reply gives each name with its attributes, and one that ends inside a name is
+    /// refused as it arrives.
+    #[test]
+    fn the_names_of_a_reply_are_read_one_at_a_time() {
+        let sized = Attrs {
+            size: Some(5),
+            ..Attrs::default()
+        };
+        let names = Names::of(&[
+            Name {
+                filename: b"a".to_vec(),
+                longname: b"-rw a".to_vec(),
+                attrs: sized.clone(),
+            },
+            Name {
+                filename: Vec::new(),
+                longname: Vec::new(),
+                attrs: Attrs::default(),
+            },
+        ]);
+        let mut session = ready();
+        let (id, _) = session.request(&Request::Readdir(b"h"));
+        session
+            .feed(&Reply::Name(names.clone()).encode(id))
+            .unwrap();
+        let (_, reply) = session.next_reply().unwrap();
+        let Reply::Name(read) = reply else {
+            panic!("not a listing: {reply:?}");
+        };
+        assert_eq!(read, names);
+        let read: Vec<_> = read.iter().collect();
+        assert_eq!(read, [(&b"a"[..], sized), (&b""[..], Attrs::default())]);
+
+        let mut cut = names;
+        cut.count += 1;
+        let (id, _) = session.request(&Request::Readdir(b"h"));
+        assert!(session.feed(&Reply::Name(cut).encode(id)).is_err());
     }
 
     #[test]
