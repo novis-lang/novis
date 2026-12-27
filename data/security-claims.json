@@ -13632,6 +13632,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-cli/src/extensions.rs",
+      "path": "each copy of an argument that crosses into an extension is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::an_argument_that_crosses_stops_at_the_memory_limit",
+        "test:crates/nvs-ext/tests/convert.rs::a_text_and_a_key_larger_than_the_memory_left_are_refused_before_they_are_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/blocking.rs",
       "path": "name lookups that run on after their request are bounded",
       "state": "guarded",

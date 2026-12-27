@@ -2,6 +2,16 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:cli/nvs-ext-new-and-nvs-ext-build",
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "A call of an extension now checks the `memory` limit before it copies each argument. Before, an array with one long text from a visitor in many entries could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Random::sample",
         "Core\\Random::shuffle",

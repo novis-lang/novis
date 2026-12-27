@@ -1117,6 +1117,60 @@ impl Budget for Lends {
     }
 }
 
+/// A text and a key are copied for the guest that reads them, so each read is asked of the memory
+/// the request has left.
+#[test]
+fn a_text_and_a_key_larger_than_the_memory_left_are_refused_before_they_are_copied() {
+    let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Whole", "interface": "shop:whole/api",
+      "methods": [{"name": "whole", "params": [{"name": "value", "type": "mixed"}], "returns": "uint"}]}"#;
+    let long = "a".repeat(4 << 20);
+    let text = WHOLE
+        .replace("as-bytes", "as-string")
+        .replace("(option (list u8))", "(option string)");
+    let key = WHOLE
+        .replace("as-bytes", "key")
+        .replace(
+            "(func (param \"self\" (borrow $value)) (result (option (list u8))))",
+            "(func (param \"self\" (borrow $value)) (param \"index\" u64) (result (option (own $value))))",
+        )
+        .replace(
+            "(func $key (param i32 i32))",
+            "(func $key (param i32 i64 i32))",
+        )
+        .replace(
+            "(call $key (local.get $v) (i32.const 64))",
+            "(call $key (local.get $v) (i64.const 0) (i32.const 64))",
+        );
+    let host = host();
+    for (guest, value) in [
+        (text, Value::String(long.clone())),
+        (key, Value::Array(vec![(Key::String(long), Value::Int(1))])),
+    ] {
+        let component = wat::parse_str(&guest).expect("the test component compiles");
+        let bytes = append_section(component, MANIFEST, manifest.as_bytes());
+        let entry = Entry {
+            path: PathBuf::from("whole.nvsx"),
+            sha256: pin(&bytes),
+            memory: None,
+            grants: nvs_config::extension::Granted::default(),
+        };
+        let extension = Loader::new(host.engine())
+            .load_bytes(&entry, &bytes)
+            .expect("the guest loads");
+        let budget = Arc::new(Lends {
+            meter: Meter::new(Duration::from_secs(30), Some(1 << 20)),
+            reads: Mutex::default(),
+        });
+        let request = host.request(budget as Arc<dyn Budget>);
+        let failure = block_on(request.call_values(&extension, "whole", vec![value]))
+            .expect_err("4 MiB is past what is left");
+        assert!(
+            matches!(failure, Failure::Limit(nvs_ext::call::Limit::Memory)),
+            "the guest reaches the memory limit: {failure:?}"
+        );
+    }
+}
+
 #[test]
 fn a_whole_lent_source_larger_than_the_memory_left_is_refused_before_it_is_read() {
     let host = host();

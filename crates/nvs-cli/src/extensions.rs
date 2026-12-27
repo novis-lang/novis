@@ -1129,8 +1129,13 @@ impl nvs_runtime::extension::Extensions for Calls {
             } else {
                 None
             };
-            crossing.push(lending.unwrap_or_else(|| crossed(*arg)).map_err(refused)?);
+            crossing.push(match lending {
+                Some(lent) => lent.map_err(refused)?,
+                None => crossed(*arg, &refused)?,
+            });
         }
+        // The guest's form of each list is made beside the list here, before the call asks again.
+        nvs_runtime::affordable(Some(crossing.iter().map(lowered).sum()), CROSSING)?;
         let mut args = crossing;
         let in_force = ctx
             .config()
@@ -1250,8 +1255,8 @@ fn has_source(ty: &NovisType) -> bool {
 /// read whole (`rule:core-api/a-member-takes-the-source-the-program-holds`). A built-in component
 /// parses one whole buffer, so a file, a part or a body stream crosses as the `bytes` it holds.
 /// A file is read from its start and keeps its position. A part or a body stream is held on the
-/// request until the walk advances. The read stops at the request's memory limit. Every value with
-/// no source in its type crosses as [`crossed`] gives it.
+/// request until the walk advances. The read and each copy stop at the request's memory limit.
+/// Every value with no source in its type crosses as [`crossed`] gives it.
 ///
 /// **What it spends:** the source's size twice while the call runs, once in the copy that crosses
 /// and once in the guest; a part or a body stream also holds its own bytes until the walk advances.
@@ -1262,11 +1267,21 @@ fn read_sources(
     refused: &dyn Fn(String) -> Fault,
 ) -> Result<Crossed, Fault> {
     if !has_source(ty) || value.tag() == Some(Tag::Null) {
-        return crossed(value).map_err(refused);
+        return crossed(value, refused);
     }
     match ty {
         NovisType::Source => {
+            // The copy that crosses and the guest's own copy are both alive while the call
+            // runs, so the request must afford the size twice before anything is read.
+            let afford_twice = |size: u64| {
+                nvs_runtime::affordable(
+                    size.checked_mul(2)
+                        .and_then(|twice| usize::try_from(twice).ok()),
+                    "a component reading a `Core\\Bytes::Source`",
+                )
+            };
             if let Some(bytes) = value.as_bytes() {
+                afford_twice(u64::try_from(bytes.len()).unwrap_or(u64::MAX))?;
                 return Ok(Crossed::Bytes(bytes.to_vec()));
             }
             let Some(size) = nvs_stdlib::extension_source_size(ctx, value) else {
@@ -1275,13 +1290,7 @@ fn read_sources(
                 ));
             };
             let size = size?;
-            // The copy that crosses and the guest's own copy are both alive while the call
-            // runs, so the request must afford the size twice before anything is read.
-            nvs_runtime::affordable(
-                size.checked_mul(2)
-                    .and_then(|twice| usize::try_from(twice).ok()),
-                "a component reading a `Core\\Bytes::Source`",
-            )?;
+            afford_twice(size)?;
             Ok(Crossed::Bytes(nvs_stdlib::extension_source_range(
                 ctx, value, 0, size,
             )?))
@@ -1291,12 +1300,12 @@ fn read_sources(
             let array = value
                 .as_array()
                 .ok_or_else(|| refused("a list that is not an array".to_owned()))?;
-            let mut entries = Vec::with_capacity(array.count());
+            let mut entries = room_for(array.count())?;
             let mut from = 0;
             while let Some(slot) = array.next_slot(from) {
                 let key = match array.slot_key(slot) {
                     Some(SlotKey::Index(index)) => Key::Int(index),
-                    Some(SlotKey::Str(key)) => key_of(key.as_bytes()).map_err(refused)?,
+                    Some(SlotKey::Str(key)) => key_of(key.as_bytes(), refused)?,
                     None => return Err(refused("an array entry with no key".to_owned())),
                 };
                 let element = array
@@ -1316,13 +1325,13 @@ fn read_sources(
                 let field_ty = field_type(ty, &name);
                 let crossed_field = match field_ty {
                     Some(field_ty) => read_sources(ctx, field, field_ty, refused)?,
-                    None => crossed(field).map_err(refused)?,
+                    None => crossed(field, refused)?,
                 };
                 entries.push((Key::String(name), crossed_field));
             }
             Ok(Crossed::Array(entries))
         }
-        _ => crossed(value).map_err(refused),
+        _ => crossed(value, refused),
     }
 }
 
@@ -1350,28 +1359,68 @@ fn fault_text(fault: Fault) -> String {
     }
 }
 
-/// `value` as it crosses into a guest.
-fn crossed(value: Value) -> Result<Crossed, String> {
+/// What asks the request's memory limit for a copy that crosses.
+const CROSSING: &str = "a value that crosses into an extension";
+
+/// An empty list with room for `count` entries that cross, asked of the request's memory limit.
+fn room_for(count: usize) -> Result<Vec<(Key, Crossed)>, Fault> {
+    nvs_runtime::affordable(count.checked_mul(size_of::<(Key, Crossed)>()), CROSSING)?;
+    Ok(Vec::with_capacity(count))
+}
+
+/// The most bytes the lists of `value` take in the form a guest is given, beside `value` itself.
+/// An entry with a key is a pair of two values in a list of its own, so it is three values. The
+/// texts move and take nothing.
+fn lowered(value: &Crossed) -> usize {
+    let Crossed::Array(entries) = value else {
+        return 0;
+    };
+    let own = entries
+        .len()
+        .saturating_mul(3 * size_of::<wasmtime::component::Val>());
+    entries
+        .iter()
+        .fold(own, |sum, (_, entry)| sum.saturating_add(lowered(entry)))
+}
+
+/// `value` as it crosses into a guest, with each copy asked of the request's memory limit before
+/// it is made. One text in many entries is one copy per entry. A value that does not cross is the
+/// fault `refused` makes of the reason.
+///
+/// An object's fields are small copies its class makes, so the limit is asked after each object.
+fn crossed(value: Value, refused: &dyn Fn(String) -> Fault) -> Result<Crossed, Fault> {
     Ok(match value.tag() {
         Some(Tag::Null) => Crossed::Null,
         Some(Tag::Bool) => Crossed::Bool(value.as_bool().unwrap_or_default()),
         Some(Tag::Int) => Crossed::Int(value.as_int().unwrap_or_default()),
         Some(Tag::Uint) => Crossed::Uint(value.as_uint().unwrap_or_default()),
         Some(Tag::Float) => Crossed::Float(value.as_float().unwrap_or_default()),
-        Some(Tag::Str) => Crossed::String(value.as_text().unwrap_or_default().to_owned()),
-        Some(Tag::Bytes) => Crossed::Bytes(value.as_bytes().unwrap_or_default().to_vec()),
+        Some(Tag::Str) => {
+            let text = value.as_text().unwrap_or_default();
+            nvs_runtime::affordable(Some(text.len()), CROSSING)?;
+            Crossed::String(text.to_owned())
+        }
+        Some(Tag::Bytes) => {
+            let bytes = value.as_bytes().unwrap_or_default();
+            nvs_runtime::affordable(Some(bytes.len()), CROSSING)?;
+            Crossed::Bytes(bytes.to_vec())
+        }
         Some(Tag::Array) => {
-            let array = value.as_array().ok_or("an array with no array in it")?;
-            let mut entries = Vec::with_capacity(array.count());
+            let array = value
+                .as_array()
+                .ok_or_else(|| refused("an array with no array in it".to_owned()))?;
+            let mut entries = room_for(array.count())?;
             let mut from = 0;
             while let Some(slot) = array.next_slot(from) {
                 let key = match array.slot_key(slot) {
                     Some(SlotKey::Index(index)) => Key::Int(index),
-                    Some(SlotKey::Str(key)) => key_of(key.as_bytes())?,
-                    None => return Err("an array entry with no key".to_owned()),
+                    Some(SlotKey::Str(key)) => key_of(key.as_bytes(), refused)?,
+                    None => return Err(refused("an array entry with no key".to_owned())),
                 };
-                let element = array.value_at(slot).ok_or("an array entry with no value")?;
-                entries.push((key, crossed(element)?));
+                let element = array
+                    .value_at(slot)
+                    .ok_or_else(|| refused("an array entry with no value".to_owned()))?;
+                entries.push((key, crossed(element, refused)?));
                 from = slot + 1;
             }
             Crossed::Array(entries)
@@ -1382,51 +1431,65 @@ fn crossed(value: Value) -> Result<Crossed, String> {
                 id,
             }
         }
-        Some(Tag::Object) => match (value.shape_fields(), nvs_stdlib::ext_record::parts(value)) {
-            (Some(fields), _) => Crossed::Array(
-                fields
-                    .into_iter()
-                    .map(|(name, field)| Ok((Key::String(name), crossed(field)?)))
-                    .collect::<Result<_, String>>()?,
-            ),
-            (None, Some(read)) => {
-                let (class, parts) = read?;
-                let fields = core_record(class)?
-                    .fields
-                    .iter()
-                    .zip(parts)
-                    .map(|((name, _), part)| ((*name).to_owned(), crossed_part(part)))
-                    .collect();
-                Crossed::Core {
-                    class: class.to_owned(),
-                    fields,
+        Some(Tag::Object) => {
+            let copy = match (value.shape_fields(), nvs_stdlib::ext_record::parts(value)) {
+                (Some(fields), _) => Crossed::Array(
+                    fields
+                        .into_iter()
+                        .map(|(name, field)| Ok((Key::String(name), crossed(field, refused)?)))
+                        .collect::<Result<_, Fault>>()?,
+                ),
+                (None, Some(read)) => {
+                    let (class, parts) = read.map_err(refused)?;
+                    let fields = core_record(class)
+                        .map_err(refused)?
+                        .fields
+                        .iter()
+                        .zip(parts)
+                        .map(|((name, _), part)| ((*name).to_owned(), crossed_part(part)))
+                        .collect();
+                    Crossed::Core {
+                        class: class.to_owned(),
+                        fields,
+                    }
                 }
-            }
-            (None, None) => Crossed::Object(value.class_name().unwrap_or_default()),
-        },
+                (None, None) => Crossed::Object(value.class_name().unwrap_or_default()),
+            };
+            nvs_runtime::affordable(Some(0), CROSSING)?;
+            copy
+        }
         // A class value is an address that is valid only inside this compiled
         // unit, so the guest gets nothing it could read (`rule:types/class-reference`).
         Some(Tag::Class) => {
-            return Err(
+            return Err(refused(
                 "a class does not cross into an extension. Convert it with `as string`".to_owned(),
-            );
-        }
-        Some(tag) => {
-            return Err(format!(
-                "a `{}` does not cross into an extension",
-                tag.describe()
             ));
         }
-        None => return Err("a value with no type does not cross into an extension".to_owned()),
+        Some(tag) => {
+            return Err(refused(format!(
+                "a `{}` does not cross into an extension",
+                tag.describe()
+            )));
+        }
+        None => {
+            return Err(refused(
+                "a value with no type does not cross into an extension".to_owned(),
+            ));
+        }
     })
 }
 
-/// A hashed array's key: an `int` where the runtime would have stored the text as one.
-fn key_of(bytes: &[u8]) -> Result<Key, String> {
-    let text = std::str::from_utf8(bytes).map_err(|_| "an array key that is not text")?;
+/// A hashed array's key: an `int` where the runtime would have stored the text as one. The copy
+/// of a text is asked of the request's memory limit.
+fn key_of(bytes: &[u8], refused: &dyn Fn(String) -> Fault) -> Result<Key, Fault> {
+    let text = std::str::from_utf8(bytes)
+        .map_err(|_| refused("an array key that is not text".to_owned()))?;
     Ok(match text.parse::<i64>() {
         Ok(number) if number.to_string() == text => Key::Int(number),
-        _ => Key::String(text.to_owned()),
+        _ => {
+            nvs_runtime::affordable(Some(text.len()), CROSSING)?;
+            Key::String(text.to_owned())
+        }
     })
 }
 
@@ -1644,6 +1707,8 @@ pub(crate) fn entry(
 #[cfg(test)]
 mod tests {
     use std::fs;
+
+    use nvs_runtime::OwnedValue;
 
     use super::*;
 
@@ -2317,6 +2382,127 @@ mod tests {
         assert_eq!(bump(&mut first), Some(1));
         assert_eq!(bump(&mut first), Some(2), "one request keeps its instance");
         assert_eq!(bump(&mut second), Some(1), "the global of another request");
+    }
+
+    /// The most bytes `work` holds past its memory limit, over limits from 1 to 16 MiB. What it
+    /// reads was made outside of them and counts against none.
+    fn most_past_the_limit(work: impl Fn(&mut Ctx)) -> usize {
+        let past = |limit: usize| {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            work(&mut ctx);
+            let past = ctx.memory_peak().saturating_sub(limit);
+            ctx.clear_memory_ceiling();
+            past
+        };
+        (1..=16).map(|step| past(step << 20)).max().unwrap_or(0)
+    }
+
+    /// `rule:packaging/a-guest-runs-under-the-requests-budget`: every copy of an argument that
+    /// crosses is asked of the request's memory limit before it is made. One long text in many
+    /// entries is one text for the program and one copy per entry for the guest.
+    #[test]
+    fn an_argument_that_crosses_stops_at_the_memory_limit() {
+        const LISTS: &str = r#"(component
+  (core module $m
+    (memory (export "memory") 1)
+    (func (export "realloc") (param i32 i32 i32 i32) (result i32) (unreachable))
+    (func (export "text") (param i32 i32) (result i64) (i64.const 0))
+    (func (export "texts") (param i32 i32) (result i64) (i64.const 0))
+    (func (export "numbers") (param i32 i32) (result i64) (i64.const 0))
+    (func (export "pairs") (param i32 i32) (result i64) (i64.const 0)))
+  (core instance $i (instantiate $m))
+  (alias core export $i "realloc" (core func $realloc))
+  (func $text (param "of" string) (result s64)
+    (canon lift (core func $i "text") (memory (core memory $i "memory")) (realloc $realloc)))
+  (func $texts (param "of" (list string)) (result s64)
+    (canon lift (core func $i "texts") (memory (core memory $i "memory")) (realloc $realloc)))
+  (func $numbers (param "of" (list s64)) (result s64)
+    (canon lift (core func $i "numbers") (memory (core memory $i "memory")) (realloc $realloc)))
+  (func $pairs (param "of" (list (tuple string s64))) (result s64)
+    (canon lift (core func $i "pairs") (memory (core memory $i "memory")) (realloc $realloc)))
+  (instance $api
+    (export "text" (func $text))
+    (export "texts" (func $texts))
+    (export "numbers" (func $numbers))
+    (export "pairs" (func $pairs)))
+  (export "shop:lists/api" (instance $api)))"#;
+        let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Lists",
+  "interface": "shop:lists/api",
+  "methods": [
+    {"name": "text", "params": [{"name": "of", "type": "string"}], "returns": "int"},
+    {"name": "texts", "params": [{"name": "of", "type": "array<string>"}], "returns": "int"},
+    {"name": "numbers", "params": [{"name": "of", "type": "array<int>"}], "returns": "int"},
+    {"name": "pairs", "params": [{"name": "of", "type": "array<string, int>"}], "returns": "int"}]}"#;
+        let process = super::host().expect("the process's host starts");
+        let mut set = Set::default();
+        set.insert(component(process, LISTS, manifest))
+            .expect("the set takes the extension");
+        let served = Tested(Arc::new(set));
+
+        // 1. The arguments: a long text, that text in many entries, many numbers, and many keys.
+        let long = OwnedValue::text(&"a".repeat(4 << 20));
+        let shared = |value: &OwnedValue| {
+            let mut list = NvsArray::new();
+            for _ in 0..64 {
+                list.append(value.clone().into_raw());
+            }
+            OwnedValue::from(list)
+        };
+        let texts = shared(&OwnedValue::text(&"a".repeat(512 << 10)));
+        let mut numbers = NvsArray::new();
+        let mut pairs = NvsArray::new();
+        for value in 0..200_000_i64 {
+            numbers.append(Value::int(value));
+            pairs.set(
+                NvsStr::new(format!("k{value}").as_bytes()),
+                Value::int(value),
+            );
+        }
+        let (numbers, pairs) = (OwnedValue::from(numbers), OwnedValue::from(pairs));
+
+        // 2. Each call of a guest.
+        let mut most = Vec::new();
+        for (method, argument) in [
+            ("text", &long),
+            ("texts", &texts),
+            ("numbers", &numbers),
+            ("pairs", &pairs),
+        ] {
+            let past = most_past_the_limit(|ctx| {
+                let called = nvs_runtime::extension::Extensions::call(
+                    &served,
+                    ctx,
+                    "Shop\\Lists",
+                    method,
+                    &[argument.get()],
+                );
+                assert!(called.is_err(), "the guest has no room for `{method}`");
+            });
+            most.push((method, past));
+        }
+
+        // 3. The sources of a built-in component, which cross as a copy.
+        let octets = OwnedValue::bytes(NvsStr::new(&vec![7; 4 << 20]));
+        let sources = shared(&OwnedValue::bytes(NvsStr::new(&vec![7; 512 << 10])));
+        let refused = |reason: String| Fault::thrown_as(ThrownClass::Extension, reason);
+        for (name, ty, argument) in [
+            ("a source", NovisType::Source, &octets),
+            (
+                "many sources",
+                NovisType::List(Box::new(NovisType::Source)),
+                &sources,
+            ),
+        ] {
+            let past = most_past_the_limit(|ctx| {
+                drop(read_sources(ctx, argument.get(), &ty, &refused));
+            });
+            most.push((name, past));
+        }
+        assert!(
+            most.iter().all(|(_, past)| *past < 1 << 20),
+            "bytes past the limit: {most:?}"
+        );
     }
 
     /// `rule:errors/on-limit`: a guest call that waits past the request's wall deadline is dropped

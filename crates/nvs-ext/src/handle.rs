@@ -184,6 +184,17 @@ impl Handles {
         self.insert(entry).map(Some)
     }
 
+    /// The bytes [`Self::key`] copies for the key at `at` of the array `rep` is.
+    fn key_size(&self, rep: u32, at: Option<usize>) -> u64 {
+        match self.get(rep) {
+            Ok(Value::Array(entries)) => match at.and_then(|at| entries.get(at)) {
+                Some((Key::String(key), _)) => u64::try_from(key.len()).unwrap_or(u64::MAX),
+                _ => 0,
+            },
+            _ => 0,
+        }
+    }
+
     /// A handle on the key at `at` of the array `rep` is.
     fn key(&mut self, rep: u32, at: Option<usize>) -> Result<Option<u32>, String> {
         let key = match self.get(rep)? {
@@ -357,7 +368,11 @@ pub(crate) fn link(linker: &mut Linker<Guest>) -> wasmtime::Result<()> {
         "[method]value.as-string",
         |store, (this,): (Resource<Handle>,)| {
             Ok((match read(&store, &this)? {
-                Value::String(s) => Some(s.clone()),
+                Value::String(s) => {
+                    let bytes = u64::try_from(s.len()).unwrap_or(u64::MAX);
+                    crate::call::afford(&**store.data().budget(), "a copy of the text", bytes)?;
+                    Some(s.clone())
+                }
                 _ => None,
             },))
         },
@@ -399,6 +414,8 @@ pub(crate) fn link(linker: &mut Linker<Guest>) -> wasmtime::Result<()> {
         "[method]value.key",
         |mut store, (this, index): (Resource<Handle>, u64)| {
             let at = usize::try_from(index).ok();
+            let bytes = store.data().handles.key_size(this.rep(), at);
+            crate::call::afford(&**store.data().budget(), "a copy of the key", bytes)?;
             let rep = store.data_mut().handles.key(this.rep(), at);
             owned(rep)
         },
