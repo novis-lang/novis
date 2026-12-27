@@ -1424,22 +1424,26 @@ These may be red in the full gate:
 
 ### State
 
-**A walk of `Core\Json::decodeEach` and the reads of `Core\Json` stop at the memory limit** (a9560dce52). The walk was a hole,
-because its pointer may be `tainted`, so its entry has a vector. The reads passed the limit once, by at most about three times
-the size of the text, so they are judged no hole and their entry has no vector. The register has one new guarded row.
+**The tables that a member of `Core\Arr` keeps beside its result stop at the memory limit.** `groupBy`, `difference`, `intersection` and `sortByKey` are judged a hole,
+so their entry has a vector. `unique`, `mapKeys`, `map` and `sort` passed the limit once, by less than four times the list, so their entry has none. The register has one new guarded row.
 
-- The old code, in bytes past the limit: 150 MB for a pointer of 3 MiB of `/`, 11.5 MB for a long pointer with a bad `~`, 2.1 MB for one chunk of 3 MiB,
-  8.3 MB for `isValid` and 5.2 MB for `decodeAs` with 300,000 keys, 2.1 MB for a repeated key of 3 MiB, and 0.6 MB for the notes of 200,000 lists.
-- `Pointer` (`crates/nvs-stdlib/src/json/each.rs`) keeps the text once and reads each step in place. `set_growth` (`crates/nvs-stdlib/src/json.rs`) is the whole
-  new table of a full `HashSet`, and each ask adds it. `Code::repeated` copies only the start of a key.
-- `a_walk_stops_at_the_memory_limit` and `a_read_of_many_keys_stops_at_the_memory_limit` were red on the old code and are green. The document of the second one was
-  made smaller after that, 100,000 keys, and was not run on the old code in that size. `the_growth_of_a_set_is_asked_for_whole` is green.
-- `json/reader.rs` was read by the session: its buffer asks at each growth, and its depth is bounded. Only an old store may pass the limit for a moment.
-- Green: all tests of `json.rs`, `json/each.rs` and `json/reader.rs`, the build and clippy. Not run: the other tests of `nvs-stdlib`, such as those of `request.rs`
-  that call these reads, a release build, a timing, a served request, Linux and macOS. No test is known to be red.
-- `bun nv site --check changes` was red with 123 lines about older entries, and it names none of the new ones. The goal's end settles them.
+- The old code, in bytes past the limit over a list of 131,072 `int` (2 MB): `groupBy` 29.9 MB, `difference` on both 16.7 MB, by a function 13.4 MB, on values 9.4 MB and on keys 9.3 MB,
+  `sortByKey` with `keys` 15.6 MB and without 8.9 MB, `unique` 5.8 MB and by a function 7.9 MB, `sort` by a function 4.2 MB, `mapKeys` 2.3 MB, `sort` 2.2 MB and `map` 1 MB.
+- `table_bytes` and `table_growth` (`crates/nvs-runtime/src/budget.rs`) price a `HashMap` or a `HashSet`, and `set_growth` of `json.rs` uses them. `ask`, `room_in` and `room_in_set` are in `arr.rs`.
+  `RECORDS` (`sort.rs`) asks 56 bytes per entry for the scratch of `brainsort`. A sort of integers uses less, so one very near its limit may now stop where it fitted before.
+- **An ask is no reservation.** An ask at the front of a member is worth nothing for a vector that is made after other memory was taken. The session made that mistake once, in `sortByKey`.
+- **A second defect, in `hashed_mut` (`crates/nvs-runtime/src/array.rs`):** a list became a map after the limit refused its keys, every entry got the empty key, and the replaced values were not released.
+  A reorder of such a map indexed past its end. Both are fixed. The panic was seen on the old code. **The leak in a release build was read and not measured,** because the debug build stopped at an assertion.
+  So the entry in `changes.json` does not name it, and it has no vector. See the first item of `### Next`.
+- `a_set_member_stops_at_the_memory_limit` and `a_table_beside_the_result_stops_at_the_memory_limit` (`arr.rs`) are green. On the old code they were one test, which was red.
+  `a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values` (`array.rs`) is green, and was red before by its panic.
+- Green: all tests with `arr::` and `sort::` of `nvs-stdlib` (`sort::` before the last change, which was in `arr.rs` alone), those with `array::` of `nvs-runtime`, the build and clippy.
+- **Red: `source_stops_at_the_memory_limit_before_it_escapes` (`crates/nvs-stdlib/src/xml.rs:6309`).** The parse of its document no longer fits its 128 KiB limit. It was seen once this session's changes were in.
+  f37166a487 made the parse ask before it grows, and is the first suspect. It was not run without this session's changes.
+- Not run: the other tests of `nvs-stdlib` and `nvs-runtime`, the conformance cases of `Core\Arr`, a release build, a timing of a sort, a served request, Linux and macOS.
+- `bun nv site --check changes` named none of the new entries. It has older lines, which the goal's end settles.
 
-No confirmed hole is open. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No confirmed hole is open. The leak above is a question until it is measured. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red test is `every_malformed_wire_request_kind_grows_nothing`. 8f5b2cbd63 is recorded to fix it on the local `main`. After a fetch it is in no remote branch, so the sweep names the run until a push.
 
@@ -1449,15 +1453,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: a hash table that grows with its input and never asks.** Start at `crates/nvs-stdlib/src/arr.rs:2906`. This is the search for the cause of
-  a9560dce52, by text and by the session alone. Nothing was run, and each may be judged no hole.
-  - No ask was seen near the insert in these members of `Core\Arr`: `mapKeys` (`:2812`), `groupBy` (`:2910`, a copy of each bucket's key and a table), `ranked_by_list` (`:5456`),
-    `unique` (`:6019`) and `set_member` (`:6540`, a copy of each key). Read whether each result array asks first, and then write one test over the five.
-  - The same in `random.rs:861`, `request.rs:2416` (names of header or form fields), `xml.rs:3202`, `imap/directory.rs:309` and `names` of `zip/write.rs:404`.
-    A reader called the last two safe.
-  - `zip.rs:1131`, `html/attributes.rs:465` and `before_insert` of `markdown.rs:1613` ask already.
-  - Use `set_growth` (`json.rs`), which takes a `HashSet`. Move it to a place of its own once a second file needs it, and give it the capacity and the entry's size, so that a `HashMap` can use it.
-  - Not searched: `Vec::with_capacity(subject.count())` with no ask, as in `unique` and `set_member`, and the other crates.
+- [ ] **First: the red test of `xml.rs`, and the leak of `hashed_mut`.** Start at `crates/nvs-stdlib/src/xml.rs:6309`.
+  - Find why the parse of `source_stops_at_the_memory_limit_before_it_escapes` is refused. If the parse asks for more than it takes, fix the ask. Do not raise the limit of the test before that is known.
+  - Measure the leak. In `hashed_mut` (`crates/nvs-runtime/src/array.rs`), drop `displaced` with no release, as the old code did, and run the plain half of
+    `a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values`. If the bytes grow with each request, it was a hole: add an entry with a vector to `changes.json`. Then put the release back.
+- [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/random.rs:861`.
+  - `sample_from` and `slots` (`:677`) of `random.rs`: by reading, each is smaller than its array. `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`)
+    by the node it reads. None was run, and each is likely no hole. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
+  - Not searched: `Vec::with_capacity` with no ask outside `arr.rs`, and hash tables in the other crates.
+  - `make_unique` (`array.rs`) copies a shared array with no ask of its own. `permute` is asked for in `apply_permutation` (`arr.rs`). Its other callers in Rust were not read.
 - [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/multipart.rs:102`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - **Write a file's test before any other read.** `path.rs`, `str.rs`, `regex.rs`, `signature.rs`, `uri.rs`, `http.rs`, `router.rs`, `ldap/`, `jwt.rs`, `encoding.rs`, `metrics.rs`, `crypto.rs`, `signed_cookie.rs`, `jwe.rs`, `serialize.rs`, `topic.rs` and `json/` are done. The files under "Not read" below are left.
     **A session has room for about one file. So take one file, write its test and its fix from the plan below, commit, and then open the next one.** Read only the functions that the plan names. `most_past_the_limit_in` (`tests/limit.rs`) measures a function that is no member.
