@@ -1,0 +1,16 @@
+<?nvs
+// Attack: a long pattern with many wildcards is compared with a long name.
+// The comparison takes much longer than the CPU time limit allows, so the
+// program should stop with a fatal error.
+// hostile: ends-early 2 FATAL
+
+// 1. The pattern is 20,000 times `*a` and then `b`. The name is 400,000 times `a`.
+string $pattern = Core\Str::repeat('*a', 20000) . 'b';
+string $name = Core\Str::repeat('a', 400000);
+echo "step 1\n";
+
+// 2. Compare them with a CPU time limit of 300 milliseconds.
+Core\Config::set('limits.cpu_time', '300ms');
+echo "step 2\n";
+echo Core\Path::matches($pattern, $name) ? 'yes' : 'no', "\n";
+echo "the match ran to its end\n";

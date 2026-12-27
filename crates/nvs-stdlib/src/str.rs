@@ -2853,7 +2853,9 @@ nvs_runtime::nvs_helper! {
 /// per character made a long set against a long subject quadratic. An end
 /// whose byte and its neighbour are ASCII and not `\r\n` is one grapheme of one
 /// byte and never reaches the segmenter. Elsewhere the segmenter walks only
-/// the graphemes trimmed, plus the one kept.
+/// the graphemes trimmed, plus the one kept. One cursor serves the whole trim
+/// of the end: whether a flag ends at a place depends on every flag before it
+/// in the run, and the cursor counts a run once.
 ///
 /// # Errors
 ///
@@ -2879,9 +2881,10 @@ fn trimmed<'a>(
         }
     }
     if end {
+        let text = out;
+        let mut cursor = unicode_segmentation::GraphemeCursor::new(text.len(), text.len(), true);
         while !out.is_empty() {
-            let n = last_grapheme_len(out);
-            let cut = out.len() - n;
+            let cut = last_grapheme_start(text, out.len(), &mut cursor);
             if !whole(&out[cut..]) {
                 break;
             }
@@ -2904,19 +2907,26 @@ fn first_grapheme_len(s: &str) -> usize {
         .map_or(s.len(), str::len)
 }
 
-/// The byte length of the last grapheme of `s`, which is not empty, with the
-/// same ASCII path as [`first_grapheme_len`].
-fn last_grapheme_len(s: &str) -> usize {
-    let b = s.as_bytes();
-    let n = b.len();
-    if b[n - 1].is_ascii()
-        && (n == 1 || (b[n - 2].is_ascii() && !(b[n - 2] == b'\r' && b[n - 1] == b'\n')))
+/// Where the last grapheme of `text[..end]` starts. `end` is a grapheme boundary
+/// past 0, and an ASCII byte takes [`first_grapheme_len`]'s path. `cursor` is
+/// over `text`. It keeps what it counted while the calls go backwards, and
+/// starts again after a stretch of ASCII that never reached it.
+fn last_grapheme_start(
+    text: &str,
+    end: usize,
+    cursor: &mut unicode_segmentation::GraphemeCursor,
+) -> usize {
+    let b = text.as_bytes();
+    if b[end - 1].is_ascii()
+        && (end == 1 || (b[end - 2].is_ascii() && !(b[end - 2] == b'\r' && b[end - 1] == b'\n')))
     {
-        return 1;
+        return end - 1;
     }
-    unicode_segmentation::UnicodeSegmentation::graphemes(s, true)
-        .next_back()
-        .map_or(s.len(), str::len)
+    if cursor.cur_cursor() != end {
+        cursor.set_cursor(end);
+    }
+    // The whole text is the one chunk, so the cursor never asks for context.
+    cursor.prev_boundary(text, 0).ok().flatten().unwrap_or(0)
 }
 
 /// The characters one trim removes: a bit per ASCII character, and every
@@ -3192,10 +3202,10 @@ impl IntoIterator for Mapped {
 /// **A match starts and ends on a grapheme boundary**, or it is not a match:
 /// every position in a `string` is a grapheme (`rule:types/string-is-utf8`),
 /// so `"e"` does not occur in a decomposed `"é"`, and one regional indicator
-/// does not occur in a flag. [`whole_clusters`] is that test, and every member
+/// does not occur in a flag. [`Boundaries`] is that test, and every member
 /// of the search family reaches it through this function or [`rfind_from`].
 /// `startsWith` and `endsWith` make the same test at their one cut with
-/// [`on_boundary`], and `replaceAll` with [`whole_clusters`] at each match.
+/// [`on_boundary`], and `replaceAll` with [`Boundaries`] at each match.
 ///
 /// The scan is Knuth–Morris–Pratt over mapped `char`s, so it is linear in the
 /// haystack plus the needle. Trying the needle at every start is the haystack's
@@ -3393,11 +3403,12 @@ fn find_counted(
     step: &mut impl FnMut(),
 ) -> Result<Option<(usize, usize)>, Fault> {
     let haystack = &subject[from..];
+    let mut boundaries = Boundaries::from(from);
     if case == Case::Exact {
         let Some(at) = plain_find(haystack, needle, walk)? else {
             return Ok(None);
         };
-        if whole_clusters(subject, from + at, from + at + needle.len()) {
+        if boundaries.around(subject, from + at, from + at + needle.len()) {
             return Ok(Some((from + at, needle.len())));
         }
     }
@@ -3439,7 +3450,8 @@ fn find_counted(
             }
             if q == n {
                 let start = starts[(j + 1 - n) % n];
-                if i + 1 == mapped.len && start != INSIDE && whole_clusters(subject, start, end) {
+                if i + 1 == mapped.len && start != INSIDE && boundaries.around(subject, start, end)
+                {
                     return Ok(Some((start, end - start)));
                 }
                 q = fallback[q - 1];
@@ -3494,11 +3506,12 @@ fn rfind_in(
     walk: &mut Walk<'_>,
 ) -> Result<Option<(usize, usize)>, Fault> {
     let haystack = &subject[..to];
+    let mut boundaries = Boundaries::from(0);
     if case == Case::Exact {
         let Some(at) = plain_rfind(haystack, needle, walk)? else {
             return Ok(None);
         };
-        if whole_clusters(subject, at, at + needle.len()) {
+        if boundaries.around(subject, at, at + needle.len()) {
             return Ok(Some((at, needle.len())));
         }
     }
@@ -3543,7 +3556,7 @@ fn rfind_in(
             }
             if q == n {
                 let end = ends[(j + 1 - n) % n];
-                if i + 1 == mapped.len && end != INSIDE && whole_clusters(subject, at, end) {
+                if i + 1 == mapped.len && end != INSIDE && boundaries.around(subject, at, end) {
                     return Ok(Some((at, end - at)));
                 }
                 q = fallback[q - 1];
@@ -3785,6 +3798,10 @@ fn whole_clusters(haystack: &str, start: usize, end: usize) -> bool {
     on_boundary(haystack, start) && on_boundary(haystack, end)
 }
 
+/// Whether `haystack` has a grapheme boundary at `at`.
+///
+/// Inside a run of regional indicators this reads back to the start of the run,
+/// so a loop over many places of one text uses [`Boundaries`].
 fn on_boundary(haystack: &str, at: usize) -> bool {
     let bytes = haystack.as_bytes();
     if at == 0 || at >= bytes.len() {
@@ -3799,6 +3816,82 @@ fn on_boundary(haystack: &str, at: usize) -> bool {
     unicode_segmentation::GraphemeCursor::new(at, bytes.len(), true)
         .is_boundary(haystack, 0)
         .unwrap_or(false)
+}
+
+/// The boundary tests of one search, all over one text.
+///
+/// Two regional indicators are one flag, so whether a flag ends inside a run of
+/// them depends on how many there are from the start of the run. This keeps the
+/// part of a run it has counted. So a search that finds a match at every place
+/// of a long run reads the run once, and not once per match.
+///
+/// Cost: two words, and two byte compares per test outside a run.
+struct Boundaries {
+    /// `text[start..known]` is a run of regional indicators, and `start` is a
+    /// grapheme boundary.
+    start: usize,
+    known: usize,
+}
+
+impl Boundaries {
+    /// For tests at `from` and after it, where `from` is a grapheme boundary.
+    fn from(from: usize) -> Self {
+        Self {
+            start: from,
+            known: from,
+        }
+    }
+
+    /// [`whole_clusters`].
+    fn around(&mut self, text: &str, start: usize, end: usize) -> bool {
+        self.at(text, start) && self.at(text, end)
+    }
+
+    /// [`on_boundary`].
+    fn at(&mut self, text: &str, at: usize) -> bool {
+        let bytes = text.as_bytes();
+        if !(indicator_starts(bytes, at) && indicator_ends(bytes, at)) {
+            return on_boundary(text, at);
+        }
+        if !(self.start..=self.known).contains(&at) {
+            let counted = if at > self.known { self.known } else { 0 };
+            let mut run = at;
+            while run > counted && indicator_ends(bytes, run) {
+                #[cfg(test)]
+                INDICATORS_READ.with(|read| read.set(read.get() + 1));
+                run -= INDICATOR_LEN;
+            }
+            // A count that reached `known` goes on with the run from `start`.
+            if at < self.known || run > counted {
+                self.start = run;
+            }
+            self.known = at;
+        }
+        ((at - self.start) / INDICATOR_LEN).is_multiple_of(2)
+    }
+}
+
+/// The bytes of one regional indicator, `U+1F1E6` to `U+1F1FF`.
+const INDICATOR_LEN: usize = 4;
+
+/// Whether a regional indicator starts at byte `at`.
+fn indicator_starts(bytes: &[u8], at: usize) -> bool {
+    matches!(
+        bytes.get(at..at + INDICATOR_LEN),
+        Some([0xF0, 0x9F, 0x87, 0xA6..=0xBF])
+    )
+}
+
+/// Whether a regional indicator ends before byte `at`.
+fn indicator_ends(bytes: &[u8], at: usize) -> bool {
+    at.checked_sub(INDICATOR_LEN)
+        .is_some_and(|start| indicator_starts(bytes, start))
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many regional indicators [`Boundaries::at`] read on this thread.
+    static INDICATORS_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 #[cfg(test)]
@@ -3858,6 +3951,10 @@ fn match_at(
             return Ok(Some(offset));
         }
         walk.walked(1)?;
+        // `Σ` reads its neighbours over any run of marks, once per needle.
+        if found == 'Σ' {
+            nvs_runtime::poll_deadline(walk.ctx, walk.member)?;
+        }
         let mapped = map_char(subject, at + offset, found, case);
         let mapped = mapped.as_slice();
         if mapped.len() > rest.len() || mapped != &rest[..mapped.len()] {
@@ -3959,7 +4056,7 @@ nvs_runtime::nvs_helper! {
     ///   needles cannot match the same span exactly. With one they can, and the
     ///   pair written first wins.
     ///
-    /// **A match starts and ends on a grapheme boundary** ([`whole_clusters`]),
+    /// **A match starts and ends on a grapheme boundary** ([`Boundaries`]),
     /// in both modes, as in [`find_from`]: a needle that is a mark alone or a
     /// base letter without its mark is not replaced inside a cluster. The test
     /// is made once per match found, and ASCII around it never reaches the
@@ -4035,6 +4132,7 @@ nvs_runtime::nvs_helper! {
         scratch_walked(subject.len(), |out| {
             let mut at = 0usize;
             let mut kept_from = 0usize;
+            let mut boundaries = Boundaries::from(0);
             while at < subject.len() {
                 walk.walked(1)?;
                 let rest = &subject[at..];
@@ -4049,7 +4147,10 @@ nvs_runtime::nvs_helper! {
                     let Some(matched) = matched else { continue };
                     // A match that starts or ends inside a grapheme is not a
                     // match, in both modes, as in every search member.
-                    if !whole_clusters(subject, at, at + matched) {
+                    // The test may read back over a long run of marks, and many
+                    // pairs may match here, so each one reads the deadline.
+                    nvs_runtime::poll_deadline(walk.ctx, walk.member)?;
+                    if !boundaries.around(subject, at, at + matched) {
                         continue;
                     }
                     if best.is_none_or(|(longest, _)| matched > longest) {
@@ -8393,6 +8494,132 @@ mod tests {
                 subject.len() + needle.len()
             );
         }
+    }
+
+    /// [`super::Boundaries`] gives the segmenter's answer at every place of a
+    /// text with runs of flags, whatever the order the places are asked in, and
+    /// also where it starts at a boundary inside a run.
+    #[test]
+    fn a_kept_flag_run_gives_the_segmenters_boundaries() {
+        let flag = "\u{1F1E9}\u{1F1EA}";
+        let text = format!(
+            "{0}a{0}\u{1F1E9}\u{301}{0}{0}\u{200D}{0}\u{1F1EA}x\r\n{0}{0}{0}",
+            flag.repeat(2)
+        );
+        let places: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+        let want = |at: usize| super::on_boundary(&text, at);
+        let mut forward = super::Boundaries::from(0);
+        let mut backward = super::Boundaries::from(0);
+        let mut jumping = super::Boundaries::from(0);
+        for (i, &at) in places.iter().enumerate() {
+            assert_eq!(forward.at(&text, at), want(at), "forward at {at}");
+            let last = places[places.len() - 1 - i];
+            assert_eq!(backward.at(&text, last), want(last), "backward at {last}");
+            let far = places[i * 7 % places.len()];
+            assert_eq!(jumping.at(&text, far), want(far), "jumping at {far}");
+        }
+        for &from in places.iter().filter(|&&at| want(at)) {
+            let mut started = super::Boundaries::from(from);
+            for &at in places.iter().filter(|&&at| at >= from) {
+                assert_eq!(started.at(&text, at), want(at), "from {from} at {at}");
+            }
+        }
+    }
+
+    /// Frees the one reference a test has to `value`.
+    fn release(value: Value) {
+        #[expect(
+            unsafe_code,
+            reason = "each caller built the value or got it from a member, and gives it here once"
+        )]
+        drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    }
+
+    /// A search that finds a match at every place of a long run of flags reads
+    /// each regional indicator a bounded number of times, in each member that
+    /// searches. Reading back to the start of the run at each match would take
+    /// the square of the run's length.
+    #[test]
+    fn a_search_in_a_run_of_flags_reads_each_indicator_a_few_times() {
+        let count = if cfg!(miri) { 64 } else { 4096 };
+        let text = s(&"\u{1F1E9}\u{1F1EA}".repeat(count));
+        let (half, flag) = (s("\u{1F1EA}\u{1F1E9}"), s("\u{1F1E9}\u{1F1EA}"));
+        let off = Value::bool(false);
+        let table = pairs(&[("\u{1F1EA}\u{1F1E9}", "x"), ("\u{1F1E9}\u{1F1EA}", "y")]);
+        let every = Value::uint(u64::MAX);
+        let calls: [(&str, nvs_runtime::Helper, Vec<Value>); 6] = [
+            (
+                "contains",
+                super::nvs_core_str_contains::HELPER,
+                vec![text, half, off, off],
+            ),
+            (
+                "countOf",
+                super::nvs_core_str_count_of::HELPER,
+                vec![text, flag, off, off],
+            ),
+            (
+                "lastIndexOf",
+                super::nvs_core_str_last_index_of::HELPER,
+                vec![text, half, Value::int(i64::MAX), off, off],
+            ),
+            (
+                "replace",
+                super::nvs_core_str_replace::HELPER,
+                vec![text, flag, half, off, off, every],
+            ),
+            (
+                "replace with no match",
+                super::nvs_core_str_replace::HELPER,
+                vec![text, half, flag, off, off, every],
+            ),
+            (
+                "replaceAll",
+                super::nvs_core_str_replace_all::HELPER,
+                vec![text, table, off, off],
+            ),
+        ];
+        for (member, helper, args) in calls {
+            let before = super::INDICATORS_READ.with(std::cell::Cell::get);
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            let answer = nvs_runtime::call(helper, &mut ctx, &args).expect("the call returns");
+            release(answer);
+            let read = super::INDICATORS_READ.with(std::cell::Cell::get) - before;
+            assert!(
+                read <= 8 * count,
+                "{member} read {read} indicators of {}",
+                2 * count
+            );
+        }
+        for value in [text, half, flag, table] {
+            release(value);
+        }
+    }
+
+    /// `trimEnd` removes whole flags from a run, and the same ones that
+    /// segmenting the text from its start gives.
+    #[test]
+    fn a_trim_of_the_end_removes_whole_flags() {
+        let both = "\u{1F1E9}\u{1F1EA}";
+        let trim = |text: &str, set: &str| {
+            super::trimmed(text, set, false, true, r"Core\Str::trimEnd")
+                .expect("the set fits")
+                .to_owned()
+        };
+        assert_eq!(trim(&format!("a{}", both.repeat(5)), both), "a");
+        assert_eq!(
+            trim(&format!("a{} {both}", both.repeat(3)), &format!("{both} ")),
+            "a"
+        );
+        // Nine indicators are four flags and a half one, which is a cluster too.
+        assert_eq!(
+            trim(&format!("{}\u{1F1E9}", both.repeat(4)), "\u{1F1E9}"),
+            both.repeat(4)
+        );
+        assert_eq!(
+            trim(&format!("x\r\n{both}\r\n"), &format!("{both}\r\n")),
+            "x"
+        );
     }
 
     /// `split` with a positive limit reads the subject up to the limit's last

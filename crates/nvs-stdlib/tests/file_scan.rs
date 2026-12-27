@@ -243,7 +243,8 @@ fn a_start_folder_the_program_may_not_read_still_throws() {
 fn matched(pattern: &str, path: &str) -> bool {
     nvs_stdlib::path::pattern::Pattern::parse(pattern)
         .unwrap_or_else(|err| panic!("`{pattern}` parses: {err}"))
-        .matches(path)
+        .matches_counting(path)
+        .0
 }
 
 /// `Core\Path::matches(pattern, path)` through the member: its answer, or the message of its throw.
@@ -493,6 +494,49 @@ fn a_hostile_pattern_takes_steps_bounded_by_pattern_times_path() {
     let small = parts(15, 150);
     let large = parts(30, 300);
     assert!(large <= small * 9 / 2, "{small} grew to {large}");
+}
+
+/// `Core\Path::matches` and a walk's `skip` stop inside one long match when the request's deadline
+/// has passed, and an answer of a short match is not used after it either.
+// covers: Core\Path::matches
+#[test]
+fn a_match_stops_at_an_expired_deadline() {
+    let length = if cfg!(miri) { 64 } else { 4096 };
+    let names = format!("{}b", "*a".repeat(length));
+    let parts = format!("{}b", "**/a/".repeat(length));
+    let sets = format!("{}b", "[a-z]*".repeat(length));
+    let path = "a".repeat(length);
+    let deep = "a/".repeat(length);
+    for (pattern, path) in [
+        (names.as_str(), path.as_str()),
+        (parts.as_str(), deep.as_str()),
+        (sets.as_str(), path.as_str()),
+        ("a", "a"),
+    ] {
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.expire_deadline();
+        let arguments = [
+            nvs_runtime::Value::text(pattern),
+            nvs_runtime::Value::text(path),
+        ];
+        let status = nvs_runtime::call(
+            nvs_stdlib::path::nvs_core_path_matches::HELPER,
+            &mut ctx,
+            &arguments,
+        )
+        .expect_err("the deadline has passed");
+        assert_eq!(status, nvs_runtime::FATAL);
+        for argument in arguments {
+            release(argument);
+        }
+        // Past the deadline the match itself does at most one poll's work.
+        let parsed = nvs_stdlib::path::pattern::Pattern::parse(pattern).expect("it parses");
+        let mut deadline = nvs_runtime::DeadlineBatch::new(&ctx);
+        if pattern.len() > 1 && !cfg!(miri) {
+            assert!(!parsed.matches(path, &mut deadline));
+            assert!(deadline.finish(&ctx, "Core\\Path::matches").is_err());
+        }
+    }
 }
 
 /// One entry a walk gave, read through its six members.

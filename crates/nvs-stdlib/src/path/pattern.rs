@@ -8,7 +8,8 @@
 //! Each pair of (pattern part, path part) is run at most once, and one run visits each
 //! instruction at most twice per grapheme. So the work is bounded by the pattern's length times
 //! the path's length, whatever the pattern is. [`Pattern::matches_counting`] returns that count,
-//! for the test that bounds it.
+//! for the test that bounds it. That product may still be seconds of work, so [`Pattern::matches`]
+//! reads the request's deadline as it goes.
 //!
 //! `walk`'s `skip` parses each of its patterns once with [`Pattern::parse`] and matches many paths
 //! against it. **What it spends:** the parsed parts while the pattern is in use, and two mark
@@ -20,6 +21,7 @@
 
 use std::fmt;
 
+use nvs_runtime::DeadlineBatch;
 use unicode_segmentation::UnicodeSegmentation;
 
 /// The most one byte of a pattern costs while it is parsed and matched, which [`Pattern::parse`]
@@ -350,6 +352,52 @@ impl<'a> Parser<'a> {
     }
 }
 
+/// How much work a match does between two reads of the deadline. One unit is an instruction read,
+/// an item of a `[…]` compared, a mark cleared or a part of the pattern looked at, each a few
+/// nanoseconds.
+const WORK_PER_POLL: usize = 4096;
+
+/// What one match has done so far, and the deadline it reads.
+struct Meter<'d> {
+    /// One per instruction added or read and one per pair of parts compared.
+    steps: usize,
+    /// Work left before the next read of the deadline.
+    until_poll: usize,
+    /// The request's deadline, or `None` for a match that only counts.
+    deadline: Option<&'d mut DeadlineBatch>,
+    /// Whether a read found the deadline passed.
+    stopped: bool,
+}
+
+impl<'d> Meter<'d> {
+    fn new(deadline: Option<&'d mut DeadlineBatch>) -> Self {
+        Self {
+            steps: 0,
+            until_poll: WORK_PER_POLL,
+            deadline,
+            stopped: false,
+        }
+    }
+
+    /// Counts one step, which is one unit of work.
+    fn step(&mut self) {
+        self.steps += 1;
+        self.work(1);
+    }
+
+    /// Counts `units` of work, and reads the deadline when [`WORK_PER_POLL`] of them are done.
+    fn work(&mut self, units: usize) {
+        if units < self.until_poll {
+            self.until_poll -= units;
+            return;
+        }
+        self.until_poll = WORK_PER_POLL;
+        if let Some(deadline) = self.deadline.as_deref_mut() {
+            self.stopped = deadline.poll();
+        }
+    }
+}
+
 /// The marks and lists one run of a [`Program`] uses, kept across the runs of one match.
 struct Scratch {
     /// For each instruction, the generation that last added it.
@@ -384,7 +432,7 @@ impl Program {
         marks: &mut [u32],
         generation: u32,
         stack: &mut Vec<usize>,
-        steps: &mut usize,
+        meter: &mut Meter<'_>,
     ) {
         stack.push(pc);
         while let Some(pc) = stack.pop() {
@@ -392,7 +440,7 @@ impl Program {
                 continue;
             }
             marks[pc] = generation;
-            *steps += 1;
+            meter.step();
             match &self.insts[pc] {
                 Inst::Fork(targets) => stack.extend(targets.iter().rev()),
                 Inst::Jump(target) => stack.push(*target),
@@ -405,12 +453,13 @@ impl Program {
         }
     }
 
-    /// Whether the whole of `graphemes` is matched.
+    /// Whether the whole of `graphemes` is matched. The answer means nothing once `meter` has
+    /// stopped.
     fn run<'g>(
         &self,
         graphemes: impl Iterator<Item = &'g str>,
         scratch: &mut Scratch,
-        steps: &mut usize,
+        meter: &mut Meter<'_>,
     ) -> bool {
         let Scratch {
             marks,
@@ -419,24 +468,28 @@ impl Program {
             next,
             stack,
         } = scratch;
+        meter.work(self.insts.len());
         marks.clear();
         marks.resize(self.insts.len(), 0);
         *generation = 1;
         current.clear();
-        self.add(0, current, marks, *generation, stack, steps);
+        self.add(0, current, marks, *generation, stack, meter);
         for grapheme in graphemes {
-            if current.is_empty() {
+            if current.is_empty() || meter.stopped {
                 return false;
             }
             *generation += 1;
             next.clear();
             for &pc in current.iter() {
-                *steps += 1;
+                meter.step();
+                if let Inst::One(Class::Set { items, .. }) = &self.insts[pc] {
+                    meter.work(items.len());
+                }
                 match &self.insts[pc] {
                     Inst::One(class) if class.admits(grapheme) => {
-                        self.add(pc + 1, next, marks, *generation, stack, steps);
+                        self.add(pc + 1, next, marks, *generation, stack, meter);
                     }
-                    Inst::Star => self.add(pc, next, marks, *generation, stack, steps),
+                    Inst::Star => self.add(pc, next, marks, *generation, stack, meter),
                     _ => {}
                 }
             }
@@ -494,24 +547,32 @@ impl Pattern {
         Ok(Self { parts, anchored })
     }
 
-    /// Whether `path` matches.
-    pub fn matches(&self, path: &str) -> bool {
-        self.matches_counting(path).0
+    /// Whether `path` matches. It reads `deadline` once per [`WORK_PER_POLL`] of work, and gives
+    /// `false` where the deadline passed. So the caller ends with [`DeadlineBatch::finish`] and
+    /// uses the answer only after it.
+    pub fn matches(&self, path: &str, deadline: &mut DeadlineBatch) -> bool {
+        self.simulate(path, &mut Meter::new(Some(deadline)))
     }
 
     /// Whether `path` matches, and the steps the match took: one per instruction added or read
     /// and one per pair of parts compared.
     pub fn matches_counting(&self, path: &str) -> (bool, usize) {
+        let mut meter = Meter::new(None);
+        let matched = self.simulate(path, &mut meter);
+        (matched, meter.steps)
+    }
+
+    /// The match behind [`Self::matches`] and [`Self::matches_counting`]. It is `false` once
+    /// `meter` has stopped.
+    fn simulate(&self, path: &str, meter: &mut Meter<'_>) -> bool {
         let components = super::parse(path).components;
         let mut scratch = Scratch::new();
-        let mut steps = 0usize;
         if !self.anchored {
             let (Some(Part::Name(program)), Some(name)) = (self.parts.first(), components.last())
             else {
-                return (false, steps);
+                return false;
             };
-            let matched = program.run(name.graphemes(true), &mut scratch, &mut steps);
-            return (matched, steps);
+            return program.run(name.graphemes(true), &mut scratch, meter) && !meter.stopped;
         }
         let count = self.parts.len();
         let mut active = vec![false; count + 1];
@@ -519,28 +580,32 @@ impl Pattern {
         self.close(&mut active);
         let mut next = vec![false; count + 1];
         for component in &components {
+            meter.work(count);
             next.fill(false);
             for (index, part) in self.parts.iter().enumerate() {
                 if !active[index] {
                     continue;
                 }
-                steps += 1;
+                meter.step();
                 match part {
                     Part::Any => next[index] = true,
                     Part::Name(program) => {
-                        if program.run(component.graphemes(true), &mut scratch, &mut steps) {
+                        if program.run(component.graphemes(true), &mut scratch, meter) {
                             next[index + 1] = true;
                         }
                     }
+                }
+                if meter.stopped {
+                    return false;
                 }
             }
             self.close(&mut next);
             std::mem::swap(&mut active, &mut next);
             if !active.contains(&true) {
-                return (false, steps);
+                return false;
             }
         }
-        (active[count], steps)
+        active[count] && !meter.stopped
     }
 
     /// Adds to `active` every place reached by skipping a `**`, which matches zero parts.

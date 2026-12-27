@@ -4668,10 +4668,14 @@ fn walker(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Walker, Fault> {
 /// folder is read at the step after the one that gave it, and a `break`
 /// between the two reads nothing.
 ///
+/// One step may pass over a whole folder whose entries `skip` leaves out, so
+/// it reads the request's deadline once per pattern compared.
+///
 /// # Errors
 ///
 /// The door's, for a folder the walk reaches and cannot read: an `IOError`,
 /// or the memory `FATAL` when its listing does not fit the request's limit.
+/// The deadline's `FATAL`.
 fn walk_step(
     ctx: &mut nvs_runtime::Ctx,
     key: u64,
@@ -4684,6 +4688,7 @@ fn walk_step(
             names: names.into_iter(),
         });
     }
+    let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
     let walk = walker(ctx, key)?;
     while let Some(frame) = walk.frames.last_mut() {
         let Some(entry) = frame.names.next() else {
@@ -4699,7 +4704,14 @@ fn walk_step(
         };
         // `Core\Path::matches` splits on both separators, so the native one
         // the relative path is written with needs no rewrite.
-        if walk.skip.iter().any(|pattern| pattern.matches(&relative)) {
+        let skipped = walk
+            .skip
+            .iter()
+            .any(|pattern| pattern.matches(&relative, &mut deadline) || deadline.poll());
+        if deadline.poll() {
+            break;
+        }
+        if skipped {
             continue;
         }
         // A link is an entry and not a descent: its kind is read without
@@ -4709,6 +4721,7 @@ fn walk_step(
         }
         return Ok(Some((relative, entry.kind)));
     }
+    deadline.finish(ctx, WALK_MEMBER)?;
     Ok(None)
 }
 

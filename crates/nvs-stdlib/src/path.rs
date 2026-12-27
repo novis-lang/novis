@@ -1202,14 +1202,18 @@ nvs_runtime::nvs_helper! {
     /// `fnmatch`, whose answer follows the platform and whose `*` crosses a separator.
     ///
     /// The syntax and the bound are [`pattern`]'s. The pattern is parsed on each call, and
-    /// nothing is cached.
-    fn nvs_core_path_matches(_ctx, args: [2]) {
+    /// nothing is cached. A long pattern against a long path reads the request's deadline as it
+    /// matches.
+    fn nvs_core_path_matches(ctx, args: [2]) {
         let pattern = text(&args[0], "matches", "the pattern")?;
         let path = text(&args[1], "matches", "the path")?;
         let parsed = pattern::Pattern::parse(pattern).map_err(|err| {
             Fault::thrown(format!("Core\\Path::matches(): {err}"))
         })?;
-        Ok(Value::bool(parsed.matches(path)))
+        let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
+        let matched = parsed.matches(path, &mut deadline);
+        deadline.finish(ctx, "Core\\Path::matches")?;
+        Ok(Value::bool(matched))
     }
 }
 

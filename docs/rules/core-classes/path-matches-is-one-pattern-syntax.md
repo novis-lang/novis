@@ -39,6 +39,11 @@ once, and one run visits each instruction at most twice per grapheme. So the ste
 the pattern's length times the path's length, whatever the pattern is, and the test
 `a_hostile_pattern_takes_steps_bounded_by_pattern_times_path` counts them.
 
+**That product may still be seconds of work, so the match reads the request's deadline** once per
+4,096 units of it, and `walk` once more per pattern it compares. A match that `cpu_time` or
+`wall_time` stops ends the request, and its answer is never used
+(`rule:http-server/time-is-bounded-inside-a-helper`).
+
 **Both parameters are neutral** (`rule:core-api/qualifier-behaviour-is-declared`): the answer is a
 `bool`, which carries no byte of either argument, so a tainted pattern is allowed.
 
