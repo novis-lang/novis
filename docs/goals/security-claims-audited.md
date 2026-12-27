@@ -391,6 +391,18 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 
 ## The record for the full gate
 
+**`Core\Test::assertEqualsDeep` copies no entry and stops at the limits** (2e5d0053f5). It is judged a bug and no hole, so its entry has no vector. Its three new tests ran by name and are green, and no other test ran. These may be red:
+
+- The other tests of `test.rs`, and the cases `tests/conformance/core/test-*` that read the message of a failed assertion. The text is meant to be the same.
+- The proofs and stamps of `Core\Test::assertEqualsDeep`.
+
+**An outbound message, the headers of a call and a described request ask before they copy** (8f9d6346ee). The four new tests ran by name and are green, and no other test ran. These may be red:
+
+- The other tests of `inbound.rs`, `http.rs`, `http/socket.rs`, `http/transport.rs`, `test.rs` and `test/run.rs`, and the tests of `nvs run --request`. `InboundSpec::build` writes the head in one piece now, and the order of the lines is meant to be the same.
+- A case that reads the error of `Core\Test::run` for an entry that is no text. It names `Core\Test::run` now, and no source reaches it.
+- A test request with two keys that differ only by case, `Host` and `host`. The mount row is picked by the last one now, which is the one the program reads. It was the first one before.
+- The proofs and stamps of the members in the two new entries of `changes.json`.
+
 **A queue worker opens a new connection after a failed statement** (9d4ab5a3ab, `crates/nvs-cli/src/worker.rs`). It is judged a matter of reliability and no hole, so its entry has no vector:
 by reading, no way was found for a client alone to make a statement fail.
 
@@ -1657,20 +1669,16 @@ Not run: every other test. These may be red, because each array of the language 
 
 What the last session did:
 
-**`Core\Test::assertEqualsDeep` copies no entry and stops at the limits** (2e5d0053f5). `DeepWalk` (`crates/nvs-stdlib/src/test.rs`) reads both arrays in place, keeps the path as a borrowed chain and writes it only for a report. It polls once per pair of values, and it asks before the table of equal pairs grows.
+**An outbound message, the headers of a call and a described request ask before they copy** (8f9d6346ee). The search for the cause of `captures_of` found a hole outside `Core\Test`.
 
-- On the old code, five shapes went 7.6 MB to 28 MB past the limit: long keys, a long path, two long keys that differ, many lists with two owners, and a long `message`. The deadline did not end a comparison.
-- `failure_text` asks for the message of every assertion now, because a long `message` had no ask in any of them. A message that does not fit ends the test with a `FATAL` and leaves no entry in the ledger.
-- It is judged a bug and no hole, because the members of `Core\Test` are documented for tests. The entry has no vector.
+- The hole: `Core\Http\Socket::send` and `sendBytes` copied a message twice with no ask. On the old code 8 MiB went 12.7 MB past a limit of 4 MiB on a live socket. `headers_of` (`crates/nvs-stdlib/src/http.rs`), which `Core\Http\Client` uses, went 15.7 MB past a limit of 1 MiB. Their entry has a vector.
+- A bug and no hole: `Core\Test::request`, `run`, `answerHttp`, `answerSocket` and `answerCli` went 5 MB to 66 MB past the limit. Their entry has no vector.
+- `room_for_copies` (`crates/nvs-stdlib/src/str.rs`) is the one ask for a list of copied texts now. `InboundSpec::build_within` (`crates/nvs-runtime/src/ctx/inbound.rs`) asks for each buffer of a described request.
+- The boundary of a described multipart body took one pass over the parts per dash. It takes one pass in all now.
 
-Three new tests ran by name and are green: `a_deep_comparison_stops_at_the_memory_limit`, `a_deep_comparison_stops_at_the_deadline` and `a_deep_comparison_reads_a_list_and_a_map_with_the_same_keys_as_equal`. The first two were red on the old code. The third was green there too, because it holds the result. Clippy and `bun nv security-claims --check` are green.
+Four new tests ran by name and are green: `a_described_exchange_stops_at_the_memory_limit`, `a_message_stops_at_the_memory_limit_before_it_is_copied`, `the_headers_of_a_call_stop_at_the_memory_limit` and `a_boundary_is_longer_than_every_run_of_dashes_and_no_body_grows`. The first three were red on the old code. The last one has no red run, because it tests new functions. Clippy and `bun nv security-claims --check` are green.
 
-Not run: every other test. These may be red:
-
-- The other tests of `test.rs`, and the cases `tests/conformance/core/test-*` that read the message of a failed assertion. The text is meant to be the same.
-- The proofs and stamps of `Core\Test::assertEqualsDeep`.
-
-The tests that older changes may turn red are named in § *The record for the full gate*.
+Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
@@ -1684,10 +1692,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: `captures_of` copies each capture with no ask.** Start at `crates/nvs-stdlib/src/test.rs:4082`. Read, not run.
-  - It makes a `Vec` of 24 bytes per entry and a copy of each text. Its member is `Core\Test::request`. Read the other bags of that member for the same: `headers`, `cookies` and `body`.
-  - The plan: sum the lengths over the array first, ask once with `affordable`, and then copy. `most_past_the_limit_in` measures it, because it is a plain function.
-  - `DeepWalk` is the shape for a walk that copies nothing.
+- [ ] **First: the rest of the search for the cause of the socket's hole**, a text of the program copied by `to_owned`, `to_vec` or `into` for another crate. Start at `crates/nvs-stdlib/src/http/socket.rs:500`. Each was read in part and not run.
+  - In `http/socket.rs`: the clone of the scripted protocol, the reason of `close`, and `offers`, which reads the `protocols` list.
+  - In `http.rs`: `faked` lowers each header's name and clones the URL. The copy of the reply's body asks now.
+  - `answered_headers` (`crates/nvs-stdlib/src/test.rs`) compares each header of a response with each name before it, so many distinct names cost their square with no poll.
+  - `room_for_copies` is the ask to use, and `text_copy_of` (`http.rs`) is the one for a single text.
+  - No `Explore` search of the other crates and files for this cause was made.
 - [ ] **What is left of the arrays with one owner.** Start at `crates/nvs-runtime/src/array.rs:907`. `chunk` and the store of a sole array that is full (the known moment) were not measured. A search of `test.rs`, `reflect.rs`, `objmap.rs`, `objset.rs`, `queue.rs`, `cache.rs` and `db/` for growth with no ask was started and stopped with no result.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
