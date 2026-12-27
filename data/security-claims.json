@@ -13966,12 +13966,23 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/cache.rs::a_long_key_of_the_cache_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/cache.rs::a_fill_of_a_long_key_asks_the_memory_limit_for_its_copy",
+        "test:crates/nvs-stdlib/src/session.rs::a_long_identifier_of_a_session_is_not_copied",
         "test:crates/nvs-stdlib/src/cache/redis.rs::a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/ratelimit.rs::a_long_key_of_a_limiter_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session.rs::a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session.rs::a_session_of_many_keys_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session.rs::a_session_on_the_shared_store_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session/sqlite.rs::a_large_session_of_the_file_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cache.rs",
+      "path": "the entries of the memory cache take no more memory than `max_size`, however small each one is",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cache.rs::small_entries_take_no_more_memory_than_the_cap"
       ]
     },
     {
@@ -14206,6 +14217,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::the_body_and_the_attachments_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "the placeholder and the error of a part of `Core\\Html::later` are counted against the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::the_fragments_of_a_later_slot_stop_at_the_memory_limit"
       ]
     },
     {
@@ -14623,7 +14643,8 @@
       "path": "the values of a link to a route are counted against the memory limit while it is built",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/router.rs::a_link_stops_at_the_memory_limit"
+        "test:crates/nvs-stdlib/src/router.rs::a_link_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/router.rs::a_long_key_of_a_link_is_not_copied"
       ]
     },
     {

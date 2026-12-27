@@ -817,13 +817,24 @@ const FILL_WAIT: &str = "cache.memory.fill_wait";
 /// answering, held once per process.
 const DEFAULT_MAX_SIZE: usize = nvs_config::defaults::CACHE_MAX_SIZE;
 
-/// What one entry costs beyond its own bytes: a map bucket, an `Arc` header, a
-/// queue slot and its key's handle, the deadline held beside the payload, and the fat pointers over
-/// them, rounded to something a reader can hold in their head. Charged so the
-/// cap bounds the *allocation* — a tier full of one-byte entries under a cap
-/// that counted payloads alone would be a cap measuring almost none of what it
-/// holds.
-const ENTRY_OVERHEAD: usize = 64;
+/// The most one entry costs beyond its own bytes, about 430 on a 64-bit host.
+/// Charged so the cap bounds the *allocation*, also for a tier full of entries
+/// with one byte each.
+///
+/// It is the worst case and not the average, because a visitor may choose how
+/// many entries there are. It counts:
+///
+/// - A bucket of [`Entries::entries`] and one of [`Entries::keys`], each with
+///   its control byte. A hash table fills 7 of 8 buckets, and
+///   [`Entries::fitted`] keeps at least a third of those in use, so there are at
+///   most 24 buckets for 7 entries.
+/// - Four slots of [`Entries::order`], the most `fitted` leaves per entry.
+/// - The two counts in front of the key's bytes, and 16 bytes for the rounding
+///   of the key's block and the payload's.
+const ENTRY_OVERHEAD: usize = {
+    let buckets = size_of::<(Arc<[u8]>, Entry)>() + size_of::<(u64, Arc<[u8]>)>() + 2;
+    (buckets * 24).div_ceil(7) + 4 * size_of::<u64>() + 2 * size_of::<usize>() + 16
+};
 
 /// How long an entry stays readable, as the call wrote it.
 ///
@@ -965,8 +976,8 @@ struct Entries {
     /// forgotten leaves its number here and takes its key out of `keys` at
     /// once, so a stale slot holds no key bytes. The same key written again
     /// takes a new number. Stale slots are taken out by the sweep, which runs
-    /// when this queue reaches `sweep_at`, so it holds at most twice the live
-    /// keys plus [`SWEEP_FLOOR`] — eight bytes per slot, per shard.
+    /// when this queue reaches `sweep_at` and when it has more slots than
+    /// twice the live keys, but not below [`SWEEP_FLOOR`]. A slot is eight bytes.
     ///
     /// A hash of the key in the slot was declined. The standard map cannot be
     /// looked up by a hash, so matching a slot to its entry would need a scan.
@@ -1069,8 +1080,28 @@ impl Entries {
                 slot,
             },
         );
-        if self.order.len() >= self.sweep_at {
+        let crowded = SWEEP_FLOOR.max(2 * self.entries.len());
+        if self.order.len() >= self.sweep_at || self.order.len() > crowded {
             self.sweep();
+        }
+        self.fitted();
+    }
+
+    /// Makes the tables smaller where most of their room is unused, because a
+    /// table keeps its room when its entries go. Many small entries would
+    /// otherwise leave large tables behind, and the large entries that replace
+    /// them would come on top of those.
+    ///
+    /// A hash table moves only where that halves it. Afterwards half of its
+    /// entries have to go before it moves again, so the cost per write is
+    /// constant on average.
+    fn fitted(&mut self) {
+        let live = self.entries.len();
+        let room = live + live / 2;
+        self.entries.shrink_to(room);
+        self.keys.shrink_to(room);
+        if self.order.capacity() > SWEEP_FLOOR.max(4 * live) {
+            self.order.shrink_to(2 * live);
         }
     }
 
@@ -1532,7 +1563,12 @@ impl Drop for Filling<'_> {
 /// Elects this call as the one caller in the process that fills `key`, or
 /// answers `None` for a key another call is already filling.
 ///
+/// The table's copy of the key is on the process's balance, and the request is
+/// asked for it, because its caller may have the key from a visitor.
+///
 /// # Errors
+///
+/// The memory `FATAL`, from [`nvs_runtime::affordable`], for that copy.
 ///
 /// A `LogicError` when the call already holding `key` is this one, which is a
 /// `fill` asking for the key it is filling. Waiting would be a wait on itself,
@@ -1550,6 +1586,7 @@ fn elected<'a>(ctx: &Ctx, key: &'a [u8], who: &str) -> Result<Option<Filling<'a>
         )),
         Some(_) => Ok(None),
         None => {
+            nvs_runtime::affordable(Some(key.len()), who)?;
             {
                 let _bracket = budget::Detached::begin();
                 fills.insert(key.to_vec(), mine);
@@ -3903,6 +3940,52 @@ pub(crate) mod tests {
         );
         assert!(!tier.forget_oldest(), "a stale slot evicted nothing");
         assert!(tier.order.is_empty());
+    }
+
+    /// What a shard has on the heap never passes its cap, also where the entries
+    /// have almost no bytes of their own, and where a few large entries replace
+    /// many small ones and leave their tables behind.
+    // covers: Core\Cache\Store::put
+    #[cfg_attr(miri, ignore = "writes tens of thousands of entries")]
+    #[test]
+    fn small_entries_take_no_more_memory_than_the_cap() {
+        const CAP: isize = 1 << 20;
+        let cap = Some(CAP.unsigned_abs());
+        let before = budget::live_bytes();
+        let mut tier = Entries::default();
+        let (mut small, mut large) = (0, 0);
+        for step in 0..40_000_u32 {
+            tier.put(&step.to_be_bytes(), b"", Lifetime::Forever, cap);
+            small = small.max(budget::live_bytes() - before);
+        }
+        for step in 0..1_000_u16 {
+            let [high, low] = step.to_be_bytes();
+            tier.put(&[b'l', high, low], &[0; 4096], Lifetime::Forever, cap);
+            large = large.max(budget::live_bytes() - before);
+        }
+        assert!(
+            small <= CAP && large <= CAP,
+            "under a cap of {CAP} bytes, small entries took {small} and large ones after them \
+             {large}"
+        );
+    }
+
+    /// `elected` keeps its own copy of the key in the process's table, so the
+    /// request is asked for it.
+    #[test]
+    fn a_fill_of_a_long_key_asks_the_memory_limit_for_its_copy() {
+        const LIMIT: usize = 1 << 20;
+        let key = vec![b'f'; 2 * LIMIT];
+        let mut ctx = Ctx::buffered();
+        ctx.rebase_memory();
+        ctx.set_memory_limit(LIMIT);
+        let refused = elected(&ctx, &key, "a test").is_err();
+        ctx.clear_memory_ceiling();
+        assert!(refused, "the copy is past the limit");
+        assert!(
+            !super::FILLS.lock().contains_key(&key[..]),
+            "a refused key stays in the table"
+        );
     }
 
     /// An entry written once with a lifetime is taken out by a later write's

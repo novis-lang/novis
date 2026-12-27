@@ -1635,7 +1635,7 @@ pub(crate) fn first_use(ctx: &mut Ctx, who: &'static str) -> Result<(), Fault> {
 /// A thrown `LogicError` where no request arrived; a thrown `RuntimeError` for the `db` store in a
 /// process with no usable data folder, and for a shared store that is unconfigured or refused by
 /// capability; a thrown `IOError` for a store that cannot be reached.
-fn opened_under(ctx: &mut Ctx, who: &'static str, given: Option<String>) -> Result<(), Fault> {
+fn opened_under(ctx: &mut Ctx, who: &'static str, given: Option<&str>) -> Result<(), Fault> {
     // A `Core\Html::later` slot reads the request it belongs to through the same carrier
     // (`nvs_runtime::Ctx::lend_session`), so it opens the session from there.
     crate::request::served(ctx, who)?;
@@ -1663,11 +1663,11 @@ fn opened_under(ctx: &mut Ctx, who: &'static str, given: Option<String>) -> Resu
         })
     };
     let presented = match given {
-        Some(given) => Some(given),
+        // Judged before it is copied, because it may be as long as a request.
+        Some(given) => issuable(given).then(|| given.to_owned()),
         // The ordinary case: the identifier rides in the `[session] cookie` field.
-        None => presented(ctx),
-    }
-    .filter(|id| issuable(id));
+        None => presented(ctx).filter(|id| issuable(id)),
+    };
     let short_name = who.rsplit_once("::").map_or(who, |(_, member)| member);
     let opened = match presented {
         Some(id) => fetched(&store, crate::cache::application(ctx), short_name, &id)?
@@ -1728,7 +1728,7 @@ nvs_runtime::nvs_helper! {
                 ),
             ));
         }
-        let id = crate::string_arg(&args[0], format_args!("{WHO}'s $id"))?.to_owned();
+        let id = crate::string_arg(&args[0], format_args!("{WHO}'s $id"))?;
         opened_under(ctx, WHO, Some(id))?;
         Ok(Value::null())
     }
@@ -3178,6 +3178,19 @@ mod tests {
         let value = encoded(value, "set").expect("the value encodes");
         write(ctx, "set", key, Some(value), Lifetime::Short)
             .expect("a started session takes the value");
+    }
+
+    /// An identifier that the program read from a request may be long. It is compared with the
+    /// form of an issued one before anything copies it.
+    // covers: Core\Session::openWithIdentifier
+    #[test]
+    fn a_long_identifier_of_a_session_is_not_copied() {
+        let id = nvs_runtime::OwnedValue::text(&"i".repeat(20 << 20));
+        let past = crate::tests::limit::most_past_the_limit(
+            super::nvs_core_session_open_with_identifier::HELPER,
+            &[id.get()],
+        );
+        assert!(past < 64 << 10, "{past} bytes past the limit");
     }
 
     /// A write keeps the key up to three times, and a read of a sealed value copies its bytes.

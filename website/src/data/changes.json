@@ -5,6 +5,28 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Cache\\Store::put",
+        "Core\\RateLimit::consumeLocally"
+      ],
+      "text": "The memory cache now stays below `[cache.memory] max_size`, also with many small values. Before, a flood of new keys could make it use about four times that limit. Each value now counts with its key and about 430 bytes more, so the cache keeps fewer small values. Set a larger `max_size` to keep more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Cache\\Store::getSecret",
+        "Core\\Session::openWithIdentifier",
+        "Core\\Html::later",
+        "Core\\Router::url"
+      ],
+      "text": "These methods now check the `memory` limit before they copy a long text, or do not copy it. Before, a request could use more memory than its limit. A `placeholder` of 3 MB in `Core\\Html::later` used 9 MB more."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::parse",
         "Core\\Html::sanitize"
       ],

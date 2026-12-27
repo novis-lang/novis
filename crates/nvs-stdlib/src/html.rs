@@ -768,14 +768,13 @@ fn escaped_text(value: Value, subject: &str) -> Result<Value, Fault> {
     })
 }
 
-/// The bytes of an optional `Markup` option, or nothing for one the call did
-/// not name.
-fn option_bytes(value: Value, position: &str) -> Result<Vec<u8>, Fault> {
+/// The text of an optional `Markup` option, borrowed as [`markup_slot`] gives
+/// it, or `null` for one the call did not name.
+fn option_slot(value: Value, position: &str) -> Result<Value, Fault> {
     if value.obj_ptr().is_none() {
-        return Ok(Vec::new());
+        return Ok(Value::null());
     }
-    let slot = markup_slot(value, position)?;
-    Ok(slot.as_str_bytes().unwrap_or_default().to_vec())
+    markup_slot(value, position)
 }
 
 nvs_runtime::nvs_helper! {
@@ -795,8 +794,8 @@ nvs_runtime::nvs_helper! {
                 "Core\\Html::later expected a callable, got null".to_string(),
             ));
         }
-        let placeholder = option_bytes(args[1], "`Core\\Html::later`'s `placeholder`")?;
-        let error = option_bytes(args[2], "`Core\\Html::later`'s `error`")?;
+        let placeholder = option_slot(args[1], "`Core\\Html::later`'s `placeholder`")?;
+        let error = option_slot(args[2], "`Core\\Html::later`'s `error`")?;
         let deadline = if args[3].obj_ptr().is_some() {
             let nanos = crate::time::nanos_of(args, 3, "deadline")?;
             Some(std::time::Duration::from_nanos(u64::try_from(nanos).unwrap_or(0)))
@@ -804,6 +803,12 @@ nvs_runtime::nvs_helper! {
             None
         };
         if ctx.carrier() == MARKUP_NAME {
+            let placeholder = placeholder.as_str_bytes().unwrap_or_default();
+            let error = error.as_str_bytes().unwrap_or_default();
+            // The slot keeps the placeholder and the error, and the answer is built from one more
+            // copy of the placeholder. `Value::str` asks for the answer itself.
+            let kept = placeholder.len().saturating_mul(2).saturating_add(error.len());
+            nvs_runtime::affordable(Some(kept), "Core\\Html::later")?;
             #[expect(
                 unsafe_code,
                 reason = "the argument is borrowed from the caller's frame and the \
@@ -812,7 +817,7 @@ nvs_runtime::nvs_helper! {
             // SAFETY: the caller's argument slot is live for this call; the
             // reference taken here is the one the slot releases.
             let callable = unsafe { OwnedValue::retained(args[0]) }.into_raw();
-            let marker = ctx.register_later(callable, &placeholder, &error, deadline);
+            let marker = ctx.register_later(callable, placeholder, error, deadline);
             #[expect(
                 clippy::disallowed_methods,
                 reason = "ASCII markers and a token around the placeholder `Markup`'s string"
@@ -4777,6 +4782,36 @@ mod tests {
     /// The rebuilt tree, the copies of its text and attributes, and the text of
     /// a second pass each ask the memory limit before they are made.
     // covers: Core\Html::sanitize
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn the_fragments_of_a_later_slot_stop_at_the_memory_limit() {
+        // The function is no callable. A page only keeps it, and a call without a page ends
+        // with an error after the fragments are read.
+        let function = OwnedValue::text("no function");
+        let fragment = owned(markup(&"p".repeat(3 << 20)));
+        let null = Value::null();
+        let mut past = Vec::new();
+        for (what, args) in [
+            ("placeholder", [function.get(), fragment.get(), null, null]),
+            ("error", [function.get(), null, fragment.get(), null]),
+        ] {
+            for page in [true, false] {
+                for limit in (1..=16).map(|step: usize| step << 20) {
+                    let mut ctx = if page {
+                        Ctx::new(OutputSink::Body(Vec::new()))
+                    } else {
+                        Ctx::buffered()
+                    };
+                    ctx.set_memory_limit(limit);
+                    drop(call(super::nvs_core_html_later::HELPER, &mut ctx, &args).map(owned));
+                    past.push((what, page, limit, ctx.memory_peak().saturating_sub(limit)));
+                }
+            }
+        }
+        past.retain(|(.., past)| *past > 64 << 10);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
     #[test]
     #[cfg_attr(miri, ignore = "it reads many megabytes")]
     fn a_sanitized_document_stops_at_the_memory_limit() {

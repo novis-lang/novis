@@ -2379,7 +2379,7 @@ fn check_value_params(
     while let Some(live) = array.next_slot(slot) {
         slot = live + 1;
         let key = array.key_at(live).expect("a live slot has a key");
-        let key = String::from_utf8_lossy(key.as_bytes()).into_owned();
+        let key = String::from_utf8_lossy(key.as_bytes());
         let value = array.value_at(live).expect("a live slot has a value");
         if let Some(capture) = row.captures().iter().find(|c| c.name == key) {
             let text = segment_text(ctx, &value, member, &key)?;
@@ -4935,6 +4935,25 @@ mod tests {
                 .all(|(_, matched, methods)| *matched < 256 << 10 && *methods < 256 << 10),
             "bytes past the limit, for `match` and `methodsFor`: {past:?}"
         );
+    }
+
+    /// A key of `$params` may be long. The check of the keys reads each one
+    /// where it is and copies none.
+    // covers: Core\Router::url
+    #[test]
+    fn a_long_key_of_a_link_is_not_copied() {
+        use crate::tests::limit::most_past_the_limit_in;
+        use nvs_runtime::{NvsArray, NvsStr, OwnedValue};
+
+        let row = nvs_runtime::routes::Route::new("Get", "/docs", "Docs::show", None, Vec::new());
+        let mut map = NvsArray::new();
+        map.set(NvsStr::new("k".repeat(20 << 20).as_bytes()), Value::int(1));
+        let params = OwnedValue::from(map);
+        let past = most_past_the_limit_in(|ctx| {
+            let checked = super::check_value_params(ctx, &row, &params.get(), "url");
+            assert!(checked.is_err(), "the route has no such key");
+        });
+        assert!(past < 64 << 10, "{past} bytes past the limit");
     }
 
     /// A link writes each value once into one text, which asks the memory limit
