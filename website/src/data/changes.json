@@ -1,5 +1,15 @@
 {
   "entries": [
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:schedule",
+        "Core\\Queue::push"
+      ],
+      "text": "`cpu_time` and `wall_time` now stop a scheduled script and a queue job. Before, a script or job that never ended could stop a server core."
+    },
   {
    "kind": "fixed",
    "features": [

@@ -878,6 +878,21 @@ impl Isolate {
         if connection {
             isolate_ctx.root_a_connection();
         }
+        // A scheduled run or a queued job is the root of its tree too
+        // (`rule:config/a-scheduled-run-is-a-root-isolate`), and nothing hands
+        // it a registration. A test method is not one: `nvs test` publishes
+        // the tree itself.
+        let background = watch.is_none()
+            && charge == Charge::Tree
+            && inbound.is_none()
+            && !connection
+            && matches!(
+                kind,
+                Some(nvs_runtime::RunKind::Schedule | nvs_runtime::RunKind::Job)
+            );
+        if background {
+            isolate_ctx.root_a_run();
+        }
         // The connection's debug record, before its first statement, so its `open` line is
         // written before any frame is counted.
         if connection {
@@ -956,10 +971,10 @@ impl Isolate {
             ctx.open_spawn(SpawnForm::Script)
         };
         // The root of a tree of its own that no `Registration` was handed for:
-        // a connection, or a `[log] handler` ([`Ctx::handler_isolate`]). No
-        // clock reads an unpublished tree, so an endless loop in it would keep
-        // the core for good.
-        let own_tree = connection || charge == Charge::EngineReserve;
+        // a connection, a scheduled run, a queued job, or a `[log] handler`
+        // ([`Ctx::handler_isolate`]). No clock reads an unpublished tree, so an
+        // endless loop in it would keep the core for good.
+        let own_tree = connection || background || charge == Charge::EngineReserve;
         Ok(match Wake::current() {
             Some(wake) => start_as_task(
                 isolate_ctx,
@@ -1239,7 +1254,8 @@ struct Parts {
     /// The registration a request's isolate publishes itself on.
     watch: Option<Rc<Registration>>,
     /// Whether this is the root of a tree that `watch` does not publish: an
-    /// upgraded connection's isolate, or a `[log] handler`.
+    /// upgraded connection's isolate, a scheduled run, a queued job, or a
+    /// `[log] handler`.
     own_tree: bool,
     /// The child's half of the event's split, as a flag rather than a flags read
     /// on the other side: a request nobody is observing must not read a clock,
@@ -1263,9 +1279,9 @@ impl Parts {
         // on this stack afterwards and is this request's CPU as much as its body
         // was.
         let _published = self.watch.map(|watch| Published::new(watch, child));
-        // A connection's isolate and a handler are published on the core they
-        // run on, which hands them no `Registration` here. `None` on a core
-        // that registered with no watchdog.
+        // Such a root is published on the core it runs on, which hands it no
+        // `Registration` here. `None` on a core that registered with no
+        // watchdog.
         let _own_tree = self
             .own_tree
             .then(|| crate::watchdog::publish_here(child.safepoint_view()))

@@ -10,7 +10,8 @@ entry is late. Everything downstream follows with nothing added:
   whose blocks do not fold is not run. This is the snapshot a request running that file would get.
 - Its budget is that snapshot's `[limits]`, capped by `[limits.hard]`. A run that exceeds it is a
   `FATAL` handled by `rule:errors/escalation-ladder`'s ladder, which is why a runaway nightly job
-  cannot take the serving cores with it.
+  cannot take the serving cores with it. The run states `cpu_time` and `wall_time` for its tree, both
+  count from its start, and the core's watchdog reads that tree while the run is in flight.
 - Its grants are that snapshot's `[capabilities]`. The script must still lie under the global
   `script.spawn` roots for the configuration to resolve (`E0611`), so a block can narrow what a
   fire may do and never makes a script schedulable.

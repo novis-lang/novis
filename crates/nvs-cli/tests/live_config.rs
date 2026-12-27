@@ -1225,6 +1225,75 @@ fn a_changed_queue_worker_count_starts_and_stops_workers_after_their_current_job
     finished(4, "a job pushed onto the new connection");
 }
 
+/// Two programs that only a time limit ends, each with its case's name and the limit: one burns
+/// CPU time, and one waits.
+const NEVER_ENDS: [(&str, &str, &str); 2] = [
+    (
+        "cpu",
+        "cpu_time = \"500ms\"",
+        "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n",
+    ),
+    (
+        "wall",
+        "wall_time = \"1s\"",
+        "<?nvs\nCore\\Time::sleep(600s);\n",
+    ),
+];
+
+/// `rule:config/a-scheduled-run-is-a-root-isolate`: a scheduled run is stopped at the
+/// `cpu_time` and at the `wall_time` of its own tree, and the only worker serves on.
+#[test]
+fn a_time_limit_stops_a_scheduled_run() {
+    for (case, limit, script) in NEVER_ENDS {
+        let server = Server::start(
+            &format!("schedule-{case}"),
+            &format!(
+                "[server]\nworkers = 1\n\n[limits]\n{limit}\n\n{}",
+                scheduling(
+                    "[[schedule]]\nname = \"endless\"\non = \"start\"\nscript = \
+                     \"jobs/endless.nvs\"\nscope = \"host\"\n"
+                )
+            ),
+            &[("app.nvs", &saying("served")), ("jobs/endless.nvs", script)],
+        );
+        eventually(&server, "the stop of the scheduled run", || {
+            server.said().contains("time limit")
+        });
+        assert_eq!(server.get("/").body, "served", "{}", server.said());
+    }
+}
+
+/// `rule:concurrency/a-budget-overrun-is-a-failed-attempt`: a job is stopped at the `cpu_time`
+/// and at the `wall_time` of its own tree. The only queue worker then runs the next job, whose
+/// limits count from zero.
+#[test]
+fn a_time_limit_stops_a_queue_job_and_the_worker_runs_the_next_one() {
+    const PUSHING_BOTH: &str = "<?nvs\nCore\\Queue::push(\"jobs/endless.nvs\");\n\
+                                Core\\Queue::push(\"jobs/next.nvs\");\necho \"pushed\";\n";
+    const NEXT: &str =
+        "<?nvs\nCore\\Time::sleep(100ms);\nthrow new RuntimeError(\"the next job\");\n";
+    for (case, limit, script) in NEVER_ENDS {
+        let server = Server::start_after(
+            &format!("job-{case}"),
+            &format!(
+                "[server]\nworkers = 1\n\n[limits]\n{limit}\n\n{}",
+                queue("5m", 1)
+            ),
+            &[
+                ("app.nvs", PUSHING_BOTH),
+                ("jobs/endless.nvs", script),
+                ("jobs/next.nvs", NEXT),
+            ],
+            &["queue", "migrate"],
+        );
+        assert_eq!(server.get("/").body, "pushed", "{}", server.said());
+        eventually(&server, "the job after the endless one", || {
+            server.said().contains("RuntimeError: the next job")
+        });
+        assert!(server.said().contains("time limit"), "{}", server.said());
+    }
+}
+
 /// A deployment whose scripts may live under `jobs/`, with no `[[schedule]]`
 /// entry until `entry` adds one.
 fn scheduling(entry: &str) -> String {

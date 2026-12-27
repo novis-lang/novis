@@ -207,6 +207,23 @@ impl Ctx {
         self.publish_cpu_limit();
     }
 
+    /// Makes this context, the isolate of a scheduled run or of a queued job,
+    /// the one that states its tree's CPU ceiling and `wall_time`.
+    ///
+    /// The tree is the one of the context that started the run, which runs no
+    /// program of its own and starts a fresh tree for each run: a new context
+    /// for a scheduled fire, and [`Self::reroot`] for each job. So the limits
+    /// count from this run's start. Both are read with what the `[[schedule]]`
+    /// entry or the push narrowed, and `Core\Config::set` in the run then moves
+    /// them for the tree, as it does for a request.
+    /// `nvs_host::Isolate::start` calls it.
+    ///
+    /// **What it spends:** two stores and two publications per run.
+    pub fn root_a_run(&mut self) {
+        self.root_a_connection();
+        self.publish_wall_time();
+    }
+
     /// Ends this connection's turn: the handler waits for its next input, and
     /// the CPU time its tree is charged counts from zero again on this core.
     ///
@@ -343,7 +360,11 @@ impl Ctx {
     /// A request this connection frames later reroots again and publishes its
     /// own `wall_time` ([`Self::reroot`], then the configuration it runs under).
     ///
-    /// **What it spends:** what [`Self::reroot`] does, once per upgrade.
+    /// A queue worker calls it too, as it starts and after each job, because
+    /// `wall_time` bounds a job and never the worker that waits for one.
+    ///
+    /// **What it spends:** what [`Self::reroot`] does, once per upgrade and
+    /// once per job.
     pub fn reroot_for_a_connection(&mut self) {
         self.reroot();
         // A fresh tree, so nothing watches its `wall_time` yet and no wake is owed.

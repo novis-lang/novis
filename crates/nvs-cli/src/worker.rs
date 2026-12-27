@@ -687,6 +687,9 @@ fn claim_until_stopped(
     if workers.stopping() {
         return;
     }
+    // `wall_time` limits each job and never the worker, whose waits would all end at once when it
+    // had passed ([`round`]).
+    ctx.reroot_for_a_connection();
     // Cancellable while the handshake runs, and only then: from the first turn on, a stop is a
     // flag read between turns, so a claimed job is always written back.
     let opened = {
@@ -854,9 +857,15 @@ fn round(
             // shortest time between the two is the one that costs a fleet the least. The write-back
             // rides with it for the same reason — the row is released by [`report`] and not by the
             // end of the turn.
+            //
+            // The job gets a tree of its own, so its limits count from here and a limit that
+            // stopped it stops nothing after it. The write-back and the wait for the next job
+            // run in another fresh tree, which has no `wall_time`: they are the worker's own.
+            ctx.reroot();
             let failure = spent(&job)
                 .or_else(|| configure(ctx, current, &job).err())
                 .or_else(|| run(ctx, &job));
+            ctx.reroot_for_a_connection();
             // Filed again rather than once for the whole turn: the job above ran between the two
             // statements, and a clock that covered it would bound a write-back by how long
             // somebody else's code took.

@@ -13989,6 +13989,8 @@
       "path": "limits.cpu_time",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-cli/tests/live_config.rs::a_time_limit_stops_a_scheduled_run",
+        "test:crates/nvs-cli/tests/live_config.rs::a_time_limit_stops_a_queue_job_and_the_worker_runs_the_next_one",
         "test:crates/nvs-cli/tests/request_http_settings.rs::every_settable_key_changes_what_a_request_does"
       ]
     },
