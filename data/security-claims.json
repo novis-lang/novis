@@ -13711,6 +13711,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/encoding.rs",
+      "path": "an encoded and a decoded text is counted against the memory limit before it is built",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/encoding.rs::every_encoding_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "the body of an outbound request is counted against the memory limit while it is built",
       "state": "guarded",

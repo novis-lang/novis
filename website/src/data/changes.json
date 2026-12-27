@@ -2,6 +2,24 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Encoding::encodeText",
+        "Core\\Encoding::decodeText",
+        "Core\\Encoding::isValidText",
+        "Core\\Encoding::toBase64",
+        "Core\\Encoding::fromBase64",
+        "Core\\Encoding::toBase64Url",
+        "Core\\Encoding::fromBase64Url",
+        "Core\\Encoding::toBase32",
+        "Core\\Encoding::fromBase32",
+        "Core\\Encoding::toHex",
+        "Core\\Encoding::fromHex",
+        "Core\\IO::readText"
+      ],
+      "text": "Encoding and decoding a long text now stops at the `memory` limit before the result is built. Before, one call could pass the limit once, by a few times the length of its input."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

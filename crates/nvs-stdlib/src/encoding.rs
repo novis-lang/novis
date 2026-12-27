@@ -165,8 +165,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use data_encoding::{BASE32, BASE32_NOPAD};
 use encoding_rs::{DecoderResult, Encoding};
-use nvs_runtime::{Fault, NvsStr, Value};
+use nvs_runtime::{Fault, NvsStr, Value, affordable};
 
+use crate::regex::grow_bytes;
 use crate::registry::{
     ClassDoc, CoreClass, CoreEnum, CoreMethod, CoreTy, EnumDoc, ErrorDoc, MethodDoc, ParamDoc,
     Qual, TextOrigin,
@@ -876,6 +877,16 @@ impl StreamDecoder {
         }
     }
 
+    /// The most bytes of UTF-8 that [`StreamDecoder::decode`] makes room for
+    /// when it is given `len` octets, or `None` where that is no size at all.
+    fn room(&self, len: usize) -> Option<usize> {
+        match &self.kind {
+            Stream::Ascii => Some(len),
+            Stream::Latin1 => len.checked_mul(2),
+            Stream::Table(decoder) => decoder.max_utf8_buffer_length_without_replacement(len),
+        }
+    }
+
     /// Appends `raw` to `out` as UTF-8. `last` says no more octets follow, so a
     /// sequence still cut there is not text.
     ///
@@ -1023,14 +1034,15 @@ fn text_pieces(text: &str) -> impl Iterator<Item = std::ops::Range<usize>> + '_ 
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], naming `member`.
+/// The deadline's [`Fault::Fatal`], naming `member`, and the memory limit's
+/// where the request cannot afford the result.
 fn encode_polled(
     ctx: &mut nvs_runtime::Ctx,
     member: &str,
     charset: Charset,
     text: &str,
 ) -> Result<Result<Vec<u8>, (usize, char)>, Fault> {
-    let mut out = Vec::with_capacity(text.len());
+    let mut out = Vec::with_capacity(affordable(Some(text.len()), member)?);
     let mut refused = None;
     if let Scheme::Whatwg(encoding) = charset.scheme {
         // A stateful encoder, such as ISO-2022-JP's, spells a piece by what
@@ -1047,7 +1059,7 @@ fn encode_polled(
                 let room = encoder
                     .max_buffer_length_from_utf8_without_replacement(piece.len())
                     .unwrap_or(0);
-                out.reserve(room);
+                grow_bytes(&mut out, room, member)?;
                 let (result, read) =
                     encoder.encode_from_utf8_to_vec_without_replacement(piece, &mut out, last);
                 consumed += read;
@@ -1071,7 +1083,10 @@ fn encode_polled(
                 return Ok(());
             }
             match encode_exact(charset, &text[range.clone()]) {
-                Ok(octets) => out.extend_from_slice(&octets),
+                Ok(octets) => {
+                    grow_bytes(&mut out, octets.len(), member)?;
+                    out.extend_from_slice(&octets);
+                }
                 Err((offset, ch)) => refused = Some((range.start + offset, ch)),
             }
             Ok(())
@@ -1084,11 +1099,12 @@ fn encode_polled(
 ///
 /// A piece that is not text ends the walk, and [`decode_exact`] then names
 /// the offset. It stops at the same sequence, so it reads no further than
-/// the walk did.
+/// the walk did. The walk's text is freed before that second read.
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], naming `member`.
+/// The deadline's [`Fault::Fatal`], naming `member`, and the memory limit's
+/// where the request cannot afford the text.
 fn decode_polled(
     ctx: &mut nvs_runtime::Ctx,
     member: &str,
@@ -1096,16 +1112,24 @@ fn decode_polled(
     raw: &[u8],
 ) -> Result<Result<String, usize>, Fault> {
     let mut decoder = StreamDecoder::whole(charset);
-    let mut out = Vec::with_capacity(raw.len());
+    let mut out = Vec::with_capacity(affordable(Some(raw.len()), member)?);
     let mut bad = false;
     nvs_runtime::bounded_loop(ctx, member, pieces(raw.len(), PIECE), |_, range| {
         if !bad {
             let last = range.end == raw.len();
+            let room = affordable(decoder.room(range.len()), member)?;
+            grow_bytes(&mut out, room, member)?;
             bad = decoder.decode(&raw[range], last, &mut out).is_err();
         }
         Ok(())
     })?;
     if bad {
+        drop(out);
+        // The one-octet schemes and UTF-8 find the offset before they make
+        // room. The others write at most three octets for each one they read.
+        if matches!(charset.scheme, Scheme::Utf16 { .. } | Scheme::Whatwg(_)) {
+            affordable(raw.len().checked_mul(3), member)?;
+        }
         return Ok(decode_exact(charset, raw));
     }
     String::from_utf8(out).map(Ok).map_err(|_| {
@@ -1117,13 +1141,15 @@ fn decode_polled(
 }
 
 /// `raw` under a base64 `engine`, decoded in pieces of whole groups, or `None`
-/// where it is not base64. The caller then decodes it whole for the message.
+/// where it is not base64. The caller then decodes it whole for the message,
+/// into the room this one has asked for and freed.
 ///
 /// A piece before the last one holds no `=`, because padding ends the text.
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], naming `member`.
+/// The deadline's [`Fault::Fatal`], naming `member`, and the memory limit's
+/// where the request cannot afford the octets.
 fn base64_polled(
     ctx: &mut nvs_runtime::Ctx,
     member: &str,
@@ -1131,7 +1157,8 @@ fn base64_polled(
     text: &str,
 ) -> Result<Option<Vec<u8>>, Fault> {
     let symbols = text.as_bytes();
-    let mut out = Vec::with_capacity(symbols.len() / 4 * 3 + 3);
+    let room = affordable(Some(symbols.len() / 4 * 3 + 3), member)?;
+    let mut out = Vec::with_capacity(room);
     let mut bad = false;
     nvs_runtime::bounded_loop(ctx, member, pieces(symbols.len(), PIECE), |_, range| {
         if bad {
@@ -1150,14 +1177,16 @@ fn base64_polled(
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], naming `member`.
+/// The deadline's [`Fault::Fatal`], naming `member`, and the memory limit's
+/// where the request cannot afford the text.
 fn base64_spelled(
     ctx: &mut nvs_runtime::Ctx,
     member: &str,
     engine: &impl base64::Engine,
     raw: &[u8],
 ) -> Result<String, Fault> {
-    let mut out = String::with_capacity(raw.len().div_ceil(3) * 4);
+    let room = affordable(raw.len().div_ceil(3).checked_mul(4), member)?;
+    let mut out = String::with_capacity(room);
     nvs_runtime::bounded_loop(ctx, member, raw.chunks(PIECE / 4 * 3), |_, piece| {
         engine.encode_string(piece, &mut out);
         Ok(())
@@ -1567,9 +1596,11 @@ nvs_runtime::nvs_helper! {
     /// spelling.
     fn nvs_core_encoding_to_base32(ctx, args: [1]) {
         let raw = bytes_of(args, "toBase32")?;
+        let member = r"Core\Encoding::toBase32";
         // Pieces of whole 5-octet groups, so only the last one is short.
-        let mut text = String::with_capacity(BASE32_NOPAD.encode_len(raw.len()));
-        nvs_runtime::bounded_loop(ctx, r"Core\Encoding::toBase32", raw.chunks(PIECE / 8 * 5), |_, piece| {
+        let room = affordable(Some(BASE32_NOPAD.encode_len(raw.len())), member)?;
+        let mut text = String::with_capacity(room);
+        nvs_runtime::bounded_loop(ctx, member, raw.chunks(PIECE / 8 * 5), |_, piece| {
             BASE32_NOPAD.encode_append(piece, &mut text);
             Ok(())
         })?;
@@ -1590,25 +1621,27 @@ nvs_runtime::nvs_helper! {
     /// padding that is present but wrong.
     fn nvs_core_encoding_from_base32(ctx, args: [1]) {
         let text = text_of(args, "fromBase32")?;
-        // Only `a`-`z` move; every other byte, valid or not, reaches the
-        // decoder exactly as written, so an offset in the error still indexes
-        // the caller's own text.
-        let folded = text.to_ascii_uppercase();
-        let engine = if folded.ends_with('=') { &BASE32 } else { &BASE32_NOPAD };
-        // Pieces of whole 8-symbol groups. A piece that does not decode, or
-        // an `=` before the last piece, ends the walk, and the whole text is
-        // decoded once more for the message.
-        let symbols = folded.as_bytes();
-        let mut raw = Vec::with_capacity(symbols.len() / 8 * 5 + 5);
+        let member = r"Core\Encoding::fromBase32";
+        let engine = if text.ends_with('=') { &BASE32 } else { &BASE32_NOPAD };
+        // Pieces of whole 8-symbol groups, each folded to upper case in one
+        // buffer. A piece that does not decode, or an `=` before the last
+        // piece, ends the walk, and the whole text is decoded once more for
+        // the message.
+        let symbols = text.as_bytes();
+        let room = symbols.len() / 8 * 5 + 5;
+        let mut raw = Vec::with_capacity(affordable(Some(room), member)?);
+        let mut folded = Vec::with_capacity(symbols.len().min(PIECE));
         let mut bad = false;
-        nvs_runtime::bounded_loop(ctx, r"Core\Encoding::fromBase32", pieces(symbols.len(), PIECE), |_, range| {
+        nvs_runtime::bounded_loop(ctx, member, pieces(symbols.len(), PIECE), |_, range| {
             if bad {
                 return Ok(());
             }
             let last = range.end == symbols.len();
-            let piece = &symbols[range];
-            match engine.decode(piece) {
-                Ok(octets) if last || !piece.contains(&b'=') => raw.extend_from_slice(&octets),
+            folded.clear();
+            folded.extend_from_slice(&symbols[range]);
+            folded.make_ascii_uppercase();
+            match engine.decode(&folded) {
+                Ok(octets) if last || !folded.contains(&b'=') => raw.extend_from_slice(&octets),
                 _ => bad = true,
             }
             Ok(())
@@ -1616,7 +1649,12 @@ nvs_runtime::nvs_helper! {
         if !bad {
             return Ok(Value::bytes(NvsStr::new(&raw)));
         }
-        let raw = engine.decode(symbols).map_err(|error| {
+        drop(raw);
+        // Only `a`-`z` move; every other byte, valid or not, reaches the
+        // decoder exactly as written, so an offset in the error still indexes
+        // the caller's own text.
+        affordable(symbols.len().checked_add(room), member)?;
+        let raw = engine.decode(&symbols.to_ascii_uppercase()).map_err(|error| {
             Fault::thrown(format!(
                 "Core\\Encoding::fromBase32(): \"{}\" is not base32 — {}",
                 shown(text),
@@ -1638,8 +1676,9 @@ nvs_runtime::nvs_helper! {
     /// Total: every octet has a spelling, so there is nothing to reject.
     fn nvs_core_encoding_to_hex(ctx, args: [1]) {
         let raw = bytes_of(args, "toHex")?;
-        let mut out = Vec::with_capacity(raw.len() * 2);
-        nvs_runtime::bounded_loop(ctx, r"Core\Encoding::toHex", raw.chunks(PIECE), |_, piece| {
+        let member = r"Core\Encoding::toHex";
+        let mut out = Vec::with_capacity(affordable(raw.len().checked_mul(2), member)?);
+        nvs_runtime::bounded_loop(ctx, member, raw.chunks(PIECE), |_, piece| {
             for octet in piece {
                 out.extend_from_slice(&hex_pair(*octet));
             }
@@ -1672,9 +1711,10 @@ nvs_runtime::nvs_helper! {
         if digits.len() % 2 != 0 {
             return Err(refused("it has an odd number of digits, and an octet takes two"));
         }
-        let mut out = Vec::with_capacity(digits.len() / 2);
+        let member = r"Core\Encoding::fromHex";
+        let mut out = Vec::with_capacity(affordable(Some(digits.len() / 2), member)?);
         // `PIECE` is even, so every piece is whole pairs.
-        nvs_runtime::bounded_loop(ctx, r"Core\Encoding::fromHex", digits.chunks(PIECE), |_, piece| {
+        nvs_runtime::bounded_loop(ctx, member, digits.chunks(PIECE), |_, piece| {
             for pair in piece.as_chunks::<2>().0 {
                 let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
                     return Err(refused(
@@ -1781,6 +1821,182 @@ mod tests {
         }
         assert_eq!(tried, CLASS.methods.len());
         drop((text_handle, upper_handle, octets_handle));
+    }
+
+    /// Every member asks the memory limit before it makes room for its result,
+    /// and a text that is not in the charset or the alphabet asks for no more
+    /// than a right one.
+    // covers: Core\Encoding::encodeText, Core\Encoding::decodeText, Core\Encoding::isValidText
+    // covers: Core\Encoding::toBase64, Core\Encoding::fromBase64, Core\Encoding::toBase64Url
+    // covers: Core\Encoding::fromBase64Url, Core\Encoding::toBase32, Core\Encoding::fromBase32
+    // covers: Core\Encoding::toHex, Core\Encoding::fromHex
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn every_encoding_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let size = 2 << 20;
+        let case = |name: &str| {
+            let index = CHARSET.cases.iter().position(|(case, _)| *case == name);
+            Value::int(i64::try_from(index.expect("a case")).expect("a few dozen cases"))
+        };
+        // `unit` repeated to `size` octets, then `tail`.
+        let octets = |unit: &[u8], tail: &[u8]| {
+            let mut raw = unit.repeat(size / unit.len());
+            raw.extend_from_slice(tail);
+            OwnedValue::bytes(NvsStr::new(&raw))
+        };
+        let text =
+            |unit: &str, tail: &str| OwnedValue::text(&(unit.repeat(size / unit.len()) + tail));
+        let encode = nvs_core_encoding_encode_text::HELPER;
+        let decode = nvs_core_encoding_decode_text::HELPER;
+        let valid = nvs_core_encoding_is_valid_text::HELPER;
+        let no_charset = Value::null();
+        let cases: Vec<(&str, nvs_runtime::Helper, OwnedValue, Value)> = vec![
+            ("encode Utf8", encode, text("a", ""), case("Utf8")),
+            ("encode Utf16Le", encode, text("a", ""), case("Utf16Le")),
+            ("encode Latin1", encode, text("a", ""), case("Latin1")),
+            ("encode 1252", encode, text("a", ""), case("Windows1252")),
+            (
+                "encode 1252, last wrong",
+                encode,
+                text("a", "\u{3042}"),
+                case("Windows1252"),
+            ),
+            (
+                "encode ShiftJis",
+                encode,
+                text("\u{3042}", ""),
+                case("ShiftJis"),
+            ),
+            ("decode Utf8", decode, octets(b"a", b""), case("Utf8")),
+            (
+                "decode Utf8, last wrong",
+                decode,
+                octets(b"a", b"\xff"),
+                case("Utf8"),
+            ),
+            (
+                "decode Utf16Le",
+                decode,
+                octets(b"\x42\x30", b""),
+                case("Utf16Le"),
+            ),
+            (
+                "decode Utf16Le, last wrong",
+                decode,
+                octets(b"\x42\x30", b"\x42"),
+                case("Utf16Le"),
+            ),
+            (
+                "decode Latin1",
+                decode,
+                octets(b"\xe9", b""),
+                case("Latin1"),
+            ),
+            (
+                "decode 1252",
+                decode,
+                octets(b"\x80", b""),
+                case("Windows1252"),
+            ),
+            (
+                "decode ShiftJis",
+                decode,
+                octets(b"\x82\xa0", b""),
+                case("ShiftJis"),
+            ),
+            (
+                "decode ShiftJis, last wrong",
+                decode,
+                octets(b"\x82\xa0", b"\x82"),
+                case("ShiftJis"),
+            ),
+            (
+                "valid ShiftJis, last wrong",
+                valid,
+                octets(b"\x82\xa0", b"\x82"),
+                case("ShiftJis"),
+            ),
+            (
+                "toBase64",
+                nvs_core_encoding_to_base64::HELPER,
+                octets(b"a", b""),
+                no_charset,
+            ),
+            (
+                "fromBase64",
+                nvs_core_encoding_from_base64::HELPER,
+                text("A", ""),
+                no_charset,
+            ),
+            (
+                "fromBase64, wrong",
+                nvs_core_encoding_from_base64::HELPER,
+                text("A", "!"),
+                no_charset,
+            ),
+            (
+                "toBase64Url",
+                nvs_core_encoding_to_base64_url::HELPER,
+                octets(b"a", b""),
+                no_charset,
+            ),
+            (
+                "fromBase64Url",
+                nvs_core_encoding_from_base64_url::HELPER,
+                text("A", ""),
+                no_charset,
+            ),
+            (
+                "fromBase64Url, wrong",
+                nvs_core_encoding_from_base64_url::HELPER,
+                text("A", "!"),
+                no_charset,
+            ),
+            (
+                "toBase32",
+                nvs_core_encoding_to_base32::HELPER,
+                octets(b"a", b""),
+                no_charset,
+            ),
+            (
+                "fromBase32",
+                nvs_core_encoding_from_base32::HELPER,
+                text("a", ""),
+                no_charset,
+            ),
+            (
+                "fromBase32, wrong",
+                nvs_core_encoding_from_base32::HELPER,
+                text("a", "!"),
+                no_charset,
+            ),
+            (
+                "toHex",
+                nvs_core_encoding_to_hex::HELPER,
+                octets(b"a", b""),
+                no_charset,
+            ),
+            (
+                "fromHex",
+                nvs_core_encoding_from_hex::HELPER,
+                text("a", ""),
+                no_charset,
+            ),
+        ];
+        let past: Vec<(&str, usize)> = cases
+            .iter()
+            .map(|(name, helper, subject, charset)| {
+                let args = [subject.get(), *charset];
+                let taken = if charset.as_int().is_some() { 2 } else { 1 };
+                (*name, most_past_the_limit(*helper, &args[..taken]))
+            })
+            .collect();
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     #[test]
