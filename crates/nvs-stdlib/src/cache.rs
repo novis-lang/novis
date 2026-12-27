@@ -5572,4 +5572,26 @@ pub(crate) mod tests {
             "requests that do not overlap use one connection to each store"
         );
     }
+
+    fn open_shared(ctx: &mut Ctx) -> String {
+        crate::tests::silent::refusal(super::open_configured(ctx, MEMBER, ""))
+    }
+
+    /// A store that sends nothing ends an open at the written `timeout`. The password makes the
+    /// open wait for a reply.
+    // covers: Core\Cache::shared
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn an_open_of_a_silent_store_ends_at_the_written_timeout() {
+        use crate::tests::silent;
+        // The server waits for less than the default `timeout` of 5 seconds.
+        silent::ends_at_its_timeout(Duration::from_secs(4), open_shared, |port| {
+            format!(
+                "[capabilities]\ncache.shared = true\n\n\
+                 [cache.shared]\nurl = \"redis://127.0.0.1:{port}\"\npassword = \"pw\"\n\
+                 timeout = \"{}\"\n",
+                silent::TIMEOUT
+            )
+        });
+    }
 }

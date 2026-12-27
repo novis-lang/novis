@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use nvs_config::Config;
-use nvs_config::db::{PoolBounds, pool_for, slow_query_for, validate};
+use nvs_config::db::{PoolBounds, bounds_for, pool_for, slow_query_for, validate};
 use nvs_config::tree::Database;
 use nvs_diagnostics::{Diagnostic, SourceMap, code};
 
@@ -102,6 +102,62 @@ fn a_written_bound_replaces_only_itself() {
     assert_eq!(pool.idle, PoolBounds::DEFAULT.idle);
     assert_eq!(pool.lifetime, PoolBounds::DEFAULT.lifetime);
     assert_eq!(pool.acquire, PoolBounds::DEFAULT.acquire);
+}
+
+/// The pool of an `[ldap.<name>]`, a `[mail.<name>]` and a `[file_transfer.<name>]` block reads
+/// each of its four bounds from the key an operator wrote.
+#[test]
+fn every_written_pool_bound_of_the_other_blocks_arrives() {
+    let mut sources = SourceMap::new();
+    let bounds = "max = 5\nidle = 3\nlifetime = \"7m\"\nacquire = \"9s\"\n";
+    let text = format!(
+        "[ldap.main]\nurl = \"ldaps://example.com\"\n[ldap.main.pool]\n{bounds}\
+         [mail.main]\nhost = \"example.com\"\n[mail.main.pool]\n{bounds}\
+         [file_transfer.main]\nprotocol = \"ftp\"\nhost = \"example.com\"\n\
+         [file_transfer.main.pool]\n{bounds}"
+    );
+    let (_, parsed) = nvs_config::file::parse::<Config>(&mut sources, "nvs.toml", &text);
+    let config = parsed.unwrap_or_else(|err| panic!("{text}\n-- refused: {}", err.message));
+    let none = BTreeMap::new();
+    let written = PoolBounds {
+        enabled: true,
+        max: 5,
+        idle: 3,
+        lifetime: Duration::from_secs(7 * 60),
+        acquire: Duration::from_secs(9),
+    };
+
+    let ldap = nvs_config::ldap::pool_for("main", &config.ldap["main"], &none);
+    assert_eq!(ldap.ok(), Some(written), "ldap");
+    let mail = nvs_config::mail::pool_for("main", &config.mail["main"], &none);
+    assert_eq!(mail.ok(), Some(written), "mail");
+    let block = &config.file_transfer["main"];
+    let transfer = nvs_config::file_transfer::pool_for("main", block, &none);
+    assert_eq!(transfer.ok(), Some(written), "file_transfer");
+}
+
+/// Bounds with no block are refused at boot, so a connection that no block names always has the
+/// default ones.
+#[test]
+fn a_pool_with_no_block_has_the_default_bounds_and_takes_no_others() {
+    let parse = |text: &str| {
+        let mut sources = SourceMap::new();
+        let (_, parsed) = nvs_config::file::parse::<Config>(&mut sources, "nvs.toml", text);
+        parsed.unwrap_or_else(|err| panic!("{text}\n-- refused: {}", err.message))
+    };
+    for bound in [
+        "max = 5",
+        "idle = 1",
+        "lifetime = \"7m\"",
+        "acquire = \"9s\"",
+    ] {
+        let refused = validate(&parse(&format!("[db.pool]\n{bound}\n")), &BTreeMap::new())
+            .expect_err("a bound with no block is refused at boot");
+        assert_eq!(refused.code, Some(code::E_BAD_DIRECTIVE), "{bound}");
+        assert!(refused.message.contains("db.pool"), "{}", refused.message);
+    }
+    let bounds = bounds_for(&parse(MAIN), None, &BTreeMap::new());
+    assert_eq!(bounds.ok(), Some(PoolBounds::DEFAULT));
 }
 
 /// A duration is `crate::value`'s parse and not this module's, asserted as **agreement** across

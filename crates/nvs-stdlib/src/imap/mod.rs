@@ -1403,3 +1403,28 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
     };
     Some(nvs_runtime::Entry::borrowed(helper))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn open_inbox(ctx: &mut Ctx) -> String {
+        crate::tests::silent::refusal(open(ctx, "inbox"))
+    }
+
+    /// A server that sends nothing ends an `open` at the block's written `timeout`.
+    // covers: Core\Imap::open
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn an_open_of_a_silent_server_ends_at_the_written_timeout() {
+        use crate::tests::silent;
+        silent::ends_at_its_timeout(Duration::from_secs(20), open_inbox, |port| {
+            format!(
+                "[capabilities.imap]\nconnect = [\"inbox\"]\n\n\
+                 [imap.inbox]\nhost = \"127.0.0.1\"\nport = {port}\nuser = \"app\"\n\
+                 password = \"pw\"\ntimeout = \"{}\"\n",
+                silent::TIMEOUT
+            )
+        });
+    }
+}

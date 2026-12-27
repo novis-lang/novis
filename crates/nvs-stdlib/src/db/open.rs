@@ -2625,4 +2625,22 @@ mod tests {
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(handle) });
     }
+
+    fn connect_main(ctx: &mut Ctx) -> String {
+        crate::tests::silent::refusal(open_named(ctx, "main", false, None, CONNECT))
+    }
+
+    /// A block's written `max` and `acquire` are the ones a `connect` is held to.
+    // covers: Core\Db::connect
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_connect_past_the_written_max_is_refused_at_the_written_acquire() {
+        crate::tests::silent::refused_at_the_max(connect_main, |port| {
+            format!(
+                "[db.main]\ndriver = \"postgres\"\nhost = \"127.0.0.1\"\nport = {port}\n\
+                 user = \"app\"\npassword = \"pw\"\ndatabase = \"app\"\n\
+                 [db.main.pool]\nmax = 1\nidle = 1\nacquire = \"50ms\"\n"
+            )
+        });
+    }
 }

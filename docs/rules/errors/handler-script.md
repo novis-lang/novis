@@ -17,7 +17,12 @@ It is a named carve-out for this purpose and not a precedent.
 stay raised in that request's tree, so a handler in the same tree would end at its first poll. The
 core's watchdog reads the handler's own tree: it stops a handler at `handler_reserve_time` or at a
 written `wall_time`, which counts from the handler's start, and the memory ceiling stops one at
-`handler_reserve_memory`. So a handler that never ends keeps neither a core nor `nvs run`.
+`handler_reserve_memory`. So a handler that never stops computing keeps neither a core nor `nvs run`.
+
+`handler_reserve_time` is CPU time, so a handler that only waits is ended by its own waits, such as
+the timeout of an HTTP call, or by a written `wall_time`. Until then it keeps one of its core's four
+places and `nvs run`, and the floor writes the records of the failures past the four. A second clock
+with a default is not worth its key: it could cut off a report that a slow log target still takes.
 
 The tier is the shared catch-all: it fires for any tier-1 or tier-2 failure, for a handler that was
 never registered at all, for an internal panic unconditionally, and for an entry-script compile

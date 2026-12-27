@@ -380,4 +380,51 @@ mod tests {
             "{heard:?}"
         );
     }
+
+    /// `[file_transfer.partner]` over `protocol` on the silent server at `port`, with `keys`
+    /// added to the block.
+    fn partner(protocol: &str, port: u16, keys: &str) -> String {
+        format!(
+            "[capabilities.file_transfer]\nconnect = [\"partner\"]\n\n\
+             [file_transfer.partner]\nprotocol = \"{protocol}\"\nhost = \"127.0.0.1\"\n\
+             port = {port}\nuser = \"app\"\npassword = \"pw\"\n{keys}"
+        )
+    }
+
+    fn open_partner(ctx: &mut Ctx) -> String {
+        crate::tests::silent::refusal(super::super::open(ctx, "partner"))
+    }
+
+    /// A block's written `max` and `acquire` are the ones an `open` is held to.
+    // covers: Core\FileTransfer::open
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn an_open_past_the_written_max_is_refused_at_the_written_acquire() {
+        crate::tests::silent::refused_at_the_max(open_partner, |port| {
+            partner(
+                "ftp",
+                port,
+                "timeout = \"30s\"\n\
+                 [file_transfer.partner.pool]\nmax = 1\nidle = 1\nacquire = \"50ms\"\n",
+            )
+        });
+    }
+
+    /// A server that sends nothing ends an FTP and an SFTP `open` at the block's written
+    /// `timeout`.
+    // covers: Core\FileTransfer::open
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn an_open_of_a_silent_server_ends_at_the_written_timeout() {
+        use crate::tests::silent;
+        let timeout = format!("timeout = \"{}\"\n", silent::TIMEOUT);
+        silent::ends_at_its_timeout(Duration::from_secs(20), open_partner, |port| {
+            partner("ftp", port, &timeout)
+        });
+        // The server never sends its key, so any fingerprint will do.
+        let pinned = format!("{timeout}host_key = \"SHA256:{}\"\n", "A".repeat(43));
+        silent::ends_at_its_timeout(Duration::from_secs(20), open_partner, |port| {
+            partner("sftp", port, &pinned)
+        });
+    }
 }

@@ -2737,4 +2737,45 @@ mod tests {
             "{fault:?}"
         );
     }
+
+    /// `[mail.site]` on the silent server at `port`, with `keys` added to the block.
+    fn silent_site(port: u16, keys: &str) -> String {
+        format!(
+            "[capabilities.mail]\nsend = [\"site\"]\n\n\
+             [mail.site]\nhost = \"127.0.0.1\"\nport = {port}\n\
+             from = \"noreply@example.com\"\n{keys}"
+        )
+    }
+
+    fn send_to_site(ctx: &mut Ctx) -> String {
+        let args = send_args(Value::text("Hello."), Value::null(), Vec::new());
+        // The member's body, because a caught `SendError` has its text in a property.
+        let sent = send(ctx, &args, "Core\\Mail::send", &Cell::new(None));
+        release(args);
+        crate::tests::silent::refusal(sent)
+    }
+
+    /// A block's written `max` and `acquire` are the ones a `send` is held to.
+    // covers: Core\Mail::send
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_send_past_the_written_max_is_refused_at_the_written_acquire() {
+        crate::tests::silent::refused_at_the_max(send_to_site, |port| {
+            silent_site(
+                port,
+                "timeout = \"30s\"\n[mail.site.pool]\nmax = 1\nidle = 1\nacquire = \"50ms\"\n",
+            )
+        });
+    }
+
+    /// A server that sends nothing ends a `send` at the block's written `timeout`.
+    // covers: Core\Mail::send
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_send_to_a_silent_server_ends_at_the_written_timeout() {
+        use crate::tests::silent;
+        silent::ends_at_its_timeout(Duration::from_secs(20), send_to_site, |port| {
+            silent_site(port, &format!("timeout = \"{}\"\n", silent::TIMEOUT))
+        });
+    }
 }
