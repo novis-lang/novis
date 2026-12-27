@@ -1606,12 +1606,6 @@ The four new tests and the new row of `a_walk_stops_at_the_memory_limit` were re
 
 **The string writer and `Core\Bytes::pack`** (f812cf583a). The two new tests, `a_packed_buffer_stops_at_the_memory_limit` (`bytes.rs`) and `a_result_that_grows_stops_at_the_memory_limit` (`str.rs`), are green. These may be red: a test of any member that writes through `StrWriter` under a small memory limit, and the other tests of `string.rs`, `bytes.rs`, `str.rs`, `format.rs` and `uri.rs`. The proofs and stamps of the named members may be stale.
 
-## Handoff
-
-### State
-
-What the last session did:
-
 **Each buffer of a mail header asks before it doubles** (2d125a6e56). The open case of the `From` with many encoded words is fixed. `encodify` reserves 64 bytes more than an encoded word, and the parser asked for the word alone, so a full buffer doubled with no ask.
 
 - The search for the same cause found six more red shapes, and all are rows of `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` now. The bytes past the limit on the old code, for 3 MiB: `From` words 11.8 MB, the language of a parameter 8.4 MB, a folded quoted value 5.2 MB, comments 2.4 MB, folded keywords 2.1 MB, and the words of `Keywords` and of a `Content-Type` 0.5 MB.
@@ -1623,12 +1617,32 @@ What the last session did:
 
 The 79 tests of `mail::receive` are green, and so is clippy. Not run: the other tests of `io.rs`, the tests of `imap`, the fuzz target `mail_parse` and the conformance cases of a received mail and of `walk`. The proofs and stamps of `Core\Mail\Message::parse` and `Core\IO::walk` may be stale. No test is expected to be red from these changes.
 
+## Handoff
+
+### State
+
+What the last session did:
+
+**After a refusal no array of the request grows** (b4f75e9cd3). `affords_store` (`crates/nvs-runtime/src/budget.rs`) is what `affords_write` asks now. It is `false` for each growth and each copy of a request that was already refused. A report, a store of the process and an uncapped request are exempt. The test that the last session took out is in the tree, for a list and for a map.
+
+- It explained `replaceRange` alone, and the slice of a map. The other two had causes of their own, and both are fixed:
+  - **Freeing a map made a second list of all its values with no ask**, 16 bytes per entry (`dismantle`, `crates/nvs-runtime/src/array.rs`). So each large map that was freed near the limit passed it, also with no refusal. The values are read out of the store now.
+  - `flip` asked for its two lists at once and made the second one after the keys, whose text had used the room. Both are made at the ask now.
+- Judged a bug and no hole, as the long string of the JSON reader was: the memory is there for a moment, and it is less than the store that was asked for.
+
+Four new tests ran by name and are green, and so are clippy and `bun nv security-claims --check`. The two of `arr.rs` were red on the old code. The two of `array.rs` were not run on it: `freeing_an_array_allocates_nothing` and `an_array_of_a_refused_request_grows_only_for_a_report_or_a_store`.
+
+Not run: every other test. These may be red, because each array of the language takes the changed code:
+
+- The other tests of `array.rs`, `release.rs`, `budget.rs` and `arr.rs`, and a test that counts the allocations or the bytes of freeing an array.
+- A test that reads what a request writes into an array after a refusal, or which message its `FATAL` has. The limit tests of `json.rs`, `csv.rs`, `uri.rs`, `regex.rs` and `graph.rs` are such tests.
+- The proofs and stamps of `Core\Arr::slice`, `flip` and `replaceRange`.
+
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
-- **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-One overrun of the memory limit is confirmed and open, the first item of `### Next`. Whether it is a hole is not judged. The other items are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No confirmed overrun of the memory limit is open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1638,15 +1652,11 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: an array goes on growing after a refusal.** Start at `crates/nvs-runtime/src/array.rs:2243` (`affords_write`). Run, and red.
-  - The test was run and then taken out, so that the tree stays green. It is a case of `each_stops_at_the_limit` in `crates/nvs-stdlib/src/arr.rs`, beside `a_table_beside_the_result_stops_at_the_memory_limit`, with a list of `1 << 17` ints that the test also has (so the subject is shared). The bytes past the limit:
-    - `slice` with `(list, 1, null, true)`: 1,986,129. `flip` with `(list)`: 2,097,265. `replaceRange` with `(list, 1, 2, list)`: 1,048,736.
-    - Under 256 bytes: `keys`, `values`, `reverse`, `chunk`, `withoutNull`, `appendAll`, `overlay`, `underlay`, `fillKeys`, `fromKeysAndValues`, `append`, `prepend`, `padStart` and `padEnd`.
-    - The same members were not measured with a map of string keys as the subject. The list alone took 10 seconds on the debug build, so make the map a test of its own.
-  - The cause by reading, not proven: after the refused `with_capacity` the array starts with no room, and each small growth asks for the difference alone (`growth_cost`, `:907`), which fits again. So it copies on, and it passes the limit by its old store.
-  - A fix to try: `affords_write` gives `false` where `crate::budget::refused()` is set. `take_refusal` clears that for a limit handler and for a report. `may_grow` (`:2262`) calls it only where a write allocates, so the common write pays nothing. The direct callers (`:2577`, `:2695`, `:2826`, `:3944`, `:3999`, `:4192`, `:4307`, `:4722`) would read one more thread-local. Read what each does with a `false` first. Not tried.
-  - It would also cover the callers of `with_capacity` in `arr.rs`: `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`. An array that was never refused and passes the limit by its old store stays as it is, as an earlier session decided.
-  - Whether a visitor can reach it was not judged. A program that slices or flips a list from a request is the shape to judge.
+- [ ] **First: an array whose only owner is the member.** Start at `crates/nvs-runtime/src/array.rs:1372` (`Table::rekey`, and `Table::renumber` at `:1148`). Read, not run.
+  - Every limit test of `arr.rs` shares its subject with the test, so no member changed it in place. The other branch of `slice`, `values`, `reverse`, `mapKeys`, `flip`, `chunk` and the rest was never measured.
+  - `rekey` calls `take_values`, which makes a list of all values of a map with no ask. `renumber` makes one too. `reserve_list_within_budget` asks for it, and its other callers (`keep_window` and `permute` are two) were not traced.
+  - The test: a case of `most_past_the_limit_in` (`crates/nvs-stdlib/src/tests/limit.rs`) that builds the map inside `work`, under the limit, and gives its one reference to the member. Measure the build alone first, because the growth of the build passes the limit by its old store.
+  - The search for the cause of the freed map: a release that allocates. `object::dismantle` (`crates/nvs-runtime/src/object.rs:6092`) was not read. `Worklist` (`crates/nvs-runtime/src/release.rs`) spills to the heap for a list of many arrays, and its module doc says so. How much it takes was not measured.
 - [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
   - `compose` is safe by reading: its ask is an upper bound of the message, and the buffer is made once.
   - Read by an earlier session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them.
