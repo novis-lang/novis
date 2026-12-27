@@ -1760,9 +1760,13 @@ const SEEN_NEAR: usize = 8;
 /// The names an ancestor walk has visited. The first [`SEEN_NEAR`] are kept in
 /// place and compared one by one, and the rest go to a hash set, which
 /// allocates only once it is used. Every member lookup walks the ancestors,
-/// so a set allocated per walk was one allocation per lookup.
-#[derive(Default)]
-struct Seen<'a> {
+/// so a set allocated per walk would be one allocation per lookup.
+///
+/// Every walk over a class's ancestors uses this set or another one, and never
+/// searches a list of them: a search per ancestor makes a chain of `n` classes
+/// cost the cube of `n`, because each class walks its own ancestors.
+#[derive(Default, Debug)]
+pub struct Seen<'a> {
     near: [Option<&'a QName>; SEEN_NEAR],
     len: usize,
     far: FxHashSet<&'a QName>,
@@ -1770,7 +1774,7 @@ struct Seen<'a> {
 
 impl<'a> Seen<'a> {
     /// Adds `qname`, and returns whether it was not visited before.
-    fn insert(&mut self, qname: &'a QName) -> bool {
+    pub fn insert(&mut self, qname: &'a QName) -> bool {
         if self.near[..self.len]
             .iter()
             .flatten()

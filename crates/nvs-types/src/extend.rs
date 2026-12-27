@@ -679,19 +679,21 @@ pub(crate) fn added_index(
     table: &SignatureTable,
     graph: &ClassGraph,
 ) -> Option<usize> {
-    let mut chain = vec![target.clone()];
+    let mut seen = nvs_hir::Seen::default();
+    seen.insert(target);
+    let mut chain = vec![target];
     while let Some(parent) = graph
         .get(chain.last()?)
         .and_then(|links| links.extends.first())
     {
         // A cycle is reported by the link pass; this walk only stops.
-        if chain.contains(parent) {
+        if !seen.insert(parent) {
             break;
         }
-        chain.push(parent.clone());
+        chain.push(parent);
     }
     let mut index = 0;
-    for class in chain.iter().rev() {
+    for class in chain.into_iter().rev() {
         let mut blocks: Vec<&QName> = graph
             .blocks()
             .filter(|(_, added_to)| *added_to == class)

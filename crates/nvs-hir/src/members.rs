@@ -120,7 +120,7 @@ use nvs_syntax::ast::{
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::doc_targets::{DocTarget, Resolved};
-use crate::hierarchy::{ClassGraph, CoreRoster, resolve_ref};
+use crate::hierarchy::{ClassGraph, CoreRoster, Seen, resolve_ref};
 use crate::name_set::NameSet;
 use crate::qname::QName;
 use crate::resolve::name_text;
@@ -2914,9 +2914,7 @@ pub(crate) fn member_declared<'a>(
     table: &MemberTable,
     graph: &'a ClassGraph,
 ) -> Option<&'a QName> {
-    // The classes walked so far, borrowed from the graph. A chain is a few classes long, so a
-    // scan finds a repeat, and a lookup the class itself answers allocates nothing.
-    let mut seen = Vec::new();
+    let mut seen = Seen::default();
     member_declared_rec(qname, name, kind, table, graph, &mut seen)
 }
 
@@ -2926,12 +2924,12 @@ fn member_declared_rec<'a>(
     kind: MemberKind,
     table: &MemberTable,
     graph: &'a ClassGraph,
-    seen: &mut Vec<&'a QName>,
+    seen: &mut Seen<'a>,
 ) -> Option<&'a QName> {
     if qname.is_core() {
         return Some(qname);
     }
-    if seen.contains(&qname) {
+    if !seen.insert(qname) {
         return None;
     }
     if let Some(members) = table.get(qname) {
@@ -2949,7 +2947,6 @@ fn member_declared_rec<'a>(
     if links.extends.is_empty() && links.implements.is_empty() {
         return None;
     }
-    seen.push(qname);
     links
         .extends
         .iter()

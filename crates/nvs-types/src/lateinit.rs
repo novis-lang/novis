@@ -106,7 +106,7 @@ fn lateinit_in_reach(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
     let mut tracked = FxHashSet::default();
     let mut declared: FxHashSet<&str> = FxHashSet::default();
     let mut current = Some(qname.clone());
-    let mut seen: Vec<QName> = Vec::new();
+    let mut seen: FxHashSet<QName> = FxHashSet::default();
     while let Some(class) = current.take() {
         if seen.contains(&class) {
             break;
@@ -126,7 +126,7 @@ fn lateinit_in_reach(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
             .graph
             .get(&class)
             .and_then(|links| links.extends.first().cloned());
-        seen.push(class);
+        seen.insert(class);
     }
     tracked
 }

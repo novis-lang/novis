@@ -693,8 +693,7 @@ fn reserved() -> Vec<QName> {
 struct Scratch<'a> {
     seen: Seen<'a>,
     slots: Vec<OwnField>,
-    conforms: Vec<QName>,
-    visited: Vec<QName>,
+    conforms: Vec<&'a QName>,
 }
 
 impl<'a> Scratch<'a> {
@@ -714,7 +713,6 @@ impl<'a> Scratch<'a> {
             seen,
             slots,
             conforms,
-            visited,
         } = self;
         let interfaces = &rosters.interfaces;
         slots.clear();
@@ -740,9 +738,9 @@ impl<'a> Scratch<'a> {
         }
 
         conforms.clear();
-        visited.clear();
-        visited.push(qname.clone());
-        collect_conforms(qname, graph, conforms, visited);
+        let entered = &mut seen.cleared().classes;
+        entered.insert(qname);
+        collect_conforms(qname, graph, conforms, entered);
 
         let mut methods = Vec::new();
         flatten_methods(qname, graph, &rosters.methods, &mut methods, seen.cleared());
@@ -765,7 +763,7 @@ impl<'a> Scratch<'a> {
             protected_fields,
             readonly_fields,
             field_types,
-            conforms: conforms.iter().map(QName::to_string).collect(),
+            conforms: conforms.iter().map(ToString::to_string).collect(),
             methods,
             hooks,
             constants,
@@ -1522,22 +1520,21 @@ fn flatten_hooks<'a>(
 
 /// Appends every class and interface `qname` is a subtype of — transitively,
 /// excluding `qname` itself — to `conforms`.
-fn collect_conforms(
+fn collect_conforms<'a>(
     qname: &QName,
-    graph: &ClassGraph,
-    conforms: &mut Vec<QName>,
-    visited: &mut Vec<QName>,
+    graph: &'a ClassGraph,
+    conforms: &mut Vec<&'a QName>,
+    entered: &mut FxHashSet<&'a QName>,
 ) {
     let Some(links) = graph.get(qname) else {
         return;
     };
     for parent in links.extends.iter().chain(links.implements.iter()) {
-        if visited.contains(parent) {
+        if !entered.insert(parent) {
             continue;
         }
-        visited.push(parent.clone());
-        conforms.push(parent.clone());
-        collect_conforms(parent, graph, conforms, visited);
+        conforms.push(parent);
+        collect_conforms(parent, graph, conforms, entered);
     }
 }
 
@@ -1807,6 +1804,24 @@ mod tests {
                 .slot_of("issues"),
             Some(nvs_hir::errors::ISSUES_SLOT)
         );
+    }
+
+    /// A long chain that meets one interface at every level lists each ancestor once, nearest
+    /// first, and the interface where the walk first reaches it.
+    #[test]
+    fn a_long_chain_conforms_to_each_ancestor_once_and_in_order() {
+        use std::fmt::Write as _;
+        const LINKS: usize = 40;
+        let mut src = String::from("<?nvs\ninterface Named {}\nclass C0 implements Named {}\n");
+        for at in 1..LINKS {
+            writeln!(src, "class C{at} extends C{} implements Named {{}}", at - 1)
+                .expect("a string takes every write");
+        }
+        let table = layouts(&src);
+        let last = format!("C{}", LINKS - 1);
+        let mut want: Vec<String> = (0..LINKS - 1).rev().map(|at| format!("C{at}")).collect();
+        want.push("Named".to_owned());
+        assert_eq!(table.get(&last).expect("the last class").conforms, want);
     }
 
     /// A user class extending the tree gets its own slots *after* the root's,

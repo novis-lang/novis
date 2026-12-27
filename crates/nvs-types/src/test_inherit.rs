@@ -80,9 +80,11 @@ pub(crate) struct Inherited {
 /// `nvs_hir`'s refusal, so the walk stops at the first class it meets twice.
 pub(crate) fn ancestors(class: &QName, graph: &ClassGraph) -> Vec<QName> {
     let mut out: Vec<QName> = Vec::new();
+    let mut seen = nvs_hir::Seen::default();
+    seen.insert(class);
     let mut next = graph.get(class).and_then(|links| links.extends.first());
     while let Some(parent) = next {
-        if parent == class || out.contains(parent) {
+        if !seen.insert(parent) {
             break;
         }
         out.push(parent.clone());

@@ -1442,7 +1442,7 @@ fn record_property_defaults(qname: &QName, env: &mut Env<'_>) {
 fn record_lateinit_properties(qname: &QName, env: &mut Env<'_>) {
     let mut names: Vec<String> = Vec::new();
     let mut pending = vec![qname.clone()];
-    let mut seen: Vec<QName> = Vec::new();
+    let mut seen: FxHashSet<QName> = FxHashSet::default();
     while let Some(current) = pending.pop() {
         if seen.contains(&current) {
             continue;
@@ -1454,7 +1454,7 @@ fn record_lateinit_properties(qname: &QName, env: &mut Env<'_>) {
             pending.extend(links.extends.iter().cloned());
             pending.extend(links.implements.iter().cloned());
         }
-        seen.push(current);
+        seen.insert(current);
     }
     if names.is_empty() {
         return;
@@ -1519,13 +1519,14 @@ fn record_pipeline_slots(
 ) {
     let accesses = exprs.take_ctor_accesses();
     for qname in accesses.keys() {
-        let mut chain = vec![qname.clone()];
+        let mut seen = nvs_hir::Seen::default();
+        seen.insert(qname);
+        let mut chain = vec![qname];
         while let Some(parent) = chain
             .last()
             .and_then(|current| graph.get(current))
             .and_then(|links| links.extends.first())
-            .filter(|parent| !chain.contains(parent))
-            .cloned()
+            .filter(|parent| seen.insert(parent))
         {
             chain.push(parent);
         }
@@ -1555,7 +1556,7 @@ fn record_pipeline_slots(
             })
             .collect();
         let mut exposed: FxHashSet<&str> = FxHashSet::default();
-        for (at, class) in chain.iter().enumerate() {
+        for (at, class) in chain.iter().copied().enumerate() {
             let above = || own[at..].iter().flatten().map(String::as_str);
             let Some(found) = accesses.get(class) else {
                 exposed.extend(above());

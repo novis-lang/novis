@@ -2998,9 +2998,7 @@ pub fn resolve_const_owned<'t>(
     table: &'t SignatureTable,
     graph: &ClassGraph,
 ) -> Option<(QName, &'t ConstSig)> {
-    // The classes walked so far, borrowed. A chain is a few classes long, so a scan finds a
-    // repeat, and a constant the class itself declares allocates nothing.
-    let mut seen = Vec::new();
+    let mut seen = nvs_hir::Seen::default();
     let found = resolve_const_rec(qname, name, table, graph, &mut seen);
     table.note_lookup(qname, found.as_ref().map(|(owner, _)| owner), "", name);
     found
@@ -3011,9 +3009,9 @@ fn resolve_const_rec<'t, 'g>(
     name: &str,
     table: &'t SignatureTable,
     graph: &'g ClassGraph,
-    seen: &mut Vec<&'g QName>,
+    seen: &mut nvs_hir::Seen<'g>,
 ) -> Option<(QName, &'t ConstSig)> {
-    if seen.contains(&qname) {
+    if !seen.insert(qname) {
         return None;
     }
     if let Some(sig) = table.get(qname)
@@ -3025,7 +3023,6 @@ fn resolve_const_rec<'t, 'g>(
     if links.extends.is_empty() && links.implements.is_empty() {
         return None;
     }
-    seen.push(qname);
     links
         .extends
         .iter()

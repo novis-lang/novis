@@ -746,17 +746,16 @@ fn ancestors_assigned(qname: &QName, env: &Env<'_>) -> Vec<String> {
 
 fn ancestors_required(qname: &QName, env: &Env<'_>) -> Vec<String> {
     let mut names = Vec::new();
-    let mut seen: Vec<&QName> = Vec::new();
+    let mut seen = nvs_hir::Seen::default();
     let mut queue: Vec<&QName> = env
         .graph
         .get(qname)
         .map(|links| links.extends.iter().collect())
         .unwrap_or_default();
     while let Some(ancestor) = queue.pop() {
-        if seen.contains(&ancestor) {
+        if !seen.insert(ancestor) {
             continue;
         }
-        seen.push(ancestor);
         names.extend(
             own_required_properties(ancestor, env.signatures, env.graph)
                 .into_iter()
