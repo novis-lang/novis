@@ -278,7 +278,8 @@ impl Exporters {
         let waits = self.waits;
         let stop = self.spawn(move |stop| {
             let report = |note: &str| eprintln!("note: {note}");
-            kept_pushing(&format!("the push to {endpoint}"), stop, || match signal {
+            let what = format!("the push to {endpoint}");
+            super::kept_until_drained(&what, stop, |stop| match signal {
                 Signal::Traces => {
                     nvs_server::push_queued_on_this_core(&endpoint, waits, stop, report);
                 }
@@ -311,23 +312,6 @@ impl Exporters {
     }
 }
 
-/// Runs `push`, the loop the log names `what`, and starts it again after a panic
-/// ([`super::kept_running`]).
-///
-/// A run that began while `stop` was draining is the last one, so a push that always panics does
-/// not hold the process back from its end.
-fn kept_pushing(what: &str, stop: &Draining, mut push: impl FnMut()) {
-    let mut last = false;
-    // The closure returns no error, so neither does the call.
-    let _ended = super::kept_running(what, || {
-        if !last {
-            last = stop.is_draining();
-            push();
-        }
-        Ok(())
-    });
-}
-
 /// A push resolved from what the tree wrote, with the signal it carries.
 fn resolved(
     written: Result<Option<String>, String>,
@@ -349,13 +333,14 @@ fn kept(block: &str, refusal: &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Draining, kept_pushing};
+    use super::Draining;
+    use crate::serve::kept_until_drained;
     use nvs_runtime::{Ctx, OutputSink, TaskRoot};
     use std::cell::Cell;
     use std::rc::Rc;
 
-    /// How often `push` runs under [`kept_pushing`] on a core of its own. `push` gets the number
-    /// of the run, from 1, and the drain.
+    /// How often `push` runs under [`kept_until_drained`] on a core of its own. `push` gets the
+    /// number of the run, from 1, and the drain.
     fn runs_of(push: impl Fn(usize, &Draining) + 'static) -> usize {
         let runs = Rc::new(Cell::new(0_usize));
         let mut sched = nvs_host::Scheduler::new();
@@ -365,9 +350,9 @@ mod tests {
             let runs = Rc::clone(&runs);
             move |_ctx| {
                 let stop = Draining::detached();
-                kept_pushing("a test's push", &stop, || {
+                kept_until_drained("a test's push", &stop, |stop| {
                     runs.set(runs.get() + 1);
-                    push(runs.get(), &stop);
+                    push(runs.get(), stop);
                 });
             }
         });

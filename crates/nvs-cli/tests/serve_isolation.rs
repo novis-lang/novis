@@ -72,7 +72,7 @@ struct Server {
     addr: SocketAddr,
     dir: PathBuf,
     /// The private data folder every `nvs` run of this server is given.
-    _data: nvs_repo::Scratch,
+    data: nvs_repo::Scratch,
     stderr: Arc<Mutex<String>>,
 }
 
@@ -107,8 +107,8 @@ impl Server {
         Self::boot(case, workers, program, config, files, true)
     }
 
-    /// As [`Server::serving`], with nobody left to read standard error where `heard` is false:
-    /// its pipe closes as soon as the server listens.
+    /// As [`Server::serving`], with nobody left to read what the server prints where `heard` is
+    /// false: the pipes of standard output and standard error close as soon as it listens.
     fn boot(
         case: &str,
         workers: u32,
@@ -176,7 +176,8 @@ impl Server {
         let (sent, bound) = crossbeam_channel::unbounded();
         let collected = Arc::clone(&stderr);
         thread::spawn(move || {
-            for line in BufReader::new(out_pipe).lines().map_while(Result::ok) {
+            let mut lines = BufReader::new(out_pipe).lines().map_while(Result::ok);
+            while let Some(line) = lines.next() {
                 {
                     let mut all = collected.lock();
                     all.push_str(&line);
@@ -188,6 +189,12 @@ impl Server {
                         .next()
                         .unwrap_or_default()
                         .to_owned();
+                    if !heard {
+                        // Closed before the case goes on.
+                        drop(lines);
+                        let _ = sent.send(addr);
+                        return;
+                    }
                     let _ = sent.send(addr);
                 }
             }
@@ -207,7 +214,7 @@ impl Server {
             child,
             addr,
             dir,
-            _data: data,
+            data,
             stderr,
         }
     }
@@ -267,6 +274,56 @@ fn a_closed_standard_error_does_not_end_the_accept_loop() {
         // The server closes it with or without an answer, and a reset is a close too.
         let _ = hello.read_to_end(&mut Vec::new());
         Client::connect(server.addr).get(&format!("/?v={value}"));
+    }
+}
+
+/// A line the server cannot write to standard output, because its reader is gone, does not stop a
+/// reload of `[metrics] listen`, which prints one. The second reload closes the port of the first,
+/// which it can do only where the first was carried out to its end.
+#[test]
+fn a_closed_standard_output_does_not_stop_the_reloads_of_the_scrape_port() {
+    let server = Server::boot("unheard-reload", 1, PROGRAM, "", &[], false);
+    let config = server.dir.join("nvs.toml");
+    let written = std::fs::read_to_string(&config).expect("the case wrote its configuration");
+    let ports = [free_port(), free_port()];
+    for port in ports {
+        write_file(
+            &config,
+            &format!(
+                "{written}\n[metrics]\nexporter = \"prometheus\"\nlisten = \"127.0.0.1:{port}\"\n"
+            ),
+        );
+        let reload = Command::new(env!("CARGO_BIN_EXE_nvs"))
+            .arg("--data")
+            .arg(&*server.data)
+            .arg("reload")
+            .stdin(Stdio::null())
+            .output()
+            .expect("the `nvs` binary this test was built beside starts");
+        assert!(
+            reload.status.success(),
+            "`nvs reload` printed {}{}",
+            String::from_utf8_lossy(&reload.stdout),
+            String::from_utf8_lossy(&reload.stderr)
+        );
+        open_within_bound(port, true);
+    }
+    open_within_bound(ports[0], false);
+}
+
+/// Waits until `port` accepts a connection, or until it accepts none where `open` is false.
+///
+/// # Panics
+///
+/// When that takes longer than [`BOUND`].
+fn open_within_bound(port: u16, open: bool) {
+    let started = Instant::now();
+    while TcpStream::connect(("127.0.0.1", port)).is_ok() != open {
+        assert!(
+            started.elapsed() <= BOUND,
+            "the port {port} did not get to open = {open}"
+        );
+        thread::sleep(Duration::from_millis(50));
     }
 }
 

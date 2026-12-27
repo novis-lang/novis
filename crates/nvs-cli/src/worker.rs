@@ -486,8 +486,28 @@ fn worker(
     let mut ctx = nvs_runtime::Ctx::stdout();
     ctx.set_config(current.load());
     (ctx, move |ctx: &mut nvs_runtime::Ctx| {
-        claim_until_stopped(ctx, &workers, &name, &block, &current, visibility);
+        kept_claiming(&workers, &name, || {
+            claim_until_stopped(ctx, &workers, &name, &block, &current, visibility);
+        });
     })
+}
+
+/// Runs `claim`, one worker's whole life on `[db.<name>]`, and starts it again after a panic
+/// (`rule:http-server/containment-does-not-end-at-the-helper`).
+///
+/// The worker waits [`Workers::reopen`] first, as it does after a failed statement, and the next
+/// run opens a connection of its own. A job it had claimed is claimed again after
+/// `[queue] visibility`, and that attempt counts.
+fn kept_claiming(workers: &Workers, name: &str, mut claim: impl FnMut()) {
+    while let Err(panic) = nvs_runtime::run_task(ROOT, &mut claim) {
+        eprintln!(
+            "error: the queue worker on `[db.{name}]` had an internal error and starts again: \
+             {panic}"
+        );
+        if workers.wait_to_reopen() == Woken::Cancelled || workers.stopping() {
+            return;
+        }
+    }
 }
 
 /// The workers `nvs serve` runs, one [`Workers`] switch each, and the task that keeps them in step
@@ -601,8 +621,8 @@ impl Crew {
             seat: self.seat.clone(),
             ..Workers::draining(self.draining.clone())
         };
-        self.members.push(switch.clone());
-        let (ctx, body) = worker(switch, bounds, block, &self.current);
+        let (ctx, body) = worker(switch.clone(), bounds, block, &self.current);
+        self.members.push(switch);
         let alive = Rc::clone(&self.alive);
         (ctx, move |ctx: &mut nvs_runtime::Ctx| {
             let _alive = alive;
@@ -687,6 +707,9 @@ impl Crew {
     /// ticker's poll does. It then stops following and waits, one [`RETURN_POLL`] at a time, until
     /// every worker it ever started has returned. A worker it started is its child, and a child
     /// ends when its parent does, which would cut a job off in the middle.
+    ///
+    /// For the same reason a panic in [`Crew::follow`] is caught here. The running workers go on,
+    /// and the same snapshot is tried again after `every`.
     pub(crate) fn keep(
         mut self,
         every: Duration,
@@ -701,8 +724,13 @@ impl Crew {
             if Arc::ptr_eq(&now, &seen) {
                 continue;
             }
-            seen = now;
-            self.follow(wanted(&seen.config));
+            match nvs_runtime::run_task(ROOT, || self.follow(wanted(&now.config))) {
+                Ok(()) => seen = now,
+                Err(panic) => eprintln!(
+                    "error: the reloaded `[queue]` had an internal error and is tried again: \
+                     {panic}"
+                ),
+            }
         }
         while Rc::strong_count(&self.alive) > 1 {
             if matches!(pause(RETURN_POLL), Woken::Cancelled) {
@@ -3102,6 +3130,88 @@ mod tests {
             Some(SUCCEEDED),
             "the job pushed after the failed statement did not run"
         );
+        drop(dir);
+    }
+
+    /// `rule:http-server/containment-does-not-end-at-the-helper`: a worker that panics outside its
+    /// job starts again, and one that panics after the drain began does not.
+    #[test]
+    fn a_worker_that_panics_starts_again_and_ends_with_the_drain() {
+        for drained in [false, true] {
+            let drain = nvs_server::Draining::detached();
+            let (mut workers, _bell) = switch(Some(drain.clone()), super::IDLE_WAIT);
+            workers.reopen = Duration::from_millis(1);
+            let runs = Rc::new(Cell::new(0_usize));
+            let counted = Rc::clone(&runs);
+            let mut sched = nvs_host::Scheduler::new();
+            sched.spawn(nvs_runtime::Ctx::stdout(), super::ROOT, move |_| {
+                super::kept_claiming(&workers, QUEUE, || {
+                    counted.set(counted.get() + 1);
+                    if drained {
+                        drain.begin();
+                    }
+                    assert!(counted.get() > 1, "the first run panics");
+                });
+            });
+            served(&mut sched);
+            assert_eq!(
+                runs.get(),
+                if drained { 1 } else { 2 },
+                "drained: {drained}"
+            );
+        }
+    }
+
+    /// `rule:http-server/containment-does-not-end-at-the-helper`: a panic while a crew follows a
+    /// reload ends neither the crew nor its running worker, and the reload is tried again.
+    #[test]
+    fn a_reload_that_panics_keeps_the_workers_and_is_tried_again() {
+        let (block, dir) = a_queue_file("a-reload-that-panics");
+        let seeded = converged(&block);
+        let drain = nvs_server::Draining::detached();
+        let current = granting();
+        let place = super::Place { index: 0, cores: 1 };
+        let mut sched = nvs_host::Scheduler::new();
+        let mut crew = super::Crew::new(drain.clone(), Arc::clone(&current), None, place, None);
+        crew.arm(&mut sched, &bounds(1), &block);
+        let tries = Rc::new(Cell::new(0_usize));
+        {
+            let tries = Rc::clone(&tries);
+            let block = block.clone();
+            sched.spawn(nvs_runtime::Ctx::stdout(), super::ROOT, move |_| {
+                crew.keep(LOOKING_EVERY, |_| {
+                    tries.set(tries.get() + 1);
+                    assert!(tries.get() > 1, "the first try panics");
+                    Some((bounds(1), block.clone()))
+                });
+            });
+        }
+        let ended = Rc::new(Cell::new(None));
+        {
+            let (tries, ended) = (Rc::clone(&tries), Rc::clone(&ended));
+            let pushing = opened(&block);
+            sched.spawn(
+                nvs_runtime::Ctx::stdout(),
+                nvs_runtime::TaskRoot::Request,
+                move |_| {
+                    // The crew reads the snapshot it compares against before the reload.
+                    super::pause(LOOKING_EVERY);
+                    current
+                        .publish(crate::script::granting_snapshot())
+                        .expect("the snapshot is published");
+                    until(|| tries.get() > 1);
+                    let id = pushed(&pushing, &from_root("examples/isolate/hello.nvs"));
+                    until(|| state(&pushing, id) == Some(SUCCEEDED));
+                    ended.set(state(&pushing, id));
+                    drain.begin();
+                },
+            );
+        }
+        let compiler = crate::script::Compiler::default();
+        nvs_runtime::script::scoped(&compiler, || served(&mut sched));
+        assert_eq!(tries.get(), 2, "the reload was not tried once more");
+        assert_eq!(ended.get(), Some(SUCCEEDED), "the running worker ended");
+        drop(seeded);
         drop(dir);
     }
 

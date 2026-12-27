@@ -2478,7 +2478,9 @@ Two outcomes, split on whether a request owns the fault:
 
 An accept loop is the exception, because its state is its own and is built again at each start. A panic in the loop of `[server] listen` or of `[metrics] listen` is written to the log, and the same task starts the loop again after 100 ms (`kept_accepting`, `crates/nvs-cli/src/serve.rs`). The connections it had accepted go on.
 
-The server's other loops go on in the same way. A pass of the schedule ticker that panics is written to the log, and the next pass starts after 100 ms with the same roster (`tick_on_this_core`, `crates/nvs-server/src/schedule.rs`). A push of `[metrics]` or `[trace]` starts again after 100 ms (`kept_pushing`, `crates/nvs-cli/src/serve/exporters.rs`), and the task that follows a reload for them keeps the exporters it has.
+The server's other loops go on in the same way. A pass of the schedule ticker that panics is written to the log, and the next pass starts after 100 ms with the same roster (`tick_on_this_core`, `crates/nvs-server/src/schedule.rs`). A push of `[metrics]` or `[trace]`, the sealing of the debug spool and the freeing of replaced programs each start again after 100 ms (`kept_until_drained`, `crates/nvs-cli/src/serve.rs`). The task that follows a reload for the exporters keeps the ones it has.
+
+A queue worker starts again after five seconds with a new connection (`kept_claiming`, `crates/nvs-cli/src/worker.rs`). The job it had claimed is claimed again after `[queue] visibility`, and that attempt counts, so a job that causes such a panic each time ends in the dead-letter table. The task that follows a reload of `[queue]` keeps the running workers, which are its children, and tries the same configuration again after a second (`Crew::keep`).
 
 This costs nothing on the path that does not panic, and is one wrap per *task* rather than per call.
 

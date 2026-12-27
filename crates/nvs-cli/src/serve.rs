@@ -1823,7 +1823,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         && let Some((bounds, _)) = queue_armed(&current.load().config)
     {
         // Said once for the process, by the first core.
-        println!(
+        announce!(
             "arming {} queue worker{}",
             bounds.workers,
             if bounds.workers == 1 { "" } else { "s" }
@@ -1919,7 +1919,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
     // while the core writes no debug record.
     sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, {
         let draining = draining.clone();
-        move |_ctx| seal_the_spool(&draining)
+        move |_ctx| kept_until_drained("the sealing of the debug spool", &draining, seal_the_spool)
     });
 
     // This core frees the unit a swap replaced while it serves nothing.
@@ -1928,7 +1928,11 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let tables = Rc::clone(&tables);
         let compiler = Arc::clone(&compiler);
         let current = Arc::clone(&current);
-        move |_ctx| free_replaced_units(&tables, &compiler, &current, &draining)
+        move |_ctx| {
+            kept_until_drained("the freeing of replaced programs", &draining, |draining| {
+                free_replaced_units(&tables, &compiler, &current, draining);
+            });
+        }
     });
 
     // This core offers itself as a placement destination, beside the accept
@@ -2021,6 +2025,26 @@ fn kept_running(what: &str, mut serve: impl FnMut() -> std::io::Result<()>) -> s
             return Ok(());
         }
     }
+}
+
+/// [`kept_running`] for a loop that `stop` ends.
+///
+/// A run that began while `stop` was draining is the last one, so a loop that always panics does
+/// not hold the process back from its end.
+fn kept_until_drained(
+    what: &str,
+    stop: &nvs_server::Draining,
+    mut run: impl FnMut(&nvs_server::Draining),
+) {
+    let mut last = false;
+    // The closure returns no error, so neither does the call.
+    let _ended = kept_running(what, || {
+        if !last {
+            last = stop.is_draining();
+            run(stop);
+        }
+        Ok(())
+    });
 }
 
 /// Seals this core's debug spool file at the deadline `nvs_runtime::spool::seal_due` names, until
