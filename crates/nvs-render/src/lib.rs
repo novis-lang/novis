@@ -241,7 +241,7 @@ impl Level {
 /// Text a record carries, with `rule:errors/record-transformations`'s control-byte and bidi
 /// transformations already applied.
 ///
-/// The only way to build one is [`Rendered::new`], and it is the only text
+/// The only ways to build one are [`Rendered::new`] and [`Rendered::of`], and it is the only text
 /// shape a [`Node`] holds — which is what makes
 /// `rule:errors/record-transformations`' *"decided once, in the
 /// model"* a property of the type rather than a rule each producer is asked to
@@ -252,10 +252,17 @@ impl Level {
 pub struct Rendered(String);
 
 impl Rendered {
-    /// `text` with [`text::substitute`] applied — the one constructor.
+    /// `text` with [`text::substitute`] applied.
     #[must_use]
     pub fn new(text: &str) -> Self {
-        Self(text::substitute(text).into_owned())
+        Self::of(&text::plan(text))
+    }
+
+    /// The text of `plan`, for a producer that asked for
+    /// [`text::Plan::written_len`] bytes first.
+    #[must_use]
+    pub fn of(plan: &text::Plan<'_>) -> Self {
+        Self(plan.text().into_owned())
     }
 
     /// The substituted text.

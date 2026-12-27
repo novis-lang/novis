@@ -24,6 +24,8 @@
 
 use std::borrow::Cow;
 
+use crate::bidi::{Unterminated, unterminated};
+
 /// The replacement character an unterminated bidi control and a C1 code point
 /// both become — `rule:tooling/terminal-output-is-a-sink`'s table, whose own column says why C1 loses its
 /// identity rather than taking a Control Picture.
@@ -53,57 +55,85 @@ const REPLACEMENT: char = '\u{FFFD}';
 /// takes `.into_owned()` and is exactly where it was.
 #[must_use]
 pub fn substitute(text: &str) -> Cow<'_, str> {
-    // Neither transformation fires on the overwhelmingly common input. One
-    // pass finds both, so ordinary text is read once and allocates nothing.
-    // The bidi predicate walks the span again, so it runs only when a
-    // control's lead byte appeared.
-    let (substitutes, lead) = scan(text.as_bytes());
-    let mut unterminated = Vec::new();
-    if lead {
-        crate::bidi::for_each_unterminated(text, |offset, _| unterminated.push(offset));
-    }
-    if !substitutes && unterminated.is_empty() {
-        return Cow::Borrowed(text);
-    }
-
-    let mut out = String::with_capacity(text.len());
-    let mut cuts = unterminated.iter().copied().peekable();
-    for (offset, c) in text.char_indices() {
-        if cuts.peek() == Some(&offset) {
-            cuts.next();
-            out.push(REPLACEMENT);
-            continue;
-        }
-        match substituted(c) {
-            Some(replacement) => out.push(replacement),
-            None => out.push(c),
-        }
-    }
-    Cow::Owned(out)
+    plan(text).text()
 }
 
-/// Whether `bytes` has a code point [`substituted`] replaces, and whether it
-/// has [`crate::bidi::LEAD_BYTE`], in one pass that stops once both are found.
+/// What [`substitute`] writes for a text, measured without writing it, for a
+/// caller that asks for the room first.
+#[derive(Debug)]
+pub struct Plan<'a> {
+    /// The text the plan substitutes.
+    text: &'a str,
+    /// How many bytes the substitutions add.
+    extra: usize,
+    /// The unterminated controls, where a control's lead byte appeared.
+    open: Option<Unterminated>,
+}
+
+/// Measures `text` for [`Plan`], in one pass over ordinary text. The bidi
+/// predicate walks the text again only when a control's lead byte appeared.
+#[must_use]
+pub fn plan(text: &str) -> Plan<'_> {
+    let (extra, lead) = scan(text.as_bytes());
+    let open = lead.then(|| unterminated(text));
+    Plan { text, extra, open }
+}
+
+impl<'a> Plan<'a> {
+    /// How many bytes [`Plan::text`] writes. A replaced directional control is
+    /// as long as its replacement.
+    #[must_use]
+    pub fn written_len(&self) -> usize {
+        self.text.len() + self.extra
+    }
+
+    /// Whether any character changes.
+    #[must_use]
+    pub fn changes(&self) -> bool {
+        self.extra > 0 || self.open.as_ref().is_some_and(|open| !open.is_empty())
+    }
+
+    /// What [`substitute`] answers: the borrow where nothing changes, and
+    /// otherwise one allocation of [`Plan::written_len`] bytes.
+    #[must_use]
+    pub fn text(&self) -> Cow<'a, str> {
+        if !self.changes() {
+            return Cow::Borrowed(self.text);
+        }
+        let mut out = String::with_capacity(self.written_len());
+        for (offset, c) in self.text.char_indices() {
+            let open = self.text.as_bytes()[offset] == crate::bidi::LEAD_BYTE
+                && self.open.as_ref().is_some_and(|open| open.contains(offset));
+            out.push(if open {
+                REPLACEMENT
+            } else {
+                substituted(c).unwrap_or(c)
+            });
+        }
+        Cow::Owned(out)
+    }
+}
+
+/// How many bytes [`substituted`] adds to `bytes`, and whether they have
+/// [`crate::bidi::LEAD_BYTE`], in one pass.
 ///
-/// It reads bytes: a C0 and `DEL` are one byte each, and a C1 is `0xC2` and
-/// then `0x80..=0x9F`, so no character is decoded.
-fn scan(bytes: &[u8]) -> (bool, bool) {
+/// It reads bytes: a C0 and `DEL` are one byte each and become three. A C1 is
+/// `0xC2` and then `0x80..=0x9F`, and becomes three too. So no character is
+/// decoded.
+fn scan(bytes: &[u8]) -> (usize, bool) {
     #[cfg(test)]
     crate::passes::note();
-    let (mut substitutes, mut lead) = (false, false);
+    let (mut extra, mut lead) = (0, false);
     for (i, &b) in bytes.iter().enumerate() {
         match b {
-            b'\n' | b'\t' => continue,
-            0x00..=0x1F | 0x7F => substitutes = true,
-            0xC2 => substitutes |= matches!(bytes.get(i + 1), Some(0x80..=0x9F)),
+            b'\n' | b'\t' => {}
+            0x00..=0x1F | 0x7F => extra += 2,
+            0xC2 if matches!(bytes.get(i + 1), Some(0x80..=0x9F)) => extra += 1,
             crate::bidi::LEAD_BYTE => lead = true,
-            _ => continue,
-        }
-        if substitutes && lead {
-            break;
+            _ => {}
         }
     }
-    (substitutes, lead)
+    (extra, lead)
 }
 
 /// What `c` becomes under `rule:tooling/terminal-output-is-a-sink`'s table, or `None` where it passes
@@ -191,16 +221,19 @@ mod tests {
         assert_eq!(substitute("hello, ©°"), "hello, ©°");
         assert_eq!(crate::passes::take(), 1);
         assert_eq!(substitute("a\u{202E}b"), "a\u{FFFD}b");
-        assert_eq!(crate::passes::take(), 3);
+        assert_eq!(crate::passes::take(), 2);
     }
 
     /// The byte scan finds exactly the code points [`substituted`] replaces,
-    /// alone and between two other characters, over the first three blocks.
+    /// alone and between two other characters, over the first three blocks. The
+    /// length it adds is the length written.
     #[test]
     fn the_byte_scan_finds_exactly_what_is_substituted() {
         for c in ('\0'..='\u{2FF}').chain(['\u{2028}', '\u{FFFD}']) {
             for text in [c.to_string(), format!("a{c}b")] {
-                assert_eq!(scan(text.as_bytes()).0, substituted(c).is_some(), "{:?}", c);
+                let plan = plan(&text);
+                assert_eq!(plan.changes(), substituted(c).is_some(), "{c:?}");
+                assert_eq!(plan.written_len(), plan.text().len(), "{c:?}");
             }
         }
     }

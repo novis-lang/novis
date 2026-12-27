@@ -57,6 +57,8 @@
 
 use std::borrow::Cow;
 
+use crate::bidi::{CONTROL_LEN, Unterminated, unterminated};
+
 use crate::{Elision, Envelope, Node, Record, Scalar};
 
 /// The prefix an object's anchor and a cycle's link share, so the two are
@@ -142,9 +144,8 @@ struct Measure {
     /// Whether any byte changes. A replaced control is as long as the
     /// replacement, so `len` alone does not say.
     changed: bool,
-    /// The unterminated controls, as an offset and a length each. Empty, and
-    /// never allocated, unless a control's lead byte appeared.
-    cuts: Vec<(usize, usize)>,
+    /// The unterminated controls, where a control's lead byte appeared.
+    cuts: Option<Unterminated>,
 }
 
 /// One pass over `text` that adds up the bytes every reference adds and
@@ -160,26 +161,13 @@ fn measure(text: &str) -> Measure {
         extra += usize::from(class & !LEAD);
         seen |= class;
     }
-    let cuts = match seen & LEAD {
-        0 => Vec::new(),
-        _ => unterminated(text),
-    };
-    let len = cuts.iter().fold(text.len() + extra, |len, &(_, cut)| {
-        len - cut + REPLACEMENT.len_utf8()
-    });
+    let cuts = (seen & LEAD != 0).then(|| unterminated(text));
+    // A replaced control is as long as its replacement, so it adds nothing.
     Measure {
-        len,
-        changed: extra > 0 || !cuts.is_empty(),
+        len: text.len() + extra,
+        changed: extra > 0 || cuts.as_ref().is_some_and(|cuts| !cuts.is_empty()),
         cuts,
     }
-}
-
-/// The unterminated bidirectional controls in `text`, as an offset and a
-/// length each, in source order.
-fn unterminated(text: &str) -> Vec<(usize, usize)> {
-    let mut cuts = Vec::new();
-    crate::bidi::for_each_unterminated(text, |offset, c| cuts.push((offset, c.len_utf8())));
-    cuts
 }
 
 /// What an unterminated directional control becomes.
@@ -208,13 +196,7 @@ const REPLACEMENT: char = '\u{FFFD}';
 /// [`escape_into`]'s writer, given the controls the measure already found.
 #[must_use]
 pub fn escape(text: &str) -> Cow<'_, str> {
-    let measure = measure(text);
-    if !measure.changed {
-        return Cow::Borrowed(text);
-    }
-    let mut out = String::with_capacity(measure.len);
-    write(text, Some(&measure.cuts), &mut |piece| out.push_str(piece));
-    Cow::Owned(out)
+    escape_planned(text).map_or(Cow::Borrowed(text), |planned| Cow::Owned(planned.text()))
 }
 
 /// [`escape`]'s two halves for a caller that writes into a buffer of its own:
@@ -246,7 +228,15 @@ impl Planned<'_> {
     /// Writes what [`escape`] answers for the text through `push`, one run at
     /// a time.
     pub fn write(&self, push: &mut impl FnMut(&str)) {
-        write(self.text, Some(&self.measure.cuts), push);
+        write(self.text, self.measure.cuts.as_ref(), push);
+    }
+
+    /// The escaped text, in one allocation of [`Planned::escaped_len`] bytes.
+    #[must_use]
+    pub fn text(&self) -> String {
+        let mut out = String::with_capacity(self.measure.len);
+        self.write(&mut |piece| out.push_str(piece));
+        out
     }
 }
 
@@ -281,13 +271,12 @@ pub fn escape_into(text: &str, push: &mut impl FnMut(&str)) {
 /// the bidi predicate walks `text` at the first lead byte, since no control
 /// starts before it. Every byte that changes is ASCII or starts a control, so
 /// the text between two of them is pushed whole.
-fn write(text: &str, cuts: Option<&[(usize, usize)]>, push: &mut impl FnMut(&str)) {
+fn write(text: &str, cuts: Option<&Unterminated>, push: &mut impl FnMut(&str)) {
     #[cfg(test)]
     crate::passes::note();
     let mut replacement = [0_u8; 4];
     let replacement: &str = REPLACEMENT.encode_utf8(&mut replacement);
-    let mut cuts = cuts.map(Cow::Borrowed);
-    let mut next = 0;
+    let mut found = None;
     let mut copied = 0;
     for (offset, &b) in text.as_bytes().iter().enumerate() {
         let class = CLASS[usize::from(b)];
@@ -302,14 +291,14 @@ fn write(text: &str, cuts: Option<&[(usize, usize)]>, push: &mut impl FnMut(&str
             }
             continue;
         }
-        let cuts = cuts.get_or_insert_with(|| Cow::Owned(unterminated(text)));
-        if let Some(&(cut, len)) = cuts.get(next)
-            && cut == offset
-        {
-            next += 1;
+        let open = match cuts {
+            Some(cuts) => cuts,
+            None => found.get_or_insert_with(|| unterminated(text)),
+        };
+        if open.contains(offset) {
             push(&text[copied..offset]);
             push(replacement);
-            copied = offset + len;
+            copied = offset + CONTROL_LEN;
         }
     }
     push(&text[copied..]);
@@ -640,16 +629,16 @@ mod tests {
         escape_into("a < b", &mut |_| {});
         assert_eq!(crate::passes::take(), 1, "the write alone");
 
-        // The lead byte starts the predicate's own two passes, and a balanced
+        // The lead byte starts the predicate's own pass, and a balanced
         // scope is still the borrow. The writer reuses the controls the
         // measure found, so the predicate walks once per call.
         let balanced = "\u{2066}user_id\u{2069}";
         assert!(matches!(escape(balanced), Cow::Borrowed(_)));
-        assert_eq!(crate::passes::take(), 3, "a balanced scope");
+        assert_eq!(crate::passes::take(), 2, "a balanced scope");
         assert_eq!(escape("<\u{202E}>"), "&lt;\u{FFFD}&gt;");
-        assert_eq!(crate::passes::take(), 4, "an open control");
+        assert_eq!(crate::passes::take(), 3, "an open control");
         escape_into("<\u{202E}>", &mut |_| {});
-        assert_eq!(crate::passes::take(), 3, "an open control, written alone");
+        assert_eq!(crate::passes::take(), 2, "an open control, written alone");
         // `…` has the lead byte and is no control.
         assert_eq!(escape("wait…"), "wait…");
     }
@@ -657,12 +646,13 @@ mod tests {
     /// What [`escape`] writes, one character at a time: a reference for each
     /// of the five, and the replacement for each unterminated control.
     fn reference(text: &str) -> String {
-        let mut cuts = Vec::new();
-        crate::bidi::for_each_unterminated(text, |offset, _| cuts.push(offset));
+        let cuts = unterminated(text);
         let mut out = String::new();
         for (offset, c) in text.char_indices() {
             match u8::try_from(c).ok().and_then(escaped) {
-                _ if cuts.contains(&offset) => out.push(REPLACEMENT),
+                _ if c.len_utf8() == CONTROL_LEN && cuts.contains(offset) => {
+                    out.push(REPLACEMENT);
+                }
                 Some(reference) => out.push_str(reference),
                 None => out.push(c),
             }

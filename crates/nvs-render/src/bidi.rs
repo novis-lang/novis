@@ -80,81 +80,103 @@ pub fn terminator_of(c: char) -> &'static str {
     }
 }
 
-/// Calls `f` with the byte offset and character of every directional control in
-/// `text` that is still open when `text` ends, in source order.
+/// The directional controls of a text that are still open when the text ends.
 ///
 /// This is the whole rule. [`first_unterminated`] is the lexer's view of it;
-/// a sink that substitutes wants every offset, which is this.
-pub fn for_each_unterminated(text: &str, mut f: impl FnMut(usize, char)) {
-    let (embeddings, isolates) = scan(text);
-    // Both stacks are already in ascending offset order, so one merge walk
-    // reports the whole set in source order without sorting.
-    let (mut e, mut i) = (
-        embeddings.into_iter().peekable(),
-        isolates.into_iter().peekable(),
-    );
-    loop {
-        let take_embedding = match (e.peek(), i.peek()) {
-            (Some((eo, _)), Some((io, _))) => eo < io,
-            (Some(_), None) => true,
-            (None, Some(_)) => false,
-            (None, None) => return,
-        };
-        let (offset, c) = if take_embedding {
-            e.next().expect("peeked")
-        } else {
-            i.next().expect("peeked")
-        };
-        f(offset, c);
+/// a sink that substitutes asks this about each control it meets.
+///
+/// **What it spends:** one bit for every three bytes of the text, and nothing
+/// where no control is open. A control is three bytes long, so two of them
+/// never share a bit. A table of offsets would be several times as large as a
+/// text of controls alone, which a visitor may send.
+#[derive(Debug)]
+pub struct Unterminated {
+    /// The bit of a control at byte `offset` is bit `offset / 3`.
+    bits: Vec<u64>,
+}
+
+impl Unterminated {
+    /// Whether no control is open.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.bits.is_empty()
     }
+
+    /// Whether the control that starts at byte `offset` is open. The caller
+    /// asks where a control starts: another offset may share its bit.
+    #[must_use]
+    pub fn contains(&self, offset: usize) -> bool {
+        let bit = offset / CONTROL_LEN;
+        self.bits
+            .get(bit / 64)
+            .is_some_and(|word| word & (1 << (bit % 64)) != 0)
+    }
+}
+
+/// How many bytes each of the nine controls is, which is also the length of
+/// the `U+FFFD` a sink writes for one.
+pub const CONTROL_LEN: usize = 3;
+
+/// The controls `text` leaves open. See [`Unterminated`].
+#[must_use]
+pub fn unterminated(text: &str) -> Unterminated {
+    let mut bits: Vec<u64> = Vec::new();
+    for_each_from_the_end(text, |offset, _| {
+        if bits.is_empty() {
+            bits = vec![0; text.len() / CONTROL_LEN / 64 + 1];
+        }
+        let bit = offset / CONTROL_LEN;
+        bits[bit / 64] |= 1 << (bit % 64);
+    });
+    Unterminated { bits }
 }
 
 /// The first control in `text` left open at its end, or `None` when every scope
 /// the span opened is closed inside it.
 #[must_use]
 pub fn first_unterminated(text: &str) -> Option<(usize, char)> {
-    let (embeddings, isolates) = scan(text);
-    match (embeddings.first(), isolates.first()) {
-        (Some(&e), Some(&i)) => Some(if e.0 <= i.0 { e } else { i }),
-        (Some(&e), None) => Some(e),
-        (None, Some(&i)) => Some(i),
-        (None, None) => None,
-    }
+    let mut first = None;
+    for_each_from_the_end(text, |offset, c| first = Some((offset, c)));
+    first
 }
 
-/// The openers of one kind of scope that a span left open, in the order the
-/// span wrote them: each entry is a byte offset and the control itself.
-type Unclosed = Vec<(usize, char)>;
-
-/// The two scope stacks left over after walking `text`: the embeddings and
-/// overrides, and the isolates. Each holds the openers that were never popped,
-/// in the order they were opened.
-fn scan(text: &str) -> (Unclosed, Unclosed) {
-    let mut embeddings = Vec::new();
-    let mut isolates = Vec::new();
+/// Calls `f` with each control that `text` leaves open, the last one first.
+///
+/// From the end, a terminator is met before the opener it closes. So one count
+/// per kind of scope is enough: an opener with no terminator waiting is open.
+/// A terminator that closes nothing changes no answer, because every opener
+/// before it was closed already.
+fn for_each_from_the_end(text: &str, mut f: impl FnMut(usize, char)) {
     #[cfg(test)]
     crate::passes::note();
-    // A span without the lead byte cannot contain a control, which is almost
-    // every span this is called on.
-    if !text.as_bytes().contains(&LEAD_BYTE) {
-        return (embeddings, isolates);
-    }
-    #[cfg(test)]
-    crate::passes::note();
-    for (offset, c) in text.char_indices() {
-        match c {
-            LRE | RLE | LRO | RLO => embeddings.push((offset, c)),
+    let bytes = text.as_bytes();
+    let (mut embeddings, mut isolates) = (0_usize, 0_usize);
+    let mut end = bytes.len();
+    // The lead byte is never a later byte of a character, so it starts one.
+    while let Some(offset) = bytes[..end].iter().rposition(|&b| b == LEAD_BYTE) {
+        end = offset;
+        let Some(c) = text[offset..].chars().next() else {
+            return;
+        };
+        let waiting = match c {
             PDF => {
-                embeddings.pop();
+                embeddings += 1;
+                continue;
             }
-            LRI | RLI | FSI => isolates.push((offset, c)),
             PDI => {
-                isolates.pop();
+                isolates += 1;
+                continue;
             }
-            _ => {}
+            LRE | RLE | LRO | RLO => &mut embeddings,
+            LRI | RLI | FSI => &mut isolates,
+            _ => continue,
+        };
+        if *waiting == 0 {
+            f(offset, c);
+        } else {
+            *waiting -= 1;
         }
     }
-    (embeddings, isolates)
 }
 
 #[cfg(test)]
@@ -162,9 +184,47 @@ mod tests {
     use super::*;
 
     fn all(text: &str) -> Vec<(usize, char)> {
-        let mut out = Vec::new();
-        for_each_unterminated(text, |offset, c| out.push((offset, c)));
-        out
+        let open = unterminated(text);
+        text.char_indices()
+            .filter(|&(offset, c)| c.len_utf8() == CONTROL_LEN && open.contains(offset))
+            .collect()
+    }
+
+    /// The rule as its two stacks: an opener is pushed, and its terminator
+    /// pops one of its kind. What is left at the end is open.
+    fn stacks(text: &str) -> Vec<(usize, char)> {
+        let (mut embeddings, mut isolates) = (Vec::new(), Vec::new());
+        for (offset, c) in text.char_indices() {
+            match c {
+                LRE | RLE | LRO | RLO => embeddings.push((offset, c)),
+                LRI | RLI | FSI => isolates.push((offset, c)),
+                PDF => drop(embeddings.pop()),
+                PDI => drop(isolates.pop()),
+                _ => {}
+            }
+        }
+        embeddings.append(&mut isolates);
+        embeddings.sort_unstable();
+        embeddings
+    }
+
+    /// The walk from the end finds what the two stacks leave, for every text of
+    /// up to six pieces.
+    #[test]
+    fn the_walk_from_the_end_agrees_with_the_two_stacks() {
+        const PIECES: [&str; 6] = ["\u{202E}", "\u{202C}", "\u{2067}", "\u{2069}", "a", "…"];
+        for length in 0..=6_u32 {
+            for mut n in 0..6_usize.pow(length) {
+                let mut text = String::new();
+                for _ in 0..length {
+                    text.push_str(PIECES[n % 6]);
+                    n /= 6;
+                }
+                let want = stacks(&text);
+                assert_eq!(all(&text), want, "{text:?}");
+                assert_eq!(first_unterminated(&text), want.first().copied(), "{text:?}");
+            }
+        }
     }
 
     #[test]
