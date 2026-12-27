@@ -1519,34 +1519,28 @@ From the two sessions before, about the records and `echo`:
 
 ### State
 
-**The last session changed no code.** It read the item of the keys below and wrote five tests for it. The tests never compiled in full and never ran, and there is no fix yet, so it took them out of the tree. They are in `.agent-tmp/limit-keys-tests.patch`, which git ignores. The first item of `### Next` has the plan of the fix, also for a machine without that file.
+What the last session did:
 
-- Measured on the release binary of December 27: a recursion of any depth ends with a backtrace of 3,765 frames at most. So the copy of the frames is a bug of a few MB at most and no hole.
+**The copies of a key of the cache, a limiter and a session stay within the memory limit** (df62fb0390). The cache and the limiters were a hole, and its entry has a vector. A key of a session is a plain `string`, so that part is judged a bug. The register has one row for all of them.
 
-What the session before it did:
+- On the old code a key of 4 MiB held 3 to 11 MB past the limit in the members of `Core\Cache\Store`, 7 MB in `consumeLocally` and 11 MB in a write of a session. A sealed value of a session held 3 MB, a command to the shared store 11 MB and a reply 7 MB.
+- `joined` (`crates/nvs-stdlib/src/cache.rs`) asks before it copies. `sealed_key`, `bound` and `sealed_plaintext` use it, and `scoped` asks itself. `scoped` takes the key in parts, so a prefix needs no copy. `Filling` borrows its key.
+- `Wire::fill`, `Wire::exact` and `wire_command` (`cache/redis.rs`) ask. `write` and `read_bytes` (`session.rs`) ask, and a refused write leaves the session as it was. The name of a signed cookie asks too, with no test of its own.
 
-**A line that an extension logs stays within the memory limit** (b1edf123e5). It was a hole, and its entry has a vector. The register has its row.
+**The backtrace of an uncaught error stays within the memory limit** (091ce62988). It is a bug of a few MB at most: on the release binary of December 27 a recursion of any depth ended with 3,765 frames. `Thrown::affordable_frames` keeps the 64 innermost frames where there is no room for all.
 
-- On the old code 64 lines of 1 MiB held 66 MB past the limit in the list of `Spent`, in a test with no epoch tick. The record of one line of 1 MiB with control characters held 2 MB past it.
-- `Spent::log` (`crates/nvs-cli/src/extensions.rs`) and `extension_line` (`crates/nvs-stdlib/src/log.rs`) ask before they copy. A line with no room is not kept.
+The five new tests were red on the old code and are green, each run by name. Clippy and `bun nv security-claims --check` are green. No other test ran.
 
-**A frame of a live region stays within the memory limit** (937bd108c5). It is judged a bug and no hole, because a live region is for a command line program. Its entry has no vector, and the register has its row.
-
-- On the old code 32 rows of 1 MiB held 66 MB past the limit, 400,000 empty rows 27 MB, and a caption 2 MB.
-- `Core\Cli\Live::set`, `bar` and `advance` (`crates/nvs-stdlib/src/cli.rs`) ask. `Region::paint` asks for the bytes of the screen, and `clamp` cuts a row in its own buffer (`crates/nvs-runtime/src/terminal.rs`).
-- `run_uncaught_handler` (`crates/nvs-runtime/src/ctx/hooks.rs`) frees the error of a handler with no copy of its message.
-
-Three new tests were red on the old code and are green: `a_line_of_an_extension_stops_at_the_memory_limit`, `the_lines_a_guest_logs_stop_at_the_memory_limit` and `a_frame_of_a_region_stops_at_the_memory_limit`. The two changed tests of `clamp` are green. Clippy and `bun nv security-claims --check` are green. No other test ran.
-
-- These may be red, because their code changed: the other tests of `cli.rs` and `log.rs` of `nvs-stdlib`, of `terminal.rs` and `ctx/hooks.rs` of `nvs-runtime`, and of `extensions.rs` of `nvs-cli`. A refusal in `advance` names `Core\Cli\Progress::advance` now, and it was `advance` alone.
-- No new search of the tree for the same cause was made. The items of `### Next` are what the older ones left.
+- These may be red, because their code changed: the other tests of `cache.rs`, `cache/redis.rs`, `ratelimit.rs`, `session.rs`, `signed_cookie.rs`, `cli.rs` and `log.rs` of `nvs-stdlib`, of `throwable.rs`, `floor.rs`, `terminal.rs` and `ctx/hooks.rs` of `nvs-runtime`, and of `extensions.rs` of `nvs-cli`. A refusal in `advance` names `Core\Cli\Progress::advance` now, and it was `advance` alone.
+- The tests of the shared store against a real Redis did not run, and neither did the fuzz target `redis`, which reads through the changed `Wire`.
+- The tree was not searched again for the same cause. The first item of `### Next` is that search.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-No hole is confirmed and open. The first item of `### Next` is a strong suspect, because a key of the cache and of a limiter may be `tainted`. The other items are suspects too, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No hole is confirmed and open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1556,14 +1550,10 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The copies of a key of the cache, a limiter and a session.** Start at `scoped` (`crates/nvs-stdlib/src/cache.rs:1650`). All of it was read, and nothing was run. Do it in this order:
-  - Apply the tests with `bun nv splice --patch .agent-tmp/limit-keys-tests.patch` and build with `cargo test --lib --no-run`. Run the five by name on the old code, and delete the patch then. They are `a_long_key_of_the_cache_stops_at_the_memory_limit`, `a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit` (`cache/redis.rs`), `a_long_key_of_a_limiter_stops_at_the_memory_limit` (`ratelimit.rs`), `a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit` (`session.rs`) and `the_frames_of_an_uncaught_error_stop_at_the_memory_limit` (`floor.rs`). Each uses a key or a value of 4 MiB and allows 512 KiB past the limit, and the one of the frames 128 KiB.
-  - `cache.rs`: `put`, `get`, `forget`, `putSecret` and `getSecret` copy the key with `to_vec` (`:3065`, `:3150`, `:3196`, `:3237`, `:3297`). They can borrow it from `args`, as `target` does. `scoped`, `sealed_key` (`:1717`), `bound` (`:1745`) and `sealed_plaintext` (`:1798`) then ask with `affordable` and return a `Result`. `elected` (`:1543`) copies the key for the request once and asks too. The tests of `cache.rs`, `session.rs` and `ratelimit.rs` call these with no `Result`, so give the test module of `cache.rs` wrappers, as `memory_held` is one.
-  - `ratelimit.rs`: the two `format!` that put the prefix before the key (`:794`, `:875`) ask first.
-  - `cache/redis.rs`: `wire_command` (`:1046`) counts its length, asks and returns a `Result<_, String>`. `exact` (`:1004`) asks for the value alone, and it also holds the read buffer. Ask for the value and for the buffer's new block, which is the larger of twice its capacity and what is needed. Then `reserve` that. Never count what the buffer has already.
-  - `session.rs`: `write` (`:2081`) copies the key up to three times. Ask before the first cookie, so a refusal leaves the session as it was. Count only the sets that do not have the key yet, and replace the value of an existing entry in place. `read_bytes` (`:2025`) copies a decoded value with no ask. Put the value into an `OwnedValue` first, so a refusal frees it. `load` (`:1306`) copies each key once and a long-lived one twice, and `REPLY_CEILING`, 8 MiB, bounds them.
-  - `throwable.rs`: give `Thrown::frames` (`:1040`) a form that takes the innermost N. `stack` (`:1079`) needs `FRAMES_MAX` and one more, and `uncaught_with` (`floor.rs:158`) needs `FRAMES_KEPT` where the room is too small for all.
-  - Where the tests confirm them, the cache and the limiter are a hole with a vector, as the entry of `Core\Log::write` has it. A key of a session is a plain `string`, so judge it from its type. The frames are a bug. Each needs its row in the register.
+- [ ] **The search for the cause of the keys' hole: a key or a prefix copied with no ask.** Start at `field_of` (`crates/nvs-stdlib/src/session.rs:1354`). None of these was run:
+  - `issue` and `save` (`session.rs`) copy each key once with `field_of`, and `load` (`:1309`) copies each key once and a long-lived one twice. `REPLY_CEILING`, 8 MiB, bounds `load`.
+  - `session/sqlite.rs`, and the keys of `mail/shared.rs`, which use the same store.
+  - `Wire::line` (`cache/redis.rs`) copies one line of a reply, which `REPLY_CEILING` bounds, and `Wire::one` grows its list of strings with no ask.
 - [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
 
