@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push",
+        "Core\\Queue::jobs",
+        "Core\\Queue::purge",
+        "Core\\Queue::stats"
+      ],
+      "text": "The methods of `Core\\Queue` now check the `memory` limit before they copy the arguments, the queue, the key or the tag of a job. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db\\Connection::query",
         "Core\\Db\\Connection::execute",
         "Core\\Db\\Connection::executeMany",

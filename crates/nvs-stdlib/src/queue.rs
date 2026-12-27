@@ -294,7 +294,8 @@ fn dedupe_slot(queue: &str, key: &str) -> String {
 /// differs for every name. No other form contains `%-`, so [`shown_name`] can tell the two apart.
 ///
 /// What it spends: one pass over a short name per statement, and no allocation for a name that is
-/// stored as it is.
+/// stored as it is. An escaped name is never shorter than the name, so one longer than
+/// [`KEY_WIDTH`] is hashed with no escaped copy.
 #[must_use]
 pub fn stored_name(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     use sha2::{Digest as _, Sha256};
@@ -322,9 +323,12 @@ pub fn stored_name(name: &[u8]) -> std::borrow::Cow<'_, [u8]> {
     if name.len() <= KEY_WIDTH as usize && name.iter().all(|&byte| plain(byte)) {
         return std::borrow::Cow::Borrowed(name);
     }
-    let mut stored = Vec::with_capacity(name.len() + 8);
-    escaped(name, &mut stored, false);
-    if stored.len() > KEY_WIDTH as usize {
+    let long = name.len() > KEY_WIDTH as usize;
+    let mut stored = Vec::with_capacity(name.len().min(KEY_WIDTH as usize) + 8);
+    if !long {
+        escaped(name, &mut stored, false);
+    }
+    if long || stored.len() > KEY_WIDTH as usize {
         stored.clear();
         stored.extend_from_slice(b"%-");
         escaped(&Sha256::digest(name), &mut stored, true);
@@ -4544,6 +4548,27 @@ fn configured_queue(
         })
 }
 
+/// The most copies of one name that a member of `Core\Queue` has at once: its own, the bytes the
+/// wire drivers borrow, the values SQLite binds, which have it up to three times, and the text of
+/// an error.
+const COPIES_OF_A_NAME: usize = 6;
+
+/// Asks the request's memory limit for every copy a member makes of `names`: a queue, a script, a
+/// key, a tag or a token, each as long as the program or a visitor wrote it.
+///
+/// Each member calls this before its first copy, so a refused call opens no connection and sends no
+/// statement. A value that is no text counts nothing. **Cost:** one addition per name.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn afford_names(names: &[Value], member: &str) -> Result<(), Fault> {
+    let bytes = names.iter().fold(0usize, |bytes, name| {
+        bytes.saturating_add(name.as_text().map_or(0, str::len))
+    });
+    nvs_runtime::affordable(Some(bytes.saturating_mul(COPIES_OF_A_NAME)), member).map(drop)
+}
+
 /// The row and the queue one `Core\Queue\Id` names.
 ///
 /// # Errors
@@ -4551,7 +4576,8 @@ fn configured_queue(
 /// A [`Fault::fatal`] for a value that is not an id, or whose slots hold the wrong tags: both slots
 /// are written by [`nvs_core_queue_push`] and by nothing else, so either is a paste error in this
 /// crate rather than anything a program can produce — `Core\Db`'s `connection_of` states the same
-/// reading of the identical pair.
+/// reading of the identical pair. [`afford_names`]'s for an id whose copies do not fit in the
+/// request's memory limit.
 fn job_of(value: Value, member: &str) -> Result<(u64, String, String), Fault> {
     let held = value.obj_ptr().ok_or_else(|| {
         Fault::fatal(format!(
@@ -4567,6 +4593,8 @@ fn job_of(value: Value, member: &str) -> Result<(u64, String, String), Fault> {
                 Tag::Uint
             ))
         })?;
+    let names = [ID_QUEUE_AT, ID_TOKEN_AT].map(|at| crate::instance::slot(held, at));
+    afford_names(&names, member)?;
     let queue = crate::instance::slot(held, ID_QUEUE_AT)
         .as_text()
         .ok_or_else(|| {
@@ -4929,6 +4957,8 @@ fn push(
     args: &[Value],
     pushed: &Cell<Outcome>,
 ) -> Result<Value, Fault> {
+    let names = [SCRIPT_ARG, QUEUE_ARG, KEY_ARG, TAG_ARG].map(|at| args[at]);
+    afford_names(&names, PUSH)?;
     // Unreachable from source: the row types this parameter `string`, so a non-text argument is
     // refused at `E0401` first — `Core\Db::connect`'s guard states the same judgement.
     let script = args[SCRIPT_ARG]
@@ -5109,6 +5139,9 @@ fn push(
         // [`INSERT_SQLITE`]'s slots, which are the framed dialect's in the framed dialect's
         // order — the same value in `dedupe_key` and `dedupe_pending` among them.
         Queued::Sqlite(sqlite) => {
+            // A wire driver asks for its own message. SQLite binds copies, so the payload's is
+            // asked for here, and [`afford_names`] counted those of the names.
+            nvs_runtime::affordable(Some(payload.as_deref().map_or(0, str::len)), PUSH)?;
             let keyed = sqlite_text(slot.as_deref());
             let values = vec![
                 sqlite_text(Some(&queue)),
@@ -7126,6 +7159,7 @@ nvs_runtime::nvs_helper! {
     /// which the call holds to `1..=`[`JOBS_LIMIT_MAX`]. Each row becomes one `JobStatus` with its
     /// `AttemptError` and its `Id`, so the answer is O(`$limit`) and nothing is held after it.
     fn nvs_core_queue_jobs(ctx, args: [3]) {
+        afford_names(&args[..1], JOBS_OF)?;
         // Unreachable from source: the row types this parameter `string`, so a non-text argument
         // is refused at `E0401` first — [`nvs_core_queue_stats`]'s guard states the same judgement.
         let queue = args[0]
@@ -7776,6 +7810,7 @@ nvs_runtime::nvs_helper! {
     /// between calls and no row is read: the count is the statement's own completion, and how many
     /// rows it may remove is [`DEFAULT_PURGE_LIMIT`] until a caller writes its own bound.
     fn nvs_core_queue_purge(ctx, args: [5]) {
+        afford_names(&[args[PURGE_QUEUE_ARG], args[PURGE_TAG_ARG]], PURGE_OF)?;
         // Unreachable from source: the row types this parameter `string`, so a non-text argument is
         // refused at `E0401` first — [`nvs_core_queue_stats`]'s guard states the same judgement.
         let queue = args[PURGE_QUEUE_ARG]
@@ -7918,6 +7953,7 @@ nvs_runtime::nvs_helper! {
     /// `stats` inside a transaction on that connection counts that transaction's own enqueues,
     /// because it is the same connection and not a second.
     fn nvs_core_queue_stats(ctx, args: [1]) {
+        afford_names(&args[..1], STATS_OF)?;
         // Unreachable from source: the row types this parameter `string`, so a non-text argument is
         // refused at `E0401` first — [`nvs_core_queue_push`]'s guard states the same judgement.
         let queue = args[0]
@@ -10568,6 +10604,129 @@ mod tests {
         )));
         ctx.set_test_records(nvs_runtime::test_records::TestRecords::new());
         (ctx, held)
+    }
+
+    /// Each member copies the texts of its job for the statement: the payload, the script, the
+    /// queue, the tag. All of the copies are asked of the memory limit before the first one.
+    // covers: Core\Queue::push
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn the_copies_of_a_job_stop_at_the_memory_limit() {
+        // The push rings the process's bell, which another case counts.
+        let _alone = crate::queue::bell::tests::process_bell_alone();
+        const URI: &str = "file:queue-copies-stop-at-the-limit?mode=memory&cache=shared";
+        const LENGTH: usize = 4 << 20;
+        let (_, held) = under_test(URI);
+        let config = crate::tests::granting(&format!(
+            "[capabilities]\nscript.spawn = true\nqueue.purge = true\n\n\
+             [db.jobs]\ndriver = \"sqlite\"\npath = \"{URI}\"\n\n[queue]\nconnection = \"jobs\"\n"
+        ));
+
+        let long = Value::text(&"q".repeat(LENGTH));
+        let short = Value::text("default");
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        let script = Value::text(&format!("{root}jobs/report.nvs"));
+        let long_script = Value::text(&format!("{root}{}", "s".repeat(LENGTH)));
+        #[expect(unsafe_code, reason = "this case holds the text until its end")]
+        // SAFETY: `long` is released after `receipt`, and the receipt takes this reference.
+        let queue_of_receipt = unsafe { nvs_runtime::OwnedValue::retained(long) };
+        let receipt = crate::instance::build(
+            &super::ID,
+            [
+                Value::uint(1),
+                queue_of_receipt.into_raw(),
+                Value::text("t"),
+            ],
+        );
+        let push = |filled: &[(usize, Value)]| {
+            let mut args = [Value::null(); 13];
+            args[super::SCRIPT_ARG] = script;
+            args[super::QUEUE_ARG] = short;
+            for (at, value) in filled {
+                args[*at] = *value;
+            }
+            args.to_vec()
+        };
+        let pushes = super::nvs_core_queue_push::HELPER;
+        let purges = super::nvs_core_queue_purge::HELPER;
+        let limit = Value::uint(10);
+        let calls = [
+            ("a payload", pushes, push(&[(super::ARGS_ARG, long)])),
+            (
+                "a script",
+                pushes,
+                push(&[(super::SCRIPT_ARG, long_script)]),
+            ),
+            ("a queue", pushes, push(&[(super::QUEUE_ARG, long)])),
+            ("a key", pushes, push(&[(super::KEY_ARG, long)])),
+            ("a tag", pushes, push(&[(super::TAG_ARG, long)])),
+            (
+                "jobs",
+                super::nvs_core_queue_jobs::HELPER,
+                vec![long, Value::int(0), Value::int(10)],
+            ),
+            (
+                "purge of a queue",
+                purges,
+                vec![long, Value::null(), Value::null(), Value::null(), limit],
+            ),
+            (
+                "purge of a tag",
+                purges,
+                vec![short, Value::null(), long, Value::null(), limit],
+            ),
+            ("stats", super::nvs_core_queue_stats::HELPER, vec![long]),
+            (
+                "status",
+                super::nvs_core_queue_status::HELPER,
+                vec![receipt],
+            ),
+            (
+                "cancel",
+                super::nvs_core_queue_cancel::HELPER,
+                vec![receipt],
+            ),
+            (
+                "delete",
+                super::nvs_core_queue_delete::HELPER,
+                vec![receipt],
+            ),
+            ("retry", super::nvs_core_queue_retry::HELPER, vec![receipt]),
+        ];
+        let mut past = Vec::new();
+        for (name, helper, args) in &calls {
+            // With room for its copies the member runs to its end, so the measure below is not
+            // of a call that stops early for another reason.
+            let mut ctx = nvs_runtime::Ctx::buffered();
+            ctx.set_config(std::sync::Arc::clone(&config));
+            if let Ok(answer) = nvs_runtime::call(*helper, &mut ctx, args) {
+                #[expect(unsafe_code, reason = "the call gave this case the one reference")]
+                // SAFETY: the call gave this case the one reference to its result.
+                drop(unsafe { nvs_runtime::OwnedValue::from_raw(answer) });
+            } else {
+                // No job has the receipt, which `status` alone says with an error.
+                let why = ctx.take_pending().unwrap_or_default();
+                let start: String = why.chars().take(80).collect();
+                assert!(
+                    start.contains("status: no job 1"),
+                    "{name} stopped: {start}"
+                );
+            }
+            drop(ctx);
+            let most = crate::tests::limit::most_past_the_limit_under(&config, *helper, args);
+            past.push((*name, most));
+            // The rows of this call are not carried into the next one.
+            drop(held.query("delete from nvs_jobs", Vec::new()));
+        }
+        for value in [receipt, long, short, script, long_script] {
+            #[expect(unsafe_code, reason = "this case made each value and still owns it")]
+            // SAFETY: no call holds an argument past its return, and nothing reads these again.
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+        }
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The number of rows in the jobs table.
