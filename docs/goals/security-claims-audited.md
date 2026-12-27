@@ -1579,12 +1579,6 @@ On the old code one dump of 8,000 texts held 66 MB past the limit, and 400 small
 
 - `a_long_line_of_a_file_stops_at_the_memory_limit` and `an_inline_dump_stops_at_the_memory_limit` were red on the old code and are green. Two older tests of `Core\IO::lines` ran with them and are green. Clippy and `bun nv security-claims --check` are green. No other test ran, so the tests of `html.rs` in `nvs-render` did not run on the new code.
 
-## Handoff
-
-### State
-
-What the last session did:
-
 **A buffer that doubled after an ask for its next piece alone.** Six readers ask for the whole new block now, through `grow_bytes` of `regex.rs` or `affords_growth`. The commit is "fix(stdlib): a buffer that grows asks the memory limit for its whole new block".
 The figures are bytes past the limit on the old code, for a document of about 12 MB:
 
@@ -1596,6 +1590,23 @@ The figures are bytes past the limit on the old code, for a document of about 12
 The four new tests and the new row of `a_walk_stops_at_the_memory_limit` were red on the old code and are green. All 25 tests of `csv.rs` and 12 older tests, run by name before the fix of `csv.rs`, are green too. Clippy is green. Nothing else ran.
 
 - These may be red: the other tests of `transport.rs`, `http.rs`, `stream.rs`, `xml.rs`, `json/` and `markdown/`, and a test that counts allocations of them. The proofs and stamps of the named members may be stale.
+
+## Handoff
+
+### State
+
+What the last session did:
+
+**A result that grows while it is written asks for its whole new block.** The commit is "fix(runtime): a string that grows asks the memory limit for its whole new block". The figures are bytes past the limit on the old code.
+
+- `StrWriter::grow` (`crates/nvs-runtime/src/string.rs`) asked for the difference of the two blocks. `Core\Str::upper` went 5.2 MB past it, and `Core\Str::wrap` 3.1 MB.
+- `Core\Bytes::pack` asked for the new length, and its list of arguments asked for nothing. It went 3.1 MB past the limit with text fields, and 24 MB with 2^20 integers.
+- Both are judged bugs, so their entries have no vector. The string passes the limit only while the old block is moved, and the program writes the format and the arguments of `pack`.
+- What it costs: a string whose growth fits only after the move is refused now, as `$s .= $x` already was.
+
+The two new tests, `a_packed_buffer_stops_at_the_memory_limit` (`bytes.rs`) and `a_result_that_grows_stops_at_the_memory_limit` (`str.rs`), were red on the old code and are green. Clippy is green. Nothing else ran on the new code.
+
+- These may be red: a test of any member that writes through `StrWriter` under a small memory limit, and the other tests of `string.rs`, `bytes.rs`, `str.rs`, `format.rs` and `uri.rs`. The proofs and stamps of the named members may be stale.
 
 The tests that older changes may turn red are named in § *The record for the full gate*.
 
@@ -1612,12 +1623,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/bytes.rs:1395`. Each was read and not run. Write each test first.
-  - `Core\Bytes::pack` (`buffer_field` and the loop of `pack`) asks for the new length. The `Vec` then doubles, so it may pass the limit by its old length. The program writes the format.
-  - `StrWriter::grow` (`crates/nvs-runtime/src/string.rs:2001`) asks for the difference of the two blocks, as the JSON reader did. Its comment says that the balance moves by that much, but `realloc` (`budget.rs:2806`) counts the new block before it takes the old one off. Many members write through it, so judge what a stricter ask refuses first.
-  - `Core\Path::split` (`path.rs:1228`) and `parse_query` (`uri.rs:3536`) ask per entry, and the array asks for its own growth.
-  - Read and safe: `cache/redis.rs`, `request.rs`, `multipart.rs`, `compress.rs`, `byte_source.rs`, `cli.rs`, `grow_packet` of `mysql.rs`, `append_asked` of `output.rs` and `Core\Html::join`.
-  - The other hits of a text search for `affords(` and `affordable(` were seen as single lines and not read, such as those of `mail/`, `str.rs`, `jwt.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`.
+- [ ] **First: the text of a received mail asks for less than it takes.** Start at `crates/nvs-stdlib/src/mail/receive.rs:627`. A visitor may write the mail, so it is a hole if the test is red. Read, not run.
+  - `bodied` asks with `fits` for the raw body alone. `part.text()` then takes up to three times that, because one byte of `windows-1252` is up to three bytes of UTF-8.
+  - The test: `parse` of a 3 MiB body in `most_past_the_limit_in(|_ctx| drop(parse(&raw)))`, in `mail/receive/tests.rs`. Take `text/plain` and `text/html` in `windows-1252` with `\x80`, UTF-8 with `\xff`, `utf-16be` with `\x30\x42`, and `utf-7` with `+MEIwQjBC-` and with `\xff`.
+  - The fix: `crate::growth::allows` in front of each block in `vendor/mail-parser/src/decoders/charsets`, with the block at its full size at once. A refused one returns an empty text, because the message is cut then. The places are `utf8.rs:19` and `:30`, `single_byte.rs:70`, `:78`, `:90` and `:96`, `utf16.rs:89` and `:134`, and `utf7.rs:58`. The feature `full_encoding` is off, so `multi_byte.rs` decodes as UTF-8.
+  - `outlook::parsed` (`mail/receive/outlook.rs:684`) asks for `headers.len() + 4`. Its `format!` writes the headers and then four bytes more, so the buffer may double. A `String::with_capacity` of the asked size ends it. The fixtures of `outlook/tests.rs` are private to that file, so its test goes beside `an_outlook_file_stops_at_the_memory_limit_while_it_is_read`.
+- [ ] **What is left of the asks for less than the new block.** Start at `crates/nvs-stdlib/src/mail/compose.rs:526`.
+  - Read by the last session and safe: the asks of `str.rs`, `jwt.rs`, `mail/mod.rs`, `mail/capture.rs`, `mail/dkim.rs`, `mail/parts.rs`, `smime.rs`, `nvs-ldap` and `nvs-cli/src/extensions.rs`. Nobody doubted them. `mail/compose.rs` was read at its ask alone.
+  - `Core\Path::split` and `parse_query` ask per entry, and the array asks for its own growth. An array asks for the difference of the two stores and not for the new one (`growth_cost`, `crates/nvs-runtime/src/array.rs:907`). An earlier session left that so.
+  - Read and safe before: `cache/redis.rs`, `request.rs`, `multipart.rs`, `compress.rs`, `byte_source.rs`, `cli.rs`, `grow_packet` of `mysql.rs`, `append_asked` of `output.rs` and `Core\Html::join`.
 - [ ] `Walker` and `skip_patterns` (`crates/nvs-stdlib/src/io.rs:4734`) keep a list of patterns with no ask for the list. `Pattern::parse` asks for each pattern. The program writes the patterns. Read, not run.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
