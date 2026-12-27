@@ -2023,8 +2023,8 @@ const fn fold_ascii(byte: u8, fold: bool) -> u8 {
 /// would take 16 bytes for each `/`, and the caller chooses their number.
 ///
 /// An **empty interior segment is kept** (`/a//b` is not `/a/b`), and a
-/// **trailing** `.` or `..` leaves the path ending in `/`, which is RFC 3986
-/// § 5.2.4 steps 2C and 2D appending an empty segment.
+/// **trailing** `.` or `..` leaves the path ending in `/`, which is what
+/// RFC 3986 § 5.2.4 steps 2C and 2D do by appending an empty segment.
 fn remove_dot_segments(path: &str) -> String {
     let Some(mut rest) = path.strip_prefix('/') else {
         return path.to_owned();
