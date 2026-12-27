@@ -58,7 +58,7 @@
 use std::borrow::Cow;
 
 use crate::bidi::{CONTROL_LEN, Unterminated, unterminated};
-
+use crate::out::{Afford, Out, always};
 use crate::{Elision, Envelope, Node, Record, Scalar};
 
 /// The prefix an object's anchor and a cycle's link share, so the two are
@@ -312,10 +312,11 @@ fn write(text: &str, cuts: Option<&Unterminated>, push: &mut impl FnMut(&str)) {
 /// header alone.
 #[must_use]
 pub fn render(record: &Record) -> String {
-    let mut out = format!(
+    let mut out = Out::new(always);
+    out.push_str(&format!(
         "<div class=\"nvs-record nvs-level-{}\">",
         record.envelope.level.name()
-    );
+    ));
     write_header(&mut out, &record.envelope);
     if !record.envelope.fields.is_empty() {
         out.push_str("<ul class=\"nvs-fields\">");
@@ -325,10 +326,10 @@ pub fn render(record: &Record) -> String {
         out.push_str("</ul>");
     }
     if !record.nodes.is_empty() {
-        out.push_str(&render_nodes(&record.nodes));
+        write_nodes(&mut out, &record.nodes);
     }
     out.push_str("</div>");
-    out
+    out.finish().unwrap_or_default()
 }
 
 /// Just the nodes, as one element — what `Core\Debug::dump` hands the HTML
@@ -341,12 +342,29 @@ pub fn render(record: &Record) -> String {
 /// value wants.
 #[must_use]
 pub fn render_nodes(nodes: &[Node]) -> String {
-    let mut out = String::from("<div class=\"nvs-nodes\">");
+    render_nodes_within(nodes, always).unwrap_or_default()
+}
+
+/// [`render_nodes`] for a caller with a memory limit: each growth of the
+/// markup asks `afford` first, and a refusal is `None`.
+#[must_use]
+pub fn render_nodes_within(nodes: &[Node], afford: Afford) -> Option<String> {
+    let mut out = Out::new(afford);
+    write_nodes(&mut out, nodes);
+    out.finish()
+}
+
+/// Writes `nodes` as [`render_nodes`]' one element. After a refusal it walks
+/// no further node.
+fn write_nodes(out: &mut Out, nodes: &[Node]) {
+    out.push_str("<div class=\"nvs-nodes\">");
     for node in nodes {
-        write_node(&mut out, node);
+        if out.is_over() {
+            return;
+        }
+        write_node(out, node);
     }
     out.push_str("</div>");
-    out
 }
 
 /// The envelope's own row: the level, then each present field in the order
@@ -355,7 +373,7 @@ pub fn render_nodes(nodes: &[Node]) -> String {
 /// Each part keeps the label [`crate::plain`] prints — `request=…`, `x37` —
 /// rather than moving it into the class alone, so the header still says which
 /// identifier is which when the markup is read with no stylesheet.
-fn write_header(out: &mut String, envelope: &Envelope) {
+fn write_header(out: &mut Out, envelope: &Envelope) {
     out.push_str("<div class=\"nvs-envelope\">");
     span(out, "nvs-level", envelope.level.name());
     if let Some(ts) = &envelope.ts {
@@ -395,7 +413,7 @@ fn write_header(out: &mut String, envelope: &Envelope) {
 /// The key is escaped like any other model text — a map's key is a value too,
 /// and an object's property name reaches here with the `$` sigil the
 /// declaration writes already on it.
-fn write_entry(out: &mut String, key: &str, node: &Node) {
+fn write_entry(out: &mut Out, key: &str, node: &Node) {
     out.push_str("<li>");
     span(out, "nvs-key", key);
     write_node(out, node);
@@ -403,7 +421,7 @@ fn write_entry(out: &mut String, key: &str, node: &Node) {
 }
 
 /// Writes `node` as one element, and its children inside it.
-fn write_node(out: &mut String, node: &Node) {
+fn write_node(out: &mut Out, node: &Node) {
     match node {
         Node::Scalar(scalar) => write_scalar(out, scalar),
         Node::Sequence(items) => {
@@ -497,17 +515,17 @@ fn write_node(out: &mut String, node: &Node) {
 ///
 /// `anchor` is an object's identity, which becomes the `id` a
 /// [`Node::Cycle`]'s link resolves against.
-fn open_container(out: &mut String, class: &str, anchor: Option<usize>, summary: &str) {
+fn open_container(out: &mut Out, class: &str, anchor: Option<usize>, summary: &str) {
     let id = anchor.map_or_else(String::new, |id| format!(" id=\"{ANCHOR}{id}\""));
     out.push_str(&format!("<details class=\"{class}\"{id} open><summary>"));
-    out.push_str(&escape(summary));
+    escape_into(summary, &mut |piece| out.push_str(piece));
     out.push_str("</summary><ul>");
 }
 
 /// One scalar as a span carrying both the Novis type it is tagged with and the
 /// text [`crate::plain`] writes for it, so the two renderings name a value the
 /// same way and only the markup around it differs.
-fn write_scalar(out: &mut String, scalar: &Scalar) {
+fn write_scalar(out: &mut Out, scalar: &Scalar) {
     match scalar {
         Scalar::Null => span(out, "nvs-null", "null"),
         Scalar::Bool(value) => span(out, "nvs-bool", &format!("bool({value})")),
@@ -531,7 +549,7 @@ fn write_scalar(out: &mut String, scalar: &Scalar) {
 /// An [`Elision`] as the cut it is, naming the same amounts the other two
 /// renderings name — the model decided what was cut and every rendering says
 /// so.
-fn write_elision(out: &mut String, elision: &Elision) {
+fn write_elision(out: &mut Out, elision: &Elision) {
     match elision {
         Elision::Depth => span(out, "nvs-elided", "[elided: below the depth cap]"),
         Elision::Full => span(out, "nvs-elided", "[elided: the record is full]"),
@@ -557,9 +575,9 @@ fn write_elision(out: &mut String, elision: &Elision) {
 /// Every piece of model text the rendering writes goes through here, which is
 /// what makes "escaped on the way in" a property of the rendering rather than
 /// of each arm remembering to ask.
-fn span(out: &mut String, class: &str, text: &str) {
+fn span(out: &mut Out, class: &str, text: &str) {
     out.push_str(&format!("<span class=\"{class}\">"));
-    out.push_str(&escape(text));
+    escape_into(text, &mut |piece| out.push_str(piece));
     out.push_str("</span>");
 }
 

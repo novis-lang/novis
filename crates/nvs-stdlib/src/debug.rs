@@ -863,15 +863,16 @@ fn record_of(source: Option<Source>, tail: &Value) -> Result<Record, Fault> {
 /// `colour` reaches the plaintext arm alone: the HTML rendering is styled by
 /// classes, never by escape sequences.
 ///
-/// The plaintext asks the request's memory limit as it grows. A refused one is
-/// empty, and the request stops at its next poll.
+/// Both ask the request's memory limit as they grow. A refused one is empty,
+/// and the request stops at its next poll.
 fn rendered_for(carrier: &str, nodes: &[Node], colour: Colour) -> String {
+    let afford = nvs_runtime::budget::affords;
     if carrier == nvs_runtime::CARRIER_HTML_MARKUP {
-        nvs_render::html::render_nodes(nodes)
+        nvs_render::html::render_nodes_within(nodes, afford)
     } else {
-        nvs_render::plain::render_nodes_within(nodes, colour, nvs_runtime::budget::affords)
-            .unwrap_or_default()
+        nvs_render::plain::render_nodes_within(nodes, colour, afford)
     }
+    .unwrap_or_default()
 }
 
 /// Whether a dump written to the diagnostic channel is coloured —
@@ -1149,6 +1150,40 @@ mod tests {
             json.take_buffered_output().as_deref(),
             Some(b"".as_slice()),
             "a JSON body is never modified, in either mode"
+        );
+    }
+
+    /// A dump written into the response asks the memory limit for its markup and
+    /// for the blocks kept until the request ends. So neither one large dump
+    /// nor many small ones pass the limit.
+    // covers: Core\Debug::dump
+    #[cfg_attr(miri, ignore = "renders megabytes 32 times")]
+    #[test]
+    fn an_inline_dump_stops_at_the_memory_limit() {
+        let past = |values: usize, dumps: usize| {
+            let mut tail = nvs_runtime::NvsArray::new();
+            for _ in 0..values {
+                tail.append(Value::text(&"<".repeat(1024)));
+            }
+            let tail = OwnedValue::from(tail);
+            let mut most = 0;
+            for limit in (1..=16).map(|step: usize| step << 20) {
+                let mut ctx = requesting("[debug]\ninline = true\n");
+                ctx.set_memory_limit(limit);
+                for _ in 0..dumps {
+                    let args = [Value::null(), tail.get()];
+                    if nvs_runtime::call(nvs_core_debug_dump::HELPER, &mut ctx, &args).is_err() {
+                        break;
+                    }
+                }
+                most = most.max(ctx.memory_peak().saturating_sub(limit));
+            }
+            most
+        };
+        let (large, many) = (past(8000, 1), past(20, 400));
+        assert!(
+            large < 1 << 20 && many < 1 << 20,
+            "past the limit: one large dump {large} bytes, many small ones {many}"
         );
     }
 

@@ -931,8 +931,12 @@ impl Ctx {
     /// block looks like stays where `rule:errors/renderings` puts it: the
     /// channel the bytes leave through picks it, and there is no second table
     /// here to disagree with that one.
+    ///
+    /// The blocks stay until the request ends, so their growth asks the
+    /// request's memory limit. A refused block is left out, and the request
+    /// stops at its next poll.
     pub fn append_inline_debug(&mut self, block: &str) {
-        self.inline_debug.extend_from_slice(block.as_bytes());
+        append_asked(&mut self.inline_debug, block.as_bytes());
     }
 
     /// Appends those blocks to this request's body, and never to a body that
