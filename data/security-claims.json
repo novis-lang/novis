@@ -13846,6 +13846,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/random.rs",
+      "path": "the slots that a draw from an array keeps beside its result are counted against the memory limit before they are taken",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/random.rs::a_draw_from_a_large_list_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/regex.rs",
       "path": "a pattern's work is bounded",
       "state": "guarded",

@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Random::sample",
+        "Core\\Random::shuffle",
+        "Core\\Random\\Seeded::sample",
+        "Core\\Random\\Seeded::shuffle"
+      ],
+      "text": "These methods now check the `memory` limit for all the memory they need while they run. Before, one call with a large array could use more memory than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\IO\\File::read",
         "Core\\IO\\File::readBytes",
         "Core\\IO\\File::readLine"

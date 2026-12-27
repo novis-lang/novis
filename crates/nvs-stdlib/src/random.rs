@@ -674,14 +674,22 @@ fn subject(
 /// rather than over values, so a value is retained only for the entries that
 /// end up in the answer. `pick` and a smaller `sample` draw slots directly and
 /// do not build this list at all — `pick_from`, `sample_from`.
-fn slots(subject: &NvsArray) -> Vec<usize> {
-    let mut out = Vec::new();
+///
+/// **What it spends:** 8 bytes per live entry while `member` runs, in one block.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, where the request cannot hold that block.
+fn slots(subject: &NvsArray, member: &str) -> Result<Vec<usize>, Fault> {
+    let live = subject.count();
+    nvs_runtime::affordable(live.checked_mul(size_of::<usize>()), member)?;
+    let mut out = Vec::with_capacity(live);
     let mut from = 0_usize;
     while let Some(slot) = subject.next_slot(from) {
         out.push(slot);
         from = slot + 1;
     }
-    out
+    Ok(out)
 }
 
 /// The value at `slot` as a fresh reference this frame owns — what a returned
@@ -710,12 +718,18 @@ fn owned_value_at(subject: &NvsArray, slot: usize) -> Value {
 /// entries and in what order, so the keys of the subject say nothing about the
 /// answer and `NvsArray::append` assigns fresh ones — the same rule
 /// `Core\Arr::values` states.
-fn drawn(subject: &NvsArray, slots: &[usize]) -> Value {
-    let mut out = NvsArray::new();
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for the room of the answer. The draw ends
+/// there, because an array refused its room would still grow in small steps.
+fn drawn(subject: &NvsArray, slots: &[usize], member: &str) -> Result<Value, Fault> {
+    nvs_runtime::affordable(slots.len().checked_mul(size_of::<Value>()), member)?;
+    let mut out = NvsArray::with_capacity(slots.len());
     for slot in slots {
         out.append(owned_value_at(subject, *slot));
     }
-    Value::array(out)
+    Ok(Value::array(out))
 }
 
 // ============================================================================
@@ -841,11 +855,13 @@ fn pick_from(rng: &mut Generator<'_>, subject: &NvsArray) -> Value {
 /// # Errors
 ///
 /// `refusal`, handed the number of entries the subject holds, when `count` is
-/// above it — there are not that many distinct entries to draw.
+/// above it — there are not that many distinct entries to draw. And
+/// [`nvs_runtime::affordable`]'s for the slots it keeps beside the answer.
 fn sample_from(
     rng: &mut Generator<'_>,
     subject: &NvsArray,
     count: usize,
+    member: &str,
     refusal: impl FnOnce(usize) -> Fault,
 ) -> Result<Value, Fault> {
     let live = subject.count();
@@ -853,11 +869,14 @@ fn sample_from(
         return Err(refusal(live));
     }
     if count.saturating_mul(2) > live {
-        let mut slots = slots(subject);
+        let mut slots = slots(subject, member)?;
         let (sampled, _) = slots.partial_shuffle(rng, count);
-        return Ok(drawn(subject, sampled));
+        return drawn(subject, sampled, member);
     }
     let end = subject.slot_end();
+    let kept = nvs_runtime::budget::table_bytes(count, size_of::<usize>())
+        .checked_add(count.saturating_mul(size_of::<usize>()));
+    nvs_runtime::affordable(kept, member)?;
     let mut taken = HashSet::with_capacity(count);
     let mut sampled = Vec::with_capacity(count);
     while sampled.len() < count {
@@ -866,14 +885,18 @@ fn sample_from(
             sampled.push(slot);
         }
     }
-    Ok(drawn(subject, &sampled))
+    drawn(subject, &sampled, member)
 }
 
 /// `shuffle`'s draw: every entry, in a uniformly random order.
-fn shuffle_from(rng: &mut Generator<'_>, subject: &NvsArray) -> Value {
-    let mut slots = slots(subject);
+///
+/// # Errors
+///
+/// [`slots`]'s.
+fn shuffle_from(rng: &mut Generator<'_>, subject: &NvsArray, member: &str) -> Result<Value, Fault> {
+    let mut slots = slots(subject, member)?;
     slots.shuffle(rng);
-    drawn(subject, &slots)
+    drawn(subject, &slots, member)
 }
 
 /// `rule:testing/determinism-declared-on-the-test`'s seeded generator: SplitMix64, over the single `u64` of state
@@ -1226,7 +1249,7 @@ nvs_runtime::nvs_helper! {
         let count = count(NAME, &args[1], "sample", "the sample size")?;
 
         draw(ctx, |rng| {
-            sample_from(rng, &subject, count, |held| {
+            sample_from(rng, &subject, count, r"Core\Random::sample", |held| {
                 Fault::thrown(format!(
                     "Core\\Random::sample(): asked for {count} distinct entries from an array \
                      that holds {held}"
@@ -1253,7 +1276,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_random_shuffle(ctx, args: [1]) -> Value, owns NvsArray {
         let subject = subject(NAME, args, 0, "shuffle")?;
 
-        Ok(draw(ctx, |rng| shuffle_from(rng, &subject)))
+        draw(ctx, |rng| shuffle_from(rng, &subject, r"Core\Random::shuffle"))
     } apply(result, _subject) {
         result
     }
@@ -1398,7 +1421,7 @@ nvs_runtime::nvs_helper! {
         let count = count(SEEDED_NAME, &args[2], "sample", "the sample size")?;
 
         sequence(args, "sample", |rng| {
-            sample_from(rng, &subject, count, |held| {
+            sample_from(rng, &subject, count, r"Core\Random\Seeded::sample", |held| {
                 Fault::thrown(format!(
                     "Core\\Random\\Seeded::sample(): asked for {count} distinct entries from an \
                      array that holds {held}"
@@ -1416,7 +1439,9 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_random_seeded_shuffle(_ctx, args: [2]) -> Value, owns NvsArray, at 1 {
         let subject = subject(SEEDED_NAME, args, 1, "shuffle")?;
 
-        sequence(args, "shuffle", |rng| shuffle_from(rng, &subject))
+        sequence(args, "shuffle", |rng| {
+            shuffle_from(rng, &subject, r"Core\Random\Seeded::shuffle")
+        })?
     } apply(result, _subject) {
         result
     }
@@ -2137,5 +2162,31 @@ mod tests {
         release(subject);
         release(left);
         release(right);
+    }
+
+    /// `shuffle` and `sample` ask the memory limit for the list of slots and for the table of
+    /// drawn slots, which they keep beside their result.
+    // covers: Core\Random::shuffle
+    // covers: Core\Random::sample
+    #[test]
+    #[cfg_attr(miri, ignore = "draws from a list of 400,000 values 48 times")]
+    fn a_draw_from_a_large_list_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        const LEN: u32 = 400_000;
+        let mut list = NvsArray::new();
+        for value in 0..LEN {
+            list.append(Value::int(i64::from(value)));
+        }
+        let list = OwnedValue::from(list);
+        let sample = super::nvs_core_random_sample::HELPER;
+        let of = |count: u32| [list.get(), Value::uint(u64::from(count))];
+        let shuffled = most_past_the_limit(super::nvs_core_random_shuffle::HELPER, &[list.get()]);
+        let most = most_past_the_limit(sample, &of(LEN - 1));
+        let half = most_past_the_limit(sample, &of(LEN / 2));
+        assert!(
+            shuffled < 1 << 20 && most < 1 << 20 && half < 1 << 20,
+            "past the limit: `shuffle` {shuffled} bytes, `sample` of all but one {most}, of half {half}"
+        );
     }
 }
