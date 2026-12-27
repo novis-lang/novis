@@ -7,6 +7,15 @@
       "features": [
         "tools:server/nvs-serve"
       ],
+      "text": "`nvs serve` now counts all memory of an open connection toward the server's memory limit. When the memory is full, it closes idle connections sooner. Before, about 8,900 idle connections could end a server in a container with 512 MB."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
       "text": "On Linux, `nvs serve` now closes new connections before they use all memory mappings of the process. The limit is about 26,600 connections with the usual `vm.max_map_count` of 65,530, and a larger value allows more. Before, about 32,700 open connections could end the whole server."
     },
     {

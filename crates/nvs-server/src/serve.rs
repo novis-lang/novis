@@ -15527,6 +15527,40 @@ pub(crate) mod tests {
         );
     }
 
+    /// What an idle connection holds outside the heap counts toward the
+    /// server's limit too. The connections here are answered a small request
+    /// and then wait, and their heap alone never fills the room. With their
+    /// stacks they pass it, so the server closes one.
+    #[test]
+    fn idle_connections_are_closed_for_the_stacks_they_hold() {
+        if !in_a_process_of_its_own("idle_connections_are_closed_for_the_stacks_they_hold") {
+            return;
+        }
+        const ROOM: u64 = 5 * MIB;
+        const MOST: usize = 130;
+        // One more than it opens, because a core that has served its last
+        // connection closes the idle ones.
+        let Some((addr, worker, _admitted)) = a_core_with_room(ROOM, MOST + 1) else {
+            return;
+        };
+        let mut idle = Vec::with_capacity(MOST);
+        let mut shed = false;
+        while idle.len() < MOST && !shed {
+            idle.push(an_idle_connection(addr, 256));
+            shed = idle.iter().any(closed_by_the_server);
+        }
+        let opened = idle.len();
+        drop(idle);
+        use_up(addr, MOST + 1 - opened);
+        worker.join().expect("the core panicked");
+        nvs_runtime::budget::set_process_limit(None);
+
+        assert!(
+            shed,
+            "{opened} idle connections stayed open, and their stacks counted toward no limit"
+        );
+    }
+
     /// A shed never closes a connection with a request in flight. A request
     /// with a large head waits for the rest of its body, and idle connections
     /// that each hold less fill the room until the server closes one of them.

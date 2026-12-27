@@ -21,6 +21,11 @@
 //! and the request is stopped by the limit's own path when it grows. A closed
 //! connection gets no response, as a head past `header_timeout` gets none.
 //!
+//! **A connection's figure is its heap and what it takes outside it.** The stack and the
+//! kernel's memory of a connection are in no balance, so each one counts
+//! [`nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP`] more, toward the limit while it is listed
+//! here and as freed once it closes.
+//!
 //! **Each core sheds only its own connections.** A connection never leaves the
 //! core that accepted it (`rule:concurrency/a-wake-never-moves-a-task`), so the
 //! list is a thread-local and nothing here is shared. A core whose connections
@@ -49,8 +54,8 @@ use std::time::Instant;
 struct Entry {
     /// Where this entry stands in [`WAITING`].
     at: Cell<usize>,
-    /// What the connection holds between requests, or `None` while a request is
-    /// in flight on it.
+    /// What the connection holds between requests, its stack included, or `None`
+    /// while a request is in flight on it. `0` while a child of its tree runs.
     held: Cell<Option<isize>>,
     /// Whether the connection has read part of a request head.
     in_head: Cell<bool>,
@@ -98,13 +103,18 @@ impl<'a> Listed<'a> {
             entry.at.set(waiting.len());
             waiting.push(Rc::clone(&entry));
         });
+        nvs_runtime::budget::open_connection();
         Self { entry, counted }
     }
 
-    /// Records what the connection holds after a turn: `held` between requests,
-    /// or `None` with a request in flight, and whether a head is part-read.
+    /// Records what the connection holds after a turn: `held` on the heap between
+    /// requests, or `None` with a request in flight, and whether a head is part-read.
     pub(crate) fn note(&self, held: Option<isize>, in_head: bool) {
-        self.entry.held.set(held);
+        // A connection whose tree still runs a child reads `0`, and is never closed.
+        self.entry.held.set(held.map(|held| match held {
+            1.. => held.saturating_add(nvs_runtime::budget::CONNECTION_OUTSIDE_HEAP),
+            _ => 0,
+        }));
         self.entry.in_head.set(in_head);
     }
 
@@ -141,6 +151,7 @@ impl Drop for Listed<'_> {
     /// last one, and the connections chosen with this one may not have freed
     /// enough.
     fn drop(&mut self) {
+        nvs_runtime::budget::close_connection();
         let freed = self.entry.closing.replace(0);
         if freed > 0 {
             CLOSING.with(|closing| closing.set((closing.get() - freed).max(0)));

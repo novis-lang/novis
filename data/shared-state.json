@@ -702,6 +702,19 @@
       "reset": "`Stacks::give` (stack.rs) removes an entry. A task dropped with its scheduler stays listed."
     },
     {
+      "file": "crates/nvs-host/src/stack.rs",
+      "name": "MAPPINGS",
+      "has": "How many memory mappings the system lets the process have, as last read.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-host/src/stack.rs",
+      "name": "STACKS",
+      "has": "Count of the process's task stacks, in use and idle.",
+      "life": "process",
+      "reset": "`Counted::drop` (stack.rs) takes one off as a stack is freed."
+    },
+    {
       "file": "crates/nvs-host/src/tls.rs",
       "name": "BUNDLES",
       "has": "Parsed CA bundles and their TLS configurations, with session tickets, keyed by configured file path.",
@@ -1055,6 +1068,13 @@
       "has": "Re-entry flag for footprint log writes.",
       "life": "core",
       "reset": "keep_footprint_outside (crates/nvs-runtime/src/budget.rs) sets it back after the write; not a drop guard."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "BESIDE",
+      "has": "Bytes this core's open connections take outside the heap, a fixed figure for each.",
+      "life": "request",
+      "reset": "close_connection (crates/nvs-runtime/src/budget/gauge.rs), which `Listed::drop` (shed.rs) calls, takes one connection's figure back."
     },
     {
       "file": "crates/nvs-runtime/src/budget/gauge.rs",

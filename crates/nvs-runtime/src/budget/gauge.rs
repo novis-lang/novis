@@ -36,6 +36,11 @@
 //! for this, because that request is stopped by the crossing below. Admission still leaves these
 //! bytes out, so idle connections never refuse a valid request: they are freed instead.
 //!
+//! **An open connection counts [`CONNECTION_OUTSIDE_HEAP`] beside its heap.** Its stack and what
+//! the kernel keeps for it are in no balance, and a container's memory limit counts both. So
+//! [`open_connection`] adds that figure to [`IDLE`] and to the published sum, for as long as the
+//! connection is open. Admission leaves it out, as it leaves out all of [`IDLE`].
+//!
 //! **A core publishes when its balance has moved by [`STEP`] since its last publish**, and at a
 //! request's start and end ([`publish_held`]). The allocation path compares the balance against the
 //! last published value, and writes nothing shared until the step is crossed. The two marks it
@@ -74,6 +79,7 @@
 //! fields of the parent module's counter struct. That is O(cores) and nothing per request. On the
 //! allocation path it is one load from that struct and one compare per balance change; a publish
 //! is one relaxed store, plus one relaxed load per core when a limit is set and the balance grew.
+//! [`BESIDE`] is one more thread-local cell, and a connection's start and end each pay two adds.
 //! [`IDLE`] is two more thread-local cells, and an idle
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
@@ -91,6 +97,13 @@ use std::sync::atomic::{AtomicBool, AtomicIsize, AtomicUsize, Ordering};
 
 /// How far a thread's balance moves before its core publishes again: one mebibyte.
 pub const STEP: isize = 1 << 20;
+
+/// What one open connection takes outside the heap, in bytes, as the server's limit counts it.
+///
+/// Measured on a release build on Linux with 10,000 keep-alive connections, each idle after one
+/// request: 28 KiB of stack, 2 KiB of page tables and 4 KiB of other kernel memory. It is a fixed
+/// figure, because asking the system what each stack holds is a system call per connection.
+pub const CONNECTION_OUTSIDE_HEAP: isize = 36 * 1024;
 
 /// How many gauges one block holds. The first block is a `static`, so a process with this many
 /// cores or fewer allocates nothing for its gauges.
@@ -159,6 +172,9 @@ thread_local! {
     static IDLE: Cell<isize> = const { Cell::new(0) };
     /// [`IDLE`] at this thread's last publish.
     static IDLE_MARK: Cell<isize> = const { Cell::new(0) };
+    /// What this core's open connections take outside the heap: [`CONNECTION_OUTSIDE_HEAP`] for
+    /// each. It is in [`IDLE`] too, so a publish adds it to `whole` and never to `held`.
+    static BESIDE: Cell<isize> = const { Cell::new(0) };
     /// How many requests admitted on this core have not yet grown a whole [`STEP`]: the module
     /// doc's *a request admitted and not yet grown counts one step*. A publish adds a step for each.
     static SHARES: Cell<isize> = const { Cell::new(0) };
@@ -187,6 +203,23 @@ pub(super) fn move_idle(by: isize) {
     if far_from(idle, IDLE_MARK.with(Cell::get)) {
         report(false);
     }
+}
+
+/// Counts one more open connection on this core at [`CONNECTION_OUTSIDE_HEAP`]. The server calls
+/// it as a connection starts, and [`close_connection`] on the same core as it ends.
+pub fn open_connection() {
+    beside(CONNECTION_OUTSIDE_HEAP);
+}
+
+/// Takes back what [`open_connection`] counted.
+pub fn close_connection() {
+    beside(-CONNECTION_OUTSIDE_HEAP);
+}
+
+/// Moves [`BESIDE`] by `by`, and [`IDLE`] with it.
+fn beside(by: isize) {
+    BESIDE.with(|beside| beside.set(beside.get().wrapping_add(by)));
+    move_idle(by);
 }
 
 /// Whether `now` has moved a whole [`STEP`] away from `mark`, the value at the last publish. The
@@ -227,7 +260,10 @@ pub(super) fn report(grew: bool) {
         return;
     };
     let shares = SHARES.with(Cell::get).wrapping_mul(STEP);
-    let whole = live.wrapping_add(detached).wrapping_add(shares);
+    let whole = live
+        .wrapping_add(detached)
+        .wrapping_add(shares)
+        .wrapping_add(BESIDE.with(Cell::get));
     gauge
         .held
         .store(whole.wrapping_sub(idle), Ordering::Relaxed);

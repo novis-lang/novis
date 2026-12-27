@@ -14002,6 +14002,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/shed.rs",
+      "path": "the stacks and the kernel memory of open connections count toward the server's memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::idle_connections_are_closed_for_the_stacks_they_hold"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/socket.rs",
       "path": "a frame from a visitor asks the memory limit before it is copied out of the codec",
       "state": "guarded",

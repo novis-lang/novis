@@ -1921,13 +1921,21 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - Not run: every other test of `nvs-host`, the ASAN and TSAN jobs with the new stack type, and a server at the limit.
 - The stamp of `tools:server/nvs-serve`.
 
+**An open connection counts its stack toward the server's memory limit** (the commit "an open connection's stack counts toward the memory limit").
+
+- On the release build of December 19 in WSL, in a cgroup of 512 MB that the server read as its limit, about 8,900 idle keep-alive connections ended the server with the kernel's out-of-memory kill.
+- Measured there with 10,000 connections, each idle after one request: 28 KiB of stack, 22 KiB of heap and 6 KiB in the kernel per connection.
+- `idle_connections_are_closed_for_the_stacks_they_hold` was red on the old code and is green. The three older shed tests of `serve.rs` ran by name and are green. Clippy is green on Windows.
+- **Not run: the same measurement on the new code**, because no new Linux release build was made. That the container survives now is arithmetic and not a run.
+- Not run: every other test of `nvs-server` and `nvs-runtime`, the gauge's own among them, and `serve_isolation.rs`. A test that compares `held_between_requests` or `held_with_connections` of a served core with a fixed number may be red.
+- `data/shared-state.json` got the rows of `STACKS` and `MAPPINGS` (`stack.rs`) too, which the commit before had left out.
+- The stamp of `tools:server/nvs-serve`.
+
 ## Handoff
 
 ### State
 
-The last session proved the suspect of the memory mappings and fixed it. About 32,700 open connections ended a server on Linux, because the allocator got no mapping. What ran is at the end of § *The record for the full gate*.
-
-The search for the same cause was a text search for `mmap` and its relatives. The other users are the stacks of `suspendable`, which count now, `on_deep_stack`, at most one per core, compiled units, and the instance pool of the extensions, whose slots have a fixed number. No subagent doubted it.
+The last session proved that idle connections end a server in a container, and fixed the main cause: no budget counted a connection's stack. What ran, and what did not, is at the end of § *The record for the full gate*. The search for the same cause was made by reading only, by the session alone. What it named is the first item of `### Next`.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -1941,10 +1949,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: judge the resident pages of the stacks of idle connections.** Start at `crates/nvs-server/src/shed.rs:1`. Read, not run.
-  - An idle connection has about 3 stack pages resident in release, 12 KiB, beside 22 KiB of heap. `shed.rs` and admission count the heap alone. At the stock 26,617 connections that is about 320 MB that no budget counts, and about 1.3 GB at 262,144 mappings.
-  - The question is whether a container's memory limit can end the process before a core sheds. A fix to think about: each core adds a fixed number of bytes per open connection to what its connections hold between requests.
-  - `rule:http-server/admission-is-arithmetic-not-a-number` does not name these pages. Add them there with the answer.
+- [ ] **First: the memory outside the heap that still counts nowhere.** Start at `crates/nvs-host/src/stack.rs:837` (`StackPool::give`). Read, not run.
+  - A stack that goes back to the pool keeps its pages until the core has taken no stack for a second. The pools of all cores keep up to `max_in_flight` stacks per role, 10,000 by default, so about 270 MB for connections. A client can open many connections, close them, and then fill the heap up to the limit with large heads while it keeps each core busy. In a small container the two together may pass its limit.
+  - A flag that empties the pools once the server is full comes too late, because the pooled bytes count nowhere before that. Counting them needs a shed that frees idle stacks before it closes connections, or it closes every connection.
+  - The program's own stack of an open socket or event stream counts nowhere either. `max_open`, 10,000 by default, bounds them. The connection's stack counts, because `Listed` lives until the socket's isolate is joined.
+- [ ] **Run the measurement on the new code.** Start at `crates/nvs-server/src/shed.rs:1`. It needs a Linux release build. Start `nvs serve` in a cgroup of 512 MB with a cgroup namespace and its own `/sys/fs/cgroup` mount, open 16,000 keep-alive connections with one request each, and read `memory.events`. The server should stay alive and log the warning of `shed::line`. The script was deleted.
+- [ ] **A server under a systemd `MemoryMax` reads the host's memory as its budget.** Start at `crates/nvs-config/src/server.rs:1046`. It reads `/sys/fs/cgroup/memory.max` alone, and the root group of a host has no such file. By reading, so not proved: a run in such a scope ended at 8,880 connections, but so did the run that saw its limit, on the old code. The path of the process's own group is in `/proc/self/cgroup`. Print the budget that it computes first.
+- [ ] **About 14 KiB of an idle connection counts as a request's memory.** Start at `crates/nvs-server/src/serve.rs:3159`. In the debug test 130 idle connections published 3.17 MB, and only 1.22 MB of it as idle. By reading, `hyper`'s buffers are made before the first `between_requests`, so its base has them. Admission then counts them, which `rule:http-server/admission-is-arithmetic-not-a-number` says it does not, and a shed takes each connection for smaller than it is.
 - [ ] **A connection refused for its stack is in no log.** Start at `crates/nvs-server/src/serve.rs:4220`. Its body is dropped, so the socket closes and `Served` counts it out. By reading, the operator sees nothing. `report_shed` (`:4299`) is the shape for one warning a minute that names `vm.max_map_count`.
 - [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:3465`. Read, not run.
   - An event stream whose client left may keep its place in `max_open` until the program sends again, because the lifetime is checked only when the body is polled (`bounds.rs:592`). Whether a wait on a topic ends by itself was not checked.
