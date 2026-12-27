@@ -171,7 +171,8 @@ pub fn escalate(ctx: &mut Ctx, record: &Record) -> bool {
     let completion = started.map(|running| running.join(ctx));
     drop(guard);
     // An `Err` is the *argument* refusing to cross, which a report built by
-    // `report_argument` cannot do — it is a keyed array of strings. It is
+    // `report_argument` cannot do — it is a keyed array of strings, copied
+    // while the reserve sets an earlier refused allocation aside. It is
     // handled rather than asserted because the record's field roster is not
     // this module's to fix.
     let Ok(mut completion) = completion else {

@@ -97,21 +97,24 @@ fn a_log_handler_that_never_ends_does_not_keep_nvs_run() {
     assert!(said.contains("the order fails"), "{said}");
 }
 
-/// `rule:errors/escalation-ladder`: a program that a time limit stopped escalates to the
+/// `rule:errors/escalation-ladder`: a program that a limit stopped escalates to the
 /// `[log] handler`, as an uncaught throw does. The handler reports it alone, so the run does
 /// not print the `FATAL` too. Where the handler fails, the run prints it.
 #[test]
-fn a_log_handler_reports_a_program_that_a_time_limit_stopped() {
+fn a_log_handler_reports_a_program_that_a_limit_stopped() {
     let endless = "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n";
     let handler =
         "<?nvs\necho \"handled: \", Core\\Script::arguments()[\"message\"] as string, \"\\n\";\n";
-    for (case, limit) in [
-        ("handler-cpu-time", "cpu_time = \"500ms\""),
-        ("handler-wall-time", "wall_time = \"500ms\""),
+    let hungry = "<?nvs\narray<string> $rows = [];\nwhile (true) {\n    \
+                  $rows[] = Core\\Str::repeat('x', 1000);\n}\n";
+    for (case, program, limit) in [
+        ("handler-cpu-time", endless, "cpu_time = \"500ms\""),
+        ("handler-wall-time", endless, "wall_time = \"500ms\""),
+        ("handler-memory", hungry, "memory = \"8M\""),
     ] {
         let said = run_handled(
             case,
-            endless,
+            program,
             handler,
             &format!("[limits]\n{limit}\n[log]\nhandler = \"report.nvs\"\n"),
         );

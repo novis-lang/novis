@@ -1141,11 +1141,13 @@ fn an_uncaught_error_of_a_served_request_is_in_the_log_once() {
 }
 
 /// A program whose requests fail by a throw, in a loop or in a wait, or answer `ok`.
-const FAILS_IN_THREE_WAYS: &str = "<?nvs\n\
+const FAILS_BY_PATH: &str = "<?nvs\n\
 tainted string $path = Core\\Request::path();\n\
 if ($path == '/throw') {\n    throw new RuntimeError('the order fails');\n}\n\
 if ($path == '/spin') {\n    int $turns = 0;\n    while (true) {\n        $turns = $turns + 1;\n    }\n}\n\
 if ($path == '/wait') {\n    Core\\Time::sleep(60s);\n}\n\
+if ($path == '/fill') {\n    array<string> $rows = [];\n    while (true) {\n        \
+$rows[] = Core\\Str::repeat('x', 1000);\n    }\n}\n\
 echo 'ok';\n";
 
 /// Waits until `ready` holds for what the server wrote to standard error, and returns that text.
@@ -1186,7 +1188,7 @@ fn a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on() {
         let server = Server::serving(
             case,
             1,
-            FAILS_IN_THREE_WAYS,
+            FAILS_BY_PATH,
             &format!("[log]\nhandler = \"report.nvs\"\n{reserve}\n"),
             &[("report.nvs", handler.as_bytes())],
         );
@@ -1197,20 +1199,21 @@ fn a_log_handler_past_its_reserve_is_stopped_and_the_core_serves_on() {
 }
 
 /// `rule:errors/handler-script`: the handler has a budget of its own, so it runs to its last line
-/// after a request that `cpu_time` or `wall_time` stopped.
+/// after a request that `cpu_time`, `wall_time` or `memory` stopped.
 #[test]
-fn a_log_handler_reports_a_request_that_a_time_limit_stopped() {
+fn a_log_handler_reports_a_request_that_a_limit_stopped() {
     let handler = "<?nvs\nint $sum = 0;\nfor (int $i = 0; $i < 100000; $i++) {\n    \
                    $sum = $sum + $i;\n}\n\
                    Core\\Log::write(Core\\Log::Level::Warn, 'the handler ran to its end');\n";
     for (case, limit, path) in [
         ("handler-after-cpu", "cpu_time = \"500ms\"", "/spin"),
         ("handler-after-wall", "wall_time = \"1s\"", "/wait"),
+        ("handler-after-memory", "memory = \"8M\"", "/fill"),
     ] {
         let server = Server::serving(
             case,
             1,
-            FAILS_IN_THREE_WAYS,
+            FAILS_BY_PATH,
             &format!("[limits]\n{limit}\n\n[log]\nhandler = \"report.nvs\"\n"),
             &[("report.nvs", handler.as_bytes())],
         );

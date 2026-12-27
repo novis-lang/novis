@@ -546,20 +546,38 @@ thread_local! {
 /// handler's body runs outside it, so a program lent the reserve is still
 /// refused a single allocation past the widened ceiling. Nesting is safe: each
 /// guard puts back what it found rather than closing the reserve outright.
+///
+/// The request's verdict ([`refused`]) is set aside too. A graph copy and a
+/// string's allocation read it, and each would stop for a refusal that came
+/// before the report. It is back when the guard closes, so the next poll still
+/// stops the request.
 #[derive(Debug)]
-pub struct Reporting(bool);
+pub struct Reporting {
+    /// Whether the reserve was open already.
+    open: bool,
+    /// The verdict from before this guard.
+    refused: Option<Refusal>,
+}
 
 impl Reporting {
     /// Opens the reserve, and answers the guard that closes it again.
     #[must_use]
     pub fn begin() -> Self {
-        Self(REPORTING.with(|open| open.replace(true)))
+        Self {
+            open: REPORTING.with(|open| open.replace(true)),
+            refused: take_refusal(),
+        }
     }
 }
 
 impl Drop for Reporting {
     fn drop(&mut self) {
-        REPORTING.with(|open| open.set(self.0));
+        REPORTING.with(|open| open.set(self.open));
+        // With none from before, one recorded meanwhile stays: the server's
+        // memory may run out while a report is built.
+        if self.refused.is_some() {
+            restore_refusal(self.refused);
+        }
     }
 }
 
@@ -1449,8 +1467,9 @@ pub(crate) struct Refusal {
 ///
 /// Sticky: the request that is refused is over, and nothing it does afterwards
 /// brings it back under a ceiling it never held the bytes against.
-/// [`take_refusal`] is the only way back, and its two callers are the context
-/// that ends and the handler that is lent a slice to report with.
+/// [`take_refusal`] is the only way back. Its callers are the context that
+/// ends, the handler that is lent a slice to report with, and the reserve a
+/// report is built in ([`Reporting`]).
 ///
 /// Public for a `Core` member's walk: a refused write stores nothing, so a
 /// walk that keeps going after one spends its time for no result. Reading
