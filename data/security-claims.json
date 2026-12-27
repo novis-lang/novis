@@ -14210,6 +14210,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/imap/mod.rs",
+      "path": "mailboxes of a `directory` block, which no server and no `max` bounds, stop at the request's share of open handles",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/imap/mod.rs::a_request_that_opens_a_directory_block_again_and_again_stops_at_its_share"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/row.rs",
       "path": "the error that lists every column of a row is counted against the memory limit before it is made",
       "state": "guarded",

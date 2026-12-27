@@ -12,5 +12,9 @@ local work). You write it as `directory = "mailbox"`. Each subdirectory is a mai
 `<uid>.eml` file in it is one message. The number in the file name is its UID, the number the
 server gives each message in a folder. The examples on this page use such a block.
 
+On a server, one request can have at most 4,096 files, connections and pipes open, or fewer where the
+operating system allows few. A mailbox counts as one, also with a `directory` block. One more throws
+an `IOError`.
+
 **Good to know:** the connection closes when the request or the script ends. You do not close it
 yourself.

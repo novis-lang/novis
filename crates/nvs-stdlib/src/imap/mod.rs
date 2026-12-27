@@ -925,7 +925,16 @@ fn mailbox_trust(ctx: &Ctx, endpoint: &str, ca_file: Option<String>) -> nvs_host
 }
 
 /// `Core\Imap::open`'s body: the key the new session is held under.
+///
+/// A `directory` block has no descriptor of its own, and it asks for its place in the request's
+/// share all the same. Each open is one more entry that the request keeps to its end, and nothing
+/// else counts those.
+///
+/// # Errors
+///
+/// [`Ctx::room_for_handle`]'s, [`block_of`]'s, and what the sign-in returns.
 fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
+    ctx.room_for_handle(OPEN)?;
     let block = match block_of(ctx, endpoint, OPEN)? {
         Opened::Server(block) => block,
         Opened::Directory(root) => {
@@ -937,7 +946,6 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
             return Ok(ctx.hold_open_connection(None, None, Box::new(held)));
         }
     };
-    ctx.room_for_handle(OPEN)?;
     let now = Instant::now();
     let until = now + block.timeout;
     let lookup_until = ctx
@@ -1431,5 +1439,40 @@ mod tests {
                 silent::TIMEOUT
             )
         });
+    }
+
+    /// A `directory` block has no server that ends the opens of one request, so the request's
+    /// share does.
+    // covers: Core\Imap::open
+    #[test]
+    fn a_request_that_opens_a_directory_block_again_and_again_stops_at_its_share() {
+        const ONE_TOO_MANY: usize = 4096;
+
+        let folder = nvs_repo::scratch("imap-share");
+        let path = folder.display();
+        let mut ctx = Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_config(crate::tests::granting(&format!(
+            "[imap.inbox]\ndirectory = '{path}'\n\
+             [capabilities.imap]\nconnect = [\"inbox\"]\n\
+             [capabilities.fs]\nread = ['{path}']\n"
+        )));
+        ctx.set_run_kind(nvs_runtime::RunKind::Job);
+        let mut opened = 0;
+        let refused = loop {
+            if let Err(refused) = open(&mut ctx, "inbox") {
+                break refused;
+            }
+            opened += 1;
+            assert!(
+                opened <= ONE_TOO_MANY,
+                "one request opened {opened} mailboxes and was not stopped"
+            );
+        };
+        assert!(opened > 0, "the first one opens: {refused:?}");
+        let Fault::Thrown(class, message) = refused else {
+            panic!("a full share is an error the program can catch: {refused:?}");
+        };
+        assert_eq!(class, ThrownClass::Io);
+        assert!(message.contains("one request may have"), "{message}");
     }
 }

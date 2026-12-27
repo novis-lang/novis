@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Imap::open"
+      ],
+      "text": "On a server, a mailbox of a `directory` block now counts as one of the 4,096 files, connections and pipes that one request can have open. One more throws an `IOError`. Before, only a mailbox on a mail server counted."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
