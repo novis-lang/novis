@@ -260,6 +260,18 @@
       "life": "process"
     },
     {
+      "file": "crates/nvs-cli/src/script.rs",
+      "name": "PASSES_ENDED",
+      "has": "Count of the passes the idle watcher's thread ended.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-cli/src/script.rs",
+      "name": "PASSES_STARTED",
+      "has": "Count of the passes the idle watcher's thread started.",
+      "life": "process"
+    },
+    {
       "file": "crates/nvs-cli/src/service.rs",
       "name": "PROCESS",
       "has": "The service manager notifier, set once at boot.",
@@ -1243,6 +1255,12 @@
       "life": "process"
     },
     {
+      "file": "crates/nvs-runtime/src/ctx/limits.rs",
+      "name": "SHARE",
+      "has": "How many descriptors one served request may have open, worked out once from the system's limit.",
+      "life": "process"
+    },
+    {
       "file": "crates/nvs-runtime/src/ctx/safepoint.rs",
       "name": "CPU_LOWERED",
       "has": "Function hook that wakes on a lowered CPU limit, registered once.",
@@ -1295,6 +1313,12 @@
       "file": "crates/nvs-runtime/src/descriptions.rs",
       "name": "LAST_STAMP",
       "has": "Counter that stamps descriptions.",
+      "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/descriptors.rs",
+      "name": "BEFORE",
+      "has": "The process's descriptor limits from before the server raised the soft one, set once at boot.",
       "life": "process"
     },
     {
@@ -1802,11 +1826,24 @@
       "reset": "schema (crates/nvs-stdlib/src/ldap/mod.rs) ignores an entry of another configuration and overwrites it."
     },
     {
+      "file": "crates/nvs-stdlib/src/lib.rs",
+      "name": "ARITIES",
+      "has": "Table of each helper's argument count, built at the first compile.",
+      "life": "process"
+    },
+    {
       "file": "crates/nvs-stdlib/src/mail/account.rs",
       "name": "PROCESS",
       "has": "Cross-request mail rate counts, open connection counts and pauses, keyed by host and user or sender.",
       "life": "process",
       "reset": "Windows expire; a Connection's drop frees its place."
+    },
+    {
+      "file": "crates/nvs-stdlib/src/mail/css.rs",
+      "name": "DEADLINE",
+      "has": "The deadline word of the request whose CSS this thread inlines.",
+      "life": "request",
+      "reset": "The guard in `polled` (crates/nvs-stdlib/src/mail/css.rs) puts the old value back when the call of the engine ends."
     },
     {
       "file": "crates/nvs-stdlib/src/mail/dkim.rs",

@@ -104,6 +104,8 @@ use std::process::{Child, Command};
 #[cfg(not(windows))]
 pub(crate) fn spawn(command: &mut Command) -> io::Result<(Child, Option<String>)> {
     let child = command.spawn()?;
+    #[cfg(target_os = "linux")]
+    crate::descriptors::give_back(&child);
     let warning = crate::child_watch::track(&child);
     Ok((child, warning))
 }

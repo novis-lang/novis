@@ -22,12 +22,13 @@ const HANDLES_AT_MOST: u64 = 4096;
 /// of what the system lets this process open, and [`HANDLES_AT_MOST`] at most.
 ///
 /// A quarter leaves room for the server's own connections and for other
-/// requests where the system allows few, such as 1,024 for a Linux service. The
-/// fixed number holds where the system allows very many or names no limit, as
-/// Windows does. The system's limit is read once per process.
+/// requests where the system allows few. The fixed number holds where the system
+/// allows very many or names no limit, as Windows does. The system's limit is
+/// read once per process, after `nvs serve` raised it
+/// ([`crate::descriptors::raise`]).
 fn handle_share() -> u64 {
     static SHARE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
-    *SHARE.get_or_init(|| share_of(descriptor_limit()))
+    *SHARE.get_or_init(|| share_of(crate::descriptors::limit()))
 }
 
 /// [`handle_share`] for a process that may open `limit` descriptors, or any
@@ -36,29 +37,6 @@ fn share_of(limit: Option<u64>) -> u64 {
     limit.map_or(HANDLES_AT_MOST, |limit| {
         (limit / 4).clamp(1, HANDLES_AT_MOST)
     })
-}
-
-/// How many descriptors the system lets this process open, or `None` where it
-/// names no limit.
-#[cfg(unix)]
-fn descriptor_limit() -> Option<u64> {
-    let mut limit = libc::rlimit {
-        rlim_cur: 0,
-        rlim_max: 0,
-    };
-    #[expect(
-        unsafe_code,
-        reason = "`std` does not read the limit. The out-parameter is a `rlimit` on this stack"
-    )]
-    // SAFETY: the call writes one `rlimit` through a pointer that is valid for it.
-    let read = unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &raw mut limit) };
-    (read == 0 && limit.rlim_cur != libc::RLIM_INFINITY).then_some(limit.rlim_cur)
-}
-
-/// [`descriptor_limit`] on Windows, which has no such limit per process.
-#[cfg(not(unix))]
-fn descriptor_limit() -> Option<u64> {
-    None
 }
 
 /// [`Ctx::new`]'s note of where it ran and what it allocated, by address:

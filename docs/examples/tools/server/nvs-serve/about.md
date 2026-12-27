@@ -7,6 +7,10 @@ file with a compile error gets the status `500`. When no file compiles, the serv
 
 The server uses all CPU cores for requests, and for the background jobs of the `[queue]` block.
 
+On Linux and macOS, the system limits how many files and connections a process may have open. This limit
+has two values. The soft limit is the one in use, and the hard limit is the highest value it may get.
+On Linux, the server sets its soft limit to the hard limit when it starts. On macOS, it sets at most 10,240.
+
 Each request has its own memory. Variables do not keep their values between requests. Put data that
 must last into a session, a cache or a database.
 

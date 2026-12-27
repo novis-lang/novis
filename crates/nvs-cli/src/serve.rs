@@ -272,6 +272,8 @@ pub(crate) fn run(
     // The sockets a systemd socket unit passed, taken first: reading them
     // removes their variables, which must happen before any thread exists.
     let passed = passed_by_systemd();
+    // Before any request, because a request's share of the descriptors is counted from it once.
+    nvs_runtime::descriptors::raise();
     // Made now, before any request or job names a path: a list made on first use is in the
     // live heap of every rest after that use, and not of the ones before it.
     nvs_runtime::capability::resolve_reserved_folders();

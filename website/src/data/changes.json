@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "On Linux and macOS, `nvs serve` can now have more files and connections open at once. When it starts, it raises its soft limit of open files to the hard limit, and on macOS to at most 10,240. On Linux, a program that `Core\\Process` starts still gets the old limit."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",

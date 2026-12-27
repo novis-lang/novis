@@ -7159,6 +7159,15 @@
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
+      "path": "crates/nvs-runtime/src/descriptors.rs BEFORE",
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
+      "table": "shared-state",
       "path": "crates/nvs-runtime/src/drain.rs PROCESS",
       "state": "guarded",
       "guards": [
@@ -12577,15 +12586,6 @@
     {
       "claim": "Memory unsafety",
       "table": "unsafe",
-      "path": "crates/nvs-runtime/src/ctx/limits.rs",
-      "state": "guarded",
-      "guards": [
-        "test:crates/nvs-runtime/src/capability.rs::a_request_that_closes_no_file_stops_at_its_share"
-      ]
-    },
-    {
-      "claim": "Memory unsafety",
-      "table": "unsafe",
       "path": "crates/nvs-runtime/src/ctx/mod.rs",
       "state": "guarded",
       "guards": [
@@ -12639,6 +12639,15 @@
       "guards": [
         "test:crates/nvs-runtime/src/descriptions.rs::an_arena_object_is_the_immortal_bytes_with_its_class_and_slots",
         "test:crates/nvs-runtime/src/descriptions.rs::thousands_of_values_take_one_allocation_per_chunk"
+      ]
+    },
+    {
+      "claim": "Memory unsafety",
+      "table": "unsafe",
+      "path": "crates/nvs-runtime/src/descriptors.rs",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/descriptors.rs::a_server_raises_its_limit_and_its_children_keep_the_old_one"
       ]
     },
     {
@@ -13835,6 +13844,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-runtime/src/ctx/output.rs::a_text_written_to_a_sink_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/descriptors.rs",
+      "path": "many requests together do not fill a low soft limit of descriptors, because a server raises it to the hard one",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/descriptors.rs::a_server_raises_its_limit_and_its_children_keep_the_old_one"
       ]
     },
     {
