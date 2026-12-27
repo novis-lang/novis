@@ -1444,7 +1444,14 @@ The full gate of the tables of `Core\Arr` and of the body readers may be red in 
 
 ### State
 
-**The parse of HTML stops at the memory limit, and a mail with a `<style>` element still passes it.** The first was a hole, and its entry has a vector.
+**The sanitizer and the HTML tokenizer stop at the memory limit.** Both were holes, and one entry with a vector has them. A mail with a `<style>` element still passes the limit.
+
+- `verdict`, `rebuilt_noting` and `settled_with` (`crates/nvs-stdlib/src/html.rs`) ask before each copy. On the old code a long attribute held 6.3 MB past the limit, and a long text 2.1 MB. `a_sanitized_document_stops_at_the_memory_limit` was red there and is green.
+- The vendored tokenizer built attribute values, names, comments and doctypes with no ask. `TokenizerOpts::ask` (`vendor/html5ever/src/tokenizer/mod.rs`) is `afford` now, so `Core\Html::parse` is fixed too. `each_buffer_of_the_tokenizer_stops_at_the_memory_limit` is green. It did not run on the old code. There, only the attribute's value was seen red, through the sanitizer.
+- `url_read` copies nothing any more, and `scheme_allowed` and `addressable` read its characters. `Core\Html::attributes` uses it too. `the_scheme_of_an_address_is_read_as_a_browser_reads_it` is new and green, and it did not run on the old code.
+- `markdown/from_html.rs` runs `rebuilt` under `caught`, and its second parse is `bounded`. No test covers that. Clippy is green. Not run: the other tests of `html`, `html/attributes`, `markdown` and `mail`, the fuzz workspace, and a timing of a parse.
+
+From the session before, about the tree of a parse:
 
 - The nested list was no fault of the mail. `converted` (`crates/nvs-stdlib/src/html.rs`) made the tree out of the arena and never asked for a list of children. `read_html` and `report` both held 2,685,776 bytes past the limit. The case is in the test now and is green. So `Core\Html::parse`, `sanitize` and `Core\Markdown` had the hole too. Their own tests did not run after the fix.
 - For the `<style>` case on the old code, `inline` alone held 1,755,942 bytes past the limit, and the parse 366,824. `inline` was not measured again.
@@ -1460,7 +1467,7 @@ From the session before, about the other copies of a mail:
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-Two holes are open, the first two items of `### Next`. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+Two holes are open, the first two items of `### Next`. The second was read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1470,14 +1477,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The sanitizer's second tree never asks the memory limit.** Start at `crates/nvs-stdlib/src/html.rs:2677`: `rebuilt_noting` pushes onto `children` with no ask, and `verdict` (`:2594`) copies each text and attribute with none. By reading, not run.
-  - Use `pushed`, `copied` and `afford`. They unwind, so each caller must run under `caught`. `settled_with` calls `rebuilt_noting` outside it, and `format!("<body>{text}")` there has no ask. `markdown/from_html.rs:113` and `:721` call `rebuilt`, and whether they run under `caught` was not read.
-  - Test `Core\Html::sanitize` red first, with `most_past_the_limit` and many siblings in one parent.
 - [ ] **`css-inline` allocates with no ask.** Start at `vendor/css-inline/src/poll.rs:43` and `crates/nvs-stdlib/src/mail/css.rs:71` (`inline`).
   - Plan: `poll::with` takes a second function, `ask(bytes)`, which is `crate::html::afford`, and `inline` runs under `caught`. `State` and both `Restore` guards are safe in an unwind.
   - Ask before these grow. In `src/lib.rs`: the output (`allocate_output_buffer` and a `Write` that asks), `css_buffer.raw`, `declarations`, `rule_list`, `usages`, the `styles` vector of one entry per node (`:1231`, by reading the largest), `append_rule` and `render`.
   - Also `push_node`, the three indexes and `collect_ancestor_names` of `html/document.rs`, `spans`, `rules` and `declarations` of `parser.rs`, and `data` and `cache_data` of `html/variables.rs`, where one value may be 2 MiB.
   - Add the case to `the_body_and_the_attachments_stop_at_the_memory_limit`: `<style>p { color: red }</style>` and 2^12 times `<p>a</p>`. Measure `inline` alone with `most_past_the_limit_in`.
+- [ ] **`Core\Markdown::fromHtml` writes its Markdown with almost no ask.** Start at `crates/nvs-stdlib/src/markdown/from_html.rs:105` (`markdown`). By reading, not run. Only `joined` and the end of `gfm_table` ask.
+  - Plan: run all of `markdown` under one `caught(None, ..., MEMBER)`. A panic in `on_deep_stack` goes on in the caller, so the unwind passes it. Then use `pushed`, `appended`, `roomy` and `copied` of `html.rs`.
+  - The copies of one long text: `pre_text`, `fenced`, `text_content`, `one_line`, `prefixed`, `html_block`, `tags`, `destination`, `quoted_title`, `escape_into`, and `text`, `flush`, `open`, `wrap`, `whole`, `code` and `image` of `Inline`. The lists: `run` of `collect`, `parts`, `items`, `blocks`, `contents` and `written` of `list`.
+  - Test it red first with `most_past_the_limit(nvs_core_markdown_from_html::HELPER, ...)`: a long text in a `p`, a `pre` and a `code`, a long `title`, and many `li`.
+- [ ] **Small copies of the HTML tree builder with no ask.** Start at `vendor/html5ever/src/tree_builder/mod.rs:1790`. `tag.attrs.clone()` there and at `:1036`, `:1069` and `:1257` copies a list of attributes, and `pending_table_text` (`:145`) grows. By reading, not run.
 - [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/process.rs:786`: `argv_of` and `env_of` (`:941`) copy each text with no ask, for `run` and `spawn`. Read, not run.
   - Not opened by the search: `cli.rs` `options_of` (`:1930`), `log.rs` `named` (`:384`), `db/row.rs`, `db/column.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs`, `session.rs` past `:2047`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
