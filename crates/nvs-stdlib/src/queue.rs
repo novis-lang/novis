@@ -1494,15 +1494,15 @@ pub fn attempt_errors(
         }
         None => {}
     }
-    let mut entries = prior
-        .and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok())
-        .and_then(|parsed| match parsed {
-            serde_json::Value::Array(entries) => Some(entries),
-            _ => None,
-        })
-        .unwrap_or_default();
-    entries.push(serde_json::Value::Object(entry));
-    serde_json::Value::Array(entries).to_string()
+    let entry = serde_json::Value::Object(entry);
+    // The earlier entries stay the text they are. They are checked and not built again.
+    let earlier = prior
+        .filter(|text| last_entry(text).is_some())
+        .and_then(|text| text.trim_end().strip_suffix(']'));
+    match earlier {
+        Some(earlier) => format!("{earlier},{entry}]"),
+        None => format!("[{entry}]"),
+    }
 }
 
 /// How much of a thrown message an [`dead_errors`] entry keeps.

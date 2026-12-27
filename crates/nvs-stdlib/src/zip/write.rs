@@ -22,8 +22,9 @@
 //! written, and the writer stays usable.
 //!
 //! **Every entry is written as it is read.** A `bytes` value at level 0 is
-//! stored whole (method 0), with its size and CRC-32 in its local header, which
-//! an EPUB's `mimetype` needs. Every other entry is deflated a chunk at a time
+//! stored (method 0), with its size and CRC-32 in its local header, which
+//! an EPUB's `mimetype` needs. Its bytes go to the target with no copy in the
+//! framing. Every other entry is deflated a chunk at a time
 //! and closed with a data descriptor, so the writer never seeks back. The
 //! output is written to the target after each chunk. A source whose size is
 //! known before it is read, `bytes` or a file that can seek, passes that size
@@ -41,7 +42,9 @@
 //! [`WRITER`]); one output buffer of
 //! about one compressed chunk; and per entry its name twice, once in the set of
 //! names added and once in its central directory row of about 60 bytes. Both
-//! are freed at `finish`. Nothing grows with the size of an entry's data.
+//! are freed at `finish`, which builds the directory's bytes once. Each is
+//! asked of the memory limit first. Nothing grows with the size of an entry's
+//! data.
 
 use std::collections::HashSet;
 use std::io::Write as _;
@@ -52,7 +55,7 @@ use nvs_runtime::{Ctx, Fault, ObjHeader, OwnedValue, ThrownClass, Value};
 use nvs_zip_frame::{Archive as Frame, Limits, Options, Time};
 
 use super::{BadName, MAX_FOLDERS, SOURCE, judge_name, shown_name};
-use crate::byte_source::ByteSource;
+use crate::byte_source::{ByteSource, READ_CHUNK};
 use crate::compress::Codec;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc};
 use crate::registry::{Const, Qual, TextOrigin};
@@ -379,36 +382,72 @@ impl nvs_runtime::HeldReader for Writing {
     }
 }
 
-impl Writing {
-    /// Writes the bytes the framing produced to the target.
-    fn flush(&mut self, ctx: &mut Ctx, member: &str) -> Result<(), Fault> {
-        match &mut self.target {
-            Target::File { file, path, .. } => {
+impl Target {
+    /// Writes `bytes`. A download gets them in pieces of [`READ_CHUNK`], because the connection
+    /// takes a copy of each piece and refuses one over its message bound.
+    fn write(&mut self, ctx: &mut Ctx, bytes: &[u8], member: &str) -> Result<(), Fault> {
+        match self {
+            Self::File { file, path, .. } => {
                 let Some(file) = file.as_mut() else {
                     return Err(Fault::fatal(format!("{member}: the part file is closed")));
                 };
-                let path = &*path;
-                self.frame.flush_to(|out| {
-                    file.write_all(out)
-                        .map_err(|err| nvs_runtime::capability::io_failure(member, path, &err))
-                })
+                file.write_all(bytes)
+                    .map_err(|err| nvs_runtime::capability::io_failure(member, path, &err))
             }
-            Target::Download => self
-                .frame
-                .flush_to(|out| crate::response::write_stream(ctx, out)),
+            Self::Download => {
+                for piece in bytes.chunks(READ_CHUNK) {
+                    crate::response::write_stream(ctx, piece)?;
+                    nvs_runtime::poll_deadline(ctx, member)?;
+                }
+                Ok(())
+            }
         }
+    }
+}
+
+impl Writing {
+    /// Writes the bytes the framing produced to the target.
+    fn flush(&mut self, ctx: &mut Ctx, member: &str) -> Result<(), Fault> {
+        let target = &mut self.target;
+        self.frame.flush_to(|out| target.write(ctx, out, member))
+    }
+
+    /// The most bytes that one more entry named `name` allocates for its names and the tables
+    /// they are in.
+    fn entry_cost(&self, name: &str) -> usize {
+        // Beside its name, a local header has 59 bytes at most, and a descriptor 24.
+        const HEADER: usize = 128;
+        let entries = self.names.len();
+        let set =
+            nvs_runtime::budget::table_growth(entries, self.names.capacity(), size_of::<String>());
+        // A vector doubles at each power of two.
+        let rows = if entries == 0 || entries.is_power_of_two() {
+            entries.max(4).saturating_mul(2 * Frame::ROW_BYTES)
+        } else {
+            0
+        };
+        // One copy in the set and one in the row.
+        name.len()
+            .saturating_mul(2)
+            .saturating_add(self.frame.growth(name.len().saturating_add(HEADER)))
+            .saturating_add(set)
+            .saturating_add(rows)
     }
 
     /// Writes the entry `name` from `content` at `level`.
     fn add(&mut self, ctx: &mut Ctx, name: &str, content: Value, level: u8) -> Result<(), Fault> {
+        nvs_runtime::affordable(Some(self.entry_cost(name)), ADD)?;
         self.names.insert(name.to_owned());
         if level == 0
             && let Some(data) = content.as_bytes().or_else(|| content.as_str_bytes())
         {
             self.frame
-                .stored(name, data)
+                .stored_head(name, data)
                 .map_err(|err| frame_error(&err, name, ADD))?;
-            return self.flush(ctx, ADD);
+            self.flush(ctx, ADD)?;
+            self.target.write(ctx, data, ADD)?;
+            self.frame.passed(data.len());
+            return Ok(());
         }
         let (mut source, holder) = ByteSource::from_arg(ctx, content, ADD)?;
         #[expect(
@@ -450,6 +489,8 @@ impl Writing {
     /// Writes the directory and the end record, closes the target, and
     /// returns the archive's size.
     fn finish(&mut self, ctx: &mut Ctx) -> Result<u64, Fault> {
+        let directory = self.frame.growth(self.frame.directory_bytes());
+        nvs_runtime::affordable(Some(directory), FINISH)?;
         self.frame
             .close()
             .map_err(|err| frame_error(&err, "", FINISH))?;
@@ -1181,6 +1222,56 @@ mod tests {
             add_to(&mut ctx, &writer, "big.txt", chunks.get(), None),
             Err(Fault::Thrown(ThrownClass::Runtime, message)) if message.contains("Core\\IO\\File")
         ));
+    }
+
+    /// An entry stored at level 0 is not copied, and the names and the central directory are asked
+    /// of the memory limit.
+    #[test]
+    #[cfg_attr(miri, ignore = "writes files")]
+    fn a_writer_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_each_limit;
+        let (_dir, root) = temp_root("writer-limit");
+        std::fs::create_dir_all(&root).expect("the scratch root is this test's to create");
+        let config = std::sync::Arc::clone(
+            granting(&root)
+                .config()
+                .expect("the grants are configured")
+                .snapshot(),
+        );
+        let path = root.join("limit.zip");
+        let large = OwnedValue::bytes(NvsStr::new(&vec![7; 24 << 20]));
+        let small = OwnedValue::bytes(NvsStr::new(b"1"));
+        let names: Vec<String> = (0..160)
+            .map(|at| format!("{at:03}{}", "n".repeat(60_000)))
+            .collect();
+        let past = [
+            (
+                "a stored entry",
+                most_past_each_limit(Some(&config), |ctx| {
+                    if let Ok(writer) = create(ctx, &path, 0, Limits::ZIP) {
+                        drop(add_to(ctx, &writer, "large.bin", large.get(), None));
+                    }
+                }),
+            ),
+            (
+                "many long names",
+                most_past_each_limit(Some(&config), |ctx| {
+                    let Ok(writer) = create(ctx, &path, 0, Limits::ZIP) else {
+                        return;
+                    };
+                    for name in &names {
+                        if add_to(ctx, &writer, name, small.get(), None).is_err() {
+                            return;
+                        }
+                    }
+                    drop(finish_of(ctx, &writer));
+                }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// What an open writer holds is the compressor, and an entry of four times

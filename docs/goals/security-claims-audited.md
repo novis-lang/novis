@@ -1744,17 +1744,26 @@ Four new tests ran by name and are green: `a_described_exchange_stops_at_the_mem
 - Not run: the fuzz target `sftp_message`, whose `Reply` changed its shape, `file_transfer_interop.rs`, `ssh_interop.rs` and every other test.
 - In one run with many other tests, `an_open_past_the_written_max_is_refused_at_the_written_acquire` and `an_open_of_a_silent_server_ends_at_the_written_timeout` were red. Each is green alone. The Backlog has a likely cause for the second one.
 
+**A chunk of a stream, a stored zip entry and a session of many keys stop at the memory limit.** It has an entry with a vector.
+
+- On the old code, `Core\Response\Stream::write` with 24 MiB went 24.1 MB past its limit, and `Core\Zip\Writer::add` at level 0 with 24 MiB went 24.4 MB past it. Both tests were red and are green.
+- A zip writer writes a stored entry with no copy (`stored_head` and `passed`, `crates/nvs-zip-frame/src/lib.rs`), and a download gets it in pieces of 64 KiB. By reading, a download refused an entry at level 0 over `max_message` before. No test sends one over a connection.
+- 24,000 short keys in the file store went 754 KB past the limit. The query counts its rows now, and a session that does not fit returns one row. The load from Redis asks per entry. Its overrun was not measured on the old code, because the first run of the test failed in its setup. The removal of keys that are not visible and a clear copy no key now, and they were not shown red either.
+- `attempt_errors` (`queue.rs`) checks the earlier entries and keeps their text. It builds no `serde_json::Value` of them. No hole.
+- Run by name and green: the new tests, all of `session`, `session::sqlite` and `nvs-zip-frame`, and three older tests of `zip::write`, two of `queue` and one of `response`. Clippy is green.
+- Not run: every other test. These may be red: a test that compares the text of the `errors` column with other spaces than before, the `.nvst` cases of `zip-writer-*`, the tests of `extensions/spreadsheet`, which uses `nvs-zip-frame`, and the proofs and stamps of the members in the entries.
+
 ## Handoff
 
 ### State
 
 What the last session did:
 
-**A listing of an SFTP server or a `directory` block, and `Core\Db\Schema::fromArray`, stop at the memory limit.** It is one commit, and SFTP has a vector.
+**A chunk of a stream, a stored zip entry and a session of many keys stop at the memory limit.** It is one commit with a vector.
 
 - The figures, the tests and what was not run are at the end of § *The record for the full gate*. The new tests, clippy and `bun nv security-claims --check` are green.
 
-The session before it made an array check the limit for each object it stores. A server's lines after a reload no longer panic on a closed standard output, and that has no test.
+Four readers then read most of what was left of stage 7. Their suspects are the first three items of `### Next`. The session read the code of most of them, and it ran and fixed none.
 
 Not run: every other test. What may be red is in § *The record for the full gate*, with the tests that older changes may turn red.
 
@@ -1770,13 +1779,26 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: what is left of the items kept in a `Vec` or a map before they are stored.** Start at `crates/nvs-stdlib/src/session.rs:1323`. A reader listed these, and nobody doubted or ran them.
-  - The load of a session from Redis puts short-lived fields into a `HashMap` with no ask. The bound of `hash_all` was not read. `session.rs:1799` and `:2672` copy the keys of a session with no ask.
-  - `Writer` (`zip/write.rs:404`) keeps each added name with no ask. An earlier reader called it safe.
-  - The reader found no loop that goes on after a refused `append` with much work per step. It read these by a text search alone: `cldr`, `log`, `net`, `objmap`, `objset`, `storage`, `process`, `router`, `topic`, `validate`, most of `markdown`, `db/{check,mod,open,plan,span,registry,pool,transaction}`, `http/{pool,span,stream}`, `imap/mod` and most of `mail`. It did not open `test/{commands,hooks,records,run}.rs`.
-  - `regex.rs:2308`, `task.rs`, `router.rs`, `cli.rs` and `html/attributes.rs` store through an array or ask, by reading.
-- [ ] **Second: what a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
-  - `attempt_errors` (`queue.rs:1477`) still parses the whole `errors` column into a `serde_json::Value` at each failed attempt.
+- [ ] **First: the copies with no ask that two readers listed.** Start at `crates/nvs-stdlib/src/file_transfer/mod.rs:1797`. Write one test for each file with `most_past_the_limit_in`, and see it red before the fix.
+  - `read_bytes` (`file_transfer/mod.rs:1797`): `whole` grows with no ask, the check comes after the growth, and `NvsStr::new` makes a second copy. A server that reports no size reaches it. Ask with `budget::affords_growth`.
+  - `listing` (`file_transfer/ftp.rs:1048`): `read.items` doubles with no ask, and `listing_fits` checks after each line. SFTP uses `room_for_item` (`file_transfer/mod.rs:1494`) for it.
+  - `Callables::call` (`markdown/callbacks.rs:129`, `:132`) copies the answer of each callback. `Trusted` keeps the one of each code block, so a document with many blocks multiplies a large answer. `spliced` (`:207`) then builds a second copy of the output.
+  - `Tag::Image` (`markdown.rs:1332`) asks for no copy of its URL, as the link above it does. `percent_decoded` (`:636`) makes up to four times the URL.
+  - `content` and `attribute` (`xml.rs:4380`, `:4428`) build an escaped copy of up to 5 or 6 times the text with no ask. `source` (`:3779`) asks for `out` and not for the copy beside it. Write into `out` direct, or ask for both.
+  - `encoded` (`topic.rs:716`) copies the published value outside the request's balance while the first copy is alive.
+  - `rollBack` (`db/transaction.rs:614`, and `:473`) copies its reason twice.
+  - Weaker: `pending` of the live reader (`markdown/segments.rs:463`, `:488`, and `live.rs:119`), `Filter::toString` (`ldap/search.rs:929`), the compile of a long date pattern (`cldr.rs:741`), which only the program writes, and `unknown_column` (`db/row.rs:687`).
+  - Not settled: the depth of a PostgreSQL array in `column_value` (`db/column.rs:219`), and the `walked` table of `encode_within` (`crates/nvs-runtime/src/graph.rs:1274`).
+- [ ] **Second: a long delimiter line of a mail is read once per part.** Start at `vendor/mail-parser/src/parser/builder.rs:1058`.
+  - On a memo hit, `seek` calls `delimiter_at`, and `line_after` (`parser/delimiter.rs`) reads to the end of that line. The mail: an outer multipart, a child whose delimiters are mid-line only, with many small parts, and then one line `--outer ` with megabytes and no line feed.
+  - By the reader's trace it costs up to 1,000 parts times the size of the mail, with no charge to `failed_scans`. Not run. A fix may keep the found `Delimiter` in the memo.
+  - The reader found nothing else there, and no way from `crates` to `strip_charset_meta`. It did not read `fields/{address,content_type,date,id,list,received}.rs`, which run at each parse, and `header_name.rs`.
+- [ ] **Third: a panic in an accept loop.** Start at `crates/nvs-cli/src/serve.rs:1868`. The reader read most of `nvs-server` and the request handler, and found no input of a client that panics, recurses or skips a counter's way back.
+  - A panic in the accept loop would end that core's loop, and nothing says so, because `stopped` is set on `Err` alone. The metrics listener (`crates/nvs-server/src/prometheus.rs:131`, `crates/nvs-cli/src/serve/exporters.rs:243`) runs each connection on that loop itself. No panic there is known. A guard that sets `stopped` on an unwind would close it.
+  - Not read: `serve.rs` of `nvs-server` 1 to 237, 331 to 512, 721 to 810 and 1081 to 1536, `secure.rs`, `csp.rs`, `slotted`, `otlp.rs`, `schedule.rs`, and whether the drop of a `Ctx` can panic outside `catch_unwind`.
+  - Seen in passing and not checked: a pipelined request may replace the unfinished streamed response at `serve.rs:2810`, and its log line would be lost.
+- [ ] **What the readers of `crates/nvs-stdlib/src` did not read function by function.** Start at `crates/nvs-stdlib/src/cache.rs:1`. They are `cache.rs`, `session.rs`, `io.rs`, `html.rs`, `xml.rs`, `router.rs`, `time.rs`, `cli.rs`, `reflect.rs`, `db/{mod,span,pool,registry,open,bind,schema}.rs`, `mail/{account,pool}.rs` and `ldap/{registry,write}.rs`. They found no work that grows faster than its input and no unbounded recursion in the rest.
+- [ ] **What a reader listed, and nobody doubted or ran.** Start at `crates/nvs-stdlib/src/test.rs:6680`.
   - For tests alone: `record_shown`, `assertMatchesInline`, `assertThrows` and `Core\Test::request` in `test.rs` (6680, 5329, 5416, 4260).
   - `limits_of` (`queue.rs`) was judged by reading: the value is quoted in the error. Whether a very long value is accepted as a limit was not checked.
   - The reader found nothing in `objmap.rs`, `objset.rs`, `db/column.rs` and `cache.rs`. It read `queue.rs`, `cache.rs`, `test.rs` and `reflect.rs` only where a search by text hit, and `db/mod.rs` by a search alone.

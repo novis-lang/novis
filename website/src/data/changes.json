@@ -5,6 +5,27 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Response\\Stream::write",
+        "Core\\Zip\\Writer::add",
+        "Core\\Zip\\Writer::finish",
+        "Core\\Session::get",
+        "Core\\Session::clearShortLived",
+        "Core\\Session::clearLongLived"
+      ],
+      "text": "`Core\\Response\\Stream::write` now checks the `memory` limit before it copies a chunk. `Core\\Zip\\Writer::add` no longer copies a `bytes` value or a string that it stores at level 0. Before, a value of 24 MB could use 24 MB more than the limit in each of them. A session with many short keys now also stays within the limit when it is loaded."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Zip::createForDownload"
+      ],
+      "text": "A download can now contain a large file at level 0. The file is sent in small pieces. Before, it was sent as one message, and `add` threw an error if it was larger than `max_message`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\FileTransfer\\Connection::list",
         "Core\\FileTransfer\\Connection::walk"
       ],

@@ -242,12 +242,15 @@ thread_local! {
 /// the member ends with the memory `FATAL`.
 ///
 /// The session is asked of the request's memory ceiling before it is held. The query reads the
-/// session's total length beside each row and gives the keys and values only when that fits the
-/// request's headroom, so a session that does not fit is never read out of the file. Every key and
-/// value is a blob, so the length is in bytes. A long-lived key counts twice, because the record
+/// session's total length beside each row and joins the entries only when that fits the
+/// request's headroom, so a session that does not fit is one row and is never read out of the file.
+/// Every key and value is a blob, so the length is in bytes. The list of rows is counted too. A
+/// long-lived key counts twice, because the record
 /// has it twice. What this spends: one sum over the session's entries per load, in the same
 /// statement.
 pub(crate) fn load(path: &Path, app: &[u8], id: &str) -> io::Result<Option<Record>> {
+    // The seven columns of a row, and its place in the list of rows while that list doubles.
+    const ROW: usize = 7 * size_of::<SqliteValue>() + 3 * size_of::<Vec<SqliteValue>>();
     let now = crate::queue::now_millis();
     let room = nvs_runtime::budget::headroom()
         .and_then(|room| i64::try_from(room).ok())
@@ -255,19 +258,20 @@ pub(crate) fn load(path: &Path, app: &[u8], id: &str) -> io::Result<Option<Recor
     with(path, |held| {
         let mut rows = held.conn.query(
             "SELECT size.total, \
-                    CASE WHEN size.total <= ?4 THEN e.key END, \
-                    CASE WHEN size.total <= ?4 THEN e.value END, \
+                    e.key, e.value, \
                     e.long, h.short_token, h.short_expires_at, h.long_expires_at \
              FROM nvs_session_heads h \
-             CROSS JOIN (SELECT coalesce(sum(length(key) * (1 + long) + length(value)), 0) \
+             CROSS JOIN (SELECT coalesce(sum(length(key) * (1 + long) + length(value) + ?5), 0) \
                                 AS total FROM nvs_session_entries WHERE app = ?1 AND id = ?2) size \
              LEFT JOIN nvs_session_entries e ON e.app = h.app AND e.id = h.id \
+                                            AND size.total <= ?4 \
              WHERE h.app = ?1 AND h.id = ?2 AND h.expires_at > ?3",
             vec![
                 SqliteValue::Blob(app.to_vec()),
                 SqliteValue::Text(id.to_owned()),
                 SqliteValue::Int(now),
                 SqliteValue::Int(room),
+                SqliteValue::Int(i64::try_from(ROW).unwrap_or(i64::MAX)),
             ],
         )?;
         let mut record = Record::default();

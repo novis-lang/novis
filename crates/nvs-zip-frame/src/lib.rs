@@ -308,6 +308,35 @@ impl Archive {
         self.written + self.out.len() as u64
     }
 
+    /// The memory an entry's row takes, without its name.
+    pub const ROW_BYTES: usize = size_of::<Row>();
+
+    /// The size of the block the output buffer moves into when it gets `more` bytes, and `0` where
+    /// they fit the block it has.
+    pub fn growth(&self, more: usize) -> usize {
+        let needed = self.out.len().saturating_add(more);
+        if needed <= self.out.capacity() {
+            0
+        } else {
+            needed.max(self.out.capacity().saturating_mul(2))
+        }
+    }
+
+    /// The most bytes [`Self::close`] adds to the output buffer for the central directory and the
+    /// records at its end. The last deflated bytes of an open entry come on top.
+    pub fn directory_bytes(&self) -> usize {
+        // The fixed part of a row and both extra fields, 46, 28 and 9 bytes.
+        const ROW: usize = 83;
+        // The two zip64 records, the end record and a descriptor, 56, 20, 22 and 24 bytes.
+        const END: usize = 122;
+        let open = self.open.as_ref().map(|open| open.name.len() + ROW);
+        self.rows
+            .iter()
+            .map(|row| row.name.len() + ROW)
+            .chain(open)
+            .fold(END, usize::saturating_add)
+    }
+
     /// The bytes produced since the last call, which the archive no longer keeps.
     pub fn take(&mut self) -> Vec<u8> {
         self.written += self.out.len() as u64;
@@ -419,6 +448,15 @@ impl Archive {
     /// Writes the whole entry `name` uncompressed (method 0), with its CRC-32 and sizes in its
     /// local header, ending the open entry first.
     pub fn stored(&mut self, name: &str, data: &[u8]) -> Result<(), Error> {
+        self.stored_head(name, data)?;
+        self.out.extend_from_slice(data);
+        Ok(())
+    }
+
+    /// [`Self::stored`] without the bytes of `data`, for a caller that writes them itself. The
+    /// caller takes the output, writes `data` after it, and then calls [`Self::passed`] with the
+    /// length, before it calls anything else.
+    pub fn stored_head(&mut self, name: &str, data: &[u8]) -> Result<(), Error> {
         self.end()?;
         let (offset, name_len) = self.room(name)?;
         let size = data.len() as u64;
@@ -428,7 +466,6 @@ impl Archive {
         }
         let crc = crc32fast::hash(data);
         self.local(name, name_len, true, Some((crc, size)), wide);
-        self.out.extend_from_slice(data);
         self.rows.push(Row {
             name: name.to_owned(),
             crc,
@@ -438,6 +475,11 @@ impl Archive {
             stored: true,
         });
         Ok(())
+    }
+
+    /// Counts `bytes` that the caller wrote itself after [`Self::stored_head`].
+    pub fn passed(&mut self, bytes: usize) {
+        self.written += bytes as u64;
     }
 
     /// Starts the entry `name`, deflated at `level` from 0 to 9, ending the open entry first.
@@ -536,6 +578,7 @@ impl Archive {
 
     /// Ends the open entry and writes the central directory and the end record.
     pub fn close(&mut self) -> Result<(), Error> {
+        self.out.reserve(self.directory_bytes());
         self.end()?;
         let Options {
             time,

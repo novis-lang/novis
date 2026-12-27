@@ -1313,26 +1313,30 @@ pub(crate) fn mint(ctx: &mut Ctx) -> String {
 ///
 /// The store's own failure as text, for [`crate::cache::on_shared`] to classify. Never an answer
 /// that looks like absence: a store that cannot be reached must not read as a forged id, because
-/// the two have opposite responses. A long-lived key the request cannot afford a second copy of is
-/// such a text too, and its refusal is recorded, so the member ends with the memory `FATAL`.
+/// the two have opposite responses. An entry the request cannot afford is such a text too, and its
+/// refusal is recorded, so the member ends with the memory `FATAL`.
 pub(crate) fn load(open: &mut Connection, app: &[u8], id: &str) -> Result<Option<Record>, String> {
     let Some(fields) = open.hash_all(&key_of(app, id))? else {
         return Ok(None);
     };
+    // An insert into a tree makes at most a node on each level, and nearly always one node or none.
+    // A node has room for 11 entries of two vectors and 12 children, about 640 bytes.
+    const NODE: usize = 1 << 10;
     let mut record = Record::default();
     for (mut field, value) in fields {
+        let long = field.starts_with(LONG_FIELD);
+        let copied = if long { field.len() } else { 0 };
+        if !nvs_runtime::budget::affords(copied + NODE) {
+            return Err(
+                "the stored session is larger than the request's memory limit has left".to_owned(),
+            );
+        }
         // The field's own buffer becomes the key, so only a long-lived key is copied.
         if field.starts_with(SHORT_FIELD) {
             field.drain(..SHORT_FIELD.len());
             record.entries.insert(field, value);
-        } else if field.starts_with(LONG_FIELD) {
+        } else if long {
             field.drain(..LONG_FIELD.len());
-            if !nvs_runtime::budget::affords(field.len()) {
-                return Err(
-                    "the stored session is larger than the request's memory limit has left"
-                        .to_owned(),
-                );
-            }
             record.long.insert(field.clone());
             record.entries.insert(field, value);
         } else {
@@ -1785,25 +1789,20 @@ fn opened_record(
     };
     let long_ended = now >= record.long_until;
     if !visible || long_ended {
-        let hidden: Vec<Vec<u8>> = session
-            .entries
-            .keys()
-            .filter(|key| {
-                if session.long.contains(*key) {
-                    long_ended
-                } else {
-                    !visible
-                }
-            })
-            .cloned()
-            .collect();
-        for key in hidden {
-            session.entries.remove(&key);
-            session.long.remove(&key);
+        // Each key moves to the touched ones, so no key is copied.
+        let hidden = session.entries.extract_if(.., |key, _| {
+            if session.long.contains(key) {
+                long_ended
+            } else {
+                !visible
+            }
+        });
+        for (key, _) in hidden {
             session.touched.insert(key);
             session.dirty = true;
         }
         if long_ended {
+            session.long.clear();
             session.long_until = 0;
         }
     }
@@ -2673,17 +2672,10 @@ fn emptied(ctx: &mut Ctx, member: &str, lifetime: Lifetime) -> Result<bool, Faul
         return Ok(false);
     }
     let long = lifetime == Lifetime::Long;
-    let gone: Vec<Vec<u8>> = open
-        .entries
-        .keys()
-        .filter(|key| open.long.contains(*key) == long)
-        .cloned()
-        .collect();
     // A touched key stays touched with no value, so the write-back removes it under both
     // lifetimes, as it would any key this request removed.
-    for key in gone {
-        open.entries.remove(&key);
-    }
+    let kept = &open.long;
+    open.entries.retain(|key, _| kept.contains(key) != long);
     if long {
         open.long.clear();
         open.cleared_long = true;
@@ -3275,6 +3267,62 @@ mod tests {
                 most_past_the_limit_in(|_| drop(fetched(&store, NO_APP, "a case", ID))),
             ),
         ];
+        assert!(
+            past.iter().all(|(_, past)| *past < 512 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// A session of many short keys takes more memory for its tables than for its bytes. The load
+    /// from either store, the removal of values that are not visible and a clear stay within the
+    /// memory limit.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_session_of_many_keys_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+        // The shared store refuses a session of 1 MiB, and each key counts at least 32 bytes there.
+        let entries: Entries = (0..24_000_u32)
+            .map(|key| (key.to_string().into_bytes(), vec![b'1']))
+            .collect();
+        let whole = Whole {
+            entries: &entries,
+            long: &LongKeys::new(),
+            token: None,
+            clocks: clocks(),
+        };
+        let mut past = Vec::new();
+        for (word, backend) in BACKENDS {
+            let (store, _kept) = a_store(&mut Ctx::buffered(), "many-keys", *backend);
+            assert!(issued(&store, NO_APP, "a case", ID, &whole).expect("the row is issued"));
+            past.push((
+                *word,
+                most_past_the_limit_in(|_| drop(fetched(&store, NO_APP, "a case", ID))),
+            ));
+        }
+        let detached = |entries: &Entries| {
+            let _bracket = nvs_runtime::budget::Detached::begin();
+            entries.clone()
+        };
+        past.push((
+            "a load with no short cookie",
+            most_past_the_limit_in(|ctx| {
+                let record = super::Record {
+                    entries: detached(&entries),
+                    ..super::Record::default()
+                };
+                let opened = super::opened_record(ctx, ID.to_owned(), record, None, false);
+                assert!(opened.entries.is_empty(), "no value is visible");
+                assert_eq!(opened.touched.len(), entries.len(), "each is removed");
+            }),
+        ));
+        past.push((
+            "a clear",
+            most_past_the_limit_in(|ctx| {
+                ctx.open_session(loaded(detached(&entries)));
+                super::emptied(ctx, "clearShortLived", Lifetime::Short).expect("a session is open");
+                assert!(ctx.session().expect("a session").entries.is_empty());
+            }),
+        ));
         assert!(
             past.iter().all(|(_, past)| *past < 512 << 10),
             "bytes past the limit: {past:?}"

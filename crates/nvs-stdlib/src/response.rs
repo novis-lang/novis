@@ -2549,13 +2549,14 @@ nvs_runtime::nvs_helper! {
 
 /// Sends `chunk` on this request's open response stream: `Stream::write`'s
 /// effect after its checks, which `Core\Zip\Writer` shares. Its errors name
-/// `Stream::write`, and neither reaches the zip writer: its stream has no
-/// window, and it sends one compressed chunk at a time.
+/// `Stream::write`, and the first two never reach the zip writer: its stream has no
+/// window, and it sends its bytes in small pieces.
 ///
 /// # Errors
 ///
-/// A `LogicError` for a chunk past the stream's window, and a `RuntimeError`
-/// for a chunk over the connection's message bound. A client that left is not
+/// A `LogicError` for a chunk past the stream's window, a `RuntimeError`
+/// for a chunk over the connection's message bound, and the memory `FATAL` for
+/// a chunk whose copy the request cannot afford. A client that left is not
 /// an error.
 pub(crate) fn write_stream(ctx: &mut nvs_runtime::Ctx, chunk: &[u8]) -> Result<(), Fault> {
     // The count is the program's, so a write past the window throws before
@@ -2570,8 +2571,8 @@ pub(crate) fn write_stream(ctx: &mut nvs_runtime::Ctx, chunk: &[u8]) -> Result<(
         // Owned, because the connection takes the chunk rather than reading
         // it: the copy is the one allocation a streamed chunk costs, and it
         // is what lets the writing task go on while the bytes are still on
-        // their way to the wire.
-        //
+        // their way to the wire. It is asked of the memory limit first.
+        nvs_runtime::affordable(Some(chunk.len()), "Core\\Response\\Stream::write")?;
         // No case can reach the client leaving: a stream that can close is
         // one a connection is draining, and a `.nvst` case is offered no
         // cell. `a_stream_write_after_the_client_left_returns_without_throwing`
@@ -3366,6 +3367,23 @@ mod tests {
         dropped(oversized);
         dropped(small);
         dropped(handle);
+    }
+
+    /// A chunk is copied for the connection, and the copy is asked of the memory limit first.
+    // covers: Core\Response\Stream::write
+    #[test]
+    fn a_large_chunk_of_a_stream_stops_at_the_memory_limit() {
+        let chunk = nvs_runtime::OwnedValue::bytes(NvsStr::new(&vec![b'x'; 24 << 20]));
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            let (emit, _drain) =
+                nvs_runtime::stream::open(std::time::Duration::from_secs(30), 64 << 20);
+            ctx.set_body_stream(emit);
+            drop(super::write_stream(
+                ctx,
+                chunk.get().as_bytes().expect("the chunk is `bytes`"),
+            ));
+        });
+        assert!(past < 512 << 10, "bytes past the limit: {past}");
     }
 
     /// A context granting `fs.read` under `root` and nothing else, with the

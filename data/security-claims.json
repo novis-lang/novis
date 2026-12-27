@@ -13931,6 +13931,7 @@
         "test:crates/nvs-stdlib/src/cache/redis.rs::a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/ratelimit.rs::a_long_key_of_a_limiter_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session.rs::a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/session.rs::a_session_of_many_keys_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session.rs::a_session_on_the_shared_store_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/session/sqlite.rs::a_large_session_of_the_file_stops_at_the_memory_limit"
       ]
@@ -14390,6 +14391,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/response.rs",
+      "path": "a chunk of a streamed response asks the memory limit before it is copied for the connection",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_large_chunk_of_a_stream_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/response.rs",
       "path": "a cookie, a header value and a download's name ask the memory limit before they are copied",
       "state": "guarded",
       "guards": [
@@ -14522,6 +14532,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/xml.rs::a_long_text_of_a_byte_source_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/zip/write.rs",
+      "path": "a stored entry of a zip writer is not copied, and its names and its central directory ask the memory limit first",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip/write.rs::a_writer_stops_at_the_memory_limit"
       ]
     },
     {
