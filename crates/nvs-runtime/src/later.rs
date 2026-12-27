@@ -111,6 +111,8 @@ struct Slot {
     callable: Value,
     /// The whole placeholder, as it was handed to the page.
     marker: Vec<u8>,
+    /// Where the placeholder starts in the page, once [`claim`] found it.
+    at: usize,
     /// What the slot shows when its callable throws or passes its deadline.
     error: Vec<u8>,
     deadline: Option<Duration>,
@@ -189,6 +191,7 @@ impl Ctx {
         slots.entries.push(Slot {
             callable,
             marker: marker.clone(),
+            at: 0,
             error: error.to_vec(),
             deadline,
         });
@@ -317,17 +320,84 @@ fn assemble(ctx: &mut Ctx, body: &mut Vec<u8>) {
         }
     };
     if let Some(answers) = filled {
-        for (slot, answer) in running.iter().zip(answers) {
-            let bytes = answer.as_str_bytes().unwrap_or_default().to_vec();
+        *body = filled_in(body, &running, &answers);
+        for answer in answers {
             release(answer);
-            if let Some(at) = find(body, &slot.marker) {
-                body.splice(at..at + slot.marker.len(), bytes);
-            }
         }
     }
     for slot in running {
         release(slot.callable);
     }
+}
+
+/// `body` with each slot's placeholder replaced by its answer, built from front
+/// to back, so each byte of the page is copied once however many slots it has.
+///
+/// A placeholder inside another slot's placeholder goes away with that one. The
+/// page is held twice until this returns, under the request's memory cap.
+fn filled_in(body: &[u8], running: &[Slot], answers: &[Value]) -> Vec<u8> {
+    let mut fills: Vec<(&Slot, &[u8])> = running
+        .iter()
+        .zip(answers)
+        .map(|(slot, answer)| (slot, answer.as_str_bytes().unwrap_or_default()))
+        .collect();
+    fills.sort_unstable_by_key(|(slot, _)| slot.at);
+    let added: usize = fills.iter().map(|(_, fill)| fill.len()).sum();
+    let mut page = Vec::with_capacity(body.len() + added);
+    let mut read = 0;
+    for (slot, fill) in fills {
+        if slot.at < read {
+            continue;
+        }
+        page.extend_from_slice(&body[read..slot.at]);
+        page.extend_from_slice(fill);
+        read = slot.at + slot.marker.len();
+    }
+    page.extend_from_slice(&body[read..]);
+    page
+}
+
+/// How often `body` has the placeholder of each slot of `entries`, in their
+/// order, found in one pass. Each slot's [`Slot::at`] is set to the last place.
+///
+/// `first` is the number of the first slot, and the numbers have no gap.
+fn locate(body: &[u8], entries: &mut [Slot], token: &[u8; 16], first: u32) -> Vec<usize> {
+    let mut counts = vec![0; entries.len()];
+    let mut from = 0;
+    while let Some(found) = body[from..].iter().position(|&byte| byte == b'<') {
+        let at = from + found;
+        from = at + 1;
+        let Some(index) = number_at(&body[at..], token)
+            .and_then(|number| number.checked_sub(first))
+            .and_then(|index| usize::try_from(index).ok())
+        else {
+            continue;
+        };
+        if let Some(slot) = entries.get_mut(index)
+            && body[at..].starts_with(&slot.marker)
+        {
+            slot.at = at;
+            counts[index] += 1;
+        }
+    }
+    counts
+}
+
+/// The number in the name of the placeholder `text` starts with, or `None`
+/// where it starts with none of this request's.
+fn number_at(text: &[u8], token: &[u8; 16]) -> Option<u32> {
+    let rest = text
+        .strip_prefix(START)?
+        .strip_prefix(b"nvs-")?
+        .strip_prefix(token)?
+        .strip_prefix(b"-")?;
+    // A `u32` has at most ten digits.
+    let digits = rest
+        .iter()
+        .take(10)
+        .take_while(|byte| byte.is_ascii_digit())
+        .count();
+    std::str::from_utf8(&rest[..digits]).ok()?.parse().ok()
 }
 
 /// The slots `ctx` registered whose placeholder `body` carries once, taken off
@@ -339,13 +409,15 @@ fn claim(ctx: &mut Ctx, body: &[u8]) -> Option<Vec<Slot>> {
     let mut slots = ctx.later.take()?;
     // Kept on the context with no entries, so a slot started below still
     // inherits the token through `Ctx::child`.
-    let entries: Vec<Slot> = std::mem::take(&mut slots.entries);
+    let mut entries: Vec<Slot> = std::mem::take(&mut slots.entries);
+    let first = slots.next - u32::try_from(entries.len()).unwrap_or(slots.next);
+    let counts = locate(body, &mut entries, &slots.token, first);
     ctx.later = Some(slots);
 
     let mut running = Vec::new();
     let mut doubled = false;
-    for slot in entries {
-        match occurrences(body, &slot.marker) {
+    for (slot, count) in entries.into_iter().zip(counts) {
+        match count {
             1 => running.push(slot),
             0 => {
                 let record = crate::floor::note(
@@ -675,19 +747,6 @@ fn render(ctx: &mut Ctx, callable: Value) -> Value {
     Value::text(text)
 }
 
-fn occurrences(haystack: &[u8], needle: &[u8]) -> usize {
-    haystack
-        .windows(needle.len())
-        .filter(|window| *window == needle)
-        .count()
-}
-
-fn find(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack
-        .windows(needle.len())
-        .position(|window| window == needle)
-}
-
 fn release(value: Value) {
     #[expect(
         unsafe_code,
@@ -747,5 +806,45 @@ mod tests {
             drop(ctx);
             assert_eq!(held.refcount(), 1, "{copies:?} copies of the placeholder");
         }
+    }
+
+    /// Each slot is filled in its own place, whatever order the page has them
+    /// in. Text that copies a placeholder's start stays text, and a placeholder
+    /// inside another one goes away with it.
+    #[test]
+    fn one_pass_fills_every_placeholder_in_its_own_place() {
+        let mut ctx = Ctx::new(OutputSink::Buffer(Vec::new()));
+        let mut later = |placeholder: &[u8]| {
+            let callable = native_callable::<Prints>();
+            ctx.register_later(callable, placeholder, b"failed", None)
+        };
+        let markers: Vec<Vec<u8>> = (0..12).map(|_| later(b"wait")).collect();
+        let outer = later(&[b"[", markers[11].as_slice(), b"]"].concat());
+        // The start of slot 1's placeholder, cut before its text ends.
+        let copied = &markers[1][..markers[1].len() - 1];
+        let mut page = Vec::new();
+        for marker in markers[..11].iter().rev() {
+            page.extend_from_slice(b"a");
+            page.extend_from_slice(marker);
+        }
+        page.extend_from_slice(copied);
+        page.extend_from_slice(START);
+        page.extend_from_slice(&outer);
+        page.extend_from_slice(b"z");
+        ctx.write_output(&page).expect("a buffer takes bytes");
+        run_later(&mut ctx);
+        let body = ctx.take_buffered_output().expect("a buffer");
+        let wanted = [
+            "afilled".repeat(11).as_bytes(),
+            copied,
+            START,
+            b"filled".as_slice(),
+            b"z",
+        ]
+        .concat();
+        assert_eq!(
+            String::from_utf8_lossy(&body),
+            String::from_utf8_lossy(&wanted)
+        );
     }
 }

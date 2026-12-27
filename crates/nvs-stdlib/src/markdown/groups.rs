@@ -101,10 +101,40 @@ pub(super) struct Balance {
     /// The text not read yet: an unfinished tag, or the end of an unfinished
     /// comment or raw-text element.
     tail: String,
+    /// How far the unfinished tag that [`Self::tail`] starts with is read.
+    scan: Scan,
     inside: Inside,
     /// Whether the tokenizer can no longer tell what is open, so no cut is
     /// allowed again.
     lost: bool,
+}
+
+/// How far a tag, a doctype or a bogus comment is read, counted from its `<`.
+///
+/// Raw HTML arrives one line at a time, and such a token may go on for many
+/// lines. The next piece continues here, so each byte is read once.
+#[derive(Debug, Default, PartialEq, Eq)]
+struct Scan {
+    /// The offset of the first byte not read. 0 before the token is started.
+    at: usize,
+    /// The offset where the tag's name ends, once [`Self::part`] is past it.
+    name_end: usize,
+    /// The last byte read after the name, for a tag that ends with `/>`.
+    last: u8,
+    part: Part,
+}
+
+/// The part of a tag that [`Scan`] is in.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Part {
+    #[default]
+    Name,
+    /// After the name, outside a quoted value.
+    Attributes,
+    /// After a `=`, where a quote starts a value.
+    Value,
+    /// Inside a value, up to this quote.
+    Quoted(u8),
 }
 
 /// One token at a `<`, with the bytes it takes.
@@ -151,7 +181,9 @@ impl Balance {
         let mut text = std::mem::take(&mut self.tail);
         text.push_str(html);
         let at = self.read(&text);
-        self.tail = text[at..].to_owned();
+        // Where nothing is read, this moves no byte.
+        text.drain(..at);
+        self.tail = text;
     }
 
     /// Reads `text` and returns how much of it is read. The rest is kept
@@ -190,7 +222,11 @@ impl Balance {
                         return text.len();
                     };
                     at += lt;
-                    match token(&text[at..]) {
+                    let token = token(&text[at..], &mut self.scan);
+                    if !matches!(token, Token::Incomplete) {
+                        self.scan = Scan::default();
+                    }
+                    match token {
                         Token::Incomplete => return at,
                         Token::Text => at += 1,
                         Token::Other(len) => at += len,
@@ -379,8 +415,9 @@ fn script_tag(text: &[u8], from: usize) -> Option<bool> {
         .map(|byte| matches!(byte, b'\t' | b'\n' | b'\x0C' | b'\r' | b' ' | b'/' | b'>'))
 }
 
-/// The token `text` starts with. It starts with `<`.
-fn token(text: &str) -> Token {
+/// The token `text` starts with. It starts with `<`. `scan` is how far an
+/// earlier call read the same token, and is moved on when `text` ends first.
+fn token(text: &str, scan: &mut Scan) -> Token {
     let bytes = text.as_bytes();
     let Some(&next) = bytes.get(1) else {
         return Token::Incomplete;
@@ -402,19 +439,19 @@ fn token(text: &str) -> Token {
             if "<!--".starts_with(text) {
                 return Token::Incomplete;
             }
-            to_close(text)
+            to_close(text, scan)
         }
-        b'?' => to_close(text),
+        b'?' => to_close(text, scan),
         b'/' => match bytes.get(2) {
             None => Token::Incomplete,
             Some(b'>') => Token::Other(3),
-            Some(byte) if byte.is_ascii_alphabetic() => match tag(text, 2) {
+            Some(byte) if byte.is_ascii_alphabetic() => match tag(text, 2, scan) {
                 Some((name, len, _)) => Token::End { name, len },
                 None => Token::Incomplete,
             },
-            Some(_) => to_close(text),
+            Some(_) => to_close(text, scan),
         },
-        byte if byte.is_ascii_alphabetic() => match tag(text, 1) {
+        byte if byte.is_ascii_alphabetic() => match tag(text, 1, scan) {
             Some((name, len, self_closing)) => Token::Start {
                 name,
                 len,
@@ -427,45 +464,59 @@ fn token(text: &str) -> Token {
 }
 
 /// A token that ends at the first `>`, such as a doctype.
-fn to_close(text: &str) -> Token {
-    text.find('>')
-        .map_or(Token::Incomplete, |end| Token::Other(end + 1))
+fn to_close(text: &str, scan: &mut Scan) -> Token {
+    if let Some(end) = text[scan.at..].find('>') {
+        return Token::Other(scan.at + end + 1);
+    }
+    scan.at = text.len();
+    Token::Incomplete
 }
 
 /// The tag whose name starts at `from`: its name in lower case, its length
 /// up to and including its `>`, and whether it ends with `/>`. `None` when
-/// the text ends first.
+/// the text ends first, with `scan` at its end.
 ///
 /// A quote starts an attribute value only after `=`, as the tokenizer reads
 /// it, and a `>` inside the value does not end the tag.
-fn tag(text: &str, from: usize) -> Option<(String, usize, bool)> {
+fn tag(text: &str, from: usize, scan: &mut Scan) -> Option<(String, usize, bool)> {
     let bytes = text.as_bytes();
-    let mut at = from;
-    while at < bytes.len() && !matches!(bytes[at], b'\t' | b'\n' | b'\x0C' | b' ' | b'/' | b'>') {
-        at += 1;
-    }
-    let name = text[from..at].to_ascii_lowercase();
-    let mut last = 0;
-    while at < bytes.len() {
-        match bytes[at] {
-            b'>' => return Some((name, at + 1, last == b'/')),
-            b'=' => {
-                at += 1;
-                while at < bytes.len() && matches!(bytes[at], b'\t' | b'\n' | b'\x0C' | b' ') {
-                    at += 1;
-                }
-                if let Some(&quote @ (b'"' | b'\'')) = bytes.get(at) {
-                    let close = text[at + 1..].find(char::from(quote))?;
-                    at += close + 2;
-                    last = quote;
-                    continue;
-                }
-                last = b'=';
-                continue;
+    scan.at = scan.at.max(from);
+    while let Some(&byte) = bytes.get(scan.at) {
+        let space = matches!(byte, b'\t' | b'\n' | b'\x0C' | b' ');
+        match scan.part {
+            Part::Name if space || matches!(byte, b'/' | b'>') => {
+                scan.name_end = scan.at;
+                scan.part = Part::Attributes;
             }
-            byte => last = byte,
+            Part::Attributes if byte == b'>' => {
+                let name = text[from..scan.name_end].to_ascii_lowercase();
+                return Some((name, scan.at + 1, scan.last == b'/'));
+            }
+            Part::Attributes => {
+                scan.last = byte;
+                if byte == b'=' {
+                    scan.part = Part::Value;
+                }
+                scan.at += 1;
+            }
+            Part::Value if matches!(byte, b'"' | b'\'') => {
+                scan.part = Part::Quoted(byte);
+                scan.at += 1;
+            }
+            // A byte that is no quote starts a value without one, and is
+            // read again as part of the attributes.
+            Part::Value if !space => scan.part = Part::Attributes,
+            Part::Name | Part::Value => scan.at += 1,
+            Part::Quoted(quote) => {
+                let Some(close) = text[scan.at..].find(char::from(quote)) else {
+                    scan.at = text.len();
+                    return None;
+                };
+                scan.at += close + 1;
+                scan.last = quote;
+                scan.part = Part::Attributes;
+            }
         }
-        at += 1;
     }
     None
 }
@@ -556,4 +607,67 @@ pub(super) fn grouped_with(
         member,
         hooks,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A text read one character at a time leaves what the whole text leaves,
+    /// wherever a tag, a quote, a comment or a script is cut.
+    #[test]
+    fn a_text_read_in_pieces_leaves_what_the_whole_text_leaves() {
+        for text in [
+            "<div class=\"a > b\" id = 'c>' x=y/><p\n>",
+            "<div\na=\n\n\"b\nc>\"\n>d</div\n x='>'>",
+            "<a href==\">\"><b =/><svg><path d=\"/\"/></svg></b>",
+            "<img src=x/><br/><math/><svg /><I></I >",
+            "<!doctype html \n x><?pi \n a?></ a\nb></><!x>",
+            "<!-- a > b --><!--><!---><!-- c --!><!--d",
+            "<script>a<!--<script></script>--></script\n><style>a</b</style>",
+            "a < b <1 <é> <div é=\"é\">é</div>",
+            "<div a=\"b",
+            "<div a=",
+            "<div a",
+            "<di",
+            "</di",
+            "<!d",
+            "<plaintext>a</plaintext><b",
+        ] {
+            let mut whole = Balance::default();
+            whole.feed(text);
+            let mut pieces = Balance::default();
+            let mut buffer = [0; 4];
+            for c in text.chars() {
+                pieces.feed(c.encode_utf8(&mut buffer));
+            }
+            assert_eq!(format!("{pieces:?}"), format!("{whole:?}"), "{text:?}");
+        }
+    }
+
+    /// A tag that goes on for many lines is read once: after each line, the
+    /// next one starts where that line ended, and a quote or a `>` that comes
+    /// later still ends the tag.
+    #[test]
+    fn a_tag_of_many_lines_is_read_once() {
+        for (start, end) in [
+            ("<div", ">"),
+            ("<div a=\"", "\">"),
+            ("<div a=", ">"),
+            ("</div", ">"),
+            ("<!doctype", ">"),
+            ("<?a", ">"),
+        ] {
+            let mut balance = Balance::default();
+            balance.feed(start);
+            for _ in 0..100 {
+                balance.feed("\na");
+                assert_eq!(balance.scan.at, balance.tail.len(), "{start}");
+            }
+            assert_eq!(balance.tail.len(), start.len() + 200, "{start}");
+            balance.feed(end);
+            assert_eq!(balance.tail, "", "{start}");
+            assert_eq!(balance.scan, Scan::default(), "{start}");
+        }
+    }
 }

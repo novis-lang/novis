@@ -18,7 +18,7 @@ callable is the request's child too, and its placeholder is part of its parent's
 
 | route | the page goes out | each output |
 |---|---|---|
-| normal | once every `later` task has ended | replaces its placeholder in one pass over the body |
+| normal | once every `later` task has ended | replaces its placeholder in one pass over the body, and a placeholder inside another one goes away with it |
 | `#[Core\Route(…, slotted: true)]`, or `Core\Response::sendSlotted()` before the main script ends | when the main script ends, placeholders in place | follows in the same response as a `<template for>` fill, in finishing order, with an inline polyfill sent once |
 
 A slotted route sends nothing before the main script ends, and a slotted request that never calls

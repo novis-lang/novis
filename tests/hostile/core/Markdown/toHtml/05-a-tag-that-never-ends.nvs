@@ -1,0 +1,11 @@
+<?nvs
+// Attack: a Markdown text opens an HTML tag and never closes it, and many lines follow.
+// The time to convert it should grow in step with its length, so it should finish quickly.
+
+// 1. The tag has no `>`, so all lines after it are part of the tag. The result is empty.
+string $open = '<div' . Core\Str::repeat("\na", 120000);
+echo 'open tag: ', Core\Str::length(Core\Html::toSource(Core\Markdown::toHtml($open), 'the attack prints the size of the HTML')), " characters\n";
+
+// 2. The tag has a quote that never closes.
+string $quote = '<div title="' . Core\Str::repeat("\na", 120000);
+echo 'open quote: ', Core\Str::length(Core\Html::toSource(Core\Markdown::toHtml($quote), 'the attack prints the size of the HTML')), " characters\n";

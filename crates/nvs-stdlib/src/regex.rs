@@ -1877,16 +1877,17 @@ fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Vec<Piece<'a>> 
             .take(2)
             .take_while(|b| b.is_ascii_digit())
             .count();
-        // The length of the name between `${` and `}`, when there is one.
-        let braced = (after.first() == Some(&b'{'))
-            .then(|| after.iter().skip(1).position(|&b| b == b'}'))
-            .flatten()
-            .filter(|&close| {
-                close > 0
-                    && after[1..=close]
-                        .iter()
-                        .all(|b| b.is_ascii_alphanumeric() || *b == b'_')
-            });
+        // The length of the name between `${` and `}`, when there is one. Only
+        // the name's own characters are read, so a text of many `${` with no
+        // `}` is read once and not once for each of them.
+        let braced = after
+            .strip_prefix(b"{")
+            .map(|name| {
+                name.iter()
+                    .take_while(|b| b.is_ascii_alphanumeric() || **b == b'_')
+                    .count()
+            })
+            .filter(|&len| len > 0 && after.get(len + 1) == Some(&b'}'));
         if after.first() == Some(&b'$') {
             pieces.push(Piece::Text("$"));
             at = dollar + 2;
@@ -3630,6 +3631,20 @@ mod tests {
                 Text(" "),
                 Text("$"),
             ]
+        );
+        // A `${` with no name and `}` right after it is text, and a complete
+        // reference later in the text is still read.
+        let text: String = template("${${}${a b}${é}${name", &names)
+            .into_iter()
+            .map(|piece| match piece {
+                Text(text) => text,
+                Group(_) => "a group",
+            })
+            .collect();
+        assert_eq!(text, "${${}${a b}${é}${name");
+        assert_eq!(
+            template("${a${name}${2}", &names),
+            [Text("$"), Text("{a"), Group(2), Group(2)]
         );
         // `copies` copies of a `matched`-byte match outgrow `memory_limit`
         // about four times.

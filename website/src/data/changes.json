@@ -5,6 +5,24 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Regex::replace"
+      ],
+      "text": "Two kinds of long text are now quick to read. They are Markdown with an HTML tag that never ends, and a replacement text with many unfinished `${`. Before, each could keep a server core busy long after `cpu_time`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Html::later"
+      ],
+      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. A placeholder inside the placeholder of another part no longer stops that other part from being shown."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::sanitize",
         "Core\\Html::attributes",
         "Core\\Markdown::toHtml",

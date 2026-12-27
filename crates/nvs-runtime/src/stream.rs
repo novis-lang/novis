@@ -254,13 +254,14 @@ impl Emit {
     /// # Errors
     ///
     /// The first refusal [`Self::send`] gives. Nothing after it is written.
-    pub fn send_all(&mut self, mut bytes: Vec<u8>) -> Result<(), Box<str>> {
-        while bytes.len() > self.largest_chunk {
-            let rest = bytes.split_off(self.largest_chunk);
-            self.send(bytes)?;
-            bytes = rest;
+    pub fn send_all(&mut self, bytes: Vec<u8>) -> Result<(), Box<str>> {
+        if bytes.len() <= self.largest_chunk {
+            return self.send(bytes);
         }
-        self.send(bytes)
+        for chunk in bytes.chunks(self.largest_chunk.max(1)) {
+            self.send(chunk.to_vec())?;
+        }
+        Ok(())
     }
 
     /// Ends the body: the connection frames whatever it still holds, then the
@@ -880,6 +881,29 @@ mod tests {
         );
         emit.finish();
         assert!(matches!(drain.next_chunk(Waker::noop()), Drained::Ended));
+    }
+
+    /// A long page goes out in chunks of the bound, in order. Each chunk has
+    /// memory for its own bytes alone, and an empty page sends no chunk.
+    #[test]
+    fn a_long_page_is_sent_in_chunks_that_each_have_their_own_bytes_alone() {
+        let page: Vec<u8> = (0..=u8::MAX).cycle().take(1050).collect();
+        for (page, chunks) in [(&page[..], 11), (&page[..1000], 10), (&page[..0], 0)] {
+            let (mut emit, drain) = open(Duration::from_secs(5), 100);
+            let consumer = Consumer::holding(Some(drain));
+            let guard = install(consumer);
+            emit.send_all(page.to_vec()).expect("every chunk is taken");
+            drop(guard);
+            let mut taken = consumer.taken.borrow().clone();
+            assert!(consumer.taken.borrow().iter().all(|c| c.capacity() <= 100));
+            if let Some(drain) = consumer.drain.borrow_mut().as_mut()
+                && let Drained::Chunk(last) = drain.next_chunk(Waker::noop())
+            {
+                taken.push(last);
+            }
+            assert_eq!(taken.len(), chunks);
+            assert_eq!(taken.concat(), page);
+        }
     }
 
     #[test]

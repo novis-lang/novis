@@ -1,0 +1,18 @@
+<?nvs
+// Attack: a page has a long text and then many parts that are filled later.
+// The time to fill them should grow in step with the page, so it should finish quickly.
+use Core\Http\Method;
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    // This part is the page.
+    echo Core\Str::repeat('a <b ', 400000);
+    uint $i = 0;
+    while ($i < 100) {
+        echo Core\Html::later(fn(): Core\Html\Markup => html`<i>x</i>`);
+        $i = $i + 1;
+    }
+} else {
+    // 1. Each of the 100 parts has 8 characters. The escaped text before them has 3.2 million characters.
+    var $page = Core\Test::request(Method::Get, '/');
+    echo 'status ', $page->status(), ', ', Core\Str::length($page->body()), " characters\n";
+}
