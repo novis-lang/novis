@@ -50,6 +50,7 @@ use super::{
     ENTRIES_SEARCH_AT, ENTRIES_TOTAL_AT, ENTRY, ENTRY_ATTRIBUTES_AT, ENTRY_DN_AT, ENTRY_NAME,
     FILTER, FILTER_BER_AT, READ, SEARCH, Step,
 };
+use crate::http::{copy_of, text_copy_of};
 use crate::registry::CoreClass;
 
 /// `Ldap\Entries::iterate`'s symbol, which the dispatch roster names.
@@ -106,25 +107,24 @@ fn not_an_attribute(member: &str, name: &str) -> Fault {
 
 /// The `select` option: the attribute names an entry carries, each checked.
 /// `null` and an empty list both return every attribute a user can read.
-fn selected(value: &Value, member: &str) -> Result<Vec<String>, Fault> {
+pub(super) fn selected(value: &Value, member: &str) -> Result<Vec<String>, Fault> {
     let Some(array) = value.array_ptr() else {
         return Ok(Vec::new());
     };
     let names = crate::arr::borrowed(array);
-    let mut out = Vec::with_capacity(names.count());
+    let mut out = super::list_for(names.count(), member)?;
     let mut at = names.next_slot(0);
     while let Some(slot) = at {
-        let name = names
-            .value_at(slot)
-            .and_then(|value| value.as_text().map(str::to_owned))
-            .ok_or_else(|| {
-                // Unreachable from source: `select` is an `array<string>`.
-                Fault::fatal(format!("{member} expected a `string` in `select`"))
-            })?;
-        if !nvs_ldap::is_attribute_description(&name) {
-            return Err(not_an_attribute(member, &name));
+        let value = names.value_at(slot).unwrap_or_else(Value::null);
+        let name = value.as_text().ok_or_else(|| {
+            // Unreachable from source: `select` is an `array<string>`.
+            Fault::fatal(format!("{member} expected a `string` in `select`"))
+        })?;
+        if !nvs_ldap::is_attribute_description(name) {
+            return Err(not_an_attribute(member, name));
         }
-        out.push(name);
+        // Many entries may share one long name, so the array bounds nothing.
+        out.push(text_copy_of(name, member)?);
         at = names.next_slot(slot + 1);
     }
     // AD computes lockout and an expired password and returns them only
@@ -141,6 +141,13 @@ fn selected(value: &Value, member: &str) -> Result<Vec<String>, Fault> {
         }
     }
     Ok(out)
+}
+
+/// The names in `select` as a request borrows them.
+fn borrowed_names<'a>(select: &'a [String], member: &str) -> Result<Vec<&'a str>, Fault> {
+    let mut names = super::list_for(select.len(), member)?;
+    names.extend(select.iter().map(String::as_str));
+    Ok(names)
 }
 
 /// An `Ldap\Entry` over `entry`.
@@ -293,11 +300,12 @@ fn part_arg<'a>(value: &'a Value, member: &str) -> Result<&'a [u8], Fault> {
     Ok(part)
 }
 
-/// The BER a `Ldap\Filter` argument carries.
+/// A copy of the BER a `Ldap\Filter` argument carries, once the request can
+/// afford it: many arguments of `all` may be one filter.
 fn ber_of(value: Value, member: &str) -> Result<Vec<u8>, Fault> {
     let receiver = crate::instance::receiver(value, &FILTER, member)?;
     let ber = crate::instance::slot(receiver, FILTER_BER_AT);
-    Ok(ber.as_bytes().unwrap_or_default().to_vec())
+    copy_of(ber.as_bytes().unwrap_or_default(), member)
 }
 
 /// The filters `all` or `any` was given, at least one.
@@ -309,7 +317,7 @@ fn filters_arg(value: &Value, member: &str) -> Result<Vec<nvs_ldap::Filter>, Fau
         )));
     };
     let filters = crate::arr::borrowed(array);
-    let mut out = Vec::with_capacity(filters.count());
+    let mut out = super::list_for(filters.count(), member)?;
     let mut at = filters.next_slot(0);
     while let Some(slot) = at {
         let filter = filters.value_at(slot).unwrap_or_else(Value::null);
@@ -460,7 +468,7 @@ nvs_runtime::nvs_helper! {
         let base = base_arg(ctx, key, args[2], SEARCH)?;
         let scope = scope_of(&args[3])?;
         let select = selected(&args[4], SEARCH)?;
-        let mut attributes: Vec<&str> = select.iter().map(String::as_str).collect();
+        let mut attributes = borrowed_names(&select, SEARCH)?;
         let show_deleted = args[11].as_bool() == Some(true);
         if show_deleted
             && !attributes.is_empty()
@@ -516,7 +524,7 @@ nvs_runtime::nvs_helper! {
         let filter = nvs_ldap::Filter::Encoded(ber_of(args[1], "searchChanges")?);
         let base = base_arg(ctx, key, args[2], CHANGES)?;
         let select = selected(&args[3], CHANGES)?;
-        let attributes: Vec<&str> = select.iter().map(String::as_str).collect();
+        let attributes = borrowed_names(&select, CHANGES)?;
         let cookie = args[4].as_bytes().unwrap_or_default();
         let request = nvs_ldap::SearchRequest {
             base: &base,
@@ -558,7 +566,7 @@ nvs_runtime::nvs_helper! {
             Fault::fatal(format!("{READ} expected a `Dn` or a `string`"))
         })?;
         let select = selected(&args[2], READ)?;
-        let attributes: Vec<&str> = select.iter().map(String::as_str).collect();
+        let attributes = borrowed_names(&select, READ)?;
         let entry = super::traced(ctx, key, READ, |ctx| super::read(ctx, key, &dn, &attributes))?;
         Ok(entry.map_or_else(Value::null, entry_value))
     }
@@ -773,14 +781,17 @@ fn compared(
 ) -> Result<Value, Fault> {
     let attribute = attribute_arg(&args[0], member)?;
     let value = value_arg(&args[1], member)?;
-    Ok(filter_value(&make(attribute.to_owned(), value.to_vec())))
+    Ok(filter_value(&make(
+        text_copy_of(attribute, member)?,
+        copy_of(value, member)?,
+    )))
 }
 
 /// A substring filter on the attribute in `args[0]` whose one part, the value
 /// in `args[1]`, `place` puts at the start, in the middle or at the end.
 fn substring(args: &[Value], member: &str, place: Place) -> Result<Value, Fault> {
-    let attribute = attribute_arg(&args[0], member)?.to_owned();
-    let part = part_arg(&args[1], member)?.to_vec();
+    let attribute = text_copy_of(attribute_arg(&args[0], member)?, member)?;
+    let part = copy_of(part_arg(&args[1], member)?, member)?;
     let filter = match place {
         Place::Start => nvs_ldap::Filter::Substrings {
             attribute,

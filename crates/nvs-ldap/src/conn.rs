@@ -623,6 +623,10 @@ impl Connection {
     }
 
     fn send(&mut self, bytes: &[u8], operation: &str) -> Result<(), Error> {
+        // What a refused encoding is. Nothing was sent, so the server waits for nothing.
+        if bytes.is_empty() {
+            return Err(beyond_memory(operation));
+        }
         self.wire
             .write_all(bytes)
             .and_then(|()| self.wire.flush())
@@ -637,10 +641,11 @@ impl Connection {
         operation: &str,
     ) -> Result<Incoming, Error> {
         let id = self.take_id();
+        let message = affordable_message(id, op, controls, operation)?;
         // Before the send: one that fails can leave a part of the message on the wire, and the
         // server would read the next request on this connection as the rest of it.
         self.settled = false;
-        self.send(&proto::message(id, op, controls), operation)?;
+        self.send(&message, operation)?;
         let answer = self.receive(id, operation)?;
         self.settled = true;
         Ok(answer)
@@ -652,6 +657,22 @@ impl Connection {
     fn receive(&mut self, id: i32, operation: &str) -> Result<Incoming, Error> {
         answer_to(&mut self.wire, &mut self.inbox, id, operation)
     }
+}
+
+/// The message with `op` as its operation, or the memory error where the request was refused the
+/// memory for a part of it. A refused part is left out of what was encoded, so such a message says
+/// something the program did not write, and it is never sent.
+fn affordable_message(
+    id: i32,
+    op: &[u8],
+    controls: &[Control],
+    operation: &str,
+) -> Result<Vec<u8>, Error> {
+    let message = proto::message(id, op, controls);
+    if op.is_empty() || message.is_empty() || nvs_runtime::budget::refused() {
+        return Err(beyond_memory(operation));
+    }
+    Ok(message)
 }
 
 /// Reads the next message from `wire` that answers request `id`, with `inbox`
@@ -774,13 +795,13 @@ fn unexpected(operation: &str) -> Error {
     )
 }
 
-/// What a read stops with once the request cannot afford what it would hold.
+/// What a read or a send stops with once the request cannot afford what it would hold.
 /// The breach is already recorded, so the request ends at its next poll with
 /// the memory `FATAL`, and no program sees this error.
 pub(crate) fn beyond_memory(operation: &str) -> Error {
     Error::new(
         Kind::SizeLimitExceeded,
-        format!("{operation}: the answer is larger than the request's memory limit"),
+        format!("{operation}: a message is larger than the request's memory limit"),
     )
 }
 
@@ -1030,9 +1051,10 @@ impl Cursor {
             Mode::Window => {}
             Mode::Sync => controls.push(Control::dir_sync(&self.cookie)),
         }
+        let message = affordable_message(id, &self.op, &controls, "the search")?;
         // Before the send, for the reason `Connection::request` gives.
         connection.settled = false;
-        connection.send(&proto::message(id, &self.op, &controls), "the search")?;
+        connection.send(&message, "the search")?;
         loop {
             let incoming = connection.receive(id, "the search")?;
             // The answer ends with its `SearchDone`, whatever result that has.
@@ -1236,6 +1258,71 @@ mod tests {
             .start(&mut connection)
             .expect_err("the socket takes nothing");
         assert!(!connection.is_settled());
+    }
+
+    /// A connection to a server that never reads, and the server's end.
+    fn open() -> (Connection, std::net::TcpStream) {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let tcp = NvsTcp::connect(listener.local_addr().unwrap()).unwrap();
+        let (server, _) = listener.accept().unwrap();
+        let mut connection = Connection {
+            wire: Wire::Plain(tcp),
+            inbox: Vec::new(),
+            next_id: 1,
+            cleartext_allowed: true,
+            read_only: false,
+            settled: true,
+            paging: 0,
+        };
+        connection.set_deadline(Some(Instant::now() + std::time::Duration::from_millis(200)));
+        (connection, server)
+    }
+
+    /// A message the request cannot afford is not sent, not even in part, so
+    /// the connection is still settled.
+    #[test]
+    fn a_message_past_the_memory_limit_sends_no_byte() {
+        const CEILING: usize = 1 << 20;
+        type Send<'s> = &'s mut dyn FnMut(&mut Connection) -> Result<(), Error>;
+        let long = proto::Filter::Equal("cn".to_owned(), vec![b'a'; 4 << 20]);
+        let op = long.to_ber();
+        let mut cursor = Cursor::new(&SearchRequest {
+            base: "DC=example,DC=test",
+            scope: proto::Scope::Subtree,
+            filter: &long,
+            attributes: &[],
+            page_size: 1,
+            size_limit: 0,
+            time_limit: 0,
+            sort: None,
+            window: None,
+            show_deleted: false,
+        });
+        let mut sends: [(&str, Send<'_>); 3] = [
+            ("a request", &mut |connection| {
+                connection.request(&op, &[], "the write").map(drop)
+            }),
+            // What an operation refused while it was encoded comes out as.
+            ("an empty operation", &mut |connection| {
+                connection.request(&[], &[], "the write").map(drop)
+            }),
+            ("a search", &mut |connection| cursor.start(connection)),
+        ];
+        for (name, send) in &mut sends {
+            let (mut connection, mut server) = open();
+            let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Buffer(Vec::new()));
+            ctx.set_memory_limit(CEILING);
+            let error = send(&mut connection).expect_err("nothing answers");
+            let settled = connection.is_settled();
+            drop(ctx);
+            drop(connection);
+            let mut sent = Vec::new();
+            // A reset ends the read as well, with what arrived before it.
+            let _ = server.read_to_end(&mut sent);
+            assert_eq!(sent.len(), 0, "{name}");
+            assert_eq!(error.kind(), Kind::SizeLimitExceeded, "{name}: {error}");
+            assert!(settled, "{name}");
+        }
     }
 
     #[test]

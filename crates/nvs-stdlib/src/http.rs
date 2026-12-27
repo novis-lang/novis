@@ -3751,7 +3751,7 @@ fn body_of(ctx: &mut Ctx, args: &[Value], member: &str) -> Result<Option<transpo
 /// # Errors
 ///
 /// [`crate::regex::grow_bytes`]'s.
-fn copy_of(octets: &[u8], member: &str) -> Result<Vec<u8>, Fault> {
+pub(crate) fn copy_of(octets: &[u8], member: &str) -> Result<Vec<u8>, Fault> {
     let mut copy = Vec::new();
     crate::regex::grow_bytes(&mut copy, octets.len(), member)?;
     copy.extend_from_slice(octets);
@@ -3763,7 +3763,7 @@ fn copy_of(octets: &[u8], member: &str) -> Result<Vec<u8>, Fault> {
 /// # Errors
 ///
 /// [`crate::regex::grow`]'s.
-fn text_copy_of(text: &str, member: &str) -> Result<String, Fault> {
+pub(crate) fn text_copy_of(text: &str, member: &str) -> Result<String, Fault> {
     let mut copy = String::new();
     crate::regex::grow(&mut copy, text.len(), member)?;
     copy.push_str(text);

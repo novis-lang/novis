@@ -13,6 +13,7 @@
 
 use std::fmt;
 
+use crate::afford::{self, Text};
 use crate::ber::{self, Reader, Writer, tag};
 use crate::conn::beyond_memory;
 use crate::error::{Error, Kind};
@@ -195,6 +196,9 @@ impl Filter {
         }
         let mut todo = vec![Step::Write(self)];
         while let Some(step) = todo.pop() {
+            if out.refused() {
+                return;
+            }
             let (tag, children) = match step {
                 Step::Close(tag, start) => {
                     out.close(tag, start);
@@ -208,6 +212,9 @@ impl Filter {
                     continue;
                 }
             };
+            if !afford::grow(&mut todo, children.len() + 1) {
+                return out.refuse();
+            }
             todo.push(Step::Close(tag, out.open()));
             todo.extend(children.iter().rev().map(Step::Write));
         }
@@ -263,7 +270,8 @@ impl Filter {
         }
     }
 
-    /// The filter's BER encoding, as [`Filter::Encoded`] keeps it.
+    /// The filter's BER encoding, as [`Filter::Encoded`] keeps it, or no
+    /// bytes where the request's memory limit has no room for it.
     #[must_use]
     pub fn to_ber(&self) -> Vec<u8> {
         let mut out = Writer::new();
@@ -276,7 +284,9 @@ impl Filter {
     ///
     /// # Errors
     ///
-    /// [`Kind::Protocol`] for bytes that are not exactly one filter element.
+    /// [`Kind::Protocol`] for bytes that are not exactly one filter element,
+    /// and [`Kind::SizeLimitExceeded`] for a tree larger than the request's
+    /// memory limit.
     pub fn from_ber(bytes: &[u8]) -> Result<Self, Error> {
         let mut reader = Reader::new(bytes);
         let filter = Self::from_element(reader.element()?)?;
@@ -351,7 +361,7 @@ impl Filter {
                     return done.ok_or_else(|| bad_filter("no filter"));
                 };
                 if let Some(filter) = done.take() {
-                    top.read.push(filter);
+                    push(&mut top.read, filter)?;
                 }
                 if !top.children.is_empty() {
                     break top.children.element()?;
@@ -375,8 +385,8 @@ impl Filter {
     fn from_item(element: ber::Tlv<'_>) -> Result<Self, Error> {
         let pair = |body: &[u8]| -> Result<(String, Vec<u8>), Error> {
             let mut ava = Reader::new(body);
-            let attribute = text(ava.expect(tag::OCTET_STRING)?)?;
-            let value = ava.expect(tag::OCTET_STRING)?.to_vec();
+            let attribute = copied_text(ava.expect(tag::OCTET_STRING)?)?;
+            let value = copied(ava.expect(tag::OCTET_STRING)?)?;
             Ok((attribute, value))
         };
         let body = element.body;
@@ -384,15 +394,15 @@ impl Filter {
             0xa3 => pair(body).map(|(a, v)| Self::Equal(a, v))?,
             0xa4 => {
                 let mut sub = Reader::new(body);
-                let attribute = text(sub.expect(tag::OCTET_STRING)?)?;
+                let attribute = copied_text(sub.expect(tag::OCTET_STRING)?)?;
                 let mut parts = Reader::new(sub.expect(tag::SEQUENCE)?);
                 let (mut initial, mut any, mut last) = (None, Vec::new(), None);
                 while !parts.is_empty() {
                     let part = parts.element()?;
                     match part.tag {
-                        0x80 => initial = Some(part.body.to_vec()),
-                        0x81 => any.push(part.body.to_vec()),
-                        0x82 => last = Some(part.body.to_vec()),
+                        0x80 => initial = Some(copied(part.body)?),
+                        0x81 => push(&mut any, copied(part.body)?)?,
+                        0x82 => last = Some(copied(part.body)?),
                         _ => return Err(bad_filter("a substring part with an unknown tag")),
                     }
                 }
@@ -405,13 +415,13 @@ impl Filter {
             }
             0xa5 => pair(body).map(|(a, v)| Self::GreaterOrEqual(a, v))?,
             0xa6 => pair(body).map(|(a, v)| Self::LessOrEqual(a, v))?,
-            0x87 => Self::Present(text(body)?),
+            0x87 => Self::Present(copied_text(body)?),
             0xa8 => pair(body).map(|(a, v)| Self::Approx(a, v))?,
             0xa9 => {
                 let mut ext = Reader::new(body);
-                let rule = ext.optional(0x81)?.map(text).transpose()?;
-                let attribute = ext.optional(0x82)?.map(text).transpose()?;
-                let value = ext.expect(0x83)?.to_vec();
+                let rule = ext.optional(0x81)?.map(copied_text).transpose()?;
+                let attribute = ext.optional(0x82)?.map(copied_text).transpose()?;
+                let value = copied(ext.expect(0x83)?)?;
                 let dn_attributes = ext.optional(0x84)?.map(ber::boolean).transpose()?;
                 Self::Extensible {
                     rule,
@@ -427,12 +437,13 @@ impl Filter {
     /// The filter in RFC 4515's text form, such as `(&(objectClass=user)(cn=a\2a))`.
     /// A value's `*`, `(`, `)`, `\`, control characters and bytes that are not
     /// UTF-8 are written as `\` and two hex digits, so the text is one line and
-    /// reads back as the same filter.
+    /// reads back as the same filter. The text is empty where the request's
+    /// memory limit has no room for it.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut out = String::new();
+        let mut out = Text::default();
         self.write_text(&mut out);
-        out
+        out.into_string()
     }
 
     /// The filter RFC 4515's text form writes, the way [`Filter::to_text`]
@@ -442,7 +453,8 @@ impl Filter {
     ///
     /// # Errors
     ///
-    /// A [`TextError`] naming the character the text stops being a filter at.
+    /// A [`TextError`] naming the character the text stops being a filter at,
+    /// or the one the request's memory limit stopped the read at.
     pub fn parse(text: &str) -> Result<Self, TextError> {
         let mut parser = TextParser { text, at: 0 };
         let filter = parser.filter()?;
@@ -454,9 +466,12 @@ impl Filter {
 
     /// Writes the text depth first, with what is left to write on `todo`: a
     /// filter, or the `)` that ends an `and`, `or` or `not`.
-    fn write_text(&self, out: &mut String) {
+    fn write_text(&self, out: &mut Text) {
         let mut todo = vec![Some(self)];
         while let Some(step) = todo.pop() {
+            if out.refused() {
+                return;
+            }
             let (open, children) = match step {
                 None => {
                     out.push(')');
@@ -471,6 +486,9 @@ impl Filter {
                 }
             };
             out.push_str(open);
+            if !afford::grow(&mut todo, children.len() + 1) {
+                return out.refuse();
+            }
             todo.push(None);
             todo.extend(children.iter().rev().map(Some));
         }
@@ -478,7 +496,7 @@ impl Filter {
 
     /// Writes the text of one filter that is not an `and`, `or` or `not`.
     /// Those are [`Filter::write_text`]'s, which is where this sends them.
-    fn write_item(&self, out: &mut String) {
+    fn write_item(&self, out: &mut Text) {
         match self {
             Self::And(_) | Self::Or(_) | Self::Not(_) => self.write_text(out),
             Self::Equal(attribute, value) => text_assertion(out, attribute, "=", value),
@@ -648,7 +666,7 @@ impl<'a> TextParser<'a> {
                 None => return Ok(Some(done)),
                 Some(OpenText::Not) => done = Filter::Not(Box::new(done)),
                 Some(OpenText::List(make, mut all)) => {
-                    all.push(done);
+                    self.push(&mut all, done)?;
                     if self.peek() == Some(b'(') {
                         open.push(OpenText::List(make, all));
                         return Ok(None);
@@ -657,6 +675,15 @@ impl<'a> TextParser<'a> {
                 }
             }
         }
+    }
+
+    /// Adds `item` to `list`, once the request can afford the room.
+    fn push<T>(&self, list: &mut Vec<T>, item: T) -> Result<(), TextError> {
+        if !afford::grow(list, 1) {
+            return Err(self.error(afford::TOO_LARGE));
+        }
+        list.push(item);
+        Ok(())
     }
 
     /// Everything up to the next character that ends a name.
@@ -673,10 +700,15 @@ impl<'a> TextParser<'a> {
 
     fn attribute(&self, at: usize, name: &str) -> Result<String, TextError> {
         if is_attribute_description(name) {
-            Ok(name.to_owned())
+            self.copied(name)
         } else {
             Err(self.error_at(at, "this is not an attribute name"))
         }
+    }
+
+    /// A copy of `name`, once the request can afford it.
+    fn copied(&self, name: &str) -> Result<String, TextError> {
+        afford::text(name).ok_or_else(|| self.error(afford::TOO_LARGE))
     }
 
     /// `item = simple / present / substring / extensible`.
@@ -717,7 +749,8 @@ impl<'a> TextParser<'a> {
                 return Err(self.error("two `*` have nothing between them"));
             }
             self.at += 1;
-            parts.push(self.value()?);
+            let part = self.value()?;
+            self.push(&mut parts, part)?;
         }
         if parts.len() == 1 {
             return Ok(Filter::Equal(attribute, parts.remove(0)));
@@ -750,7 +783,7 @@ impl<'a> TextParser<'a> {
             if word.eq_ignore_ascii_case("dn") && !dn_attributes && rule.is_none() {
                 dn_attributes = true;
             } else if rule.is_none() && !word.contains(';') && is_attribute_description(word) {
-                rule = Some(word.to_owned());
+                rule = Some(self.copied(word)?);
             } else {
                 return Err(self.error_at(start, "this is not `dn` or a matching rule"));
             }
@@ -792,11 +825,11 @@ impl<'a> TextParser<'a> {
                     let Some(byte) = hex else {
                         return Err(self.error("a `\\` in a value is followed by two hex digits"));
                     };
-                    out.push(byte);
+                    self.push(&mut out, byte)?;
                     self.at += 3;
                 }
                 Some(byte) => {
-                    out.push(byte);
+                    self.push(&mut out, byte)?;
                     self.at += 1;
                 }
             }
@@ -811,7 +844,20 @@ fn bad_filter(what: &str) -> Error {
     )
 }
 
-fn text_assertion(out: &mut String, attribute: &str, operator: &str, value: &[u8]) {
+/// A copy of a part of a filter's encoding, once the request can afford it.
+fn copied(body: &[u8]) -> Result<Vec<u8>, Error> {
+    afford::bytes(body).ok_or_else(|| beyond_memory("the filter"))
+}
+
+/// [`copied`] for a part that is text.
+fn copied_text(body: &[u8]) -> Result<String, Error> {
+    if !nvs_runtime::budget::affords(body.len()) {
+        return Err(beyond_memory("the filter"));
+    }
+    text(body)
+}
+
+fn text_assertion(out: &mut Text, attribute: &str, operator: &str, value: &[u8]) {
     out.push('(');
     out.push_str(attribute);
     out.push_str(operator);
@@ -822,7 +868,7 @@ fn text_assertion(out: &mut String, attribute: &str, operator: &str, value: &[u8
 /// `value` as RFC 4515 § 3 writes an assertion value: UTF-8 as it is, and
 /// every byte that would end or open a filter, every control character and
 /// every byte that is not UTF-8 as `\` and two hex digits.
-fn escaped(out: &mut String, value: &[u8]) {
+fn escaped(out: &mut Text, value: &[u8]) {
     use std::fmt::Write as _;
     for chunk in value.utf8_chunks() {
         for c in chunk.valid().chars() {
@@ -1043,7 +1089,9 @@ pub struct Window {
     pub count: u32,
 }
 
-/// An `LDAPMessage` with `op` as its operation, already encoded.
+/// An `LDAPMessage` with `op` as its operation, already encoded. No bytes
+/// where the request's memory limit has no room for it, as for every request
+/// this module encodes.
 #[must_use]
 pub fn message(id: i32, op: &[u8], controls: &[Control]) -> Vec<u8> {
     let mut out = Writer::new();

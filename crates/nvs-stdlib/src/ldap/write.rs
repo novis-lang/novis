@@ -36,6 +36,7 @@ use super::{
     CHANGE_VALUE_AT, CONNECTION, CONNECTION_HANDLE_AT, DN, DN_TEXT_AT, FLAGS_BITS_AT, GROUP_TYPE,
     SID, SID_BYTES_AT, fault_of, held,
 };
+use crate::http::{copy_of, text_copy_of};
 
 /// `Core\Ldap\Connection::add`, as its errors spell it.
 pub const ADD: &str = r"Core\Ldap\Connection::add";
@@ -211,7 +212,7 @@ pub(super) fn encoded(
         return Ok(vec![one_encoded(ctx, key, attribute, value, member)?]);
     };
     let list = crate::arr::borrowed(array);
-    let mut out = Vec::with_capacity(list.count());
+    let mut out = super::list_for(list.count(), member)?;
     let mut at = list.next_slot(0);
     while let Some(slot) = at {
         let element = list.value_at(slot).unwrap_or_else(Value::null);
@@ -223,7 +224,10 @@ pub(super) fn encoded(
             };
             return Err(not_writable(member, attribute, what));
         }
-        out.push(one_encoded(ctx, key, attribute, element, member)?);
+        let one = one_encoded(ctx, key, attribute, element, member)?;
+        // A long value asked before its copy. This counts the many short ones.
+        nvs_runtime::affordable(Some(one.len()), member)?;
+        out.push(one);
         at = list.next_slot(slot + 1);
     }
     Ok(out)
@@ -238,7 +242,7 @@ fn one_encoded(
     member: &str,
 ) -> Result<Vec<u8>, Fault> {
     if let Some(bytes) = value.as_str_bytes().or_else(|| value.as_bytes()) {
-        return Ok(bytes.to_vec());
+        return copy_of(bytes, member);
     }
     match value.tag() {
         Some(Tag::Bool) => {
@@ -314,11 +318,8 @@ fn slot_bytes(
 ) -> Result<Vec<u8>, Fault> {
     let receiver = crate::instance::receiver(value, class, member)?;
     let held = crate::instance::slot(receiver, at);
-    Ok(held
-        .as_str_bytes()
-        .or_else(|| held.as_bytes())
-        .unwrap_or_default()
-        .to_vec())
+    let octets = held.as_str_bytes().or_else(|| held.as_bytes());
+    copy_of(octets.unwrap_or_default(), member)
 }
 
 /// The key of the `Ldap\Connection` receiver in `args[0]`.
@@ -355,7 +356,7 @@ fn attribute_name(value: Value, member: &str) -> Result<String, Fault> {
             ),
         ));
     }
-    Ok(name.to_owned())
+    text_copy_of(name, member)
 }
 
 /// The `Ldap\Change` a static member builds.
@@ -418,7 +419,7 @@ nvs_runtime::nvs_helper! {
             return Err(Fault::fatal(format!("{MODIFY} expected an `array<Change>`")));
         };
         let list = crate::arr::borrowed(array);
-        let mut changes = Vec::with_capacity(list.count());
+        let mut changes = super::list_for(list.count(), MODIFY)?;
         let mut at = list.next_slot(0);
         while let Some(slot) = at {
             let element = list.value_at(slot).unwrap_or_else(Value::null);
@@ -428,10 +429,8 @@ nvs_runtime::nvs_helper! {
                 Some(REMOVE_KIND) => nvs_ldap::ChangeKind::Remove,
                 _ => nvs_ldap::ChangeKind::Replace,
             };
-            let attribute = crate::instance::slot(receiver, CHANGE_ATTRIBUTE_AT)
-                .as_text()
-                .unwrap_or_default()
-                .to_owned();
+            let name = crate::instance::slot(receiver, CHANGE_ATTRIBUTE_AT);
+            let attribute = text_copy_of(name.as_text().unwrap_or_default(), MODIFY)?;
             let value = crate::instance::slot(receiver, CHANGE_VALUE_AT);
             let values = encoded(ctx, key, &attribute, value, MODIFY)?;
             if values.is_empty() && kind == nvs_ldap::ChangeKind::Add {
@@ -462,7 +461,7 @@ nvs_runtime::nvs_helper! {
             return Err(Fault::fatal(format!("{ADD} expected an array of attributes")));
         };
         let map = crate::arr::borrowed(array);
-        let mut attributes = Vec::with_capacity(map.count());
+        let mut attributes = super::list_for(map.count(), ADD)?;
         for name in map.keys() {
             let value = map.get(&name).unwrap_or_else(Value::null);
             #[expect(
@@ -609,7 +608,9 @@ pub(super) fn address(symbol: &str) -> Option<nvs_runtime::Borrowed> {
 mod tests {
     use nvs_runtime::NvsArray;
 
+    use super::super::search;
     use super::*;
+    use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
 
     /// `add` frees the text it makes of each attribute name, also where the
     /// name is refused. A refused name needs no server.
@@ -644,6 +645,95 @@ mod tests {
         assert!(
             kept < isize::try_from(name.len()).expect("a short name"),
             "{ROUNDS} refused calls keep {kept} bytes"
+        );
+    }
+
+    /// A filter, its text, the `select` names and the values of a write ask
+    /// the memory limit before they grow, also where many entries share one
+    /// long item.
+    // covers: Core\Ldap\Filter::all, Core\Ldap\Filter::equals
+    // covers: Core\Ldap\Filter::toString, Core\Ldap\Filter::parse
+    // covers: Core\Ldap\Connection::search, Core\Ldap\Connection::modify
+    // covers: Core\Ldap\Dn::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_filter_and_a_write_stop_at_the_memory_limit() {
+        let made = |helper: nvs_runtime::Helper, args: &[Value]| {
+            let answer = nvs_runtime::call(helper, &mut Ctx::buffered(), args)
+                .expect("the filter is one the member builds");
+            #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+            unsafe {
+                OwnedValue::from_raw(answer)
+            }
+        };
+        let list = |count: usize, item: &OwnedValue| {
+            let mut list = NvsArray::new();
+            for _ in 0..count {
+                list.append(item.clone().into_raw());
+            }
+            OwnedValue::from(list)
+        };
+        let equals = search::nvs_core_ldap_filter_equals::HELPER;
+        let all = search::nvs_core_ldap_filter_all::HELPER;
+        let to_string = search::nvs_core_ldap_filter_to_string::HELPER;
+        let name = OwnedValue::text("cn");
+        let long = OwnedValue::text(&"a".repeat(512 << 10));
+        let stars = OwnedValue::text(&"*".repeat(4 << 20));
+        let present = made(search::nvs_core_ldap_filter_present::HELPER, &[name.get()]);
+        let shared = list(64, &made(equals, &[name.get(), long.get()]));
+        let many = made(all, &[list(1 << 16, &present).get()]);
+        let escaped = made(equals, &[name.get(), stars.get()]);
+        let text = OwnedValue::text(&format!("(&{})", "(a=*)".repeat(1 << 16)));
+        let levels = OwnedValue::text(&["a=b"; 1 << 16].join(","));
+        let texts = list(64, &long);
+        let changes = [nvs_ldap::Change {
+            kind: nvs_ldap::ChangeKind::Replace,
+            attribute: "cn".to_owned(),
+            values: vec![vec![b'a'; 512 << 10]; 16],
+        }];
+        let past = [
+            ("all", most_past_the_limit(all, &[shared.get()])),
+            (
+                "equals",
+                most_past_the_limit(equals, &[name.get(), stars.get()]),
+            ),
+            (
+                "toString of many",
+                most_past_the_limit(to_string, &[many.get()]),
+            ),
+            (
+                "toString of an escaped value",
+                most_past_the_limit(to_string, &[escaped.get()]),
+            ),
+            (
+                "parse",
+                most_past_the_limit(search::nvs_core_ldap_filter_parse::HELPER, &[text.get()]),
+            ),
+            (
+                "Dn::parse",
+                most_past_the_limit(
+                    super::super::dn::nvs_core_ldap_dn_parse::HELPER,
+                    &[levels.get()],
+                ),
+            ),
+            (
+                "select",
+                most_past_the_limit_in(|_| drop(search::selected(&texts.get(), "test"))),
+            ),
+            (
+                "values",
+                most_past_the_limit_in(|ctx| drop(encoded(ctx, 0, "cn", texts.get(), "test"))),
+            ),
+            (
+                "modify request",
+                most_past_the_limit_in(|_| {
+                    drop(nvs_ldap::proto::modify_request("CN=a", &changes));
+                }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
         );
     }
 }

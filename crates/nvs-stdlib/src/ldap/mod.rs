@@ -334,6 +334,16 @@ pub fn fault_of(member: &str, error: &nvs_ldap::Error) -> Fault {
     ldap_error(message, error)
 }
 
+/// An empty list with room for `count` items, once the request can afford it.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s.
+fn list_for<T>(count: usize, member: &str) -> Result<Vec<T>, Fault> {
+    nvs_runtime::affordable(count.checked_mul(size_of::<T>()), member)?;
+    Ok(Vec::with_capacity(count))
+}
+
 /// The `Ldap\LdapError` a refused login becomes, worded for `member`. Every
 /// `InvalidCredentials` has the one message, because AD's diagnostic says
 /// `data 525` for an account that does not exist and `data 52e` for a wrong

@@ -19,6 +19,7 @@
 
 use std::fmt::{self, Write as _};
 
+use crate::afford::{self, Text};
 use crate::proto::{TextError, is_attribute_description};
 
 /// One `attribute=value` pair of an [`Rdn`].
@@ -68,14 +69,15 @@ impl Rdn {
     }
 
     /// The level as RFC 4514 text, every value escaped, as a rename sends it.
+    /// The text is empty where the request's memory limit has no room for it.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut out = String::new();
+        let mut out = Text::default();
         self.write_text(&mut out);
-        out
+        out.into_string()
     }
 
-    fn write_text(&self, out: &mut String) {
+    fn write_text(&self, out: &mut Text) {
         for (j, ava) in self.0.iter().enumerate() {
             if j > 0 {
                 out.push('+');
@@ -175,17 +177,18 @@ impl Dn {
             .all(|(mine, theirs)| mine.same(theirs))
     }
 
-    /// The DN as RFC 4514 text, every value escaped.
+    /// The DN as RFC 4514 text, every value escaped. The text is empty where
+    /// the request's memory limit has no room for it.
     #[must_use]
     pub fn to_text(&self) -> String {
-        let mut out = String::new();
+        let mut out = Text::default();
         for (i, rdn) in self.0.iter().enumerate() {
             if i > 0 {
                 out.push(',');
             }
             rdn.write_text(&mut out);
         }
-        out
+        out.into_string()
     }
 
     /// Whether this DN names the same entry as `other`: every level the same,
@@ -199,7 +202,8 @@ impl Dn {
     ///
     /// # Errors
     ///
-    /// [`TextError`] at the first character that is not part of a DN.
+    /// [`TextError`] at the first character that is not part of a DN, or at
+    /// the one the request's memory limit stopped the read at.
     pub fn parse(text: &str) -> Result<Self, TextError> {
         let mut parser = Parser { text, at: 0 };
         parser.skip_spaces();
@@ -209,7 +213,8 @@ impl Dn {
         let mut rdns = vec![parser.rdn()?];
         while parser.peek() == Some(b',') {
             parser.at += 1;
-            rdns.push(parser.rdn()?);
+            let rdn = parser.rdn()?;
+            parser.push(&mut rdns, rdn)?;
         }
         Ok(Self(rdns))
     }
@@ -222,7 +227,7 @@ fn is_attribute_type(name: &str) -> bool {
 
 /// `value` as RFC 4514 § 2.4 writes it. `=` is escaped too, as Active
 /// Directory writes it, and a control character is written as hex.
-fn escaped(out: &mut String, value: &str) {
+fn escaped(out: &mut Text, value: &str) {
     for (i, c) in value.char_indices() {
         let first = i == 0;
         let last = i + c.len_utf8() == value.len();
@@ -267,6 +272,15 @@ impl Parser<'_> {
         }
     }
 
+    /// Adds `item` to `list`, once the request can afford the room.
+    fn push<T>(&self, list: &mut Vec<T>, item: T) -> Result<(), TextError> {
+        if !afford::grow(list, 1) {
+            return Err(self.error(afford::TOO_LARGE));
+        }
+        list.push(item);
+        Ok(())
+    }
+
     fn skip_spaces(&mut self) {
         while self.peek() == Some(b' ') {
             self.at += 1;
@@ -278,7 +292,8 @@ impl Parser<'_> {
         let mut parts = vec![self.ava()?];
         while self.peek() == Some(b'+') {
             self.at += 1;
-            parts.push(self.ava()?);
+            let ava = self.ava()?;
+            self.push(&mut parts, ava)?;
         }
         Ok(Rdn(parts))
     }
@@ -304,7 +319,7 @@ impl Parser<'_> {
         self.at += 1;
         self.skip_spaces();
         Ok(Ava {
-            attribute: attribute.to_owned(),
+            attribute: afford::text(attribute).ok_or_else(|| self.error(afford::TOO_LARGE))?,
             value: self.value()?,
         })
     }
@@ -329,7 +344,7 @@ impl Parser<'_> {
                         .filter(|hex| hex.bytes().all(|b| b.is_ascii_hexdigit()))
                         .and_then(|hex| u8::from_str_radix(hex, 16).ok());
                     if let Some(byte) = hex {
-                        out.push(byte);
+                        self.push(&mut out, byte)?;
                         self.at += 3;
                     } else if let Some(&special) = bytes.get(self.at + 1).filter(|b| {
                         matches!(
@@ -337,7 +352,7 @@ impl Parser<'_> {
                             b'"' | b'+' | b',' | b';' | b'<' | b'>' | b' ' | b'#' | b'=' | b'\\'
                         )
                     }) {
-                        out.push(special);
+                        self.push(&mut out, special)?;
                         self.at += 2;
                     } else {
                         return Err(self.error(
@@ -352,7 +367,7 @@ impl Parser<'_> {
                 Some(b'>') => return Err(self.error("a `>` in a value is written `\\>`")),
                 Some(0) => return Err(self.error("a NUL byte in a value is written `\\00`")),
                 Some(byte) => {
-                    out.push(byte);
+                    self.push(&mut out, byte)?;
                     self.at += 1;
                     if byte != b' ' {
                         kept = out.len();

@@ -15,6 +15,7 @@
 use nvs_runtime::{Fault, Tag, ThrownClass, Value};
 
 use super::{DN, DN_NAME, DN_TEXT_AT};
+use crate::http::text_copy_of;
 
 /// A `Dn` value over `dn`.
 pub(super) fn dn_value(dn: &nvs_ldap::Dn) -> Value {
@@ -42,11 +43,13 @@ pub(super) fn dn_arg(value: Value, member: &str) -> Result<Option<String>, Fault
         return Ok(None);
     }
     if let Some(text) = value.as_text() {
-        return Ok(Some(text.to_owned()));
+        return text_copy_of(text, member).map(Some);
     }
     let receiver = crate::instance::receiver(value, &DN, member)?;
     let held = crate::instance::slot(receiver, DN_TEXT_AT);
-    Ok(held.as_text().map(str::to_owned))
+    held.as_text()
+        .map(|text| text_copy_of(text, member))
+        .transpose()
 }
 
 /// The `Dn` for the DN text an entry carries. The server wrote that text, so

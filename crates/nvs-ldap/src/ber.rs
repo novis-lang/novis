@@ -17,6 +17,7 @@
 //! None of that runs an async runtime, and all of it is audit surface for the
 //! three hundred lines below.
 
+use crate::afford;
 use crate::error::{Error, Kind};
 
 /// The universal tags LDAP's messages are built from.
@@ -50,10 +51,18 @@ pub const MAX_LENGTH: usize = 64 << 20;
 /// [`Writer::constructed`] writes the body in place and inserts the header
 /// before it afterwards. That moves the body once per nesting level, which is
 /// a few hundred bytes for every request this crate sends.
+///
+/// Each growth asks the request's memory limit first. After a refused one the
+/// writer writes nothing more and [`Writer::into_bytes`] is empty, so no part
+/// of a message can reach the wire.
 #[derive(Debug, Default)]
 pub struct Writer {
     buf: Vec<u8>,
+    refused: bool,
 }
+
+/// The most bytes an element's tag and length take.
+const HEADER_MAX: usize = 2 + size_of::<usize>();
 
 impl Writer {
     /// An empty writer.
@@ -62,14 +71,33 @@ impl Writer {
         Self::default()
     }
 
-    /// The encoded bytes.
+    /// The encoded bytes, or none after a refused growth.
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {
-        self.buf
+        if self.refused { Vec::new() } else { self.buf }
+    }
+
+    /// Ends the writing, for a caller that was refused memory of its own.
+    pub(crate) fn refuse(&mut self) {
+        self.refused = true;
+    }
+
+    /// Whether a growth was refused, so a caller can stop its walk.
+    pub(crate) fn refused(&self) -> bool {
+        self.refused
+    }
+
+    /// Whether `more` bytes may be written, with the room for them made.
+    fn room(&mut self, more: usize) -> bool {
+        self.refused = self.refused || !afford::grow(&mut self.buf, more);
+        !self.refused
     }
 
     /// A primitive element with `body` as its contents.
     pub fn octets(&mut self, tag: u8, body: &[u8]) {
+        if !self.room(body.len().saturating_add(HEADER_MAX)) {
+            return;
+        }
         self.buf.push(tag);
         push_length(&mut self.buf, body.len());
         self.buf.extend_from_slice(body);
@@ -114,6 +142,9 @@ impl Writer {
     /// Ends the constructed element whose body began at `start`, the value
     /// [`Writer::open`] gave: everything written since is its body.
     pub fn close(&mut self, tag: u8, start: usize) {
+        if !self.room(HEADER_MAX) {
+            return;
+        }
         let length = self.buf.len() - start;
         let mut header = vec![tag];
         push_length(&mut header, length);
@@ -122,7 +153,9 @@ impl Writer {
 
     /// Bytes already encoded elsewhere, appended as they are.
     pub fn raw(&mut self, encoded: &[u8]) {
-        self.buf.extend_from_slice(encoded);
+        if self.room(encoded.len()) {
+            self.buf.extend_from_slice(encoded);
+        }
     }
 }
 

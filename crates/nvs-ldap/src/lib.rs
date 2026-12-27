@@ -26,6 +26,7 @@
 //! the address, checks it against the outbound policy and the grants, and
 //! hands [`Connection::open`] an [`Endpoint`] carrying the answers.
 
+mod afford;
 pub mod ber;
 pub mod conn;
 pub mod dn;

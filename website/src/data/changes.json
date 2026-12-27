@@ -5,6 +5,21 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Ldap\\Filter::all",
+        "Core\\Ldap\\Filter::equals",
+        "Core\\Ldap\\Filter::parse",
+        "Core\\Ldap\\Filter::toString",
+        "Core\\Ldap\\Dn::parse",
+        "Core\\Ldap\\Connection::search",
+        "Core\\Ldap\\Connection::modify"
+      ],
+      "text": "LDAP filters, names and writes now stop at the `memory` limit. Before, a filter with a long value from a visitor could make a request use many times its limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Router::url",
         "Core\\Router::urlAbsolute",
         "Core\\Router::urlSigned"
