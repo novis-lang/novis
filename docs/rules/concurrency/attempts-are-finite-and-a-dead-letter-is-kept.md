@@ -2,12 +2,16 @@ A job's attempts are finite with nothing configured, because an unbounded retry 
 wearing a different name. Between attempts the delay grows exponentially, is jittered so a fleet does
 not retry in lockstep, and is capped.
 
-A job that exhausts its attempts **moves** to the dead-letter table, carrying its payload, every
-attempt's error and its timing. Every attempt's error is there because the jobs row accumulates it:
+A job that exhausts its attempts **moves** to the dead-letter table, carrying its payload, the errors
+of its newest 100 failed attempts and its timing. They are there because the jobs row accumulates them:
 an `errors` array on the job itself gains one entry — when the attempt started, the class thrown and
 its message, capped — as each attempt fails, and the move copies the array rather than writing the
-last failure alone. Attempts are finite and an entry is capped, so the array is bounded by
-construction. The cap exists because a thrown message is arbitrary text under the program's control,
+last failure alone. The array keeps the newest 100 entries and each is capped, so it is bounded by
+construction. The attempts alone do not bound it: `maximumAttempts` may be any `uint`, and
+`Core\Queue::retry` starts the attempts again and keeps the array. Each failure writes the whole array
+again in a worker, which has no memory limit. Without the bound, one job that always fails takes more
+memory and time at each attempt. 100 is twenty times the default of `[queue] max_attempts`, so an
+ordinary job loses no error. The cap exists because a thrown message is arbitrary text under the program's control,
 and without it a job row would be a place to store a megabyte; it counts characters and cuts on a
 character boundary, because half a code point is not text a reader can parse. Before the cut, every
 control character, U+2028, U+2029 and `Bidi_Control` character becomes U+FFFD, so a stored message
@@ -66,7 +70,7 @@ or `giveUp: true`, so a reader of a dead job sees why it waited or why it stoppe
 `Core\Queue::status` returns the last entry as a `Core\Queue\AttemptError` beside the job's state, its
 attempts and its next run, all read by one statement over both tables.
 
-**Memory:** a failing job's row grows by one capped entry per failed attempt, at most attempts × (the
+**Memory:** a failing job's row grows by one capped entry per failed attempt, at most 100 × (the
 message cap plus the start time, the class and the hint field), and the dead-letter row carries the
 same array. The hint is one fixed-size field per entry, so the entry stays bounded. Both
 are released when the row is deleted or purged, so the cost is O(in-flight work), never O(jobs run).
@@ -79,5 +83,7 @@ are released when the row is deleted or purged, so the cost is O(in-flight work)
   own `Core\Queue\TryLater` gives any other wait. The same holds for the second a deadlock waits.
 - **An interface any class implements to give a hint.** The queue reads the classes of `Core`
   alone, for the lookup cost above, and a job that wants another wait throws `Core\Queue\TryLater`.
+- **A setting for the number of kept errors.** Few readers need more than 100 errors of one job, and
+  a larger number would only bring the growth back.
 - **Keeping only the last error.** It makes the common failure, a job that failed differently on each
   attempt, unreadable from the row.

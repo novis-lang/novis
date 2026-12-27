@@ -14789,6 +14789,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/queue.rs",
+      "path": "a job that keeps failing keeps a bounded number of errors, which the queue worker reads and writes with no memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/queue.rs::a_job_that_keeps_failing_keeps_its_newest_errors"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/queue.rs",
       "path": "the copies that a member of the queue makes of a payload, a script, a queue, a key and a tag are counted against the memory limit before the first one",
       "state": "guarded",
       "guards": [

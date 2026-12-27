@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push",
+        "Core\\Queue::retry"
+      ],
+      "text": "A job now keeps the errors of its newest 100 failed attempts. Before, it kept every error, also after `Core\\Queue::retry`. So a job that failed many times used more memory and time in the worker at each attempt."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Queue::jobs",
         "Core\\Queue::status"
       ],

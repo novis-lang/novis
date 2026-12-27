@@ -2071,9 +2071,9 @@ fn report(
         };
     };
     let due = millis(due_at);
-    // The array this attempt leaves on the row, which is what makes the dead-letter row that
-    // eventually carries it carry every attempt: the write-back that arms a job again is the only
-    // place an attempt's failure becomes durable, since the next claim may be another worker's.
+    // The array this attempt leaves on the row. A dead-letter row gets its earlier errors from it.
+    // The write-back that arms a job again is the only place an attempt's failure becomes durable,
+    // since the next claim may be another worker's.
     let errors = errors_after(job, held_at, failure);
     match conn.dialect() {
         Dialect::Postgres(postgres) => apply(

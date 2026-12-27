@@ -166,7 +166,7 @@ const JOBS_TABLE: &str = "nvs_jobs";
 /// that pair is the whole of what [`STATUS_POSTGRES`] asks of the table. [`COUNTS_POSTGRES`] reads the `queue`
 /// and the `attempts` the row arrived carrying, which is how a buried job's own attempts are
 /// counted where the row now is instead of being lost between the two tables. What else the row
-/// carries — the payload, every attempt's error and its timing — is decided by [`schema`] and not
+/// carries — the payload, its newest errors and its timing — is decided by [`schema`] and not
 /// by the worker that will write one: a column has to exist before anything can move a row into it,
 /// so the schema is the earlier of the two decisions and the only one there is room for.
 const DEAD_TABLE: &str = "nvs_dead_jobs";
@@ -448,11 +448,11 @@ pub fn token_text(raw: &[u8; TOKEN_BYTES]) -> String {
 ///   entry per failed attempt, carrying when the attempt ran and what it threw — and
 ///   [`dead_errors`] is the one place an entry is appended. [`RETRY_POSTGRES`] writes the grown
 ///   array back beside the count and the dead-letter move copies what is already on the row, so a
-///   job arrives in [`DEAD_TABLE`] carrying every attempt rather than its last. That costs a row
+///   job arrives in [`DEAD_TABLE`] carrying its newest [`ERRORS_KEPT`] errors. That costs a row
 ///   rewritten once per attempt on the table the claim contends over, which is the rule's promise
 ///   being paid for rather than a depth this schema chose; that rule owns it, together with the
-///   bound — attempts are finite and an entry's message is capped at
-///   [`MESSAGE_CAP`], so the column holds at most attempts × that cap. The dead-letter row is
+///   bound — the array keeps [`ERRORS_KEPT`] entries and an entry's message is capped at
+///   [`MESSAGE_CAP`], so the column holds at most the product of the two. The dead-letter row is
 ///   otherwise the job's own columns plus `failed_at`, and has no `state`: a row is `Dead` by being
 ///   in that table, which is exactly what [`STATUS_POSTGRES`]'s second arm asserts by answering the
 ///   ordinal as a literal.
@@ -1446,16 +1446,16 @@ pub const RETRY_SQLSERVER: &str = "update nvs_jobs set state = 0, run_at = cast(
 ///
 /// **The one place an entry is appended**, and both write-backs go through it: [`RETRY_POSTGRES`]
 /// binds the answer onto the row that is being armed again and [`DEAD_LETTER_POSTGRES`] binds it
-/// onto the row leaving [`JOBS_TABLE`], so a job that exhausts its attempts carries every one of
-/// them without either statement knowing how the array is built. `prior` is the column as the claim
-/// answered with it — `None` for a job that has not failed yet.
+/// onto the row leaving [`JOBS_TABLE`], so a job that exhausts its attempts carries their
+/// errors without either statement knowing how the array is built. `prior` is the column as the
+/// claim answered with it — `None` for a job that has not failed yet.
 ///
 /// The entry's shape: `at` is when the attempt started, which is the lease the write-back is keyed
 /// on, so the row says how long that attempt ran for against the `failed_at` beside it, and `class`
 /// and `message` are what the isolate answered with — data rather than an exception object, per
-/// `rule:security/isolate-shares-nothing`. `message` is truncated at [`MESSAGE_CAP`], which is what
-/// bounds the column: a thrown message is arbitrary text under the program's control, and attempts
-/// are finite, so the array is at most attempts × a capped entry.
+/// `rule:security/isolate-shares-nothing`. `message` is truncated at [`MESSAGE_CAP`], and the
+/// array keeps its newest [`ERRORS_KEPT`] entries. The two bound the column: a thrown message is
+/// arbitrary text under the program's control, and a job may fail any number of times.
 ///
 /// **A `prior` that is not an array is replaced rather than parsed around.** Nothing but this
 /// function writes the column, so a value that does not read back as one is a hand edit or
@@ -1495,14 +1495,30 @@ pub fn attempt_errors(
         None => {}
     }
     let entry = serde_json::Value::Object(entry);
+    let entry = entry.to_string();
     // The earlier entries stay the text they are. They are checked and not built again.
-    let earlier = prior
-        .filter(|text| last_entry(text).is_some())
-        .and_then(|text| text.trim_end().strip_suffix(']'));
-    match earlier {
-        Some(earlier) => format!("{earlier},{entry}]"),
-        None => format!("[{entry}]"),
+    let mut earlier = std::collections::VecDeque::with_capacity(ERRORS_KEPT);
+    let read = prior.and_then(|text| {
+        each_entry(text, |one| {
+            if earlier.len() + 1 == ERRORS_KEPT {
+                earlier.pop_front();
+            }
+            earlier.push_back(one.get());
+        })
+    });
+    if read.is_none() {
+        earlier.clear();
     }
+    let room = earlier.iter().map(|one| one.len() + 1).sum::<usize>() + entry.len() + 2;
+    let mut errors = String::with_capacity(room);
+    errors.push('[');
+    for one in earlier {
+        errors.push_str(one);
+        errors.push(',');
+    }
+    errors.push_str(&entry);
+    errors.push(']');
+    errors
 }
 
 /// How much of a thrown message an [`dead_errors`] entry keeps.
@@ -1513,6 +1529,14 @@ pub fn attempt_errors(
 /// the number is the width at which a message still says what went wrong — a stack of
 /// frames or a rendered document does not, and a job row is not where either belongs.
 pub const MESSAGE_CAP: usize = 1_024;
+
+/// How many entries a job's `errors` array keeps, the newest ones.
+///
+/// `maximumAttempts` may be any `uint`, and `Core\Queue::retry` starts the attempts again and keeps
+/// the array. So the attempts alone do not bound it. Each failed attempt writes the whole array
+/// again, in a worker that has no memory limit.
+/// `rule:concurrency/attempts-are-finite-and-a-dead-letter-is-kept` has the reason for the number.
+pub const ERRORS_KEPT: usize = 100;
 
 /// The message an attempt's error keeps: every character [`crate::printable::unprintable`] names
 /// replaced by U+FFFD, then [`MESSAGE_CAP`] applied. It borrows when the message is clean and
@@ -2431,12 +2455,8 @@ pub const SNAPSHOT_DEAD_SQLSERVER: &str = "select top 20 id, script, failed_at, 
 /// `Class: message`. A column that is not that shape is returned as it is.
 #[must_use]
 pub fn last_error(errors: &str) -> String {
-    let newest = serde_json::from_str::<serde_json::Value>(errors)
-        .ok()
-        .and_then(|parsed| match parsed {
-            serde_json::Value::Array(mut entries) => entries.pop(),
-            _ => None,
-        });
+    let newest = last_entry(errors)
+        .and_then(|entry| serde_json::from_str::<serde_json::Value>(entry.get()).ok());
     let Some(serde_json::Value::Object(entry)) = newest else {
         return errors.to_owned();
     };
@@ -4022,8 +4042,8 @@ const STATE_DOC: EnumDoc = EnumDoc {
         CaseDoc {
             name: "Dead",
             desc: "The job used all its attempts and is now in the dead-letter table. The table \
-                   keeps its data and the error of every attempt. Only `purge` and `delete` \
-                   delete it from there.",
+                   keeps its data and the errors of its newest 100 failed attempts. Only \
+                   `purge` and `delete` delete it from there.",
         },
         CaseDoc {
             name: "Cancelled",
@@ -6136,9 +6156,10 @@ impl Spans {
 /// `jobs`' answers at most one row by its key or its aggregate, and [`JOBS_POSTGRES`] carries the
 /// call's `limit`, so no reader here holds more rows than the member asked for.
 ///
-/// **Nothing bounds a row's text**: an `errors` document has one entry per failed attempt. So each
-/// copy off a wire asks the request's memory limit first ([`row_text`]). SQLite's rows arrive as
-/// owned values within that limit, and their texts are moved.
+/// **A row's text may be larger than the limit**: an `errors` document has up to [`ERRORS_KEPT`]
+/// entries, and a call lists many rows. So each copy off a wire asks the request's memory limit
+/// first ([`row_text`]). SQLite's rows arrive as owned values within that limit, and their texts
+/// are moved.
 struct Counted {
     /// The rows' requested columns, empty for a statement that answered no row at all.
     rows: Vec<Read>,
@@ -6843,32 +6864,43 @@ fn instant_of_millis(millis: i64) -> Value {
 /// The text of the last entry of a JSON array, or `None` for an empty array or a text that is not
 /// an array.
 ///
-/// Every earlier entry is checked and skipped as a borrowed slice of `errors`, so no entry but
-/// the last is built. **What it spends:** no allocation per entry. The time still grows with the
-/// array, which is at most `maximumAttempts` entries of at most [`MESSAGE_CAP`] characters each.
+/// No entry but the last is built ([`each_entry`]).
 fn last_entry(errors: &str) -> Option<&serde_json::value::RawValue> {
+    let mut last = None;
+    each_entry(errors, |entry| last = Some(entry))?;
+    last
+}
+
+/// Calls `seen` with the text of each entry of a JSON array, in order, or returns `None` for a text
+/// that is not an array. `seen` may have run for the entries before the fault.
+///
+/// Each entry is checked and borrowed from `errors`. **What it spends:** no allocation. The time
+/// grows with the array, which has at most [`ERRORS_KEPT`] entries of at most [`MESSAGE_CAP`]
+/// characters each.
+fn each_entry<'a>(
+    errors: &'a str,
+    seen: impl FnMut(&'a serde_json::value::RawValue),
+) -> Option<()> {
     use serde::de::{Deserializer as _, SeqAccess, Visitor};
     use serde_json::value::RawValue;
 
-    struct Last;
-    impl<'de> Visitor<'de> for Last {
-        type Value = Option<&'de RawValue>;
+    struct Each<F>(F);
+    impl<'de, F: FnMut(&'de RawValue)> Visitor<'de> for Each<F> {
+        type Value = ();
         fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
             f.write_str("an array")
         }
-        fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
-            let mut last = None;
+        fn visit_seq<A: SeqAccess<'de>>(mut self, mut seq: A) -> Result<(), A::Error> {
             while let Some(entry) = seq.next_element::<&'de RawValue>()? {
-                last = Some(entry);
+                (self.0)(entry);
             }
-            Ok(last)
+            Ok(())
         }
     }
 
     let mut reader = serde_json::Deserializer::from_str(errors);
-    let last = reader.deserialize_seq(Last).ok()?;
-    reader.end().ok()?;
-    last
+    reader.deserialize_seq(Each(seen)).ok()?;
+    reader.end().ok()
 }
 
 /// What a status reads of one entry of the `errors` document. Every other field is skipped, and a
@@ -8236,18 +8268,18 @@ mod tests {
         CLAIM_POSTGRES, CLAIM_SQLITE, CLAIM_SQLSERVER, CLASS, COUNTS_MYSQL, COUNTS_POSTGRES,
         COUNTS_SQLITE, COUNTS_SQLSERVER, DEAD_LETTER_MYSQL, DEAD_LETTER_POSTGRES,
         DEAD_LETTER_SQLSERVER, DEAD_TABLE, DEDUPE_KEY, DEFAULT_PURGE_LIMIT, DELETE_MYSQL,
-        DELETE_POSTGRES, DELETE_SQLITE, Fault, INSERT_MYSQL, INSERT_POSTGRES, INSERT_SQLITE,
-        INSERT_SQLSERVER, JOBS_DEAD_MYSQL, JOBS_DEAD_POSTGRES, JOBS_MYSQL, JOBS_POSTGRES,
-        JOBS_TABLE, MESSAGE_CAP, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES, PURGE_DEAD_SQLITE,
-        PURGE_MYSQL, PURGE_POSTGRES, PURGE_SQLITE, PURGE_STATE_ARG, QUEUES_MYSQL, QUEUES_POSTGRES,
-        QUEUES_SQLITE, QUEUES_SQLSERVER, REQUEUE_POSTGRES, RETRY_CAP_MS, RETRY_MYSQL,
-        RETRY_POSTGRES, RETRY_SQLSERVER, STATE, STATS, STATS_ATTEMPTS_AT, STATS_ATTEMPTS_SLOT,
-        STATS_CLAIMED_AT, STATS_CLAIMED_SLOT, STATS_DEAD_AT, STATS_DEAD_ATTEMPTS_AT,
-        STATS_DEAD_ATTEMPTS_SLOT, STATS_DEAD_SLOT, STATS_NON_TRANSACTIONAL_AT,
-        STATS_NON_TRANSACTIONAL_SLOT, STATS_PENDING_AT, STATS_PENDING_SLOT, STATUS_MYSQL,
-        STATUS_POSTGRES, STATUS_SQLITE, STATUS_SQLSERVER, SUCCEEDED_MYSQL, SUCCEEDED_POSTGRES,
-        SUCCEEDED_SQLSERVER, Selection, Split, ThrownClass, Value, dead_errors, migration,
-        purge_state_of, purge_texts, retry_at,
+        DELETE_POSTGRES, DELETE_SQLITE, ERRORS_KEPT, Fault, INSERT_MYSQL, INSERT_POSTGRES,
+        INSERT_SQLITE, INSERT_SQLSERVER, JOBS_DEAD_MYSQL, JOBS_DEAD_POSTGRES, JOBS_MYSQL,
+        JOBS_POSTGRES, JOBS_TABLE, MESSAGE_CAP, PENDING, PURGE_DEAD_MYSQL, PURGE_DEAD_POSTGRES,
+        PURGE_DEAD_SQLITE, PURGE_MYSQL, PURGE_POSTGRES, PURGE_SQLITE, PURGE_STATE_ARG,
+        QUEUES_MYSQL, QUEUES_POSTGRES, QUEUES_SQLITE, QUEUES_SQLSERVER, REQUEUE_POSTGRES,
+        RETRY_CAP_MS, RETRY_MYSQL, RETRY_POSTGRES, RETRY_SQLSERVER, STATE, STATS,
+        STATS_ATTEMPTS_AT, STATS_ATTEMPTS_SLOT, STATS_CLAIMED_AT, STATS_CLAIMED_SLOT,
+        STATS_DEAD_AT, STATS_DEAD_ATTEMPTS_AT, STATS_DEAD_ATTEMPTS_SLOT, STATS_DEAD_SLOT,
+        STATS_NON_TRANSACTIONAL_AT, STATS_NON_TRANSACTIONAL_SLOT, STATS_PENDING_AT,
+        STATS_PENDING_SLOT, STATUS_MYSQL, STATUS_POSTGRES, STATUS_SQLITE, STATUS_SQLSERVER,
+        SUCCEEDED_MYSQL, SUCCEEDED_POSTGRES, SUCCEEDED_SQLSERVER, Selection, Split, ThrownClass,
+        Value, dead_errors, migration, purge_state_of, purge_texts, retry_at,
     };
     use super::{NAME, PURGE_DOC, PUSH_DOC};
     use crate::registry::{CAPABILITIES, Const, CoreTy};
@@ -8405,6 +8437,33 @@ mod tests {
             serde_json::json!([{"at": 4, "class": "RuntimeError", "message": "kept"}]),
             "a column that does not read back as an array is replaced, so the attempt that just \
              failed is recorded rather than dropped"
+        );
+    }
+
+    /// `Core\Queue::retry` keeps the array and starts the attempts again, so a job may fail any
+    /// number of times.
+    #[test]
+    fn a_job_that_keeps_failing_keeps_its_newest_errors() {
+        let failures = i64::try_from(ERRORS_KEPT).expect("a small count") + 5;
+        // The longest entry: four bytes for each character of the message.
+        let message = "\u{1F600}".repeat(MESSAGE_CAP);
+        let mut errors = None;
+        for at in 1..=failures {
+            errors = Some(dead_errors(errors.as_deref(), at, "RuntimeError", &message));
+        }
+        let errors = errors.expect("the job failed");
+        let kept: Vec<serde_json::Value> =
+            serde_json::from_str(&errors).expect("`dead_errors` writes a JSON array");
+        let starts: Vec<i64> = kept.iter().filter_map(|one| one["at"].as_i64()).collect();
+        assert_eq!(
+            starts,
+            (6..=failures).collect::<Vec<i64>>(),
+            "the newest entries, in the order the attempts ran"
+        );
+        assert!(
+            errors.len() < ERRORS_KEPT * (MESSAGE_CAP * 4 + 128),
+            "{} bytes",
+            errors.len()
         );
     }
 
