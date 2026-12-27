@@ -810,6 +810,8 @@ fn present(text: String) -> Option<String> {
 /// or `auth` the boot would have refused, so a configuration that skipped
 /// [`nvs_config::mail::validate`] still never sends a password in the clear.
 fn endpoint_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Endpoint, Fault> {
+    // The key that [`configured`] asks the configuration for, one at a time.
+    nvs_runtime::affordable(Some(endpoint.len().saturating_mul(3)), member)?;
     nvs_runtime::capability::require(
         ctx,
         nvs_config::Cap::MailSend,

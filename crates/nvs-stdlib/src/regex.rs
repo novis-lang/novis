@@ -1542,7 +1542,8 @@ fn denied(pattern: &str) -> String {
     format!(
         "`{pattern}` needs the backtracking regex engine. `[regex] backtracking` is `deny` \
          in `nvs.toml`. Write the pattern without lookaround, backreferences and possessive \
-         quantifiers."
+         quantifiers.",
+        pattern = nvs_runtime::quoted(pattern)
     )
 }
 

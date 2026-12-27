@@ -1205,12 +1205,15 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     let space = |c: char| matches!(c, ' ' | '\t' | '\n' | '\u{b}' | '\u{c}' | '\r');
                     let word = info.trim_matches(space).split(space).next().unwrap_or("");
                     let language = word.strip_prefix("language-").unwrap_or(word);
-                    let class = format!("language-{language}");
-                    if language_class(&class) {
-                        attributes.push(("class".to_owned(), class));
-                    }
-                    if !language.is_empty() && self.hooks.wants_code() {
-                        self.language = Some(language.to_owned());
+                    // A refusal ends the request where the member returns.
+                    if nvs_runtime::budget::affords(language.len().saturating_mul(4)) {
+                        let class = format!("language-{language}");
+                        if language_class(&class) {
+                            attributes.push(("class".to_owned(), class));
+                        }
+                        if !language.is_empty() && self.hooks.wants_code() {
+                            self.language = Some(language.to_owned());
+                        }
                     }
                 }
                 self.open("code", attributes);
@@ -1293,6 +1296,11 @@ impl<'a, 'h> Renderer<'a, 'h> {
                 // sanitize fixed point.
                 let autolink = matches!(link_type, LinkType::Autolink | LinkType::Email);
                 if autolink && self.links > 1 {
+                    self.open_transparent();
+                    return;
+                }
+                let copied = dest_url.len().saturating_add(title.len());
+                if !nvs_runtime::budget::affords(copied.saturating_mul(3)) {
                     self.open_transparent();
                     return;
                 }
@@ -1383,6 +1391,7 @@ impl<'a, 'h> Renderer<'a, 'h> {
                     text_of(self.top(), &mut text);
                     if let Answer::Value(id) =
                         self.ask(|hooks| hooks.heading(level as usize, &text))
+                        && nvs_runtime::budget::affords(id.len().saturating_mul(3))
                     {
                         let id = format!("md-{id}");
                         if markdown_id(&id) {

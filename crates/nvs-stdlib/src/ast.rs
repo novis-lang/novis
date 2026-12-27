@@ -650,9 +650,17 @@ fn shaped(ctx: &nvs_runtime::Ctx, source: &str) -> Result<Value, Fault> {
     }
     past_ceiling(ctx)?;
     deadline.finish(ctx, "Core\\Ast::parse")?;
-    let parsed = parsed.map_err(|message| {
-        Fault::thrown_as(ThrownClass::Parse, format!("Core\\Ast::parse(): {message}"))
-    })?;
+    let parsed = match parsed {
+        Ok(parsed) => parsed,
+        Err(message) => {
+            // It may quote a word of the source.
+            nvs_runtime::affordable(Some(message.len().saturating_mul(3)), "Core\\Ast::parse")?;
+            return Err(Fault::thrown_as(
+                ThrownClass::Parse,
+                format!("Core\\Ast::parse(): {message}"),
+            ));
+        }
+    };
     let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
     instance_of(
         ctx,

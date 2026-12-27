@@ -735,12 +735,13 @@ fn create_for_download(ctx: &mut Ctx, args: &[Value]) -> Result<Value, Fault> {
         ))
     })?;
     let level = level_of(asked, CREATE_FOR_DOWNLOAD)?;
+    // Two copies: this one, and the one the stream keeps as its `$mustEnd`.
+    nvs_runtime::affordable(Some(name.len().saturating_mul(2)), CREATE_FOR_DOWNLOAD)?;
     let name = name.to_owned();
     // The header goes with the head, so it is declared before the stream opens.
-    ctx.declare_header(
-        "Content-Disposition",
-        &crate::response::content_disposition(&name),
-    );
+    let disposition = crate::response::content_disposition(&name)?;
+    ctx.declare_header("Content-Disposition", &disposition);
+    drop(disposition);
     crate::response::open_stream(
         ctx,
         CREATE_FOR_DOWNLOAD,

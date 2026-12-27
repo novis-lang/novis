@@ -2191,12 +2191,12 @@ nvs_runtime::nvs_helper! {
         };
         let pattern = matched.route().path().to_owned();
 
-        let (tokens, rest) = crate::uri::without_signature(&query);
+        let (token, rest) = crate::uri::without_signature(&query, SIGNED_ROUTE)?;
         // Neither none nor two, for `$uri->verifySignature`'s reason: checking
         // one of two is letting an attacker pick which one gets tried.
-        if tokens.len() != 1 {
+        let Some(token) = token else {
             return Err(unverified());
-        }
+        };
 
         let payload = derived_payload(&pattern, &matched, &rest, MEMBER)?;
         // `confirm` borrows the payload, so this frame still owns the one
@@ -2204,7 +2204,7 @@ nvs_runtime::nvs_helper! {
         // too, which is why the `?` is below the release rather than on the
         // call.
         let confirmed = crate::signature::confirm(
-            tokens[0],
+            token,
             Domain::Route,
             &payload,
             &ring,

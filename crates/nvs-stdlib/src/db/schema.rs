@@ -142,6 +142,9 @@ fn array_node(value: Value, at: &str, depth: usize) -> Result<nvs_db::schema::No
         let element = source
             .value_at(slot)
             .expect("next_slot only names live entries");
+        // The key, and the path with it, whose buffer doubles as it grows.
+        let copied = at.len().saturating_add(key.len()).saturating_mul(4);
+        nvs_runtime::affordable(Some(copied), "Core\\Db\\Schema::fromArray")?;
         let key = String::from_utf8_lossy(&key).into_owned();
         let node = node_of(element, &format!("{at}[\"{key}\"]"), depth + 1)?;
         pairs.push((key, node));

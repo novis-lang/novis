@@ -496,6 +496,7 @@ fn wait_of(settings: &Settings<'_>) -> Duration {
 /// pool's `max` is reached and no slot frees within the block's `timeout`.
 pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
     nvs_runtime::capability::require(ctx, Cap::LdapConnect, Scope::Name(name), CONNECT)?;
+    nvs_runtime::affordable(Some(name.len().saturating_mul(3)), CONNECT)?;
     let memo = format!("ldap:{name}");
     if let Some(key) = ctx.memoized_connection(&memo) {
         return Ok(key);

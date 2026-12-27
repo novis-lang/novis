@@ -1539,10 +1539,10 @@ pub(super) fn unparsed_column(
     Fault::thrown(format!(
         "{named}: the column `{}` is declared `{}` and contains {}, which is not {want}. A SQLite \
          value is read as the type its column declares, and a value that does not parse throws an error",
-        column.name,
+        nvs_runtime::quoted(&column.name),
         // Always present: a column with no declared type describes as
         // `ColumnType::Other`, which never reaches this throw.
-        column.declared.as_deref().unwrap_or("an expression"),
+        nvs_runtime::quoted(column.declared.as_deref().unwrap_or("an expression")),
         sqlite_storage_class(cell)
     ))
 }

@@ -936,7 +936,8 @@ impl<'a> Stored<'a> {
 /// # Errors
 ///
 /// A [`Fault::fatal`] naming the member where a slot holds something the row
-/// above says it cannot, which compiled code cannot produce.
+/// above says it cannot, which compiled code cannot produce, and
+/// [`nvs_runtime::affordable`]'s for the copy.
 fn operand(args: &[Value], at: usize, member: &str) -> Result<BigInt, Fault> {
     let sign = sign_of(args, at, member)?;
     let object = crate::instance::receiver(args[at], &CLASS, member)?;
@@ -947,6 +948,7 @@ fn operand(args: &[Value], at: usize, member: &str) -> Result<BigInt, Fault> {
             "Core\\BigInt::{member} found a non-`bytes` magnitude slot"
         ))
     })?;
+    nvs_runtime::affordable(Some(bytes.len().next_multiple_of(size_of::<u64>())), NAME)?;
     Ok(BigInt::from_bytes_le(
         match sign {
             ..=-1 => Sign::Minus,
@@ -2490,13 +2492,28 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// `value` as the refusal of a conversion names it: its digits, or its width
+/// where it is far outside every scalar. The digits of a wide number take time
+/// and memory that a refusal must not spend, and no poll stops their writing.
+fn shown(value: &BigInt) -> String {
+    const SHOWN_BITS: u64 = 256;
+    let bits = value.bits();
+    if bits <= SHOWN_BITS {
+        value.to_string()
+    } else {
+        format!("a number of {bits} bits")
+    }
+}
+
 nvs_runtime::nvs_helper! {
     /// `$n->toInt(): int`, exactly or not at all.
     fn nvs_core_bigint_to_int(_ctx, args: [1]) {
         let value = operand(args, 0, "toInt")?;
         i64::try_from(&value)
             .map(Value::int)
-            .map_err(|_| refused(format!("Core\\BigInt::toInt(): {value} is outside the `int` range")))
+            .map_err(|_| {
+                refused(format!("Core\\BigInt::toInt(): {} is outside the `int` range", shown(&value)))
+            })
     }
 }
 
@@ -2507,7 +2524,9 @@ nvs_runtime::nvs_helper! {
         let value = operand(args, 0, "toUint")?;
         u64::try_from(&value)
             .map(Value::uint)
-            .map_err(|_| refused(format!("Core\\BigInt::toUint(): {value} is outside the `uint` range")))
+            .map_err(|_| {
+                refused(format!("Core\\BigInt::toUint(): {} is outside the `uint` range", shown(&value)))
+            })
     }
 }
 
@@ -2517,8 +2536,12 @@ nvs_runtime::nvs_helper! {
     /// `decimal` is the exact scalar (`rule:types/decimal`).
     fn nvs_core_bigint_to_decimal(_ctx, args: [1]) {
         let value = operand(args, 0, "toDecimal")?;
-        let outside =
-            || refused(format!("Core\\BigInt::toDecimal(): {value} is wider than a `decimal` holds"));
+        let outside = || {
+            refused(format!(
+                "Core\\BigInt::toDecimal(): {} is wider than a `decimal` holds",
+                shown(&value)
+            ))
+        };
         let magnitude = u128::try_from(value.magnitude()).map_err(|_| outside())?;
         Decimal::new(value.sign() == Sign::Minus, magnitude, 0)
             .map(Value::decimal)
@@ -2611,6 +2634,38 @@ mod tests {
             reason = "a test frame owns exactly the reference it built or was answered with"
         )]
         drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+    }
+
+    /// A number that no scalar can have is refused by its width, because writing its digits
+    /// takes time that nothing stops. The copy of an operand asks the memory limit.
+    // covers: Core\BigInt::toInt, Core\BigInt::toUint, Core\BigInt::toDecimal
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_refused_conversion_of_a_wide_number_writes_no_digits() {
+        let members = [
+            nvs_core_bigint_to_int::HELPER,
+            nvs_core_bigint_to_uint::HELPER,
+            nvs_core_bigint_to_decimal::HELPER,
+        ];
+        let wide = |bytes: usize| {
+            built(&BigInt::from_bytes_le(Sign::Plus, &vec![0xff; bytes])).expect("it is built")
+        };
+        for helper in members {
+            let mut ctx = Ctx::buffered();
+            assert_eq!(
+                call(helper, &mut ctx, &[wide(8 << 10)]).map(released),
+                Err(nvs_runtime::THROWN)
+            );
+            let said = ctx.take_pending().expect("a refusal has a message");
+            assert!(said.len() < 256, "{} bytes of message", said.len());
+            assert!(said.contains("65536 bits"), "{said}");
+        }
+        let held = wide(6 << 20);
+        for helper in members {
+            let most = crate::tests::limit::most_past_the_limit(helper, &[held]);
+            assert!(most < 256 << 10, "{most} bytes past the limit");
+        }
+        released(held);
     }
 
     /// The order read off the stored octets is the order of the numbers, for

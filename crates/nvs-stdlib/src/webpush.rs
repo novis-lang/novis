@@ -665,6 +665,10 @@ fn vapid_token(
     subject: &str,
     member: &str,
 ) -> Result<String, Fault> {
+    // The claims, their JSON, its base64 and the header each have the subject. JSON writes a
+    // control character with six bytes.
+    let copied = subject.len().saturating_add(endpoint.len());
+    nvs_runtime::affordable(Some(copied.saturating_mul(24)), NAME)?;
     let lowered = subject.to_ascii_lowercase();
     let contact = lowered
         .strip_prefix("mailto:")

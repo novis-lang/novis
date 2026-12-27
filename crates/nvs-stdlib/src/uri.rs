@@ -1262,9 +1262,9 @@ const HEX: [u8; 16] = *b"0123456789ABCDEF";
 
 /// `text` percent-encoded under `form`, in one allocation of its exact length.
 ///
-/// It asks no memory limit, so it is for a text that is copied a few times and
-/// no more. A caller whose texts add up asks for [`encoded_len`] and then calls
-/// [`push_encoded`].
+/// It asks no memory limit, so only tests call it. A member asks for
+/// [`encoded_len`] and then calls [`push_encoded`].
+#[cfg(test)]
 pub(crate) fn encode(text: &[u8], form: Form) -> String {
     let mut out = String::with_capacity(encoded_len(text, form));
     push_encoded(&mut out, text, form);
@@ -2017,39 +2017,41 @@ const fn fold_ascii(byte: u8, fold: bool) -> u8 {
 /// resolves it, so folding it away here would answer that `../a` and `a` are
 /// one URI when they are two different references to two different resources.
 ///
-/// A list of surviving segments rather than the RFC's literal two-buffer
-/// transcription, which rescans its output string to find the last segment
-/// written: the input is a request path, so a quadratic pass over it would be
-/// a cost the caller chooses. The two produce the same answer, including on
-/// the two cases a segment list makes easy to get wrong — an **empty interior
-/// segment is kept** (`/a//b` is not `/a/b`), and a **trailing** `.` or `..`
-/// leaves the path ending in `/`, which is RFC 3986 § 5.2.4 steps 2C and 2D appending
-/// an empty segment.
+/// The path is written once, into one buffer of its own length, and a `..`
+/// cuts the last segment off again. The search for that segment's `/` reads
+/// only what it cuts, so the whole pass is linear. A list of the segments
+/// would take 16 bytes for each `/`, and the caller chooses their number.
+///
+/// An **empty interior segment is kept** (`/a//b` is not `/a/b`), and a
+/// **trailing** `.` or `..` leaves the path ending in `/`, which is RFC 3986
+/// § 5.2.4 steps 2C and 2D appending an empty segment.
 fn remove_dot_segments(path: &str) -> String {
-    if !path.starts_with('/') {
+    let Some(mut rest) = path.strip_prefix('/') else {
         return path.to_owned();
-    }
-    // Non-empty for any absolute path: `"/"` splits to `["", ""]`.
-    let segments: Vec<&str> = path.split('/').skip(1).collect();
-    let last = segments.len() - 1;
-    let mut kept: Vec<&str> = Vec::with_capacity(segments.len());
-    for (index, segment) in segments.iter().enumerate() {
-        match *segment {
-            "." => {
-                if index == last {
-                    kept.push("");
-                }
+    };
+    let mut out = String::with_capacity(path.len());
+    loop {
+        let (segment, after) = rest
+            .split_once('/')
+            .map_or((rest, None), |(segment, after)| (segment, Some(after)));
+        match segment {
+            "." => {}
+            ".." => out.truncate(out.rfind('/').unwrap_or(0)),
+            other => {
+                out.push('/');
+                out.push_str(other);
             }
-            ".." => {
-                kept.pop();
-                if index == last {
-                    kept.push("");
+        }
+        match after {
+            Some(after) => rest = after,
+            None => {
+                if matches!(segment, "." | "..") {
+                    out.push('/');
                 }
+                return out;
             }
-            other => kept.push(other),
         }
     }
-    format!("/{}", kept.join("/"))
 }
 
 /// One `Uri`'s seven components under [`normalized`], in the class's own slot
@@ -2075,8 +2077,9 @@ struct Equivalent {
 ///
 /// # Errors
 ///
-/// [`crate::instance::receiver`]'s where the slot does not hold one, and
-/// [`held`]'s where a component slot holds neither a `string` nor `null`.
+/// [`crate::instance::receiver`]'s where the slot does not hold one,
+/// [`held`]'s where a component slot holds neither a `string` nor `null`, and
+/// [`nvs_runtime::affordable`]'s for the copies, of which the path has two.
 ///
 /// Every slot read here is [`crate::instance::slot`]'s **borrow**, so nothing
 /// is retained and nothing needs releasing on either edge — the same treatment
@@ -2084,6 +2087,13 @@ struct Equivalent {
 fn equivalent(args: &[Value], at: usize, member: &str) -> Result<Equivalent, Fault> {
     let object = crate::instance::receiver(args[at], &CLASS, member)?;
     let slots: [Value; 8] = std::array::from_fn(|index| crate::instance::slot(object, index));
+    let copied = slots
+        .iter()
+        .chain(std::iter::once(&slots[PATH_SLOT]))
+        .fold(0_usize, |sum, slot| {
+            sum.saturating_add(crate::str::octets_len(slot))
+        });
+    nvs_runtime::affordable(Some(copied), NAME)?;
     let component = |index: usize, fold: bool| -> Result<Option<String>, Fault> {
         Ok(held(&slots, index, member)?.map(|text| normalized(text, fold)))
     };
@@ -2146,7 +2156,9 @@ fn is_signature_name(written: &str) -> bool {
     base == SIG_NAME.as_bytes()
 }
 
-/// The tokens `query`'s reserved pairs carry, and the query without them.
+/// The token `query`'s one reserved pair carries, and the query without its
+/// reserved pairs. The token is `None` where there is no such pair and where
+/// there are two or more, which both callers refuse alike.
 ///
 /// Splitting on `&` rather than reading the parsed map back, because the map
 /// cannot count: `_sig=a&_sig=b` parses to one entry — the last write wins,
@@ -2161,18 +2173,34 @@ fn is_signature_name(written: &str) -> bool {
 /// having had no normalization at all — carries those characters themselves. A
 /// token written with an escape in it is one that does not authenticate, which
 /// is the caller's one refusal rather than a second reading of the text.
-pub(crate) fn without_signature(query: &str) -> (Vec<&str>, String) {
-    let mut tokens = Vec::new();
-    let mut rest = Vec::new();
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for the copy of the query and of one decoded
+/// name. No list of the pairs is kept, because an entry is 16 times an `&`.
+pub(crate) fn without_signature<'q>(
+    query: &'q str,
+    member: &str,
+) -> Result<(Option<&'q str>, String), Fault> {
+    nvs_runtime::affordable(Some(query.len().saturating_mul(2)), member)?;
+    let mut tokens = 0_usize;
+    let mut token = None;
+    let mut kept = 0_usize;
+    let mut rest = String::with_capacity(query.len());
     for pair in query.split('&') {
         let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
         if is_signature_name(name) {
-            tokens.push(value);
+            tokens += 1;
+            token = Some(value);
         } else {
-            rest.push(pair);
+            if kept > 0 {
+                rest.push('&');
+            }
+            kept += 1;
+            rest.push_str(pair);
         }
     }
-    (tokens, rest.join("&"))
+    Ok((token.filter(|_| tokens == 1), rest))
 }
 
 /// What both signing members take a signature over: [`equivalent`]'s output,
@@ -3281,7 +3309,7 @@ nvs_runtime::nvs_helper! {
         let ring = crate::keyring::borrow(args, 1, SIGN)?;
         let until = crate::signature::until_of(args, 2, MEMBER)?;
         let form = equivalent(args, 0, MEMBER)?;
-        let (_, rest) = without_signature(form.query.as_deref().unwrap_or(""));
+        let (_, rest) = without_signature(form.query.as_deref().unwrap_or(""), NAME)?;
         let payload = payload_of(&form, parse_query(&rest, "Core\\Uri",MEMBER, Values::Octets)?);
 
         // `mint` borrows the payload, so this frame still owns the one
@@ -3330,17 +3358,17 @@ nvs_runtime::nvs_helper! {
 
         let ring = crate::keyring::borrow(args, 1, VERIFY_SIGNATURE)?;
         let form = equivalent(args, 0, MEMBER)?;
-        let (tokens, rest) = without_signature(form.query.as_deref().unwrap_or(""));
+        let (token, rest) = without_signature(form.query.as_deref().unwrap_or(""), NAME)?;
         // Neither none nor two. A URL with two `_sig` parameters is refused
         // rather than checked under either, because picking one is picking
         // which of two answers an attacker gets to try.
-        if tokens.len() != 1 {
+        let Some(token) = token else {
             return Err(unsigned());
-        }
+        };
         let payload = payload_of(&form, parse_query(&rest, "Core\\Uri",MEMBER, Values::Octets)?);
 
         let confirmed = crate::signature::confirm(
-            tokens[0],
+            token,
             Domain::Uri,
             &payload,
             &ring,
@@ -5508,6 +5536,37 @@ mod tests {
         let refusal = ctx.take_pending().map(std::borrow::Cow::into_owned);
         drop(uri);
         answered.map_err(|_| refusal.expect("a refusal leaves its message in the context"))
+    }
+
+    /// The normal form of a URI and the search for its signature keep no list with an entry for
+    /// each `/` or `&`. Such an entry is 16 times its one byte of text.
+    // covers: Core\Uri::compareTo, Core\Uri::verifySignature
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_normal_form_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let slashes = uri_of(&format!("http://h{}", "/".repeat(2 << 20)));
+        let long = uri_of(&format!("http://h/{}", "a".repeat(4 << 20)));
+        let pairs = uri_of(&format!("http://h/?{}", "&".repeat(2 << 20)));
+        let tokens = uri_of(&format!("http://h/?{}", "_sig&".repeat(400 << 10)));
+        let keys = ring();
+        let compare = super::nvs_core_uri_compare_to::HELPER;
+        let verify = super::nvs_core_uri_verify_signature::HELPER;
+        let past = [
+            ("slashes", compare, slashes, slashes),
+            ("a long path", compare, long, long),
+            ("empty pairs", verify, pairs, keys),
+            ("many tokens", verify, tokens, keys),
+        ]
+        .map(|(name, helper, uri, other)| (name, most_past_the_limit(helper, &[uri, other])));
+        for value in [slashes, long, pairs, tokens, keys] {
+            dropped(value);
+        }
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// The token the reserved parameter carries, out of a link this suite

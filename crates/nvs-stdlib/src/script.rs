@@ -996,7 +996,7 @@ pub(crate) fn entry_names_agree(site: &str, names: &[String], map: Value) -> Res
     let unknown: Vec<String> = keys
         .iter()
         .filter(|key| !names.iter().any(|name| name.as_bytes() == key.as_slice()))
-        .map(|key| String::from_utf8_lossy(key).into_owned())
+        .map(|key| nvs_runtime::quoted(&String::from_utf8_lossy(key)).to_string())
         .collect();
     if !unknown.is_empty() {
         return Err(format!(

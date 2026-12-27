@@ -757,8 +757,8 @@ fn handshake(
 fn epsv_port(text: &str) -> Option<u16> {
     let inner = text.split_once('(')?.1.split_once(')')?.0;
     let delimiter = inner.chars().next()?;
-    let fields: Vec<&str> = inner.split(delimiter).collect();
-    fields.get(3)?.parse::<u16>().ok().filter(|port| *port != 0)
+    let port = inner.split(delimiter).nth(3)?;
+    port.parse::<u16>().ok().filter(|port| *port != 0)
 }
 
 /// The port of a `PASV` reply's text: the last two of the six numbers in

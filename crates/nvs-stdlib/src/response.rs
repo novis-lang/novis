@@ -1545,6 +1545,11 @@ nvs_runtime::nvs_helper! {
                 ),
             ));
         }
+        // The list keeps the name twice, and lower-cases it once more on the way.
+        nvs_runtime::affordable(
+            Some(name.len().saturating_mul(3).saturating_add(value.len())),
+            "Core\\Response::setHeader",
+        )?;
         ctx.declare_header(name, value);
         Ok(Value::null())
     }
@@ -1602,6 +1607,7 @@ nvs_runtime::nvs_helper! {
                 ),
             ));
         }
+        nvs_runtime::affordable(Some(url.len()), "Core\\Response::redirect")?;
         ctx.declare_status(status);
         ctx.declare_header(LOCATION_HEADER, url);
         Ok(Value::null())
@@ -1674,10 +1680,22 @@ pub(crate) struct Cookie<'a> {
 }
 
 impl Cookie<'_> {
+    /// At least the bytes [`Self::line`] writes: the parts, and more than the
+    /// attribute names and the longest `Max-Age` take.
+    fn room(&self) -> usize {
+        const ATTRIBUTES: usize = 128;
+        [self.name, self.value, self.path, self.domain.unwrap_or("")]
+            .iter()
+            .fold(ATTRIBUTES, |sum, part| sum.saturating_add(part.len()))
+    }
+
     /// The header line, concatenated with no escape anywhere — which is what
     /// the caller's checks bought.
     pub(crate) fn line(&self) -> String {
-        let mut line = format!("{}={}; Path={}", self.name, self.value, self.path);
+        let mut line = String::with_capacity(self.room());
+        for part in [self.name, "=", self.value, "; Path=", self.path] {
+            line.push_str(part);
+        }
         if let Some(domain) = self.domain {
             line.push_str("; Domain=");
             line.push_str(domain);
@@ -1977,7 +1995,7 @@ nvs_runtime::nvs_helper! {
         // Rendered by [`Cookie::line`], which is the four checks above cashed
         // in: every part is already known to hold no byte that could end the
         // part it is in, so nothing is escaped anywhere.
-        let line = Cookie {
+        let cookie = Cookie {
             name,
             value,
             path,
@@ -1986,8 +2004,10 @@ nvs_runtime::nvs_helper! {
             secure,
             http_only,
             same_site,
-        }
-        .line();
+        };
+        // The line, and the copy the header list keeps.
+        nvs_runtime::affordable(Some(cookie.room().saturating_mul(2)), ADD_COOKIE)?;
+        let line = cookie.line();
         ctx.append_header(SET_COOKIE_HEADER, &line);
         Ok(Value::null())
     }
@@ -2243,6 +2263,13 @@ nvs_runtime::nvs_helper! {
             ));
         }
         let length = stated_length(&args[1])?;
+        // The connection and the context each keep some of these texts.
+        let kept = [&args[0], &args[2], &args[3]]
+            .iter()
+            .fold(0_usize, |sum, value| {
+                sum.saturating_add(crate::str::octets_len(value))
+            });
+        nvs_runtime::affordable(Some(kept.saturating_mul(2)), "Core\\Response::startStream")?;
         let etag = stated_etag(&args[2])?;
         let must_end = stated_label(&args[3])?;
         open_stream(
@@ -2337,19 +2364,29 @@ pub(crate) fn open_stream(
 /// in Novis, and the test `content_disposition_matches_the_workbook_s` holds
 /// the two to the same names. The value is printable ASCII, so a header line
 /// carries it whatever the name is.
-pub(crate) fn content_disposition(name: &str) -> String {
-    let plain: String = name
-        .chars()
-        .map(|c| match c {
-            '"' | '\\' => '_',
-            ' '..='~' => c,
-            _ => '_',
-        })
-        .collect();
-    format!(
-        "attachment; filename=\"{plain}\"; filename*=UTF-8''{}",
-        crate::uri::encode(name.as_bytes(), crate::uri::Form::Component)
-    )
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for the value and the copy of it that the
+/// header list keeps. The value is up to four times the name.
+pub(crate) fn content_disposition(name: &str) -> Result<String, Fault> {
+    const BEFORE: &str = "attachment; filename=\"";
+    const BETWEEN: &str = "\"; filename*=UTF-8''";
+    let form = crate::uri::Form::Component;
+    let room = (BEFORE.len() + BETWEEN.len())
+        .saturating_add(name.len())
+        .saturating_add(crate::uri::encoded_len(name.as_bytes(), form));
+    nvs_runtime::affordable(Some(room.saturating_mul(2)), "Core\\Zip::createForDownload")?;
+    let mut value = String::with_capacity(room);
+    value.push_str(BEFORE);
+    value.extend(name.chars().map(|c| match c {
+        '"' | '\\' => '_',
+        ' '..='~' => c,
+        _ => '_',
+    }));
+    value.push_str(BETWEEN);
+    crate::uri::push_encoded(&mut value, name.as_bytes(), form);
+    Ok(value)
 }
 
 /// `Core\Response::startStream`'s `$mustEnd`, and `None` where it was not given.
@@ -2412,7 +2449,7 @@ fn stated_etag(value: &Value) -> Result<Option<String>, Fault> {
             ),
         ));
     }
-    Ok(Some(format!("\"{etag}\"")))
+    Ok(Some(["\"", etag, "\""].concat()))
 }
 
 /// The window of the stream `member` was called on, or the `LogicError` a
@@ -3481,10 +3518,55 @@ mod tests {
                  filename*=UTF-8''a%22b%5Cc%20%E6%97%A5%E6%9C%AC.zip",
             ),
         ] {
-            let value = super::content_disposition(name);
+            let value = super::content_disposition(name).expect("there is no memory limit");
             assert_eq!(value, expected, "the value for {name:?}");
             assert!(super::carriable(&value), "{value:?} fits a header line");
         }
+    }
+
+    /// Each header value a member builds or keeps asks the memory limit first.
+    // covers: Core\Response::addCookie, Core\Response::setHeader, Core\Response::redirect
+    // covers: Core\Response::startStream, Core\Zip::createForDownload
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_header_value_stops_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+        use nvs_runtime::OwnedValue;
+
+        let long = OwnedValue::text(&"a".repeat(3 << 20));
+        let foreign = "é".repeat(1 << 20);
+        let name = OwnedValue::text("X-Long");
+        let plain = OwnedValue::text("text/plain");
+        let null = Value::null();
+        let cookie = [name.get(), long.get(), null, null, null, null, null, null];
+        let redirect = [long.get(), Value::int(303)];
+        let etag = [plain.get(), null, long.get(), null];
+        let must_end = [plain.get(), null, null, long.get()];
+        let start_stream = super::nvs_core_response_start_stream::HELPER;
+        let past = [
+            (
+                "addCookie",
+                most_past_the_limit(super::nvs_core_response_add_cookie::HELPER, &cookie),
+            ),
+            (
+                "setHeader",
+                most_past_the_limit(super::nvs_core_response_set_header::HELPER, &cookie[..2]),
+            ),
+            (
+                "redirect",
+                most_past_the_limit(super::nvs_core_response_redirect::HELPER, &redirect),
+            ),
+            ("the etag", most_past_the_limit(start_stream, &etag)),
+            ("mustEnd", most_past_the_limit(start_stream, &must_end)),
+            (
+                "a download's name",
+                most_past_the_limit_in(|_| drop(super::content_disposition(&foreign))),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// `setHeader` replacing rather than adding, and refusing each byte that

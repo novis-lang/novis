@@ -1798,7 +1798,7 @@ impl Frame {
                     return;
                 };
                 if let Ok(name) = std::str::from_utf8(key.as_bytes()) {
-                    step(path, name);
+                    step(path, &nvs_runtime::quoted(name).to_string());
                 }
             }
             Cursor::Shape { at, .. } => {
@@ -2184,11 +2184,16 @@ impl Stack {
     }
 
     /// The dotted chain of keys and positions from the document to the value
-    /// the walk is at, spelled as a decode's issue path is ([`path_of`]).
+    /// the walk is at, spelled as a decode's issue path is ([`path_of`]). It
+    /// stops at the part a message quotes, because the keys are the program's
+    /// data and there may be [`DEPTH_CEILING`] of them.
     fn path(&self) -> String {
         let mut path = String::new();
         for frame in &self.frames {
             frame.segment(&mut path);
+            if path.len() > nvs_runtime::QUOTED_BYTES {
+                break;
+            }
         }
         path
     }

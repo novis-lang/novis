@@ -816,6 +816,8 @@ enum Opened {
 /// A catchable `RuntimeError` for an ungranted name or directory, a block with no `host`, a
 /// block with no sign-in or half of one, and a word the boot would have refused.
 fn block_of(ctx: &Ctx, endpoint: &str, member: &str) -> Result<Opened, Fault> {
+    // The key that `read` asks the configuration for, one at a time.
+    nvs_runtime::affordable(Some(endpoint.len().saturating_mul(3)), member)?;
     nvs_runtime::capability::require(
         ctx,
         nvs_config::Cap::ImapConnect,

@@ -128,7 +128,7 @@ impl Directory {
             }
             if reads_headers {
                 let raw = read_listed(ctx, &dir, uid, ceiling, member)?;
-                if !matches(&crate::mail::receive::parse_within(ctx, &raw)?, filter) {
+                if !matches(&crate::mail::receive::parse_within(ctx, &raw)?, filter)? {
                     continue;
                 }
             }
@@ -431,7 +431,12 @@ fn has(flags: &[String], flag: &str) -> bool {
 }
 
 /// Whether the header filters of `filter` match `parsed`.
-fn matches(parsed: &crate::mail::receive::Parsed, filter: &Filter) -> bool {
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for the copies a comparison makes. A lower-cased
+/// text may be longer than its source, and its buffer doubles as it grows.
+fn matches(parsed: &crate::mail::receive::Parsed, filter: &Filter) -> Result<bool, Fault> {
     let day = parsed.date.as_ref().map(|(date, _)| {
         (
             i32::from(date.year),
@@ -442,30 +447,36 @@ fn matches(parsed: &crate::mail::receive::Parsed, filter: &Filter) -> bool {
     if let Some(since) = filter.since
         && !day.is_some_and(|day| day >= since)
     {
-        return false;
+        return Ok(false);
     }
     if let Some(before) = filter.before
         && !day.is_some_and(|day| day < before)
     {
-        return false;
+        return Ok(false);
     }
-    let contains = |text: &str, part: &str| text.to_lowercase().contains(&part.to_lowercase());
+    let room = |bytes: usize| nvs_runtime::affordable(Some(bytes.saturating_mul(3)), super::NAME);
+    let contains = |text: &str, part: &str| -> Result<bool, Fault> {
+        room(text.len().saturating_add(part.len()))?;
+        Ok(text.to_lowercase().contains(&part.to_lowercase()))
+    };
     if let Some(from) = &filter.from {
+        let sender = parsed.from.as_ref();
+        room(sender.map_or(0, |sender| sender.name.len() + sender.address.len()))?;
         let written = parsed
             .from
             .as_ref()
             .map(|sender| format!("{} <{}>", sender.name, sender.address))
             .unwrap_or_default();
-        if !contains(&written, from) {
-            return false;
+        if !contains(&written, from)? {
+            return Ok(false);
         }
     }
     if let Some(subject) = &filter.subject
-        && !contains(&parsed.subject, subject)
+        && !contains(&parsed.subject, subject)?
     {
-        return false;
+        return Ok(false);
     }
-    true
+    Ok(true)
 }
 
 #[cfg(test)]

@@ -4731,6 +4731,7 @@ pub fn extension_send(
     body: Option<Vec<u8>>,
     connect: &[String],
 ) -> Result<ExtensionReply, Fault> {
+    nvs_runtime::affordable(Some(verb.len().saturating_mul(4)), CLIENT_NAME)?;
     let named = format!("{CLIENT_NAME}::{}", verb.to_ascii_lowercase());
     if verb.is_empty() || !verb.bytes().all(|byte| byte.is_ascii_uppercase()) {
         return Err(Fault::thrown_as(
@@ -4975,6 +4976,11 @@ fn traced_with(
         span.finished();
         (span.to_string(), span.duration(), span.status())
     };
+    // The target and the peer, each once here and once in the event. A refusal ends the request
+    // where the member returns, so its event is not needed.
+    if !nvs_runtime::budget::affords(call.url.len().saturating_mul(4)) {
+        return;
+    }
     let target = span::trace_target(&call.url);
     let outcome = nvs_runtime::spool::Outcome {
         http_status: status,

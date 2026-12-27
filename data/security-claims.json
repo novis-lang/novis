@@ -13855,6 +13855,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/bigint.rs",
+      "path": "a refused conversion of a wide number writes no digits, and an operand asks before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/bigint.rs::a_refused_conversion_of_a_wide_number_writes_no_digits"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/byte_source.rs",
       "path": "the bytes that a reader of an open file keeps are counted against the memory limit before their buffer grows",
       "state": "guarded",
@@ -14248,6 +14257,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/response.rs",
+      "path": "a cookie, a header value and a download's name ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_long_header_value_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/router.rs",
       "path": "the values of a link to a route are counted against the memory limit while it is built",
       "state": "guarded",
@@ -14327,6 +14345,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/uri.rs::a_built_query_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/uri.rs",
+      "path": "the normal form of a URI and the search for its signature ask before they copy and keep no list",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/uri.rs::a_normal_form_stops_at_the_memory_limit"
       ]
     },
     {

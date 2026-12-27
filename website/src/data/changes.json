@@ -5,6 +5,25 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Uri::compareTo",
+        "Core\\Uri::signed",
+        "Core\\Uri::verifySignature",
+        "Core\\Zip::createForDownload",
+        "Core\\Response::addCookie",
+        "Core\\Response::setHeader",
+        "Core\\Response::redirect",
+        "Core\\Response::startStream",
+        "Core\\BigInt::toInt",
+        "Core\\BigInt::toUint",
+        "Core\\BigInt::toDecimal"
+      ],
+      "text": "`Core\\Uri::compareTo` and `Core\\Uri::verifySignature` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could make a request use about 100 MB more than its limit. The methods of `Core\\Response` check the limit before they copy a header. The error of `Core\\BigInt::toInt` shows the number of bits of a very large number."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Xml::parse",
         "Core\\Xml\\Reader::read",
         "Core\\Path::withExtension",

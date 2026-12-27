@@ -403,6 +403,8 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 /// `fs.*` about the root instead would be a check over a directory no member
 /// opens.
 fn root_of(ctx: &Ctx, disk: &str, member: &str) -> Result<PathBuf, Fault> {
+    // The key the configuration is asked for.
+    nvs_runtime::affordable(Some(disk.len().saturating_mul(3)), member)?;
     ctx.config()
         .and_then(|config| config.get(&format!("storage.{disk}.root")))
         .map(|text| text.trim().to_owned())

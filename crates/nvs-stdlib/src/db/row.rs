@@ -693,7 +693,7 @@ pub(super) fn unknown_column(class: &str, member: &str, name: &[u8], columns: &N
         ThrownClass::Logic,
         format!(
             "{class}::{member}: no column is named `{}` — this row has {}",
-            String::from_utf8_lossy(name),
+            nvs_runtime::quoted(&String::from_utf8_lossy(name)),
             if known.is_empty() {
                 "none at all".to_owned()
             } else {

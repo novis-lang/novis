@@ -941,6 +941,9 @@ pub(super) fn batch_of(
             None => text = Some(one.sql),
             Some(first) if *first == one.sql => {}
             Some(first) => {
+                // Both statements stay whole, because they may differ at the end alone.
+                let said = first.len().saturating_add(one.sql.len());
+                nvs_runtime::affordable(Some(said.saturating_mul(3)), named)?;
                 return Err(Fault::thrown_as(
                     ThrownClass::Logic,
                     format!(
