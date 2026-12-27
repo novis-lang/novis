@@ -50,7 +50,7 @@ impl FieldCtx<'_> {
                     push_utf8_lossy(pool, first);
                 }
                 for line in lines {
-                    pool.push(' ');
+                    crate::growth::push_str(pool, " ");
                     push_utf8_lossy(pool, line);
                 }
             })
@@ -158,7 +158,7 @@ impl<'a> ListParser<'a> {
         } else {
             self.materialize();
             self.flush_words();
-            self.text.push(' ');
+            crate::growth::push_str(&mut self.text, " ");
             self.push_text(token);
         }
         self.tokens += 1;
@@ -205,7 +205,7 @@ impl<'a> ListParser<'a> {
         let (word, consumed) = EncodedWord::parse(self.bytes.get(index..)?)?;
         let split = self.words.len();
         // Novis patch: a word that does not fit is not decoded (`crate::growth`).
-        if !crate::growth::reserve_bytes(&mut self.words, consumed) {
+        if !crate::growth::reserve_word(&mut self.words, consumed) {
             return None;
         }
         word.decode_append(&mut self.words).ok()?;
@@ -224,10 +224,10 @@ impl<'a> ListParser<'a> {
             self.charset = word.charset;
             if let Some(token) = self.token.take() {
                 if self.tokens > 0 {
-                    self.text.push(' ');
+                    crate::growth::push_str(&mut self.text, " ");
                 }
                 self.push_text(token);
-                self.text.push(' ');
+                crate::growth::push_str(&mut self.text, " ");
                 self.tokens += 1;
             }
         }

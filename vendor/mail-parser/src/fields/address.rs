@@ -595,7 +595,7 @@ impl<'x> Parser<'x> {
             });
         let split = self.raw.len();
         // Novis patch: a word that does not fit is not decoded (`crate::growth`).
-        if !crate::growth::reserve_bytes(&mut self.raw, consumed) {
+        if !crate::growth::reserve_word(&mut self.raw, consumed) {
             return None;
         }
         word.decode_append(&mut self.raw).ok()?;
@@ -704,9 +704,9 @@ impl<'x> Parser<'x> {
     fn with_comment(&self, ctx: &mut FieldCtx<'_>, write: impl Fn(&Self, &mut String)) -> Str {
         ctx.push_with(|pool| {
             write(self, pool);
-            pool.push_str(" (");
+            crate::growth::push_str(pool, " (");
             self.write_list(pool, List::Comment);
-            pool.push(')');
+            crate::growth::push_str(pool, ")");
         })
     }
 
@@ -789,7 +789,7 @@ impl<'x> Parser<'x> {
     fn write_group_name(&self, out: &mut String) {
         self.write_list(out, List::Name);
         if self.name.count > 0 && self.mail.count > 0 {
-            out.push(' ');
+            crate::growth::push_str(out, " ");
         }
         self.write_list(out, List::Mail);
     }

@@ -45,7 +45,7 @@ impl FieldCtx<'_> {
             let text = charsets::utf8_lossy_len(bytes)
                 .saturating_add(bytes.len())
                 .saturating_add(bytes.len().div_ceil(4));
-            if crate::growth::reserve_bytes(&mut scratch, bytes.len())
+            if crate::growth::reserve_word(&mut scratch, bytes.len())
                 && crate::growth::reserve(pool, text)
             {
                 decode_text_append_with(bytes, charsets::decode_append, &mut scratch, pool);

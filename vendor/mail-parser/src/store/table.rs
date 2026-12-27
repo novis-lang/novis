@@ -58,7 +58,12 @@ impl<T: Blank, const N: usize> Table<T, N> {
 
     pub(crate) fn extend_from_slice(&mut self, items: &[T], first: usize) {
         match self {
-            Table::Spill(spill) => spill.extend_from_slice(items),
+            // Novis patch: entries that do not fit are left out (`crate::growth`).
+            Table::Spill(spill) => {
+                if crate::growth::reserve_items(spill, items.len()) {
+                    spill.extend_from_slice(items);
+                }
+            }
             Table::Inline(..) => items.iter().for_each(|item| self.push(*item, first)),
         }
     }
@@ -69,7 +74,12 @@ impl<T: Blank, const N: usize> Table<T, N> {
             return;
         }
         match self {
-            Table::Spill(spill) => spill.resize(new_len, value),
+            // Novis patch: as `extend_from_slice` (`crate::growth`).
+            Table::Spill(spill) => {
+                if crate::growth::reserve_items(spill, new_len - spill.len()) {
+                    spill.resize(new_len, value);
+                }
+            }
             Table::Inline(..) => (self.len()..new_len).for_each(|_| self.push(value, first)),
         }
     }

@@ -552,6 +552,45 @@ fn the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit() {
         ),
         ("from pieces", line("From", b"a (b) \"c\" ", "<a@b.c>")),
         (
+            "from words",
+            line("From", b"=?windows-1252?q?\x80?= x ", "<a@b.c>"),
+        ),
+        ("from comments", line("From", b"a (b) c@d.e, ", "")),
+        ("keyword tokens", line("Keywords", b"a ", "")),
+        ("keyword lines", line("Keywords", b"a\r\n ", "")),
+        (
+            "keyword words",
+            line("Keywords", b"=?windows-1252?q?\x80?= x ", ""),
+        ),
+        (
+            "type words",
+            line(
+                "Content-Type: text/plain; name=",
+                b"=?windows-1252?q?\x80?= x ",
+                "",
+            ),
+        ),
+        (
+            "type lines",
+            line("Content-Type: text/plain; name=\"", b"aaaaaaaa\r\n ", "\""),
+        ),
+        (
+            "type language",
+            line("Content-Type: text/plain; ", b"a", "*=a'b'c"),
+        ),
+        (
+            "type sections",
+            line("Content-Type: text/plain", b"; n*1=a", ""),
+        ),
+        (
+            "parts",
+            [
+                b"Content-Type: multipart/mixed; boundary=b\r\n\r\n",
+                &long(b"--b\r\n\r\n")[..],
+            ]
+            .concat(),
+        ),
+        (
             "keywords",
             line("Keywords", b"=?windows-1252?q?\x80\x80?= x, ", ""),
         ),

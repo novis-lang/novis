@@ -98,6 +98,32 @@ pub(crate) fn reserve_bytes(out: &mut Vec<u8>, bytes: usize) -> bool {
     fits
 }
 
+/// The bytes `encodify` reserves past the length of a quoted-printable text, to decode in blocks.
+const DECODE_SLACK: usize = 64;
+
+/// [`reserve_bytes`] for the decoding of an encoded word of `bytes` in the header. The decoder
+/// reserves [`DECODE_SLACK`] more, which would double a full `out` with no ask.
+pub(crate) fn reserve_word(out: &mut Vec<u8>, bytes: usize) -> bool {
+    reserve_bytes(out, bytes.saturating_add(DECODE_SLACK))
+}
+
+/// Makes room for `count` more items in `items`, and gives whether it has it. It asks for the
+/// whole new block, as [`reserve`] does.
+pub(crate) fn reserve_items<T>(items: &mut Vec<T>, count: usize) -> bool {
+    if items.capacity() - items.len() >= count {
+        return true;
+    }
+    let block = items
+        .len()
+        .saturating_add(count)
+        .max(items.capacity().saturating_mul(2));
+    let fits = allows(block.saturating_mul(size_of::<T>()));
+    if fits {
+        items.reserve(count);
+    }
+    fits
+}
+
 /// Adds `text` to `out`, or nothing after a refusal.
 pub(crate) fn push_str(out: &mut String, text: &str) {
     if reserve(out, text.len()) {

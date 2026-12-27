@@ -641,7 +641,7 @@ impl Parser {
         };
         push_lossy(&mut self.values, ctx.bytes(start..end));
         if !in_quote {
-            self.values.push(' ');
+            crate::growth::push_str(&mut self.values, " ");
         }
         self.has_values = true;
         self.reset();
@@ -651,7 +651,7 @@ impl Parser {
         let (word, consumed) = EncodedWord::parse(ctx.bytes(at..end))?;
         let mut bytes = ctx.take_bytes_scratch();
         // Novis patch: a word that does not fit is not decoded (`crate::growth`).
-        let decoded = crate::growth::reserve_bytes(&mut bytes, consumed)
+        let decoded = crate::growth::reserve_word(&mut bytes, consumed)
             && word.decode_append(&mut bytes).is_ok();
         if decoded {
             self.add_partial_value(ctx, None);
@@ -674,11 +674,14 @@ impl Parser {
             Some((start, end)) if self.remove_crlf => {
                 self.remove_crlf = false;
                 let mut filtered = ctx.take_bytes_scratch();
-                filtered.extend(
-                    ctx.bytes(start..end)
-                        .iter()
-                        .filter(|&&byte| byte != b'\r' && byte != b'\n'),
-                );
+                // Novis patch: a value that does not fit is left out (`crate::growth`).
+                if crate::growth::reserve_bytes(&mut filtered, end.saturating_sub(start)) {
+                    filtered.extend(
+                        ctx.bytes(start..end)
+                            .iter()
+                            .filter(|&&byte| byte != b'\r' && byte != b'\n'),
+                    );
+                }
                 let text = if has_values {
                     push_lossy(&mut self.values, &filtered);
                     ctx.push_str(&self.values)
@@ -801,14 +804,25 @@ impl FieldCtx<'_> {
 
     fn language_name(&mut self, attr: Option<Str>) -> Str {
         let mut name = self.take_bytes_scratch();
-        name.extend_from_slice(attr.map_or("unknown", |attr| self.resolve(attr)).as_bytes());
-        name.extend_from_slice(LANGUAGE_SUFFIX);
+        let attr = attr
+            .map_or("unknown", |attr| self.resolve(attr))
+            .as_bytes();
+        // Novis patch: a name that does not fit is left out (`crate::growth`).
+        if crate::growth::reserve_bytes(&mut name, attr.len() + LANGUAGE_SUFFIX.len()) {
+            name.extend_from_slice(attr);
+            name.extend_from_slice(LANGUAGE_SUFFIX);
+        }
         let text = self.push_lossy(&name);
         self.put_bytes_scratch(name);
         text
     }
 
     fn assemble_params(&mut self, params: u32, mark: usize) {
+        // Novis patch: parameters that do not fit are not joined (`crate::growth`).
+        let count = self.params_since(params).len();
+        if !crate::growth::reserve_items(&mut self.data.scratch.continuations, count) {
+            return;
+        }
         let mut entries = std::mem::take(&mut self.data.scratch.continuations);
         entries.extend(
             self.params_since(params)
