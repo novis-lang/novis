@@ -2678,20 +2678,27 @@ fn settled_with(
 /// rebuilds to `\na`, which reparses as `a`, and `<?>\u{FEFF}a` rebuilds to
 /// `\u{FEFF}a`, which reparses as `a` too. Removing any run of the two here is
 /// what keeps the rebuild a fixed point.
+///
+/// The text nodes that hold nothing else are removed in one move. `<x> </x>`
+/// many times rebuilds to one such node each, and moving the rest once per
+/// node would cost the square of their number.
 fn without_leading_whitespace(document: &mut Parsed) {
-    while let Some(first) = document.children.first_mut() {
-        if first.kind != Kind::Text {
-            return;
-        }
-        let kept = first
-            .text
+    let kept = |node: &Parsed| {
+        node.text
             .trim_start_matches(['\t', '\n', '\u{C}', '\r', ' ', '\u{FEFF}'])
-            .len();
-        if kept > 0 {
-            first.text.drain(..first.text.len() - kept);
-            return;
-        }
-        document.children.remove(0);
+            .len()
+    };
+    let blank = document
+        .children
+        .iter()
+        .take_while(|node| node.kind == Kind::Text && kept(node) == 0)
+        .count();
+    document.children.drain(..blank);
+    if let Some(first) = document.children.first_mut()
+        && first.kind == Kind::Text
+    {
+        let from = first.text.len() - kept(first);
+        first.text.drain(..from);
     }
 }
 
@@ -2848,6 +2855,21 @@ mod tests {
             reads: Cell::new(0),
         };
         html5ever::parse_document(counted, options()).one(document)
+    }
+
+    #[test]
+    fn a_rebuild_starts_at_its_first_text_or_element() {
+        let blank = "<x> \n</x>".repeat(1_000);
+        for (document, cleaned) in [
+            (format!("{blank}<x> a </x><x> </x>b"), "a  b"),
+            (format!("{blank}<p> a</p>"), "<p> a</p>"),
+            (blank.clone(), ""),
+        ] {
+            assert_eq!(
+                settled(&document, None, "a test").ok().as_deref(),
+                Some(cleaned)
+            );
+        }
     }
 
     /// A `Core\Html\Markup` over `source`, built the way every member that

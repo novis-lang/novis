@@ -307,6 +307,11 @@ const MAX_NESTING: usize = 3 * super::MAX_DEPTH;
 /// sectors, so without this bound a file of a few megabytes costs many gigabytes of copies.
 const MAX_REREAD: u64 = 16;
 
+/// What one lookup of a stream takes from the bytes [`MAX_REREAD`] allows, also where no stream has
+/// the name: the size of a directory entry. A property list can name 10,000 streams that the file
+/// does not have, and many storages can share one list.
+const LOOKUP_COST: u64 = 128;
+
 /// An open compound file over the bytes `parse` was given.
 pub(crate) struct Compound<'a> {
     file: cfb::CompoundFile<Cursor<&'a [u8]>>,
@@ -332,8 +337,10 @@ impl<'a> Compound<'a> {
     }
 
     /// The whole stream at `path`, or `None` when it is missing, unreadable, or declares more
-    /// bytes than the input has or than all reads of this file have left.
+    /// bytes than the input has or than all reads of this file have left. Each call takes
+    /// [`LOOKUP_COST`] from what they have left.
     pub(crate) fn stream(&mut self, path: &Path) -> Option<Vec<u8>> {
+        self.left = self.left.checked_sub(LOOKUP_COST)?;
         let declared = self
             .file
             .entry(path)

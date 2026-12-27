@@ -1,0 +1,7 @@
+<?nvs
+// Attack: a visitor sends a `style` value with 200,000 short declarations.
+// The time to check it should grow in step with its length, so it should finish quickly.
+
+tainted string $style = Core\Str::repeat('a:b;', 200000);
+var $attributes = Core\Html::attributes(['style' => $style]);
+echo Core\Str::length(Core\Html::toSource($attributes, 'the attack prints the size of the HTML')), " characters\n";

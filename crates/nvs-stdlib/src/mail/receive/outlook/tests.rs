@@ -291,6 +291,19 @@ fn a_stream_named_many_times_is_read_within_a_bound() {
     );
 }
 
+/// A lookup of a name that the file does not have takes from the same bound, so a file cannot make
+/// the reader look for missing streams without end.
+#[test]
+fn a_missing_stream_takes_from_the_bound_of_all_reads() {
+    let raw = sample(false).build();
+    let mut file = Compound::open(&raw).unwrap();
+    let before = file.left;
+    assert_eq!(file.stream(Path::new("/__substg1.0_7FFF0102")), None);
+    assert_eq!(file.left, before - LOOKUP_COST);
+    file.left = LOOKUP_COST - 1;
+    assert_eq!(file.stream(Path::new(PROPERTIES)), None);
+}
+
 #[test]
 fn a_declared_stream_size_past_the_input_reads_no_further_than_the_input() {
     let subject = "Shop ".repeat(1_000);

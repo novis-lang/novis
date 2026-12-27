@@ -1,0 +1,11 @@
+<?nvs
+// Attack: a paragraph with no spaces has many web addresses, and each one has an escaped character.
+// The time to convert it should grow in step with its length, so it should finish quickly.
+
+// 1. The escaped character is inside the name of the host, so no address is a link.
+string $broken = Core\Str::repeat('(www.\_a.b.c', 60000);
+echo 'broken: ', Core\Str::length(Core\Html::toSource(Core\Markdown::toHtml($broken), 'the attack prints the size of the HTML')), " characters\n";
+
+// 2. The escaped character comes after the address, so each address is a link.
+string $links = Core\Str::repeat('(www.a.b\_', 60000);
+echo 'links: ', Core\Str::length(Core\Html::toSource(Core\Markdown::toHtml($links), 'the attack prints the size of the HTML')), " characters\n";

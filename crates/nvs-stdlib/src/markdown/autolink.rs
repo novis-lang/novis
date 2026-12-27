@@ -8,10 +8,12 @@
 //! the position past its end. Only the email form looks back, and never past
 //! the end of the span before it.
 //!
-//! Two bounds keep the pass linear. A domain is read for at most
+//! Three bounds keep the pass linear. A domain is read for at most
 //! [`MAX_DOMAIN`] bytes, so a failed candidate inside a long run of domain
-//! characters costs a bounded scan and not the rest of the run. And the
-//! parentheses of a span are counted once, before its end is trimmed.
+//! characters costs a bounded scan and not the rest of the run. The
+//! parentheses of a span are counted once, before its end is trimmed. And a
+//! span is read past an escaped character only where all the text after it
+//! may be trimmed ([`trims_away`]), and no later candidate starts there.
 
 use std::ops::Range;
 
@@ -50,13 +52,13 @@ pub(super) fn spans(text: &str, escapes: &[usize]) -> Vec<Span> {
                 .is_none_or(|b| b.is_ascii_whitespace() || matches!(b, b'*' | b'_' | b'~' | b'('))
             && !escaped_in(at..at + "www.".len())
         {
-            unescaped(text, escapes, at, |text| www(text, at))
+            unescaped(text, escapes, at, 0)
         } else if before.is_none_or(|b| !b.is_ascii_alphanumeric()) {
             SCHEMES
                 .iter()
                 .find(|scheme| text[at..].starts_with(*scheme))
                 .filter(|scheme| !escaped_in(at..at + scheme.len()))
-                .and_then(|scheme| unescaped(text, escapes, at, |text| url(text, at, scheme.len())))
+                .and_then(|scheme| unescaped(text, escapes, at, scheme.len()))
         } else {
             None
         };
@@ -72,20 +74,52 @@ pub(super) fn spans(text: &str, escapes: &[usize]) -> Vec<Span> {
     out
 }
 
-/// The span `find` reads in `text`, or, when that span holds an escaped
+/// The span [`link`] reads in `text`, or, when that span holds an escaped
 /// character after `start`, the span it reads in `text` up to that character.
-fn unescaped(
-    text: &str,
-    escapes: &[usize],
-    start: usize,
-    find: impl Fn(&str) -> Option<Span>,
-) -> Option<Span> {
-    let span = find(text)?;
+///
+/// The span up to the escaped character is read first. The whole one may run
+/// to the end of the paragraph, and the next candidate may start right after
+/// the escaped character, so reading the whole one for each would cost the
+/// square of their number.
+fn unescaped(text: &str, escapes: &[usize], start: usize, scheme: usize) -> Option<Span> {
     let first = escapes.partition_point(|&at| at <= start);
-    match escapes.get(first) {
-        Some(&at) if at < span.range.end => find(&text[..at]),
-        _ => Some(span),
+    let Some(&escape) = escapes.get(first) else {
+        return link(text, start, scheme);
+    };
+    host(text, start, scheme)?;
+    let before = &text[..escape];
+    let cut = link(before, start, scheme)?;
+    if path_end(before, start) < escape || !trims_away(&text[escape..]) {
+        return Some(cut);
     }
+    let whole = link(text, start, scheme)?;
+    Some(if whole.range.end > escape { cut } else { whole })
+}
+
+/// Whether [`trimmed`] may remove everything from the start of `rest`, an
+/// escaped character inside a link, to the end of that link's path:
+/// punctuation, closing parentheses and whole entities.
+///
+/// It reads up to the first character that stays. A `www.` or a scheme has a
+/// letter outside an entity, so it reads past no candidate.
+fn trims_away(rest: &str) -> bool {
+    // Whether the `&` of an entity was read and its `;` was not. The escaped
+    // character itself may be inside an entity that starts before it.
+    let mut entity = false;
+    for (at, byte) in rest.bytes().enumerate() {
+        #[cfg(test)]
+        PATH_READ.with(|read| read.set(read.get() + 1));
+        entity = match byte {
+            b'<' => break,
+            _ if byte.is_ascii_whitespace() => break,
+            b'?' | b'!' | b'.' | b',' | b':' | b'*' | b'_' | b'~' | b')' if !entity => false,
+            b'&' if !entity => true,
+            b';' if entity || at == 0 => false,
+            _ if byte.is_ascii_alphanumeric() && (entity || at == 0) => true,
+            _ => return false,
+        };
+    }
+    !entity
 }
 
 /// Whether `byte` may appear in a domain: a letter, a digit, `-`, `_` or
@@ -160,29 +194,40 @@ fn trimmed(text: &str, start: usize, mut end: usize) -> usize {
 /// The end of the path after a domain ending at `at`: every character up to
 /// whitespace or `<`.
 fn path_end(text: &str, at: usize) -> usize {
-    at + text[at..]
+    let length = text[at..]
         .bytes()
         .take_while(|&b| !b.is_ascii_whitespace() && b != b'<')
-        .count()
+        .count();
+    #[cfg(test)]
+    PATH_READ.with(|read| read.set(read.get() + length));
+    at + length
 }
 
-/// The `www.` autolink starting at `start`.
-fn www(text: &str, start: usize) -> Option<Span> {
-    let domain = domain(&text[start..], true)?;
-    let end = trimmed(text, start, path_end(text, start + domain));
-    (end > start + "www.".len()).then(|| Span {
-        range: start..end,
-        url: format!("http://{}", &text[start..end]),
-    })
+#[cfg(test)]
+thread_local! {
+    /// How many bytes [`path_end`] and [`trims_away`] read on this thread.
+    static PATH_READ: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
-/// The URL autolink starting at `start`, whose scheme is `scheme` bytes long.
-fn url(text: &str, start: usize, scheme: usize) -> Option<Span> {
-    let domain = domain(&text[start + scheme..], false)?;
-    let end = trimmed(text, start, path_end(text, start + scheme + domain));
-    (end > start + scheme).then(|| Span {
+/// Where the domain of the link starting at `start` ends. `scheme` is the
+/// length of the link's scheme, and `0` for a `www.` link.
+fn host(text: &str, start: usize, scheme: usize) -> Option<usize> {
+    let from = start + scheme;
+    domain(&text[from..], scheme == 0).map(|length| from + length)
+}
+
+/// The autolink starting at `start`, a `www.` or a URL one. `scheme` is
+/// [`host`]'s.
+fn link(text: &str, start: usize, scheme: usize) -> Option<Span> {
+    let end = trimmed(text, start, path_end(text, host(text, start, scheme)?));
+    let (least, before) = if scheme == 0 {
+        ("www.".len(), "http://")
+    } else {
+        (scheme, "")
+    };
+    (end > start + least).then(|| Span {
         range: start..end,
-        url: text[start..end].to_owned(),
+        url: format!("{before}{}", &text[start..end]),
     })
 }
 
@@ -212,4 +257,81 @@ fn email(text: &str, done: usize, at: usize) -> Option<Span> {
         range: start..end,
         url: format!("mailto:{}", &text[start..end]),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// [`unescaped`] as its first sentence defines it, with the whole span
+    /// read first.
+    fn defined(text: &str, escapes: &[usize], start: usize, scheme: usize) -> Option<Span> {
+        let span = link(text, start, scheme)?;
+        let first = escapes.partition_point(|&at| at <= start);
+        match escapes.get(first) {
+            Some(&at) if at < span.range.end => link(&text[..at], start, scheme),
+            _ => Some(span),
+        }
+    }
+
+    /// Every text of a start and a few pieces, with every punctuation
+    /// character after the start as the first escaped one.
+    #[test]
+    fn a_link_with_an_escaped_character_is_the_one_the_definition_gives() {
+        const PIECES: &[&str] = &["a", ".", "_", ")", "(", "&", "amp", ";", " ", "-"];
+        const LENGTH: u32 = if cfg!(miri) { 2 } else { 4 };
+        let read = |span: Option<Span>| span.map(|span| (span.range, span.url));
+        let mut links = 0;
+        for (head, scheme) in [
+            ("www.", 0),
+            ("www.a.b", 0),
+            ("www.a.b&amp", 0),
+            ("http://", 7),
+            ("http://a", 7),
+        ] {
+            for mut code in 0..PIECES.len().pow(LENGTH) {
+                let mut text = head.to_owned();
+                for _ in 0..LENGTH {
+                    text.push_str(PIECES[code % PIECES.len()]);
+                    code /= PIECES.len();
+                }
+                for escape in head.len()..text.len() {
+                    if !text.as_bytes()[escape].is_ascii_punctuation() {
+                        continue;
+                    }
+                    let found = read(unescaped(&text, &[escape], 0, scheme));
+                    links += usize::from(found.is_some());
+                    assert_eq!(
+                        found,
+                        read(defined(&text, &[escape], 0, scheme)),
+                        "{text:?} with the character at {escape} escaped"
+                    );
+                }
+            }
+        }
+        assert!(links > 0);
+    }
+
+    #[test]
+    fn many_links_with_escaped_characters_read_the_text_a_few_times() {
+        const MANY: usize = 200;
+        for (piece, escaped) in [
+            ("(www._a.b.c", 5),
+            ("(www.a.b_", 8),
+            ("(http://a_", 9),
+            ("(www.a.b!!!!", 8),
+            ("(www.a.b&amp;", 8),
+        ] {
+            let text = piece.repeat(MANY);
+            let escapes: Vec<usize> = (0..MANY).map(|at| at * piece.len() + escaped).collect();
+            let before = PATH_READ.get();
+            let _ = spans(&text, &escapes);
+            let read = PATH_READ.get() - before;
+            assert!(
+                read <= 4 * text.len(),
+                "{read} bytes read of {} for {piece}",
+                text.len()
+            );
+        }
+    }
 }

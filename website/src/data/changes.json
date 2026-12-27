@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::sanitize",
+        "Core\\Html::attributes",
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach"
+      ],
+      "text": "Three kinds of long text are now quick to convert. They are HTML with many unknown tags, Markdown with many escaped web addresses, and a `style` with many declarations. Before, each could keep a server core busy long after `cpu_time`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Socket::upgrade"
       ],
       "text": "An open WebSocket no longer counts as a request in flight. Before, a client that opened many WebSockets could use up `[server] max_in_flight`, and the server then answered every request with `503`."

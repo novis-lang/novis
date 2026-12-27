@@ -662,33 +662,39 @@ fn declaration(text: &str, start: usize, end: usize, what: &str) -> Result<usize
     if part.trim().is_empty() {
         return Ok(0);
     }
-    let at = position(text, start + (part.len() - part.trim_start().len()));
+    // Only an error counts a position, because the count starts at the front of `text`. One count
+    // per declaration would cost the square of their number.
+    let offset = start + (part.len() - part.trim_start().len());
+    let at = || position(text, offset);
     let Some(colon) = part.find(':') else {
         return Err(Fault::thrown(format!(
-            "{MEMBER}: the declaration at character {at} of {what} has no `:`. A declaration is \
-             written `property: value`."
+            "{MEMBER}: the declaration at character {} of {what} has no `:`. A declaration is \
+             written `property: value`.",
+            at()
         )));
     };
     let property = part[..colon].trim();
     if property.is_empty() {
         return Err(Fault::thrown(format!(
-            "{MEMBER}: the declaration at character {at} of {what} has no property name."
+            "{MEMBER}: the declaration at character {} of {what} has no property name.",
+            at()
         )));
     }
     if part[colon + 1..].trim().is_empty() {
         return Err(Fault::thrown(format!(
-            "{MEMBER}: the declaration at character {at} of {what} has no value."
+            "{MEMBER}: the declaration at character {} of {what} has no value.",
+            at()
         )));
     }
     if let Some(wrong) = property_wrong(property) {
-        let offset = start + (part.len() - part.trim_start().len());
         let described = property[wrong..]
             .chars()
             .next()
             .map_or_else(|| "nothing".to_owned(), shown);
         return Err(Fault::thrown(format!(
-            "{MEMBER}: the property name at character {at} of {what} has {described} at \
+            "{MEMBER}: the property name at character {} of {what} has {described} at \
              character {}. A property name is a CSS name, such as `color` or `--gap`.",
+            at(),
             position(text, offset + wrong)
         )));
     }
@@ -731,7 +737,15 @@ fn first_wrong(text: &str, wrong: impl Fn(char) -> bool) -> Option<(usize, char)
 
 /// The position, counted in characters from 1, of the byte offset `byte`.
 fn position(text: &str, byte: usize) -> usize {
+    #[cfg(test)]
+    POSITIONS_COUNTED.with(|counted| counted.set(counted.get() + 1));
     text[..byte].chars().count() + 1
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many positions [`position`] counted on this thread.
+    static POSITIONS_COUNTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// `ch` as a message names it: a word for the whitespace a reader cannot see,
@@ -929,6 +943,16 @@ mod tests {
             "style=\"color: red; --gap: 4px; -webkit-box-flex: 1\""
         );
         assert_eq!(ok(&[("style", V::S(" ; "))]), "");
+    }
+
+    #[test]
+    fn a_style_counts_a_position_only_for_an_error() {
+        let before = POSITIONS_COUNTED.get();
+        let style = " a: b;".repeat(1_000);
+        assert_eq!(declarations(&style, "the value").ok(), Some(1_000));
+        assert_eq!(POSITIONS_COUNTED.get(), before);
+        assert!(declarations(&format!("{style}c"), "the value").is_err());
+        assert_eq!(POSITIONS_COUNTED.get(), before + 1);
     }
 
     #[test]
