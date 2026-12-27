@@ -1913,17 +1913,21 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - `crates/nvs-db/tests/pool_reuse.rs` and `crates/nvs-stdlib/tests/ldap.rs`, which release and take connections.
 - `data/rules/` for `rule:security/db-pool-reset-is-a-boundary`, and the proofs and stamps of `Core\Db::connect`, `Core\Db::open`, `Core\Ldap::connect` and `Core\Ldap::open`.
 
+**Idle connections leave the process memory mappings on Linux** (the commit "task stacks leave the process room to map memory").
+
+- `TaskStack` (`crates/nvs-host/src/stack.rs`) counts the stacks of the process and refuses a fresh one past `most_stacks`.
+- `crates/nvs-host/tests/stack_mappings.rs` ended with `SIGABRT` on the old code in WSL, and it is green on the new code there. `connections_leave_stacks_for_programs` ran by name on Windows and is green. Clippy is green on Windows.
+- Not run: `a_hundred_thousand_tasks_in_flight_at_once_all_finish_on_one_core` on Linux in release. It makes 100,000 stacks of the host's role, and the share at 262,144 mappings is 106,496. Two tests of the process beside it could pass the share together.
+- Not run: every other test of `nvs-host`, the ASAN and TSAN jobs with the new stack type, and a server at the limit.
+- The stamp of `tools:server/nvs-serve`.
+
 ## Handoff
 
 ### State
 
-The last session made one commit, and it left one suspect that nobody ran.
+The last session proved the suspect of the memory mappings and fixed it. About 32,700 open connections ended a server on Linux, because the allocator got no mapping. What ran is at the end of § *The record for the full gate*.
 
-- The parses of `Core\Markdown::toHtmlEach` and `Core\Markdown::live` polled no deadline for a text with no HTML (`segment_read` and `open`, `markdown/segments.rs`). They share `Polling` with `toHtml` now. The test was red on the old code for the segments, the open rest and the end, and it is green now, on Windows. The work is linear in the text, so it is a bug and its entry has no vector. The poll in the `Held` arm of `Input::feed` (`markdown/each.rs`) has no test.
-
-Clippy is green on Windows. No second search for the cause of this bug was made.
-
-Two readers read files of `nvs-server`, and parts of `queue.rs` and `vendor/mail-parser`. Their reports are in `### Next`. Nobody doubted what they call safe.
+The search for the same cause was a text search for `mmap` and its relatives. The other users are the stacks of `suspendable`, which count now, `on_deep_stack`, at most one per core, compiled units, and the instance pool of the extensions, whose slots have a fixed number. No subagent doubted it.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -1937,13 +1941,11 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: prove or reject that idle connections use up the process's memory mappings on Linux.** Start at `crates/nvs-host/src/stack.rs:696`. Read in the code, not run.
-  - The suspect: a task stack is one `mmap` and one `mprotect`, so two mappings (`corosensei` 0.3.4, `stack/unix.rs`). The kernel's stock `vm.max_map_count` is 65,530, so about 32,700 connections would take them all. `descriptors.rs` raises the soft descriptor limit to the hard one. A refused stack ends its own task (`refuse`, `scheduler.rs:1163`). What the allocator (mimalloc in secure mode) does then is not known. If it gets no mapping, `handle_alloc_error` ends the process.
-  - `shed.rs` counts heap alone, about 22 KiB per connection, so a server with a large memory budget may not close any first.
-  - The test: a file of its own in `crates/nvs-host/tests`, for Linux alone, because the count is one per process. Read `/proc/sys/vm/max_map_count`, and return above 262,144. Spawn half of it plus 64 tasks that park with `suspend(ctx, Waiting::Parked)`, and call `run()`. Then `try_reserve_exact` 40 blocks of 64 MiB and start a thread. Assert that both work, that `take_finished` has refused tasks, and that a quarter of the count or more got a stack.
-  - Run it with `bun nv linux-test --test stack_mappings`. The command takes no `-p` in a debug run. WSL has 262,144 mappings and 14 GB free, so it makes about 131,000 tasks there. `Stacks::give` of a debug build searches a list per stack (`stack.rs:451`), so the end of the test may be slow.
-  - A fix that was thought of and not written: count the live stacks of the process, and refuse a fresh one where it would leave less than an eighth of the mappings. The limit is read when the pool is made. It costs one atomic per fresh reservation and nothing for a pooled one. An eighth leaves room for the 100,000 tasks of the release test in `scheduler.rs`. `suspendable` (`stack.rs:253`) takes two mappings per walk too.
-  - A cap on open connections is declined by `rule:http-server/admission-is-arithmetic-not-a-number`. That rule and `rule:concurrency/a-task-stack-is-reserved-wide-and-pooled` do not name the stacks' resident pages, about 3 per idle connection, which no budget counts.
+- [ ] **First: judge the resident pages of the stacks of idle connections.** Start at `crates/nvs-server/src/shed.rs:1`. Read, not run.
+  - An idle connection has about 3 stack pages resident in release, 12 KiB, beside 22 KiB of heap. `shed.rs` and admission count the heap alone. At the stock 26,617 connections that is about 320 MB that no budget counts, and about 1.3 GB at 262,144 mappings.
+  - The question is whether a container's memory limit can end the process before a core sheds. A fix to think about: each core adds a fixed number of bytes per open connection to what its connections hold between requests.
+  - `rule:http-server/admission-is-arithmetic-not-a-number` does not name these pages. Add them there with the answer.
+- [ ] **A connection refused for its stack is in no log.** Start at `crates/nvs-server/src/serve.rs:4220`. Its body is dropped, so the socket closes and `Served` counts it out. By reading, the operator sees nothing. `report_shed` (`:4299`) is the shape for one warning a minute that names `vm.max_map_count`.
 - [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:3465`. Read, not run.
   - An event stream whose client left may keep its place in `max_open` until the program sends again, because the lifetime is checked only when the body is polled (`bounds.rs:592`). Whether a wait on a topic ends by itself was not checked.
   - A shed sorts every connection of the core, often to close one (`shed.rs:220`).
