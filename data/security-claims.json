@@ -13908,7 +13908,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/schedule.rs",
-      "path": "a panic or a closed output ends no loop of the server: the ticker, the exporters, the spool, the queue",
+      "path": "a panic or a closed output ends no loop of the server: the ticker, the exporters, the spool, the queue, placed work",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-server/src/schedule.rs::a_pass_that_panics_does_not_end_the_ticker",
@@ -13917,6 +13917,8 @@
         "test:crates/nvs-cli/src/serve/exporters.rs::a_push_that_always_panics_ends_with_the_drain",
         "test:crates/nvs-cli/src/worker.rs::a_worker_that_panics_starts_again_and_ends_with_the_drain",
         "test:crates/nvs-cli/src/worker.rs::a_reload_that_panics_keeps_the_workers_and_is_tried_again",
+        "test:crates/nvs-host/src/worker.rs::a_receptionist_that_panics_starts_again_and_keeps_its_children",
+        "test:crates/nvs-host/src/worker.rs::a_receptionist_that_always_panics_ends_with_the_drain",
         "test:crates/nvs-cli/tests/serve_isolation.rs::a_closed_standard_output_does_not_stop_the_reloads_of_the_scrape_port"
       ]
     },

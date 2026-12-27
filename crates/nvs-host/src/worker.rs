@@ -132,10 +132,13 @@
 use parking_lot::{Condvar, Mutex};
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::io::Write as _;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
+use nvs_runtime::host::Woken;
+use nvs_runtime::spool::LogSource;
 use nvs_runtime::{Ctx, Drain, OutputSink, TaskPanic, TaskRoot};
 
 use crate::Worker;
@@ -1039,10 +1042,9 @@ pub fn register_this_core(sched: &mut Scheduler, draining: &Drain) -> Registered
     let mine = Arc::clone(&inbox);
     let ending = draining.clone();
     // `TaskRoot::Worker` for [`run_core`]'s reason: the receptionist is
-    // worker-owned work with no request beneath it, so a fault in it retires
-    // this core's inbox rather than failing somebody's request.
+    // worker-owned work with no request beneath it.
     sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_| {
-        receive(&mine, Some(&ending));
+        kept_receiving(&mine, Some(&ending), receive);
     });
     // A skip that waits for every serving core to register reads the set under this lock.
     {
@@ -1449,12 +1451,69 @@ fn run_core(inbox: &Arc<Inbox>, sched: &mut Scheduler) {
     let _installed = reactor::install(reactor);
     let mine = Arc::clone(inbox);
     // `TaskRoot::Worker`: the receptionist is worker-owned work with no request
-    // beneath it, so a fault in it retires this core rather than failing
-    // somebody's placement — `nvs_runtime::TaskRoot`'s own split.
+    // beneath it — `nvs_runtime::TaskRoot`'s own split.
     sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Worker, move |_| {
-        receive(&mine, None);
+        kept_receiving(&mine, None, receive);
     });
     let _ = run_until_idle(sched);
+}
+
+/// What the receptionist has in hand between two turns. It outlives a run of
+/// [`receive`] that panicked, so the next run goes on with the same placements.
+#[derive(Default)]
+struct Desk {
+    /// Taken from the inbox and not started yet. Empty between two turns.
+    waiting: VecDeque<Start>,
+    /// Every placement started here that the last sweep did not find finished.
+    live: Vec<Arc<Placed>>,
+    /// This core's registration with the watchdog its placements came from,
+    /// made at the first one and kept while the core runs. A serving core is
+    /// registered already and never makes one: `crate::watchdog`'s *Charging a
+    /// request* section owns why a started core needs it.
+    watched: Option<crate::watchdog::Registration>,
+}
+
+/// How long the receptionist waits after a panic before it receives again, so
+/// one that panics at each start does not take the core.
+const RECEIVES_AGAIN: Duration = Duration::from_millis(100);
+
+/// The receptionist's whole life: `run`, which is [`receive`] outside the
+/// tests, started again after a panic
+/// (`rule:http-server/containment-does-not-end-at-the-helper`).
+///
+/// A panic that reached this task's root would end the task, cancel every child
+/// placed on this core, and leave the inbox in the set with nobody to drain it.
+/// It is caught here instead: the children go on, and the starts not yet begun
+/// wait for the next run. A start whose own handling panicked is dropped, which
+/// answers it [`Answer::Stopped`].
+///
+/// A run that began on a closed or draining core is the last one, so a
+/// receptionist that always panics does not hold its thread back from its end.
+/// The inbox is closed on the way out, which refuses every later placement.
+fn kept_receiving(
+    inbox: &Arc<Inbox>,
+    ending: Option<&Drain>,
+    mut run: impl FnMut(&Arc<Inbox>, Option<&Drain>, &mut Desk),
+) {
+    let mut desk = Desk::default();
+    loop {
+        let last = inbox.is_closed() || ending.is_some_and(Drain::is_draining);
+        let ran = nvs_runtime::run_task(TaskRoot::Worker, || run(inbox, ending, &mut desk));
+        let Err(panic) = ran else {
+            break;
+        };
+        let line = format!(
+            "the task that starts placed work had an internal error and starts again: {panic}"
+        );
+        // Through the handle, because `eprintln!` panics where nobody reads
+        // standard error any more. A line that cannot be written is lost.
+        let _ = writeln!(std::io::stderr(), "error: {line}");
+        nvs_runtime::spool::server_log(LogSource::Start, "error", &line, Default::default());
+        if last || matches!(crate::sleep(RECEIVES_AGAIN), Woken::Cancelled) {
+            break;
+        }
+    }
+    inbox.close();
 }
 
 /// The receptionist: drain the inbox, start what is in it, sweep for
@@ -1470,29 +1529,32 @@ fn run_core(inbox: &Arc<Inbox>, sched: &mut Scheduler) {
 /// started, and `None` for one whose thread this module owns — whose ending is
 /// the set closing its inbox and nothing else. The module doc's *Such a core
 /// ends with the process's drain* is the whole of why the two differ.
-fn receive(inbox: &Arc<Inbox>, ending: Option<&Drain>) {
-    // One registration for this task's whole life rather than one per park,
-    // which is what [`crate::wake_at_drain`] is for: the receptionist outlives
-    // every placement it starts. `None` is a core with no drain to end on, and a
+///
+/// `desk` is what a run that panicked leaves to the next one
+/// ([`kept_receiving`]).
+fn receive(inbox: &Arc<Inbox>, ending: Option<&Drain>, desk: &mut Desk) {
+    // One registration for this run rather than one per park, which is what
+    // [`crate::wake_at_drain`] is for: the receptionist outlives every
+    // placement it starts. `None` is a core with no drain to end on, and a
     // drain that has already begun — which has fired the wake before this
     // returns, and the test below reads on this first turn either way.
     let _woken_at_drain = ending.and_then(reactor::wake_at_drain);
-    let mut live: Vec<Arc<Placed>> = Vec::new();
-    // This core's registration with the watchdog its placements came from,
-    // made at the first one and kept while the core runs. A serving core is
-    // registered already and never makes one: `crate::watchdog`'s *Charging a
-    // request* section owns why a started core needs it.
-    let mut watched = None;
+    let Desk {
+        waiting,
+        live,
+        watched,
+    } = desk;
     loop {
         arm(inbox);
-        for Start {
+        waiting.extend(inbox.take());
+        while let Some(Start {
             placed,
             watcher,
             job,
-        } in inbox.take()
+        }) = waiting.pop_front()
         {
             if let Some(watcher) = watcher {
-                watcher.adopt(&mut watched);
+                watcher.adopt(watched);
             }
             // A child of the receptionist rather than a bare root, which is what
             // makes this core's teardown its children's: the receptionist
@@ -1843,7 +1905,9 @@ mod tests {
             let drained = Arc::clone(&mine);
             up.send(std::thread::current().id())
                 .expect("the test went away");
-            sched.spawn(ctx(), TaskRoot::Worker, move |_| receive(&drained, None));
+            sched.spawn(ctx(), TaskRoot::Worker, move |_| {
+                kept_receiving(&drained, None, receive);
+            });
             run_until_idle(&mut sched).expect("the loop failed");
         });
         let receptionist = arrived
@@ -1886,6 +1950,106 @@ mod tests {
         );
     }
 
+    /// A receptionist that panics starts again: the child it had started goes
+    /// on, the start it had taken and not begun runs, and so does one posted
+    /// after the panic.
+    #[test]
+    fn a_receptionist_that_panics_starts_again_and_keeps_its_children() {
+        let cores = Arc::new(Mutex::new(WorkerCores::new(2)));
+        let inbox = cores.lock().register();
+
+        let mine = Arc::clone(&inbox);
+        let (release, held) = crossbeam_channel::unbounded::<()>();
+        let (panicked, first_ended) = crossbeam_channel::unbounded();
+        let registered = std::thread::spawn(move || {
+            let (mut sched, _installed) = core();
+            sched.spawn(ctx(), TaskRoot::Worker, move |_| {
+                let mut runs = 0;
+                kept_receiving(&mine, None, |inbox, ending, desk| {
+                    runs += 1;
+                    if runs > 1 {
+                        return receive(inbox, ending, desk);
+                    }
+                    // The state of a run that started one placement and holds a
+                    // second one: both are posted before this core runs.
+                    desk.waiting.extend(inbox.take());
+                    let first = desk.waiting.pop_front().expect("two were posted");
+                    let Start { placed, job, .. } = first;
+                    let started =
+                        spawn_child(ctx(), TaskRoot::Request, move |_| job()).expect("on a core");
+                    *placed.child.lock() = Some(started);
+                    desk.live.push(placed);
+                    assert_eq!(desk.waiting.len(), 1, "the second start was not taken");
+                    panicked.send(()).expect("the test went away");
+                    panic!("the receptionist fails once");
+                });
+            });
+            // Only now, so both placements are in the inbox at the first run.
+            held.recv().expect("the test went away");
+            run_until_idle(&mut sched).expect("the loop failed");
+        });
+
+        let placing = Arc::clone(&cores);
+        let placer = std::thread::spawn(move || {
+            let (mut sched, _installed) = core();
+            let answers: Rc<RefCell<Vec<Answer<u8>>>> = Rc::default();
+            let collected = Rc::clone(&answers);
+            sched.spawn(ctx(), TaskRoot::Worker, move |_| {
+                let post = |answer: u8| {
+                    post_on(&placing, move || answer).unwrap_or_else(|_| panic!("no core"))
+                };
+                let (one, two) = (post(1), post(2));
+                release.send(()).expect("the registered core went away");
+                first_ended
+                    .recv_timeout(Duration::from_secs(30))
+                    .expect("the first run never panicked");
+                let three = post(3);
+                for posted in [one, two, three] {
+                    let answer = posted.collect();
+                    collected.borrow_mut().push(answer);
+                }
+            });
+            run_until_idle(&mut sched).expect("the loop failed");
+            answers.take()
+        });
+
+        let answers = placer.join().expect("the placing core panicked");
+        assert!(
+            matches!(
+                answers.as_slice(),
+                [Answer::Value(1), Answer::Value(2), Answer::Value(3)]
+            ),
+            "a placement was lost with the run that panicked: {answers:?}"
+        );
+        cores.lock().deregister(&inbox);
+        registered.join().expect("the registered core panicked");
+    }
+
+    /// A receptionist that panics at every start ends once its core is closed,
+    /// and it closes its inbox, so nobody waits for it.
+    #[test]
+    fn a_receptionist_that_always_panics_ends_with_the_drain() {
+        let draining = Drain::detached();
+        draining.begin();
+        let inbox = Inbox::new();
+        let mine = Arc::clone(&inbox);
+        let (mut sched, _installed) = core();
+        let runs = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&runs);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_| {
+            kept_receiving(&mine, Some(&draining), |_, _, _| {
+                counted.set(counted.get() + 1);
+                panic!("the receptionist always fails");
+            });
+        });
+        run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(runs.get(), 1, "a draining core started it again");
+        assert!(
+            inbox.is_closed(),
+            "placements still go to a core with nobody"
+        );
+    }
+
     /// A registered core answers the placement it is holding when the process
     /// begins draining, and its receptionist goes once it has.
     ///
@@ -1907,7 +2071,7 @@ mod tests {
         let registered = std::thread::spawn(move || {
             let (mut sched, _installed) = core();
             sched.spawn(ctx(), TaskRoot::Worker, move |_| {
-                receive(&mine, Some(&ending));
+                kept_receiving(&mine, Some(&ending), receive);
             });
             // A report with something still parked is a turn to take and
             // `parked == 0` is the end, which is the serving loop's own test.

@@ -11,6 +11,8 @@ The server's other loops go on in the same way. A pass of the schedule ticker th
 
 A queue worker starts again after five seconds with a new connection (`kept_claiming`, `crates/nvs-cli/src/worker.rs`). The job it had claimed is claimed again after `[queue] visibility`, and that attempt counts, so a job that causes such a panic each time ends in the dead-letter table. The task that follows a reload of `[queue]` keeps the running workers, which are its children, and tries the same configuration again after a second (`Crew::keep`).
 
+The task that starts placed work on a core receives again after 100 ms (`kept_receiving`, `crates/nvs-host/src/worker.rs`), on a serving core and on one `nvs run` started. The children it had placed go on, and a placement it had not begun waits for the next run. The one it was starting when it panicked is answered as stopped.
+
 This costs nothing on the path that does not panic, and is one wrap per *task* rather than per call.
 
 **Declined:**
