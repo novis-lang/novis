@@ -176,7 +176,7 @@ impl Exporters {
             Ok(wanted) if wanted == self.scrape.as_ref().map(|running| running.key) => {}
             Ok(None) => {
                 self.scrape = None;
-                println!("scrapes are no longer answered");
+                announce!("scrapes are no longer answered");
             }
             Ok(Some(address)) => match super::scrape_bound(address) {
                 Err(refusal) => kept("[metrics]", &refusal),
@@ -219,7 +219,7 @@ impl Exporters {
         }
         match wanted {
             None => {
-                println!("{block} no longer pushes");
+                announce!("{block} no longer pushes");
                 Some(None)
             }
             Some((endpoint, signal)) => self.pushing(endpoint, signal).map(Some),
@@ -252,7 +252,7 @@ impl Exporters {
                 stopped.set(true);
             }
         })?;
-        println!("scrapes answered on {named}");
+        announce!("scrapes answered on {named}");
         Some(Running { key: address, stop })
     }
 
@@ -275,8 +275,8 @@ impl Exporters {
             }
         })?;
         match signal {
-            Signal::Traces => println!("traces pushed to {key}"),
-            Signal::Metrics => println!("series pushed to {key}"),
+            Signal::Traces => announce!("traces pushed to {key}"),
+            Signal::Metrics => announce!("series pushed to {key}"),
         }
         Some(Running { key, stop })
     }

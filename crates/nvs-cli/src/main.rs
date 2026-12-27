@@ -229,11 +229,21 @@ use nvs_syntax::{check_declarations, parse_file};
 /// It takes the standard one's name so that every module below uses it. A server outlives the
 /// reader of its standard error, and a client can make it write a line, so a panic there would let
 /// that client end an accept loop. `println!` stays the standard one: a command must not hide that
-/// its output was lost.
+/// its output was lost. A running server uses `announce!`.
 macro_rules! eprintln {
     ($($arg:tt)*) => {{
         use std::io::Write as _;
         let _ = writeln!(std::io::stderr(), $($arg)*);
+    }};
+}
+
+/// `println!` for what a server says after its start, where a line that cannot be written is lost
+/// and does not panic. A server outlives the reader of its standard output, and a panic would end
+/// the task that follows the configuration.
+macro_rules! announce {
+    ($($arg:tt)*) => {{
+        use std::io::Write as _;
+        let _ = writeln!(std::io::stdout(), $($arg)*);
     }};
 }
 

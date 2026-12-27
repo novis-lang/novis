@@ -1704,7 +1704,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
         let names: Vec<String> = armed.iter().map(|entry| entry.name().to_owned()).collect();
         listing.borrow_mut().arm(schedule, &names, &notes);
         if !armed.is_empty() {
-            println!(
+            announce!(
                 "arming {} scheduled entr{}",
                 armed.len(),
                 if armed.len() == 1 { "y" } else { "ies" }
