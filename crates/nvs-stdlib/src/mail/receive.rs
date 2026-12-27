@@ -693,6 +693,11 @@ pub(crate) fn bodied(
     (text, html, attachments)
 }
 
+/// A copy of `bytes`, or `None` where the request cannot hold one more.
+pub(crate) fn copy_of(bytes: &[u8]) -> Option<Vec<u8>> {
+    affords(bytes.len()).then(|| bytes.to_vec())
+}
+
 /// Whether the request can hold one more copy of the content of `part`.
 fn fits(part: &MessagePart<'_>) -> bool {
     affords(part.raw_body().len())

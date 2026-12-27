@@ -1074,6 +1074,54 @@ fn a_forwarded_eml_attachment_parses_again() {
     assert_eq!(names, [Some("invoice.pdf")]);
 }
 
+/// Each of these takes several times its size when nothing asks the memory limit: a record per open
+/// RTF group, text whose letters grow as they are decoded, a copy of an embedded message, and an
+/// entry per property.
+#[test]
+fn an_outlook_file_stops_at_the_memory_limit_while_it_is_read() {
+    const LIMIT: usize = 4 << 20;
+    let with = |props: Written16| Fixture {
+        props,
+        ..Fixture::default()
+    };
+    let html = |bytes: Vec<u8>| with(vec![(0x1013, Written::Binary(bytes))]);
+    let groups = with(vec![(
+        0x1009,
+        Written::Binary(stored("{".repeat(900_000).as_bytes())),
+    )]);
+    let letters = html(vec![0x80; 1_500_000]);
+    let embedded = Fixture {
+        messages: vec![html(vec![b'a'; 1_400_000])],
+        ..Fixture::default()
+    };
+    let properties = Fixture {
+        recipients: vec![
+            (0x4000..0x4000 + 9_000)
+                .map(|id| (id, Written::Long(1)))
+                .collect();
+            20
+        ],
+        ..Fixture::default()
+    };
+    let mut wrong = Vec::new();
+    for (what, fixture) in [
+        ("groups", groups),
+        ("letters", letters),
+        ("embedded", embedded),
+        ("properties", properties),
+    ] {
+        let raw = fixture.build();
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(LIMIT);
+        drop(crate::mail::receive::parse(&raw));
+        let peak = ctx.memory_peak();
+        if peak > LIMIT + LIMIT / 8 || ctx.memory_breach().is_none() {
+            wrong.push(format!("{what}: {peak} bytes for a file of {}", raw.len()));
+        }
+    }
+    assert!(wrong.is_empty(), "past a limit of {LIMIT}: {wrong:#?}");
+}
+
 #[test]
 fn rtf_without_fromhtml_gives_no_html() {
     let rtf = decompress(SIMPLE).unwrap();

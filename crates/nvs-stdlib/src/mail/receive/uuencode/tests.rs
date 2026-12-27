@@ -150,6 +150,27 @@ fn an_x_uuencode_part_is_decoded() {
     );
 }
 
+/// A line of one byte needs no record of its own, so a text of short lines takes the memory of its
+/// copies alone.
+#[test]
+fn a_text_of_many_short_lines_takes_no_table_of_its_lines() {
+    const LIMIT: usize = 4 << 20;
+    let body = format!("begin 644 a.txt\n{}", "\n".repeat(1 << 20));
+    let raw = eml(&body);
+    let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+    ctx.set_memory_limit(LIMIT);
+    let parsed = parse(&raw);
+    assert!(parsed.attachments.is_empty());
+    assert!(decoded(body.as_bytes()).is_none());
+    let peak = ctx.memory_peak();
+    assert!(
+        peak < LIMIT,
+        "the request held {peak} bytes for a message of {}",
+        raw.len()
+    );
+    assert!(ctx.memory_breach().is_none());
+}
+
 #[test]
 fn blocks_past_the_room_left_stay_text() {
     let body = format!("{}{}", encoded("a.txt", b"A"), encoded("b.txt", b"B"));

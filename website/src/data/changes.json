@@ -9,6 +9,17 @@
         "Core\\Imap\\Folder::fetch",
         "Core\\Imap\\Folder::search"
       ],
+      "text": "An Outlook file, a `winmail.dat` and a uuencoded text now stop at the `memory` limit while they are read. Before, a small file could use many times its size."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Mail\\Message::parse",
+        "Core\\Imap\\Folder::fetch",
+        "Core\\Imap\\Folder::search"
+      ],
       "text": "A received mail now stops at the `memory` limit while it is parsed. Before, a mail with very many short header lines could use many times its size."
     },
     {

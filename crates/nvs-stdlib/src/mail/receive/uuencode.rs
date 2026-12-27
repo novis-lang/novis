@@ -12,8 +12,11 @@
 //! as text, so ordinary text that starts with "begin" is never cut.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the decoded file, three quarters of the
-//! block's size, and the text without the block, charged to the request with the message. A body
-//! with no line starting `begin ` is checked once and not copied.
+//! block's size, and the text without the block, charged to the request with the message. The file
+//! asks the memory limit before it grows, and the lines are read in place, with no table of them. A
+//! body with no line starting `begin ` is checked once and not copied.
+
+use nvs_runtime::budget::affords_growth;
 
 /// A file a block gave: its name as written, repaired by `receive::file_name`, and its bytes.
 pub(crate) struct File {
@@ -22,25 +25,26 @@ pub(crate) struct File {
 }
 
 /// `text` with every block that checks out taken out, and the files those blocks give, at most
-/// `room` of them. `None` when `text` has no such block, so the text stays as it is.
+/// `room` of them. `None` when `text` has no such block, so the text stays as it is. The caller asks
+/// the memory limit for the copy of `text`.
 pub(crate) fn cut(text: &str, room: usize) -> Option<(String, Vec<File>)> {
     if room == 0 || !(text.starts_with("begin ") || text.contains("\nbegin ")) {
         return None;
     }
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let mut kept = String::with_capacity(text.len());
     let mut files = Vec::new();
-    let mut at = 0;
-    while at < lines.len() {
+    let mut rest = text;
+    while !rest.is_empty() {
         if files.len() < room
-            && let Some((file, used)) = block(&lines[at..])
+            && let Some((file, used)) = block(rest.as_bytes())
         {
             files.push(file);
-            at += used;
+            rest = &rest[used..];
             continue;
         }
-        kept.push_str(lines[at]);
-        at += 1;
+        let (line, after) = rest.split_at(line_length(rest.as_bytes()));
+        kept.push_str(line);
+        rest = after;
     }
     (!files.is_empty()).then_some((kept, files))
 }
@@ -48,21 +52,38 @@ pub(crate) fn cut(text: &str, room: usize) -> Option<(String, Vec<File>)> {
 /// The first block that checks out in the body of a part whose transfer encoding is uuencode,
 /// or `None` when it has none.
 pub(crate) fn decoded(body: &[u8]) -> Option<File> {
-    let text = String::from_utf8_lossy(body);
-    let lines: Vec<&str> = text.split_inclusive('\n').collect();
-    (0..lines.len()).find_map(|at| block(&lines[at..]).map(|(file, _)| file))
+    let mut rest = body;
+    while !rest.is_empty() {
+        if let Some((file, _)) = block(rest) {
+            return Some(file);
+        }
+        rest = &rest[line_length(rest)..];
+    }
+    None
 }
 
-/// The block at the start of `lines` and how many lines it used, or `None` when the first line
-/// does not begin one or any line of it does not check out.
-fn block(lines: &[&str]) -> Option<(File, usize)> {
-    let name = begin(bare(lines.first()?))?;
+/// The length of the first line of `text` with its line break.
+fn line_length(text: &[u8]) -> usize {
+    text.iter()
+        .position(|&byte| byte == b'\n')
+        .map_or(text.len(), |at| at + 1)
+}
+
+/// The block at the start of `text` and how many bytes it used, up to the end of a line. `None` when
+/// the first line does not begin one, any line of it does not check out, or the request cannot hold
+/// its file.
+fn block(text: &[u8]) -> Option<(File, usize)> {
+    let mut lines = text.split_inclusive(|&byte| byte == b'\n');
+    let first = lines.next()?;
+    let name = begin(bare(first))?;
+    let mut used = first.len();
     let mut data = Vec::new();
-    for (at, line) in lines.iter().enumerate().skip(1) {
+    while let Some(line) = lines.next() {
+        used += line.len();
         let line = bare(line);
-        if matches!(line, "`" | " " | "") {
-            return (lines.get(at + 1).map(|end| bare(end)) == Some("end"))
-                .then(|| (File { name, data }, at + 2));
+        if matches!(line, b"`" | b" " | b"") {
+            let end = lines.next()?;
+            return (bare(end) == b"end").then(|| (File { name, data }, used + end.len()));
         }
         decode_line(line, &mut data)?;
     }
@@ -71,21 +92,29 @@ fn block(lines: &[&str]) -> Option<(File, usize)> {
 
 /// The name a `begin <mode> <name>` line gives, repaired, or `None` inside the `Option` when
 /// nothing is left of it. The outer `None` is a line that is not a `begin` line.
-fn begin(line: &str) -> Option<Option<String>> {
-    let rest = line.strip_prefix("begin ")?;
-    let (mode, name) = rest.split_once(' ')?;
-    let octal = (3..=4).contains(&mode.len()) && mode.bytes().all(|b| (b'0'..=b'7').contains(&b));
-    (octal && !name.trim().is_empty()).then(|| super::file_name(name))
+fn begin(line: &[u8]) -> Option<Option<String>> {
+    let rest = line.strip_prefix(b"begin ")?;
+    let space = rest.iter().position(|&byte| byte == b' ')?;
+    let (mode, name) = (&rest[..space], &rest[space + 1..]);
+    if !(3..=4).contains(&mode.len()) || !mode.iter().all(|b| (b'0'..=b'7').contains(b)) {
+        return None;
+    }
+    let name = String::from_utf8_lossy(name);
+    (!name.trim().is_empty()).then(|| super::file_name(&name))
 }
 
 /// `line` without its line ending.
-fn bare(line: &str) -> &str {
-    line.trim_end_matches(['\n', '\r'])
+fn bare(line: &[u8]) -> &[u8] {
+    let end = line
+        .iter()
+        .rposition(|byte| !matches!(byte, b'\n' | b'\r'))
+        .map_or(0, |last| last + 1);
+    &line[..end]
 }
 
-/// The bytes of one data line appended to `out`, or `None` when the line does not check out.
-fn decode_line(line: &str, out: &mut Vec<u8>) -> Option<()> {
-    let bytes = line.as_bytes();
+/// The bytes of one data line appended to `out`, or `None` when the line does not check out or the
+/// request cannot hold them.
+fn decode_line(bytes: &[u8], out: &mut Vec<u8>) -> Option<()> {
     let (&first, rest) = bytes.split_first()?;
     if !bytes
         .iter()
@@ -95,6 +124,9 @@ fn decode_line(line: &str, out: &mut Vec<u8>) -> Option<()> {
     }
     let count = usize::from(value(first));
     if count > 45 || rest.len() < count.div_ceil(3) * 4 {
+        return None;
+    }
+    if !affords_growth(out.len(), out.capacity(), count.div_ceil(3) * 3, 1) {
         return None;
     }
     for group in rest.as_chunks::<4>().0.iter().take(count.div_ceil(3)) {

@@ -18,7 +18,8 @@
 //! message inside TNEF (an attachment of method 5) is left out, as an OLE or by-reference one is.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): one copy of each file and of the body,
-//! about the size of the part, charged to the request with the message.
+//! about the size of the part, charged to the request with the message. Each copy asks the memory
+//! limit first.
 
 use encoding_rs::Encoding;
 
@@ -109,7 +110,7 @@ pub(crate) fn read(raw: &[u8]) -> Option<Tnef> {
             continue;
         }
         match id {
-            ATT_BODY => body = Some(data.to_vec()),
+            ATT_BODY => body = super::copy_of(data),
             ATT_MSG_PROPS => message = props(data),
             ATT_OEM_CODEPAGE => {
                 oem = data
@@ -124,8 +125,8 @@ pub(crate) fn read(raw: &[u8]) -> Option<Tnef> {
                     continue;
                 };
                 match id {
-                    ATT_ATTACH_DATA => current.data = Some(data.to_vec()),
-                    ATT_ATTACH_TITLE => current.title = Some(data.to_vec()),
+                    ATT_ATTACH_DATA => current.data = super::copy_of(data),
+                    ATT_ATTACH_TITLE => current.title = super::copy_of(data),
                     _ => current.props = props(data),
                 }
             }

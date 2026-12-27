@@ -102,6 +102,12 @@ message holds its raw bytes and the decoded values, about 2 to 3 times the file,
 to the request and freed with its last reference. While it runs, compressed RTF needs up to 9 times
 its stream, and a rebuilt embedded message one more copy of its bytes.
 
+**Reading a file stops at the request's memory limit.** An open RTF group takes a record of 16 times its
+one byte, and a property of 16 bytes a larger entry. Text in a code page of one byte takes up to three times
+its bytes. So each copy, each decoded text and each table asks the limit before it grows. A refusal ends the
+request with the limit's `FATAL`. It costs one comparison per value. Declined: a fixed number of open groups
+or properties, which still passes a small limit.
+
 **Declined:**
 - **`.pst`, `.ost`, mbox, `.emlx` and every other container.** `parse` reads one mail. A mailbox file
   can be many gigabytes, it does not fit a value read once per request, and it is migration work.

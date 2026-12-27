@@ -16,9 +16,12 @@
 //! the HTML parts.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): the decompressed RTF, at most 9 times
-//! its stream, and the HTML, which is shorter. The RTF is freed when its HTML is taken out.
+//! its stream, the HTML, which is shorter, and one [`Group`] per group that is open. The RTF is freed
+//! when its HTML is taken out. Each of them asks the memory limit before it grows, and a refusal
+//! gives no body.
 
 use encoding_rs::Encoding;
+use nvs_runtime::budget::{affords, affords_growth};
 
 /// `compType` of a compressed stream.
 const LZFU: u32 = u32::from_le_bytes(*b"LZFu");
@@ -73,7 +76,7 @@ fn word(bytes: &[u8], at: usize) -> usize {
 }
 
 /// The RTF in `stream`, a `PidTagRtfCompressed` value, or `None` when its header lies or its CRC
-/// does not match.
+/// does not match or the request cannot hold it.
 pub(crate) fn decompress(stream: &[u8]) -> Option<Vec<u8>> {
     let header = stream.get(..16)?;
     let comp_size = word(header, 0);
@@ -81,7 +84,7 @@ pub(crate) fn decompress(stream: &[u8]) -> Option<Vec<u8>> {
     let kind = u32::try_from(word(header, 8)).ok()?;
     let body = stream.get(16..comp_size.checked_add(4)?)?;
     match kind {
-        MELA => Some(body[..raw_size.min(body.len())].to_vec()),
+        MELA => super::super::copy_of(&body[..raw_size.min(body.len())]),
         LZFU => {
             if raw_size > comp_size.saturating_mul(MAX_RATIO) {
                 return None;
@@ -89,7 +92,7 @@ pub(crate) fn decompress(stream: &[u8]) -> Option<Vec<u8>> {
             if crc(body) != u32::try_from(word(header, 12)).ok()? {
                 return None;
             }
-            Some(inflate(body, raw_size))
+            affords(raw_size).then(|| inflate(body, raw_size))
         }
         _ => None,
     }
@@ -188,6 +191,8 @@ struct Walk {
     /// Bytes waiting to be decoded with `encoding`.
     pending: Vec<u8>,
     html: String,
+    /// The request could not hold more, so the walk ends with no HTML.
+    refused: bool,
 }
 
 impl Walk {
@@ -195,12 +200,33 @@ impl Walk {
         !self.group.skip && (self.group.tag || !self.group.rtf_only)
     }
 
+    /// `text` appended to the HTML where the request can hold it.
+    fn push(&mut self, text: &str) {
+        if affords_growth(self.html.len(), self.html.capacity(), text.len(), 1) {
+            self.html.push_str(text);
+        } else {
+            self.refused = true;
+        }
+    }
+
     fn flush(&mut self) {
         if !self.pending.is_empty() {
-            self.html
-                .push_str(&super::decode(&self.pending, self.encoding));
+            let text = super::decode(&self.pending, self.encoding);
+            self.push(&text);
             self.pending.clear();
         }
+    }
+
+    /// A `{`: the group in it starts with what this one reads.
+    fn open(&mut self) {
+        let (len, capacity) = (self.groups.len(), self.groups.capacity());
+        if affords_growth(len, capacity, 1, size_of::<Group>()) {
+            self.groups.push(self.group);
+        } else {
+            self.refused = true;
+        }
+        self.opened = true;
+        self.starred = false;
     }
 
     /// One byte of text, after any `\uN` replacement it stands for.
@@ -208,14 +234,18 @@ impl Walk {
         if self.skip_chars > 0 {
             self.skip_chars -= 1;
         } else if self.emits() {
-            self.pending.push(byte);
+            if affords_growth(self.pending.len(), self.pending.capacity(), 1, 1) {
+                self.pending.push(byte);
+            } else {
+                self.refused = true;
+            }
         }
     }
 
     fn text(&mut self, text: &str) {
         if self.emits() {
             self.flush();
-            self.html.push_str(text);
+            self.push(text);
         }
     }
 
@@ -258,7 +288,8 @@ impl Walk {
     }
 }
 
-/// The HTML inside `rtf`, or `None` when `rtf` was not written from HTML (`\fromhtml1`).
+/// The HTML inside `rtf`, or `None` when `rtf` was not written from HTML (`\fromhtml1`) or the
+/// request cannot hold it.
 pub(crate) fn html_of(rtf: &[u8]) -> Option<String> {
     let start = Group {
         skip: false,
@@ -276,16 +307,16 @@ pub(crate) fn html_of(rtf: &[u8]) -> Option<String> {
         encoding: encoding_rs::WINDOWS_1252,
         pending: Vec::new(),
         html: String::new(),
+        refused: false,
     };
     let mut at = 0;
     while let Some(&byte) = rtf.get(at) {
+        if walk.refused {
+            return None;
+        }
         at += 1;
         match byte {
-            b'{' => {
-                walk.groups.push(walk.group);
-                walk.opened = true;
-                walk.starred = false;
-            }
+            b'{' => walk.open(),
             b'}' => {
                 walk.opened = false;
                 walk.skip_chars = 0;
@@ -354,5 +385,5 @@ pub(crate) fn html_of(rtf: &[u8]) -> Option<String> {
         }
     }
     walk.flush();
-    walk.from_html.then_some(walk.html)
+    (walk.from_html && !walk.refused).then_some(walk.html)
 }

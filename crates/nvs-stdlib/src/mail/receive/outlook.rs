@@ -41,14 +41,20 @@
 //! **What it spends** (`rule:programs/memory-priority`): the decoded values of one message,
 //! about the size of the file, held while `parse` builds the instance and freed after it. An
 //! embedded message is one more copy of its own bytes, kept as its attachment's.
+//!
+//! **Each copy asks the memory limit first,** because a value may be larger decoded than in the
+//! file, and a property of 16 bytes takes a larger entry. After a refusal the value is left out, and
+//! the refusal ends the request ([`super::parse_within`]). It costs one comparison per value.
 
 pub(crate) mod rtf;
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
-use std::io::{Cursor, Read, Write};
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 use encoding_rs::Encoding;
+use nvs_runtime::budget::{affords, affords_growth};
 
 /// The first 8 bytes of every compound file. An RFC 5322 message cannot start with them.
 pub(crate) const SIGNATURE: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -97,7 +103,8 @@ pub(crate) enum Prop {
 
 /// `bytes` as a value of property type `kind`, or `None` for a type this reader does not read
 /// or bytes too short for it. A fixed-size value is the start of its 8 bytes, and a variable-size
-/// one is the whole value. Both forms of text lose their trailing NULs.
+/// one is the whole value. Both forms of text lose their trailing NULs. `None` also where the
+/// request cannot hold the bytes.
 pub(crate) fn value(kind: u16, bytes: &[u8]) -> Option<Prop> {
     match kind {
         PT_LONG => Some(Prop::Long(i32::from_le_bytes(
@@ -112,26 +119,24 @@ pub(crate) fn value(kind: u16, bytes: &[u8]) -> Option<Prop> {
             Some(Prop::Time(seconds - FILETIME_TO_UNIX))
         }
         PT_UNICODE => {
-            let units: Vec<u16> = bytes
-                .as_chunks::<2>()
-                .0
-                .iter()
-                .map(|&pair| u16::from_le_bytes(pair))
-                .collect();
+            let units = bytes.as_chunks::<2>().0;
             let end = units
                 .iter()
-                .rposition(|&unit| unit != 0)
+                .rposition(|unit| *unit != [0, 0])
                 .map_or(0, |last| last + 1);
-            Some(Prop::Text(String::from_utf16_lossy(&units[..end])))
+            Some(Prop::Text(decode(
+                units[..end].as_flattened(),
+                encoding_rs::UTF_16LE,
+            )))
         }
         PT_STRING8 => {
             let end = bytes
                 .iter()
                 .rposition(|&byte| byte != 0)
                 .map_or(0, |last| last + 1);
-            Some(Prop::Ansi(bytes[..end].to_vec()))
+            super::copy_of(&bytes[..end]).map(Prop::Ansi)
         }
-        PT_BINARY => Some(Prop::Binary(bytes.to_vec())),
+        PT_BINARY => super::copy_of(bytes).map(Prop::Binary),
         _ => None,
     }
 }
@@ -179,10 +184,33 @@ pub(crate) fn code_page(page: i32) -> Option<&'static Encoding> {
     Encoding::for_label(label)
 }
 
-/// `bytes` decoded with `encoding`, every malformed sequence replaced by U+FFFD.
+/// `bytes` decoded with `encoding`, every malformed sequence replaced by U+FFFD. Empty where the
+/// request cannot hold the text.
 pub(crate) fn decode(bytes: &[u8], encoding: &'static Encoding) -> String {
+    // Text that is UTF-8 already is copied as it is. Any other text gets a block for its longest
+    // form at once, which is three times its bytes for a code page of one byte.
+    let as_it_is = if encoding == encoding_rs::UTF_8 {
+        std::str::from_utf8(bytes).is_ok()
+    } else {
+        encoding.is_ascii_compatible() && bytes.is_ascii()
+    };
+    let most = if as_it_is {
+        bytes.len()
+    } else {
+        encoding
+            .new_decoder_without_bom_handling()
+            .max_utf8_buffer_length(bytes.len())
+            .unwrap_or(usize::MAX)
+    };
+    if !affords(most) {
+        return String::new();
+    }
     encoding.decode_without_bom_handling(bytes).0.into_owned()
 }
+
+/// More than one node of the map in [`Props`] takes. An insert makes at most a few of them, and
+/// most make none.
+const PROPS_NODE: usize = 512;
 
 /// The properties of one object: a message, a recipient or an attachment, by property id.
 #[derive(Debug, Default, Clone, PartialEq, Eq)]
@@ -194,9 +222,12 @@ impl Props {
         self.0.get(&id)
     }
 
-    /// `prop` as the value of property `id`, replacing what was there.
+    /// `prop` as the value of property `id`, replacing what was there. Nothing is inserted where the
+    /// request cannot hold the entry.
     pub(crate) fn insert(&mut self, id: u16, prop: Prop) {
-        self.0.insert(id, prop);
+        if affords(PROPS_NODE) {
+            self.0.insert(id, prop);
+        }
     }
 
     /// The number of properties read.
@@ -218,7 +249,7 @@ impl Props {
     /// Property `id` as text: `PT_UNICODE` as it is, `PT_STRING8` decoded with `encoding`.
     pub(crate) fn text(&self, id: u16, encoding: &'static Encoding) -> Option<String> {
         match self.get(id)? {
-            Prop::Text(text) => Some(text.clone()),
+            Prop::Text(text) => affords(text.len()).then(|| text.clone()),
             Prop::Ansi(bytes) => Some(decode(bytes, encoding)),
             _ => None,
         }
@@ -288,8 +319,48 @@ impl Message {
     }
 }
 
+/// The bytes of a compound file being written. A write that the request cannot hold is an error, and
+/// sets `refused`, because `cfb` closes a stream without telling whether its last write failed.
+struct Growing<'a> {
+    bytes: Cursor<Vec<u8>>,
+    refused: &'a Cell<bool>,
+}
+
+impl Write for Growing<'_> {
+    fn write(&mut self, buf: &[u8]) -> io::Result<usize> {
+        let held = self.bytes.get_ref();
+        let end = usize::try_from(self.bytes.position())
+            .unwrap_or(usize::MAX)
+            .saturating_add(buf.len());
+        let more = end.saturating_sub(held.len());
+        if self.refused.get() || !affords_growth(held.len(), held.capacity(), more, 1) {
+            self.refused.set(true);
+            return Err(io::Error::other(
+                "the message does not fit in the request's memory limit",
+            ));
+        }
+        self.bytes.write(buf)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+impl Read for Growing<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.bytes.read(buf)
+    }
+}
+
+impl Seek for Growing<'_> {
+    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
+        self.bytes.seek(to)
+    }
+}
+
 /// A compound file being written in memory.
-type Writer = cfb::CompoundFile<Cursor<Vec<u8>>>;
+type Writer<'a> = cfb::CompoundFile<Growing<'a>>;
 
 /// The property stream of every object.
 const PROPERTIES: &str = "__properties_version1.0";
@@ -337,8 +408,8 @@ impl<'a> Compound<'a> {
     }
 
     /// The whole stream at `path`, or `None` when it is missing, unreadable, or declares more
-    /// bytes than the input has or than all reads of this file have left. Each call takes
-    /// [`LOOKUP_COST`] from what they have left.
+    /// bytes than the input has, than all reads of this file have left or than the request can
+    /// hold. Each call takes [`LOOKUP_COST`] from what the reads have left.
     pub(crate) fn stream(&mut self, path: &Path) -> Option<Vec<u8>> {
         self.left = self.left.checked_sub(LOOKUP_COST)?;
         let declared = self
@@ -352,7 +423,11 @@ impl<'a> Compound<'a> {
         }
         self.left -= declared;
         let stream = self.file.open_stream(path).ok()?;
-        let mut bytes = Vec::with_capacity(usize::try_from(declared).ok()?);
+        let declared = usize::try_from(declared).ok()?;
+        if !affords(declared) {
+            return None;
+        }
+        let mut bytes = Vec::with_capacity(declared);
         stream.take(self.limit).read_to_end(&mut bytes).ok()?;
         Some(bytes)
     }
@@ -457,17 +532,25 @@ impl<'a> Compound<'a> {
     /// The message storage at `storage`, of level `level`, written as a standalone compound file:
     /// every stream and storage under it, the root's named property mapping, and the property
     /// stream's header grown from the 24 bytes of an embedded message to the 32 of a root one.
+    /// `None` where the request cannot hold the copy.
     fn rebuilt(&mut self, storage: &Path, level: usize) -> Option<Vec<u8>> {
-        let mut out =
-            Writer::create_with_version(cfb::Version::V3, Cursor::new(Vec::new())).ok()?;
+        let refused = Cell::new(false);
+        let written = Growing {
+            bytes: Cursor::new(Vec::new()),
+            refused: &refused,
+        };
+        let mut out = Writer::create_with_version(cfb::Version::V3, written).ok()?;
         let root = Path::new("/");
-        self.copied(storage, root, &mut out, level, 0);
+        self.copied(storage, root, &mut out, level, 0, &refused);
         let nameid = root.join(NAMEID);
-        if self.file.is_storage(&nameid) && out.create_storage(&nameid).is_ok() {
-            self.copied(&nameid, &nameid, &mut out, level, 1);
+        if !refused.get() && self.file.is_storage(&nameid) && out.create_storage(&nameid).is_ok() {
+            self.copied(&nameid, &nameid, &mut out, level, 1, &refused);
+        }
+        if refused.get() {
+            return None;
         }
         out.flush().ok()?;
-        Some(out.into_inner().into_inner())
+        Some(out.into_inner().bytes.into_inner())
     }
 
     /// Every stream and storage under `from`, written under `to` in `out`. `level` is the level
@@ -475,8 +558,17 @@ impl<'a> Compound<'a> {
     ///
     /// A message storage past level [`super::MAX_DEPTH`] is left out, and so is a storage past
     /// [`MAX_NESTING`]. A stream that cannot be read is skipped. The property stream at the top
-    /// of the copy gets the 32-byte header of a root message.
-    fn copied(&mut self, from: &Path, to: &Path, out: &mut Writer, level: usize, nesting: usize) {
+    /// of the copy gets the 32-byte header of a root message. The copy stops where `refused` is
+    /// set, and `out` is then not used again.
+    fn copied(
+        &mut self,
+        from: &Path,
+        to: &Path,
+        out: &mut Writer<'_>,
+        level: usize,
+        nesting: usize,
+        refused: &Cell<bool>,
+    ) {
         let Ok(entries) = self.file.read_storage(from) else {
             return;
         };
@@ -484,6 +576,9 @@ impl<'a> Compound<'a> {
             .map(|entry| (entry.name().to_owned(), entry.is_storage()))
             .collect();
         for (name, is_storage) in entries {
+            if refused.get() {
+                return;
+            }
             let (source, target) = (from.join(&name), to.join(&name));
             if is_storage {
                 let inner = if name == EMBEDDED { level + 1 } else { level };
@@ -493,18 +588,23 @@ impl<'a> Compound<'a> {
                 {
                     continue;
                 }
-                self.copied(&source, &target, out, inner, nesting + 1);
+                self.copied(&source, &target, out, inner, nesting + 1, refused);
                 continue;
             }
-            let Some(mut bytes) = self.stream(&source) else {
+            let Some(bytes) = self.stream(&source) else {
                 continue;
             };
-            if nesting == 0 && name == PROPERTIES && bytes.len() >= 24 {
-                bytes.splice(24..24, [0; 8]);
-            }
+            let (header, rest) = match bytes.split_at_checked(24) {
+                Some((header, rest)) if nesting == 0 && name == PROPERTIES => (header, rest),
+                _ => (&[][..], bytes.as_slice()),
+            };
             if let Ok(mut stream) = out.create_stream(&target) {
-                // A write to memory fails only when memory does, and then the copy is short.
-                let _ = stream.write_all(&bytes);
+                // Only a refusal fails a write to memory, and `refused` keeps it.
+                if !header.is_empty() {
+                    let _ = stream.write_all(header);
+                    let _ = stream.write_all(&[0; 8]);
+                }
+                let _ = stream.write_all(rest);
             }
         }
     }
@@ -580,7 +680,9 @@ pub(crate) fn parsed(raw: &[u8]) -> super::Parsed {
     let encoding = message.encoding();
     let props = &message.props;
     let text = |id: u16| props.text(id, encoding).filter(|text| !text.is_empty());
-    let block = text(TRANSPORT_HEADERS).map(|headers| format!("{}\r\n\r\n", headers.trim_end()));
+    let block = text(TRANSPORT_HEADERS)
+        .filter(|headers| affords(headers.len() + 4))
+        .map(|headers| format!("{}\r\n\r\n", headers.trim_end()));
     let mime = block
         .as_deref()
         .and_then(|block| super::mime_parser().parse(block.as_bytes()));
@@ -777,7 +879,7 @@ pub(crate) fn by_value(props: &Props, encoding: &'static Encoding) -> Option<sup
     if props.long(ATTACH_METHOD) != Some(1) {
         return None;
     }
-    let data = props.binary(ATTACH_DATA)?.to_vec();
+    let data = super::copy_of(props.binary(ATTACH_DATA)?)?;
     let name = ATTACH_NAMES.into_iter().find_map(|id| {
         props
             .text(id, encoding)

@@ -14,7 +14,7 @@
 //! to its end-of-contents, and both nest at most [`MAX_NESTING`] levels, so a crafted blob stops.
 //!
 //! **What it spends** (`rule:programs/memory-priority`): one copy of the signed content, smaller
-//! than the part, charged to the request with the message.
+//! than the part, charged to the request with the message. The copy asks the memory limit first.
 
 /// The DER bytes of the OID `signedData`, 1.2.840.113549.1.7.2.
 const SIGNED_DATA: [u8; 9] = [0x2A, 0x86, 0x48, 0x86, 0xF7, 0x0D, 0x01, 0x07, 0x02];
@@ -44,7 +44,8 @@ pub(crate) fn is_pkcs7(part: &super::Received) -> bool {
 
 /// The signed content of the CMS ContentInfo `ber`: the bytes of its eContent, the chunks of a
 /// constructed one joined. `None` when `ber` is not `signedData` with an eContent, such as an
-/// encrypted message, a detached signature or bytes that are not BER.
+/// encrypted message, a detached signature or bytes that are not BER. `None` also where the request
+/// cannot hold the copy.
 pub(crate) fn content(ber: &[u8]) -> Option<Vec<u8>> {
     let (info, _) = element(ber, 0)?;
     let mut info = info.expect(SEQUENCE)?;
@@ -60,7 +61,12 @@ pub(crate) fn content(ber: &[u8]) -> Option<Vec<u8>> {
     next(&mut encapsulated)?.expect(OID)?;
     let mut wrapped = next(&mut encapsulated)?.expect(EXPLICIT_0)?;
     let octets = next(&mut wrapped)?;
-    let mut out = Vec::new();
+    // The joined chunks are never longer than the element they are in, so `out` does not grow.
+    let most = octets.contents.len();
+    if !nvs_runtime::budget::affords(most) {
+        return None;
+    }
+    let mut out = Vec::with_capacity(most);
     joined(&octets, &mut out, 0)?;
     Some(out)
 }

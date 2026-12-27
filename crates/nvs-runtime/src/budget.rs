@@ -2023,6 +2023,18 @@ pub fn affords(bytes: usize) -> bool {
     false
 }
 
+/// Whether the running request can afford the block a vector of `len` items
+/// moves into when `more` items of `size` bytes are added to it, and [`affords`]'
+/// refusal where it cannot. `true` with no question where they fit `capacity`.
+///
+/// The ask is for the whole new block, twice the old one at least, because both
+/// are there while the items move. A `String` is a vector of items of one byte.
+#[must_use]
+pub fn affords_growth(len: usize, capacity: usize, more: usize, size: usize) -> bool {
+    let needed = len.saturating_add(more);
+    needed <= capacity || affords(needed.max(capacity.saturating_mul(2)).saturating_mul(size))
+}
+
 /// What the running request may still allocate before it crosses its ceiling,
 /// or `None` where nothing holds it to one.
 ///
