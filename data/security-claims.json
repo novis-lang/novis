@@ -13805,6 +13805,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/stack.rs",
+      "path": "the stacks of open sockets, event streams and waiting requests count toward the server's memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/stack.rs::the_stack_of_a_running_program_counts_as_a_requests_memory"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/stack.rs",
       "path": "the stacks that closed connections leave in the pools fit in the server's memory reserve",
       "state": "guarded",
       "guards": [

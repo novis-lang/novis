@@ -562,7 +562,9 @@ impl Stacks {
         }
     }
 
-    /// A stack for a task of `role`, from that role's pool.
+    /// A stack for a task of `role`, from that role's pool. A program's stack counts toward the
+    /// server's memory until [`Self::give`] has it back
+    /// ([`nvs_runtime::budget::program_stack_taken`]).
     ///
     /// # Errors
     ///
@@ -570,6 +572,9 @@ impl Stacks {
     pub(crate) fn take(&mut self, role: Role) -> std::io::Result<TaskStack> {
         self.taken = true;
         let stack = self.pool(role).take()?;
+        if role == Role::Program {
+            nvs_runtime::budget::program_stack_taken();
+        }
         #[cfg(debug_assertions)]
         LIVE.with_borrow_mut(|live| live.push((role, stack.base().get())));
         Ok(stack)
@@ -584,6 +589,9 @@ impl Stacks {
                 live.swap_remove(at);
             }
         });
+        if role == Role::Program {
+            nvs_runtime::budget::program_stack_given_back();
+        }
         self.pool(role).give(stack);
     }
 
@@ -1073,6 +1081,57 @@ mod tests {
             again.base(),
             program_base,
             "the next program gets the program's stack back"
+        );
+    }
+
+    /// A core counts the stack of each program that runs as a request's memory, and stops when
+    /// the stack comes back. A connection's stack is counted with its connection and not here.
+    #[test]
+    fn the_stack_of_a_running_program_counts_as_a_requests_memory() {
+        use nvs_runtime::budget::{
+            CoreGauge, PROGRAM_STACK_OUTSIDE_HEAP, held_by_this_core, publish_held,
+        };
+        const PROGRAMS: usize = 16;
+
+        /// Takes a stack per program for `role`, and returns how far the core's figure moved
+        /// while they ran and after they ended.
+        fn moved(role: Role) -> (isize, isize) {
+            std::thread::spawn(move || {
+                let _core = CoreGauge::claim();
+                let held = || {
+                    publish_held();
+                    held_by_this_core().expect("this thread is a core")
+                };
+                let mut stacks = Stacks::new();
+                stacks.reserve(PROGRAMS);
+                let mut running = Vec::with_capacity(PROGRAMS);
+                let before = held();
+                for _ in 0..PROGRAMS {
+                    running.push(stacks.take(role).expect("a test stack"));
+                }
+                let during = held();
+                for stack in running.drain(..) {
+                    stacks.give(role, stack);
+                }
+                (during - before, held() - before)
+            })
+            .join()
+            .expect("the core thread panicked")
+        }
+
+        // The heap of the test's own lists may move too, by less than one stack's figure.
+        let near =
+            |moved: isize, expected: isize| (moved - expected).abs() < PROGRAM_STACK_OUTSIDE_HEAP;
+        let (during, after) = moved(Role::Program);
+        assert!(
+            near(during, PROGRAMS.cast_signed() * PROGRAM_STACK_OUTSIDE_HEAP),
+            "{PROGRAMS} running programs moved the core's figure by {during} bytes"
+        );
+        assert!(near(after, 0), "ended programs left {after} bytes counted");
+        let (during, after) = moved(Role::Host);
+        assert!(
+            near(during, 0) && near(after, 0),
+            "connections' stacks counted as requests' memory: {during}, then {after}"
         );
     }
 

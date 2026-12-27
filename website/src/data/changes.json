@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "Many open WebSockets no longer end `nvs serve` in a small container. Before, the server did not count all the memory of the program behind each socket. So the system could stop the server for using too much memory. Now the server returns the status `503` to new requests first."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "tools:server/nvs-serve"
       ],

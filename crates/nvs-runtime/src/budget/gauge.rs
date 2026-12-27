@@ -41,6 +41,11 @@
 //! [`open_connection`] adds that figure to [`IDLE`] and to the published sum, for as long as the
 //! connection is open. Admission leaves it out, as it leaves out all of [`IDLE`].
 //!
+//! **The stack of a running program counts [`PROGRAM_STACK_OUTSIDE_HEAP`].** An open socket, an
+//! event stream and a request that waits each keep a second stack, their program's. It is a
+//! request's memory, so [`program_stack_taken`] adds the figure to what admission reads
+//! ([`STACKS`]) and not to [`IDLE`]. No request's own limit counts it.
+//!
 //! **A core publishes when its balance has moved by [`STEP`] since its last publish**, and at a
 //! request's start and end ([`publish_held`]). The allocation path compares the balance against the
 //! last published value, and writes nothing shared until the step is crossed. The two marks it
@@ -80,6 +85,7 @@
 //! allocation path it is one load from that struct and one compare per balance change; a publish
 //! is one relaxed store, plus one relaxed load per core when a limit is set and the balance grew.
 //! [`BESIDE`] is one more thread-local cell, and a connection's start and end each pay two adds.
+//! [`STACKS`] and its mark are two more, and a program's start and end each pay an add and a compare.
 //! [`IDLE`] is two more thread-local cells, and an idle
 //! tree's park pays two relaxed loads, a swap and a compare. Each tree carries three words for it.
 //! [`SHARES`] is one more thread-local cell, and admitting or ending a request one more publish.
@@ -104,6 +110,13 @@ pub const STEP: isize = 1 << 20;
 /// request: 28 KiB of stack, 2 KiB of page tables and 4 KiB of other kernel memory. It is a fixed
 /// figure, because asking the system what each stack holds is a system call per connection.
 pub const CONNECTION_OUTSIDE_HEAP: isize = 36 * 1024;
+
+/// What the stack of one running program takes, in bytes, as the server's limit counts it.
+///
+/// Measured on a release build on Linux with 2,000 open WebSockets whose program waits in
+/// `receive()`: 18 KiB of stack and 2.5 KiB of page tables, rounded up. A request that only sleeps
+/// takes about 6 KiB and counts the same. A program that called deeper before it waits takes more.
+pub const PROGRAM_STACK_OUTSIDE_HEAP: isize = 24 * 1024;
 
 /// How many gauges one block holds. The first block is a `static`, so a process with this many
 /// cores or fewer allocates nothing for its gauges.
@@ -175,6 +188,11 @@ thread_local! {
     /// What this core's open connections take outside the heap: [`CONNECTION_OUTSIDE_HEAP`] for
     /// each. It is in [`IDLE`] too, so a publish adds it to `whole` and never to `held`.
     static BESIDE: Cell<isize> = const { Cell::new(0) };
+    /// What the stacks of this core's running programs take: [`PROGRAM_STACK_OUTSIDE_HEAP`] for
+    /// each. A publish adds it to `held` and to `whole`.
+    static STACKS: Cell<isize> = const { Cell::new(0) };
+    /// [`STACKS`] at this thread's last publish.
+    static STACKS_MARK: Cell<isize> = const { Cell::new(0) };
     /// How many requests admitted on this core have not yet grown a whole [`STEP`]: the module
     /// doc's *a request admitted and not yet grown counts one step*. A publish adds a step for each.
     static SHARES: Cell<isize> = const { Cell::new(0) };
@@ -216,6 +234,31 @@ pub fn close_connection() {
     beside(-CONNECTION_OUTSIDE_HEAP);
 }
 
+/// Counts the stack of one more program on this core at [`PROGRAM_STACK_OUTSIDE_HEAP`]. The
+/// scheduler calls it as a task takes the stack, and [`program_stack_given_back`] on the same core
+/// as the task ends.
+pub fn program_stack_taken() {
+    stacks(PROGRAM_STACK_OUTSIDE_HEAP);
+}
+
+/// Takes back what [`program_stack_taken`] counted.
+pub fn program_stack_given_back() {
+    stacks(-PROGRAM_STACK_OUTSIDE_HEAP);
+}
+
+/// Moves [`STACKS`] by `by`, and publishes once it has moved a whole [`STEP`] since the last
+/// publish.
+fn stacks(by: isize) {
+    let now = STACKS.with(|stacks| {
+        let now = stacks.get().wrapping_add(by);
+        stacks.set(now);
+        now
+    });
+    if far_from(now, STACKS_MARK.with(Cell::get)) {
+        report(by > 0);
+    }
+}
+
 /// Moves [`BESIDE`] by `by`, and [`IDLE`] with it.
 fn beside(by: isize) {
     BESIDE.with(|beside| beside.set(beside.get().wrapping_add(by)));
@@ -249,6 +292,8 @@ pub(super) fn report(grew: bool) {
     super::THREAD.with(super::registry::visit);
     let idle = IDLE.with(Cell::get);
     let idle_before = IDLE_MARK.with(|mark| mark.replace(idle));
+    let stacks = STACKS.with(Cell::get);
+    STACKS_MARK.with(|mark| mark.set(stacks));
     // A request that grew a step has published what it holds, so a share goes back.
     if grew && !POLLED.with(Cell::get).is_null() {
         SHARES.with(|shares| shares.set((shares.get() - 1).max(0)));
@@ -263,6 +308,7 @@ pub(super) fn report(grew: bool) {
     let whole = live
         .wrapping_add(detached)
         .wrapping_add(shares)
+        .wrapping_add(stacks)
         .wrapping_add(BESIDE.with(Cell::get));
     gauge
         .held
