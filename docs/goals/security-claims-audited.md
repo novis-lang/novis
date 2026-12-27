@@ -1519,6 +1519,12 @@ From the two sessions before, about the records and `echo`:
 
 ### State
 
+**The last session changed no code.** It read the item of the keys below and wrote five tests for it. The tests never compiled in full and never ran, and there is no fix yet, so it took them out of the tree. They are in `.agent-tmp/limit-keys-tests.patch`, which git ignores. The first item of `### Next` has the plan of the fix, also for a machine without that file.
+
+- Measured on the release binary of December 27: a recursion of any depth ends with a backtrace of 3,765 frames at most. So the copy of the frames is a bug of a few MB at most and no hole.
+
+What the session before it did:
+
 **A line that an extension logs stays within the memory limit** (b1edf123e5). It was a hole, and its entry has a vector. The register has its row.
 
 - On the old code 64 lines of 1 MiB held 66 MB past the limit in the list of `Spent`, in a test with no epoch tick. The record of one line of 1 MiB with control characters held 2 MB past it.
@@ -1540,7 +1546,7 @@ The tests that older changes may turn red are named in § *The record for the fu
 - **An array that is refused its room still grows.** After a refused `NvsArray::with_capacity`, the appends that follow store more. So a builder asks with `affordable` first and stops there.
 - `bun nv site --check changes` is red with lines about older entries, which the goal's end settles.
 
-No hole is known to be open. The items of `### Next` are suspects, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
+No hole is confirmed and open. The first item of `### Next` is a strong suspect, because a key of the cache and of a limiter may be `tainted`. The other items are suspects too, read and not run. The register has 115 `unexamined` rows. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -1550,15 +1556,23 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **What is left of the records.** Start at `Thrown::frames` (`crates/nvs-runtime/src/throwable.rs:1040`).
+- [ ] **The copies of a key of the cache, a limiter and a session.** Start at `scoped` (`crates/nvs-stdlib/src/cache.rs:1650`). All of it was read, and nothing was run. Do it in this order:
+  - Apply the tests with `bun nv splice --patch .agent-tmp/limit-keys-tests.patch` and build with `cargo test --lib --no-run`. Run the five by name on the old code, and delete the patch then. They are `a_long_key_of_the_cache_stops_at_the_memory_limit`, `a_command_and_a_reply_of_the_shared_store_stop_at_the_memory_limit` (`cache/redis.rs`), `a_long_key_of_a_limiter_stops_at_the_memory_limit` (`ratelimit.rs`), `a_long_key_and_a_long_value_of_a_session_stop_at_the_memory_limit` (`session.rs`) and `the_frames_of_an_uncaught_error_stop_at_the_memory_limit` (`floor.rs`). Each uses a key or a value of 4 MiB and allows 512 KiB past the limit, and the one of the frames 128 KiB.
+  - `cache.rs`: `put`, `get`, `forget`, `putSecret` and `getSecret` copy the key with `to_vec` (`:3065`, `:3150`, `:3196`, `:3237`, `:3297`). They can borrow it from `args`, as `target` does. `scoped`, `sealed_key` (`:1717`), `bound` (`:1745`) and `sealed_plaintext` (`:1798`) then ask with `affordable` and return a `Result`. `elected` (`:1543`) copies the key for the request once and asks too. The tests of `cache.rs`, `session.rs` and `ratelimit.rs` call these with no `Result`, so give the test module of `cache.rs` wrappers, as `memory_held` is one.
+  - `ratelimit.rs`: the two `format!` that put the prefix before the key (`:794`, `:875`) ask first.
+  - `cache/redis.rs`: `wire_command` (`:1046`) counts its length, asks and returns a `Result<_, String>`. `exact` (`:1004`) asks for the value alone, and it also holds the read buffer. Ask for the value and for the buffer's new block, which is the larger of twice its capacity and what is needed. Then `reserve` that. Never count what the buffer has already.
+  - `session.rs`: `write` (`:2081`) copies the key up to three times. Ask before the first cookie, so a refusal leaves the session as it was. Count only the sets that do not have the key yet, and replace the value of an existing entry in place. `read_bytes` (`:2025`) copies a decoded value with no ask. Put the value into an `OwnedValue` first, so a refusal frees it. `load` (`:1306`) copies each key once and a long-lived one twice, and `REPLY_CEILING`, 8 MiB, bounds them.
+  - `throwable.rs`: give `Thrown::frames` (`:1040`) a form that takes the innermost N. `stack` (`:1079`) needs `FRAMES_MAX` and one more, and `uncaught_with` (`floor.rs:158`) needs `FRAMES_KEPT` where the room is too small for all.
+  - Where the tests confirm them, the cache and the limiter are a hole with a vector, as the entry of `Core\Log::write` has it. A key of a session is a plain `string`, so judge it from its type. The frames are a bug. Each needs its row in the register.
+- [ ] **What is left of the records.** Start at `render_nodes` (`crates/nvs-render/src/html.rs:343`).
   - Settled by reading: outside tests, `take_pending` is called by `parse_each` (`crates/nvs-stdlib/src/command.rs:807`) alone, for a word of the command line, and by a fuzz check. `take_fatal` copies the message of a limit, which the engine writes.
-  - `Thrown::frames` copies each frame of the backtrace with no ask, and nothing but the depth of the stack bounds how many there are. A deep recursion was not measured.
+
   - The HTML of a dump (`render_nodes`, `crates/nvs-render/src/html.rs:343`) and `append_inline_debug` (`crates/nvs-runtime/src/ctx/output.rs`) have no ask. They run only where `[debug] inline` is on. `Out` can take the HTML too.
-- [ ] **What is left of the search for a copy with no ask.** Start at `write` (`crates/nvs-stdlib/src/session.rs:2081`): it copies a key up to three times (`:2148`, `:2152`, `:2156`), and `read_bytes` (`:2025`) copies a value. Ask before the first change of the session, so a refusal leaves it as it was.
+- [ ] **What is left of the search for a copy with no ask.** Start at `crates/nvs-stdlib/src/db/row.rs:1`.
   - Settled by reading: `write_diagnostic_text` gets the cut text of an error from `group.rs`, a page of `Core\Command` with a word of the command line, or a text of the test runner. `Core\Command::help` substitutes literals of the program.
-  - Read and not run: `put`, `get`, `forget`, `putSecret` and `getSecret` of `Core\Cache\Store` copy the key once (`cache.rs:3065`, `:3150`, `:3196`, `:3237`) and `scoped` (`:1650`) copies it again.
+
   - The rows that `queue.rs` reads (`:6193`, `:6318`, `:6445`, `:6581`) are its own statements' and bounded by them. `grants_of` (`:4242`) copies the names of `grants`, which the program writes.
-  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions above. Read `load` (`session.rs:1306`) first.
+  - Searched by text alone, with no function read: `db/row.rs`, `db/execute.rs`, `cache.rs`, `queue.rs`, `webpush.rs` and `session.rs`, except the functions that this item and the first one name.
   - Not opened: `db/column.rs`, `test.rs`, and the copies in `nvs-cli`, `nvs-host`, `nvs-db` and `nvs-server`.
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-runtime/src/array.rs:2103`: read who appends after a refused `with_capacity`, as `### State` says. In `arr.rs` it is `:2758`, `:2852`, `:2967`, `:3486`, `:3605` and `:3647`.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
