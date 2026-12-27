@@ -463,6 +463,14 @@ throws for a missing job was corrected with the fix. Clippy and `bun nv security
 - `html/variables.rs` still has no ask. By reading, `inline` never reaches it, because `resolve_css_variables` is off.
 - Not run: the other tests of `mail`, the fuzz workspace, a release build and a timing of an inlining. The tree is searched for this cause only through the items below.
 
+**An idle connection's buffers do not count as a request's memory, and a refused stack is in the log.**
+
+- `serve_connection` calls `between_requests` first, before `hyper` makes its buffers (aa7135789f). It was a hole, and its entry has a vector. On the old code admission counted 14,679 bytes per idle connection in a debug build. `the_buffers_of_idle_connections_are_not_counted_as_a_requests` was red and is green, with a bound of 4 KiB.
+- `Scheduler::refuse` counts each refused task of its core. `nvs_host::take_refused_tasks` gives the count to the accept loop, and `report_no_stack` writes one warning a minute. It is no hole, so its entry has no vector. A program that gets no stack gives its parent the real reason, and not "the isolate was cancelled".
+- `TlsOnPlainPort` is `OncePerWindow` now, because both warnings use it. `Scheduler::refuse_fresh_stacks` is public in debug builds, for the test in `nvs-server`.
+- Green, by name, on Windows: `a_connection_refused_for_its_stack_is_closed_and_warned_about`, `an_isolate_the_worker_cannot_give_a_stack_says_so`, the two older refusal tests of `nvs-host` and the four `tls_on_the_wrong_port` tests. Clippy is green.
+- Not run: the other shedding tests of `serve.rs` (`unfinished_heads_past_the_servers_memory_are_closed_and_a_request_is_still_answered`, `an_unfinished_head_is_closed_before_an_idle_connection`, `idle_connections_are_closed_for_the_stacks_they_hold`, `a_connection_with_a_request_in_flight_is_never_closed_for_memory`), which may be red because each idle figure is larger now. Also the rest of `nvs-server` and `nvs-host`, the Linux path at a real `vm.max_map_count`, and a release build.
+
 Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its own list of what may be red here.
 
 ### What may be red
@@ -1951,7 +1959,7 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 ### State
 
-The last session bounded the idle stacks of the pools, made a systemd `MemoryMax` the server's budget, and measured the server in a cgroup of 512 MB. It survives now. What ran, and what did not, is at the end of § *The record for the full gate*.
+The last session fixed the memory count of idle connections, and gave a task that gets no stack a warning in the log. What ran, and what did not, is at the end of § *The record for the full gate*.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -1965,9 +1973,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: about 14 KiB of an idle connection counts as a request's memory.** Start at `crates/nvs-server/src/serve.rs:3159`. In the debug test 130 idle connections published 3.17 MB, and only 1.22 MB of it as idle. By reading, `hyper`'s buffers are made before the first `between_requests`, so its base has them. Admission then counts them, which `rule:http-server/admission-is-arithmetic-not-a-number` says it does not, and a shed takes each connection for smaller than it is.
-- [ ] **A connection refused for its stack is in no log.** Start at `crates/nvs-server/src/serve.rs:4220`. Its body is dropped, so the socket closes and `Served` counts it out. By reading, the operator sees nothing. `report_shed` (`:4299`) is the shape for one warning a minute that names `vm.max_map_count`.
-- [ ] **The stacks of programs that wait count nowhere.** Start at `crates/nvs-host/src/isolate.rs:1470` (`Role::Program`). Read, not run.
+- [ ] **First: the stacks of programs that wait count nowhere.** Start at `crates/nvs-host/src/isolate.rs:1484` (`Role::Program`). Read, not run.
   - The program's own stack of an open socket or event stream counts nowhere. `max_open`, 10,000 by default, bounds them. The connection's stack counts, because `Listed` lives until the socket's isolate is joined.
   - The same is true of a request in flight, up to `max_in_flight`. A child of a group is charged its 1 MiB (`STACK_CHARGE`, `crates/nvs-host/src/group.rs:568`), and no charge for a request's own first task was found by a text search.
   - The flood of the last session is the shape of a measurement: open many sockets in a cgroup of 512 MB and read `memory.events`. Its script was deleted.
