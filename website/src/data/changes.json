@@ -5,6 +5,18 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Arr::flattenDeep",
+        "Core\\Arr::unique",
+        "Core\\Arr::difference",
+        "Core\\Arr::intersection"
+      ],
+      "text": "`==` and these methods are now quick for an array that has the same nested array in many places. `Core\\Arr::flattenDeep` now stops at `cpu_time` and `wall_time`. Before, thirty steps of `$a = [$a, $a]` could keep a server core busy long after the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Regex::matches",
         "Core\\Regex::match",
         "Core\\Regex::matchAll",

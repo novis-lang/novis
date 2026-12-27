@@ -1,0 +1,23 @@
+<?nvs
+// Attack: thirty small arrays have more than a billion paths through them.
+// Comparing them should be quick. Flattening them should stop at the CPU time limit.
+// hostile: ends-early 3 FATAL
+
+// 1. Each step puts the same array into a new array twice.
+array<mixed> $left = [];
+array<mixed> $right = [];
+for (int $i = 0; $i < 30; $i++) {
+    $left = [$left, $left];
+    $right = [$right, $right];
+}
+
+// 2. Compare the two arrays. This prints "same", then "1", then "0".
+Core\Config::set('limits.cpu_time', '2s');
+echo $left == $right ? 'same' : 'different', "\n";
+echo Core\Arr::count(Core\Arr::unique([$left, $right])), "\n";
+echo Core\Arr::count(Core\Arr::difference([$left], [$right])), "\n";
+
+// 3. Flatten one of them. The program stops with a fatal error.
+Core\Config::set('limits.cpu_time', '200ms');
+echo Core\Arr::count(Core\Arr::flattenDeep($left)), "\n";
+echo "the walk ran to its end\n";

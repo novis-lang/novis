@@ -4422,11 +4422,19 @@ nvs_runtime::nvs_helper! {
     /// the host stack's limit. An array cannot contain itself — it is a
     /// copy-on-write value, so `$a[] = $a` stores a copy — which is what makes
     /// the walk terminate with no visited set.
-    fn nvs_core_arr_flatten_deep(_ctx, args: [1])-> Value, owns NvsArray {
+    ///
+    /// The walk polls the deadline by its steps. An array may be an entry of
+    /// many others, so `$a = [$a, $a]` repeated is few arrays and very many
+    /// steps, and where the innermost one is empty the result never grows.
+    fn nvs_core_arr_flatten_deep(ctx, args: [1])-> Value, owns NvsArray {
         let base = subject(args, "flattenDeep")?;
         let mut out = NvsArray::new();
         let mut stack = vec![(base, 0usize)];
+        let mut steps = nvs_runtime::DeadlineBatch::new(ctx);
         while let Some((array, from)) = stack.last_mut() {
+            if steps.stopped() {
+                break;
+            }
             let Some(slot) = array.next_slot(*from) else {
                 stack.pop();
                 continue;
@@ -4443,6 +4451,7 @@ nvs_runtime::nvs_helper! {
                 None => append_borrowed(&mut out, value),
             }
         }
+        steps.finish(ctx, "Core\\Arr::flattenDeep")?;
         Ok(Value::array(out))
     } apply(result, _subject) {
         result
@@ -5992,7 +6001,9 @@ nvs_runtime::nvs_helper! {
     /// The seen set is a hash set over [`Identity`], not a linear scan:
     /// scanning would make this quadratic, and a quadratic `Core` member over
     /// request-shaped input is a denial of service rather than a slow path.
-    /// The cost is one `HashSet` entry per *distinct* value.
+    /// The cost is one `HashSet` entry per *distinct* value. The deadline is
+    /// polled before each entry, because hashing one entry may read tens of
+    /// thousands of nested ones.
     ///
     /// A sole subject releases each repeat in place ([`keep_masked`]).
     fn nvs_core_arr_unique(ctx, args: [2])-> Vec<bool>, owns NvsArray {
@@ -6009,6 +6020,7 @@ nvs_runtime::nvs_helper! {
         let mut mask = Vec::with_capacity(subject.count());
         let mut from = 0usize;
         while let Some(slot) = subject.next_slot(from) {
+            nvs_runtime::poll_deadline(ctx, "Core\\Arr::unique")?;
             let value = subject
                 .value_at(slot)
                 .expect("next_slot only names live entries");
@@ -6476,6 +6488,12 @@ fn set_member(
     member: &str,
     keep_when_present: bool,
 ) -> Result<Vec<bool>, Fault> {
+    // What a passed deadline names.
+    let named = if keep_when_present {
+        "Core\\Arr::intersection"
+    } else {
+        "Core\\Arr::difference"
+    };
     let subject = held_subject(args, member)?;
     let other = args[1].array_ptr().ok_or_else(|| {
         Fault::fatal(format!(
@@ -6523,6 +6541,8 @@ fn set_member(
     let mut pairs: std::collections::HashMap<Vec<u8>, Identity> = std::collections::HashMap::new();
     if comparator.is_none() {
         for (key, compared) in &theirs {
+            // Hashing one entry may read tens of thousands of nested ones.
+            nvs_runtime::poll_deadline(ctx, named)?;
             if on == On::Both {
                 pairs.insert(key.as_bytes().to_vec(), Identity(*compared));
             } else {
@@ -6534,6 +6554,7 @@ fn set_member(
     let mut mask = Vec::with_capacity(subject.count());
     let mut from = 0usize;
     while let Some(slot) = subject.next_slot(from) {
+        nvs_runtime::poll_deadline(ctx, named)?;
         // In the form the subject holds it, so a list renders a key only
         // where the comparison reads one.
         let key = subject

@@ -103,6 +103,17 @@
 //! and nothing at all for the scalar and string cases, which is every
 //! comparison the members above actually make in practice.
 //!
+//! **A pair of arrays is compared once, however many places hold it.** An array
+//! may be an entry of many others at no cost, so `$a = [$a, $a]` repeated thirty
+//! times is thirty small arrays with a billion paths through them. [`Walk`]
+//! keeps the pairs it met, where either array has a second owner. An array with
+//! one owner is reached again only through a pair that is met again itself, so
+//! a value with no shared part, such as a decoded document, is never entered.
+//! **What it spends:** two words per kept pair and a map around them, freed
+//! with the comparison, and nothing for the first [`UNKEPT_PAIRS`]. The walk
+//! does not end at the deadline instead, because a comparison has no status to
+//! say so with, and a `false` that means "stopped" is a wrong answer.
+//!
 //! # The hash is a second answer to the same question
 //!
 //! [`value_hash`] exists so `unique`/`difference`/`intersection` can index a set
@@ -114,13 +125,17 @@
 //! nothing, and the numeric domain merges the one trio [`hash_numeric`]
 //! describes — because a collision costs one extra [`value_identical`] call.
 //!
-//! **An array is hashed whole, at every depth.** A hash that stopped at a
-//! fixed depth gave every value differing only below it one bucket, and
-//! `unique` over many such values compared each against every earlier one.
-//! The whole hash walks the value once, which is what one comparison already
-//! costs, so `unique` stays linear in the size of its input. The walk keeps
-//! one frame per open level on a heap stack, as the comparison's worklist
-//! does, so a deep value costs heap and never the native stack.
+//! **An array is hashed at every depth, up to [`HASHED_ENTRIES`] entries.** A
+//! hash that stopped at a fixed depth gave every value differing only below it
+//! one bucket, and `unique` over many such values compared each against every
+//! earlier one. A bound on the entries has no such cheap collision: two values
+//! share a bucket by it only where each has more than that many entries, so a
+//! request can send few of them. The bound is there because a value whose arrays
+//! are shared has far more paths than entries in memory, and the hash follows
+//! each path: it may not skip an array it met, because an equal value built
+//! with no sharing must hash alike. The walk keeps one frame per open level on
+//! a heap stack, as the comparison's worklist does, so a deep value costs heap
+//! and never the native stack.
 //!
 //! The numeric family is the one row where the hash costs more than a write:
 //! an `int` pays two casts, a `float` pays nothing, and a `decimal` pays the
@@ -135,6 +150,7 @@
 //! is the exact failure the set index exists to avoid.
 
 use std::cmp::Ordering;
+use std::collections::HashSet;
 use std::hash::Hasher;
 use std::mem::ManuallyDrop;
 
@@ -143,6 +159,47 @@ use subtle::ConstantTimeEq as _;
 use crate::array::{ArrayHeader, NvsArray};
 use crate::string::NvsStr;
 use crate::value::{Tag, Value};
+
+/// The most array entries one [`value_hash`] reads. This module's docs § *The
+/// hash is a second answer to the same question* says why there is a bound.
+const HASHED_ENTRIES: usize = 1 << 16;
+
+/// How many pairs of shared arrays a comparison meets before it keeps them, so
+/// a small comparison makes no map.
+const UNKEPT_PAIRS: usize = 64;
+
+/// What one comparison still has to compare, and the pairs of shared arrays it
+/// has met — this module's docs § *Why this terminates, and what it costs*.
+#[derive(Default)]
+struct Walk {
+    /// The pairs of values not compared yet.
+    pending: Vec<(Value, Value)>,
+    /// How many pairs with a shared array were met, up to [`UNKEPT_PAIRS`].
+    shared: usize,
+    /// The addresses of each such pair met after those. Both arrays live as
+    /// long as the comparison, so no address is used again. `None` until
+    /// the first, because making a set draws a hash seed.
+    met: Option<HashSet<(usize, usize)>>,
+}
+
+impl Walk {
+    /// Whether this pair of arrays was met before, so its entries are compared
+    /// or queued already. One entry that differs ends the whole comparison, so
+    /// a pair that was met needs no second look.
+    fn has_met(&mut self, left: *mut ArrayHeader, right: *mut ArrayHeader) -> bool {
+        if borrowed(left).refcount() == 1 && borrowed(right).refcount() == 1 {
+            return false;
+        }
+        if self.shared < UNKEPT_PAIRS {
+            self.shared = self.shared.saturating_add(1);
+            return false;
+        }
+        !self
+            .met
+            .get_or_insert_default()
+            .insert((left.addr(), right.addr()))
+    }
+}
 
 /// Whether two values are the same value — the one strict-identity comparison
 /// this crate defines, whose rules are this module's own docs.
@@ -198,12 +255,12 @@ pub(crate) fn secret_identical(left: Value, right: Value) -> bool {
     clippy::arithmetic_side_effects
 )]
 fn identical_by<const SECRET: bool>(left: Value, right: Value) -> bool {
-    let mut worklist = Vec::new();
-    if !shallow_identical::<SECRET>(left, right, &mut worklist) {
+    let mut walk = Walk::default();
+    if !shallow_identical::<SECRET>(left, right, &mut walk) {
         return false;
     }
-    while let Some((left, right)) = worklist.pop() {
-        if !shallow_identical::<SECRET>(left, right, &mut worklist) {
+    while let Some((left, right)) = walk.pending.pop() {
+        if !shallow_identical::<SECRET>(left, right, &mut walk) {
             return false;
         }
     }
@@ -247,7 +304,7 @@ pub unsafe extern "C" fn nvs_array_eq(lhs: *mut ArrayHeader, rhs: *mut ArrayHead
     value_identical(Value::from_array_ptr(lhs), Value::from_array_ptr(rhs))
 }
 
-/// One pair's verdict, pushing an array's entries onto `worklist` rather than
+/// One pair's verdict, queueing an array's entries on `walk` rather than
 /// descending into them.
 #[deny(
     clippy::expect_used,
@@ -257,11 +314,7 @@ pub unsafe extern "C" fn nvs_array_eq(lhs: *mut ArrayHeader, rhs: *mut ArrayHead
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects
 )]
-fn shallow_identical<const SECRET: bool>(
-    left: Value,
-    right: Value,
-    worklist: &mut Vec<(Value, Value)>,
-) -> bool {
+fn shallow_identical<const SECRET: bool>(left: Value, right: Value, walk: &mut Walk) -> bool {
     match (left.tag(), right.tag()) {
         // [`secret_identical`]'s one difference. Neither the shared-text
         // shortcut nor the early stop of the two arms below is taken.
@@ -296,13 +349,13 @@ fn shallow_identical<const SECRET: bool>(
             let (Some(a), Some(b)) = (left.array_ptr(), right.array_ptr()) else {
                 return false;
             };
-            std::ptr::eq(a, b) || entries_identical(a, b, worklist)
+            std::ptr::eq(a, b) || walk.has_met(a, b) || entries_identical(a, b, walk)
         }
         // An object is identical to itself, and an instance of a value class
         // also to another instance of that class whose value slots are
         // identical. The slots are queued, as an array's entries are.
         (Some(Tag::Object), Some(Tag::Object)) => {
-            left.bits() == right.bits() || value_slots_identical::<SECRET>(left, right, worklist)
+            left.bits() == right.bits() || value_slots_identical::<SECRET>(left, right, walk)
         }
         // A class value is the class it names, and a descriptor's address is
         // its identity (`rule:types/class-reference`, *At run time*). It is
@@ -335,11 +388,7 @@ fn constant_time_eq(left: Option<&[u8]>, right: Option<&[u8]>) -> bool {
 /// queued.** Every value class's slots are integers and strings, so an `==` of
 /// two different `Core\Queue\Id`s or `Core\Time` values never grows the
 /// worklist and allocates nothing.
-fn value_slots_identical<const SECRET: bool>(
-    left: Value,
-    right: Value,
-    worklist: &mut Vec<(Value, Value)>,
-) -> bool {
+fn value_slots_identical<const SECRET: bool>(left: Value, right: Value, walk: &mut Walk) -> bool {
     let (Some(left), Some(right)) = (borrowed_object(left), borrowed_object(right)) else {
         return false;
     };
@@ -351,8 +400,8 @@ fn value_slots_identical<const SECRET: bool>(
         let pair = (left.field(slot), right.field(slot));
         let nested = |value: Value| matches!(value.tag(), Some(Tag::Array | Tag::Object));
         if nested(pair.0) && nested(pair.1) {
-            worklist.push(pair);
-        } else if !shallow_identical::<SECRET>(pair.0, pair.1, worklist) {
+            walk.pending.push(pair);
+        } else if !shallow_identical::<SECRET>(pair.0, pair.1, walk) {
             return false;
         }
     }
@@ -369,11 +418,7 @@ fn value_slots_identical<const SECRET: bool>(
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects
 )]
-fn entries_identical(
-    left: *mut ArrayHeader,
-    right: *mut ArrayHeader,
-    worklist: &mut Vec<(Value, Value)>,
-) -> bool {
+fn entries_identical(left: *mut ArrayHeader, right: *mut ArrayHeader, walk: &mut Walk) -> bool {
     let left = borrowed(left);
     let right = borrowed(right);
     if left.count() != right.count() {
@@ -395,7 +440,7 @@ fn entries_identical(
                 else {
                     return false;
                 };
-                worklist.push((left_value, right_value));
+                walk.pending.push((left_value, right_value));
                 left_from = left_slot.saturating_add(1);
                 right_from = right_slot.saturating_add(1);
             }
@@ -413,6 +458,9 @@ pub fn value_hash<H: Hasher>(value: Value, state: &mut H) {
     // Each frame is an array being walked and the slot its walk resumes from.
     // Entering a nested array pushes a frame rather than recursing, so the
     // bytes fed are the recursive pre-order walk's and the depth costs heap.
+    // The walk ends after `HASHED_ENTRIES` entries. Which ones those are
+    // depends on the content alone, so identical values still feed the same.
+    let mut unread = HASHED_ENTRIES;
     let mut stack: Vec<(ManuallyDrop<NvsArray>, usize)> = Vec::new();
     if let Some(array) = hash_shallow(value, state) {
         stack.push((array, 0));
@@ -422,6 +470,10 @@ pub fn value_hash<H: Hasher>(value: Value, state: &mut H) {
             stack.pop();
             continue;
         };
+        if unread == 0 {
+            return;
+        }
+        unread -= 1;
         *from = slot + 1;
         if let Some(key) = array.key_at(slot) {
             state.write(key.as_bytes());
@@ -1080,6 +1132,61 @@ mod tests {
         assert_eq!(hashed(left), hashed(same));
         assert_ne!(hashed(left), hashed(other));
         release_all(&[left, same, other]);
+    }
+
+    /// An array of two entries, both the array of the level below, `levels`
+    /// times over `leaf`: `levels` allocations and `2^levels` paths.
+    fn doubled(levels: usize, leaf: NvsArray) -> Value {
+        let mut below = leaf;
+        for _ in 0..levels {
+            let mut level = NvsArray::new();
+            level.set(NvsStr::new(b"0"), Value::array(below.clone()));
+            level.set(NvsStr::new(b"1"), Value::array(below));
+            below = level;
+        }
+        Value::array(below)
+    }
+
+    /// A comparison enters each pair of shared arrays once and a hash reads a
+    /// bounded number of entries, so neither follows the `2^200` paths of
+    /// these values. A walk that does never ends.
+    #[test]
+    fn a_value_whose_arrays_are_shared_is_compared_and_hashed_in_bounded_work() {
+        let left = doubled(200, NvsArray::new());
+        let same = doubled(200, NvsArray::new());
+        let mut leaf = NvsArray::new();
+        leaf.set(NvsStr::new(b"0"), Value::int(1));
+        let other = doubled(200, leaf);
+        assert!(value_identical(left, same));
+        assert!(secret_identical(left, same));
+        assert!(!value_identical(left, other));
+        // Miri reads each of the hash's entries in microseconds, not in
+        // nanoseconds, so it leaves the hash to the test below.
+        if !cfg!(miri) {
+            assert_eq!(hashed(left), hashed(same));
+        }
+        release_all(&[left, same, other]);
+    }
+
+    /// A value with shared arrays hashes like an equal one that shares none.
+    #[test]
+    fn sharing_does_not_change_the_hash() {
+        fn apart(levels: usize) -> Value {
+            let mut level = NvsArray::new();
+            if levels > 0 {
+                level.set(NvsStr::new(b"0"), apart(levels - 1));
+                level.set(NvsStr::new(b"1"), apart(levels - 1));
+            }
+            Value::array(level)
+        }
+
+        // Natively past `HASHED_ENTRIES` entries, so both hashes end early.
+        let levels = if cfg!(miri) { 7 } else { 17 };
+        let shared = doubled(levels, NvsArray::new());
+        let plain = apart(levels);
+        assert!(value_identical(shared, plain));
+        assert_eq!(hashed(shared), hashed(plain));
+        release_all(&[shared, plain]);
     }
 
     /// Values that differ only at the fifth level hash apart, so a set over
