@@ -4734,7 +4734,11 @@ fn skip_patterns(value: &Value) -> Result<Vec<crate::path::pattern::Pattern>, Fa
             value.tag_byte()
         ))
     })?;
-    let mut patterns = Vec::new();
+    // Each pattern asks for its own parts, and the list is asked for here.
+    let count = crate::arr::borrowed(array).count();
+    let list = count.saturating_mul(size_of::<crate::path::pattern::Pattern>());
+    nvs_runtime::affordable(Some(list), WALK_MEMBER)?;
+    let mut patterns = Vec::with_capacity(count);
     for element in crate::str::Elements::of(array) {
         let pattern = text(&element, "walk", "a skip pattern")?;
         patterns.push(
@@ -7716,6 +7720,22 @@ mod tests {
             drop(ctx.take_open_reader(key));
         });
         assert!(past < 1 << 20, "past the limit: {past} bytes");
+    }
+
+    /// The parsed `skip` patterns of `Core\IO::walk` ask the memory limit for their list.
+    // covers: Core\IO::walk
+    #[cfg_attr(miri, ignore = "parses many patterns 16 times")]
+    #[test]
+    fn a_long_skip_list_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        let mut patterns = nvs_runtime::NvsArray::new();
+        for _ in 0..70_000 {
+            patterns.append(Value::text("a"));
+        }
+        let patterns = OwnedValue::from(patterns);
+        let past = most_past_the_limit_in(|_| drop(skip_patterns(&patterns.get())));
+        assert!(past < 64 << 10, "past the limit: {past} bytes");
     }
 
     /// `Core\IO\File::readLine` on `handle`: the line it returned, `None` at the end of the
