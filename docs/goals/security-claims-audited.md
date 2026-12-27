@@ -1959,16 +1959,28 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 
 - On the release build of December 27, 21:36, in WSL, in a cgroup of 512 MB, a flood of WebSockets ended the server with the kernel's out-of-memory kill. 2,153 of them had got `101`. A flood of 9,500 sleeping requests did not: 249 waited, the rest got `503`, and the peak was 157 MiB.
 - Measured on that build with 2,000 connections each. Idle: 32 KiB of stack and 2 KiB of page tables. Sleeping: 36 and 4. A socket: 50 and 4.7, and 215 KiB of anonymous memory in all, while the server counted about 144 KiB for it.
-- **The flood was not run on the new code.** The Linux release build was stopped before it linked. By arithmetic, the new count stops at about 1,830 sockets and stays under 512 MB.
+- On the new code the flood still ends the server. The entry below has it.
 - `the_stack_of_a_running_program_counts_as_a_requests_memory`, `a_long_refused_host_is_kept_cut`, `a_refused_host_is_warned_once_a_minute` and three memory tests of `serve.rs` ran by name on Windows and are green. Clippy is green on Windows. The two new tests were not shown red.
 - Not run: every other test of `nvs-host`, `nvs-server`, `nvs-runtime` and `nvs-cli`. A test that compares `held_by_cores` or `nvs_memory_bytes` with an exact figure while a program runs may be red.
 - The stamp of `tools:server/nvs-serve`.
+
+**The flood of sockets on the code of 34cbead852.** The release build of December 27, 22:09, in WSL, in a cgroup of 512 MB. Each flood ran once, beside two or three others in their own groups.
+
+- Plain sockets: 2,252 got `101` and 228 got `503`, and then the kernel's out-of-memory kill ended the server.
+- 1,500 plain sockets: 226 KiB of anonymous memory and 10.5 KiB in the kernel for each, the process's own memory included. `nvs_memory_bytes` of the scope `request` was 167 KiB for each.
+- 300 sockets whose program called 2,500 levels deep: 566 KiB of anonymous memory each. A flood of them ended the server after 1,025.
+- 9,500 requests that call 2,500 levels deep and then sleep: 243 waited, 9,257 got `503`, the peak was 216 MiB, and no kill.
+
+**A loop of new session identifiers stops at the memory limit** (534db1d216). It is a bug and no hole, because only the program chooses the loop, so its entry has no vector.
+
+- On the old code 60,000 moves went 15 MB past the limit. `a_loop_of_new_identifiers_stops_at_the_memory_limit` was red with 60,000 moves and is green with 10,000. It was not run on the old code with 10,000. Clippy and `bun nv security-claims --check` are green.
+- Not run: every other test of `session.rs` and `response.rs`, and `bun nv site --check`. The stamp of `Core\Session::regenerate`.
 
 ## Handoff
 
 ### State
 
-The last session made the stack of each running program count toward the server's memory, cut the refused hosts that the server remembers, and made a shed's choice a heap. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
+**A hole is open: a flood of WebSockets ends a server in a container of 512 MB.** The fix of 34cbead852 does not close it, and the first item of `### Next` has the cause and a proposed fix. The last session found that, and made a loop of `Core\Session::regenerate` stop at the memory limit. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -1982,10 +1994,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: run the flood of sockets on the new code.** Start at `crates/nvs-runtime/src/budget/gauge.rs:107` (`PROGRAM_STACK_OUTSIDE_HEAP`).
-  - Build in the background with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`. Then run, as root in WSL, `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs socket 18471`. It takes under a minute and prints `memory.events`. `oom_kill 0` is the pass. `measure.py` beside it prints the memory per connection. Delete `.agent-tmp/stackcost/` after it.
-  - A program that called deep before it waits keeps up to 1 MiB of stack, and counts 24 KiB. No flood of such programs was run. A route must call deep and then wait. The depth at a park is known without a system call, and the pages a returned call left are not.
-  - The socket codec makes a read buffer of 128 KiB per socket, which `WebSocketConfig` of `crates/nvs-server/src/socket.rs:233` leaves at the default. By reading `tungstenite` 0.30, it zeroes the buffer's free part at every read. A smaller one saves most of a socket's memory and needs more reads for a large message. Nothing was measured or changed.
+- [ ] **First: an open hole. A flood of WebSockets still ends the server.** Start at `crates/nvs-server/src/admit.rs:290` (`Admission::admit`). Figures: the last entry of § *The record for the full gate*.
+  - The cause, by reading and by the counts, with no test yet: `admit` skips the memory check while `current == 0`. An upgraded connection has given its place back (`a_connection_that_upgraded_holds_no_place_in_flight`, `serve.rs:6074`). So upgrades sent one after another are all admitted, and only the stop at the limit is left.
+  - Proposed fix, not started: check the memory where a socket or a stream opens, before its isolate starts. The doors are `peer.admitted()` in `after_the_drive` (`serve.rs:3337`, closes with `1013`) and `Slot::take` for an event stream (`serve.rs:3041`, answers `503`). Compare `held_by_cores` with the larger of `room - cap` and `room / 2`, so a small server whose cap is above its room still opens some. Leave the `current == 0` rule for plain requests, because a server that refuses each of them serves nothing.
+  - With it, move an upgraded connection's `CONNECTION_OUTSIDE_HEAP` from `IDLE` to what admission reads. It is no idle connection any more, and nothing sheds it.
+  - The test: a served core with a small room, sequential upgrades, and a close with `1013` before the room is full. An event stream needs the same. Then the entry with its vector, the register's row, `rule:http-server/admission-is-arithmetic-not-a-number` and `rule:concurrency/connection-bounds-are-finite`.
+  - The top entry of 34cbead852 in `changes.json` says that the server returns `503` first. The flood shows that this is not true yet, so correct its text with the fix.
+  - To check it, build with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`, about 7 minutes. Then, as root in WSL, run `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs socket 18471`, with a depth and a number of connections after the port if wanted. `oom_kill 0` is the pass. Runs on different ports may go side by side. Delete `.agent-tmp/stackcost/` at the end.
+- [ ] **A program that called deep before it waits counts too little.** Start at `crates/nvs-runtime/src/ctx/safepoint.rs:1789` (`stack_check_slow_path`). A socket whose program called 2,500 levels deep has 566 KiB of anonymous memory, and 1,025 of them ended the server. Fix the item above first, because it is part of that result. Requests that call deep and then sleep did not end it: 243 waited and the rest got `503`.
+  - Proposed, not started: compiled code compares the stack pointer with `Ctx::stack_limit` at each entry already. Set that word to a mark near the top of the stack, and let the slow path lower it by a step of about 32 KiB and count the step in `STACKS`. The hot path pays nothing. `stack_bounds` must then return the floor plus `STACK_RESERVE`, because `json.rs:5584` and `test.rs:7278` compare with it. The scheduler adds the step to the task's stack after each `Task::resume` (`crates/nvs-host/src/scheduler.rs:771`), so that `Stacks::give` takes it back. Frames of native helpers are not seen.
+  - A pooled stack keeps its deep pages, and `IDLE_STACKS` assumes 36 KiB each. A pool bounded by bytes would close that. Not measured.
+- [ ] **The read buffer of a socket.** Start at `crates/nvs-server/src/socket.rs:233`. `tungstenite` 0.30 makes 128 KiB per socket and zeroes the free part at every read, by reading. 16 KiB saves most of a socket's memory and needs more reads for a large message. Change it only after the two items above, because it lets more sockets in. Nothing was measured.
 - [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/heads.rs:1`. Read, not run.
   - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
@@ -2008,7 +2027,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `Core\Time\Date::range` has no poll in its loop by reading. A test with an expired deadline was green on the old code, so something else reads it. The session did not look what.
   - `Core\Cli::confirm` grows its question once with no ask (`cli.rs:1745`). `crates/nvs-runtime/src/dispatch.rs:649` and `:721` put a whole method name into an error. `walk` of `io.rs` copies a path before the check of its length.
   - A sweep of the session file that fails, for example at a busy file, makes the write before it fail too, although that write is stored (`swept`, `session/sqlite.rs`). Read in the code, not run.
-- [ ] **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. It is one question: the `Set-Cookie` lines of `Core\Session` go into the head with no ask, and whether the request's memory counts them was not checked. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
+- [ ] **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. The `Set-Cookie` lines of `Core\Session` ask the limit now (534db1d216). The `Allow` header of the router is bounded by the methods. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
   - In the files that they read, they found no panic outside a helper, no unbounded recursion and no count that is not given back. Nobody doubted that.
   - Settled by the session, by reading: `rustls` 0.23.48 keeps at most 64 KiB of a handshake, 16 KiB of received text and 64 KiB to send, and `Resuming` keeps sessions for two names. `read_rows` makes one entry per row that the request has already paid for. The assertions of `test.rs` copy values of the test's author. `limits_of` quotes the value.
   - `max_size = false` of `[cache.memory]` removes the cap, which the operator writes.
