@@ -1955,11 +1955,20 @@ Clippy over the whole tree was green. Not run: every other test of `nvs-db`, `nv
 - Not run: every other test of `nvs-server`, `nvs-config` and `nvs-cli`. A test that compares `pooled_stacks` of a served core with `max_in_flight`, or a unit with `MemoryMax`, may be red.
 - The stamps of `tools:server/nvs-serve`, `tools:server/nvs-service` and the page `limits.mdx`.
 
+**The stack of a waiting program counts as a request's memory.** `gauge.rs`, `stack.rs`.
+
+- On the release build of December 27, 21:36, in WSL, in a cgroup of 512 MB, a flood of WebSockets ended the server with the kernel's out-of-memory kill. 2,153 of them had got `101`. A flood of 9,500 sleeping requests did not: 249 waited, the rest got `503`, and the peak was 157 MiB.
+- Measured on that build with 2,000 connections each. Idle: 32 KiB of stack and 2 KiB of page tables. Sleeping: 36 and 4. A socket: 50 and 4.7, and 215 KiB of anonymous memory in all, while the server counted about 144 KiB for it.
+- **The flood was not run on the new code.** The Linux release build was stopped before it linked. By arithmetic, the new count stops at about 1,830 sockets and stays under 512 MB.
+- `the_stack_of_a_running_program_counts_as_a_requests_memory`, `a_long_refused_host_is_kept_cut`, `a_refused_host_is_warned_once_a_minute` and three memory tests of `serve.rs` ran by name on Windows and are green. Clippy is green on Windows. The two new tests were not shown red.
+- Not run: every other test of `nvs-host`, `nvs-server`, `nvs-runtime` and `nvs-cli`. A test that compares `held_by_cores` or `nvs_memory_bytes` with an exact figure while a program runs may be red.
+- The stamp of `tools:server/nvs-serve`.
+
 ## Handoff
 
 ### State
 
-The last session fixed the memory count of idle connections, and gave a task that gets no stack a warning in the log. What ran, and what did not, is at the end of § *The record for the full gate*.
+The last session made the stack of each running program count toward the server's memory, cut the refused hosts that the server remembers, and made a shed's choice a heap. What ran, and what did not, is at the end of § *The record for the full gate*. No test is known to be red.
 
 `bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
@@ -1973,13 +1982,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **First: the stacks of programs that wait count nowhere.** Start at `crates/nvs-host/src/isolate.rs:1484` (`Role::Program`). Read, not run.
-  - The program's own stack of an open socket or event stream counts nowhere. `max_open`, 10,000 by default, bounds them. The connection's stack counts, because `Listed` lives until the socket's isolate is joined.
-  - The same is true of a request in flight, up to `max_in_flight`. A child of a group is charged its 1 MiB (`STACK_CHARGE`, `crates/nvs-host/src/group.rs:568`), and no charge for a request's own first task was found by a text search.
-  - The flood of the last session is the shape of a measurement: open many sockets in a cgroup of 512 MB and read `memory.events`. Its script was deleted.
-- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/serve.rs:3465`. Read, not run.
-  - An event stream whose client left may keep its place in `max_open` until the program sends again, because the lifetime is checked only when the body is polled (`bounds.rs:592`). Whether a wait on a topic ends by itself was not checked.
-  - A shed sorts every connection of the core, often to close one (`shed.rs:220`).
+- [ ] **First: run the flood of sockets on the new code.** Start at `crates/nvs-runtime/src/budget/gauge.rs:107` (`PROGRAM_STACK_OUTSIDE_HEAP`).
+  - Build in the background with `bun nv linux-test --release -p nvs-cli -j 8 --test live_edit no_test_has_this_name`. Then run, as root in WSL, `python3 /mnt/e/mwl/.agent-tmp/stackcost/flood.py /var/tmp/nvs-target-wsl/release/nvs socket 18471`. It takes under a minute and prints `memory.events`. `oom_kill 0` is the pass. `measure.py` beside it prints the memory per connection. Delete `.agent-tmp/stackcost/` after it.
+  - A program that called deep before it waits keeps up to 1 MiB of stack, and counts 24 KiB. No flood of such programs was run. A route must call deep and then wait. The depth at a park is known without a system call, and the pages a returned call left are not.
+  - The socket codec makes a read buffer of 128 KiB per socket, which `WebSocketConfig` of `crates/nvs-server/src/socket.rs:233` leaves at the default. By reading `tungstenite` 0.30, it zeroes the buffer's free part at every read. A smaller one saves most of a socket's memory and needs more reads for a large message. Nothing was measured or changed.
+- [ ] **What the reader of the server reported.** Start at `crates/nvs-server/src/heads.rs:1`. Read, not run.
+  - Settled by reading: `Core\Sse::receive` checks every `CLOSE_TICK` whether the client left, and returns `null` (`crates/nvs-stdlib/src/sse.rs:881`). A program that waits on something else keeps its place until its next send, as `rule:concurrency/connection-bounds-are-finite` says.
   - Settled by `rule:http-server/four-idle-waits-all-finite`: a client that reads or sends slowly keeps its place in `max_in_flight`.
   - It found no panic, index, overflow or recursion on a client's bytes in `body.rs`, `statics.rs`, `io.rs`, `bounds.rs`, `socket.rs`, `admit.rs`, `share.rs`, `shed.rs` and `spooled.rs`, and no place that is not given back. It did not read `heads.rs`, and `serve.rs` only in parts.
 - [ ] **What the reader of the queue and of the mail parser reported.** Start at `crates/nvs-stdlib/src/queue.rs:6244`. Read, not run.
@@ -1988,8 +1996,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `thread_name` (`vendor/mail-parser/src/fields/thread.rs:293`) is quadratic, and nothing in `crates` calls it. `strip_charset_meta` is not reached from `crates` either.
   - Not read in `queue.rs`: 1 to 266, most of 375 to 1469, 1665 to 2432, 2470 to 4042, 4751 to 4957, 5181 to 5340, most of 5440 to 5803, and 6640 to 6737.
   - Not read in `vendor/mail-parser/src`: `scan/x86.rs`, `scan/neon.rs`, `view/received.rs`, `view/serialize.rs`, most of `store/mod.rs`, and in `decoders/` `preview.rs`, `prefix.rs`, `html/entities.rs`, `html/meta.rs` and the tables of `charsets/`.
-- [ ] **The two weak suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:562`. Both are bounded by reading, and nothing was changed.
-  - `WARNED` keeps at most 64 `Host` names in development, each as long as the head allows. Its comment says "a few kilobytes at most", which is wrong for long names. `quoted` (`crates/nvs-runtime/src/abi.rs:554`) would bound each.
+- [ ] **What is left of the suspects of the server's log.** Start at `crates/nvs-server/src/trace.rs:473`. Bounded by reading, and nothing was changed.
   - A 5xx writes the path into the log twice. The size of the head bounds it.
   - `HeaderMap::append` (`serve.rs:3774`) may panic for a program with tens of thousands of distinct header names. That ends one connection.
 - Settled by reading, for Markdown: `autolink::spans`, `Balance::feed` and `Trusted::spliced` are linear. Nobody doubted it.
