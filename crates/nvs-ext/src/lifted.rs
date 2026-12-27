@@ -12,6 +12,10 @@
 //! once per call, which is a few hundred bytes. So a result with no list has the ratio 1, and a
 //! long text is still bounded by all that the request has left.
 //!
+//! **A text in UTF-16 takes more than it is counted as, also outside a list.** wasmtime counts two
+//! bytes per unit. The host's text has up to three, and it grows by doubling. So [`WIDE_TEXT`] is
+//! the least ratio of an extension with such texts, for what its imports take too.
+//!
 //! Only the types that the loader accepts in a result are read: a list, a record, a tuple, a
 //! variant, an option, a result and the scalars.
 
@@ -20,6 +24,11 @@ use wasmtime::component::{Type, Val};
 
 /// The least room a `Vec` of values makes when it grows from nothing.
 const FIRST_ROOM: usize = 4;
+
+/// The most host bytes one unit of fuel stands for in a text that is not UTF-8. A text that grows
+/// has its old and its new block at once, at most three times its bytes. A unit of UTF-16 is
+/// counted as two bytes and gives three, so the ratio is 4.5.
+pub(crate) const WIDE_TEXT: usize = 5;
 
 /// The most host bytes one unit of fuel stands for in the results of `func`.
 pub(crate) fn bytes_per_fuel(func: &ComponentFunc) -> usize {

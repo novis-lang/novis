@@ -244,6 +244,7 @@ fn extension(host: &Host, entry: Granted, requests: &str) -> Extension {
         grants: entry,
         component: Component::new(host.engine(), &bytes).expect("the guest compiles"),
         prepared: nvs_ext::call::Prepared::default(),
+        wide_text: false,
         manifest: Manifest::parse(manifest.as_bytes()).expect("the manifest reads"),
         source: Source {
             source: FORMAT,

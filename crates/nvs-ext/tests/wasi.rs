@@ -289,6 +289,7 @@ fn declaring(host: &Host, bytes: &[u8], manifest: &str) -> Extension {
         grants: nvs_config::extension::Granted::default(),
         component: Component::new(host.engine(), bytes).expect("the guest compiles"),
         prepared: nvs_ext::call::Prepared::default(),
+        wide_text: false,
         manifest: Manifest::parse(manifest.as_bytes()).expect("the manifest reads"),
         source: Source {
             source: FORMAT,

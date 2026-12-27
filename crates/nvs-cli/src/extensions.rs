@@ -2089,6 +2089,7 @@ mod tests {
             memory: None,
             grants: nvs_config::extension::Granted::default(),
             prepared: nvs_ext::call::Prepared::default(),
+            wide_text: false,
             component: wasmtime::component::Component::new(host.engine(), &bytes)
                 .expect("the component compiles"),
             manifest: Manifest::parse(manifest.as_bytes()).expect("the manifest reads"),
@@ -2277,6 +2278,7 @@ mod tests {
             memory: None,
             grants: nvs_config::extension::Granted::default(),
             prepared: nvs_ext::call::Prepared::default(),
+            wide_text: nvs_ext::section::has_wide_text(&bytes),
             component: wasmtime::component::Component::new(host.engine(), &bytes)
                 .expect("the component compiles"),
             manifest: Manifest::parse(manifest.as_bytes()).expect("the manifest reads"),
@@ -2538,6 +2540,7 @@ mod tests {
     fn a_result_that_crosses_stops_at_the_memory_limit() {
         // 1. Four lists over the same zeros, and an error with a text of 4 MiB of them. The list
         //    `odd` is one entry past a power of two, where the host's list has the most free room.
+        //    `wide` is a text in UTF-16 whose units are two bytes there and three in the host.
         const RESULTS: &str = r#"(component
   (core module $m
     (memory (export "memory") 66)
@@ -2545,9 +2548,13 @@ mod tests {
     (data (i32.const 32) "\01\00\00\00\00\00\00\00\02\00\00\00\00\01\00\00\00\00\40\00")
     (data (i32.const 64) "\00\01\00\00\00\00\01\00")
     (data (i32.const 96) "\00\01\00\00\01\00\01\00")
+    (data (i32.const 128) "\00\01\00\00\00\00\10\00")
     (func (export "numbers") (result i32) (i32.const 0))
     (func (export "points") (result i32) (i32.const 64))
     (func (export "odd") (result i32) (i32.const 96))
+    (func (export "wide") (result i32)
+      (memory.fill (i32.const 256) (i32.const 10) (i32.const 0x200000))
+      (i32.const 128))
     (func (export "fails") (result i32) (i32.const 32)))
   (core instance $i (instantiate $m))
   (alias core export $i "memory" (core memory $mem))
@@ -2561,6 +2568,8 @@ mod tests {
   (export $point "point" (type $point'))
   (func $points (result (list $point)) (canon lift (core func $i "points") (memory $mem)))
   (func $odd (result (list s64)) (canon lift (core func $i "odd") (memory $mem)))
+  (func $wide (result string)
+    (canon lift (core func $i "wide") (memory $mem) string-encoding=utf16))
   (func $fails (result (result s64 (error $error)))
     (canon lift (core func $i "fails") (memory $mem)))
   (instance $api
@@ -2568,6 +2577,7 @@ mod tests {
     (export "levels" (func $levels))
     (export "points" (func $points))
     (export "odd" (func $odd))
+    (export "wide" (func $wide))
     (export "fails" (func $fails)))
   (export "shop:results/api" (instance $api)))"#;
         let manifest = r#"{"manifest": 1, "world": "1.0.0", "class": "Shop\\Results",
@@ -2577,6 +2587,7 @@ mod tests {
     {"name": "levels", "returns": "array<Level>"},
     {"name": "points", "returns": "array<{x: int, y: int}>"},
     {"name": "odd", "returns": "array<int>"},
+    {"name": "wide", "returns": "string"},
     {"name": "fails", "returns": "int"}]}"#;
         let process = super::host().expect("the process's host starts");
         let mut set = Set::default();
@@ -2586,7 +2597,7 @@ mod tests {
 
         // 2. Each call of the guest, under each of the limits.
         let mut most = Vec::new();
-        for method in ["numbers", "levels", "points", "odd", "fails"] {
+        for method in ["numbers", "levels", "points", "odd", "wide", "fails"] {
             let past = most_past_the_limit(|ctx| {
                 let called = nvs_runtime::extension::Extensions::call(
                     &served,

@@ -184,6 +184,8 @@ pub struct Extension {
     pub manifest: Manifest,
     /// The Novis source it carries.
     pub source: Source,
+    /// Whether a text of it crosses in another encoding than UTF-8 ([`section::has_wide_text`]).
+    pub wide_text: bool,
 }
 
 impl fmt::Debug for Extension {
@@ -470,6 +472,7 @@ impl Loader {
             prepared: crate::call::Prepared::default(),
             manifest,
             source,
+            wide_text: section::has_wide_text(bytes),
         })
     }
 
@@ -778,6 +781,8 @@ impl Builtin {
                     prepared: crate::call::Prepared::default(),
                     manifest: self.manifest.clone(),
                     source: self.source.clone(),
+                    // Rust's bindings make each built-in component, and their texts are UTF-8.
+                    wide_text: false,
                 })
             })
             .as_ref()

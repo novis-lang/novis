@@ -1348,7 +1348,7 @@ impl Request {
                 self.crossings.fetch_add(1, Ordering::Relaxed);
                 let ratio = match &args {
                     Sent::Dynamic(_) => extension.bytes_per_fuel(declared),
-                    Sent::Typed(_) => 1,
+                    Sent::Typed(_) => extension.least_ratio(),
                 };
                 match live.call(at, &declared.name, args, ratio).await {
                     Ok(_) if self.budget.memory_spent() => Err(Failure::Limit(Limit::Memory)),
@@ -1473,7 +1473,7 @@ impl Request {
             },
         );
         store.limiter(|guest| guest);
-        store.set_hostcall_fuel(fuel(&*self.budget));
+        store.set_hostcall_fuel(fuel(&*self.budget) / extension.least_ratio());
         store.set_epoch_deadline(1);
         store.epoch_deadline_callback(|mut cx| {
             let guest = cx.data_mut();
@@ -1569,6 +1569,13 @@ impl Extension {
             .zip(table)
             .and_then(|(index, table)| table.get(index).copied())
             .unwrap_or(1)
+            .max(self.least_ratio())
+    }
+
+    /// The most host bytes one unit of fuel stands for in a text that crosses, in a result or
+    /// from an import's call.
+    fn least_ratio(&self) -> usize {
+        if self.wide_text { lifted::WIDE_TEXT } else { 1 }
     }
 }
 
@@ -1818,6 +1825,7 @@ const FUEL_EXHAUSTED: &str = "fuel allocated for hostcalls has been exhausted";
 /// The hostcall fuel a crossing starts with: the bytes `budget` has left, or no bound for a
 /// request with no memory limit. wasmtime counts a lifted text at its host size. A dynamic call
 /// divides the fuel by [`lifted::bytes_per_fuel`], because a list takes more than it is counted as.
+/// An extension with texts that are not UTF-8 always has its fuel divided.
 fn fuel(budget: &dyn Budget) -> usize {
     budget.left().map_or(usize::MAX, |left| {
         usize::try_from(left).unwrap_or(usize::MAX)
@@ -1927,6 +1935,7 @@ mod tests {
                 source: FORMAT,
                 files: Vec::new(),
             },
+            wide_text: false,
         }
     }
 
