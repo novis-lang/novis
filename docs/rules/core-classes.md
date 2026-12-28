@@ -388,6 +388,9 @@ dot names.
 - **What it spends:** O(n log n) name comparisons per folder, beside its one listing. On a scoped
   grant, one grant comparison per entry and one resolution per link. Where `fs.read` is every path
   and the process has no data folder, no entry is asked anything.
+- **Its time is bounded.** A visitor may fill a folder, such as one of uploads. So the request's
+  deadline is read once per entry as the folder is read, and once more as the entry is asked for its
+  grant. The sort has no poll, because the memory limit bounds the number of names.
 
 **Declined:**
 

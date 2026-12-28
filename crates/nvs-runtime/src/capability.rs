@@ -1537,26 +1537,51 @@ pub fn canonicalize(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fau
 /// request's memory ceiling before it is made, so a folder with more entries than the request can
 /// hold stops at the first one that does not fit.
 ///
+/// **Time:** the size of a folder may be a visitor's choice, such as a folder of uploads. So the
+/// deadline is read once per entry as the folder is read, and once more as each entry is asked for
+/// its grant. The sort has no poll: a listing that fits in the default memory limit sorts in well
+/// under a second.
+///
 /// # Errors
 ///
 /// [`resolve`]'s catchable `RuntimeError` when the configuration does not grant `fs.read` for
 /// `path`, or [`io_failure`]'s `IOError` when the directory could not be listed — it is not there,
 /// it is not a directory, or the listing failed partway. A listing the memory ceiling stopped is
-/// the memory `FATAL`.
+/// the memory `FATAL`, and one the deadline stopped is the deadline's.
 pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Fault> {
     let at = resolve(ctx, path, &[Cap::FsRead], member)?;
     nvs_footprint::dir(path);
-    let mut entries = crate::beneath::list(&at).map_err(|err| {
-        if err
-            .get_ref()
-            .is_some_and(|why| why.is::<crate::beneath::ListingRefused>())
-        {
+    let entries = crate::beneath::list(&at, &|| ctx.deadline_expired()).map_err(|err| {
+        let why = err.get_ref();
+        if why.is_some_and(|why| why.is::<crate::beneath::ListingRefused>()) {
             ctx.memory_breach()
+                .unwrap_or_else(|| Fault::fatal(format!("{member}: {err}")))
+        } else if why.is_some_and(|why| why.is::<crate::beneath::ListingStopped>()) {
+            crate::poll_deadline(ctx, member)
+                .err()
                 .unwrap_or_else(|| Fault::fatal(format!("{member}: {err}")))
         } else {
             io_failure(member, path, &err)
         }
     })?;
+    let mut entries = readable_entries(ctx, &at, entries, member)?;
+    // The names in one folder are distinct, so an unstable sort gives one order.
+    entries.sort_unstable_by(|a, b| a.name.as_encoded_bytes().cmp(b.name.as_encoded_bytes()));
+    Ok(entries)
+}
+
+/// The entries of the resolved folder `at` that the read door would open, for [`read_dir`], which
+/// says what is asked of each one.
+///
+/// # Errors
+///
+/// The deadline's `FATAL`. The deadline is read once per entry, because a link costs a resolution.
+fn readable_entries(
+    ctx: &Ctx,
+    at: &Path,
+    mut entries: Vec<Entry>,
+    member: &str,
+) -> Result<Vec<Entry>, Fault> {
     let everything = ctx.config().is_some_and(|config| {
         matches!(
             config.authority().holds(Cap::FsRead),
@@ -1564,7 +1589,12 @@ pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Faul
         )
     });
     if !everything || !reserved::is_empty() {
+        let mut stopped = false;
         entries.retain(|entry| {
+            stopped = stopped || ctx.deadline_expired();
+            if stopped {
+                return false;
+            }
             let joined = at.join(&entry.name);
             let target = if entry.kind == Kind::Link {
                 nvs_config::capability::resolved(&joined, &nvs_config::resolve::Disk)
@@ -1576,9 +1606,10 @@ pub fn read_dir(ctx: &Ctx, path: &Path, member: &str) -> Result<Vec<Entry>, Faul
                     && reserved::holding(&target).is_none()
             })
         });
+        if stopped {
+            crate::poll_deadline(ctx, member)?;
+        }
     }
-    // The names in one folder are distinct, so an unstable sort gives one order.
-    entries.sort_unstable_by(|a, b| a.name.as_encoded_bytes().cmp(b.name.as_encoded_bytes()));
     Ok(entries)
 }
 
@@ -2429,6 +2460,33 @@ mod tests {
             "[capabilities.net]\nconnect = [\"{host}\"]\ninternal = []\n"
         )));
         ctx
+    }
+
+    /// A folder a visitor filled is listed only until the deadline, and so is the question that
+    /// each of its entries is asked.
+    #[cfg_attr(miri, ignore = "reads a directory, which Miri does not emulate")]
+    #[test]
+    fn a_listing_stops_at_an_expired_deadline() {
+        const LIST: &str = "Core\\IO::list";
+        let root = nvs_repo::scratch("listing-deadline");
+        std::fs::write(root.join("a.txt"), b"").expect("a file");
+        let mut ctx = Ctx::buffered();
+        let folder = root.path().to_string_lossy().replace('\\', "/");
+        ctx.set_config(snapshot_of(&format!(
+            "[capabilities.fs]\nread = [\"{folder}\"]\nwrite = []\n"
+        )));
+        let listed = super::read_dir(&ctx, root.path(), LIST).expect("the folder is granted");
+        assert_eq!(listed.len(), 1);
+        ctx.expire_deadline();
+        for ended in [
+            super::read_dir(&ctx, root.path(), LIST),
+            super::readable_entries(&ctx, root.path(), listed, LIST),
+        ] {
+            match ended {
+                Err(Fault::Fatal(message)) => assert!(message.contains(LIST), "{message}"),
+                other => panic!("the listing ended with {other:?}"),
+            }
+        }
     }
 
     /// `rule:http-server/a-core-is-never-blocked-on-a-syscall`, asserted as an **order**: the grant

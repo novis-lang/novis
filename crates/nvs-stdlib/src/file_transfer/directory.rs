@@ -130,32 +130,48 @@ fn name_of(path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// The items of the folder `at`, whose listing is `names`.
+///
+/// The deadline is read once per name, because each name costs one `stat` and the size of the
+/// folder may be a visitor's choice. Cost: one relaxed load per name.
+///
+/// # Errors
+///
+/// The door's for a name it cannot read, the memory limit's `FATAL` and the deadline's.
+fn items_of(
+    ctx: &Ctx,
+    at: &Path,
+    names: Vec<nvs_runtime::capability::Entry>,
+    member: &str,
+) -> Result<Vec<Item>, Fault> {
+    nvs_runtime::affordable(names.len().checked_mul(size_of::<Item>()), member)?;
+    let mut items = Vec::with_capacity(names.len());
+    for entry in names {
+        nvs_runtime::poll_deadline(ctx, member)?;
+        // A name that is no UTF-8 may grow threefold.
+        super::room_for_item(&items, entry.name.len().saturating_mul(3), member)?;
+        if entry.kind == nvs_runtime::capability::Kind::Link {
+            items.push(link_item(entry.name.to_string_lossy().into_owned()));
+            continue;
+        }
+        let path = at.join(&entry.name);
+        // A name removed since the listing was read is left out, as a server's listing
+        // would not have it.
+        if let Some(metadata) = nvs_runtime::capability::metadata_if_present(ctx, &path, member)? {
+            items.push(item_of(
+                entry.name.to_string_lossy().into_owned(),
+                &metadata,
+            ));
+        }
+    }
+    Ok(items)
+}
+
 impl Transport for Directory {
     fn list(&mut self, ctx: &mut Ctx, folder: &str, member: &str) -> Result<Vec<Item>, Fault> {
         let at = self.at(folder, member)?;
         let names = nvs_runtime::capability::read_dir(ctx, &at, member)?;
-        nvs_runtime::affordable(names.len().checked_mul(size_of::<Item>()), member)?;
-        let mut items = Vec::with_capacity(names.len());
-        for entry in names {
-            // A name that is no UTF-8 may grow threefold.
-            super::room_for_item(&items, entry.name.len().saturating_mul(3), member)?;
-            if entry.kind == nvs_runtime::capability::Kind::Link {
-                items.push(link_item(entry.name.to_string_lossy().into_owned()));
-                continue;
-            }
-            let path = at.join(&entry.name);
-            // A name removed since the listing was read is left out, as a server's listing
-            // would not have it.
-            if let Some(metadata) =
-                nvs_runtime::capability::metadata_if_present(ctx, &path, member)?
-            {
-                items.push(item_of(
-                    entry.name.to_string_lossy().into_owned(),
-                    &metadata,
-                ));
-            }
-        }
-        Ok(items)
+        items_of(ctx, &at, names, member)
     }
 
     fn stat(&mut self, ctx: &mut Ctx, path: &str, member: &str) -> Result<Option<Item>, Fault> {
@@ -311,5 +327,36 @@ impl Upload for FileUpload {
         self.file
             .flush()
             .map_err(|err| nvs_runtime::capability::io_failure(member, &self.path, &err))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// The names are read before the deadline here, so only the walk over them can stop.
+    // covers: Core\FileTransfer\Connection::list
+    #[cfg_attr(miri, ignore = "reads a directory, which Miri does not emulate")]
+    #[test]
+    fn the_items_of_a_directory_block_stop_at_an_expired_deadline() {
+        const MEMBER: &str = "Core\\FileTransfer\\Connection::list";
+        let dir = nvs_repo::scratch("directory-block-deadline");
+        std::fs::write(dir.path().join("a.txt"), b"").expect("a file");
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_config(crate::tests::granting(
+            "[capabilities.fs]\nread = true\nwrite = []\n",
+        ));
+        let names = || nvs_runtime::capability::read_dir(&ctx, dir.path(), MEMBER);
+        let (first, second) = (names().expect("a listing"), names().expect("a listing"));
+        let items = super::items_of(&ctx, dir.path(), first, MEMBER);
+        assert_eq!(items.expect("the items").len(), 1);
+        ctx.expire_deadline();
+        match super::items_of(&ctx, dir.path(), second, MEMBER) {
+            Err(nvs_runtime::Fault::Fatal(message)) => {
+                assert!(message.contains(MEMBER), "{message}");
+            }
+            other => panic!(
+                "the listing ended with {:?}",
+                other.map(|items| items.len())
+            ),
+        }
     }
 }

@@ -1051,7 +1051,7 @@ impl Budget for Spent {
     fn read_dir(&self, path: &Path) -> io::Result<Vec<nvs_ext::call::Listed>> {
         use nvs_ext::call::ListedKind;
         use nvs_runtime::guest_files::Kind;
-        Ok(nvs_runtime::guest_files::list(path)?
+        Ok(nvs_runtime::guest_files::list(path, &|| self.cpu_spent())?
             .into_iter()
             .map(|entry| nvs_ext::call::Listed {
                 name: entry.name,

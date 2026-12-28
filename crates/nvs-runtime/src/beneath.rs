@@ -57,6 +57,25 @@ impl std::fmt::Display for ListingRefused {
 
 impl std::error::Error for ListingRefused {}
 
+/// The error a listing stops with when its caller's `stopped` returned `true`. It has the kind
+/// [`io::ErrorKind::Interrupted`], which a guest reads as `interrupted`.
+#[derive(Debug)]
+pub(crate) struct ListingStopped;
+
+impl std::fmt::Display for ListingStopped {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the request's time limit passed during the listing")
+    }
+}
+
+impl std::error::Error for ListingStopped {}
+
+impl From<ListingStopped> for io::Error {
+    fn from(stopped: ListingStopped) -> Self {
+        Self::new(io::ErrorKind::Interrupted, stopped)
+    }
+}
+
 /// Whether the running request can afford one more entry named in `name` bytes, asked before the
 /// entry is made. Where `entries` is full, the ask also covers the block it grows into, which is
 /// held with the old one while the entries move.
@@ -370,13 +389,16 @@ pub struct Entry {
 /// **Memory:** the whole listing, one name and one kind per entry, until the caller drops it. Each
 /// entry is asked of the request's memory ceiling before it is made ([`affords_entry`]).
 ///
+/// **Time:** `stopped` is called once per entry, before the entry is made, because the size of a
+/// folder may be a visitor's choice. The listing ends at the first `true`.
+///
 /// # Errors
 ///
-/// [`link_refused`] when a level of `path` is a link, and [`ListingRefused`] when the request's
-/// memory ceiling refused an entry. Otherwise the operating system's error, such as nothing at
-/// `path` or a file there.
-pub(crate) fn list(path: &Path) -> io::Result<Vec<Entry>> {
-    sys::list(&walk(path, false)?)
+/// [`link_refused`] when a level of `path` is a link, [`ListingRefused`] when the request's
+/// memory ceiling refused an entry, and [`ListingStopped`] when `stopped` returned `true`.
+/// Otherwise the operating system's error, such as nothing at `path` or a file there.
+pub(crate) fn list(path: &Path, stopped: &dyn Fn() -> bool) -> io::Result<Vec<Entry>> {
+    sys::list(&walk(path, false)?, stopped)
 }
 
 /// Whether two open files are one file: the same device and file number, so a second spelling and
@@ -813,7 +835,7 @@ mod sys {
         }
     }
 
-    pub(super) fn list(dir: &Dir) -> io::Result<Vec<super::Entry>> {
+    pub(super) fn list(dir: &Dir, stopped: &dyn Fn() -> bool) -> io::Result<Vec<super::Entry>> {
         use std::os::fd::IntoRawFd;
         // The walked folder may be an `O_PATH` handle, which cannot be read, so `.` beneath it is
         // opened for reading. `.` is the folder itself and never a link.
@@ -852,6 +874,9 @@ mod sys {
                 let name = std::ffi::CStr::from_ptr((*entry).d_name.as_ptr());
                 if matches!(name.to_bytes(), b"." | b"..") {
                     continue;
+                }
+                if stopped() {
+                    break Err(super::ListingStopped.into());
                 }
                 let kind = match (*entry).d_type {
                     libc::DT_DIR => super::Kind::Dir,
@@ -1419,7 +1444,7 @@ mod sys {
         Ok(())
     }
 
-    pub(super) fn list(dir: &Dir) -> io::Result<Vec<super::Entry>> {
+    pub(super) fn list(dir: &Dir, stopped: &dyn Fn() -> bool) -> io::Result<Vec<super::Entry>> {
         // An empty name beneath a handle opens the handle's own folder again, here for listing.
         let listing = open_at(
             dir,
@@ -1480,6 +1505,9 @@ mod sys {
                 };
                 let name = std::ffi::OsString::from_wide(&name);
                 if name != "." && name != ".." {
+                    if stopped() {
+                        return Err(super::ListingStopped.into());
+                    }
                     super::affords_entry(&entries, name.len())?;
                     let kind = kind_of(dir, &name, attributes);
                     entries.push(super::Entry { name, kind });
@@ -1802,8 +1830,12 @@ mod tests {
         let (_dir, root) = scratch("entries");
         std::fs::create_dir(root.join("d")).expect("folder");
         std::fs::write(root.join("d").join("f.txt"), b"four").expect("file");
-        let mut listed = list(&root.join("d")).expect("a listing");
-        listed.push(list(&root).expect("the root's listing").remove(0));
+        let mut listed = list(&root.join("d"), &|| false).expect("a listing");
+        listed.push(
+            list(&root, &|| false)
+                .expect("the root's listing")
+                .remove(0),
+        );
         assert_eq!(
             listed,
             [
@@ -1833,11 +1865,34 @@ mod tests {
             "a folder is not a file"
         );
         remove_file(&root.join("d").join("f.txt")).expect("removed");
-        assert!(list(&root.join("d")).expect("a listing").is_empty());
+        let left = list(&root.join("d"), &|| false).expect("a listing");
+        assert!(left.is_empty());
         remove_dir(&root.join("d")).expect("removed");
         assert!(!root.join("d").exists());
         let err = remove_file(&root.join("d")).expect_err("gone");
         assert_eq!(err.kind(), io::ErrorKind::NotFound);
+    }
+
+    /// The folder has three entries, and the caller's question is asked once for each one that
+    /// is made and once for the one that is not.
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_listing_ends_at_the_first_entry_after_its_caller_stops_it() {
+        let (_dir, root) = scratch("stopped");
+        for name in ["a", "b", "c"] {
+            std::fs::write(root.join(name), b"").expect("file");
+        }
+        let asked = std::cell::Cell::new(0);
+        let err = list(&root, &|| {
+            asked.set(asked.get() + 1);
+            asked.get() == 2
+        })
+        .expect_err("a stopped listing");
+        assert_eq!(err.kind(), io::ErrorKind::Interrupted);
+        assert_eq!(asked.get(), 2);
     }
 
     /// CVE-2: a removal, a stat and a listing each resolve their path once and act beneath a
@@ -1867,7 +1922,7 @@ mod tests {
             assert_eq!(err.to_string(), link_refused().to_string());
             let err = entry_metadata(&through).expect_err("a stat through a link");
             assert_eq!(err.to_string(), link_refused().to_string());
-            let err = list(&root.join("d")).expect_err("a listing of a link");
+            let err = list(&root.join("d"), &|| false).expect_err("a listing of a link");
             assert_eq!(err.to_string(), link_refused().to_string());
             assert!(outside.join("secret.txt").exists());
             assert!(outside.join("e").exists());
@@ -1881,7 +1936,7 @@ mod tests {
                     .is_symlink()
             );
             assert_eq!(
-                list(&root).expect("the root's listing"),
+                list(&root, &|| false).expect("the root's listing"),
                 [Entry {
                     name: "d".into(),
                     kind: Kind::Link
@@ -2037,14 +2092,14 @@ mod tests {
             drop((read, write));
             assert_eq!(metadata(&file).expect("stat").len(), 0);
             assert!(entry_metadata(&folder).expect("stat").is_dir());
-            assert_eq!(list(&root).expect("a listing").len(), 2);
+            assert_eq!(list(&root, &|| false).expect("a listing").len(), 2);
             rename(&file, &other).expect("a rename");
             rename_new(&other, &file).expect("a rename to a free name");
             for failed in [
                 open_file(&missing, Mode::Read).map(drop),
                 create_dir(&missing),
                 metadata(&missing).map(drop),
-                list(&missing).map(drop),
+                list(&missing, &|| false).map(drop),
                 rename(&file, &missing),
                 rename_new(&file, &missing),
                 rename_new(&file, &folder),

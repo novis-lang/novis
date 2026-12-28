@@ -111,12 +111,22 @@ pub fn entry_metadata(path: &Path) -> io::Result<Metadata> {
 
 /// Lists the folder at `path`, without the reserved folders in it.
 ///
+/// No epoch tick reaches a guest inside a host call, so `stopped` is called once per entry as the
+/// folder is read and once more as the entry is compared. The listing ends at the first `true`.
+///
 /// # Errors
 ///
-/// As [`open_with`].
-pub fn list(path: &Path) -> io::Result<Vec<Entry>> {
+/// As [`open_with`], and `Interrupted` when `stopped` returned `true`.
+pub fn list(path: &Path, stopped: &dyn Fn() -> bool) -> io::Result<Vec<Entry>> {
     usable(path)?;
-    let mut entries = beneath::list(path)?;
-    entries.retain(|entry| reserved::holding(&path.join(&entry.name)).is_none());
+    let mut entries = beneath::list(path, stopped)?;
+    let mut ended = false;
+    entries.retain(|entry| {
+        ended = ended || stopped();
+        !ended && reserved::holding(&path.join(&entry.name)).is_none()
+    });
+    if ended {
+        return Err(beneath::ListingStopped.into());
+    }
     Ok(entries)
 }

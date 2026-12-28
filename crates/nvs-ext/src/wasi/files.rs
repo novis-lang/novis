@@ -312,6 +312,7 @@ fn code(err: &io::Error) -> ErrorCode {
         io::ErrorKind::ReadOnlyFilesystem => ErrorCode::ReadOnly,
         io::ErrorKind::StorageFull => ErrorCode::InsufficientSpace,
         io::ErrorKind::Unsupported => ErrorCode::Unsupported,
+        io::ErrorKind::Interrupted => ErrorCode::Interrupted,
         _ => ErrorCode::Io,
     }
 }
@@ -614,7 +615,12 @@ impl types::HostDescriptor for Context {
                 .read_dir(&descriptor.path)
                 .map_err(|err| code(&err))
         );
-        let mut entries = Vec::new();
+        // The guest's list is a second one beside the host's, so it is asked for before it is made.
+        let room = listing.len().saturating_mul(size_of::<DirectoryEntry>());
+        if self.budget.left().is_some_and(|left| left < room as u64) {
+            return Ok(Err(ErrorCode::InsufficientMemory));
+        }
+        let mut entries = Vec::with_capacity(listing.len());
         for entry in listing {
             let Ok(name) = entry.name.into_string() else {
                 continue;
