@@ -610,9 +610,9 @@ impl Ctx {
     /// never reaches the fields, because `rule:security/secret-sinks-refuse`
     /// refuses one at every producer.
     ///
-    /// The line needs a copy of the message, a tree of the fields and the text
-    /// that the spool grows by doubling. [`Self::affords_spool_line`] asks for
-    /// them together, before the first one is made.
+    /// The line needs a copy of the message and a tree of the fields.
+    /// [`Self::affords_spool_line`] asks for both together, before the first
+    /// one is made. The spool writes the line with no text of it.
     pub(crate) fn spool_log(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;
@@ -641,12 +641,10 @@ impl Ctx {
         );
     }
 
-    /// Whether the memory limit has room for the spool's line of `record`, whose
-    /// tree takes `tree` bytes beside its texts: one copy of the texts, and at
-    /// most three of the line, because the old block of a growth is there beside
-    /// the new one.
+    /// Whether the memory limit has room for the spool's line of `record`: one
+    /// copy of its texts, and the `tree` bytes that its tree takes beside them.
     fn affords_spool_line(record: &Record, tree: usize) -> bool {
-        let texts = nvs_render::json::rendered_len(record).saturating_mul(4);
+        let texts = nvs_render::json::rendered_len(record);
         crate::budget::affords(texts.saturating_add(tree))
     }
 
@@ -657,9 +655,8 @@ impl Ctx {
     /// In `production` the line keeps each value's type and size and no value
     /// (`crate::spool::withheld_tree`), so the tree is never rendered there.
     ///
-    /// The tree and the line are asked of the memory limit before the tree is
-    /// made. A refused line is not written, and the request stops at its next
-    /// poll.
+    /// The tree is asked of the memory limit before it is made. A refused line
+    /// is not written, and the request stops at its next poll.
     pub fn spool_dump(&self, record: &Record) {
         let Some(config) = self.config() else {
             return;

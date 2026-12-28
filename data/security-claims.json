@@ -14302,6 +14302,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/spool.rs",
+      "path": "a spool line goes straight into the file's buffer, so a text that is longer when escaped costs the request no memory",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/debug.rs::a_spool_line_of_values_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/spool.rs",
       "path": "the credential fields of a recorded body are replaced in the size of the body, after the request",
       "state": "guarded",
       "guards": [
@@ -15205,6 +15214,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/log.rs::a_record_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/capture.rs",
+      "path": "each text of a captured message's spool line is counted against the memory limit, also the sender's name and the attachments' names",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/tests/mail_limit.rs::a_captured_message_stops_at_the_memory_limit"
       ]
     },
     {

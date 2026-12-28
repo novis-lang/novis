@@ -2529,18 +2529,23 @@ mod tests {
         }
     }
 
-    /// A context outside `nvs test` that grants the block `site`, written as `block`, with
-    /// `[debug] store` on when `store` is.
-    fn granted_site(block: &str, store: bool) -> Ctx {
-        let mut ctx = Ctx::buffered();
+    /// The configuration that grants the block `site`, written as `block`, with `[debug] store` on
+    /// when `store` is.
+    fn site_config(block: &str, store: bool) -> std::sync::Arc<nvs_config::Snapshot> {
         let debug = if store {
             "[debug]\nstore = true\n\n"
         } else {
             ""
         };
-        ctx.set_config(crate::tests::granting(&format!(
+        crate::tests::granting(&format!(
             "{debug}[capabilities.mail]\nsend = [\"site\"]\n\n[mail.site]\n{block}"
-        )));
+        ))
+    }
+
+    /// A context outside `nvs test` under [`site_config`].
+    fn granted_site(block: &str, store: bool) -> Ctx {
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(site_config(block, store));
         ctx
     }
 

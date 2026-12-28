@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "A message of a block with `capture = true` is now fully counted against the `memory` limit when `[debug] store` is on. Before, a text of 1 MB could use about 4 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::connect"
       ],
       "text": "`connect` no longer copies `$name` before it checks the name. Before, a name of 3 MB could use about 2 MB more than the `memory` limit."

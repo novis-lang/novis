@@ -1187,8 +1187,9 @@ mod tests {
         );
     }
 
-    /// The debug spool keeps a tree of the values and writes it as one line. Both
-    /// ask the memory limit first, for a dump and for the fields of a log record.
+    /// The debug spool keeps a copy of a log's message and a tree of the values.
+    /// Both ask the memory limit first, for a dump and for a log record. The line
+    /// is written with no copy of it.
     /// An array with one key takes far more memory in the tree than in the line.
     // covers: Core\Debug::dump, Core\Log::write
     #[cfg_attr(miri, ignore = "renders megabytes many times")]
@@ -1226,11 +1227,15 @@ mod tests {
                 table(90, 90, &OwnedValue::text(&"\u{1}".repeat(1000))),
             ),
             ("arrays of one key", table(90, 50, &OwnedValue::from(pair))),
+            ("a long message", table(1, 1, &OwnedValue::text("a"))),
         ];
         let mut found = Vec::new();
         for (name, values) in &cases {
             let dump = [Value::null(), values.get()];
-            let message = OwnedValue::text("a message");
+            let message = OwnedValue::text(&match *name {
+                "a long message" => "\n".repeat(1 << 20),
+                _ => "a message".to_owned(),
+            });
             let severity = i64::from(Level::Error.syslog_severity());
             let log = [
                 Value::null(),

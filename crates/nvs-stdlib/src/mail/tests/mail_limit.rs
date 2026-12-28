@@ -6,7 +6,7 @@ use nvs_runtime::{NvsArray, OwnedValue, Value};
 
 use super::super::compose::{self, Mailbox};
 use super::super::{dkim, nvs_core_mail_preview, nvs_core_mail_send, parts};
-use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
+use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in, most_past_the_limit_under};
 
 /// What a call may hold past its limit: the small values it makes with no ask.
 const SLACK: usize = 256 << 10;
@@ -139,6 +139,61 @@ fn the_recipients_and_the_references_stop_at_the_memory_limit() {
     .iter()
     .map(|(what, args)| {
         let past = most_past_the_limit(nvs_core_mail_send::HELPER, args);
+        (*what, past)
+    })
+    .filter(|(_, past)| *past > SLACK)
+    .collect();
+    assert!(past.is_empty(), "bytes past the limit: {past:?}");
+}
+
+/// A block with `capture = true` writes the message to the debug spool. Its line has a copy of
+/// each text, and an escaped character is longer in the line than in the message.
+// covers: Core\Mail::send
+#[test]
+#[cfg_attr(miri, ignore = "it writes many megabytes")]
+fn a_captured_message_stops_at_the_memory_limit() {
+    let dir = nvs_repo::scratch("mail-capture-limit");
+    super::spool_into(&dir);
+    let block = "capture = true\nfrom = \"noreply@example.com\"\n";
+    let config = super::site_config(block, true);
+    let text = OwnedValue::text;
+    let none = OwnedValue::from(NvsArray::new());
+    let to = list(1, &text("ada@example.com"));
+    let named = owned(parts::built(&"a".repeat(255), "text/plain", b"a", None));
+    let many = list(1 << 12, &named);
+    let (site, short) = (text("site"), text("Hello."));
+    let name = text(&"a".repeat(1 << 20));
+    let long = text(&"a".repeat(1 << 20));
+    let lines = text(&"\n".repeat(1 << 20));
+    let null = Value::null();
+    let args = |body: &OwnedValue, from_name: Value, attachments: &OwnedValue| {
+        [
+            site.get(),
+            to.get(),
+            short.get(),
+            body.get(),
+            none.get(),
+            none.get(),
+            null,
+            null,
+            from_name,
+            attachments.get(),
+            null,
+            none.get(),
+            null,
+            Value::bool(true),
+            null,
+        ]
+    };
+    let past: Vec<_> = [
+        ("a long sender's name", args(&short, name.get(), &none)),
+        ("a long text", args(&long, null, &none)),
+        ("a text of line ends", args(&lines, null, &none)),
+        ("many named attachments", args(&short, null, &many)),
+    ]
+    .iter()
+    .map(|(what, args)| {
+        let past = most_past_the_limit_under(&config, nvs_core_mail_send::HELPER, args);
         (*what, past)
     })
     .filter(|(_, past)| *past > SLACK)

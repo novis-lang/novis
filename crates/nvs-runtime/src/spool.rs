@@ -68,7 +68,7 @@
 use std::cell::RefCell;
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::{BufWriter, Write as _};
+use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
@@ -1547,7 +1547,7 @@ pub fn withheld_tree(nodes: &[nvs_render::Node]) -> serde_json::Value {
     serde_json::json!({ "$withheld": shapes })
 }
 
-/// The most bytes that [`withheld_tree`] of `nodes` and its line take, for the memory limit.
+/// The most bytes that [`withheld_tree`] of `nodes` takes, for the memory limit.
 #[must_use]
 pub fn withheld_len(nodes: &[nvs_render::Node]) -> usize {
     use nvs_render::Node;
@@ -1562,11 +1562,10 @@ pub fn withheld_len(nodes: &[nvs_render::Node]) -> usize {
                 Node::Class { name } => name.len(),
                 _ => 0,
             };
-            // One copy in the tree, and at most three of the line as it grows. The list of the
-            // values is copied into its place, so there are two of it for a moment.
+            // The list of the values is copied into its place, so there are two of it for a moment.
             nvs_render::json::object_len(2)
                 .saturating_add(size_of::<serde_json::Value>().saturating_mul(2))
-                .saturating_add(name.saturating_add(SHAPE).saturating_mul(4))
+                .saturating_add(name.saturating_add(SHAPE))
         })
         .fold(1024, usize::saturating_add)
 }
@@ -1869,7 +1868,8 @@ pub fn unix_micros(at: SystemTime) -> u64 {
 ///
 /// A writer outlives the requests that record through it, so its open file, its buffer and its list
 /// of sealed files are allocated and freed under [`Detached`]. A request is charged for the record it
-/// makes and for the line's text, and both are freed before [`Writer::append`] returns.
+/// makes, and it is freed before [`Writer::append`] returns. The line goes straight into the file's
+/// buffer, so its length costs the request no memory.
 #[derive(Debug)]
 pub struct Writer {
     dir: PathBuf,
@@ -1956,16 +1956,16 @@ impl Writer {
         now: Now,
     ) -> std::io::Result<()> {
         self.seal_if_due(now.instant)?;
-        let mut length = self.render(trace, &record, now)?.len();
-        if length > LINE_MAX {
+        let line_max = u64::try_from(LINE_MAX).unwrap_or(u64::MAX);
+        let mut length = self.length(trace, &record, now)?;
+        if length > line_max {
             record.elide();
-            length = self.render(trace, &record, now)?.len();
+            length = self.length(trace, &record, now)?;
         }
-        if length > LINE_MAX {
+        if length > line_max {
             self.lost.records += 1;
             return Ok(());
         }
-        let length = u64::try_from(length).unwrap_or(u64::MAX);
         self.make_room(length.saturating_add(DROPPED_ROOM))?;
         if self.used().saturating_add(length) > self.share {
             self.lost.records += 1;
@@ -1973,11 +1973,9 @@ impl Writer {
         }
         if self.lost != Dropped::default() {
             let lost = std::mem::take(&mut self.lost);
-            let text = self.render(None, &Record::Dropped(lost), now)?;
-            self.write(&text, now.instant)?;
+            self.write(None, &Record::Dropped(lost), now)?;
         }
-        let text = self.render(trace, &record, now)?;
-        self.write(&text, now.instant)
+        self.write(trace, &record, now)
     }
 
     /// Seals the open file when `now` is past its [`deadline`](Self::deadline).
@@ -2051,35 +2049,24 @@ impl Writer {
         Ok(())
     }
 
-    fn render(&self, trace: Option<&str>, record: &Record, now: Now) -> std::io::Result<String> {
-        #[derive(Serialize)]
-        struct Borrowed<'a> {
-            writer: &'a str,
-            seq: u64,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            trace: Option<&'a str>,
-            at_us: u64,
-            #[serde(flatten)]
-            record: &'a Record,
-        }
-        let mut text = serde_json::to_string(&Borrowed {
-            writer: &self.id,
-            seq: self.seq,
-            trace,
-            at_us: now.unix_us,
-            record,
-        })?;
-        text.push('\n');
-        Ok(text)
+    /// The bytes of the line [`Self::write`] writes for `record`. No text is built to count them.
+    fn length(&self, trace: Option<&str>, record: &Record, now: Now) -> std::io::Result<u64> {
+        let mut counted = Counted::over(std::io::sink());
+        write_line(&mut counted, (&self.id, self.seq), trace, record, now)?;
+        Ok(counted.bytes)
     }
 
-    fn write(&mut self, text: &str, now: Instant) -> std::io::Result<()> {
+    /// Writes the line of `record` into the open file's buffer.
+    fn write(&mut self, trace: Option<&str>, record: &Record, now: Now) -> std::io::Result<()> {
         if self.open.is_none() {
-            self.open = Some(self.create(now)?);
+            self.open = Some(self.create(now.instant)?);
         }
         let open = self.open.as_mut().expect("opened above");
-        open.out.write_all(text.as_bytes())?;
-        open.bytes += u64::try_from(text.len()).unwrap_or(u64::MAX);
+        let mut counted = Counted::over(&mut open.out);
+        let written = write_line(&mut counted, (&self.id, self.seq), trace, record, now);
+        // The part of a line before a failed write takes room in the file too.
+        open.bytes += counted.bytes;
+        written?;
         open.lines += 1;
         self.seq += 1;
         if open.bytes >= SEAL_BYTES {
@@ -2107,6 +2094,61 @@ impl Writer {
             opened: now,
         })
     }
+}
+
+/// Counts the bytes that reach `out`.
+struct Counted<W> {
+    out: W,
+    bytes: u64,
+}
+
+impl<W: Write> Counted<W> {
+    fn over(out: W) -> Self {
+        Self { out, bytes: 0 }
+    }
+}
+
+impl<W: Write> Write for Counted<W> {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        let taken = self.out.write(bytes)?;
+        self.bytes += u64::try_from(taken).unwrap_or(u64::MAX);
+        Ok(taken)
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        self.out.flush()
+    }
+}
+
+/// Writes one line and its line end to `out`, for the writer's id and the line's number in `from`.
+/// It never makes the line as one text, so a long record costs its request no second copy.
+fn write_line(
+    out: &mut impl Write,
+    from: (&str, u64),
+    trace: Option<&str>,
+    record: &Record,
+    now: Now,
+) -> std::io::Result<()> {
+    #[derive(Serialize)]
+    struct Borrowed<'a> {
+        writer: &'a str,
+        seq: u64,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        trace: Option<&'a str>,
+        at_us: u64,
+        #[serde(flatten)]
+        record: &'a Record,
+    }
+    let (writer, seq) = from;
+    let line = Borrowed {
+        writer,
+        seq,
+        trace,
+        at_us: now.unix_us,
+        record,
+    };
+    serde_json::to_writer(&mut *out, &line)?;
+    out.write_all(b"\n")
 }
 
 impl Drop for Writer {
@@ -3018,13 +3060,7 @@ mod tests {
         let dir = nvs_repo::scratch("spool-cap");
         let base = Instant::now();
         let probe = Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), u64::MAX);
-        let one = u64::try_from(
-            probe
-                .render(Some(TRACE), &log("0"), at(base, 0))
-                .unwrap()
-                .len(),
-        )
-        .unwrap();
+        let one = probe.length(Some(TRACE), &log("0"), at(base, 0)).unwrap();
         drop(probe);
         // Room for three files of one line each, and the `dropped` line's reserve.
         let mut writer = Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), 3 * one + 256);
@@ -3078,13 +3114,7 @@ mod tests {
         let dir = nvs_repo::scratch("spool-ingested");
         let base = Instant::now();
         let probe = Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), u64::MAX);
-        let one = u64::try_from(
-            probe
-                .render(Some(TRACE), &log("0"), at(base, 0))
-                .unwrap()
-                .len(),
-        )
-        .unwrap();
+        let one = probe.length(Some(TRACE), &log("0"), at(base, 0)).unwrap();
         drop(probe);
         let mut writer = Writer::new(dir.to_path_buf(), "1-2-0".to_owned(), one + 256);
         writer.append(Some(TRACE), log("0"), at(base, 0)).unwrap();

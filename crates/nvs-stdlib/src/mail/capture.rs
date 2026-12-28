@@ -21,8 +21,8 @@ use nvs_runtime::{Ctx, Fault, Value};
 ///
 /// # Errors
 ///
-/// The `FATAL` of the memory limit, which is asked for the line and its written form before
-/// either is made, and [`super::css::report`]'s.
+/// The `FATAL` of the memory limit, which is asked for every text of [`line`] before it is made,
+/// and [`super::css::report`]'s. The spool writes the line with no copy of it.
 pub(super) fn spool(
     ctx: &Ctx,
     from: &str,
@@ -37,20 +37,40 @@ pub(super) fn spool(
     {
         return Ok(());
     }
-    let html = kept.html.as_ref().map_or(0, String::len);
+    let length = |text: &Option<String>| text.as_ref().map_or(0, String::len);
+    let written = html_of(body);
     let texts = [&kept.to, &kept.cc, &kept.bcc, &kept.references]
         .into_iter()
         .flatten()
         .map(|each| each.len() + size_of::<String>());
-    let parts = kept
-        .attachments
-        .iter()
-        .map(|part| part.data.len().div_ceil(3).saturating_mul(4) + size_of::<MailPart>());
+    let parts = kept.attachments.iter().map(|part| {
+        part.data.len().div_ceil(3).saturating_mul(4)
+            + part.name.len()
+            + part.media_type.len()
+            + length(&part.content_id)
+            + size_of::<MailPart>()
+    });
     let size = texts
         .chain(parts)
-        .chain([kept.text.len(), kept.subject.len(), html, html])
+        .chain([
+            from.len(),
+            kept.endpoint.len(),
+            kept.message_id.len(),
+            length(&kept.from_name),
+            length(&kept.reply_to),
+            kept.subject.len(),
+            kept.text.len(),
+            written
+                .as_ref()
+                .and_then(Value::as_text)
+                .map_or(0, str::len),
+            length(&kept.html),
+            length(&kept.in_reply_to),
+            length(&kept.unsubscribe),
+            length(&kept.bounce_tag),
+        ])
         .fold(0, usize::saturating_add);
-    nvs_runtime::affordable(Some(size.saturating_mul(2)), member)?;
+    nvs_runtime::affordable(Some(size), member)?;
     let report = match kept.html.as_deref() {
         Some(html) => super::css::report(ctx, html, member)?,
         None => super::css::Report::default(),
@@ -59,11 +79,15 @@ pub(super) fn spool(
     Ok(())
 }
 
+/// The HTML of the call's `$body` as the program wrote it, or `None` for a plain text.
+fn html_of(body: Value) -> Option<Value> {
+    crate::html::markup_slot(body, "body").ok()
+}
+
 /// The `mail` line of `kept`, whose HTML has `report`.
 fn line(from: &str, body: Value, kept: &KeptMail, report: super::css::Report) -> Mail {
-    let html_written = crate::html::markup_slot(body, "body")
-        .ok()
-        .and_then(|markup| markup.as_text().map(str::to_owned));
+    let written = html_of(body);
+    let html_written = written.as_ref().and_then(Value::as_text).map(str::to_owned);
     Mail {
         endpoint: kept.endpoint.clone(),
         message_id: kept.message_id.clone(),
