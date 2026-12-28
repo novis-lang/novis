@@ -13664,6 +13664,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-cli/src/extensions.rs",
+      "path": "each file that a guest opens takes a place in the request's share of the process's descriptors",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/extensions.rs::the_files_of_a_guest_count_in_the_share_of_its_request",
+        "test:crates/nvs-ext/tests/files.rs::a_guest_that_closes_no_file_stops_at_the_share_of_its_request"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-cli/src/extensions.rs",
       "path": "each line that a guest logs is counted against the memory limit before it is copied",
       "state": "guarded",
       "guards": [

@@ -15,4 +15,8 @@ A package that calls such an extension needs a line in `[grants]`. The line list
 extension that reads, and `net.connect` for one that connects. An extension that writes also needs
 `fs.write`. Novis code inside an extension is a package too, and it needs its own line.
 
-**Good to know:** a path with `..` or a symbolic link never leaves a granted folder.
+**Good to know:**
+
+- A path with `..` or a symbolic link never leaves a granted folder.
+- On a server, the files that an extension has open count with the files, connections and pipes of the
+  request. One request can have at most 4,096 open. If an extension opens one more, it gets an error.

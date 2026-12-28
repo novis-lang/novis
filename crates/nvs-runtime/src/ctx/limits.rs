@@ -26,7 +26,7 @@ const HANDLES_AT_MOST: u64 = 4096;
 /// allows very many or names no limit, as Windows does. The system's limit is
 /// read once per process, after `nvs serve` raised it
 /// ([`crate::descriptors::raise`]).
-fn handle_share() -> u64 {
+pub(super) fn handle_share() -> u64 {
     static SHARE: std::sync::OnceLock<u64> = std::sync::OnceLock::new();
     *SHARE.get_or_init(|| share_of(crate::descriptors::limit()))
 }

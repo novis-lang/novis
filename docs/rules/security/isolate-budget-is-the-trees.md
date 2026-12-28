@@ -28,7 +28,9 @@ naming the directive, and never by a page fault at an address nobody chose
 - **Descriptors:** the files, sockets, connections, streamed replies and child pipes that programs
   of a served request have open are counted on the root. Its share is a quarter of what the system
   lets the process open, and 4,096 at most. The door that would open one more throws an `IOError`
-  (`Ctx::room_for_handle`, `crates/nvs-runtime/src/ctx/limits.rs`). A CLI program and a test have no
+  (`Ctx::room_for_handle`, `crates/nvs-runtime/src/ctx/limits.rs`). A file that an extension opens is
+  in the same count, and the open that passes the share answers the guest with `quota`
+  (`WeakSafepointView::claim_handle`). A CLI program and a test have no
   share, because the process is their own. **What it spends:** one word per tree, two words per open
   thing, and one relaxed load and two adds per open and close.
 - **The process's own number:** `nvs serve` raises its soft limit to the hard one at its start, and on

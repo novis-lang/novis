@@ -131,8 +131,8 @@ use nvs_config::tree::{Config, Extension};
 use nvs_config::value::{Quantity, Unit};
 use nvs_diagnostics::{Diagnostic, SourceMap};
 use nvs_ext::call::{
-    Answer, Budget, FileOpen, Host, Incoming, Lender, Lending, Level, Limit, Outbound, Outcome,
-    Outgoing, Request, Unsent,
+    Answer, Budget, FileOpen, FileSlot, Host, Incoming, Lender, Lending, Level, Limit, Outbound,
+    Outcome, Outgoing, Request, Unsent,
 };
 use nvs_ext::convert::{Key, Value as Crossed, fits};
 use nvs_ext::grants::Caller;
@@ -1001,6 +1001,16 @@ impl Budget for Spent {
         let (lending, lender) = Lending::pair();
         self.reads.lock().push((id, offset, length, lender));
         lending
+    }
+
+    /// One place of the share that the program's own files count in
+    /// ([`Ctx::room_for_handle`]). A CLI program and a test have no share.
+    fn claim_file(&self) -> Option<FileSlot> {
+        let served = self
+            .config
+            .as_ref()
+            .is_some_and(nvs_config::Request::serves);
+        self.tree.claim_handle(served).map(FileSlot::new)
     }
 
     /// Opened beneath a handle, as a `Core\IO` write door opens one
@@ -1894,6 +1904,39 @@ mod tests {
         spent
             .rename(&own, &above.join("mine.txt"))
             .expect("a file beside the cache moves");
+    }
+
+    /// The files that a guest opens count in the same share as the program's own, so a request
+    /// that opens both stops at one number, and a closed one gives its place back.
+    // covers: tools:config/extension-grants-what-a-component-may-reach
+    #[test]
+    fn the_files_of_a_guest_count_in_the_share_of_its_request() {
+        const ONE_TOO_MANY: usize = 4096;
+
+        let dir = nvs_repo::scratch("ext-guest-share");
+        let path = dir.path().join("a.txt");
+        fs::write(&path, b"a").expect("a file");
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(Arc::new(nvs_config::Snapshot::default()));
+        ctx.set_run_kind(nvs_runtime::RunKind::Job);
+        let spent = Spent::of(&ctx);
+
+        let own = ctx.hold_open_file(File::open(&path).expect("the file opens"));
+        let mut slots = Vec::new();
+        while let Some(slot) = spent.claim_file() {
+            slots.push(slot);
+            assert!(slots.len() < ONE_TOO_MANY, "the share stops the guest");
+        }
+        ctx.room_for_handle("a member")
+            .expect_err("the program has no place left either");
+
+        ctx.close_open_file(own).expect("the file was open");
+        let last = spent.claim_file().expect("a closed file gives its place");
+        assert!(spent.claim_file().is_none(), "and one place only");
+        drop(last);
+        drop(slots);
+        ctx.room_for_handle("a member")
+            .expect("the places of the guest are back");
     }
 
     /// A request's budget takes its context's fixed clock, seed, log and snapshot: a guest's

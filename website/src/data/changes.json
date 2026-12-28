@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "On a server, the files that an extension has open now count as part of the 4,096 files, connections and pipes that one request can have open. One more open fails with an error in the extension. Before, an extension that opened many files and closed none could stop the server from accepting connections."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "tools:config/extension-grants-what-a-component-may-reach"

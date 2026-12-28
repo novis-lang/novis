@@ -198,6 +198,13 @@ pub trait Budget: Send + Sync {
         Lending::ready(Err("this request lends no source".to_owned()))
     }
 
+    /// Counts one more file that the guest is about to open, or `None` where the request may have
+    /// no more open. The file keeps the [`FileSlot`] until it is closed. The default counts
+    /// nothing.
+    fn claim_file(&self) -> Option<FileSlot> {
+        Some(FileSlot::default())
+    }
+
     /// Opens the file at `path` for the guest, as `how` says.
     ///
     /// `path` is resolved and absolute, and `wasi:filesystem` has checked it against the
@@ -301,6 +308,22 @@ pub trait Budget: Send + Sync {
                 })
             })
             .collect()
+    }
+}
+
+/// The place of one open file in what its request may have open, from [`Budget::claim_file`].
+/// Dropping it gives the place back.
+#[derive(Debug, Default)]
+pub struct FileSlot(
+    #[expect(dead_code, reason = "kept for what its drop gives back")]
+    Option<Box<dyn std::fmt::Debug + Send + Sync>>,
+);
+
+impl FileSlot {
+    /// A place that `count` gives back when it is dropped.
+    #[must_use]
+    pub fn new(count: impl std::fmt::Debug + Send + Sync + 'static) -> Self {
+        Self(Some(Box::new(count)))
     }
 }
 

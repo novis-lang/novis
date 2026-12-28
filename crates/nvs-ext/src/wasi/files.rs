@@ -41,6 +41,11 @@
 //! - **Every call runs to its end on the request's core**, as a `Core\IO` call does, and a read
 //!   returns at most [`PERMIT`] bytes at once.
 //!
+//! - **An open file counts against its request.** Each open asks [`Budget::claim_file`] first, and a
+//!   request that may have no more files open answers `quota`. The process has one table of
+//!   descriptors for all requests, so the cap of the resource table alone would let one guest fill
+//!   it.
+//!
 //! Cost: a few paths per descriptor and one open file per file descriptor, freed when the guest
 //! drops it or the instance goes. A directory listing is read whole when the guest asks for it, and
 //! kept until the guest drops its stream.
@@ -66,7 +71,7 @@ use wasmtime_wasi_io::streams::{
 use super::bindings::wasi::clocks::wall_clock::Datetime;
 use super::bindings::wasi::filesystem::{preopens, types};
 use super::{Context, PERMIT};
-use crate::call::{Budget, FileOpen, ListedKind};
+use crate::call::{Budget, FileOpen, FileSlot, ListedKind};
 use crate::grants::Effective;
 
 use types::{
@@ -95,6 +100,14 @@ pub(super) fn roots(reach: &Effective) -> Vec<Arc<Root>> {
         .collect()
 }
 
+/// An open file and its place in what the request may have open. A descriptor and each stream made
+/// from it share one, so the place goes back when the last of them is dropped.
+#[derive(Debug)]
+struct Opened {
+    file: File,
+    _slot: FileSlot,
+}
+
 /// A descriptor a guest holds: a directory or an open file, under the root it was reached from.
 #[derive(Debug)]
 #[allow(
@@ -105,7 +118,7 @@ pub struct Descriptor {
     root: Arc<Root>,
     path: PathBuf,
     flags: DescriptorFlags,
-    file: Option<Arc<File>>,
+    file: Option<Arc<Opened>>,
 }
 
 /// A directory's entries, read when the guest asked for them, in name order.
@@ -147,7 +160,7 @@ impl Descriptor {
     /// The open file, or `bad-descriptor` for a directory or a file not opened as `need` asks.
     fn file(&self, need: DescriptorFlags) -> Result<&File, ErrorCode> {
         match &self.file {
-            Some(file) if self.flags.contains(need) => Ok(file),
+            Some(opened) if self.flags.contains(need) => Ok(&opened.file),
             Some(_) => Err(ErrorCode::BadDescriptor),
             None => Err(ErrorCode::IsDirectory),
         }
@@ -165,7 +178,7 @@ impl Descriptor {
     /// The open file's metadata, or the directory's read by `budget` beneath a handle.
     fn metadata(&self, budget: &dyn Budget) -> io::Result<Metadata> {
         match &self.file {
-            Some(file) => file.metadata(),
+            Some(opened) => opened.file.metadata(),
             None => budget.metadata(&self.path, true),
         }
     }
@@ -266,13 +279,14 @@ impl Descriptor {
                     exclusive: how.contains(OpenFlags::CREATE | OpenFlags::EXCLUSIVE),
                     truncate: how.contains(OpenFlags::TRUNCATE),
                 };
+                let slot = budget.claim_file().ok_or(ErrorCode::Quota)?;
                 let file = budget.open_file(&at, opening).map_err(|err| code(&err))?;
                 let kept = DescriptorFlags::READ | DescriptorFlags::WRITE;
                 Ok(Self {
                     root: Arc::clone(&self.root),
                     path: at,
                     flags: (flags & kept) | DescriptorFlags::READ,
-                    file: Some(Arc::new(file)),
+                    file: Some(Arc::new(Opened { file, _slot: slot })),
                 })
             }
         }
@@ -410,7 +424,7 @@ fn read_some(file: &File, len: u64, offset: u64) -> io::Result<(Vec<u8>, bool)> 
 
 /// A file read from `offset` on.
 struct Reader {
-    file: Arc<File>,
+    opened: Arc<Opened>,
     offset: u64,
 }
 
@@ -421,7 +435,7 @@ impl Pollable for Reader {
 
 impl InputStream for Reader {
     fn read(&mut self, size: usize) -> StreamResult<Bytes> {
-        let (bytes, _) = read_some(&self.file, size as u64, self.offset)
+        let (bytes, _) = read_some(&self.opened.file, size as u64, self.offset)
             .map_err(|err| StreamError::LastOperationFailed(err.into()))?;
         if bytes.is_empty() && size > 0 {
             return Err(StreamError::Closed);
@@ -433,7 +447,7 @@ impl InputStream for Reader {
 
 /// A file written from `offset` on, or at its end each time for `None`.
 struct Writer {
-    file: Arc<File>,
+    opened: Arc<Opened>,
     offset: Option<u64>,
 }
 
@@ -447,9 +461,9 @@ impl OutputStream for Writer {
         let failed = |err: io::Error| StreamError::LastOperationFailed(err.into());
         let offset = match self.offset {
             Some(offset) => offset,
-            None => self.file.metadata().map_err(failed)?.len(),
+            None => self.opened.file.metadata().map_err(failed)?.len(),
         };
-        write_all_at(&self.file, &bytes, offset).map_err(failed)?;
+        write_all_at(&self.opened.file, &bytes, offset).map_err(failed)?;
         if let Some(offset) = &mut self.offset {
             *offset += bytes.len() as u64;
         }
@@ -499,7 +513,7 @@ impl Context {
         &self,
         fd: &Resource<Descriptor>,
         need: DescriptorFlags,
-    ) -> wasmtime::Result<Result<Arc<File>, ErrorCode>> {
+    ) -> wasmtime::Result<Result<Arc<Opened>, ErrorCode>> {
         let descriptor = self.descriptor(fd)?;
         Ok(descriptor
             .file(need)
@@ -533,8 +547,8 @@ impl types::HostDescriptor for Context {
         fd: Resource<Descriptor>,
         offset: u64,
     ) -> Answer<Resource<DynInputStream>> {
-        let file = check!(self.shared(&fd, DescriptorFlags::READ)?);
-        self.push_input(Reader { file, offset })
+        let opened = check!(self.shared(&fd, DescriptorFlags::READ)?);
+        self.push_input(Reader { opened, offset })
     }
 
     fn write_via_stream(
@@ -542,16 +556,19 @@ impl types::HostDescriptor for Context {
         fd: Resource<Descriptor>,
         offset: u64,
     ) -> Answer<Resource<DynOutputStream>> {
-        let file = check!(self.shared(&fd, DescriptorFlags::WRITE)?);
+        let opened = check!(self.shared(&fd, DescriptorFlags::WRITE)?);
         self.push_output(Writer {
-            file,
+            opened,
             offset: Some(offset),
         })
     }
 
     fn append_via_stream(&mut self, fd: Resource<Descriptor>) -> Answer<Resource<DynOutputStream>> {
-        let file = check!(self.shared(&fd, DescriptorFlags::WRITE)?);
-        self.push_output(Writer { file, offset: None })
+        let opened = check!(self.shared(&fd, DescriptorFlags::WRITE)?);
+        self.push_output(Writer {
+            opened,
+            offset: None,
+        })
     }
 
     fn advise(&mut self, fd: Resource<Descriptor>, _: u64, _: u64, _: Advice) -> Answer<()> {
@@ -562,7 +579,7 @@ impl types::HostDescriptor for Context {
     fn sync_data(&mut self, fd: Resource<Descriptor>) -> Answer<()> {
         let descriptor = self.descriptor(&fd)?;
         Ok(match &descriptor.file {
-            Some(file) => file.sync_data().map_err(|err| code(&err)),
+            Some(opened) => opened.file.sync_data().map_err(|err| code(&err)),
             None => Ok(()),
         })
     }
@@ -640,7 +657,7 @@ impl types::HostDescriptor for Context {
     fn sync(&mut self, fd: Resource<Descriptor>) -> Answer<()> {
         let descriptor = self.descriptor(&fd)?;
         Ok(match &descriptor.file {
-            Some(file) => file.sync_all().map_err(|err| code(&err)),
+            Some(opened) => opened.file.sync_all().map_err(|err| code(&err)),
             None => Ok(()),
         })
     }

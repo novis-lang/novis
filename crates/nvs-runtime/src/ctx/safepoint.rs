@@ -1056,6 +1056,32 @@ impl WeakSafepointView {
         })
     }
 
+    /// Counts one more file that an extension of the tree opens, or `None` where
+    /// the tree has its share open or has ended. `served` says whether the
+    /// request has a share at all, as [`Ctx::room_for_handle`] says.
+    ///
+    /// The count is the one the program's own files are in, so a request has one
+    /// share for both. It is read and raised in one step.
+    ///
+    /// **What it spends:** one atomic update per open, and one per close.
+    #[must_use]
+    pub fn claim_handle(&self, served: bool) -> Option<GuestHandle> {
+        let tree = self.0.upgrade()?;
+        let share = if served {
+            super::limits::handle_share()
+        } else {
+            u64::MAX
+        };
+        tree.handles
+            .try_update(
+                std::sync::atomic::Ordering::Relaxed,
+                std::sync::atomic::Ordering::Relaxed,
+                |open| (open < share).then_some(open + 1),
+            )
+            .ok()?;
+        Some(GuestHandle(std::sync::Weak::clone(&self.0)))
+    }
+
     /// Ends a debug stop of the tree: lowers [`SafepointFlags::DEBUG_BREAK`]
     /// and ends the hold [`Ctx::hold_deadlines`] started. Returns whether the
     /// tree is still alive.
@@ -1268,6 +1294,24 @@ impl Drop for HandleSlot {
         self.tree
             .handles
             .fetch_sub(self.count, std::sync::atomic::Ordering::Relaxed);
+    }
+}
+
+/// One file that an extension of a request has open, counted in the tree's
+/// [`TreeState::handles`] for as long as this lives.
+///
+/// [`WeakSafepointView::claim_handle`] is the only maker. It is weak, unlike a
+/// [`HandleSlot`], because the tree keeps the instance that keeps this. A strong
+/// one would be a cycle.
+#[derive(Debug)]
+pub struct GuestHandle(std::sync::Weak<TreeState>);
+
+impl Drop for GuestHandle {
+    fn drop(&mut self) {
+        if let Some(tree) = self.0.upgrade() {
+            tree.handles
+                .fetch_sub(1, std::sync::atomic::Ordering::Relaxed);
+        }
     }
 }
 

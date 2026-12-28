@@ -37,7 +37,10 @@ asks first, so one past the limit is not kept. A
 send or a read the guest asks for after the crossing is answered with a failure and does nothing,
 and that answer wakes the guest, so a guest waiting on the host meets the same tick. Each
 instance's resource table holds at most `nvs_ext::handle::MOST` streams, pollables and descriptors,
-so a guest cannot grow it by asking in a loop. An
+so a guest cannot grow it by asking in a loop. An open file is a descriptor of the process too, and that
+table alone would allow 65,536 of them. So each open also takes a place in the request's share
+(`rule:security/isolate-budget-is-the-trees`,
+`a_guest_that_closes_no_file_stops_at_the_share_of_its_request`). An
 extension therefore cannot starve its neighbours — a stronger
 guarantee than a built-in native function currently has, because it is enforced by the sandbox rather
 than by discipline.

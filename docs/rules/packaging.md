@@ -4364,7 +4364,9 @@ text is 40 MiB of the request's memory, not 80. Only guest linear memory, which 
 allocated, is charged by hand. A
 host import that allocates a size the guest chose asks what the request has left before it allocates:
 random bytes, `as-bytes` on a lent file or a byte string, `as-string`, `key` with a text key, `append`
-to a `bytes`, and a header list, a header or a request body written through `wasi:http`. A size past it ends the call at the
+to a `bytes`, and in `wasi:http` each copy of a header list or of a text of a request, and each larger block that a
+header list or a request body moves to. The ask for a list counts its entries beside their texts, because a header with
+no value still takes one (`a_copy_of_a_header_list_stops_at_the_memory_limit`). A size past it ends the call at the
 memory limit, and nothing is allocated.
 
 **The epoch tick asks the request's memory beside its CPU deadline.** Whatever put the request over
@@ -4376,7 +4378,10 @@ asks first, so one past the limit is not kept. A
 send or a read the guest asks for after the crossing is answered with a failure and does nothing,
 and that answer wakes the guest, so a guest waiting on the host meets the same tick. Each
 instance's resource table holds at most `nvs_ext::handle::MOST` streams, pollables and descriptors,
-so a guest cannot grow it by asking in a loop. An
+so a guest cannot grow it by asking in a loop. An open file is a descriptor of the process too, and that
+table alone would allow 65,536 of them. So each open also takes a place in the request's share
+([`security/isolate-budget-is-the-trees`](security.md#security-isolate-budget-is-the-trees),
+`a_guest_that_closes_no_file_stops_at_the_share_of_its_request`). An
 extension therefore cannot starve its neighbours — a stronger
 guarantee than a built-in native function currently has, because it is enforced by the sandbox rather
 than by discipline.

@@ -21,7 +21,7 @@ use nvs_config::capability::{Authority, Cap, Run};
 use nvs_config::extension::Granted;
 use nvs_config::resolve::Disk;
 use nvs_config::tree::{CapFs, Capabilities};
-use nvs_ext::call::{Budget, FileOpen, Host, Level, Listed, ListedKind, Request};
+use nvs_ext::call::{Budget, FileOpen, FileSlot, Host, Level, Listed, ListedKind, Request};
 use nvs_ext::grants::Caller;
 use nvs_ext::load::{Extension, pin as pin_of};
 use nvs_ext::manifest::Manifest;
@@ -41,6 +41,7 @@ interface api {
     stat: func(path: string) -> s64;
     listing: func(path: string) -> s64;
     failure: func(path: string) -> string;
+    hoard: func(path: string) -> s64;
 }
 
 world guest {
@@ -60,7 +61,9 @@ world guest {
 /// `unlink-file-at`, `remove-directory-at` and `stat-at` on `path`, and `listing` opens `path` as a
 /// directory and calls `read-directory` on it. Each returns `0` on success. `failure` opens `path`,
 /// reads it as a stream from an offset no file has, and returns the `to-debug-string` of the
-/// stream's error, or an empty string where a step before that gave something else.
+/// stream's error, or an empty string where a step before that gave something else. `hoard` opens
+/// `path` again and again and closes none, until an open fails or 64 are open. It returns the
+/// failure as `read` does, or `0`.
 const CORE: &str = r#"(module
   (import "wasi:filesystem/preopens@0.2.12" "get-directories" (func $dirs (param i32)))
   (import "wasi:filesystem/types@0.2.12" "[method]descriptor.open-at"
@@ -133,6 +136,18 @@ const CORE: &str = r#"(module
     (if (result i64) (i32.load8_u (i32.const 48))
       (then (i64.sub (i64.const -1) (i64.extend_i32_u (i32.load8_u (i32.const 56)))))
       (else (i64.load (i32.const 56)))))
+  (func (export "shop:files/api#hoard") (param $ptr i32) (param $len i32) (result i64)
+    (local $dir i32) (local $fd i64) (local $left i32)
+    (local.set $dir (call $root))
+    (if (i32.eq (local.get $dir) (i32.const -1)) (then (return (i64.const -1000))))
+    (local.set $left (i32.const 64))
+    (loop $next
+      (local.set $fd (call $open_path (local.get $dir) (local.get $ptr) (local.get $len)
+        (i32.const 0) (i32.const 1)))
+      (if (i64.lt_s (local.get $fd) (i64.const 0)) (then (return (local.get $fd))))
+      (local.set $left (i32.sub (local.get $left) (i32.const 1)))
+      (br_if $next (local.get $left)))
+    (i64.const 0))
   (func (export "shop:files/api#directories") (result i32)
     (call $dirs (i32.const 16))
     (i32.load (i32.const 20)))
@@ -193,6 +208,8 @@ const NO_ROOT: i64 = -1000;
 const NOT_PERMITTED: i64 = -32;
 /// What they return for `read-only`, the 34th case.
 const READ_ONLY: i64 = -34;
+/// What `hoard` returns for `quota`.
+const QUOTA: i64 = -7;
 /// What they return for `access`, the first case.
 const ACCESS: i64 = -1;
 
@@ -234,7 +251,8 @@ fn extension(host: &Host, entry: Granted, requests: &str) -> Extension {
           {{"name": "rmdir", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
           {{"name": "stat", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
           {{"name": "listing", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}},
-          {{"name": "failure", "params": [{{"name": "path", "type": "string"}}], "returns": "string"}}
+          {{"name": "failure", "params": [{{"name": "path", "type": "string"}}], "returns": "string"}},
+          {{"name": "hoard", "params": [{{"name": "path", "type": "string"}}], "returns": "int"}}
         ]}}"#
     );
     Extension {
@@ -255,12 +273,15 @@ fn extension(host: &Host, entry: Granted, requests: &str) -> Extension {
 
 /// A request budget with no limits whose caller holds `capabilities`, narrowed by `narrowed`.
 /// With `walled` set, its host refuses every open, the way a host's beneath walk refuses a path
-/// whose folder became a link after the check.
+/// whose folder became a link after the check. With `share` set, at most that many files are open
+/// at once: `open` has one clone per file.
 #[derive(Debug, Default)]
 struct Held {
     capabilities: Option<Capabilities>,
     narrowed: Option<Vec<Cap>>,
     walled: bool,
+    share: Option<usize>,
+    open: Arc<()>,
 }
 
 impl Budget for Held {
@@ -302,6 +323,15 @@ impl Budget for Held {
                 .map(|caps| Authority::new(Some(caps), Run::default())),
             narrowed: self.narrowed.as_deref(),
         }
+    }
+
+    fn claim_file(&self) -> Option<FileSlot> {
+        let Some(share) = self.share else {
+            return Some(FileSlot::default());
+        };
+        // The budget has one clone and the test another.
+        let open = Arc::strong_count(&self.open) - 2;
+        (open < share).then(|| FileSlot::new(Arc::clone(&self.open)))
     }
 
     fn open_file(&self, path: &Path, how: FileOpen) -> std::io::Result<fs::File> {
@@ -379,8 +409,7 @@ fn holding(read: &[&Path], write: &[&Path]) -> Held {
             }),
             ..Capabilities::default()
         }),
-        narrowed: None,
-        walled: false,
+        ..Held::default()
     }
 }
 
@@ -472,6 +501,34 @@ fn a_guest_reads_a_file_under_a_root_all_three_grant() {
     assert_eq!(directories(&request, &extension), 1);
     assert_eq!(ask(&request, &extension, "read", "cities.txt"), 7);
     assert_eq!(ask(&request, &extension, "read", "sub/../cities.txt"), 7);
+}
+
+/// Attack: a guest opens one file again and again and closes none. The process has one table of
+/// descriptors for all requests, so the guest stops at what its request may have open. The files
+/// close with the request.
+// covers: tools:config/extension-grants-what-a-component-may-reach
+#[test]
+fn a_guest_that_closes_no_file_stops_at_the_share_of_its_request() {
+    const SHARE: usize = 5;
+    let scratch = Scratch::new("hoard");
+    let (host, extension) = host_with(reads(&scratch, &["geo"]), READS);
+    let held = Held {
+        share: Some(SHARE),
+        ..holding(&[&scratch.at("geo")], &[])
+    };
+    let open = Arc::clone(&held.open);
+    let request = request(&host, held);
+    for _ in 0..=SHARE {
+        assert_eq!(
+            ask(&request, &extension, "read", "cities.txt"),
+            7,
+            "a file that the guest closes gives its place back"
+        );
+    }
+    assert_eq!(ask(&request, &extension, "hoard", "cities.txt"), QUOTA);
+    assert_eq!(Arc::strong_count(&open), 2 + SHARE);
+    drop(request);
+    assert_eq!(Arc::strong_count(&open), 1);
 }
 
 /// Attack: a guest makes a stream fail and asks for the error's text. The text is the system's own
