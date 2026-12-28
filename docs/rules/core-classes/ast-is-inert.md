@@ -45,9 +45,10 @@ target of its own drives the member with arbitrary input.
 **Memory:** one object per node of the parsed source, plus one array per node with children,
 charged to the request that called `parse` and freed with the tree. The source's line table is held
 only for the length of the call. The parse asks the memory limit before its lists grow. At each question
-it keeps room for twice what it has taken and for eight copies of the source, because a list may double
-and an error may quote a long word. So a large source needs more free memory than its tree takes. The
-tree is walked once more to count its nodes, so the walk asks for its whole size at once.
+the parser keeps room for twice what it has taken and for eight copies of the source, because a list may
+double and an error may quote a long word. So some sources need about twice the memory that the call
+reaches. The tree is walked once more to count its nodes, so the walk asks for its whole size at once and
+keeps no other room.
 
 The stack of the parse is reserved for the length of the call, and only the pages it touches are
 committed. Nothing waits during the call, so a core has at most one.

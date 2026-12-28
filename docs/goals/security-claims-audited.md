@@ -2247,8 +2247,8 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed the hole of `Core\Ast::parse`.** A probe of 52 source shapes went up to 117 MB past the limit before, for constants of one declaration that each copy a long type. Each shape is 0 bytes past it now.
-  - Its new test has six of the shapes. Not run since: the other tests of `ast.rs`, `nvs-syntax` and `source.rs`, and the fuzz target of the member. None is known to be red. `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` runs with a small limit under Miri, and it did not run there.
+- **`Core\Ast::parse` stops at the limit and takes a source that fits.** The last session ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
+  - The tests of `ast.rs` and all 432 unit tests of `nvs-syntax` are green. Not run: the tests of `source.rs`, the fuzz target of the member, and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` under Miri. None is known to be red.
 - **An earlier session fixed a hole in `Core\Crypto\KeyPair::read`** (3e6b2b06b9), 15.7 MB past the limit. The tests of `crypto.rs` are green.
 - **An earlier session fixed two holes in the scan of a recorded request body** (11a6e6e6d2, `crates/nvs-runtime/src/spool/credentials.rs`). A boundary past 70 characters is not scanned for, and the replaced body is one copy of the exact size.
   - Not run since: the other tests of `spool.rs`, and the tests of `serve.rs` that record a body. None is known to be red.
@@ -2277,14 +2277,11 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the first open item, which is small. Then the search for the cause of `Core\BigInt`.
+**Take first:** the search for the cause of `Core\BigInt`, the first open item.
 
 - [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
-- [ ] **`Core\Ast::parse` refuses large sources that would fit.** Start at `crates/nvs-stdlib/src/ast.rs:637` (`shaped`), then `located_within` in `crates/nvs-syntax/src/walk.rs`.
-  - Measured on the debug build: most shapes need 1.1 to 3 times the old limit, and some small ones more. With the limit of 128 MB, 131,072 times `1;` fitted before (112 MB) and is refused now.
-  - Each question asks for twice what the parse has taken, also in the walk, which has asked for its exact size already. So the callback should tell the two apart, and the walk should ask for its size alone.
-  - One of the 13 parts of the probe took 96 seconds and the others under 9. Which of its shapes is slow was not looked at: `match`, `match conds`, `consts` and their neighbours are candidates, by no evidence. Look for work that grows faster than the source.
-  - No `Explore` searched for the cause in other callers of the parser. By a text search, `located_within` has this one caller.
+- [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.
+  - The cause of the hole, a loop that moves a list into another one with no token read, was searched by text in `crates/nvs-syntax/src/parser`. No other such loop was found. Nobody doubted it.
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.

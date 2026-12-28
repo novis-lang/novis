@@ -85,6 +85,7 @@
 //! [`nvs_core_ast_node_nodes`]'s recurse on a bounded stack.
 
 use nvs_runtime::{Fault, NvsArray, OwnedValue, Tag, ThrownClass, Value};
+use nvs_syntax::walk::Ask;
 
 use crate::registry::{
     ClassDoc, CoreClass, CoreMethod, CoreTy, ErrorDoc, MethodDoc, ParamDoc, Qual, TextOrigin,
@@ -644,24 +645,25 @@ fn shaped(ctx: &nvs_runtime::Ctx, source: &str) -> Result<Value, Fault> {
     // at that moment, while the tree is still held, so it names the reading
     // the request reached.
     //
-    // Before the next question, a list of the parser may double or be copied
+    // Before the parser's next question, a list of it may double or be copied
     // to its exact size. No list has more than the parse has taken so far, so
-    // room for twice that is enough. It costs a large source: most need up to
-    // three times the memory that the parse itself reaches. An error may quote a word of the source several times, also in the
-    // text of a fix, and the word may be the whole source.
+    // room for twice that is enough. An error may quote a word of the source
+    // several times, also in the text of a fix, and the word may be the whole
+    // source. So a source needs room for up to three times what the parser's
+    // own tree takes. The walk after it knows its size and asks for that alone.
     let room = nvs_runtime::budget::headroom();
     let quoted = source.len().saturating_mul(SOURCE_COPIES);
     let mut breach = None;
     let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
-    let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut |bytes| {
-        if let Some((at_start, now)) = room.zip(nvs_runtime::budget::headroom()) {
-            let taken = at_start.saturating_sub(now);
-            let next = bytes
-                .saturating_add(taken.saturating_mul(2))
-                .saturating_add(quoted);
-            // A refusal is recorded, and `past_ceiling` reads it.
-            let _ = nvs_runtime::budget::affords(next);
-        }
+    let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut |ask| {
+        let next = match (ask, room.zip(nvs_runtime::budget::headroom())) {
+            (Ask::Parse(bytes), Some((at_start, now))) => bytes
+                .saturating_add(at_start.saturating_sub(now).saturating_mul(2))
+                .saturating_add(quoted),
+            (Ask::Parse(bytes), None) | (Ask::Walk(bytes), _) => bytes,
+        };
+        // A refusal is recorded, and `past_ceiling` reads it.
+        let _ = nvs_runtime::budget::affords(next);
         breach = past_ceiling(ctx).err();
         breach.is_none() && !deadline.poll()
     });
@@ -896,6 +898,13 @@ mod tests {
                 format!("/// @throws {word}\nclass A {{}}"),
             ),
             (
+                "constants of one declaration",
+                format!(
+                    "class A {{ public const int {}C = 1; }}",
+                    "C = 1,".repeat(10_922)
+                ),
+            ),
+            (
                 "constants with a long type",
                 format!(
                     "class A {{ public const {}int {constants}; }}",
@@ -912,8 +921,24 @@ mod tests {
         }
     }
 
-    /// A source of many statements builds a tree past the memory limit, and
-    /// the walk stops at the limit.
+    /// The walk asks for its own size alone, so a source that fits is not refused
+    /// for the room that only the parser needs.
+    #[test]
+    #[cfg_attr(miri, ignore = "it parses 64 KiB")]
+    fn a_source_that_fits_the_memory_limit_parses() {
+        let source = OwnedValue::text(&format!("<?nvs {}", "1;".repeat(32_768)));
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        // The call reaches 27 MB, and 32 has no room for a second copy of the parser's list.
+        ctx.set_memory_limit(32 << 20);
+        let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
+        let tree = tree.unwrap_or_else(|_| panic!("{:?}", ctx.memory_breach()));
+        #[expect(
+            unsafe_code,
+            reason = "this test owns the one reference `parse` answered with"
+        )]
+        drop(unsafe { OwnedValue::from_raw(tree) });
+    }
+
     // covers: Core\Ast::parse
     /// The member and `nodes()` work with a small stack left, for every way a
     /// text nests: declarations, types, operators, and chains in parentheses,
@@ -977,6 +1002,8 @@ mod tests {
             .expect("the parses end");
     }
 
+    /// A source of many statements builds a tree past the memory limit, and
+    /// the walk stops at the limit.
     #[test]
     fn a_tree_past_the_memory_limit_stops_the_parse_at_the_limit() {
         // Under Miri, a sixteenth of the limit and of the statements, so the

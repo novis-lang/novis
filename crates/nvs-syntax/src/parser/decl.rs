@@ -1570,6 +1570,11 @@ impl<'src, 'd> Parser<'src, 'd> {
             let modifiers = self.check_modifiers(ModifierSite::Constant, &written);
             let consts = self.parse_const_body(&attributes, &modifiers);
             let span = start.to(self.last_span);
+            // No token is read while they move, so the list asks for all of them.
+            if !self.has_room(consts.len().saturating_mul(size_of::<ClassMember>())) {
+                return;
+            }
+            out.reserve(consts.len());
             for c in consts {
                 out.push(ClassMember {
                     span,

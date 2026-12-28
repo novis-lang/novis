@@ -731,7 +731,7 @@ impl<'src, 'd> Parser<'src, 'd> {
     fn report_unattached_docs(&mut self) {
         let text = self.file.text();
         let kept = self.lexer.trivia().len();
-        if !self.has_room(kept.saturating_mul(GROWTH * size_of::<Span>())) {
+        if kept == 0 || !self.has_room(kept.saturating_mul(GROWTH * size_of::<Span>())) {
             return;
         }
         let docs: Vec<Span> = self
@@ -770,7 +770,6 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// points share, so neither can drift from the other.
     fn parse_all(&mut self) -> Vec<Stmt> {
         nvs_diagnostics::work::count(nvs_diagnostics::work::Kind::Parsed);
-        let base = self.open_stmts.len();
         while !self.at(TokenKind::Eof) && !self.stopping() {
             let before = self.peek().span;
             let stmt = self.parse_statement();
@@ -782,7 +781,10 @@ impl<'src, 'd> Parser<'src, 'd> {
                 self.bump();
             }
         }
-        let stmts = take_exact(&mut self.open_stmts, base);
+        // No other list is open here, so the statements stay in this one, and no
+        // copy of them is there beside it.
+        let mut stmts = std::mem::take(&mut self.open_stmts);
+        stmts.shrink_to_fit();
         // A parse that ended early has its answer, and these read the whole file.
         if !self.ended() {
             self.report_unattached_docs();

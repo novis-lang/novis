@@ -504,15 +504,24 @@ pub fn located(name: &str, source: &str) -> Result<Located, String> {
 /// What [`located_within`] answers once its `keep_going` said `false`.
 pub const STOPPED: &str = "the parse was stopped";
 
+/// What [`located_within`] asks its `keep_going` for. The bytes are 0 for a
+/// question alone.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Ask {
+    /// The parse needs these bytes next: the copy of the source with its line
+    /// table, or what [`parse_file_within`] asks for. That function says what
+    /// room a caller with a memory limit keeps beside them.
+    Parse(usize),
+    /// The walk needs these bytes and no others.
+    Walk(usize),
+}
+
 /// [`located`], asking `keep_going` before each statement the parser reads, once
 /// per batch of tokens, and before each top-level statement the walk turns into
 /// a [`Node`].
 ///
-/// Its argument is the bytes that come next: the copy of the source with its
-/// line table, what [`parse_file_within`] asks for, and all of the walk at once.
-/// It is 0 for a question alone. [`parse_file_within`] says what room a caller
-/// with a memory limit keeps beside it. The size of the walk is known because
-/// the tree is walked once before, with a [`Count`].
+/// All of the walk is asked for at once. Its size is known because the tree is
+/// walked once before, with a [`Count`].
 ///
 /// The answer names the first error alone, so the parse ends soon after an error
 /// that no trial can undo, and keeps no other diagnostic.
@@ -523,13 +532,14 @@ pub const STOPPED: &str = "the parse was stopped";
 pub fn located_within(
     name: &str,
     source: &str,
-    keep_going: &mut dyn FnMut(usize) -> bool,
+    keep_going: &mut dyn FnMut(Ask) -> bool,
 ) -> Result<Located, String> {
     if source.len() > MAX_SOURCE_LEN {
         return Err("source exceeds 4 GiB".to_owned());
     }
     let lines = source.bytes().filter(|&b| b == b'\n').count() + 1;
-    if !keep_going(source.len().saturating_add(lines * size_of::<u32>())) {
+    let copied = source.len().saturating_add(lines * size_of::<u32>());
+    if !keep_going(Ask::Parse(copied)) {
         return Err(STOPPED.to_owned());
     }
     let mut map = SourceMap::new();
@@ -538,8 +548,8 @@ pub fn located_within(
     let tree = {
         let file = map.file(id);
         let mut diags = Diagnostics::first_error_only();
-        let stmts =
-            parse_file_within(file, &mut diags, keep_going).ok_or_else(|| STOPPED.to_owned())?;
+        let stmts = parse_file_within(file, &mut diags, &mut |bytes| keep_going(Ask::Parse(bytes)))
+            .ok_or_else(|| STOPPED.to_owned())?;
         if let Some(first) = diags.iter().find(|d| d.is_error()) {
             let where_ = first.primary_span().map_or_else(String::new, |span| {
                 let (line, col) = file.line_col(span.start);
@@ -548,19 +558,19 @@ pub fn located_within(
             return Err(format!("{where_}{}", first.message));
         }
         for s in &stmts {
-            if !keep_going(0) {
+            if !keep_going(Ask::Walk(0)) {
                 return Err(STOPPED.to_owned());
             }
             stmt(&mut count, s);
         }
         let moved = count.nodes.saturating_add(count.most);
-        if !keep_going(moved.saturating_mul(size_of::<Node>())) {
+        if !keep_going(Ask::Walk(moved.saturating_mul(size_of::<Node>()))) {
             return Err(STOPPED.to_owned());
         }
         let children = with_open(|open| {
             open.reserve_exact(count.most);
             for s in &stmts {
-                if !keep_going(0) {
+                if !keep_going(Ask::Walk(0)) {
                     return Err(STOPPED.to_owned());
                 }
                 stmt(open, s);
