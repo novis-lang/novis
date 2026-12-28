@@ -2330,16 +2330,22 @@ From the session of the three copies of `nvs-stdlib`:
   - The `data` of a server-sent event (`EventScan::line`, `http/stream.rs`), 1.9 MB past the limit. The name and the id of an event are copied with no ask, and a line has at most 64 KiB.
 - Green by name on Windows, on the last code: `a_character_after_a_full_line_stops_at_the_memory_limit`, `an_item_larger_than_a_piece_stops_at_the_memory_limit` and `the_data_of_one_event_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `mail/parts.rs`, `mail/css.rs`, `json/pieces.rs` and `http/stream.rs`. None is known to be red.
 
+**What the session before the fix of the Markdown groups left** (4b3af4c82a):
+
+- **A large chunk of a program's own walk was taken whole in two places** (4b3af4c82a). Each was red in its test without the fix.
+  - `Reader::read` (`byte_source.rs`), which `Core\Compress` reads through, copied the chunk with no ask, 2.6 MB past the limit. It asks now.
+  - `Core\Zip\Writer::add` compressed the whole chunk before it wrote any of it, 5.4 MB past the limit. It takes 64 KiB at a time now, and polls the deadline after each piece.
+- Green by name on Windows, on the last code: `the_copy_of_a_large_chunk_stops_at_the_memory_limit` and `a_writer_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `byte_source.rs`, `compress.rs` and `zip/write.rs`. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **A large chunk of a program's own walk was taken whole in two places** (4b3af4c82a). Each was red in its test without the fix.
-  - `Reader::read` (`byte_source.rs`), which `Core\Compress` reads through, copied the chunk with no ask, 2.6 MB past the limit. It asks now.
-  - `Core\Zip\Writer::add` compressed the whole chunk before it wrote any of it, 5.4 MB past the limit. It takes 64 KiB at a time now, and polls the deadline after each piece.
-- Green by name on Windows, on the last code: `the_copy_of_a_large_chunk_stops_at_the_memory_limit` and `a_writer_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `byte_source.rs`, `compress.rs` and `zip/write.rs`. None is known to be red.
+- **The list of finished Markdown groups grew with no ask.** The ask for the parse was the only one, and a callback that ran since may have taken that room. With 16,385 headings the list went 761 KB past the limit. The test was red without the fix.
+  - `kept` (`crates/nvs-stdlib/src/markdown/segments.rs`) asks for each new block of the list now. `toHtmlEach` and `live` share it.
+- Green by name on Windows: `the_list_of_finished_groups_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `markdown/`. None is known to be red.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2359,16 +2365,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the test of `ready` at `crates/nvs-stdlib/src/markdown/segments.rs:456`, the last suspect of the next item that nobody ran. Then the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
+**Take first:** the rest of the search for an ask that a callback uses up, from `crates/nvs-runtime/src/sequence.rs:122`. It is the first item. Then the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
 
-- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-stdlib/src/markdown/segments.rs:456`.
+- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-runtime/src/sequence.rs:122`.
+  - The cause is an ask, then a program's code, and then the growth. Left: the callers of `drain`, `for_each` and `pull` of `sequence.rs`, where the program's code is a generator or an `Iterable`. No session searched them for this cause.
+  - The calls of `call_callable` and `call_method` in `nvs-stdlib` were listed by a text search. Read at the call by the last session, and nobody doubted it: `sort`, `reduce` and the comparators of `set_member` in `arr.rs`, the order of `heap.rs`, and `out.rs`. Each makes its block before the callback or asks after it. Not read for it: `arr.rs` 2654, 2736, 5513 and 5877, `cache.rs:2060`, `db/transaction.rs:463`, the sink of `json.rs` after a `toJson` (1649), `socket.rs:866` and `test.rs`.
+  - `TakesTheRest` (`crates/nvs-stdlib/src/markdown/tests.rs`) is the shape of a test: a callback takes the free memory in the call just before the list grows.
   - The search for a chunk of a walk that is taken whole is done. The session read every caller of `next_chunk` and `for_each_chunk`, and nobody doubted it. Two were holes and are fixed, as `### State` says. `storage.rs`, `hash.rs` and `markdown/each.rs` copy nothing or ask. An upload over SFTP sends pieces with a bounded number in flight, and one over FTP writes to the socket.
   - `ast.rs` is read at each growth site, and it asks or is bounded. `nodes()` keeps one entry per open level.
   - The hash tables of `nvs-stdlib` were listed by a text search. Read and safe: those of `xml.rs` (`start_tag`), `html/attributes.rs`, `imap/directory.rs`, `zip.rs` and `check_cids` of `mail/parts.rs`. The others were seen as one line each. `markdown/segments.rs` has the one `VecDeque` of a document's parts, and the point on `ready` below has it.
   - A third cause was found: one more character after a text whose room was asked for exactly. The block doubles then. Each `push` of a character outside tests was listed by a text search, and most were read with their ask. Those of `command.rs`, `topic.rs`, `uuid.rs`, `path/joined.rs`, `xml.rs` and `json.rs` are read now: each asks, has a bound or is in a test. Those of `cldr.rs` were seen as one line each. Nobody doubted it, and no other crate was searched.
   - Read for a copy of a chunk, and each asks first: `csv.rs`, `multipart.rs`, `xml.rs` (`take`, `decode`), `zip.rs` (`read_from`), `compress.rs`, `imap/session.rs` (`fill`), `json/each.rs`, `socket.rs` and `http/socket.rs`.
   - `html.rs` is read outside its tests at each growth site. One was a hole and is fixed, as `### State` says. The others ask first or have a bound. Nobody doubted it. No search for the cause of that fix, a table of names beside a list that asks, was made in other files.
-  - `ready` of `markdown/segments.rs:456` gets one entry per group with no ask. A test with 65,544 and 32,776 headings was green, because `parse_cost` asks for 512 bytes per line first. By reading, a `code` or `heading` callback that takes memory in between may still pass the limit. Not run.
+  - `ready` of `markdown/segments.rs` was a hole and is fixed, as `### State` says.
   - `Segments::push` copies a piece with no ask after a cut character. Each piece has at most 64 KiB there, so it is no hole.
   - **To see a peak in the parse of HTML, a test needs three things.** The document has text after the tag, because the tokenizer frees its copy of the document at the last few bytes. The filler is many short texts, because a long one frees a second copy of itself. The length varies in steps under 1 MiB, because the harness tries whole MiB alone.
   - The first cause is an ask for a new block, and then a callback or a copy that takes memory before the push makes the block. The second is a list with one entry per part of a document and no ask, although the texts are asked for.
@@ -2442,6 +2451,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - **A copy shows in a test only where it is the largest moment.** The growth of the document to twice its size hid the copy of the element's name. The new test of `xml.rs` has a second, shorter name that fits in that room.
   - Read by an earlier session and safe, with no second reader: `csv.rs` (`parse`, `format` and the walk of `rows`), the compile, the render and the literals of the read in `cldr.rs`, the rest of the writer of `xml.rs`, `hmac` and the stream of `hash.rs`, and `render` and the two renderings of `debug.rs`. The zone readers of `crates/nvs-runtime/src/iso.rs` stop at `ZONE_NAME_MAX` before they call `jiff`.
   - `reflect.rs` was read only at the places that a text search named. The errors for an unknown name use `quoted`. `Core\Reflect::steps` writes a refused path whole into its `FATAL` (`crates/nvs-stdlib/src/reflect.rs:3123`), and its comment says that the checker refuses such a path first.
+  - The files that this document did not name are read by the last session, by a text search for growth and then the function where a size was not clear. Nobody doubted it. No hole was found.
+    - In `nvs-stdlib`: `added_slot.rs`, `bus.rs`, `cap.rs`, `env.rs`, `ext_record.rs`, `fatal.rs`, `file_transfer/ftp/list.rs`, `keyring.rs`, `mail/receive/outlook/rtf.rs`, `mail/send_error.rs`, `ordering.rs`, `os.rs`, `password.rs`, `program.rs`, `queue/bell.rs`, `random.rs`, `signal.rs`, `totp.rs`, `uuid.rs` and `validate.rs`. The search named nothing that grows in `granularity.rs`, `moved.rs`, `secret.rs`, `server.rs` and `taint.rs`.
+    - In `nvs-runtime`: `conditional.rs`, `host.rs` and `peer.rs`. Seen as one line per site alone: `array/constants.rs`, `ctx/current.rs`, `ctx/deprecated.rs`, `ctx/wiring.rs`, `fmt.rs`, `guest_files.rs`, `inproc.rs`, `os.rs`, `owned.rs`, `placeholder.rs`, `spool/fault.rs`, `sweep.rs`, `syslog.rs` and `trace_context.rs`.
+    - Left so: `words` (`crates/nvs-stdlib/src/file_transfer/ftp/list.rs:227`) makes one entry per word of a listing's line with no ask. A line has at most 64 KiB, so the list has under 1 MB, and it is freed at once.
   - Left: the rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
   - **A test of an uncounted copy uses a text of 1.5 MiB, not 1 MiB.** The harness tries whole MiB, so two copies of 1 MiB fill a limit exactly and the second one does not show. The media type was green that way.
   - **A test of a limit proves something only where one of its calls succeeds.** The harness tries limits up to 16 MiB. A text of 3 MiB that is copied five times is refused at each of them before it reaches the last copy. So use 1.5 MiB, and print `is_ok()` once when a test is green without a fix.
