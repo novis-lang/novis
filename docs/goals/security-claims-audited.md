@@ -518,6 +518,11 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the TLS names, the Windows names and the debug listener.** These ran and are green: all of `client_relax.rs`, `the_disk_answers_only_for_the_name_it_holds`,
+  `a_project_file_on_disk_is_never_served_through_a_link` and `a_connection_answers_one_request`.
+  - Not run since the debug listener closes each connection: the other tests of `debug_viewer.rs`, `debug_api.rs`, `debug_remote.rs`, `debug_service.rs` and `remote_debug_client.rs`, and
+    the browser tests of the viewer. Each request that the Rust tests write has `Connection: close`, by a text search. None is known to be red.
+  - Not run: the older tests that the 31 new rows of `defaults` name.
 - **From stage 8, the pool of LDAP.** These ran by name and are green: `a_pooled_connection_without_tls_serves_only_a_request_with_the_grant` and
   `two_policies_that_differ_in_one_field_have_two_fingerprints`.
   - Not run: the other tests of `ldap/mod.rs`, `crates/nvs-stdlib/tests/ldap.rs` and the older guards that the row of `tls.rs` names. None is known to be red.
@@ -2552,20 +2557,19 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 61 `unexamined` rows of stage 8 and 25 of stage 9.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 18 `unexamined` rows of stage 8 and 25 of stage 9.
 
-- **Done:** the row of `tls.rs`, and one hole in LDAP. `connect` gave a kept connection without TLS to a request without the `ldap.cleartext` grant.
-  The test was red on the old code. `pool_name` (`crates/nvs-stdlib/src/ldap/mod.rs`) puts the grant's answers in the pool's key now, and the entry has a vector.
-  One `Explore` and the session's own list of the pools found no second place with this cause. Nobody doubted that. The `Explore` did not open the lookup functions of
-  `crates/nvs-runtime/src/capability.rs`, the cache of compiled units, `mail/shared.rs` and the idle connections of `cache.rs`.
-- **Done:** the session cookie. Over HTTPS its default name is `__Host-nvsid`, and `cookie_in` (`crates/nvs-stdlib/src/session.rs`) chooses it. The test was red on the
-  old code, and the entry has a vector.
-- **Done:** six rows of the table `defaults` have a test of their literals.
-- **Done:** the row of SSH. A wrong signature and the full lists of algorithms have a test. Each was safe already.
-- One `Explore` searched for the FTPS cause. The session read `mail/oauth.rs` (it needs a length), `debug/remote.rs` (a length or chunks where the reply has them) and
-  `debug/list.rs` (the reply must parse as JSON), and left them so. The other sites that it opened give an error, and nobody doubted that.
-  It did not open `crates/nvs-stdlib/src/mail/smtp.rs:1078`, `crates/nvs-stdlib/src/net.rs:1682`, `crates/nvs-host/src/net.rs:2001`,
-  `crates/nvs-cli/src/debug/listen.rs:571`, `crates/nvs-cli/src/debug/captures.rs:194` and `crates/nvs-cli/src/package/download.rs`.
+- **Done:** the twelve `tls_verify` and `tls_verify_host` rows. Two new tests in `client_relax.rs` give each client block a certificate for another name. An `ftps`
+  block runs there too. All 14 tests of the file are green, and each block was safe already.
+- **Done:** the names of static files on Windows. The code was safe, and `mount.rs` had a test of a dot, a space and another case already. The table's test asks for project files
+  by such names now. Whether the volumes here give short names was not checked, so the three short names may name nothing.
+- **Done:** the debug listener. It answers one request per connection now. Its test was red on the old code. It is no confirmed hole, because no proxy that makes it one is known, so
+  its entry in `changes.json` has no vector.
+- **Done:** 31 rows of the table `defaults`. One reader named the tests, and the session read each asserting line. None of these older tests ran.
+- Judged as defaults and left: `regex.backtracking` is bounded by `limits.max_regex_steps`, the id that `trace.propagate` sends is random, and `log.client_ip` keeps an
+  audit trail. No code reads `http.errors.detail` outside `Core\Config`, by one reader's search.
+- One reader reported on `Core\Process`, the headers of HTTP, mail and the response, and the logs. The session read none of its anchors, and nobody doubted it.
+  Its suspects are the first items below. The reader of `Core\Jwt` and the other cryptography was stopped with no report.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
@@ -2580,45 +2584,46 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 ### Next
 
-Stage 8, the defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
-a CVSS 4.0 vector.
+Stage 8, the headers and the last defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
+a CVSS 4.0 vector. Everything a reader reported here was read in the code and not run.
 
-**Take first:** the ten `tls_verify` and `tls_verify_host` rows of the client blocks, because their tests are read and one new test is left.
+**Take first:** the framing headers of the HTTP client.
 
-- [ ] **The `tls_verify` rows of the client blocks.** Start at `crates/nvs-cli/tests/client_relax.rs:682`. The session read this file and changed nothing in it.
-  - `tls_verify` of `db.<name>` has the guard `db_a_verifying_block_refuses_a_self_signed_peer`. The one of `ldap`, `mail`, `imap` and `cache.shared` has
-    `a_verifying_client_refuses_a_self_signed_peer`. Both were read and not run. The rows are not written yet.
-  - `tls_verify_host` needs a new test beside them: each of `CLIENTS` and `DRIVERS`, with `ca.pem` as a root and a peer from `Ca::leaf(&["mail.example.com"])`, and no
-    relaxation. Each handshake must fail, and each call must throw. `a_certificate_for_another_name_lists_its_names` (`client_roots.rs`) shows it for LDAP alone.
-  - Both keys of `file_transfer.<name>`: add a block with `protocol = "ftps"` and `tls = "implicit"` to `CLIENTS`, with a call of `Core\FileTransfer::open`.
-    Whether `open` itself dials was not checked.
-  - Read, for the rows of a driver's plaintext: `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` (`crates/nvs-db/src/pg.rs`),
-    `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`).
-- [ ] **Names of static files on Windows.** Start at `crates/nvs-server/src/statics.rs:1`. No test asks for a file with a trailing dot or by its short name.
-- [ ] **The rows of `csrf.rs` and `signed_cookie.rs`.** Start at `crates/nvs-server/src/route.rs:282`. Tests of both exist, and no session opened them for the rows.
+- [ ] **The HTTP client writes a program's framing headers.** Start at `crates/nvs-stdlib/src/http/transport.rs:2775`.
+  - `compose` writes its own `Host` and `Content-Length` and then each header of the program (`:2861`). It refuses `accept-encoding` alone (`:2807`). So
+    `Transfer-Encoding` may stand beside `Content-Length`, and a late reply on a pooled connection may reach another request.
+  - `judged_field` (`:2989`) lets a space into a name. A name that starts with a space continues the line before it.
+  - `set_header` of `response.rs` refuses the same names for a response, and `crates/nvs-ext/src/wasi/http.rs:72` drops them for an extension.
+- [ ] **The Content-ID of a mail attachment.** Start at `crates/nvs-stdlib/src/mail/compose.rs:680`. `part_of` (`mail/parts.rs:684`) checks the name and the type again after a
+  decode, and not the id, which goes into a header line. It needs an attachment that somebody changed in a store.
+- [ ] **Where a redirect may lead.** Start at `crates/nvs-stdlib/src/response.rs:1259`. `redirect` takes `javascript:` and an absolute URL, and `setHeader` takes `Location` with
+  `//host`. Tainted text does not compile there. Decide whether `redirect` refuses a scheme other than `http` and `https`.
+- [ ] **The last five rows of `defaults`.** Start at `crates/nvs-config/src/export.rs:95`.
+  - `metrics.exporter` and `trace.exporter`: no test. `of` of both types gives `None` for `Config::default()`, so one test in `mod tests` of that file is enough.
+  - `io.temp_root` and `opcache.file_cache_dir`: no test. Run `nvs --data <folder> run` with neither key written, as `run` of `crates/nvs-cli/tests/compile_cache.rs:43` does.
+    `Core\IO::createTemporaryDirectory()` must be under `tmp` of that folder, and an artifact under `cache`.
+  - `trace.response_header`: `a_door_written_answer_carries_a_traceresponse` (`crates/nvs-server/src/serve.rs`). Check first that `answered_with` writes no `[trace]`.
+- [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:1`.
+  - Process: a NUL in an argument, in `workingDirectory` and in a variable, a relative entry of `PATH`, and an argument with quotes and backslashes that comes back whole on Windows.
+    A child on Windows inherits each inheritable handle that `nvs` itself got (`crates/nvs-runtime/src/child_start.rs:178`), and the module says so.
+    Under `exec = ["git"]` the program may set `PATH` or `GIT_SSH_COMMAND` (`crates/nvs-runtime/src/capability.rs:2193`), and only `LD_` and `DYLD_` are refused.
+  - HTTP: CR and LF in a header's name, in a URL, and in the file name and media type of a multipart part.
+  - Mail: a body with a lone dot on the SMTP wire. Each body is base64, so it is safe by reading.
+  - Response: `;`, CR and LF in a cookie's domain, and CR and LF in the name of a `Content-Disposition`.
+  - Logs: a field's key with a line feed through `Core\Log::write`, a hostile path in the access line, U+2028 in a record, a record of many lines to syslog as text, and the raw
+    panic text of `crates/nvs-host/src/worker.rs:1506`.
+  - The reader's guards for the safe paths include `a_header_value_carrying_a_line_ending_is_refused` (`http/transport.rs`), `a_header_value_cannot_carry_a_line_break_through` and
+    `an_address_is_refused_rather_than_repaired` (`mail/compose.rs`), `set_header_replaces_in_place_and_refuses_what_would_split_the_line` (`response.rs`),
+    `a_shell_target_is_refused_however_its_name_is_spelled` (`capability.rs`), `run_starts_its_child_in_cwd_with_only_the_env_it_was_given` (`process.rs`) and the two cases
+    `log-write-keeps-a-tainted-message-*`. Open each before its row.
+- [ ] **The cryptography and the two cookies.** Start at `crates/nvs-stdlib/src/jwt.rs:1`. No reader has reported on `jwt.rs`, `jwe.rs`, `passkey.rs`, `password.rs`, `signature.rs`,
+  `random.rs`, `signed_cookie.rs` and `csrf.rs` with `csrf` (`crates/nvs-server/src/route.rs:282`). Send one reader for them first, in the background.
 - [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
   `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
-- [ ] **The debug listener is a second `hyper` server with no scanner** (`crates/nvs-cli/src/debug/listen.rs:542`). Each request needs a token, so a
-  smuggled one gets a `401`. Behind a proxy that shares connections and forwards a bare line feed, that extra answer could move the order of
-  the answers. Whether such a proxy exists is not known. Decide whether it takes the scanner of `heads.rs`.
-- [ ] **The rows of the table `defaults`.** Start at `crates/nvs-config/src/defaults.rs:534`. A reader named a guard for most rows. Open each
-  test before you use it, because a guard's row must be red when the default changes.
-  - `the_defaults_that_a_deployment_relies_on_are_the_safe_ones` (`crates/nvs-config/tests/request.rs`) pins a literal per key. Add a key to it
-    only where the code reads the table or its constant.
-  - No test pins: `io.temp_root`, `opcache.file_cache_dir`, `tls.client.roots`, `trace.propagate`, both `tls_verify` keys of
-    `file_transfer.<name>`, and `tls_verify_host` of `cache.shared`, `db.<name>`, `imap.<name>` and `mail.<name>`. The constants
-    `TLS_VERIFY`, `TLS_VERIFY_HOST` and `TLS_CLIENT_ROOTS` are not read outside `defaults.rs`, so those rows need a test of
-    the behaviour, as `a_verifying_client_refuses_a_self_signed_peer` (`crates/nvs-cli/tests/client_relax.rs`) is.
-  - `crates/nvs-config/tests/request.rs` has `get_gives_the_built_in_default_where_nothing_is_written`, `errors_deprecated_defaults_to_ignore_in_every_mode`
-    and `regex_backtracking_defaults_to_allow_in_every_mode`. `tests/snapshot.rs` beside it has the defaults of `opcache.settle` and `opcache.validate`.
-  - `server.dispatch` and `server.static`:
-    `production_and_no_mode_keep_the_closed_switches` (`mount.rs`). `server.listen` and `server.socket_mode`: the tests of
-    `crates/nvs-config/src/server.rs`.
-  - Judge as defaults: `regex.backtracking` is `allow`, `trace.propagate` sends the trace id to other hosts, `log.client_ip` is on, and
-    `trace.sample = 0.0` still records where a client sends a sampled `traceparent`. No reader of `http.errors.detail` was found outside
-    `nvs-config`. `[mail.<name>] tls` is plaintext on a port other than 465 with no credential (`crates/nvs-config/src/mail.rs:549`).
-- [ ] **The other items of the stage.** Start at `crates/nvs-stdlib/src/jwt.rs:1`. No reader has them yet: `Core\Jwt`, passkeys, passwords,
-  signatures, random values, `Core\Process`, and the headers of mail and HTTP.
+- [ ] **What is left of TLS.** Start at `crates/nvs-db/src/pg.rs:1`. Read `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` there,
+  `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`).
+  Judge `[mail.<name>] tls`, which is plaintext on a port other than 465 with no credential (`crates/nvs-config/src/mail.rs:549`). `trace.sample = 0.0` still records where a client
+  sends a sampled `traceparent`. Then tick the stage's item of TLS and SSH.
 
 ### Backlog
 

@@ -17348,13 +17348,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "db.<name>.journal_mode",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/tests/sqlite_contention.rs::a_new_file_opens_in_wal_unless_its_block_says_delete"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "db.<name>.time_zone",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-db/src/sql.rs::an_unwritten_zone_is_utc_and_every_accepted_spelling_is_its_offset"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17378,13 +17384,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "debug.inline",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/config-a-mode-flip-above-the-ceiling-is-refused.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "debug.keep_temporary",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/sweep.rs::a_temporary_dir_still_standing_at_script_end_is_removed"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17399,25 +17411,37 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "debug.remote.allow",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/capture.rs::capture_window_the_ceiling_reads_its_defaults"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "debug.store",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/request.rs::capture_window_a_grant_turns_the_store_on_unless_the_tree_or_the_request_turned_it_off"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "errors.deprecated",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::errors_deprecated_defaults_to_ignore_in_every_mode"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "file_transfer.<name>.tls",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/file_transfer_config.rs::each_protocol_boots"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17505,7 +17529,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.errors.detail",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/config-a-mode-flip-above-the-ceiling-is-refused.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17556,7 +17583,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "imap.<name>.tls",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/imap.rs::an_imap_block_s_tls_and_credential_refusals"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17580,7 +17610,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "include.optional",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/resolve.rs::optional_covers_absence_and_not_unreadability"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17592,7 +17625,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "ldap.<name>.tls",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/ldap.rs::tls_is_required_by_default_and_none_only_beside_ldap_urls"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17616,13 +17652,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "log.access",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/trace.rs::an_access_line_carries_method_path_status_duration_bytes_and_trace_id"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "log.client_ip",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/trace.rs::client_ip_false_leaves_the_address_out_of_the_5xx_and_the_access_line"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17637,13 +17679,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "log.level",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::a_mode_flip_is_bounded_derived_and_request_local"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "log.target",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/audit.rs::every_default_no_file_wrote_is_a_row_naming_what_chose_it"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17673,19 +17721,28 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "mode.ceiling",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/config-a-mode-flip-above-the-ceiling-is-refused.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "mode.default",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "case:tests/conformance/core/config-a-mode-flip-above-the-ceiling-is-refused.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "opcache.file_cache",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/compile_cache.rs::a_program_loaded_from_the_cache_prints_what_the_compiled_one_printed"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17697,61 +17754,91 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "opcache.incremental",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/incremental_reload.rs::incremental_startup_default_follows_the_mode"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "opcache.settle",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/snapshot.rs::settle_defaults_to_one_second_in_production_and_25ms_in_development"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "opcache.validate",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/snapshot.rs::validate_defaults_to_mtime_in_production_and_development"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "regex.backtracking",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::regex_backtracking_defaults_to_allow_in_every_mode"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "schedule.overlap",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/schedule.rs::an_overlap_word_that_is_none_of_the_three_is_armed_as_skip_and_named"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "schedule.timezone",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/schedule.rs::an_absent_timezone_is_utc_and_an_unknown_one_is_a_fault"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "server.dispatch",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/mount.rs::production_and_no_mode_keep_the_closed_switches"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "server.listen",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::a_tree_that_writes_no_listen_answers_with_loopback_on_8000"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "server.socket_mode",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/server.rs::socket_mode_is_owner_and_group_by_default_and_every_non_mode_is_refused"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "server.static",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/mount.rs::production_and_no_mode_keep_the_closed_switches"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17794,7 +17881,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "tls.client.roots",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17806,7 +17896,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "trace.propagate",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::traceparent_is_the_requests_own_id_and_only_while_propagate_is_on"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
