@@ -849,6 +849,12 @@ fn without_rule_citations(line: &str) -> String {
     out
 }
 
+/// Whether a chapter's line is the comment that cites the rules its paragraph comes from. It is for
+/// this repository's readers, like the citations [`without_rule_citations`] takes out.
+fn is_source_line(line: &str) -> bool {
+    line.trim_start().starts_with("<!-- src:")
+}
+
 /// The roster a chapter's `<!-- generated: <roster> -->` line names, where the
 /// website renders a table from the registry, or `None` for any other line.
 fn generated_roster(line: &str) -> Option<&str> {
@@ -907,7 +913,7 @@ fn generated(roster: &str, document: &Value) -> String {
 }
 
 /// The card's own parts for a chapter or a section: a section's `text`, which
-/// is the chapter's own text with the primer's markers taken out and each
+/// is the chapter's own text with the primer's markers and the source lines taken out and each
 /// generated table's marker replaced by its rows, or a
 /// chapter's `sections`, each with its depth. The chapter's summary is already
 /// on its entry.
@@ -922,6 +928,13 @@ fn topic_card(symbol: &str) -> Map<String, Value> {
         let mut body = String::new();
         let mut document = None;
         for line in topic.lines.iter().filter(|line| line.trim() != MARKER) {
+            if is_source_line(line) {
+                continue;
+            }
+            // The empty line after a dropped line would be the second one in a row.
+            if line.trim().is_empty() && body.ends_with("\n\n") {
+                continue;
+            }
             if let Some(roster) = generated_roster(line) {
                 let document = document.get_or_insert_with(crate::meta::document);
                 body.push_str(&generated(roster, document));

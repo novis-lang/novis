@@ -694,6 +694,13 @@ fn a_shown_section_carries_no_rule_citation() {
         card.contains("It has no `case` keyword and no `;`\n"),
         "the line ends where the citation was: {card}"
     );
+
+    let (card, _, ok) = agent(&["show", "server#stopping-and-reloading-the-drain"]);
+    assert!(ok, "the section resolves");
+    assert!(
+        !card.contains("<!-- src:"),
+        "no source line survives: {card}"
+    );
 }
 
 /// A chapter marks the place of a table the website renders from the registry
