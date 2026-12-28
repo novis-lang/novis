@@ -42,7 +42,7 @@ stages:
     context: [.github/workflows/release.yml]
   - id: 10
     title: "the goal is verified once, and every failure is fixed"
-    status: open
+    status: done
     gate: true
 checks:
   - id: register
@@ -445,7 +445,7 @@ It costs a cold build of each leg, and a security update of a base image needs a
 - [x] Read § *The record for the full gate* in this file. It names the tests that may be red and why.
 - [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
 - [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
-- [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
+- [x] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## The record for the full gate
 
@@ -2625,43 +2625,20 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 9 are done. Stage 10, the gate stage, waits for its third full gate. No decision is open.
+Every stage is done, and the third full gate is green (`aa7021a0fe`). No decision is open.
 
-**The second full gate was red at its step `test`, with two red test binaries and one complaint of the impact lists.** The 27 red tests of the first gate are green in it. The fixes of its three failures are
-in the tree, and no `verify` ran on them:
-
-- `agent` had three red tests, because an edit of this session wrote `strlen` as code in the chapter's prose. `nvs agent find strlen` then found that section. The name is out of the prose again, and the three are green by name.
-- `zero_growth` was red beside the other binaries: `a_heap_reading_says_whether_a_pass_of_the_compile_check_ran` saw no reading in a pass within 60 seconds. A pass over its small program seems to have ended before the first
-  reading. The program has a comment of 8 MiB now. The test is green alone and in 12 processes side by side. The red state was not made again under load, so the cause is by reading.
-- `load` was called wide, although it reads `crates` and `Cargo.lock` alone. The store kept the `tree:.` of a run before its fix. `recordRun` (`tools/nv/select/store.ts`) takes it out now, once a run reads less.
-  The next run of `load` has to clear it. The gate runs `load` again only if its selection reaches it.
-
-**Also green in this session:** the two tests that only Unix compiles in part (`descriptors.rs`, `elevate.rs`), in WSL, and clippy. `ci --check`, `close`, `verify --doc` and `security-claims --complete` were green before the
-second gate, and not repeated after its three fixes.
-
-- **Red:** `bun nv site --check review` names one text, the help of `tools:agents/a-worked-session`. One sentence of it changed after its review.
-- **Not reached by any gate so far:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`. They may have reds that nobody has seen.
+- **The gate:** `bun tools/looper/main.ts verify` was green in 657 seconds over everything since the last full gate. `ci --check`, `close`, `verify --doc` and `security-claims --complete` are green on the same commit.
+- **Earlier reds:** `zero_growth`, `agent` and five conformance cases that the store had as red are green. `load` is no longer called wide. The bench of `Novis\Pdf\Reader::invoiceXml` ends with exit 0, and the store
+  still has it as red, because the benches wait for a release.
+- **Not shown by any run: the fixes of the nightly 52278288750 for other platforms.** No newer nightly has run, because `main` was not pushed. It had no Miri run, no macOS run and no ASAN run of `nvs-stdlib`.
+  The job `asan` stopped before that crate, so it may show new reds. The logs are in `.agent-tmp/ci/<job id>.log`.
 - The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
 - An upload whose data connection the server refuses may still show the socket's error and not the reply (`FtpUpload::write`, `crates/nvs-stdlib/src/file_transfer/ftp.rs`). Read in the code, not run.
 
-**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it is more than 80 commits ahead of `origin/main`.
-Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
-
-- **No Miri run confirms the Miri fixes.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends
-  within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
-- The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there.
-- Not run on this machine: the macOS count of `json-api` (152), the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build` and the job `browser`.
-
 ### Next
 
-Stage 10, the gate stage. The first item is small, and the gate follows it.
-
-- [ ] **One text owes its newcomer review.** Start at `docs/reference/tools/50-agents.md:323`. Send the brief of `bun nv site --review --brief help:tools:agents/a-worked-session` to a `reader`, fix what it finds, and stamp it with
-  `bun nv site --review --stamp help:tools:agents/a-worked-session`. Never write `strlen` in backticks in the prose of this chapter, because `nvs agent find strlen` must find nothing.
-- [ ] **See that `load` is no longer called wide.** Start at `tools/nv/select/store.ts:491`. Run `bun nv verify --fast -p nvs-ext`. If the gate still names `load`, its recorded keys in `.cache/select.sqlite` still have `tree:.`.
-- [ ] **Run the full gate again.** Start at `docs/goals/security-claims-audited.md:443`. Run `ci --check`, `close` and `verify --doc` first, because they are quick. Then run `bun tools/looper/main.ts verify` in the background.
-  The second gate took 16 minutes to its red step `test`.
-- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. Compare its red jobs with `### State`.
+- [ ] **Read the first nightly after the push.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`. Expect no red of 52278288750 to come back. If one does, look first at the Miri inputs of
+  `callable.rs`, `floor.rs`, `helpers.rs`, `json.rs` and `uri.rs`, and at the job `asan`. Then delete `.agent-tmp/ci`.
 
 ### Backlog
 From the comparison of the pages with their questions: six questions have no answer that a reader found. Two are on `E0810`, one is on `E0658`, and the others are on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
