@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Script::onExit",
+        "Core\\Task::runAfterResponse"
+      ],
+      "text": "A request that registers very many functions with `Core\\Script::onExit` or `Core\\Task::runAfterResponse` now stops at its memory limit. Before, the list of functions could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Heap::pop",
         "Core\\Heap::peek"
       ],

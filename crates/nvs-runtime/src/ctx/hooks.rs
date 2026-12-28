@@ -207,12 +207,19 @@ impl Ctx {
     /// The caller passes an **owned** reference, exactly as
     /// [`Self::set_limit_handler`] takes one and for the same reason: a `Core`
     /// helper's arguments are borrowed from a call frame this registration
-    /// outlives. Nothing is replaced and nothing is refused — see
-    /// [`Self::exit_hooks`] for why a queue rather than a slot, and
-    /// [`Self::run_exit_hooks`] for what a registration made *during* the drain
-    /// joins.
+    /// outlives. Nothing is replaced — see [`Self::exit_hooks`] for why a queue
+    /// rather than a slot, and [`Self::run_exit_hooks`] for what a registration
+    /// made *during* the drain joins.
+    ///
+    /// A hook the memory limit has no room for is released, and the request ends
+    /// at its next poll ([`crate::budget::push_asked`]).
     pub fn push_exit_hook(&mut self, hook: Value) {
-        self.exit_hooks.push(hook);
+        if let Err(hook) = crate::budget::push_asked(&mut self.exit_hooks, hook) {
+            #[expect(unsafe_code, reason = "the caller handed this function the reference")]
+            unsafe {
+                hook.release();
+            }
+        }
     }
 
     /// How many hooks the end-of-script queue holds — what a test asserts a
@@ -396,7 +403,8 @@ impl Ctx {
     /// # Errors
     ///
     /// The two above, and nothing else: a registration that gets past them is
-    /// queued.
+    /// queued. One the memory limit has no room for is released and is `Ok`,
+    /// because the request ends at its next poll ([`crate::budget::push_asked`]).
     pub fn defer(
         &mut self,
         callable: Value,
@@ -415,13 +423,20 @@ impl Ctx {
             }
             self.holds_deferred_slot = true;
         }
-        self.deferred
+        let queue = self
+            .deferred
             .as_mut()
-            .expect("the queue was there a line ago")
-            .push(crate::deferred::Deferred {
-                callable,
-                deadline_nanos,
-            });
+            .expect("the queue was there a line ago");
+        let work = crate::deferred::Deferred {
+            callable,
+            deadline_nanos,
+        };
+        if let Err(refused) = crate::budget::push_asked(queue, work) {
+            #[expect(unsafe_code, reason = "the caller handed this function the reference")]
+            unsafe {
+                refused.callable.release();
+            }
+        }
         Ok(())
     }
 

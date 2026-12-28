@@ -1557,6 +1557,30 @@ mod tests {
         ctx.set_isolate_argument(Value::null());
     }
 
+    /// A list that grows has its old block and its new one at once, so each queue
+    /// a program can add to asks for the new block first. Each pass here adds
+    /// more entries than the largest limit has room for.
+    // covers: Core\Script::onExit, Core\Task::runAfterResponse
+    #[test]
+    fn the_queues_of_a_request_stop_at_the_memory_limit() {
+        const ENTRIES: usize = 1 << 20;
+        const SLACK: usize = 64 << 10;
+        let hooks = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            for _ in 0..ENTRIES {
+                ctx.push_exit_hook(Value::null());
+            }
+        });
+        let deferred = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            for _ in 0..ENTRIES {
+                assert_eq!(ctx.defer(Value::null(), 0), Ok(()));
+            }
+        });
+        assert!(
+            hooks <= SLACK && deferred <= SLACK,
+            "past the limit: {hooks} bytes of exit hooks, {deferred} bytes of deferred work"
+        );
+    }
+
     /// `rule:observability/three-endings-fire-the-exit-queue`'s first row, and
     /// `rule:observability/script-on-exit`'s FIFO: two hooks registered in order
     /// run in that order, once each, and are handed `Normal` with status `0`.

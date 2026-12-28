@@ -2061,6 +2061,25 @@ pub fn affords_growth(len: usize, capacity: usize, more: usize, size: usize) -> 
     needed <= capacity || affords(needed.max(capacity.saturating_mul(2)).saturating_mul(size))
 }
 
+/// Adds `entry` to `list`, a list that grows by one entry per call of a member,
+/// or gives it back where the running request cannot afford the new block.
+///
+/// The old block and the new one are there at once, so a loop of such calls
+/// would otherwise pass the ceiling by the whole new block inside one call. A
+/// refusal records the breach, and the request ends at its next poll. Cost: one
+/// comparison per entry, and [`affords`] per growth.
+///
+/// # Errors
+///
+/// `entry` itself, which the caller frees.
+pub(crate) fn push_asked<T>(list: &mut Vec<T>, entry: T) -> Result<(), T> {
+    if !affords_growth(list.len(), list.capacity(), 1, size_of::<T>()) {
+        return Err(entry);
+    }
+    list.push(entry);
+    Ok(())
+}
+
 /// The bytes a `HashMap` or `HashSet` of the standard library allocates to have
 /// room for `room` entries of `entry` bytes, a map's key and value together.
 /// It is never less than the real block. The table has a power of two of

@@ -14053,6 +14053,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/ctx/hooks.rs",
+      "path": "the queue of exit hooks and the queue of after-response work are counted against the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/script.rs::the_queues_of_a_request_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/ctx/inbound.rs",
       "path": "the table of a request's cookies has a bounded size, and a head with more cookies is read with no table",
       "state": "guarded",
