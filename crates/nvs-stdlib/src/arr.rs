@@ -4523,7 +4523,9 @@ nvs_runtime::nvs_helper! {
             match value.array_ptr() {
                 // Read once per nested array, as `append_values` does, so
                 // a refused result stops the walk over shared rows.
-                Some(_) if nvs_runtime::budget::refused() => return Err(over_memory()),
+                Some(_) if nvs_runtime::budget::refused() || !affords_level(&stack) => {
+                    return Err(over_memory());
+                }
                 Some(nested) => stack.push((borrowed(nested), 0)),
                 None => append_borrowed(&mut out, value),
             }
@@ -6251,6 +6253,13 @@ fn copy_all(subject: &NvsArray, out: &mut NvsArray) {
     }
 }
 
+/// Whether the request can afford one more open level on the `stack` of a walk
+/// over nested arrays. The nesting is the caller's data, so the stack can take
+/// more than the result.
+fn affords_level<T>(stack: &Vec<T>) -> bool {
+    nvs_runtime::budget::affords_growth(stack.len(), stack.capacity(), 1, size_of::<T>())
+}
+
 /// `rule:types/array-combination`'s overlay walk: `layer`'s entries written over `out`, an
 /// existing key **replacing in place** and a new key landing at the end.
 ///
@@ -6269,7 +6278,9 @@ fn copy_all(subject: &NvsArray, out: &mut NvsArray) {
 /// walked down. A configuration two layers deep and one two hundred thousand
 /// deep cost the same here, and what bounds the second is the request's
 /// memory ceiling — `rule:programs/memory-priority` — which stops it with an
-/// error rather than with the worker and every other request on it.
+/// error rather than with the worker and every other request on it. The walk
+/// ends at a refused level, and `out` then has a part of the entries. The
+/// request ends at its next poll.
 fn overlay_into(out: &mut NvsArray, layer: &NvsArray, deep: bool) {
     // Empty for a shallow overlay, which never nests, and one entry per level
     // of a deep one.
@@ -6282,6 +6293,7 @@ fn overlay_into(out: &mut NvsArray, layer: &NvsArray, deep: bool) {
         };
         match step {
             Step::Stored => {}
+            Step::Nested(_) if !affords_level(&stack) => return,
             Step::Nested(frame) => stack.push(frame),
             Step::Spent => {
                 let Some(frame) = stack.pop() else { break };
@@ -11772,6 +11784,40 @@ mod tests {
             ("values by", difference, &[list, list, values, by, none]),
             ("keys", difference, &[list, list, keys, none, none]),
             ("both", intersection, &[list, list, both, none, none]),
+        ]);
+    }
+
+    /// The list of open levels of `flattenDeep` and `overlayDeep` asks the
+    /// memory limit before it grows.
+    // covers: Core\Arr::flattenDeep, Core\Arr::overlayDeep
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn the_levels_of_a_deep_walk_stop_at_the_memory_limit() {
+        let nested = || {
+            let mut value = Value::null();
+            for _ in 0..300_000 {
+                let mut outer = NvsArray::new();
+                outer.set(NvsStr::new(b"inner"), value);
+                value = Value::array(outer);
+            }
+            value
+        };
+        let mut layers = NvsArray::new();
+        layers.append(nested());
+        let (base, layers) = (OwnedValue::from(layers.clone()), OwnedValue::from(layers));
+        let deep = base.get().as_array().and_then(|list| list.get_index(0));
+        let deep = deep.expect("the one entry");
+        each_stops_at_the_limit(&[
+            (
+                "flattenDeep",
+                super::nvs_core_arr_flatten_deep::HELPER,
+                &[deep],
+            ),
+            (
+                "overlayDeep",
+                super::nvs_core_arr_overlay_deep::HELPER,
+                &[deep, layers.get()],
+            ),
         ]);
     }
 

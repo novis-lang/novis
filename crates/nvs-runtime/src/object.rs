@@ -9064,11 +9064,14 @@ fn with_class<R>(value: Value, read: impl FnOnce(&ClassDesc) -> R) -> Option<R> 
 ///
 /// **What it spends:** nothing for a scalar. For an array or an anonymous
 /// object, one [`Level`] per level that is open and one entry per pair of
-/// objects, both freed when this returns.
+/// objects, both freed when this returns. Each asks the memory limit before
+/// it grows, because the pairs can be as many as the product of the objects
+/// of the two values.
 ///
 /// # Errors
 ///
-/// The deadline's [`Fault::Fatal`], once it has passed.
+/// The deadline's [`Fault::Fatal`], once it has passed, and one where the
+/// request cannot afford the levels or the pairs.
 fn same_shape(ctx: &Ctx, current: Value, value: Value) -> Result<Result<(), String>, Fault> {
     let mut seen = SeenPairs::default();
     let outer = match entered(current, value, &mut seen) {
@@ -9079,6 +9082,12 @@ fn same_shape(ctx: &Ctx, current: Value, value: Value) -> Result<Result<(), Stri
     let mut steps = DeadlineBatch::new(ctx);
     let compared = compare_levels(outer, &mut seen, &mut steps);
     steps.finish(ctx, "a write to a field of an anonymous object")?;
+    if seen.refused {
+        return Err(Fault::fatal(
+            "a write to a field of an anonymous object: the request cannot afford the comparison \
+             of the two values, because it is past its memory limit",
+        ));
+    }
     Ok(compared)
 }
 
@@ -9090,16 +9099,24 @@ fn same_shape(ctx: &Ctx, current: Value, value: Value) -> Result<Result<(), Stri
 struct SeenPairs {
     order: Vec<(usize, usize)>,
     pairs: HashSet<(usize, usize)>,
+    /// Whether the memory limit refused a growth of the pairs or of the open
+    /// levels. The comparison then ends, and its result means nothing.
+    refused: bool,
 }
 
 impl SeenPairs {
-    /// Adds `pair`, and returns whether it is new.
-    fn add(&mut self, pair: (usize, usize)) -> bool {
-        let new = self.pairs.insert(pair);
-        if new {
-            self.order.push(pair);
+    /// Adds `pair`, which is not there yet, or sets [`Self::refused`].
+    fn add(&mut self, pair: (usize, usize)) {
+        const PAIR: usize = size_of::<(usize, usize)>();
+        let table = crate::budget::table_growth(self.pairs.len(), self.pairs.capacity(), PAIR);
+        if !crate::budget::affords(table)
+            || !crate::budget::affords_growth(self.order.len(), self.order.capacity(), 1, PAIR)
+        {
+            self.refused = true;
+            return;
         }
-        new
+        self.pairs.insert(pair);
+        self.order.push(pair);
     }
 
     /// Takes back every pair added after the first `len`.
@@ -9142,7 +9159,7 @@ enum Step {
 }
 
 /// The walk of [`same_shape`] from `outer` on. Its result means nothing once
-/// `steps` has stopped.
+/// `steps` has stopped or `seen` was refused a growth.
 fn compare_levels(
     outer: Level,
     seen: &mut SeenPairs,
@@ -9152,12 +9169,23 @@ fn compare_levels(
     // The result of the comparison the innermost level asked for last.
     let mut answer = None;
     while let Some(level) = levels.last_mut() {
-        if steps.stopped() {
+        if seen.refused || steps.stopped() {
             return Ok(());
         }
         match level.step(answer.take(), seen, steps) {
             Step::Compare(model, item) => match entered(model, item, seen) {
-                Ok(Some(inner)) => levels.push(inner),
+                Ok(Some(inner)) => {
+                    if crate::budget::affords_growth(
+                        levels.len(),
+                        levels.capacity(),
+                        1,
+                        size_of::<Level>(),
+                    ) {
+                        levels.push(inner);
+                    } else {
+                        seen.refused = true;
+                    }
+                }
                 Ok(None) => answer = Some(Ok(())),
                 Err(written) => answer = Some(Err(written)),
             },
@@ -11856,6 +11884,57 @@ mod tests {
         let same = nested(60, 2, Value::int(2));
         assert!(same_shape(&ctx, held, same).is_err());
         release_each(&[held, same]);
+    }
+
+    /// The most bytes a comparison of `held` with `written` takes past its
+    /// memory limit, over limits from 64 KiB to 2 MiB. The two values are the
+    /// test's own and count against no limit.
+    fn most_a_comparison_takes_past_the_limit(held: Value, written: Value) -> usize {
+        let mut most = 0;
+        for limit in (0..6).map(|step| (64 << 10) << step) {
+            let mut ctx = Ctx::new(crate::ctx::OutputSink::Sink);
+            ctx.set_memory_limit(limit);
+            let compared = same_shape(&ctx, held, written);
+            assert!(
+                matches!(compared, Err(Fault::Fatal(_))),
+                "a limit of {limit} bytes refused nothing"
+            );
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        most
+    }
+
+    /// Each object of a list is one pair more in the table of the comparison.
+    #[test]
+    #[cfg_attr(miri, ignore = "compares 100,000 objects")]
+    fn the_pairs_of_a_shape_comparison_stop_at_the_memory_limit() {
+        let mut table = ClassTable::new();
+        let id = table.define("$shape{n}", &["n"], &[]);
+        let list = |count: usize| {
+            let mut array = crate::NvsArray::new();
+            for _ in 0..count {
+                #[expect(unsafe_code, reason = "the table outlives the objects")]
+                let object = unsafe { NvsObj::new(table.desc(id)) };
+                object.set_field(0, Value::int(1));
+                array.append(Value::object(object));
+            }
+            Value::array(array)
+        };
+        let (held, written) = (list(1), list(100_000));
+        let most = most_a_comparison_takes_past_the_limit(held, written);
+        release_each(&[held, written]);
+        assert!(most < 16 << 10, "{most} bytes past the limit");
+    }
+
+    /// Each array inside an array is one open level more.
+    #[test]
+    #[cfg_attr(miri, ignore = "compares 100,000 levels")]
+    fn the_levels_of_a_shape_comparison_stop_at_the_memory_limit() {
+        let held = nested(100_000, 1, Value::int(1));
+        let written = nested(100_000, 1, Value::int(2));
+        let most = most_a_comparison_takes_past_the_limit(held, written);
+        release_each(&[held, written]);
+        assert!(most < 16 << 10, "{most} bytes past the limit");
     }
 
     /// An element fits where a later element of the current value has its

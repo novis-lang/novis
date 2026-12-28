@@ -289,6 +289,28 @@ mod tests {
     const SID: [u8; 16] = [1, 2, 0, 0, 0, 0, 0, 5, 0x20, 0, 0, 0, 0x20, 0x02, 0, 0];
     const DN: &str = "CN=Anna Berg,OU=Company,DC=example,DC=test";
 
+    /// A reader finds its attribute among many with no copy of their names.
+    #[test]
+    fn a_reader_of_a_wide_entry_copies_no_attribute_name() {
+        let entry = entry_value(nvs_ldap::Entry {
+            dn: DN.to_owned(),
+            attributes: (0..50_000)
+                .map(|at| nvs_ldap::Attribute {
+                    name: format!("extensionAttribute{at}"),
+                    values: Vec::new(),
+                })
+                .collect(),
+        });
+        #[expect(unsafe_code, reason = "the test made the entry and frees it once")]
+        let entry = unsafe { nvs_runtime::OwnedValue::from_raw(entry) };
+        let name = nvs_runtime::OwnedValue::text("EXTENSIONATTRIBUTE49999");
+        let most = crate::tests::limit::most_past_the_limit(
+            nvs_core_ldap_entry_has::HELPER,
+            &[entry.get(), name.get()],
+        );
+        assert!(most < 64 << 10, "{most} bytes past the limit");
+    }
+
     /// An entry the way a search returns a user, with one attribute per
     /// reader and `isDeleted` only when `deleted` is set.
     fn person(deleted: bool) -> Value {

@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Arr::flattenDeep",
+        "Core\\Arr::overlayDeep",
+        "Core\\Ldap\\Entry::string",
+        "lang:expressions/comparison-and-equality",
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "Some operations that read large or deeply nested data now check the `memory` limit before they use more memory. Examples are `==` on two arrays, `Core\\Arr::flattenDeep` and a write to a field of an anonymous object. Before, a request with very large data could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Arr::append",
         "Core\\Arr::column",
         "Core\\ObjectMap::set",

@@ -14165,6 +14165,25 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/identity.rs",
+      "path": "the queue and the kept pairs of a comparison of two arrays ask the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/identity.rs::a_comparison_of_two_arrays_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/object.rs",
+      "path": "the pairs and the open levels of the comparison before a write to a field of an anonymous object ask the memory limit before they grow",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/object.rs::the_pairs_of_a_shape_comparison_stop_at_the_memory_limit",
+        "test:crates/nvs-runtime/src/object.rs::the_levels_of_a_shape_comparison_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/pool.rs",
       "path": "a pooled database or directory connection keeps no room of a large message, and no search result",
       "state": "guarded",
@@ -14312,6 +14331,7 @@
       "guards": [
         "test:crates/nvs-stdlib/src/arr.rs::a_set_member_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::a_table_beside_the_result_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/arr.rs::the_levels_of_a_deep_walk_stop_at_the_memory_limit",
         "test:crates/nvs-runtime/src/array.rs::a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values",
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_list_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::a_refused_result_of_a_map_stops_at_the_memory_limit",
@@ -14869,6 +14889,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/ldap/write.rs::a_filter_and_a_write_stop_at_the_memory_limit",
         "test:crates/nvs-ldap/src/conn.rs::a_message_past_the_memory_limit_sends_no_byte"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ldap/search.rs",
+      "path": "a reader of an LDAP entry finds its attribute with no copy of the names",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/value.rs::a_reader_of_a_wide_entry_copies_no_attribute_name"
       ]
     },
     {

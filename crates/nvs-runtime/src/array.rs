@@ -3359,8 +3359,9 @@ impl NvsArray {
         Ok(Some(copy))
     }
 
-    /// Every key in insertion order — `Core\Arr::keys`, and what a test reads
-    /// to assert `rule:types/arrays`'s ordering.
+    /// A copy of every key in insertion order, which a test reads to assert
+    /// `rule:types/arrays`'s ordering. It asks no memory limit, so a member
+    /// walks [`Self::next_slot`] and [`Self::slot_key`] instead.
     #[must_use]
     pub fn keys(&self) -> Vec<Vec<u8>> {
         let table = self.header().table.borrow();

@@ -101,7 +101,13 @@
 //!
 //! The cost is one worklist `Vec` per comparison that reaches a nested array,
 //! and nothing at all for the scalar and string cases, which is every
-//! comparison the members above actually make in practice.
+//! comparison the members above actually make in practice. An entry that is no
+//! array and no object is compared where it is met and never queued.
+//!
+//! **The worklist and the kept pairs ask the memory limit before they grow.** A
+//! refused comparison ends with `false`. No program acts on that answer, because
+//! [`crate::budget::affords`] has recorded the breach and the request ends at
+//! its next poll.
 //!
 //! **A pair of arrays is compared once, however many places hold it.** An array
 //! may be an entry of many others at no cost, so `$a = [$a, $a]` repeated thirty
@@ -157,6 +163,7 @@ use std::mem::ManuallyDrop;
 use subtle::ConstantTimeEq as _;
 
 use crate::array::{ArrayHeader, NvsArray};
+use crate::budget::{affords, affords_growth, table_growth};
 use crate::string::NvsStr;
 use crate::value::{Tag, Value};
 
@@ -185,19 +192,38 @@ struct Walk {
 impl Walk {
     /// Whether this pair of arrays was met before, so its entries are compared
     /// or queued already. One entry that differs ends the whole comparison, so
-    /// a pair that was met needs no second look.
-    fn has_met(&mut self, left: *mut ArrayHeader, right: *mut ArrayHeader) -> bool {
+    /// a pair that was met needs no second look. `None` where the request
+    /// cannot afford to keep the pair.
+    fn has_met(&mut self, left: *mut ArrayHeader, right: *mut ArrayHeader) -> Option<bool> {
         if borrowed(left).refcount() == 1 && borrowed(right).refcount() == 1 {
-            return false;
+            return Some(false);
         }
         if self.shared < UNKEPT_PAIRS {
             self.shared = self.shared.saturating_add(1);
+            return Some(false);
+        }
+        let met = self.met.get_or_insert_default();
+        let growth = table_growth(met.len(), met.capacity(), size_of::<(usize, usize)>());
+        if !affords(growth) {
+            return None;
+        }
+        Some(!met.insert((left.addr(), right.addr())))
+    }
+
+    /// Queues a pair of two arrays or two objects, and compares any other pair
+    /// now. `false` where the pair differs, and where the request cannot afford
+    /// a longer queue.
+    fn compare_or_queue<const SECRET: bool>(&mut self, left: Value, right: Value) -> bool {
+        let nested = |value: Value| matches!(value.tag(), Some(Tag::Array | Tag::Object));
+        if !nested(left) || !nested(right) {
+            return shallow_identical::<SECRET>(left, right, self);
+        }
+        let (len, capacity) = (self.pending.len(), self.pending.capacity());
+        if !affords_growth(len, capacity, 1, size_of::<(Value, Value)>()) {
             return false;
         }
-        !self
-            .met
-            .get_or_insert_default()
-            .insert((left.addr(), right.addr()))
+        self.pending.push((left, right));
+        true
     }
 }
 
@@ -304,8 +330,8 @@ pub unsafe extern "C" fn nvs_array_eq(lhs: *mut ArrayHeader, rhs: *mut ArrayHead
     value_identical(Value::from_array_ptr(lhs), Value::from_array_ptr(rhs))
 }
 
-/// One pair's verdict, queueing an array's entries on `walk` rather than
-/// descending into them.
+/// One pair's verdict, queueing the nested entries of an array on `walk` rather
+/// than descending into them.
 #[deny(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -349,7 +375,11 @@ fn shallow_identical<const SECRET: bool>(left: Value, right: Value, walk: &mut W
             let (Some(a), Some(b)) = (left.array_ptr(), right.array_ptr()) else {
                 return false;
             };
-            std::ptr::eq(a, b) || walk.has_met(a, b) || entries_identical(a, b, walk)
+            std::ptr::eq(a, b)
+                || match walk.has_met(a, b) {
+                    None => false,
+                    Some(met) => met || entries_identical::<SECRET>(a, b, walk),
+                }
         }
         // An object is identical to itself, and an instance of a value class
         // also to another instance of that class whose value slots are
@@ -397,11 +427,7 @@ fn value_slots_identical<const SECRET: bool>(left: Value, right: Value, walk: &m
         return false;
     }
     for &slot in slots {
-        let pair = (left.field(slot), right.field(slot));
-        let nested = |value: Value| matches!(value.tag(), Some(Tag::Array | Tag::Object));
-        if nested(pair.0) && nested(pair.1) {
-            walk.pending.push(pair);
-        } else if !shallow_identical::<SECRET>(pair.0, pair.1, walk) {
+        if !walk.compare_or_queue::<SECRET>(left.field(slot), right.field(slot)) {
             return false;
         }
     }
@@ -409,7 +435,7 @@ fn value_slots_identical<const SECRET: bool>(left: Value, right: Value, walk: &m
 }
 
 /// Whether two distinct array allocations hold the same entries in the same
-/// order, queueing each value pair rather than comparing it here.
+/// order. A pair of nested values is queued, and any other is compared here.
 #[deny(
     clippy::expect_used,
     clippy::unwrap_used,
@@ -418,7 +444,11 @@ fn value_slots_identical<const SECRET: bool>(left: Value, right: Value, walk: &m
     clippy::indexing_slicing,
     clippy::arithmetic_side_effects
 )]
-fn entries_identical(left: *mut ArrayHeader, right: *mut ArrayHeader, walk: &mut Walk) -> bool {
+fn entries_identical<const SECRET: bool>(
+    left: *mut ArrayHeader,
+    right: *mut ArrayHeader,
+    walk: &mut Walk,
+) -> bool {
     let left = borrowed(left);
     let right = borrowed(right);
     if left.count() != right.count() {
@@ -440,7 +470,9 @@ fn entries_identical(left: *mut ArrayHeader, right: *mut ArrayHeader, walk: &mut
                 else {
                     return false;
                 };
-                walk.pending.push((left_value, right_value));
+                if !walk.compare_or_queue::<SECRET>(left_value, right_value) {
+                    return false;
+                }
                 left_from = left_slot.saturating_add(1);
                 right_from = right_slot.saturating_add(1);
             }
@@ -850,6 +882,48 @@ mod tests {
     use std::collections::hash_map::DefaultHasher;
 
     use super::*;
+
+    /// The most bytes a comparison of two lists of 100,000 entries takes past
+    /// its memory limit, over limits from 64 KiB to 2 MiB. `entry` makes each
+    /// entry, and the lists count against no limit.
+    fn most_past_the_limit(entry: impl Fn() -> Value) -> usize {
+        let list = || {
+            let mut array = NvsArray::new();
+            for _ in 0..100_000 {
+                array.append(entry());
+            }
+            Value::array(array)
+        };
+        let (left, right) = (list(), list());
+        let mut most = 0;
+        for limit in (0..6).map(|step| (64 << 10) << step) {
+            let mut ctx = crate::Ctx::new(crate::OutputSink::Sink);
+            ctx.set_memory_limit(limit);
+            let same = value_identical(left, right);
+            assert!(
+                same || ctx.over_memory_limit(),
+                "two equal lists differ under {limit} bytes, and no limit was passed"
+            );
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+        }
+        release_all(&[left, right]);
+        most
+    }
+
+    /// The list of pairs that are left to compare asks the memory limit before
+    /// it grows, and two numbers are compared without it.
+    #[test]
+    #[cfg_attr(miri, ignore = "compares many entries")]
+    fn a_comparison_of_two_arrays_stops_at_the_memory_limit() {
+        let numbers = most_past_the_limit(|| Value::int(1));
+        assert!(numbers < 16 << 10, "{numbers} bytes past the limit");
+        let arrays = most_past_the_limit(|| {
+            let mut array = NvsArray::new();
+            array.append(Value::int(1));
+            Value::array(array)
+        });
+        assert!(arrays < 16 << 10, "{arrays} bytes past the limit");
+    }
 
     /// Both halves of the contract in one place: what the comparison answers,
     /// and that the hash never disagrees with a `true`.

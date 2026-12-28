@@ -2180,6 +2180,12 @@ Two older fixes, moved here from the handoff:
 - **The usage page of a command and the stop of a debugger copy only the start of a long message.** `parse_each` (`crates/nvs-stdlib/src/command.rs`) and `throw_stops` (`crates/nvs-host/src/debug.rs`) use `Ctx::pending_report`. It is no hole: only the program's own class writes such a message there. The tests of `command.rs` and clippy are green. No test covers the debugger's part, and no test of `nvs-host` ran.
 - **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
 - **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
+- **An earlier session (e0a7e7b436) fixed three holes of one cause, an array or a collection that grows with no ask.** Its four new tests were red first and are green, and clippy is green. No other test ran.
+  - `Core\Arr::append` near the last integer key and `Core\Arr::column` with `indexBy` went 3 MB past a small limit (`append_borrowed_or_refuse`).
+  - `Core\ObjectMap::set` of a key that is there copied the store that a `clone` shares (`NvsArray::overwrite`). It hands the value back at a refusal now.
+  - A `clone` of a collection of revocable objects made one membership per object (`revoke::link`). A refused one is left out.
+  - Two bugs beside them: an append whose key string was refused lost the value it replaced, and `vacate` renamed onto a key that a refused `unset` had left. Both panicked on a debug build alone.
+  - Not run after it: the older tests of `array.rs`, `revoke.rs`, `heap.rs`, `objset.rs`, `objmap.rs` and `arr.rs` and the fuzz target `runtime_arrays`. None is known to be red. `bun nv site --check changes` is still red, and no line names the new entry.
 
 ## Handoff
 
@@ -2187,13 +2193,12 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed three holes of one cause, an array or a collection that grows with no ask.** Its four new tests were red first and are green, and clippy is green. No other test ran.
-  - `Core\Arr::append` near the last integer key and `Core\Arr::column` with `indexBy` went 3 MB past a small limit (`append_borrowed_or_refuse`).
-  - `Core\ObjectMap::set` of a key that is there copied the store that a `clone` shares (`NvsArray::overwrite`). It hands the value back at a refusal now.
-  - A `clone` of a collection of revocable objects made one membership per object (`revoke::link`). A refused one is left out.
-  - Two bugs beside them: an append whose key string was refused lost the value it replaced, and `vacate` renamed onto a key that a refused `unset` had left. Both panicked on a debug build alone.
-  - Not run after it: the older tests of `array.rs`, `revoke.rs`, `heap.rs`, `objset.rs`, `objmap.rs` and `arr.rs` and the fuzz target `runtime_arrays`. None is known to be red. `bun nv site --check changes` is still red, and no line names the new entry.
-- **No confirmed hole is open, and one suspect is new.** It is the first item of `### Next`. The session before fixed three holes and one bug.
+- **The last session fixed five holes of one cause, a walk over program values whose own list grows with no ask.** Its five new tests were red first and are green, and clippy is green.
+  - The pairs and the open levels of `same_shape` (`crates/nvs-runtime/src/object.rs`), the queue and the kept pairs of `==` on two arrays (`Walk`, `crates/nvs-runtime/src/identity.rs`, 6 MB past a small limit), and the open levels of `Core\Arr::flattenDeep` (11 MB) and `overlayDeep` (1.7 MB).
+  - A reader of `Core\Ldap\Entry` copied the name of every attribute to find one (`values_of`, `ldap/search.rs`). It copies none now.
+  - `==` on two arrays compares numbers and strings where it meets them and queues nested pairs alone. A refused comparison returns `false`, and the request ends at its next poll.
+  - Not run after it: the older tests of `identity.rs`, `arr.rs` and `ldap/`. None is known to be red. A test that counts what a comparison allocates may see less.
+- **No confirmed hole is open.**
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2217,10 +2222,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
 **Take first:** the first item. Then *What is left of what the readers reported and nobody ran*.
 
-- [ ] **The table of compared object pairs grows with no ask.** Start at `SeenPairs::add` (`crates/nvs-runtime/src/object.rs:9097`).
-  - One `Explore` reported it: `same_shape` puts each pair of objects into a set and a list, and reads the time limit alone. The session did not read it, and nothing was run. Test it red first with `most_past_the_limit_in`.
-  - Two more of its report, not read by the session: the callers of `NvsArray::keys` (`crates/nvs-runtime/src/array.rs`), which copies each key, and `ValueIndex::enter` (`array/value_index.rs:385`), whose list grows only at a 64-bit collision. The collector (`object.rs:4889`) has its own reserve.
-  - It searched by text and did not read `abi.rs`, `record.rs`, `string.rs`, `sequence.rs` and `beneath.rs`.
+- [ ] **What is left of the search for a walk whose own list grows with no ask.** Start at `crates/nvs-stdlib/src/serialize.rs:1`.
+  - One `Explore` searched these by text alone: `abi.rs`, `revoke.rs` and `ctx/` of `nvs-runtime`, and `serialize.rs`, `debug.rs`, `hash.rs`, `objmap.rs`, `objset.rs` and `test.rs` of `nvs-stdlib`. It did not open `beneath.rs`, and it read only parts of `string.rs`, `sequence.rs`, `value.rs`, `callable.rs`, `record.rs`, `json.rs` and `reflect.rs`.
+  - Left so: the list of the teardown (`crates/nvs-runtime/src/object.rs:6127`) grows with the values that it frees, and a release cannot be refused. The session read the report alone and not the code.
+- [x] **The table of compared object pairs grows with no ask.** Fixed, with the four others that `### State` names.
+  - Read by the session, and nobody doubted it: `ValueIndex` hashes with a random seed per core, so a client cannot make the collisions that grow its list. Its map asks `has_room` first.
+  - `NvsArray::keys` has no caller outside tests and `fuzz/csv.rs` now, by a text search of `nvs-runtime` and `nvs-stdlib`.
 - [x] **An array that is copied or grows with no ask.** Fixed, as `### State` says. The session read each caller of `make_unique`, and nobody doubted it.
   - Each other public writer asks, or its callers in `arr.rs` check `is_sole` first. `rename` runs only after an `unset` that made the store sole. `store::edit` asks nothing itself, and its doc says so now.
   - `nvs_object_clone` has no ask for the object itself, which has a fixed size. By reading, the next poll bounds a loop of them.

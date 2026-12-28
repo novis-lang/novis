@@ -193,14 +193,20 @@ pub(super) fn values_of(
         )));
     };
     let attributes = crate::arr::borrowed(array);
-    let found = attributes
-        .keys()
-        .into_iter()
-        .find(|key| key.eq_ignore_ascii_case(name.as_bytes()))
-        .and_then(|key| attributes.get(&key))
-        .and_then(Value::array_ptr)
-        .map(crate::arr::borrowed);
-    Ok(found)
+    let mut from = 0;
+    while let Some(slot) = attributes.next_slot(from) {
+        let named = attributes
+            .key_at(slot)
+            .is_some_and(|key| key.as_bytes().eq_ignore_ascii_case(name.as_bytes()));
+        if named {
+            return Ok(attributes
+                .value_at(slot)
+                .and_then(Value::array_ptr)
+                .map(crate::arr::borrowed));
+        }
+        from = slot.saturating_add(1);
+    }
+    Ok(None)
 }
 
 /// The one value a single-value reader returns, or the error for a list
