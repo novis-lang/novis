@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Session::setLongLived",
+        "Core\\Session::setShortLived"
+      ],
+      "text": "A session write no longer throws an error when only the cleanup of expired sessions fails. The next session write tries the cleanup again. Before, a request could fail although its session was saved."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
@@ -11,7 +19,7 @@
         "Core\\Xml\\Reader::read",
         "Core\\Zip::stream"
       ],
-      "text": "On a server, each loop that reads an open file, such as `Core\\Csv::rows($file)`, now counts as one of the files that one request can have open. One more than 4,096 throws an `IOError`. Before, a request that started many such loops and did not finish them could stop the server from accepting connections."
+      "text": "On a server, each loop that reads an open file, such as `Core\\Csv::rows($file)`, now counts as one of the files one request can have open. One more than 4,096 throws an `IOError`. Before, a request that started many such loops and did not finish them could stop the server from accepting connections."
     },
     {
       "kind": "fixed",

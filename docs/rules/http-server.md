@@ -1364,9 +1364,10 @@ and where a sweep deleted a whole batch, that core's next write sweeps again. A 
 at most, so the file stays at O(live sessions) rather than O(sessions ever issued). The sweep is
 driven by time, never by a chance per request. **The batch bounds how long the write lock is taken.** A
 client with no login can make many sessions that expire together, and another request's session write
-fails once it has waited five seconds for the lock. A record with a long-lived value is live
-for `long_lived`, so the file holds one row per browser that kept a value within that time: it grows
-with visitors, and the long clock bounds it.
+fails once it has waited five seconds for the lock. **A sweep that fails does not fail the write
+before it**, because that write is stored. The next write sweeps again. A record with a long-lived
+value is live for `long_lived`, so the file holds one row per browser that kept a value within that
+time: it grows with visitors, and the long clock bounds it.
 
 **Declined:**
 - **A refresh on writes only.** A user who only reads would be signed out two hours after their last

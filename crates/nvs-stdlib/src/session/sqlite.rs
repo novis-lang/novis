@@ -119,6 +119,8 @@ struct Held {
     path: PathBuf,
     conn: SqliteConn,
     swept: Option<Instant>,
+    /// Whether a sweep failed on this connection, so [`with`] drops it.
+    failed: bool,
 }
 
 thread_local! {
@@ -146,7 +148,7 @@ fn with<T>(path: &Path, operation: impl FnOnce(&mut Held) -> io::Result<T>) -> i
     let answer = operation(&mut held);
     // A connection whose statement failed is dropped rather than kept, so a file that went away
     // or a connection SQLite poisoned is opened again on the next use.
-    if answer.is_ok() {
+    if answer.is_ok() && !held.failed {
         HELD.with_borrow_mut(|slot| {
             if slot.is_none() {
                 *slot = Some(held);
@@ -210,6 +212,7 @@ fn opened(path: &Path) -> io::Result<Held> {
         path: path.to_path_buf(),
         conn,
         swept: None,
+        failed: false,
     })
 }
 
@@ -372,15 +375,16 @@ fn atomically<T: Send + 'static>(
 /// A write adds one session at most and such a sweep deletes [`SWEEP_BATCH`], so the expired rows
 /// of any burst go away within a few writes.
 ///
-/// # Errors
-///
-/// As [`load`].
-fn swept(held: &mut Held, now: i64) -> io::Result<()> {
+/// A sweep that fails, for example at a file another process has locked, is no error of the write,
+/// which is stored already. It marks the connection as failed, so the next write opens the file
+/// again and sweeps again. A broken file still fails that write itself.
+fn swept(held: &mut Held, now: i64) {
     if held.swept.is_none_or(|last| last.elapsed() >= SWEEP_EVERY) {
-        let deleted = sweep(&held.conn, now)?;
-        held.swept = (deleted < SWEEP_BATCH).then(Instant::now);
+        match sweep(&held.conn, now) {
+            Ok(deleted) => held.swept = (deleted < SWEEP_BATCH).then(Instant::now),
+            Err(_) => held.failed = true,
+        }
     }
-    Ok(())
 }
 
 /// The application and identifier as the first two parameters every statement here takes.
@@ -506,7 +510,7 @@ pub(crate) fn issue(path: &Path, app: &[u8], id: &str, whole: &Whole<'_>) -> io:
             }
             Ok((true, true))
         })?;
-        swept(held, clocks.now)?;
+        swept(held, clocks.now);
         Ok(issued)
     })
 }
@@ -592,7 +596,7 @@ pub(crate) fn save(path: &Path, app: &[u8], id: &str, changes: &Changes<'_>) -> 
             drop(conn.query(SET_EXPIRY, session)?);
             Ok((true, true))
         })?;
-        swept(held, now)?;
+        swept(held, now);
         Ok(saved)
     })
 }
@@ -1242,6 +1246,45 @@ mod tests {
         assert_eq!(deleted, 1);
         assert_eq!(rows(&path), 1);
         assert_eq!(keys_under(&path, LIVE), Some(live));
+        closed();
+    }
+
+    /// A sweep that fails after a write leaves the write's answer as it is, because the write is
+    /// stored. The next write sweeps again.
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
+    #[test]
+    fn a_failed_sweep_does_not_fail_the_stored_write() {
+        const LIVE: &str = "LwXe2PmA5tKz1QvR3sYbNq";
+        const GONE: &str = "A5tKz1QvR3sYbNqLwXe2Pm";
+        let (_dir, path) = store("session-sweep-fails");
+        let hour = Duration::from_secs(3600);
+        assert!(issued(&path, LIVE, &entries(&[]), hour));
+        assert!(issued(&path, GONE, &entries(&[]), Duration::ZERO));
+        with(&path, |held| {
+            let refusing = "CREATE TRIGGER refusing BEFORE DELETE ON nvs_session_heads \
+                            BEGIN SELECT RAISE(ABORT, 'no sweep'); END";
+            drop(held.conn.query(refusing, Vec::new())?);
+            held.swept = None;
+            Ok(())
+        })
+        .expect("the trigger is made");
+
+        let saved = save(&path, APP, LIVE, &setting(b"state", b"new"));
+        assert!(saved.expect("the write is stored, so it does not fail"));
+        assert_eq!(
+            keys_under(&path, LIVE),
+            Some(entries(&[(b"state", b"new")]))
+        );
+        assert_eq!(rows(&path), 2, "the sweep failed");
+
+        with(&path, |held| {
+            drop(held.conn.query("DROP TRIGGER refusing", Vec::new())?);
+            Ok(())
+        })
+        .expect("the trigger is dropped");
+        let saved = save(&path, APP, LIVE, &setting(b"state", b"new"));
+        assert!(saved.expect("the save"));
+        assert_eq!(rows(&path), 1, "the next write swept again");
         closed();
     }
 
