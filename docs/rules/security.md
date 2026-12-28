@@ -198,9 +198,10 @@ naming the directive, and never by a page fault at an address nobody chose
   lets the process open, and 4,096 at most. The door that would open one more throws an `IOError`
   (`Ctx::room_for_handle`, `crates/nvs-runtime/src/ctx/limits.rs`). A file that an extension opens is
   in the same count, and the open that passes the share answers the guest with `quota`
-  (`WeakSafepointView::claim_handle`). A CLI program and a test have no
-  share, because the process is their own. **What it spends:** one word per tree, two words per open
-  thing, and one relaxed load and two adds per open and close.
+  (`WeakSafepointView::claim_handle`). A member that reads an open file through a second descriptor,
+  such as `Core\Csv::rows`, takes a place for it (`Ctx::claim_handle`). A CLI program and
+  a test have no share, because the process is their own. **What it spends:** one word per tree, two
+  words per open thing, and one relaxed load and two adds per open and close.
 - **The process's own number:** `nvs serve` raises its soft limit to the hard one at its start, and on
   macOS to 10,240 at most, so many requests together do not meet a soft limit of 1,024. A child of
   `Core\Process` gets the old soft limit back on Linux, because a program that calls `select` breaks

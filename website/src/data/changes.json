@@ -5,6 +5,19 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Csv::rows",
+        "Core\\Json::decodeEach",
+        "Core\\Markdown::toHtmlEach",
+        "Core\\Xml\\Reader::read",
+        "Core\\Zip::stream"
+      ],
+      "text": "On a server, each loop that reads an open file, such as `Core\\Csv::rows($file)`, now counts as one of the files that one request can have open. One more than 4,096 throws an `IOError`. Before, a request that started many such loops and did not finish them could stop the server from accepting connections."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "tools:config/extension-grants-what-a-component-may-reach"
       ],
       "text": "On a server, the files that an extension has open now count as part of the 4,096 files, connections and pipes that one request can have open. One more open fails with an error in the extension. Before, an extension that opened many files and closed none could stop the server from accepting connections."

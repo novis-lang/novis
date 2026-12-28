@@ -243,8 +243,9 @@ pub trait HeldReader: std::fmt::Debug + std::any::Any {
     /// a connection. [`Ctx::hold_open_reader`] counts one that has, for
     /// [`Ctx::room_for_handle`].
     ///
-    /// A reader over a handle the program opened itself has none, because that
-    /// handle is counted where it is held.
+    /// A reader over a file the program opened itself returns `false`. That file
+    /// is counted where it is held, and the reader's second descriptor on it has
+    /// the place [`Ctx::claim_handle`] gave.
     fn has_descriptor(&self) -> bool {
         false
     }

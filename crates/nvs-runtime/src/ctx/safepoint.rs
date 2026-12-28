@@ -1270,9 +1270,10 @@ impl Drop for TaskSlot {
 ///
 /// The tables of a [`Ctx`] keep one beside each entry that has a descriptor, so
 /// the count falls when the entry is closed, taken out or dropped with the
-/// context.
+/// context. A reader with a descriptor of its own inside keeps the one that
+/// [`Ctx::claim_handle`] gave it.
 #[derive(Debug)]
-pub(super) struct HandleSlot {
+pub struct HandleSlot {
     tree: std::sync::Arc<TreeState>,
     count: u64,
 }

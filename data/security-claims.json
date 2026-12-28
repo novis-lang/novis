@@ -14336,6 +14336,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/byte_source.rs",
+      "path": "each member that reads an open file through a second descriptor takes a place in the request's share of the process's descriptors",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/byte_source.rs::the_sources_over_one_open_file_stop_at_the_requests_share"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/byte_source.rs",
       "path": "the bytes that a reader of an open file keeps are counted against the memory limit before their buffer grows",
       "state": "guarded",
       "guards": [

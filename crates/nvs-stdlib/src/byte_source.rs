@@ -50,9 +50,11 @@
 //! the guard releases it on drop, so no caller writes that `unsafe` release.
 //!
 //! **What it spends:** per source, one buffer for a file, the file's size plus
-//! one byte and at most [`READ_CHUNK`], and one more descriptor. A file that cannot seek also keeps what a
-//! prefix read took, and a random read keeps the whole file. A `bytes` value
-//! and a walk of chunks cost nothing past the chunk being read.
+//! one byte and at most [`READ_CHUNK`], and one more descriptor, which
+//! counts against the request's share ([`Ctx::claim_handle`]). A file that
+//! cannot seek also keeps what a prefix read took, and a random read keeps the
+//! whole file. A `bytes` value and a walk of chunks cost nothing past the chunk
+//! being read.
 //!
 //! # Who owns the value
 //!
@@ -112,6 +114,8 @@ struct FileSource {
     path: String,
     /// A second descriptor on the program's file, sharing its position.
     file: nvs_runtime::capability::File,
+    /// That descriptor's place in the request's share.
+    _slot: nvs_runtime::HandleSlot,
     /// Whether the file is a regular file, which can seek.
     seekable: bool,
     /// The one buffer every forward read goes into. It is the file's size
@@ -196,7 +200,8 @@ impl ByteSource {
     /// # Errors
     ///
     /// A `RuntimeError` for a closed file, an `IOError` for a descriptor the
-    /// operating system would not copy, and whatever an `Iterable`'s
+    /// operating system would not copy or past the request's share
+    /// ([`Ctx::claim_handle`]), and whatever an `Iterable`'s
     /// `iterate()` throws.
     pub(crate) fn from_arg(
         ctx: &mut Ctx,
@@ -212,6 +217,7 @@ impl ByteSource {
             if matches!(mode, Access::Write | Access::Append) {
                 return Err(crate::io::write_only(member, mode, &path));
             }
+            let slot = ctx.claim_handle(member)?;
             let open = ctx
                 .open_file_mut(key)
                 .ok_or_else(|| closed(member, &path))?
@@ -224,6 +230,7 @@ impl ByteSource {
                 key,
                 path,
                 file,
+                _slot: slot,
                 seekable,
                 buffer: Vec::new(),
                 filled: false,
@@ -1052,6 +1059,52 @@ mod tests {
             .expect("nothing was read ahead")
             .stream_position()
             .expect("a regular file has a position")
+    }
+
+    /// Each source over a file has a descriptor of its own, so a served request that starts many
+    /// walks over one open file and ends none stops at its share. A source that ends gives its
+    /// place back.
+    // covers: Core\Csv::rows
+    #[cfg_attr(miri, ignore = "opens thousands of files")]
+    #[test]
+    fn the_sources_over_one_open_file_stop_at_the_requests_share() {
+        const ONE_TOO_MANY: usize = 4096;
+
+        let (_dir, path) = scratch("share.csv", b"a,b\n");
+        let mut ctx = Ctx::new(OutputSink::Sink);
+        ctx.set_config(crate::tests::granting(""));
+        ctx.set_run_kind(nvs_runtime::RunKind::Job);
+        let file = std::fs::File::open(&path).expect("the case opens its file");
+        let (value, _) = handle(&mut ctx, file, "share.csv");
+
+        let mut sources = Vec::new();
+        let refused = loop {
+            match ByteSource::from_arg(&mut ctx, value, "Test::read") {
+                Ok(source) => sources.push(source),
+                Err(refused) => break refused,
+            }
+            assert!(
+                sources.len() < ONE_TOO_MANY,
+                "one request has {} sources and was not stopped",
+                sources.len()
+            );
+        };
+        let nvs_runtime::Fault::Thrown(class, message) = refused else {
+            panic!("a full share is an error the program can catch: {refused:?}");
+        };
+        assert_eq!(class, nvs_runtime::ThrownClass::Io);
+        assert!(message.contains("one request may have"), "{message}");
+
+        let (source, holder) = sources.pop().expect("the first one opens");
+        drop(source);
+        released(holder);
+        sources
+            .push(ByteSource::from_arg(&mut ctx, value, "Test::read").expect("its place is back"));
+        for (source, holder) in sources {
+            drop(source);
+            released(holder);
+        }
+        released(value);
     }
 
     /// A file is read from its first byte even where the program has moved

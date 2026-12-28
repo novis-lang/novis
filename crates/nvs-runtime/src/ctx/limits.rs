@@ -990,6 +990,18 @@ impl Ctx {
         ))
     }
 
+    /// Takes one place of the share for a descriptor that `member` opens, for an
+    /// owner that keeps it outside this context's tables. The place goes back
+    /// when the [`super::HandleSlot`] is dropped.
+    ///
+    /// # Errors
+    ///
+    /// [`Self::room_for_handle`]'s.
+    pub fn claim_handle(&self, member: &str) -> Result<super::HandleSlot, crate::Fault> {
+        self.room_for_handle(member)?;
+        Ok(super::HandleSlot::claim(&self.tree, 1))
+    }
+
     /// `[limits] max_tasks` as a count, or `None` for a tree under no ceiling.
     ///
     /// Unwritten, and `false`, are no ceiling, which is what
