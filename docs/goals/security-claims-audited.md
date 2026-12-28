@@ -2546,7 +2546,9 @@ Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register h
 - **Done:** `nvs debug list` uses `provider()`. It speaks TLS 1.3 alone to a service, and follows `[tls.client] min_version` for `[debug] url`.
 - **Done:** a test for the bytes that arrive with the agreement to STARTTLS, for SMTP, IMAP, FTP and LDAP. Each was safe already.
 - One `Explore` searched for the FTPS cause. The session read `mail/oauth.rs` (it needs a length), `debug/remote.rs` (a length or chunks where the reply has them) and
-  `debug/list.rs` (the reply must parse as JSON), and left them so. The other sites that it named give an error, and nobody doubted that.
+  `debug/list.rs` (the reply must parse as JSON), and left them so. The other sites that it opened give an error, and nobody doubted that.
+  It did not open `crates/nvs-stdlib/src/mail/smtp.rs:1078`, `crates/nvs-stdlib/src/net.rs:1682`, `crates/nvs-host/src/net.rs:2001`,
+  `crates/nvs-cli/src/debug/listen.rs:571`, `crates/nvs-cli/src/debug/captures.rs:194` and `crates/nvs-cli/src/package/download.rs`.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
