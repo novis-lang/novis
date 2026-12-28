@@ -2344,20 +2344,28 @@ From the session of the three copies of `nvs-stdlib`:
 - Green by name on Windows: `a_long_token_and_a_long_session_stop_at_the_memory_limit`, the 3 tests of `csrf` in `nvs-runtime`, and the 13 of `route::tests` in `nvs-server`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `csrf.rs` in `nvs-stdlib`, and the attacks and examples of `Core\Csrf`. None is known to be red.
 - The help text of `Core\Csrf::verify` changed one sentence about the time of the comparison.
 
+**What the session of the chunk writer and the assertions left** (38df2852b6, cdb160b67f):
+
+- **The list of `ChunkWriter` asked for half of its new block** (38df2852b6). A document of 4 MiB went 1.5 KB past the limit at most. It was red in a test, 544 bytes past, and the entry has no vector because the amount has no effect.
+- **Four assertions built their failure message with no ask** (cdb160b67f): `assertThrows`, `assertDoesNotThrow`, `assertMatchesInline` and `assertCalled`. The test was red at 0.5, 17.5, 6 and 9 MB past the limit. `assertNeverCalled` has the same fix and no case of its own. Only a test calls them, so the entry has no vector.
+  - The case of a thrown message uses a plain message. `assertThrows` with a class table, and the copy out of an exception object, have no case at the limit.
+- Green by name on Windows, on the last code: `a_chunk_writer_and_its_list_stay_under_the_ceiling`, `the_message_of_a_failed_assertion_stops_at_the_memory_limit`, `assert_matches_inline_compares_the_rendering_and_records_each_mismatch`, `every_member_taking_a_body_judges_it_by_how_it_ended`, `assert_true_expect_failure_and_answer_cli_write_the_ledger_and_the_queue`, `a_double_records_every_call_it_answers` and `assert_called_and_assert_never_called_agree_over_one_record`. Clippy is green.
+- Not run: the other tests of `json.rs`, `budget.rs`, `test.rs` and `ctx/error.rs`, the conformance cases and examples of `Core\Test`, the bench of `Core\Json::encode`, `bun nv site --check changes` and `bun nv security-claims --check`. None is known to be red. A test that counts the allocations of a long document may move, because the list grows one chunk earlier.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The search for the cause of the CSRF hole is done, and it found no hole.** The last session read code alone. It changed no code, and it ran no build and no test. The last fix is 64f9b5c3cb, and what ran for it is in § *The record for the full gate*.
+- **The list of `ChunkWriter` and the messages of four assertions of `Core\Test` ask for all their memory now** (38df2852b6, cdb160b67f). Neither is a security fix. What ran and what did not is in § *The record for the full gate*.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` is red with about 180 problems. No line names an entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
+`bun nv site --check changes` is red with about 180 problems. It was not run after the two new entries of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
@@ -2370,7 +2378,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** what is left of the search for the causes of the fixes of `room_in` and `Trusted::token`, the second item: `ChunkWriter` (`crates/nvs-runtime/src/budget.rs:2359`) with its callers in `json.rs`, and then `test.rs`. Then the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
+**Take first:** the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Start at `crates/nvs-stdlib/src/db/open.rs:1`, and then at the sites that the item calls seen as a list alone. Write each test before any other read.
 
 - [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
   - The four suspects are safe:
@@ -2380,10 +2388,13 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     - `sealed_into` (`session.rs`): the seal asks for its buffer. The asks of `NvsStr::new`, `nvs_runtime::encode` and `write` behind it are taken from the docs and earlier sessions, and were not read again.
   - A text search listed the decodes, the encodes and the lossy copies of both crates outside tests. Read at the code, and each asks first or has a bound: `signature.rs`, `signed_cookie.rs`, `jwt.rs`, `jwe.rs`, `webpush.rs` (8 KiB), the job ids of `queue.rs`, `decode_capture` of `uri.rs`, `percent_decoded` of `markdown.rs`, `metrics.rs`, `db/schema.rs`, the listing of `sftp.rs`, the decoder of `xml.rs`, `lowered_name` of `http.rs` and `read_answer` of `terminal.rs`. `KeySet::read` stops at 1 MiB and asks for the decoded members too, and so does `PublicKey::read` for a JWK.
   - Seen as one line alone: the sites of `encoding.rs`, `cldr.rs`, `regex.rs`, `mail/dkim.rs`, `mail/parts.rs`, `mail/shared.rs`, `http/transport.rs`, `cache.rs`, and most of those of `nvs-runtime`. The search named no site in `tnef.rs` and `outlook/rtf.rs`. The other charset decoders of `vendor/mail-parser` were not read.
-- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-runtime/src/budget.rs:2359`, and then at `crates/nvs-stdlib/src/test.rs:5686`.
-  - The last session listed the growth sites of `test.rs` from line 5000 on as one line each, and read none of them. `ChunkWriter` was located and not read.
+- [x] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** The two places that were left are read by the last session, and nobody doubted it.
+  - `ChunkWriter` makes each block right after its ask, with no program code between. Its list asked for too little and is fixed, as `### State` says. `rendered_chunks`, `joined_text`, `rendered_bytes` and `written_chunks` of `json.rs` add no copy without an ask.
+  - `test.rs` is read from line 4735 on outside its tests, except `assertCompletes`, `assertContainsText` to `assertCount` and the text readers of a response, which were seen as one line each. Four messages were holes in the count and are fixed. `equals` calls `compareTo` and grows nothing after it.
+  - Left so: `Core\Test::double` keeps its classes for the process, one per call site and compiled unit. It is in § *Backlog*, with the missing check for a server.
+  - No search was made in other files for the cause of the assertions' fix, a `format!` of a whole text with no ask.
   - The cause is an ask, then a program's code, and then the growth. The callers of `drain`, `for_each` and `pull` of `sequence.rs` are read by the last session, and nobody doubted it: `Core\Arr::from`, `stream_to_disk` of `io.rs`, `json/pieces.rs` and `next_chunk` of `byte_source.rs`. Each asks right before its growth, or keeps one element.
-  - The calls of `call_callable` and `call_method` in `nvs-stdlib` were listed by a text search. Read at the call by the last session, and nobody doubted it: `sort`, `reduce` and the comparators of `set_member` in `arr.rs`, the order of `heap.rs`, and `out.rs`. Each makes its block before the callback or asks after it. Read by the last session and safe, with no second reader: `arr.rs` 2654, 2736, 5513 and 5877, `cache.rs:2060`, `db/transaction.rs:463` and `socket.rs:866`. The stack of `json.rs` has a bound of levels. Not read for it: the growth of `ChunkWriter`, which the sink of `json.rs` writes to, and `test.rs`, except `assertCompletes`, a double's call and the start of `assertThrows`.
+  - The calls of `call_callable` and `call_method` in `nvs-stdlib` were listed by a text search. Read at the call by the last session, and nobody doubted it: `sort`, `reduce` and the comparators of `set_member` in `arr.rs`, the order of `heap.rs`, and `out.rs`. Each makes its block before the callback or asks after it. Read by the last session and safe, with no second reader: `arr.rs` 2654, 2736, 5513 and 5877, `cache.rs:2060`, `db/transaction.rs:463` and `socket.rs:866`. The stack of `json.rs` has a bound of levels.
   - `TakesTheRest` (`crates/nvs-stdlib/src/markdown/tests.rs`) is the shape of a test: a callback takes the free memory in the call just before the list grows.
   - The search for a chunk of a walk that is taken whole is done. The session read every caller of `next_chunk` and `for_each_chunk`, and nobody doubted it. Two were holes and are fixed, as `### State` says. `storage.rs`, `hash.rs` and `markdown/each.rs` copy nothing or ask. An upload over SFTP sends pieces with a bounded number in flight, and one over FTP writes to the socket.
   - `ast.rs` is read at each growth site, and it asks or is bounded. `nodes()` keeps one entry per open level.
