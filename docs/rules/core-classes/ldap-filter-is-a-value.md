@@ -32,6 +32,8 @@ words, so a filter a request built in a loop cannot take every request on the co
 builder that would pass the limit throws
 `LogicError`, and so does `parse` at the `(` that does; no filter a person writes comes near it.
 
+A filter asks the memory limit before it copies an attribute name, a value or a group.
+
 **Declined:**
 - **`Filter::escape` beside text filters.** A second, weaker answer to a question the value builder
   settles, and an escaper over filter text is the catch-all `rule:security/launderers-are-sink-named`

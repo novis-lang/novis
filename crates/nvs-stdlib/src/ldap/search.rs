@@ -945,7 +945,8 @@ nvs_runtime::nvs_helper! {
     /// presence match: the entry has any value for the attribute.
     fn nvs_core_ldap_filter_present(_ctx, args: [1]) {
         let attribute = attribute_arg(&args[0], r"Core\Ldap\Filter::present")?;
-        Ok(filter_value(&nvs_ldap::Filter::Present(attribute.to_owned())))
+        let attribute = text_copy_of(attribute, r"Core\Ldap\Filter::present")?;
+        Ok(filter_value(&nvs_ldap::Filter::Present(attribute)))
     }
 }
 
@@ -959,20 +960,21 @@ const BIT_OR: &str = "1.2.840.113556.1.4.804";
 /// `userAccountControl`'s `ACCOUNTDISABLE` bit.
 const ACCOUNT_DISABLED: i64 = 2;
 
-/// The filter applying AD's matching rule `rule` to `attribute` with `value`.
-fn matching(rule: &str, attribute: &str, value: &[u8]) -> nvs_ldap::Filter {
+/// The filter applying AD's matching rule `rule` to `attribute` with `value`. It takes both
+/// over and copies neither, so the caller's ask of the memory limit is the only one.
+fn matching(rule: &str, attribute: String, value: Vec<u8>) -> nvs_ldap::Filter {
     nvs_ldap::Filter::Extensible {
         rule: Some(rule.to_owned()),
-        attribute: Some(attribute.to_owned()),
-        value: value.to_vec(),
+        attribute: Some(attribute),
+        value,
         dn_attributes: false,
     }
 }
 
 /// The filter testing `bits` of `attribute` under `rule`, the number written
 /// in decimal as AD's bitwise rules read it.
-fn bits_filter(attribute: &str, rule: &str, bits: i64) -> nvs_ldap::Filter {
-    matching(rule, attribute, bits.to_string().as_bytes())
+fn bits_filter(attribute: String, rule: &str, bits: i64) -> nvs_ldap::Filter {
+    matching(rule, attribute, bits.to_string().into_bytes())
 }
 
 /// `bitAnd` or `bitOr`, by `rule`.
@@ -982,6 +984,7 @@ fn bitwise(args: &[Value], member: &str, rule: &str) -> Result<Value, Fault> {
         // Unreachable from source: the parameter is an `int`.
         Fault::fatal(format!("{member} expected an `int`"))
     })?;
+    let attribute = text_copy_of(attribute, member)?;
     Ok(filter_value(&bits_filter(attribute, rule, bits)))
 }
 
@@ -996,7 +999,7 @@ nvs_runtime::nvs_helper! {
             Fault::fatal(format!("{member} expected a group"))
         })?;
         let filter = if args[1].as_bool() == Some(true) {
-            matching(IN_CHAIN, "memberOf", group.as_bytes())
+            matching(IN_CHAIN, "memberOf".to_owned(), group.into_bytes())
         } else {
             nvs_ldap::Filter::Equal("memberOf".to_owned(), group.into_bytes())
         };
@@ -1008,7 +1011,7 @@ nvs_runtime::nvs_helper! {
     /// `Ldap\Ad::enabled(): Filter` — `userAccountControl` without its
     /// disabled bit.
     fn nvs_core_ldap_ad_enabled(_ctx, _args: [0]) {
-        let disabled = bits_filter("userAccountControl", BIT_AND, ACCOUNT_DISABLED);
+        let disabled = bits_filter("userAccountControl".to_owned(), BIT_AND, ACCOUNT_DISABLED);
         Ok(filter_value(&nvs_ldap::Filter::Not(Box::new(disabled))))
     }
 }
@@ -1017,7 +1020,8 @@ nvs_runtime::nvs_helper! {
     /// `Ldap\Ad::disabled(): Filter` — `userAccountControl` with its disabled
     /// bit set.
     fn nvs_core_ldap_ad_disabled(_ctx, _args: [0]) {
-        Ok(filter_value(&bits_filter("userAccountControl", BIT_AND, ACCOUNT_DISABLED)))
+        let disabled = bits_filter("userAccountControl".to_owned(), BIT_AND, ACCOUNT_DISABLED);
+        Ok(filter_value(&disabled))
     }
 }
 

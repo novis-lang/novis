@@ -725,6 +725,47 @@ mod tests {
         );
     }
 
+    /// `rule:core-classes/ldap-filter-is-a-value`: a filter on a long attribute name, and the
+    /// nested form of `memberOf`, ask the memory limit before each copy.
+    // covers: Core\Ldap\Filter::present, Core\Ldap\Ad::bitAnd
+    // covers: Core\Ldap\Ad::bitOr, Core\Ldap\Ad::memberOf
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_filter_of_a_long_name_stops_at_the_memory_limit() {
+        let long = OwnedValue::text(&"a".repeat(3 << 19));
+        let past = [
+            (
+                "present",
+                most_past_the_limit(search::nvs_core_ldap_filter_present::HELPER, &[long.get()]),
+            ),
+            (
+                "bitAnd",
+                most_past_the_limit(
+                    search::nvs_core_ldap_ad_bit_and::HELPER,
+                    &[long.get(), Value::int(2)],
+                ),
+            ),
+            (
+                "bitOr",
+                most_past_the_limit(
+                    search::nvs_core_ldap_ad_bit_or::HELPER,
+                    &[long.get(), Value::int(2)],
+                ),
+            ),
+            (
+                "memberOf",
+                most_past_the_limit(
+                    search::nvs_core_ldap_ad_member_of::HELPER,
+                    &[long.get(), Value::bool(true)],
+                ),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
     /// A filter, its text, the `select` names and the values of a write ask
     /// the memory limit before they grow, also where many entries share one
     /// long item.

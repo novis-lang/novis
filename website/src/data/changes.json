@@ -5,6 +5,31 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db::open",
+        "Core\\Ldap::open"
+      ],
+      "text": "The certificates in `tlsCa` are now counted against the `memory` limit before they are read. This is also true for `Core\\Http\\Client`. Before, a text of 1.5 MB could use about 2 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap::open",
+        "Core\\Ldap\\Connection::authenticate",
+        "Core\\Ldap\\Connection::search",
+        "Core\\Ldap\\Filter::present",
+        "Core\\Ldap\\Ad::bitAnd",
+        "Core\\Ldap\\Ad::bitOr",
+        "Core\\Ldap\\Ad::memberOf"
+      ],
+      "text": "These methods now check the `memory` limit before they copy a long URL, `base`, `tlsCa`, attribute name or group. Before, a `base` of 1.5 MB could use about 2 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::open"
       ],
       "text": "`Core\\Db::open` now throws an error for a `user`, a `database` or a `password` with more than 16 KiB. Before, a password of 3 MB could use about 2 MB more than the `memory` limit."

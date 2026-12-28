@@ -1822,6 +1822,8 @@ fn asked_anchors(policy: &CallPolicy) -> io::Result<Arc<RootCertStore>> {
 /// holds no certificate would verify nothing at all, and the handshake would
 /// fail with an unknown issuer — a message that sends a programmer looking at
 /// the server rather than at the string they passed.
+///
+/// A text whose read does not fit in the request's memory limit is refused before it is read.
 fn anchors_of(pem: &str) -> io::Result<RootCertStore> {
     let refused = |why: &dyn std::fmt::Display| {
         io::Error::new(
@@ -1829,6 +1831,11 @@ fn anchors_of(pem: &str) -> io::Result<RootCertStore> {
             format!("the certificates the call handed in name no trust anchor: {why}"),
         )
     };
+    // The reader copies a line and a section into buffers that double, and then decodes the
+    // section. Together they are less than four times the text.
+    if !nvs_runtime::budget::affords(pem.len().saturating_mul(4)) {
+        return Err(refused(&"the request has no memory left to read them"));
+    }
     let mut store = RootCertStore::empty();
     for cert in CertificateDer::pem_slice_iter(pem.as_bytes()) {
         store
@@ -2170,6 +2177,24 @@ mod tests {
             .add(cert.clone())
             .expect("the root store refused the certificate");
         (cert, key, Arc::new(config_over(roots)))
+    }
+
+    /// `rule:security/one-tls-client`: the read of the certificates of a call asks the memory
+    /// limit first, for one long line and for many short ones.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    #[test]
+    fn long_certificates_of_a_call_stop_at_the_memory_limit() {
+        let lines = format!("{}\n", "A".repeat(64)).repeat(3 << 13);
+        for body in [lines, format!("{}\n", "A".repeat(3 << 19))] {
+            let pem = format!("-----BEGIN CERTIFICATE-----\n{body}-----END CERTIFICATE-----\n");
+            for limit in (1..=16).map(|step: usize| step << 20) {
+                let mut ctx = ctx();
+                ctx.set_memory_limit(limit);
+                let refused = anchors_of(&pem).expect_err("zeroes are no certificate");
+                let past = ctx.memory_peak().saturating_sub(limit);
+                assert!(past < 64 << 10, "{past} bytes past {limit}: {refused}");
+            }
+        }
     }
 
     /// A path for a bundle in a scratch directory of the case's own, and the

@@ -102,6 +102,8 @@ use nvs_config::snapshot::Snapshot;
 use nvs_host::tls::CallPolicy;
 use nvs_runtime::{Ctx, Fault, Tag, ThrownClass, Value};
 
+use crate::http::text_copy_of;
+
 mod dn;
 mod flags;
 mod registry;
@@ -173,12 +175,13 @@ pub struct Held {
     /// The server a connection `open` made was dialled at, which
     /// [`authenticate`] dials again, or `None` for a block's connection, which
     /// dials the block's URL list.
-    redial: Option<Redial>,
+    redial: Option<Arc<Redial>>,
 }
 
 /// Where [`open`] dialled a connection: the URL, the one address its host was
 /// pinned to, how it encrypts, and the TLS policy its options were judged to.
-#[derive(Clone, Debug)]
+/// A login shares it, so it copies no certificate text.
+#[derive(Debug)]
 struct Redial {
     url: nvs_ldap::Url,
     address: SocketAddr,
@@ -679,6 +682,8 @@ pub fn open(
     settings: &Settings<'_>,
     options: Option<&[Value]>,
 ) -> Result<u64, Fault> {
+    // The parse copies the host, before the lookup judges its length.
+    nvs_runtime::affordable(Some(settings.url.len()), OPEN)?;
     let url = nvs_ldap::Url::parse(settings.url).ok_or_else(|| {
         Fault::thrown(format!(
             "{OPEN}: `url` is not an `ldap://` or `ldaps://` URL"
@@ -706,14 +711,17 @@ pub fn open(
         };
         dial_fault(OPEN, &error, (&url.host, url.port), fix)
     })?;
-    held.base = settings.base.map(str::to_owned);
-    held.redial = Some(Redial {
+    held.base = settings
+        .base
+        .map(|base| text_copy_of(base, OPEN))
+        .transpose()?;
+    held.redial = Some(Arc::new(Redial {
         url,
         address,
         tls: settings.tls,
         cleartext,
         policy,
-    });
+    }));
     Ok(ctx.hold_open_connection(None, None, Box::new(held)))
 }
 
@@ -1030,7 +1038,11 @@ pub fn schema(ctx: &mut Ctx, key: u64, member: &str) -> Result<Arc<nvs_ldap::Sch
 ///
 /// [`held`]'s.
 pub fn base_of(ctx: &mut Ctx, key: u64) -> Result<Option<String>, Fault> {
-    Ok(held(ctx, key, SEARCH)?.base.clone())
+    held(ctx, key, SEARCH)?
+        .base
+        .as_deref()
+        .map(|base| text_copy_of(base, SEARCH))
+        .transpose()
 }
 
 /// `Core\Ldap\Connection::search`'s body: starts `request` on the connection
@@ -1285,6 +1297,78 @@ mod tests {
                 "timeout = \"30s\"\n[ldap.corp.pool]\nmax = 1\nidle = 1\nacquire = \"50ms\"\n",
             )
         });
+    }
+
+    /// `rule:security/ldap-pool-is-bound-as-its-block`: the URL, the `base` and the certificates
+    /// of a settings object ask the memory limit before each copy, also the copies that a search
+    /// and a login make later.
+    // covers: Core\Ldap::open, Core\Ldap\Connection::authenticate
+    // covers: Core\Ldap\Connection::search
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn the_settings_of_an_open_stop_at_the_memory_limit() {
+        use crate::tests::limit::{most_past_each_limit, most_past_the_limit_under};
+        use nvs_runtime::OwnedValue;
+
+        // Each connection is closed at once, so a login fails with no wait.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let port = listener
+            .local_addr()
+            .expect("a bound listener has an address")
+            .port();
+        std::thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                drop(stream);
+            }
+        });
+        let config = crate::tests::granting(
+            "[capabilities.ldap]\nopen = true\ncleartext = [\"127.0.0.1\"]\n\
+             [capabilities.tls]\nanchors = [\"127.0.0.1\"]\n\
+             [capabilities.net]\ninternal = [\"127.0.0.0/8\"]\n",
+        );
+        let url = OwnedValue::text(&format!("ldap://127.0.0.1:{port}"));
+        let long = "a".repeat(3 << 19);
+        let long_url = OwnedValue::text(&format!("ldap://{long}"));
+        let long = OwnedValue::text(&long);
+        let settings = |url: &OwnedValue| {
+            let mut args = [Value::null(); 11];
+            args[URL_ARG] = url.get();
+            args[TLS_ARG] = Value::enum_int(1);
+            args
+        };
+
+        let mut past = vec![(
+            "url",
+            most_past_the_limit_under(&config, nvs_core_ldap_open::HELPER, &settings(&long_url)),
+        )];
+
+        for (at, name) in [(BASE_ARG, "base"), (TLS_CA_ARG, "tlsCa")] {
+            let mut args = settings(&url);
+            args[at] = long.get();
+            let opened = std::cell::Cell::new(0);
+            let most = most_past_each_limit(Some(&config), |ctx| {
+                let settings = Settings {
+                    url: args[URL_ARG].as_text().expect("the URL is text"),
+                    user: None,
+                    password: b"",
+                    tls: nvs_config::ldap::Tls::None,
+                    timeout: None,
+                    base: args[BASE_ARG].as_text(),
+                };
+                let Ok(key) = open(ctx, &settings, Some(&args)) else {
+                    return;
+                };
+                opened.set(opened.get() + 1);
+                drop(base_of(ctx, key));
+                authenticate(ctx, key, "a", "b").expect_err("the server closes each connection");
+            });
+            assert!(opened.get() > 0, "no `open` with a long `{name}` succeeded");
+            past.push((name, most));
+        }
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A server that sends nothing ends a `connect` at the block's written `timeout`.
