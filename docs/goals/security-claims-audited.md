@@ -2575,7 +2575,7 @@ From the session of the three copies of `nvs-stdlib`:
 ### State
 
 Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 5 `unexamined` rows of stage 8 and 25 of stage 9. The five are `logfile.rs`,
-`http.rs`, `mail`, `process.rs` and `response.rs`.
+`http.rs`, `mail`, `process.rs` and `response.rs`. The last session read the code behind these five and changed no code. The first item of `### Next` has what it found and the plan of each test. No new test is expected to be red.
 
 - **Done:** the cryptography. The rows of `csrf.rs`, `jwe.rs`, `passkey.rs`, `password.rs`, `random.rs`, `signature.rs` and `signed_cookie.rs` are `guarded`, and the
   session read each guard or its case's head. `Core\Jwe::encrypt` stretches a password with 600,000 rounds and not 100,000. It is a stronger default and no
@@ -2608,19 +2608,33 @@ a CVSS 4.0 vector. Everything a reader reported here was read in the code and no
 
 **Take first:** the five rows that are left, because they close the stage's items of processes, headers and log lines.
 
-- [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:1`.
-  - Process: a NUL in an argument, in `workingDirectory` and in a variable, a relative entry of `PATH`, and an argument with quotes and backslashes that comes back whole on Windows.
-    A child on Windows inherits each inheritable handle that `nvs` itself got (`crates/nvs-runtime/src/child_start.rs:178`), and the module says so.
-    Under `exec = ["git"]` the program may set `PATH` or `GIT_SSH_COMMAND` (`crates/nvs-runtime/src/capability.rs:2193`), and only `LD_` and `DYLD_` are refused.
-  - HTTP: CR and LF in a header's name, in a URL, and in the file name and media type of a multipart part.
-  - Mail: a body with a lone dot on the SMTP wire. Each body is base64, so it is safe by reading.
-  - Response: `;`, CR and LF in a cookie's domain, and CR and LF in the name of a `Content-Disposition`.
-  - Logs: a field's key with a line feed through `Core\Log::write`, a hostile path in the access line, U+2028 in a record, a record of many lines to syslog as text, and the raw
-    panic text of `crates/nvs-host/src/worker.rs:1506`.
-  - The reader's guards for the safe paths include `a_header_value_carrying_a_line_ending_is_refused` (`http/transport.rs`), `a_header_value_cannot_carry_a_line_break_through` and
-    `an_address_is_refused_rather_than_repaired` (`mail/compose.rs`), `set_header_replaces_in_place_and_refuses_what_would_split_the_line` (`response.rs`),
-    `a_shell_target_is_refused_however_its_name_is_spelled` (`capability.rs`), `run_starts_its_child_in_cwd_with_only_the_env_it_was_given` (`process.rs`) and the two cases
-    `log-write-keeps-a-tainted-message-*`. Open each before its row.
+- [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:3155`.
+  The last session read the code of all five and found no hole. It wrote no test and ran nothing, and nobody doubted the reading. So write each test below, run it once by name, and then set its row to
+  `guarded` in `data/security-claims.json` with the new test and the guards named here. One commit per row.
+  - **`response.rs`:** extend `content_disposition_matches_the_workbook_s` (`:3518`) with a name that has CR, LF and NUL, each `_` in `filename` and percent-encoded in `filename*`. Add a test beside
+    `every_written_option_is_one_attribute_and_each_call_is_one_line` (`:2808`): `addCookie` throws and writes no line for a `path` and a `domain` with `;`, CR, LF or nothing in it (`attributable`, `:1842`).
+    Guards that exist: `set_header_replaces_in_place_and_refuses_what_would_split_the_line`, `redirect_declares_status_and_location_together_or_neither`,
+    `a_relative_destination_that_names_another_host_is_refused` and the case `a-response-add-cookie-names-both-sides-of-what-a-cookie-carries`, which covers the name and the value.
+  - **`http.rs`:** add CR and LF to the names of `a_programs_header_never_frames_the_request` (`http/transport.rs:5352`), and a URL with CR, LF or a space, which `parts` (`:3052`) must refuse. Beside
+    `a_multipart_form_checks_every_name_before_it_opens_a_file` (`http.rs:8315`), refuse a quote, CR and LF in a field name, a `filename` and a `contentType` of a part (`quotable`, `:4101`).
+    `part_bytes_holds_either_arm_as_the_same_octets_and_no_path` (`:8363`) shows how to build a part. Guard that exists: `a_header_value_carrying_a_line_ending_is_refused`.
+  - **`mail`:** no code in `transaction` (`mail/smtp.rs:840`) doubles a dot, because each body is base64. So the test is on `compose` (`mail/compose.rs`): a text, an HTML body and an attachment with a line
+    of one dot give a message where no line starts with a dot. The fake server `converse` (`mail/smtp.rs:1328`) ends its body at such a line and could show it on the wire. Guards that exist:
+    `a_header_value_cannot_carry_a_line_break_through`, `an_address_is_refused_rather_than_repaired`, `a_recipient_name_is_encoded_and_cannot_add_a_header` and the cases `mail-a-line-break-in-any-address-field-throws` and
+    `mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text`.
+  - **`process.rs`:** the child must be a test of this binary (`a_child_that_reports_its_folder_and_environment`, `:3159`). A new one can write its arguments after a `--` to its standard error, because the test
+    runner reads those as filters. Send it a quote, a backslash before a quote, a backslash at the end, a space, `%PATH%` and an empty text, and compare them. Then a NUL in an argument, in `workingDirectory`, and in the name and
+    the value of a variable starts nothing. `launch_refusal` (`crates/nvs-runtime/src/capability.rs`) refuses the last two, and `std` the first two, by memory of it.
+    For `PATH`, `on_path` (`crates/nvs-config/src/capability.rs:1398`) skips a folder with no root. A test cannot set `PATH`, so split off a function that takes the text of `PATH`.
+    Guards that exist: `run_starts_its_child_in_cwd_with_only_the_env_it_was_given`, `a_relative_cwd_a_bad_env_name_and_a_zero_timeout_throw`, `a_loader_variable_needs_a_grant_for_every_program`,
+    `a_shell_target_is_refused_however_its_name_is_spelled` and, for the handles, `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed` (`crates/nvs-cli/tests/run_command.rs:751`).
+    Settled: `GIT_SSH_COMMAND` and `PATH` under a grant for one program are that program's options, as `rule:core-classes/process-options` says. An inheritable handle beyond the standard three, which `nvs` got from
+    its own parent, still reaches a child on Windows. The module doc of `child_start.rs` states that limit.
+  - **`logfile.rs`:** three tests. A field's key with a line feed and CR through `nvs_core_log_write`, in both formats, is one line for its key (`write_released`, `crates/nvs-stdlib/src/log.rs:602`). An access line with a hostile path
+    is one line in JSON (`logged_naming`, `crates/nvs-server/src/trace.rs:1144`, has a fixed path today). A panic text of `kept_receiving` (`crates/nvs-host/src/worker.rs:1506`) goes raw to standard error. Write it with
+    `{:?}` of `nvs_runtime::server_text(panic.message())`, which escapes and cuts it. Guards that exist: `a_line_feed_in_a_record_never_starts_a_line` (`crates/nvs-render/src/plain.rs`),
+    `a_messages_control_bytes_arrive_substituted` (`json.rs` there), `every_control_byte_takes_its_row` (`text.rs` there) and the two cases `log-write-keeps-a-tainted-message-*`.
+    Judged by reading: U+2028 stays as it is, because a log is split at LF. A text record to syslog has several lines in one datagram, and each line after the first is indented and written by the renderer, so no value starts one.
 - [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
   `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
 - [ ] **What is left of TLS.** Start at `crates/nvs-db/src/pg.rs:1`. Read `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` there,
@@ -2629,6 +2643,11 @@ a CVSS 4.0 vector. Everything a reader reported here was read in the code and no
   sends a sampled `traceparent`. Then tick the stage's item of TLS and SSH.
 
 ### Backlog
+
+From stage 8, by the session, not run:
+
+- A search for `set_hook` found no panic hook in `nvs`, so the default one of Rust's std writes the raw panic text to standard error, where the log goes by default. A client's text in a panic could then
+  write a line there. No panic with such a text is known.
 
 From the search for the session cookie's cause, by one `Explore` that nobody doubted:
 
