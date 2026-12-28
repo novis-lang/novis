@@ -126,7 +126,7 @@ pub(crate) fn give_back(child: &std::process::Child) {
 
 #[cfg(all(test, unix))]
 mod tests {
-    use std::process::{Command, Stdio};
+    use std::process::Stdio;
 
     /// A server's process gets the hard limit, and on Linux a child it starts
     /// gets the old soft one back. The limit is the whole process's, so a copy
@@ -143,7 +143,7 @@ mod tests {
             assert_eq!(limit_of_a_child(), "256");
             return;
         }
-        let ended = Command::new("sh")
+        let ended = nvs_repo::spawn("sh", &[])
             .args(["-c", "ulimit -Sn 256 && exec \"$0\" \"$@\""])
             .arg(std::env::current_exe().expect("this test's path"))
             .args([
@@ -167,7 +167,7 @@ mod tests {
     fn limit_of_a_child() -> String {
         use std::io::Write as _;
 
-        let mut command = Command::new("sh");
+        let mut command = nvs_repo::spawn("sh", &[]);
         command
             .args(["-c", "read -r line; ulimit -Sn"])
             .stdin(Stdio::piped())

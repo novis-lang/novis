@@ -180,6 +180,32 @@ pub fn spawn(program: impl AsRef<OsStr>, reads: &[&str]) -> Command {
     Command::new(program)
 }
 
+/// The absolute path `target` as a path from the working directory: up to the root, and down
+/// again. It records nothing, because the caller names a folder of its own, such as a
+/// [`Scratch`]. On Windows `target` is on the drive of the working directory.
+///
+/// # Panics
+///
+/// If the process has no working directory.
+#[must_use]
+pub fn from_working_directory(target: &Path) -> PathBuf {
+    use std::path::Component;
+
+    let here = std::env::current_dir().expect("a test has a working directory");
+    let mut relative = PathBuf::new();
+    for part in here.components() {
+        if matches!(part, Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    for part in target.components() {
+        if let Component::Normal(name) = part {
+            relative.push(name);
+        }
+    }
+    relative
+}
+
 /// Links the folder `target` at `at`. On Windows a junction, which needs no right, is made
 /// where a symbolic link cannot be.
 ///

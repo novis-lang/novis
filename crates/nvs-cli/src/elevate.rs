@@ -647,8 +647,9 @@ mod tests {
     #[test]
     fn a_process_is_elevated_as_whoami_says() {
         let system = std::env::var_os("SystemRoot").expect("`SystemRoot`");
-        let run = std::process::Command::new(
+        let run = nvs_repo::spawn(
             std::path::PathBuf::from(system).join(r"System32\whoami.exe"),
+            &[],
         )
         .arg("/groups")
         .output()
@@ -664,7 +665,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_process_is_elevated_as_id_says() {
-        let run = std::process::Command::new("id")
+        let run = nvs_repo::spawn("id", &[])
             .arg("-u")
             .output()
             .expect("`id` runs");
@@ -717,14 +718,15 @@ mod tests {
     fn an_elevated_process_uses_the_terminal_of_the_process_that_started_it() {
         use std::io::{BufRead as _, BufReader};
         use std::os::windows::process::CommandExt as _;
-        use std::process::{Command, Stdio};
+        use std::process::Stdio;
 
         use windows_sys::Win32::System::Threading::{CREATE_NO_WINDOW, DETACHED_PROCESS};
 
         let (_, module) = module_path!().split_once("::").expect("a crate's name");
         let case = format!("{module}::the_processes_of_the_attach_case");
         let process = |role: &str, flags: u32| {
-            let mut command = Command::new(std::env::current_exe().expect("this test's binary"));
+            let this = std::env::current_exe().expect("this test's binary");
+            let mut command = nvs_repo::spawn(this, &[]);
             command
                 .args(["--exact", &case, "--nocapture"])
                 .env(ROLE, role)

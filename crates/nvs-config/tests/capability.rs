@@ -1796,19 +1796,7 @@ fn a_folder_of_path_with_no_root_gives_no_program() {
             .expect("the file is this test's own");
     }
 
-    // The same folder from the working directory: up to the root, and down again.
-    let here = std::env::current_dir().expect("a test has a working directory");
-    let mut relative = PathBuf::new();
-    for part in here.components() {
-        if matches!(part, Component::Normal(_)) {
-            relative.push("..");
-        }
-    }
-    for part in dir.components() {
-        if let Component::Normal(name) = part {
-            relative.push(name);
-        }
-    }
+    let relative = nvs_repo::from_working_directory(&dir);
     assert!(
         relative.join("tool.exe").is_file(),
         "{} does not name the folder, so the test proves nothing",

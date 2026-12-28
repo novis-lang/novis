@@ -136,8 +136,7 @@ fn a_file_that_is_not_a_valid_component_is_refused() {
 /// `libloading` is in the lock file for `clang-sys` alone, which only runs in a build.
 #[test]
 fn no_crate_loads_a_native_library_at_run_time() {
-    let root = nvs_repo::root();
-    let mut folders = vec![root.join("crates")];
+    let mut folders = vec![nvs_repo::path("crates")];
     let mut read = 0;
     let mut found = Vec::new();
     while let Some(folder) = folders.pop() {
@@ -165,7 +164,7 @@ fn no_crate_loads_a_native_library_at_run_time() {
     assert!(read > 500, "only {read} source files were read");
     assert!(found.is_empty(), "{}", found.join("\n"));
 
-    let lock = std::fs::read_to_string(root.join("Cargo.lock"))
+    let lock = std::fs::read_to_string(nvs_repo::path("Cargo.lock"))
         .expect("the lock file")
         .replace('\r', "");
     let users: Vec<&str> = lock
@@ -210,8 +209,8 @@ fn no_crate_changes_what_the_whole_process_shares_while_a_program_runs() {
             &[concat!("remove_", "var("), concat!("um", "ask(")],
         ),
     ];
-    let root = nvs_repo::root();
-    let mut folders = vec![root.join("crates")];
+    let crates = nvs_repo::path("crates");
+    let mut folders = vec![crates.clone()];
     let mut read = 0;
     let mut found = Vec::new();
     while let Some(folder) = folders.pop() {
@@ -226,11 +225,8 @@ fn no_crate_changes_what_the_whole_process_shares_while_a_program_runs() {
             }
             read += 1;
             let text = std::fs::read_to_string(&path).expect("a source file");
-            let name = path
-                .strip_prefix(&root)
-                .expect("a file of the tree")
-                .to_string_lossy()
-                .replace('\\', "/");
+            let inside = path.strip_prefix(&crates).expect("a file of the tree");
+            let name = format!("crates/{}", inside.to_string_lossy().replace('\\', "/"));
             let calls: Vec<&str> = CALLS
                 .iter()
                 .copied()

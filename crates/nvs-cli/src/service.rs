@@ -4535,7 +4535,7 @@ pub(crate) mod registration {
         #[cfg(test)]
         mod tests {
             use std::path::PathBuf;
-            use std::process::{Command, ExitCode};
+            use std::process::ExitCode;
             use std::time::Instant;
 
             use super::*;
@@ -4585,7 +4585,7 @@ pub(crate) mod registration {
             /// The entries `icacls` prints for `path`.
             fn entries(path: &Path) -> String {
                 let system = std::env::var_os("SystemRoot").expect("`SystemRoot`");
-                let run = Command::new(PathBuf::from(system).join(r"System32\icacls.exe"))
+                let run = nvs_repo::spawn(PathBuf::from(system).join(r"System32\icacls.exe"), &[])
                     .arg(path)
                     .output()
                     .expect("`icacls` runs");

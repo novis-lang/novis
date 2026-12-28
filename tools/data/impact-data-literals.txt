@@ -21,6 +21,10 @@ crates/nvs-cli/tests/code.rs  "../helpers.nvs"  --  `require` text in a fixture'
 crates/nvs-cli/tests/code.rs  "../lib/helpers.nvs"  --  `require` text in a fixture's source, replaced in a string to give the expected file, never opened
 crates/nvs-cli/tests/code.rs  "../{name}"  --  a move target outside a scratch project, which `nvs code move` is expected to refuse, never opened
 crates/nvs-cli/src/package/fetch.rs  "../escape.nvs"  --  an entry name in an archive built in memory, which unpacking is expected to refuse
+crates/nvs-cli/src/package/fetch.rs  "../out.nvs"  --  an entry name written into an archive in memory, which unpacking into a scratch folder is expected to refuse
+crates/nvs-cli/src/package/fetch.rs  "src/../../out.nvs"  --  an entry name written into an archive in memory, which unpacking into a scratch folder is expected to refuse
+crates/nvs-cli/src/package/fetch.rs  "..\\out.nvs"  --  an entry name written into an archive in memory, which unpacking into a scratch folder is expected to refuse
+crates/nvs-cli/tests/warm_start.rs  "../app.nvs"  --  the entry of a scratch project, opened from the project's own folder `sub`, so it stays in the scratch folder
 crates/nvs-cli/src/package/git.rs  "src/../../escaped.txt"  --  a tree entry name written into a scratch repository, which the git walk is expected to refuse
 crates/nvs-cli/src/package/pack.rs  "../a.txt"  --  a `files` line a pure function is expected to refuse, never opened
 crates/nvs-cli/tests/package_fetch.rs  "echo Core\\IO::readText('../data/../../../../secret.txt');"  --  Novis source written into a scratch package, whose read the compiler is expected to refuse
@@ -32,6 +36,10 @@ crates/nvs-diagnostics/src/paths.rs  "../../x"  --  a path a pure function norma
 crates/nvs-diagnostics/src/paths.rs  "../x"  --  a path a pure function normalizes lexically, never opened
 crates/nvs-stdlib/src/zip/write.rs  "a/../../x.txt"  --  an entry name `Core\Zip\Writer::add` is expected to refuse, never opened
 crates/nvs-types/src/paths.rs  ".."  --  a path segment under a scratch directory, which climbs back into that directory, and an equality test; never outside the scratch directory
+crates/nvs-config/src/capability.rs  ".."  --  a segment `without_climbs` writes back into a relative path as text, and equality tests
+crates/nvs-config/tests/capability.rs  "../../x"  --  an input and a result of `without_climbs`, which works on text
+crates/nvs-config/tests/capability.rs  "a/../../x"  --  an input of `without_climbs`, which works on text
+crates/nvs-config/tests/capability.rs  "../x"  --  a result of `without_climbs`, which works on text
 crates/nvs-config/tests/capability.rs  "../escape.txt"  --  judged against a grant of `.`, expected to be refused, never opened
 crates/nvs-config/tests/capability.rs  "../app-next-door/x.txt"  --  judged against a grant of `.`, expected to be refused, never opened
 crates/nvs-config/tests/mount.rs  "../secret/public/index.nvs"  --  a mount entry resolved over an in-memory file system, expected to be refused
@@ -55,8 +63,11 @@ crates/nvs-stdlib/src/io.rs  ".."  --  joined onto a scratch directory
 crates/nvs-stdlib/src/io.rs  "../outside.txt"  --  resolved against a scratch base, expected to be refused
 crates/nvs-stdlib/src/io.rs  "sub/../../outside.txt"  --  resolved against a scratch base, expected to be refused
 crates/nvs-stdlib/src/io.rs  "../within-more/a.txt"  --  resolved against a scratch base, expected to be refused
+crates/nvs-stdlib/src/io.rs  "../{outside}/../base/a.txt"  --  resolved against a scratch base, and stays inside the scratch folder
+crates/nvs-stdlib/src/file_transfer/ftp/tests.rs  "../a"  --  an item name of a remote listing, which `is_item_name` is expected to refuse, never opened
 crates/nvs-stdlib/src/mail/receive/uuencode/tests.rs  "../cat.txt"  --  a uuencoded file name in a message built in memory, repaired to its last segment, never opened
-crates/nvs-stdlib/src/path.rs  ".."  --  a component `Core\Path` normalises and joins as text
+crates/nvs-stdlib/src/path.rs  "../x/./y"  --  a path `Core\Path` resolves against a written base as text
+crates/nvs-stdlib/src/path.rs  "../a"  --  a path `Core\Path` resolves against a written base as text
 crates/nvs-stdlib/src/path.rs  "a/../.."  --  an input to `normalize`, which works on text
 crates/nvs-stdlib/src/path.rs  "../../a"  --  an input and a result of `normalize`, which works on text
 crates/nvs-stdlib/src/path.rs  "../../log/app.log"  --  a result of `relative_to`, which works on text
@@ -83,6 +94,9 @@ crates/nvs-test/src/case.rs  "../..\n"  --  a `--COPY--` line the parser is expe
 crates/nvs-test/src/case.rs  "../case.nvs\n"  --  a `--COPY--` line the parser is expected to refuse, never opened
 crates/nvs-test/src/case.rs  "../ca.crt\n"  --  a `--COPY--` line the parser is expected to refuse, never opened
 crates/nvs-stdlib/src/time.rs  "../../etc/passwd"  --  a time-zone name looked up in the zone database, expected to be refused
+crates/nvs-ext/src/wasi/files.rs  "../"  --  repeated into a guest's path that is too long, which is refused before it is split, never opened
+crates/nvs-runtime/src/capability.rs  "../secret.txt"  --  joined onto a granted scratch folder, expected to be refused
+crates/nvs-runtime/src/capability.rs  "../granted/../SECRET.txt"  --  joined onto a granted scratch folder, expected to be refused
 crates/nvs-ext/tests/files.rs  "../other/secret.txt"  --  a path a guest opens under a preopen in a scratch folder, expected to be refused
 crates/nvs-ext/tests/files.rs  "sub/../../other/secret.txt"  --  a path a guest opens under a preopen in a scratch folder, expected to be refused
 crates/nvs-ext/tests/files.rs  "../geo/cities.txt"  --  a path a guest opens under a preopen in a scratch folder, expected to be refused

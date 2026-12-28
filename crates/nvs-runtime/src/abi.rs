@@ -2177,7 +2177,8 @@ mod tests {
             };
             return;
         }
-        let ended = std::process::Command::new(std::env::current_exe().expect("this test's path"))
+        let this = std::env::current_exe().expect("this test's path");
+        let ended = nvs_repo::spawn(this, &[])
             .args([
                 "--exact",
                 "abi::tests::a_panic_after_the_take_ends_the_process",
