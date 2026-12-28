@@ -17088,6 +17088,15 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-ldap/src/conn.rs",
+      "path": "bytes that arrive with the agreement to start TLS are an error, before the handshake",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ldap/src/conn.rs::a_message_sent_with_the_agreement_to_start_tls_is_an_error"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-runtime/src/logfile.rs",
       "path": "a value adds no line to a log",
       "state": "unexamined"
@@ -17171,6 +17180,15 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+      "path": "bytes that arrive with the agreement to start TLS are an error, before the handshake",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_reply_sent_with_the_agreement_to_auth_tls_is_an_error"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "a `tlsMinimumVersion` with spaces around it is the floor of the handshake",
       "state": "guarded",
@@ -17183,6 +17201,15 @@
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "a value adds no line and no header to a request",
       "state": "unexamined"
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/imap/session.rs",
+      "path": "bytes that arrive with the agreement to start TLS are an error, before the handshake",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/imap/session/tests.rs::imap_a_line_sent_with_the_agreement_to_starttls_is_an_error"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17201,6 +17228,15 @@
       "at": "crates/nvs-stdlib/src/mail",
       "path": "a value adds no line and no header to a message",
       "state": "unexamined"
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/mail/smtp.rs",
+      "path": "bytes that arrive with the agreement to start TLS are an error, before the handshake",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/smtp.rs::a_reply_sent_with_the_agreement_to_starttls_is_an_error"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

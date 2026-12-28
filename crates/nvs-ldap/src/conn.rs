@@ -1425,6 +1425,27 @@ mod tests {
         (connection, server)
     }
 
+    /// Bytes that arrive with the agreement to StartTLS are not encrypted, so an attacker on the
+    /// network may have written them. The upgrade stops before the handshake. The agreement
+    /// alone lets it go on.
+    #[test]
+    fn a_message_sent_with_the_agreement_to_start_tls_is_an_error() {
+        use std::io::Write as _;
+        // An `ExtendedResponse` with the code 0, for the first request.
+        let agreed = b"\x30\x0c\x02\x01\x01\x78\x07\x0a\x01\x00\x04\x00\x04\x00";
+        // The same message, as the answer to the next request.
+        let next = b"\x30\x0c\x02\x01\x02\x78\x07\x0a\x01\x00\x04\x00\x04\x00";
+
+        let (mut connection, mut server) = open();
+        server.write_all(agreed).unwrap();
+        connection.start_tls().expect("the agreement alone");
+
+        let (mut connection, mut server) = open();
+        server.write_all(&[&agreed[..], next].concat()).unwrap();
+        let refused = connection.start_tls().expect_err("a message after it");
+        assert!(refused.to_string().contains("14 more byte(s)"), "{refused}");
+    }
+
     /// A message the request cannot afford is not sent, not even in part, so
     /// the connection is still settled.
     #[test]

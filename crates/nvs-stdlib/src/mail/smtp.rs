@@ -1199,6 +1199,8 @@ pub(crate) mod tests {
         pub(in crate::mail) answers: &'static [(&'static str, &'static str)],
         pub(in crate::mail) after_message: Option<&'static str>,
         pub(in crate::mail) lose_after_message: bool,
+        /// What it sends in one write with its agreement to `STARTTLS`, from its CR LF on.
+        pub(in crate::mail) injected: &'static str,
     }
 
     /// A self-signed certificate for `localhost`, the server's configuration that presents it, and
@@ -1374,7 +1376,7 @@ pub(crate) mod tests {
                         .collect::<Vec<_>>()
                         .join("\r\n")
                 } else if upper == "STARTTLS" {
-                    if say(&mut *wire, "220 go ahead").is_err() {
+                    if say(&mut *wire, &format!("220 go ahead{}", fake.injected)).is_err() {
                         break;
                     }
                     match secure(socket) {
@@ -1921,6 +1923,31 @@ pub(crate) mod tests {
             !seen.iter().any(|line| line.starts_with("MAIL")),
             "{seen:?}"
         );
+    }
+
+    /// Bytes that arrive with the agreement to `STARTTLS` are not encrypted, so an attacker on the
+    /// network may have written them. The send stops before the handshake.
+    // covers: Core\Mail::send
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn a_reply_sent_with_the_agreement_to_starttls_is_an_error() {
+        let (certificate, _dir, _ca) = localhost();
+        let (address, server) = serve(Fake {
+            starttls: true,
+            certificate: Some(certificate),
+            injected: "\r\n250 injected",
+            ..Fake::default()
+        });
+        let endpoint = block(Tls::StartTls);
+        let Err(fault) = send_to(address, &endpoint, "noreply@example.com", &ada(), MESSAGE) else {
+            panic!("a reply from before the handshake was accepted");
+        };
+        assert!(format!("{fault:?}").contains("more byte(s)"), "{fault:?}");
+        let seen = server.join().expect("the server");
+        assert_eq!(seen.last().map(String::as_str), Some("STARTTLS"));
     }
 
     /// A `tls_ca_file` makes the block trust the certificate it names. It replaces the built-in

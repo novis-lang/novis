@@ -43,6 +43,8 @@ struct Fake {
     message: &'static str,
     /// The UIDs, as written, that `UID STORE`, `UID MOVE` and `UID EXPUNGE` find no message for.
     missing: &'static [&'static str],
+    /// What it sends in one write with its agreement to `STARTTLS`, from its CR LF on.
+    injected: &'static str,
 }
 
 /// What the fake read: each command, with its literals written in place of their `{n}`.
@@ -186,7 +188,7 @@ fn converse(fake: &Fake, socket: &std::net::TcpStream, heard: &mut Heard) {
             words.extend(fake.capabilities);
             reply.push(format!("* CAPABILITY {}", words.join(" ")));
         } else if upper == "STARTTLS" {
-            if say(&mut *wire, &format!("{tag} OK begin TLS")).is_err() {
+            if say(&mut *wire, &format!("{tag} OK begin TLS{}", fake.injected)).is_err() {
                 return;
             }
             match secure(socket) {
@@ -412,6 +414,29 @@ fn imap_starttls_is_required_and_verified() {
     assert!(said(&fault).contains("tls_ca_file"), "{}", said(&fault));
     let heard = thread.join().expect("the fake server");
     assert!(heard.find("LOGIN").is_none(), "{:?}", heard.commands);
+}
+
+/// Bytes that arrive with the agreement to `STARTTLS` are not encrypted, so an attacker on the
+/// network may have written them. The sign-in stops before the handshake.
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn imap_a_line_sent_with_the_agreement_to_starttls_is_an_error() {
+    let (certificate, _dir, _ca) = localhost();
+    let (address, thread) = serve(Fake {
+        starttls: true,
+        certificate: Some(certificate),
+        injected: "\r\n* CAPABILITY IMAP4rev1 AUTH=PLAIN",
+        ..Fake::default()
+    });
+    let Err(fault) = open(address, &server(Tls::StartTls), &password()) else {
+        panic!("a line from before the handshake was accepted");
+    };
+    assert!(said(&fault).contains("more byte(s)"), "{}", said(&fault));
+    let heard = thread.join().expect("the fake server");
+    assert_eq!(heard.commands, ["N1 CAPABILITY", "N2 STARTTLS"]);
 }
 
 /// `PLAIN` sends an empty authorization identity, the user and the password, at once with
