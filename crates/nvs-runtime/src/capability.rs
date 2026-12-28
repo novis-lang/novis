@@ -2367,7 +2367,8 @@ pub fn io_failure(member: &str, path: &Path, err: &std::io::Error) -> Fault {
 /// is the member's choice.
 ///
 /// **Read-only.** Nothing in this runtime writes the environment after start, which is what makes
-/// an unsynchronised read from a core thread sound. **What it spends:** one grant check per read.
+/// an unsynchronised read from a core thread sound. **What it spends:** one grant check and one ask
+/// of the memory limit per read, because a program may pass a name of any length.
 ///
 /// Under `#[Test(env:)]` the test's variables are read first, and the process environment only
 /// for a name they do not set ([`Ctx::test_env`], `rule:testing/test-attribute`). The grant is
@@ -2375,7 +2376,7 @@ pub fn io_failure(member: &str, path: &Path, err: &std::io::Error) -> Fault {
 ///
 /// # Errors
 ///
-/// [`require`]'s `RuntimeError` where `env` is not granted.
+/// [`require`]'s `RuntimeError` where `env` is not granted, and the memory limit's `FATAL`.
 pub fn env_var(ctx: &Ctx, name: &str, member: &str) -> Result<Option<OsString>, Fault> {
     require(ctx, Cap::Env, Scope::Unscoped, member)?;
     if let Some(vars) = ctx.test_env()
@@ -2383,6 +2384,10 @@ pub fn env_var(ctx: &Ctx, name: &str, member: &str) -> Result<Option<OsString>, 
     {
         return Ok(Some(OsString::from(value)));
     }
+    /// How often `std` has each byte of the name in memory at most. On Windows it is a list of
+    /// 16-bit units that grows by doubling, and the old block is there beside the new one.
+    const COPIES: usize = if cfg!(windows) { 6 } else { 2 };
+    crate::affordable(name.len().checked_mul(COPIES), member)?;
     Ok(std::env::var_os(name))
 }
 

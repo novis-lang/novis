@@ -14842,6 +14842,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/env.rs",
+      "path": "the system's copy of an environment variable's name is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/env.rs::a_name_of_any_length_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/file_transfer/directory.rs",
       "path": "the items of a listing of a `directory` block are counted against the memory limit",
       "state": "guarded",

@@ -700,6 +700,23 @@ mod tests {
         nvs_runtime::capability::env_var(&granted(), name, "test").expect("`env` is granted")
     }
 
+    /// The system takes a name in a form of its own, and that copy asks the memory limit first.
+    // covers: Core\Env::get, Core\Env::secret
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_name_of_any_length_stops_at_the_memory_limit() {
+        let config = Arc::new(nvs_config::Snapshot::default());
+        let name = nvs_runtime::OwnedValue::text(&"a".repeat(1 << 20));
+        for helper in [nvs_core_env_get::HELPER, nvs_core_env_secret::HELPER] {
+            let past =
+                crate::tests::limit::most_past_the_limit_under(&config, helper, &[name.get()]);
+            assert!(past <= 64 << 10, "{past} bytes past the limit");
+        }
+        let mut ctx = granted();
+        let absent = call(nvs_core_env_get::HELPER, &mut ctx, &[name.get()]);
+        assert!(absent.is_ok_and(|value| value.tag() == Some(nvs_runtime::Tag::Null)));
+    }
+
     /// `Core\Env::all`'s answer, in the order the member reported it.
     fn all(ctx: &mut Ctx) -> Vec<(String, String)> {
         let answered = call(nvs_core_env_all::HELPER, ctx, &[]).expect("`all` refuses nothing");
