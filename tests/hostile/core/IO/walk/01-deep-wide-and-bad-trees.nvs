@@ -103,6 +103,7 @@ Core\IO::removeDirectory($wide);
 echo 'step 4: done', "\n";
 
 // 5. Paths that are not a folder. Each must throw an `IOError`.
+// The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $plain = Core\Path::join($dir, 'file.txt');
 Core\IO::write($plain, 'x');
 array<string> $bad = [
@@ -118,6 +119,7 @@ foreach ($bad as string $badPath) {
         }
         throw new LogicError('a path that is not a folder was walked');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty path must throw a `RuntimeError`. `walk` needs an absolute path, and `''` is not one.

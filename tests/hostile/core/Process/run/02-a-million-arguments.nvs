@@ -1,0 +1,18 @@
+<?nvs
+// Attack: a program starts another program with one million arguments. The copies of the arguments
+// need more memory than the program may use, so the program should stop at its memory limit.
+// hostile: ends-early 2 FATAL
+
+// 1. Lowers the memory limit to `32M`.
+echo 'limit lowered: ', Core\Config::set('limits.memory', '32M') ? 'yes' : 'no', "\n";
+
+// 2. Passes one million short arguments. No program is started.
+echo "step 2\n";
+array<string> $many = [];
+int $i = 0;
+while ($i < 1000000) {
+    $many[] = 'xx';
+    $i = $i + 1;
+}
+Core\Process::run('/bin/echo', $many);
+echo "the program was started\n";

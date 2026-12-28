@@ -43,7 +43,7 @@ try {
 echo 'step 3: done', "\n";
 
 // 4. Paths that are not a readable file: a folder, a missing file, a null byte and a very
-// long name. Each must throw an `IOError`.
+// long name. Each must throw an error.
 array<string> $bad = [
     $dir,
     Core\Path::join($dir, 'missing.txt'),
@@ -55,6 +55,7 @@ foreach ($bad as string $badPath) {
         Core\IO::read($badPath);
         throw new LogicError('a path that is not a file was read');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

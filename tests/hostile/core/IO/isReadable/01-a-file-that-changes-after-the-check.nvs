@@ -34,6 +34,7 @@ try {
 echo 'step 2: done', "\n";
 
 // 3. Names that cannot be read. Each must return `false` or throw an `IOError`.
+// The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $plain = Core\Path::join($dir, 'plain.txt');
 Core\IO::write($plain, 'x');
 array<string> $bad = [
@@ -47,6 +48,7 @@ foreach ($bad as string $badPath) {
             throw new LogicError('a path that cannot be read was readable');
         }
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

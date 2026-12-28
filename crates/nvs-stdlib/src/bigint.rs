@@ -1137,6 +1137,16 @@ fn parsed(pieces: &Pieces<'_>, text: &str, radix: u32) -> Result<Option<BigInt>,
     Ok(magnitude.map(|magnitude| BigInt::from_biguint(sign, magnitude)))
 }
 
+/// Whether `text` is an optional sign and then one or more digits of `radix`, which is all
+/// `Core\BigInt::parse` accepts. It stops at the first byte that is no digit and allocates nothing.
+fn is_spelled(text: &str, radix: u32) -> bool {
+    let digits = match text.as_bytes() {
+        [b'-' | b'+', rest @ ..] => rest,
+        all => all,
+    };
+    !digits.is_empty() && digits.iter().all(|&byte| char::from(byte).is_digit(radix))
+}
+
 /// The number `values` spells, most significant digit first, by divide and
 /// conquer: the low part is `LEAF_DIGITS << k` digits, at least half of the
 /// whole, and the high part is multiplied by `radix` to that length and added.
@@ -1799,6 +1809,17 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_bigint_parse(ctx, args: [2]) {
         let text = text_of(&args[0], "parse")?;
         let radix = radix(&args[1], "parse")?;
+        // Before any ask: text that is no number costs one read of it and is an error the program
+        // can catch, however long it is.
+        if !is_spelled(text, radix) {
+            return Err(Fault::thrown_as(
+                ThrownClass::Parse,
+                format!(
+                    "Core\\BigInt::parse(): `{}` is not an integer in radix {radix}",
+                    nvs_runtime::quoted(text)
+                ),
+            ));
+        }
         let digits = u64::try_from(text.len()).unwrap_or(u64::MAX);
         let bytes = digits.saturating_mul(u64::from(radix.ilog2() + 1)) / 8;
         // One byte per digit, the number, and the powers and products of a radix that needs them.
@@ -1809,22 +1830,10 @@ nvs_runtime::nvs_helper! {
         }
         nvs_runtime::affordable(usize::try_from(working).ok(), NAME)?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::parse()");
-        let value = if text.as_bytes().contains(&b'_') {
-            None
-        } else {
-            parsed(&pieces, text, radix)?
-        };
-        value
-            .ok_or_else(|| {
-                Fault::thrown_as(
-                    ThrownClass::Parse,
-                    format!(
-                        "Core\\BigInt::parse(): `{}` is not an integer in radix {radix}",
-                        nvs_runtime::quoted(text)
-                    ),
-                )
-            })
-            .and_then(|value| built(&value))
+        let value = parsed(&pieces, text, radix)?.ok_or_else(|| {
+            Fault::fatal("Core\\BigInt::parse() found no number in text that is one")
+        })?;
+        built(&value)
     }
 }
 
@@ -4646,6 +4655,34 @@ mod tests {
             )
             .expect_err("one base outside either end is refused");
         }
+    }
+
+    /// Text that is no number is a `ParseError` also where the request has no room to read a
+    /// number of that length, so a program can catch it. A number of that length is the `FATAL`.
+    // covers: Core\BigInt::parse
+    #[test]
+    fn long_text_that_is_no_number_is_judged_before_the_memory_limit() {
+        let long = |digit: &str| {
+            let mut ctx = Ctx::buffered();
+            let text = text(&digit.repeat(600_000));
+            ctx.set_memory_limit(1 << 20);
+            let refused = call(
+                nvs_core_bigint_parse::HELPER,
+                &mut ctx,
+                &[text, Value::uint(10)],
+            )
+            .expect_err("neither text is read");
+            let said = ctx.take_pending().expect("a refusal has a message");
+            (refused, said.into_owned())
+        };
+        let (status, letters) = long("a");
+        assert_eq!(status, nvs_runtime::THROWN);
+        assert!(
+            letters.contains("is not an integer in radix 10"),
+            "{letters}"
+        );
+        let (status, digits) = long("7");
+        assert_eq!(status, nvs_runtime::FATAL, "{digits}");
     }
 
     /// [`parsed`] reads long text by halves, and every split must agree with

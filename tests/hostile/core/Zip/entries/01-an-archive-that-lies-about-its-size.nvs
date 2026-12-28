@@ -6,9 +6,9 @@
 
 class Archive
 {
-    // One entry in the list at the end of a zip archive.
-    // Only the list is written, because `entries` reads nothing else.
-    public static function record(bytes $name): bytes
+    // One entry in the list at the end of a zip archive. `entries` reads only this list.
+    // `$start` is the place in the archive where the content of the entry starts.
+    public static function record(bytes $name, uint $start = 0): bytes
     {
         return Core\Bytes::pack(
             'VvvvvvvVVVvvvvvVVa',
@@ -28,7 +28,7 @@ class Archive
             0,
             0,
             0,
-            0,
+            $start,
             $name,
         );
     }
@@ -42,11 +42,11 @@ class Archive
 }
 
 // 1. An archive with 100,000 entries, each with a different name, in zip64
-// format. The list should come back quickly with all 100000 names.
+// format. No two entries overlap. The list should come back quickly with all 100000 names.
 array<bytes> $records = [];
 uint $i = 0;
 while ($i < 100000) {
-    $records[] = Archive::record(Core\Encoding::toHex(Core\Bytes::pack('V', $i)) as bytes);
+    $records[] = Archive::record(Core\Encoding::toHex(Core\Bytes::pack('V', $i)) as bytes, $i * 38);
     $i = $i + 1;
 }
 bytes $list = Core\Bytes::join($records);

@@ -14,13 +14,14 @@ string $deep = Core\Path::join($dir, Core\Str::repeat('a/../', 100) . 'target.tx
 if (Core\IO::canonicalize($deep) != $expected) {
     throw new LogicError('a path with many `..` parts resolved somewhere else');
 }
-// The same path with 50000 of them is longer than some systems allow. It resolves to the file or throws an `IOError`.
+// The same path with 50000 of them is over the limit for a path. It must throw a `RuntimeError`.
 try {
     string $deeper = Core\Path::join($dir, Core\Str::repeat('a/../', 50000) . 'target.txt');
     if (Core\IO::canonicalize($deeper) != $expected) {
         throw new LogicError('a very long path resolved somewhere else');
     }
-} catch (IOError $tooLong) {
+    throw new LogicError('a path over the limit was resolved');
+} catch (RuntimeError $pathOverTheLimit) {
 }
 echo 'step 1: done', "\n";
 
@@ -58,6 +59,7 @@ foreach ($bad as string $badPath) {
         Core\IO::canonicalize($badPath);
         throw new LogicError('a path with nothing at it was resolved');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

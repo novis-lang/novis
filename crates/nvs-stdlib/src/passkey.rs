@@ -1035,10 +1035,18 @@ fn attested<'a>(auth: &AuthData<'a>) -> Result<Attested<'a>, String> {
 /// authenticator chose.
 ///
 /// The octets are read here to [`CBOR_DEPTH`] and not by `CoseKey::from_slice`, whose reader goes
-/// 256 levels deep. `Credential::of` passes octets that no registration has read.
+/// 256 levels deep. `Credential::of` passes octets that no registration has read, so the bound of a
+/// registration's response, [`MAX_RESPONSE`], is asked of them first. A longer value is then an error
+/// the program can catch, and not the end of the request at its memory limit.
 fn key_point(cose: &[u8]) -> Result<(Algorithm, Vec<u8>), String> {
     const NOT_ONE: &str = "the public key is not a COSE key.";
     let not_one = || NOT_ONE.to_owned();
+    if cose.len() > MAX_RESPONSE {
+        return Err(format!(
+            "the public key is {} bytes. It can have at most {MAX_RESPONSE} bytes.",
+            cose.len()
+        ));
+    }
     let mut reader = cose;
     let value = read_cbor(&mut reader, NOT_ONE)?;
     if !reader.is_empty() {
@@ -1783,10 +1791,11 @@ mod tests {
             assert!(sent.len() <= MAX_RESPONSE, "{} bytes", sent.len());
         }
 
-        // A list of 3 Mi zeros, where one byte is one value.
+        // The longest key that is read: a list of zeros, where one byte is one value.
+        let zeros = MAX_RESPONSE - 5;
         let mut key = vec![0x9a];
-        key.extend_from_slice(&(3_u32 << 20).to_be_bytes());
-        key.resize(key.len() + (3 << 20), 0);
+        key.extend_from_slice(&u32::try_from(zeros).expect("a short list").to_be_bytes());
+        key.resize(MAX_RESPONSE, 0);
         let (short, key, sent) = (bytes(&id), bytes(&key), Value::text(&dense));
         let register = |sent: &str| {
             most_past_the_limit_in(|_| {
@@ -1819,6 +1828,33 @@ mod tests {
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// A stored key past [`MAX_RESPONSE`] is an error the program can catch, and its length alone
+    /// decides that: the request here has no room to read a key of this size.
+    // covers: Core\Passkey\Credential::of
+    #[test]
+    fn a_stored_key_past_the_bound_is_a_catchable_error() {
+        let bytes = |octets: &[u8]| Value::bytes(NvsStr::new(octets));
+        let (id, key) = (bytes(&[3_u8; 20]), bytes(&vec![0_u8; MAX_RESPONSE + 1]));
+        let mut ctx = Ctx::buffered();
+        ctx.set_memory_limit(1 << 20);
+        let refused = nvs_runtime::call(
+            nvs_core_passkey_credential_of::HELPER,
+            &mut ctx,
+            &[id, key, Value::int(1), Value::int(0)],
+        )
+        .expect_err("the key is too long");
+        assert_eq!(refused, nvs_runtime::THROWN);
+        for value in [id, key] {
+            #[expect(
+                unsafe_code,
+                reason = "this test made the value and has its one reference"
+            )]
+            drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
+        }
+        let said = ctx.take_pending().expect("a refusal has a message");
+        assert!(said.contains("at most 65536 bytes"), "{said}");
     }
 
     /// Every reader of a response recurses, and the client chooses the depth. Each one runs here
@@ -1884,7 +1920,7 @@ mod tests {
         assert_eq!(read(nested_key(&key, CBOR_DEPTH)), Ok(Algorithm::Ed25519));
         assert_eq!(read(nested_key(&key, CBOR_DEPTH + 1)), refused);
         assert_eq!(read(nested_key(&key, 256)), refused);
-        assert_eq!(read(vec![0x81; 100_000]), refused);
+        assert_eq!(read(vec![0x81; MAX_RESPONSE]), refused);
 
         let mut longer = key;
         longer.push(0);

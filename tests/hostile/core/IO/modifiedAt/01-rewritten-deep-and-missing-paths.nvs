@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a program asks for the time of a file that changes many times, and of paths with no file.
-// `modifiedAt` must return a time or throw an `IOError`, and must not crash.
+// `modifiedAt` must return a time or throw an error, and must not crash.
 // hostile: timeout-ms 30000
 
 string $dir = Core\IO::createTemporaryDirectory();
@@ -40,6 +40,7 @@ try {
 echo 'step 3: done', "\n";
 
 // 4. Names with no file at them. Each must throw an `IOError`.
+// The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $file = Core\Path::join($dir, 'plain.txt');
 Core\IO::write($file, 'x');
 array<string> $bad = [
@@ -53,6 +54,7 @@ foreach ($bad as string $badPath) {
         Core\IO::modifiedAt($badPath);
         throw new LogicError('a path with no file had a time');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

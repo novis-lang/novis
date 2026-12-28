@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a program lists a folder with thousands of files, a folder whose files change between
-// calls, and paths that name no folder. `list` must return every name or throw an `IOError`.
+// calls, and paths that name no folder. `list` must return every name or throw an error.
 // hostile: timeout-ms 60000
 
 string $dir = Core\Path::join(Core\IO::createTemporaryDirectory(), 'attack');
@@ -39,6 +39,7 @@ foreach (Core\IO::list($many) as string $name) {
 echo 'step 3: done', "\n";
 
 // 4. Paths that are not a folder. Each must throw an `IOError`.
+// The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $file = Core\Path::join($dir, 'file.txt');
 Core\IO::write($file, 'x');
 array<string> $bad = [
@@ -53,6 +54,7 @@ foreach ($bad as string $badPath) {
         Core\IO::list($badPath);
         throw new LogicError('a path that is not a folder was listed');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

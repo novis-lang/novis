@@ -45,10 +45,10 @@ echo Attack::attempt("C:\\Windows\\System32\\cmd.exe\u{0}.bat", []), "\n";
 // 3. One argument of 4 MiB. Linux accepts at most 128 KiB, Windows at most 32 KiB.
 echo Attack::say([Core\Str::repeat('x', 4194304)]), "\n";
 
-// 4. One million short arguments, more than any system accepts in total.
+// 4. 300000 short arguments, more than any system accepts in total.
 array<string> $many = [];
 int $i = 0;
-while ($i < 1000000) {
+while ($i < 300000) {
     $many[] = 'xx';
     $i = $i + 1;
 }

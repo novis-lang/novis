@@ -1,17 +1,18 @@
 <?nvs
 // Attack: a program writes names a folder cannot take, and replaces a file with a folder after `isWritable` returned `true`.
-// Each write must throw an `IOError`, and nothing may crash.
+// Each write must throw an error, and nothing may crash.
 
 string $dir = Core\IO::createTemporaryDirectory();
 
-// 1. The folder is writable, but a name of 100000 characters is too long. The write must throw an `IOError`.
+// 1. The folder is writable, but a name of 100000 characters is over the limit for a path.
+// The write must throw a `RuntimeError`.
 if (!Core\IO::isWritable($dir)) {
     throw new LogicError('a new folder was not writable');
 }
 try {
     Core\IO::write(Core\Path::join($dir, Core\Str::repeat('n', 100000)), 'x');
     throw new LogicError('a name that is too long was written');
-} catch (IOError $tooLong) {
+} catch (RuntimeError $tooLong) {
 }
 echo 'step 1: done', "\n";
 
@@ -31,6 +32,7 @@ try {
 echo 'step 2: done', "\n";
 
 // 3. Names that cannot be written. Each must return `false` or throw an `IOError`.
+// The very long name is over the limit for a path, so it throws a `RuntimeError`.
 string $plain = Core\Path::join($dir, 'plain.txt');
 Core\IO::write($plain, 'x');
 array<string> $bad = [
@@ -45,6 +47,7 @@ foreach ($bad as string $badPath) {
             throw new LogicError('a path that cannot be written was writable');
         }
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 // An empty name is not an absolute path, so it throws a `RuntimeError`.

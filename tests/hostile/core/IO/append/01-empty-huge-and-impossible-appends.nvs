@@ -51,6 +51,7 @@ foreach ($bad as string $badPath) {
         Core\IO::append($badPath, 'text');
         throw new LogicError('an append to an impossible path succeeded');
     } catch (IOError $refused) {
+    } catch (RuntimeError $overTheLimit) {
     }
 }
 if (Core\IO::exists(Core\Path::join($dir, 'no-such-dir'))) {
