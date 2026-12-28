@@ -2337,16 +2337,20 @@ From the session of the three copies of `nvs-stdlib`:
   - `Core\Zip\Writer::add` compressed the whole chunk before it wrote any of it, 5.4 MB past the limit. It takes 64 KiB at a time now, and polls the deadline after each piece.
 - Green by name on Windows, on the last code: `the_copy_of_a_large_chunk_stops_at_the_memory_limit` and `a_writer_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `byte_source.rs`, `compress.rs` and `zip/write.rs`. None is known to be red.
 
+**What the session of the CSRF token left** (64f9b5c3cb):
+
+- **A CSRF token and its session were copied with no ask.** `Core\Csrf::verify` decoded a visitor's token of any length, and `Core\Csrf::issue` asked for one of its four copies. A token of 3 MB went 3.5 MB past the limit. The test was red without the fix, in all three of its calls. Fixed in 64f9b5c3cb.
+  - `Key::verify` (`crates/nvs-runtime/src/csrf.rs`) returns `false` before any copy where the token's length is not the one of a token for the session. The server's own check has it too. `Key::verify_room` is the ask of the member.
+- Green by name on Windows: `a_long_token_and_a_long_session_stop_at_the_memory_limit`, the 3 tests of `csrf` in `nvs-runtime`, and the 13 of `route::tests` in `nvs-server`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `csrf.rs` in `nvs-stdlib`, and the attacks and examples of `Core\Csrf`. None is known to be red.
+- The help text of `Core\Csrf::verify` changed one sentence about the time of the comparison.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **A CSRF token and its session were copied with no ask.** `Core\Csrf::verify` decoded a visitor's token of any length, and `Core\Csrf::issue` asked for one of its four copies. A token of 3 MB went 3.5 MB past the limit. The test was red without the fix, in all three of its calls. Fixed in 64f9b5c3cb.
-  - `Key::verify` (`crates/nvs-runtime/src/csrf.rs`) returns `false` before any copy where the token's length is not the one of a token for the session. The server's own check has it too. `Key::verify_room` is the ask of the member.
-- Green by name on Windows: `a_long_token_and_a_long_session_stop_at_the_memory_limit`, the 3 tests of `csrf` in `nvs-runtime`, and the 13 of `route::tests` in `nvs-server`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `csrf.rs` in `nvs-stdlib`, and the attacks and examples of `Core\Csrf`. None is known to be red.
-- The help text of `Core\Csrf::verify` changed one sentence about the time of the comparison.
+- **The search for the cause of the CSRF hole is done, and it found no hole.** The last session read code alone. It changed no code, and it ran no build and no test. The last fix is 64f9b5c3cb, and what ran for it is in § *The record for the full gate*.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2366,18 +2370,18 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the copies that the search for the cause of the CSRF hole named, from `crates/nvs-stdlib/src/passkey.rs:869`. It is the first item. Then the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
+**Take first:** what is left of the search for the causes of the fixes of `room_in` and `Trusted::token`, the second item: `ChunkWriter` (`crates/nvs-runtime/src/budget.rs:2359`) with its callers in `json.rs`, and then `test.rs`. Then the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
 
-- [ ] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. Start at `crates/nvs-stdlib/src/passkey.rs:869`.
-  - One `Explore` listed the sites of both crates. None of these is run, so none is a hole yet:
-    - `decoded` (`passkey.rs:869`) decodes each base64url field of a client's response with no ask. `read_json` asked for the tree alone. The challenge in `client_data` is decoded in the same way, before its length is compared.
-    - `recipients` (`mail/receive/classify.rs:620`) decodes the whole body of a delivery report with no ask. Whether `decode` borrows a UTF-8 body was not checked.
-    - `mail/capture.rs:114` encodes each attachment as base64 for the debug spool, and copies the message's texts. The ask in front of it was not looked for.
-    - `sealed_into` (`session.rs:1995`) seals and then copies. Whether its asks count both was not checked.
-  - The report says that `NvsStr::new` asks nothing, and it names `encoding.rs` for that. `### Next` says elsewhere that `NvsStr::new` asks in `build`. The session saw that it calls `build`, and did not read `build` again. So the sites of `encoding.rs` are no suspects unless that is wrong.
-  - Settled: `MAX_TEXT_BYTES` bounds the folder name of `utf7::encode`, and `Body::bytes` runs in the debug viewer alone.
-  - Not opened by it: `mail/parts.rs`, `tnef.rs`, `outlook/rtf.rs`, `http/transport.rs` and the decoders of `vendor/mail-parser`.
-- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-stdlib/src/test.rs:5686`.
+- [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
+  - The four suspects are safe:
+    - `decoded` and `client_data` (`passkey.rs`): the three members that read a response throw past `MAX_RESPONSE`, 64 KiB, before they decode.
+    - `recipients` (`mail/receive/classify.rs`): the UTF-8 decoder of `vendor/mail-parser` borrows a valid body, and asks through `growth::text_of` for an invalid one. `parse` sets that ask with `growth::with`, and no other code calls the parser. `the_headers_and_the_report_of_a_mail_stop_at_the_memory_limit` has the case.
+    - `spool` (`mail/capture.rs`) asks for the base64 and for each text before `line` copies them.
+    - `sealed_into` (`session.rs`): the seal asks for its buffer. The asks of `NvsStr::new`, `nvs_runtime::encode` and `write` behind it are taken from the docs and earlier sessions, and were not read again.
+  - A text search listed the decodes, the encodes and the lossy copies of both crates outside tests. Read at the code, and each asks first or has a bound: `signature.rs`, `signed_cookie.rs`, `jwt.rs`, `jwe.rs`, `webpush.rs` (8 KiB), the job ids of `queue.rs`, `decode_capture` of `uri.rs`, `percent_decoded` of `markdown.rs`, `metrics.rs`, `db/schema.rs`, the listing of `sftp.rs`, the decoder of `xml.rs`, `lowered_name` of `http.rs` and `read_answer` of `terminal.rs`. `KeySet::read` stops at 1 MiB and asks for the decoded members too, and so does `PublicKey::read` for a JWK.
+  - Seen as one line alone: the sites of `encoding.rs`, `cldr.rs`, `regex.rs`, `mail/dkim.rs`, `mail/parts.rs`, `mail/shared.rs`, `http/transport.rs`, `cache.rs`, and most of those of `nvs-runtime`. The search named no site in `tnef.rs` and `outlook/rtf.rs`. The other charset decoders of `vendor/mail-parser` were not read.
+- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-runtime/src/budget.rs:2359`, and then at `crates/nvs-stdlib/src/test.rs:5686`.
+  - The last session listed the growth sites of `test.rs` from line 5000 on as one line each, and read none of them. `ChunkWriter` was located and not read.
   - The cause is an ask, then a program's code, and then the growth. The callers of `drain`, `for_each` and `pull` of `sequence.rs` are read by the last session, and nobody doubted it: `Core\Arr::from`, `stream_to_disk` of `io.rs`, `json/pieces.rs` and `next_chunk` of `byte_source.rs`. Each asks right before its growth, or keeps one element.
   - The calls of `call_callable` and `call_method` in `nvs-stdlib` were listed by a text search. Read at the call by the last session, and nobody doubted it: `sort`, `reduce` and the comparators of `set_member` in `arr.rs`, the order of `heap.rs`, and `out.rs`. Each makes its block before the callback or asks after it. Read by the last session and safe, with no second reader: `arr.rs` 2654, 2736, 5513 and 5877, `cache.rs:2060`, `db/transaction.rs:463` and `socket.rs:866`. The stack of `json.rs` has a bound of levels. Not read for it: the growth of `ChunkWriter`, which the sink of `json.rs` writes to, and `test.rs`, except `assertCompletes`, a double's call and the start of `assertThrows`.
   - `TakesTheRest` (`crates/nvs-stdlib/src/markdown/tests.rs`) is the shape of a test: a callback takes the free memory in the call just before the list grows.
