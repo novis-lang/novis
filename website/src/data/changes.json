@@ -63,7 +63,7 @@
       "features": [
         "Core\\Jwt::verify"
       ],
-      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token whose header has the field `crit` throws too. That field names extensions of the token format, and Novis supports none."
+      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token throws too when its header has the field `crit`, which names extensions of the token format."
     },
     {
       "kind": "changed",
@@ -104,7 +104,7 @@
       "features": [
         "directive:session"
       ],
-      "text": "The session cookie is now named `__Host-nvsid` over HTTPS when `[session] cookie` is not written. A browser accepts such a name only from the host itself. Before, another subdomain could set this cookie to a session that its owner had opened. The visitor's data was then saved in that session.",
+      "text": "The session cookie is now named `__Host-nvsid` over HTTPS when `[session] cookie` is not written. A browser accepts such a name only from the host itself. Before, another subdomain could set this cookie, and the visitor's data was then saved in a session that the attacker knew.",
       "instead": "After the update, visitors over HTTPS get a new session, so your users log in again one time. To keep the old sessions, write `cookie = \"nvsid\"` under `[session]`. Write it too if other code reads the cookie `nvsid`."
     },
     {
@@ -238,7 +238,7 @@
       "features": [
         "lang:types/callable-classes-object-shapes"
       ],
-      "text": "The compiler now reports the error `E1037` for a value whose type has more than 10,000 parts or 128 levels. Before, a short program could keep the compiler busy without end. An example is an anonymous object that contains another one two times, with many such levels. Comparing two deeply nested object types is also fast now."
+      "text": "The compiler now reports the error `E1037` for a value whose type has more than 10,000 parts or 128 levels. Before, a short program could keep the compiler busy without end, with nested anonymous objects that each contain the next one two times. Comparing two deeply nested object types is also fast now."
     },
     {
       "kind": "fixed",
@@ -254,7 +254,7 @@
       "features": [
         "Novis\\Spreadsheet\\Reader::rows"
       ],
-      "text": "The option `text` of `Novis\\Spreadsheet\\Reader::rows` can now read a cell whose format has a very long part, such as the hour format `[h]` written with 70,000 `h`. Before, reading that cell failed."
+      "text": "The option `text` of `Novis\\Spreadsheet\\Reader::rows` can now read a cell whose format has a very long part, such as an hour format with 70,000 `h`. Before, reading that cell failed."
     },
     {
       "kind": "fixed",
@@ -1413,7 +1413,7 @@
         "Core\\Db::connect",
         "Core\\FileTransfer::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 connections open. This limit now also applies to a `[db.<name>]` or `[file_transfer.<name>]` block with `pool = false`. One more throws an `IOError`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
+      "text": "On a server, one request can now have at most 4,096 connections open, and one more throws an `IOError`. This also applies to a `[db.<name>]` or `[file_transfer.<name>]` block with `pool = false`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
     },
     {
       "kind": "changed",
@@ -1429,7 +1429,7 @@
       "features": [
         "Core\\IO::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open. The limit is lower if a quarter of the operating system's limit is less than 4,096. One more throws an `IOError`. Before, one request could stop the server from accepting connections for all others."
+      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open, and one more throws an `IOError`. The limit is lower if a quarter of the operating system's limit is less than 4,096. Before, one request could stop the server from accepting connections for all others."
     },
     {
       "kind": "fixed",
@@ -1551,7 +1551,7 @@
         "Core\\Html::later",
         "Core\\Router::url"
       ],
-      "text": "`Core\\Html::later`, `Core\\Router::url`, `Core\\Cache\\Store::getSecret` and `Core\\Session::openWithIdentifier` now check the `memory` limit before they copy a long text. Some of them no longer copy the text. Before, a request could use more memory than its limit. A `placeholder` of 3 MB in `Core\\Html::later` used 9 MB more."
+      "text": "`Core\\Html::later`, `Core\\Router::url`, `Core\\Cache\\Store::getSecret` and `Core\\Session::openWithIdentifier` now check the `memory` limit before they copy a long text. Some of them no longer copy the text. Before, a `placeholder` of 3 MB in `Core\\Html::later` used 9 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1587,7 +1587,7 @@
       "features": [
         "Core\\Response::startStream"
       ],
-      "text": "A client can send several requests over one connection. After a streamed response, the next request now starts only when your program for that response has ended. Before, the next request could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
+      "text": "After a streamed response, the next request on the same connection now starts only when your program for that response has ended. Before, it could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
     },
     {
       "kind": "fixed",
@@ -2882,7 +2882,7 @@
         "Core\\Arr::difference",
         "Core\\Arr::intersection"
       ],
-      "text": "`==` is now quick for an array that contains the same nested array in many places. The methods `flattenDeep`, `unique`, `difference` and `intersection` of `Core\\Arr` are quick for it too. `Core\\Arr::flattenDeep` now stops at `cpu_time` and `wall_time`. Before, thirty steps of `$a = [$a, $a]` could keep a server core busy long after the limit."
+      "text": "`==` and four methods of `Core\\Arr` are now quick for an array that contains the same nested array in many places. `Core\\Arr::flattenDeep` now stops at `cpu_time` and `wall_time`. Before, thirty steps of `$a = [$a, $a]` could keep a server core busy long after the limit."
     },
     {
       "kind": "fixed",
@@ -3389,7 +3389,7 @@
       "features": [
         "lang:classes/interfaces"
       ],
-      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. Such a call through `mixed` now checks its arguments. The object in `$property` now also checks the type of a `covariant` argument. Before, the program could read an object as another class, or text as a number."
+      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. Such a call through `mixed` now checks its arguments, also a `covariant` one. Before, the program could read an object as another class, or text as a number."
     },
     {
       "kind": "fixed",
@@ -4692,7 +4692,7 @@
         "Core\\Zip::extract",
         "Core\\Zip::stream"
       ],
-      "text": "`Core\\Zip` now throws a `ParseError` when two files in a zip archive use the same bytes. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, a small archive could give a huge amount of data this way, until the limit on the total output stopped it. `entries` also returned a name such as `C:a.txt`."
+      "text": "`Core\\Zip` now throws a `ParseError` when two files in a zip archive use the same bytes. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, a small archive could give a huge amount of data, until the limit on the total output stopped it."
     },
     {
       "kind": "fixed",
@@ -5162,7 +5162,7 @@
         "Core\\Process::run",
         "Core\\Process::spawn"
       ],
-      "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` no longer takes a name that starts with `LD_` or `DYLD_`. Such a variable can load a library into the program. The call throws a `RuntimeError`. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
+      "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` throws a `RuntimeError` for a name that starts with `LD_` or `DYLD_`. Such a variable can load a library into the program. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
       "instead": "Leave the variable out. If the program needs it, write `exec = true` under `[capabilities.process]`, which allows every program."
     },
     {
@@ -5172,14 +5172,14 @@
       "features": [
         "Core\\Sse::send"
       ],
-      "text": "`Core\\Sse::send` inside `Core\\Out::capture` now escapes the event, in the same way as `echo`. It does the same in a script that `spawn script` started. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
+      "text": "`Core\\Sse::send` now escapes the event, as `echo` does, inside `Core\\Out::capture` and in a script that `spawn script` started. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
     },
     {
       "kind": "fixed",
       "features": [
         "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor"
       ],
-      "text": "Installing a package from git now stops with an error when two of its files or folders have the same name except for upper and lower case. Before, Windows and macOS kept only one of two such files and showed no error."
+      "text": "Installing a package from git now stops with an error when the names of two files or folders differ only in upper and lower case. Before, Windows and macOS kept only one of two such files and showed no error."
     },
     {
       "kind": "fixed",
