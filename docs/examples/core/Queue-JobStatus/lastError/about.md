@@ -9,7 +9,7 @@ error.
 
 The error stays after a later attempt succeeds, so a `Succeeded` job can still have one.
 `Succeeded` means an attempt finished without an error. A `Dead` job keeps its errors too.
-`Dead` means the job used all its attempts and will not run again.
+`Dead` means the job failed and will not run again.
 
 **Good to know:** the message may contain text from another server, such as a mail server's reply.
 It is `tainted` (it may contain text from outside your program), so check it before you put it

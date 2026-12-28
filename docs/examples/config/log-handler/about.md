@@ -1,10 +1,9 @@
-The script a deployment runs when a request fails.
+The script that Novis runs when a request fails, or when a program started with `nvs run` fails.
 
-Novis reports a failure in tiers. A program may arrange its own last words, and where they worked
-that is the end of it. This key names what happens when they did not: an ordinary Novis script, run
-as its own isolate with the failure's report handed to it, for any failure at all — a program that
-registered no handler, one whose handler failed in turn, an internal error, even a script that never
-compiled.
+A program can register its own handler for a failure. If that handler works, Novis does not run this
+script. The script runs when the program has no handler, or when its handler fails. It also runs
+after an internal error. On a server, it also runs when a request's program does not compile. It
+gets a report of the failure as its argument.
 
 Because it runs when the request is already out of room, it is not funded by that request. It gets a
 small allotment of its own, sized once per worker, and the two keys beside it say how large.

@@ -131,7 +131,7 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
                call is one in a request, a connection, a scheduled task or a queued job. There is \
                one exception for server code: a request that a test sends with \
                `Core\\Test::request` may call it. A package here is code that has its own line in \
-               the `[grants]` block of `nvs.toml`.",
+               the `[grants]` table of `package.toml`.",
     }],
 };
 

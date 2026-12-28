@@ -11,10 +11,10 @@ block has a `directory`, the path is relative to that folder. These paths throw 
 - a path with a NUL, CR or LF character
 
 Each request has a memory limit. `readBytes` first gets the size of the file. If the file does not fit
-in the memory the request has left, `readBytes` throws an `IOError`. Some servers give no size or a wrong size. If the file is then too large, `readBytes`
-throws the error during the download. Use `readStream` for a large file. It reads the file in small
-chunks.
+in the memory the request has left, `readBytes` throws an `IOError`. Without a correct size from the
+server, it throws the error during the download. For a large file, use `readStream`, which reads
+small chunks.
 
-This works the same way over SFTP, FTPS, FTP and a `directory` block (a folder on disk that replaces
-the server). Every transfer over FTP and FTPS is binary, so the bytes are exactly the bytes on the
-server.
+This works over SFTP, FTPS, FTP and a `directory` block (a folder on disk). Every transfer over FTP
+and FTPS is binary, so the bytes are exactly the bytes on the server. An FTPS server must end the
+download with the TLS message `close_notify`. Without it, `readBytes` throws an `IOError`.

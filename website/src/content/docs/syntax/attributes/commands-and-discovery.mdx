@@ -33,5 +33,6 @@ writes it as its ISO text, such as `2026-03-09`. A `DateTime` needs its time zon
   `create`: `classes<I, callable(Db): I>()`. Then `create($db)` passes `$db` to each constructor.
 - Do use the `withAttribute` filter when you need the attribute of each class. Each row then has
   `matches`, with the values of every attribute it found.
-- Do declare a positional argument `tainted string`, and check it before you use it.
+- Do check the text of an argument or an option before you use it. Its type must be
+  `tainted string`. A plain `string` does not compile.
 - Do call `Core\Command::run()` once, at the top level of the program, and pass its result to `exit`.

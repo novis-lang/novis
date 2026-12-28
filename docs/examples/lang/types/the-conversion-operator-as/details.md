@@ -31,7 +31,8 @@ types. An `array`, `bytes` and an enum case to `string` are three of them.
 
 A `mixed` value converts by the type of the value it contains. Text from a `mixed` value is
 tainted, which means it may come from outside the program: `$value as string` gives a
-`tainted string`.
+`tainted string`. The keys of an array are tainted too: `$value as array<int>` gives an
+`array<tainted string, int>`.
 
 `array<T> as array<U>` checks each element. An element must already be a `U`, or be a number that
 widens to one, such as an `int` in an `array<float>`. The elements are not converted from text:

@@ -2,7 +2,7 @@ Every variable in a program has a type, and the type never changes.
 
 The short way to declare a local variable is `var`. `var $count = 3;` gives `$count` the type of its
 first value, `int`. In a `foreach` loop over an array, `var` gives the value the type of the array's
-values, and the key is a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
+values. The key is usually a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
 
 You can also write the type yourself, as in `float $weight = 1;`. Write it when the value comes
 later, when the variable needs a wider type, or when the type helps the reader. Parameters, return

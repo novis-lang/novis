@@ -1501,8 +1501,8 @@ such as `{id}` in `/users/{id}`. It takes the text at that place of the address,
 parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
 none, and `{name...}` matches all segments that are left.
 
-`Core\Router::url` needs a method reference: the method's name without parentheses, such as
-`Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
+`Core\Router::url` needs a method reference. This is the class and the method without parentheses, such
+as `Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
 server matches each request to a route before your program runs. A program can read the match with
 `Core\Request::route()`.
 
@@ -1528,7 +1528,8 @@ Use an `Instant` in the path instead.
 
 A time value in the path must be written without percent-encoding. `/at/08:30` matches a `TimeOfDay`
 capture, and `/at/08%3A30` does not. A capture that does not convert is a `404`, and a query value
-that does not convert is a `400`.
+that does not convert is a `400`. A capture of a class that implements `Parses` is different. If its
+`parse` method throws an error, the request is a `400`.
 
 In a query string, a `+` means a space. So `?from=2026-01-05T07:30:00+01:00` is a `400`. Write the `+`
 as `%2B`, or build the link with `Core\Router::url`.
@@ -1545,10 +1546,10 @@ classes, and when their captures only have different names, such as `/users/{id}
 `/users/{key}`. One method may have several `#[Core\Route]` lines, one for each HTTP method. They
 must all have the same path. Two different paths on one method are `E0891`.
 
-A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or one of the time types above. A class that implements `Parses`,
-such as `Core\Uuid`, works too. The text comes from the
-visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
+A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a
+set of allowed values such as `"en"|"de"`, or a `Core\Time\Date`, `TimeOfDay` or `Instant`. A class
+that implements `Parses`, such as `Core\Uuid`, works too. The text comes from the visitor, so a
+plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
 `{name...}` parameter that is not a `tainted string`. A `{name?}` parameter with no default value is `E0753`.
@@ -1557,9 +1558,9 @@ any of those types `T`. A `?T` with no default, or with a default that is not `n
 A `bool` path capture does not compile, but a `bool` query value does. `#[Core\Query]` on a method
 with no route is `E0765`.
 
-`Core\Router::dispatch` reads the query string key with the same name as the parameter. A parameter
-with a default value makes its key optional, and a missing key gives the default. These requests
-are a `400`, and the route method does not run:
+For a `#[Core\Query]` parameter, `Core\Router::dispatch` reads the query string key with the same
+name. A parameter with a default value makes its key optional, and a missing key gives the default.
+These requests are a `400`, and the route method does not run:
 
 - a value that does not convert to the parameter's type, also for a `?T $x = null` parameter,
 - a `bool` value that is not `1` or `0`, such as `true`, `on`, an empty value or a key with no `=`,
@@ -1568,7 +1569,8 @@ are a `400`, and the route method does not run:
 - a key with brackets, such as `page[]=1`.
 
 For each `400`, the gate's `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
-does not convert is a `404`, because then no route matches the request.
+does not convert is a `404`, because then no route matches the request. Only a capture of a class that
+implements `Parses` matches first and converts later, so an error in `parse` is a `400` too.
 
 Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
 with a default, such as `tainted string $page = ''`. Any valid UTF-8 text is allowed there, so the
@@ -1585,8 +1587,8 @@ The server checks the `Origin` header before it looks for a route. A `POST`, `PU
 when no route has its path, so such a request never gets `NotFound`.
 
 The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
-routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket upgrade
-arrives as a `Get`.
+routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket
+upgrade arrives as a `Get`, and the server checks its origin too.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -1597,16 +1599,17 @@ does not match a number too large for an `int`. A `uint` capture does not match 
 A `decimal` capture matches `1.50` and not `x`. A `{name...}` capture needs at least one segment, so
 `/files` does not match `/files/{path...}`.
 
-An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every case
-of the enum has a written value, the capture matches that value instead. For `enum Lang { En = 3,
-De = 7 }`, `/7` matches and `/De` does not.
+An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every
+case of the enum has a written value, the capture matches that value instead of the name. For `enum
+Lang { En = 3, De = 7 }`, `/7` matches and `/De` does not.
 
 A capture of a class that implements `Parses` matches any segment. The class's `parse` method runs
 inside `Core\Router::match`, before it returns. If `parse` throws an error, `Core\Router::match`
-throws the same error.
+throws the same error. `Core\Router::dispatch` turns it into the status `400`.
 
-`$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
-it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
+`$match->parameter("id")` returns the value with the type of the parameter `$id`. The compiler does not
+know this type here, so convert the value with `as`. A text capture gives a `tainted string`. A time
+capture gives an object, such as a `Core\Time\Date`. An enum capture gives the number of the case. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
@@ -1614,7 +1617,8 @@ name, so the gate's `allows` can read it. The match from `Core\Request::route()`
 case of that enum, the result is `null`.
 
 `Core\Router::url` with a method that has no `#[Core\Route]` is `E0754`. A method the class does not
-have is `E0309`. A params array that leaves out a capture is `E0755`. A key that is neither a capture
+have is `E0309`. The second argument of `url` is the params array. Its keys are the names of the captures and the
+query parameters. A params array that leaves out a capture is `E0755`. A key that is neither a capture
 nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allowed values, such as
 `"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
 the array directly in the call.
@@ -1622,7 +1626,8 @@ the array directly in the call.
 You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
 not call the method. You can also put a method reference in a variable, such as an `array<callable>`
 for a menu. Write a static method as `Shop::products` there, and an instance method as
-`$shop->order(...)`. A `callable` with no route throws a `RuntimeError` when the program runs. A params
+`$shop->order(...)`, where `$shop` is an object of the class. The `(...)` makes a reference and does not
+call the method. A `callable` with no route throws a `RuntimeError` when the program runs. A params
 array in a variable that leaves out a capture throws a `RuntimeError` too.
 
 The compiler checks the type of each value written in the params array. A value whose type the
@@ -3095,19 +3100,20 @@ The words on the command line are text, so each parameter needs a type that text
 types are allowed:
 
 - `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
-- a time value, written as ISO text such as `2026-03-14`,
-- a class of your own that implements the interface `Parses`. Its `parse` method makes the object from
+- a set of allowed values such as `'a'|'b'`,
+- a time value in ISO form, such as `2026-03-14`,
+- your own class that implements the interface `Parses`. Its `parse` method makes the object from
   the text.
 
-The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all words that
-are left. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
+The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all remaining
+words. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
 
 `Core\Command::run()` calls the command that the first word names. `Core\Command::help` returns the
 help page of one command, or the list of all commands. `Core\Attributes::get` reads the fields of a
 command or an option.
 
-The fourth example shows an option that does not compile. The fifth reads a date and a moment in
-time from the command line.
+The fourth example does not compile. The fifth reads a date and a time
+from the command line.
 
 `#[Core\Command]` has two fields, `name` and `about`. A command with no `name` is `E0767`, and a
 `name` that is not a string is `E0401`. `about` is optional. `#[Core\Option]` has three fields,
@@ -3388,14 +3394,15 @@ written in the call, such as `'render'`. A variable is not allowed.
 With `withAttribute`, each row also has `matches`. It lists every place the attribute is written,
 with the attribute's values.
 
-`T` can be an interface or a class. When `T` is a class that is not `abstract`, `T` itself is in the
-list. A class that implements an interface which extends `T` is in the list too. The test for each
-class is the same as `$object is T`. `classes()` with no type in angle brackets
-returns every class, and `create()` then returns an `object`.
+In `Core\Program::classes<T>()`, `T` can be an interface or a class. When `T` is a class that is not
+`abstract`, `T` itself is in the list. A class that implements an interface which extends `T` is in
+the list too. The test for each class is the same as `$object is T`. `classes()` with no type in
+angle brackets returns every class, and `create()` then returns an `object`.
 
-`T` must be an interface or a class that your program declares. An enum, an object type
-such as `{ name: string }`, a simple type such as `int`, `mixed` and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
-too. A name that nothing declares is `E0303`.
+`T` must be an interface or a class that your program declares. For any other type, the call is the
+error `E0743`. Examples are an enum, `{ name: string }`, `int`, `mixed` and `object`. An interface
+with a type in angle brackets, such as `Iterator<int>`, is `E0743` too. A name that nothing declares
+is `E0303`.
 
 The filters are:
 
@@ -3404,7 +3411,8 @@ The filters are:
 - `declares: 'render'`: the class itself declares a method with this name. An inherited method does
   not count.
 - `withAttribute: Route::class`: the attribute is written on the class, on one of its methods or on
-  one of its properties. A promoted constructor parameter is a property. An inherited method or
+  one of its properties. A promoted constructor parameter (one that also declares a property,
+  such as `public string $name`) is a property. An inherited method or
   property counts. An attribute on a parent class does not count. A name that is not an attribute
   declaration is `E1008`. An attribute that can never be written on a class, a method or a property
   is `E1029`.
@@ -3431,11 +3439,12 @@ class.
 
 Each call to `create()` runs the constructor again, so two calls give two different objects.
 
-The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also
-has the classes under each `autoload` folder with `discoverable: true`, even when no code names those
-classes or their files. A class under a folder without `discoverable` is not in the list. A
-`#[TestOnly]` class is never in the list, not even under `nvs test`.
+The list is sorted by the full class name, which includes the namespace. So `Alpha\Zebra` comes
+before `Middle`, and `Middle` before `Zed\Apple`. The list has the classes of the entry file and of
+every file it requires. It also has the classes under each `autoload` folder with `discoverable:
+true`, even when no code names those classes or their files. A class under a folder without
+`discoverable` is not in the list. A `#[TestOnly]` class is never in the list, not even under `nvs
+test`.
 
 ## Example 01: every class that is a type
 

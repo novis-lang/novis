@@ -721,8 +721,8 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
         desc: "An item contains something that JSON cannot represent, as for `encode`. The error \
                is thrown when the loop reaches that item. Your loop may already have received \
                some pieces. The text of earlier items that the loop has not received yet is \
-               lost. The error is also thrown when the code that produces `$items` reads the \
-               pieces of this same call.",
+               lost. The error is also thrown when the code that produces `$items`, or the \
+               `toJson` method of an item, reads the pieces of this same call.",
     }],
 };
 
@@ -853,7 +853,8 @@ const DECODE_AS_DOC: MethodDoc = MethodDoc {
                    `array<C>`. A key written twice and a whole number too large for `int` throw \
                    this error too. The error has an `issues` list with one entry for each wrong \
                    field. Each entry has a `path`, such as `items.2.price`, and a `message`. \
-                   That `path` names the `price` of element 2 of the list `items`. The error's \
+                   That `path` names the `price` of element 2 of the list `items`. The `message` \
+                   is a `tainted string`. The error's \
                    own `message` gives the number of entries. For `array<C>`, reading stops at \
                    the first bad element, and the entries are the wrong fields of that element. \
                    The list has at most 64 entries. When more fields are wrong, the last entry \

@@ -580,8 +580,8 @@ const LATER_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "error",
-            desc: "The markup shown instead of the output when `$fn` throws an error or runs \
-                   past its `deadline`. The default is empty.",
+            desc: "The markup shown instead of the output when `$fn` throws an error, calls \
+                   `exit` or runs past its `deadline`. The default is empty.",
             shape: &[],
         },
         ParamDoc {

@@ -15,6 +15,6 @@ throws a `LogicError`. Server code is a request, a connection, a scheduled task 
 There is one exception: a request that a test sends with `Core\Test::request` may call it.
 
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
-the `[grants]` block of `nvs.toml`. That line says what the package may do.
+the `[grants]` table of `package.toml`. That line says what the package may do.
 
 **The examples below** show one answer, several prompts in a row, and a test of a setup program.

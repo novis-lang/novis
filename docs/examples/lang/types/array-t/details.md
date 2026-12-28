@@ -2,7 +2,16 @@ An `array<T>` is an ordered table with `string` keys and values of the type `T`.
 arrays to any depth, such as `array<array<int>>`. `array<mixed>` can contain values of any type.
 
 An `int` key is the same key as its digits written as a string, so `$a[1]` and `$a["1"]` read one
-entry. The key variable of a `foreach` loop over an array is always a `string`.
+entry.
+
+In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. This
+is so for an `array<tainted string, int>`, and for every array with `tainted` or `mixed` values.
+
+These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
+function and a class reference. Each is the error `E0434`. An enum case as the key of an `array<int>`
+is `E0434` too. A `mixed` key is checked while the program runs. If its value cannot be a key, it
+throws a `RuntimeError`.
 
 `$a[] = 60;` adds a value at the end. Its key is one more than the largest whole-number key, so after
 `$a[5] = 50;` the next key is `6`.

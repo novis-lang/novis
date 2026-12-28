@@ -988,10 +988,10 @@ file returned, and you convert it with `as`. `output` is what the file printed, 
 To give the file a value, write `with(arguments: ...)` after the path. The file reads the value with
 `Core\Script::arguments()`.
 
-The value may contain a class reference, such as `Dog::class` in a `class<Animal>`. The file then gets
-a reference to the class that has this name in the file. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
-a class in the file's result: your program gets its own class with that name. If your program has no
-such class, `ok` is false.
+The value may contain a class reference, such as `Dog::class`. The file then gets a reference to the
+class that has this name in the file. If the file has no class with that name, `spawn script` throws
+`LogicError`. The file's result may contain a class reference too. Your program then gets its own
+class with that name. If your program has no such class, `ok` is false.
 
 A path in quotes is relative to the folder of the file that contains it. A path you build at run
 time must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`.

@@ -14,4 +14,5 @@ To send the pieces as a response, pass each one to the `write` method of
 pieces to a file, use `Core\IO::writeStream($path, $pieces)`.
 
 **Good to know:** if an item throws an error halfway, your loop may already have received some
-pieces.
+pieces. The `toJson` method of an item must not read the pieces of the same call. That throws a
+`LogicError`.

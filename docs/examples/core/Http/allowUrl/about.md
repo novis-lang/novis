@@ -26,5 +26,5 @@ them. The host name is not looked up a second time.
 You can pass a target to another script that you start with `spawn script`. If that script may not
 connect to other hosts, a request with the target throws a `RuntimeError`.
 
-**Good to know:** a refused URL throws a `RuntimeError`. The examples show one allowed URL, four
-refused URLs, and webhook URLs that customers save.
+**Good to know:** a refused URL throws a `RuntimeError`. A slow name lookup throws a `TimeoutError`.
+The examples show allowed and refused URLs.

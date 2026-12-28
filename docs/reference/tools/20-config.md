@@ -81,7 +81,7 @@ A `[mail.<name>]` block has these keys:
 
 - The server and the sender: `host`, `port`, `from`, `from_name` (the name the receiver sees), `return_path` (the address that bounced mail goes to) and `timeout`.
 - The sign-in: `user`, `password`, `password_file` and `auth`. `auth` is `plain`, `login` or `xoauth2`.
-- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not.
+- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not. If that `none` is a default and `host` is another machine, each start gives the warning `W1042`.
 - For `xoauth2`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token` and `oauth_refresh_token_file`.
 - To sign each message with DKIM: `dkim_selector`, `dkim_key_file` and `dkim_domain`.
 - `capture = true` keeps each message and sends nothing. `pool` sets the bounds of the kept connections, as `[mail.<name>.pool]` in the table above.
@@ -182,6 +182,9 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 `nvs run` and `nvs test` have no `cpu_time` limit unless you set one. `false` removes a limit, except
 where the table says that it does not.
 
+The value `0` is an error for `memory`, `max_output`, `cpu_time`, `wall_time`, `request_body` and
+`upload_total`. `Core\Config::set` with `0` for one of them returns `false`.
+
 | Key | Unit | Meaning |
 |---|---|---|
 | `memory` | size | the memory a request may use |
@@ -281,7 +284,8 @@ Outbound connections have a default too. Every run may connect to any public hos
 address (`127.0.0.1`, `::1`) is allowed on a command-line run, and in server work when the
 configuration sets `[mode] default = "development"`. Every other private address needs a grant: its address or range in `[capabilities.net] internal`.
 
-A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Server
+A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Novis
+skips a relative folder in `PATH`. Server
 work starts a program only when `[capabilities.process] exec` lists it. In `exec = ["git"]` the name is looked up on `PATH` when the
 configuration loads. If the name is not found, the configuration does not load. To list a folder,
 end it with a slash, such as `"bin/"`. Without the slash, Novis reads it as a program name.
@@ -337,6 +341,9 @@ script.spawn = true                   # unrestricted
 Novis first turns a path into its full form, without `..` or links. It then compares whole folder
 names. So `data/../etc` is not under `data`, and `data2` is not under `data`. A grant to read a file
 does not allow running it as a script.
+
+Some folders are closed to every program and every extension, and no grant opens them. These are
+`cache` and `run` in the data folder, and the folder that `[opcache] file_cache_dir` names.
 
 **A denied call throws an ordinary `RuntimeError`.** Its message names the method, the capability
 and the argument. A program can catch it and continue. In this example, the program catches two
@@ -445,7 +452,9 @@ reads only there, even when `grants` names `data/geo/`. A `write` folder needs b
 
 A file outside the granted folders, or a host that is not granted, is an error in the extension.
 How the extension reports it is up to the extension. An extension cannot use `..` or a symbolic link
-to open a file outside a granted folder.
+to open a file outside a granted folder. It also cannot open the closed folders that
+`[capabilities]` lists. On a server, its open files count toward the files that one request may have
+open, at most 4,096.
 
 # `[[app]]` — per-application blocks
 
@@ -560,6 +569,9 @@ with `E0607`. The check belongs to a served host reading its tree as the serving
 build neither `nvs run` nor `nvs config check` applies it: `nvs run` executes a program the same
 person chose, from a working directory they chose, and an offline audit on another machine cannot
 answer the question the check asks.
+
+The server also checks its session file, `sessions/session.sqlite` in the data folder. If another
+account can write to it, `Core\Session` throws an `IOError`.
 
 A tree that passes on Linux. Only `root` can write, and the group `novis` that runs the server can
 read:

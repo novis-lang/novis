@@ -69,6 +69,12 @@ The table can only take capabilities away. `nvs.toml` still decides what the pro
 all, and each path or host a call uses is still checked when the call runs. A call can do only what
 both files allow.
 
+`Core\Db::open` compiles when the line does not list `fs.write`. It then opens a SQLite file
+read-only, and a write to that database throws an error.
+
+Some methods of `Core\Test` give fake replies, such as `Core\Test::answerHttp`. Code in a namespace
+with a line may call them only under `nvs test`. In any other run, the call throws a `LogicError`.
+
 These lines are errors:
 
 | Line | Error |
@@ -402,6 +408,10 @@ you copied into `vendor/` yourself stays.
 A package that contains a file named `nvs.toml`, in any folder, stops the fetch with an error that
 names the file. Only the person who runs the server writes that file. The package is not written to
 `vendor/`, and `package.lock` does not change.
+
+Some file systems cannot store two files whose names differ only in case, such as `A.nvs` and
+`a.nvs`. When a package from a git repository has two such files, the fetch stops with an error.
+`nvs pkg pack` does not pack them either.
 
 When a package contains an extension, the fetch prints the entry that loads it. The path is relative
 to the folder of your application:

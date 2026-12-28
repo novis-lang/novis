@@ -20,5 +20,6 @@ That code is a package too, so it needs its own line in `[grants]`.
 **Good to know:**
 
 - An extension cannot use `..` or a symbolic link to open a file outside a granted folder.
-- On a server, one request can have at most 4,096 files, connections and pipes open. The files that an
-  extension has open are part of this number. If an extension opens one more, it gets an error.
+- No extension can open the compile cache, also with a grant for its folder.
+- On a server, one request can have at most 4,096 files, connections and pipes open. The open files of
+  an extension count too. One more is an error.

@@ -17,6 +17,7 @@ out of it is tainted (text that the program must not trust yet).
 
 - `$value as string` gives a `tainted string`, and `$value as ?string` gives a `?tainted string`.
 - `$value as array<string>` gives an `array<tainted string>`.
+- `$value as array<int>` gives an `array<tainted string, int>`: the keys are tainted, and the values are plain.
 - `$value as int`, `as float` and `as bool` give a plain `int`, `float` or `bool`.
 - `$value as secret string` gives a `secret tainted string`.
 

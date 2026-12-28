@@ -12,7 +12,7 @@ Every variable in a program has a type, and the type never changes.
 
 The short way to declare a local variable is `var`. `var $count = 3;` gives `$count` the type of its
 first value, `int`. In a `foreach` loop over an array, `var` gives the value the type of the array's
-values, and the key is a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
+values. The key is usually a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
 
 You can also write the type yourself, as in `float $weight = 1;`. Write it when the value comes
 later, when the variable needs a wider type, or when the type helps the reader. Parameters, return
@@ -538,7 +538,16 @@ An `array<T>` is an ordered table with `string` keys and values of the type `T`.
 arrays to any depth, such as `array<array<int>>`. `array<mixed>` can contain values of any type.
 
 An `int` key is the same key as its digits written as a string, so `$a[1]` and `$a["1"]` read one
-entry. The key variable of a `foreach` loop over an array is always a `string`.
+entry.
+
+In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. This
+is so for an `array<tainted string, int>`, and for every array with `tainted` or `mixed` values.
+
+These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
+function and a class reference. Each is the error `E0434`. An enum case as the key of an `array<int>`
+is `E0434` too. A `mixed` key is checked while the program runs. If its value cannot be a key, it
+throws a `RuntimeError`.
 
 `$a[] = 60;` adds a value at the end. Its key is one more than the largest whole-number key, so after
 `$a[5] = 50;` the next key is `6`.
@@ -1061,6 +1070,9 @@ Calling a method on a value that is not an object throws a `LogicError`.
 
 A `mixed` value is never assigned to a narrower type without `as`. `int $i = $m;` is the error
 `E0401`, and so is a `mixed` argument for a `string` parameter.
+
+`$m as array<int>` gives an `array<tainted string, int>`, because the keys can come from outside the
+program. Assigning it to an `array<int>` variable is the error `E0401`.
 
 ## Example 01: read a page number out of a query string
 
@@ -2021,6 +2033,9 @@ shape and `array<Foo>` are allowed.
 An alias may use another alias, such as `type Ids = array<Id>;`. An alias that contains itself is
 the error `E0310`, such as `type Tree = array<Tree>;`. Use a class for a type that contains itself.
 
+The full type of an alias has at most 10,000 parts and 128 levels. An alias inside another alias is
+one level. A larger type is the error `E0348`. Use a class for a part of the type.
+
 Two declarations with the same name are the error `E0304`. This is also true for an alias and a
 class with the same name.
 
@@ -2776,7 +2791,8 @@ types. An `array`, `bytes` and an enum case to `string` are three of them.
 
 A `mixed` value converts by the type of the value it contains. Text from a `mixed` value is
 tainted, which means it may come from outside the program: `$value as string` gives a
-`tainted string`.
+`tainted string`. The keys of an array are tainted too: `$value as array<int>` gives an
+`array<tainted string, int>`.
 
 `array<T> as array<U>` checks each element. An element must already be a `U`, or be a number that
 widens to one, such as an `int` in an `array<float>`. The elements are not converted from text:

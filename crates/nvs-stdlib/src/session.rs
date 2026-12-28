@@ -443,7 +443,9 @@ const SET_SHORT_LIVED_DOC: MethodDoc = MethodDoc {
                    delete its values.",
     params: &[SET_KEY, SET_VALUE],
     ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
-          save fails, the visitor gets your error page with status `500`. In a session with \
+          save fails, the visitor gets your error page with status `500`. With `backend = \
+          \"shared\"` in `[session]`, it fails for a session over about 8 MB or 32,764 keys. In \
+          a session with \
                    a cookie, the first short-lived value also sends a second cookie. Its name is `[session] \
           cookie` with `-short` added. Two requests that change different keys at the same time \
           keep both changes. If they change the same key, the value of the request that ends last is kept.",
@@ -458,7 +460,9 @@ const SET_LONG_LIVED_DOC: MethodDoc = MethodDoc {
             the browser closes.",
     params: &[SET_KEY, SET_VALUE],
     ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that save \
-          fails, the visitor gets your error page with status `500`. While the session has a \
+          fails, the visitor gets your error page with status `500`. With `backend = \"shared\"` \
+          in `[session]`, it fails for a session over about 8 MB or 32,764 keys. While the \
+          session has a \
           long-lived value, the session cookie has a `Max-Age`. So the cookie is still there when \
           the visitor closes the browser and opens it again. Do not save a login here: the visitor \
           would stay signed in after the browser closes.",

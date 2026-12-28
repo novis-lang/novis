@@ -2771,7 +2771,7 @@ Every variable in a program has a type, and the type never changes.
 
 The short way to declare a local variable is `var`. `var $count = 3;` gives `$count` the type of its
 first value, `int`. In a `foreach` loop over an array, `var` gives the value the type of the array's
-values, and the key is a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
+values. The key is usually a `string`. Over a `Core\ObjectMap`, the key gets the map's key type.
 
 You can also write the type yourself, as in `float $weight = 1;`. Write it when the value comes
 later, when the variable needs a wider type, or when the type helps the reader. Parameters, return
@@ -3297,7 +3297,16 @@ An `array<T>` is an ordered table with `string` keys and values of the type `T`.
 arrays to any depth, such as `array<array<int>>`. `array<mixed>` can contain values of any type.
 
 An `int` key is the same key as its digits written as a string, so `$a[1]` and `$a["1"]` read one
-entry. The key variable of a `foreach` loop over an array is always a `string`.
+entry.
+
+In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. This
+is so for an `array<tainted string, int>`, and for every array with `tainted` or `mixed` values.
+
+These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
+function and a class reference. Each is the error `E0434`. An enum case as the key of an `array<int>`
+is `E0434` too. A `mixed` key is checked while the program runs. If its value cannot be a key, it
+throws a `RuntimeError`.
 
 `$a[] = 60;` adds a value at the end. Its key is one more than the largest whole-number key, so after
 `$a[5] = 50;` the next key is `6`.
@@ -3820,6 +3829,9 @@ Calling a method on a value that is not an object throws a `LogicError`.
 
 A `mixed` value is never assigned to a narrower type without `as`. `int $i = $m;` is the error
 `E0401`, and so is a `mixed` argument for a `string` parameter.
+
+`$m as array<int>` gives an `array<tainted string, int>`, because the keys can come from outside the
+program. Assigning it to an `array<int>` variable is the error `E0401`.
 
 #### Example 01: read a page number out of a query string
 
@@ -4780,6 +4792,9 @@ shape and `array<Foo>` are allowed.
 An alias may use another alias, such as `type Ids = array<Id>;`. An alias that contains itself is
 the error `E0310`, such as `type Tree = array<Tree>;`. Use a class for a type that contains itself.
 
+The full type of an alias has at most 10,000 parts and 128 levels. An alias inside another alias is
+one level. A larger type is the error `E0348`. Use a class for a part of the type.
+
 Two declarations with the same name are the error `E0304`. This is also true for an alias and a
 class with the same name.
 
@@ -5535,7 +5550,8 @@ types. An `array`, `bytes` and an enum case to `string` are three of them.
 
 A `mixed` value converts by the type of the value it contains. Text from a `mixed` value is
 tainted, which means it may come from outside the program: `$value as string` gives a
-`tainted string`.
+`tainted string`. The keys of an array are tainted too: `$value as array<int>` gives an
+`array<tainted string, int>`.
 
 `array<T> as array<U>` checks each element. An element must already be a `U`, or be a number that
 widens to one, such as an `int` in an `array<float>`. The elements are not converted from text:
@@ -13143,18 +13159,17 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 `foreach ($subject as var $value)`, and the body runs once for each element.
 
 `var` gives the variable the type of the values in `$subject`. You may get the key too, with
-`var $key => var $value`. An array's key is a `string`, and a `Core\ObjectMap`'s key has the map's
-key type. You can write the type in place of `var`, as in `string $key => int $value`. A loop
+`var $key => var $value`. An array's key is a `string`, a `tainted string` or an enum case. A
+`Core\ObjectMap`'s key has the map's key type. You can write the type in place of `var`, as in `string $key => int $value`. A loop
 variable without `var` and without a type does not compile.
 
 The value variable is a copy. With `inout`, as in `foreach ($rows as inout var $row)`, each write to
 the variable goes back into the array. The syntax `&$value` does not compile. A loop visits the
 elements the array had when it began. Adding or removing elements does not change which elements it
 visits. If the body removes an element and then writes its `inout` variable, the write throws a
-`LogicError`. A write to `$row` changes only `$rows`. Another variable with a copy of `$rows`
-does not change.
+`LogicError`. A write to `$row` changes only `$rows`. A copy of `$rows` does not change.
 
-**The examples below** show each of these, and two loops that do not compile.
+**The examples below** show this, and two loops that do not compile.
 
 One header can use `var` for one variable and a written type for the other. A variable without
 either is the error `E0101`.
@@ -16545,11 +16560,11 @@ Two interfaces may both give a class a method with the same name. Then the class
 method itself, or it does not compile.
 
 **Good to know:** Novis has no `trait`. To share methods, write them in an interface. To pass the
-work to another object, write `implements Greets by $voice`. Every method of `Greets` then calls the
-same method on the object in `$voice`.
+work to another object, write `implements Greets by $voice`. Every method of `Greets` without a
+body then calls the same method on the object in `$voice`.
 
 **The examples below** show a class that implements an interface, an interface with its own method,
-and a class that passes its work to another object. Examples 04 and 05 show more of an interface,
+and a class that passes work to another. Examples 04 and 05 show more of an interface,
 and the others do not compile.
 
 An interface has no properties. `public string $path;` in an interface is the error `E0254`. A
@@ -22547,8 +22562,10 @@ keys, so a loop over one gets the value alone. A class that implements `KeyedIte
 **The examples below** show an array with and without its keys, an object and a generator, a
 checkout that adds up a shopping cart, and a second loop over one iterator.
 
-The key of an array is always a `string`, also when the array was written as a list. `var $k` is a
+The key of an `array<int>` is a `string`, also when the array was written as a list. `var $k` is a
 `string`, and `int $k` is the error `E0723`. Convert the key in the loop body if you need a number.
+The key is a `tainted string` when the keys can come from outside the program. The key of an
+`array<Suit, int>` is a case of the enum `Suit`.
 
 A written value type is checked against the element type. `string $v` over an `array<int>` is the
 error `E0401`. This is the same over an `Iterable<int>` and an `Iterator<int>`.
@@ -24335,13 +24352,14 @@ exist. Write `$e->message` instead.
 Every error has the same four properties. `message` is the text it was created with. `previous` is
 the error that caused it, or `null`. `backtrace` is one line per function the throw came out of,
 innermost first. `location` is the file and the line of the `throw`. A `ParseError` adds `issues`,
-one entry per problem the parser found, each with a `path` and a `message`.
+one entry per problem the parser found, each with a `path` and a `message`. Every `message` is a
+`tainted string`, because it can contain text from outside your program.
 
 **Good to know:** there is no error code anywhere. The class of the error is what says what kind of
 problem it is.
 
-**The examples below** show where a throw came from, the list of problems in a parse error, and one
-log line built out of a caught error. The last one shows the error for `getMessage()`.
+**The examples below** show where a throw came from and the list of problems in a parse error. One
+builds a log line out of a caught error. The last one shows the error for `getMessage()`.
 
 `getMessage()`, `getPrevious()`, `getTrace()`, `getTraceAsString()`, `getFile()`, `getLine()` and
 `getCode()` are each the error `E0405`. The help names the property to read instead. For `getCode()` it
@@ -27358,10 +27376,10 @@ file returned, and you convert it with `as`. `output` is what the file printed, 
 To give the file a value, write `with(arguments: ...)` after the path. The file reads the value with
 `Core\Script::arguments()`.
 
-The value may contain a class reference, such as `Dog::class` in a `class<Animal>`. The file then gets
-a reference to the class that has this name in the file. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
-a class in the file's result: your program gets its own class with that name. If your program has no
-such class, `ok` is false.
+The value may contain a class reference, such as `Dog::class`. The file then gets a reference to the
+class that has this name in the file. If the file has no class with that name, `spawn script` throws
+`LogicError`. The file's result may contain a class reference too. Your program then gets its own
+class with that name. If your program has no such class, `ok` is false.
 
 A path in quotes is relative to the folder of the file that contains it. A path you build at run
 time must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`.
@@ -30094,8 +30112,8 @@ such as `{id}` in `/users/{id}`. It takes the text at that place of the address,
 parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
 none, and `{name...}` matches all segments that are left.
 
-`Core\Router::url` needs a method reference: the method's name without parentheses, such as
-`Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
+`Core\Router::url` needs a method reference. This is the class and the method without parentheses, such
+as `Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
 server matches each request to a route before your program runs. A program can read the match with
 `Core\Request::route()`.
 
@@ -30121,7 +30139,8 @@ Use an `Instant` in the path instead.
 
 A time value in the path must be written without percent-encoding. `/at/08:30` matches a `TimeOfDay`
 capture, and `/at/08%3A30` does not. A capture that does not convert is a `404`, and a query value
-that does not convert is a `400`.
+that does not convert is a `400`. A capture of a class that implements `Parses` is different. If its
+`parse` method throws an error, the request is a `400`.
 
 In a query string, a `+` means a space. So `?from=2026-01-05T07:30:00+01:00` is a `400`. Write the `+`
 as `%2B`, or build the link with `Core\Router::url`.
@@ -30138,10 +30157,10 @@ classes, and when their captures only have different names, such as `/users/{id}
 `/users/{key}`. One method may have several `#[Core\Route]` lines, one for each HTTP method. They
 must all have the same path. Two different paths on one method are `E0891`.
 
-A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or one of the time types above. A class that implements `Parses`,
-such as `Core\Uuid`, works too. The text comes from the
-visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
+A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a
+set of allowed values such as `"en"|"de"`, or a `Core\Time\Date`, `TimeOfDay` or `Instant`. A class
+that implements `Parses`, such as `Core\Uuid`, works too. The text comes from the visitor, so a
+plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
 `{name...}` parameter that is not a `tainted string`. A `{name?}` parameter with no default value is `E0753`.
@@ -30150,9 +30169,9 @@ any of those types `T`. A `?T` with no default, or with a default that is not `n
 A `bool` path capture does not compile, but a `bool` query value does. `#[Core\Query]` on a method
 with no route is `E0765`.
 
-`Core\Router::dispatch` reads the query string key with the same name as the parameter. A parameter
-with a default value makes its key optional, and a missing key gives the default. These requests
-are a `400`, and the route method does not run:
+For a `#[Core\Query]` parameter, `Core\Router::dispatch` reads the query string key with the same
+name. A parameter with a default value makes its key optional, and a missing key gives the default.
+These requests are a `400`, and the route method does not run:
 
 - a value that does not convert to the parameter's type, also for a `?T $x = null` parameter,
 - a `bool` value that is not `1` or `0`, such as `true`, `on`, an empty value or a key with no `=`,
@@ -30161,7 +30180,8 @@ are a `400`, and the route method does not run:
 - a key with brackets, such as `page[]=1`.
 
 For each `400`, the gate's `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
-does not convert is a `404`, because then no route matches the request.
+does not convert is a `404`, because then no route matches the request. Only a capture of a class that
+implements `Parses` matches first and converts later, so an error in `parse` is a `400` too.
 
 Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
 with a default, such as `tainted string $page = ''`. Any valid UTF-8 text is allowed there, so the
@@ -30178,8 +30198,8 @@ The server checks the `Origin` header before it looks for a route. A `POST`, `PU
 when no route has its path, so such a request never gets `NotFound`.
 
 The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
-routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket upgrade
-arrives as a `Get`.
+routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket
+upgrade arrives as a `Get`, and the server checks its origin too.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -30190,16 +30210,17 @@ does not match a number too large for an `int`. A `uint` capture does not match 
 A `decimal` capture matches `1.50` and not `x`. A `{name...}` capture needs at least one segment, so
 `/files` does not match `/files/{path...}`.
 
-An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every case
-of the enum has a written value, the capture matches that value instead. For `enum Lang { En = 3,
-De = 7 }`, `/7` matches and `/De` does not.
+An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every
+case of the enum has a written value, the capture matches that value instead of the name. For `enum
+Lang { En = 3, De = 7 }`, `/7` matches and `/De` does not.
 
 A capture of a class that implements `Parses` matches any segment. The class's `parse` method runs
 inside `Core\Router::match`, before it returns. If `parse` throws an error, `Core\Router::match`
-throws the same error.
+throws the same error. `Core\Router::dispatch` turns it into the status `400`.
 
-`$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
-it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
+`$match->parameter("id")` returns the value with the type of the parameter `$id`. The compiler does not
+know this type here, so convert the value with `as`. A text capture gives a `tainted string`. A time
+capture gives an object, such as a `Core\Time\Date`. An enum capture gives the number of the case. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
@@ -30207,7 +30228,8 @@ name, so the gate's `allows` can read it. The match from `Core\Request::route()`
 case of that enum, the result is `null`.
 
 `Core\Router::url` with a method that has no `#[Core\Route]` is `E0754`. A method the class does not
-have is `E0309`. A params array that leaves out a capture is `E0755`. A key that is neither a capture
+have is `E0309`. The second argument of `url` is the params array. Its keys are the names of the captures and the
+query parameters. A params array that leaves out a capture is `E0755`. A key that is neither a capture
 nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allowed values, such as
 `"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
 the array directly in the call.
@@ -30215,7 +30237,8 @@ the array directly in the call.
 You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
 not call the method. You can also put a method reference in a variable, such as an `array<callable>`
 for a menu. Write a static method as `Shop::products` there, and an instance method as
-`$shop->order(...)`. A `callable` with no route throws a `RuntimeError` when the program runs. A params
+`$shop->order(...)`, where `$shop` is an object of the class. The `(...)` makes a reference and does not
+call the method. A `callable` with no route throws a `RuntimeError` when the program runs. A params
 array in a variable that leaves out a capture throws a `RuntimeError` too.
 
 The compiler checks the type of each value written in the params array. A value whose type the
@@ -31688,19 +31711,20 @@ The words on the command line are text, so each parameter needs a type that text
 types are allowed:
 
 - `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
-- a time value, written as ISO text such as `2026-03-14`,
-- a class of your own that implements the interface `Parses`. Its `parse` method makes the object from
+- a set of allowed values such as `'a'|'b'`,
+- a time value in ISO form, such as `2026-03-14`,
+- your own class that implements the interface `Parses`. Its `parse` method makes the object from
   the text.
 
-The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all words that
-are left. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
+The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all remaining
+words. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
 
 `Core\Command::run()` calls the command that the first word names. `Core\Command::help` returns the
 help page of one command, or the list of all commands. `Core\Attributes::get` reads the fields of a
 command or an option.
 
-The fourth example shows an option that does not compile. The fifth reads a date and a moment in
-time from the command line.
+The fourth example does not compile. The fifth reads a date and a time
+from the command line.
 
 `#[Core\Command]` has two fields, `name` and `about`. A command with no `name` is `E0767`, and a
 `name` that is not a string is `E0401`. `about` is optional. `#[Core\Option]` has three fields,
@@ -31981,14 +32005,15 @@ written in the call, such as `'render'`. A variable is not allowed.
 With `withAttribute`, each row also has `matches`. It lists every place the attribute is written,
 with the attribute's values.
 
-`T` can be an interface or a class. When `T` is a class that is not `abstract`, `T` itself is in the
-list. A class that implements an interface which extends `T` is in the list too. The test for each
-class is the same as `$object is T`. `classes()` with no type in angle brackets
-returns every class, and `create()` then returns an `object`.
+In `Core\Program::classes<T>()`, `T` can be an interface or a class. When `T` is a class that is not
+`abstract`, `T` itself is in the list. A class that implements an interface which extends `T` is in
+the list too. The test for each class is the same as `$object is T`. `classes()` with no type in
+angle brackets returns every class, and `create()` then returns an `object`.
 
-`T` must be an interface or a class that your program declares. An enum, an object type
-such as `{ name: string }`, a simple type such as `int`, `mixed` and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
-too. A name that nothing declares is `E0303`.
+`T` must be an interface or a class that your program declares. For any other type, the call is the
+error `E0743`. Examples are an enum, `{ name: string }`, `int`, `mixed` and `object`. An interface
+with a type in angle brackets, such as `Iterator<int>`, is `E0743` too. A name that nothing declares
+is `E0303`.
 
 The filters are:
 
@@ -31997,7 +32022,8 @@ The filters are:
 - `declares: 'render'`: the class itself declares a method with this name. An inherited method does
   not count.
 - `withAttribute: Route::class`: the attribute is written on the class, on one of its methods or on
-  one of its properties. A promoted constructor parameter is a property. An inherited method or
+  one of its properties. A promoted constructor parameter (one that also declares a property,
+  such as `public string $name`) is a property. An inherited method or
   property counts. An attribute on a parent class does not count. A name that is not an attribute
   declaration is `E1008`. An attribute that can never be written on a class, a method or a property
   is `E1029`.
@@ -32024,11 +32050,12 @@ class.
 
 Each call to `create()` runs the constructor again, so two calls give two different objects.
 
-The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also
-has the classes under each `autoload` folder with `discoverable: true`, even when no code names those
-classes or their files. A class under a folder without `discoverable` is not in the list. A
-`#[TestOnly]` class is never in the list, not even under `nvs test`.
+The list is sorted by the full class name, which includes the namespace. So `Alpha\Zebra` comes
+before `Middle`, and `Middle` before `Zed\Apple`. The list has the classes of the entry file and of
+every file it requires. It also has the classes under each `autoload` folder with `discoverable:
+true`, even when no code names those classes or their files. A class under a folder without
+`discoverable` is not in the list. A `#[TestOnly]` class is never in the list, not even under `nvs
+test`.
 
 #### Example 01: every class that is a type
 
@@ -36862,7 +36889,7 @@ Reads `$a` as the type `T` written at the call site. `T` is an inline shape such
 
 **Returns** `T` — A new `T` where every field has its declared type. For an `array<T>`, one `T` per entry, in the array's own order.
 
-**Throws** `ParseError` — A field that `T` requires is missing, or its value cannot be converted to the declared type. Every failed field is one issue on the error, at its own dotted path. A form can then show the whole list of problems.; `LogicError` — `T` is a class without `#[Json\Derive]`, so there is no field list to read `$a` against.
+**Throws** `ParseError` — A field that `T` requires is missing, or its value cannot be converted to the declared type. The error has an `issues` list with one entry for each failed field. Each entry has a `path`, such as `address.city`, and a `message`, which is a `tainted string`. A form can then show the whole list of problems.; `LogicError` — `T` is a class without `#[Json\Derive]`, so there is no field list to read `$a` against.
 
 <a id="core-core-attributes"></a>
 ### `Core\Attributes`
@@ -38848,7 +38875,7 @@ Parses the JSON object `$json` into an instance of `T`. `T` is a class with the 
 
 **Returns** `T` — A new `T` created from the fields of the document. For an `array<C>`, it is one new `C` per element, in the order of the document.
 
-**Throws** `ParseError` — `$json` is not valid JSON, nests deeper than `maximumDepth`, or does not match `T`. It does not match when a field is missing or has the wrong type. It also does not match when the top level is not an object, or not an array for `array<C>`. A key written twice and a whole number too large for `int` throw this error too. The error has an `issues` list with one entry for each wrong field. Each entry has a `path`, such as `items.2.price`, and a `message`. That `path` names the `price` of element 2 of the list `items`. The error's own `message` gives the number of entries. For `array<C>`, reading stops at the first bad element, and the entries are the wrong fields of that element. The list has at most 64 entries. When more fields are wrong, the last entry says that the list was cut, and its `path` is the empty string.; `LogicError` — `T` cannot be read from JSON because it does not have `#[Core\Json\Derive]`. It is also thrown when `maximumDepth` is `0` or above `1024`.; `RecursionError` — The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when `decodeAs` is called from deep recursion. A deeply nested document within `maximumDepth` does not throw this error.
+**Throws** `ParseError` — `$json` is not valid JSON, nests deeper than `maximumDepth`, or does not match `T`. It does not match when a field is missing or has the wrong type. It also does not match when the top level is not an object, or not an array for `array<C>`. A key written twice and a whole number too large for `int` throw this error too. The error has an `issues` list with one entry for each wrong field. Each entry has a `path`, such as `items.2.price`, and a `message`. That `path` names the `price` of element 2 of the list `items`. The `message` is a `tainted string`. The error's own `message` gives the number of entries. For `array<C>`, reading stops at the first bad element, and the entries are the wrong fields of that element. The list has at most 64 entries. When more fields are wrong, the last entry says that the list was cut, and its `path` is the empty string.; `LogicError` — `T` cannot be read from JSON because it does not have `#[Core\Json\Derive]`. It is also thrown when `maximumDepth` is `0` or above `1024`.; `RecursionError` — The call stack has no more room when a constructor is called. This happens when a constructor calls itself many times, or when `decodeAs` is called from deep recursion. A deeply nested document within `maximumDepth` does not throw this error.
 
 <a id="core-core-json-isvalid"></a>
 #### `Core\Json::isValid`
@@ -38901,7 +38928,7 @@ Writes a JSON array in pieces, in a `foreach` loop. It takes the next item from 
 
 **Returns** `Core\Json\Pieces<bytes>` — The JSON text as `bytes`, in pieces of at most 64 KiB. The first piece starts with `[` and the last piece ends with `]`. Nothing is encoded until the loop starts. If an item can contain tainted text, the pieces are `tainted bytes`, as the result of `encode` is a `tainted string`.
 
-**Throws** `LogicError` — An item contains something that JSON cannot represent, as for `encode`. The error is thrown when the loop reaches that item. Your loop may already have received some pieces. The text of earlier items that the loop has not received yet is lost. The error is also thrown when the code that produces `$items` reads the pieces of this same call.
+**Throws** `LogicError` — An item contains something that JSON cannot represent, as for `encode`. The error is thrown when the loop reaches that item. Your loop may already have received some pieces. The text of earlier items that the loop has not received yet is lost. The error is also thrown when the code that produces `$items`, or the `toJson` method of an item, reads the pieces of this same call.
 
 <a id="core-core-json-elements"></a>
 ### `Core\Json\Elements<T>`
@@ -46438,7 +46465,7 @@ Sets the answers to the next questions your program asks with `Core\Cli`, such a
 
 **Returns** `void` — Nothing. A second call adds its answers to the end of the list. When the list is empty, a prompt returns the `default` you gave it. A prompt with no `default` throws `Core\Cli\NotInteractive`.
 
-**Throws** `LogicError` — When a package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
+**Throws** `LogicError` — When the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-request"></a>
 #### `Core\Test::request`
@@ -46468,7 +46495,7 @@ Sends one request to your own program and returns the response. It opens no netw
 
 **Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` decode it as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. Your program may send a body that is not text, such as a PDF file. Then `body()`, `json()`, `jsonAs()` and `html()` throw an error, and the other methods still work. A `HEAD` request gets no body, the same as from the server. The program may start work with `Core\Task::runAfterResponse`. `request` then waits until that work ends.
 
-**Throws** `LogicError` — You give `captures` or `mountName`, and `mount` is `""`. The call also throws when `captures` is not a list, which is an array with the keys 0, 1, 2 and so on.; `RuntimeError` — When the call runs outside `nvs test` and `nvs run`. The call also throws inside a request that `request` sent, because a request cannot send another request. In `multipart`, a field name, a file name and a media type cannot contain a `"` or a control character, such as a line break.
+**Throws** `LogicError` — You give `captures` or `mountName`, and `mount` is `""`. The call also throws when `captures` is not a list, which is an array with the keys 0, 1, 2 and so on.; `RuntimeError` — When the call runs outside `nvs test` and `nvs run`. The call also throws inside a request that `request` sent, because a request cannot send another request. The error is also thrown when a name or a media type in `multipart` has a `"` or a control character, such as a line break. The names are the field names and the file names.
 
 <a id="core-core-test-run"></a>
 #### `Core\Test::run`
@@ -46559,7 +46586,7 @@ Gives a fake reply for one URL that your program calls. After the first call to 
 
 **Returns** `void` — Nothing. Each call of `answerHttp` adds a reply for its URL, and every request to that URL gets this reply. A second call with the same URL replaces the first reply. When a request matches an exact URL and a prefix, it gets the reply of the exact URL. When it matches several prefixes, it gets the reply of the longest one.
 
-**Throws** `LogicError` — The call gives both `json` and `body`, which are two ways to write one body. It is also thrown when the status is not from `100` to `999`, and when a `tls` session is given for an `http://` URL. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
+**Throws** `LogicError` — The call gives both `json` and `body`, which are two ways to write one body. It is also thrown when the status is not from `100` to `999`, and when a `tls` session is given for an `http://` URL. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` table of `package.toml`. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
 
 <a id="core-core-test-tlssession"></a>
 #### `Core\Test::tlsSession`
@@ -46581,7 +46608,7 @@ Builds a TLS session for a test. TLS is the encryption that an `https://` connec
 
 **Returns** `Core\Http\TlsInfo` — A `Core\Http\TlsInfo`. Its `peerChain()` returns two certificates: the leaf certificate, then the CA certificate that signed it. Pass the result to `Core\Test::answerHttp` as `tls`, and the fake reply reports this session.
 
-**Throws** `LogicError` — When the version is not `TLSv1.3` or `TLSv1.2`, or Novis does not support the cipher for that version. For a cipher, the message lists the ones it supports. It is also thrown when a subject or issuer is not written as `KEY=value` pairs with the keys above, or has a key twice. An expiry before 1950 or after 9999 throws it too. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with `Core\Test::request` may call it. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` block of `nvs.toml`.
+**Throws** `LogicError` — When the version is not `TLSv1.3` or `TLSv1.2`, or Novis does not support the cipher for that version. For a cipher, the message lists the ones it supports. It is also thrown when a subject or issuer is not written as `KEY=value` pairs with the keys above, or has a key twice. An expiry before 1950 or after 9999 throws it too. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with `Core\Test::request` may call it. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` table of `package.toml`. Outside `nvs test`, the error is also thrown when you pass `Core\Test::tlsSession` as a callable and it is called.
 
 <a id="core-core-test-senthttp"></a>
 #### `Core\Test::sentHttp`
@@ -46594,7 +46621,7 @@ Returns every HTTP request the program sent after the first `Core\Test::answerHt
 
 **Returns** `array<Core\Test\SentRequest>` — One `Core\Test\SentRequest` for each request, in the order the program sent them. The list is empty when the program sent nothing. Nothing in a request is `tainted` (data from outside the program), because the program wrote all of it. A `secret` value is a value the program must keep hidden, such as a password. If the program sent one, it is plain text here, so a test can compare it.
 
-**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`.
+**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-answersocket"></a>
 #### `Core\Test::answerSocket`
@@ -46613,7 +46640,7 @@ Sets a fake WebSocket server for one URL, or for every URL that starts with the 
 
 **Returns** `void` — Nothing. Each call adds a peer for its URL. Every socket opened to that URL receives all of the peer's frames, from the first one. A second call with the same URL replaces the first peer. When a socket matches an exact URL and a prefix, it gets the peer of the exact URL. When it matches several prefixes, it gets the peer of the longest one.
 
-**Throws** `LogicError` — When a package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
+**Throws** `LogicError` — When the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-sentsocket"></a>
 #### `Core\Test::sentSocket`
@@ -46626,7 +46653,7 @@ Returns every message the program sent over a fake WebSocket, oldest first. Crea
 
 **Returns** `array<Core\Socket\Message>` — One `Core\Socket\Message` for each message, in the order the program sent them. For a message from `send`, `text()` returns the text. For one from `sendBytes`, `bytes()` returns the bytes. The list has the messages of all sockets together, and a message does not say which socket sent it. To test one socket alone, open only that socket in the test.
 
-**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`.
+**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-answerprocess"></a>
 #### `Core\Test::answerProcess`
@@ -46646,7 +46673,7 @@ Sets a fake result for one program. After the first call to `answerProcess`, `Co
 
 **Returns** `void` — Nothing. Each call adds one result.
 
-**Throws** `LogicError` — `exitCode` is outside the range of a 32-bit integer. It is also thrown when a package calls it outside `nvs test`, and when the call runs in a server. A server call is one in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it. A package here is code that has its own line in the `[grants]` block of `nvs.toml`.
+**Throws** `LogicError` — `exitCode` is outside the range of a 32-bit integer. It is also thrown when a package calls it outside `nvs test`, and when the call runs in a server. A server call is one in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-sentcli"></a>
 #### `Core\Test::sentCli`
@@ -46659,7 +46686,7 @@ Returns every command the program ran after the first `Core\Test::answerProcess`
 
 **Returns** `array<Core\Test\SentCommand>` — One `Core\Test\SentCommand` for each command, in the order the program ran them. The list is empty when the program ran nothing after that call.
 
-**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`.
+**Throws** `LogicError` — A package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` table of `package.toml`.
 
 <a id="core-core-test-double"></a>
 #### `Core\Test::double`
@@ -49185,7 +49212,7 @@ Reads the query string as the type `T` that you write at the call. Each paramete
 
 **Returns** `T` — A new value of the type `T`. If `T` is an array type, such as `array<Filter>`, the result has one `Filter` for each entry. Every call reads the query string again and returns a new value.
 
-**Throws** `LogicError` — This program is not handling a request. Or the query string has percent escapes that decode to bytes that are not UTF-8. Or `T` is a class without `#[Core\Json\Derive]`.; `ParseError` — A field that `T` needs is missing, or `as` cannot convert its value to the declared type. It is also thrown when the value under `name` is not a set of fields. It is also thrown when the query string has no parameter with that `name`, even when every field of `T` is optional. The error has one issue for each wrong field, so a form can show the whole list. The `path` of an issue is the place of the field in `T`, such as `min` or `price.min`.
+**Throws** `LogicError` — This program is not handling a request. Or the query string has percent escapes that decode to bytes that are not UTF-8. Or `T` is a class without `#[Core\Json\Derive]`.; `ParseError` — A field that `T` needs is missing, or `as` cannot convert its value to the declared type. It is also thrown when the value under `name` is not a set of fields. It is also thrown when the query string has no parameter with that `name`, even when every field of `T` is optional. The error has one issue for each wrong field, so a form can show the whole list. The `path` of an issue is the place of the field in `T`, such as `min` or `price.min`. Its `message` is a `tainted string`.
 
 <a id="core-core-request-header"></a>
 #### `Core\Request::header`
@@ -49292,7 +49319,7 @@ Reads the request body as one JSON object and returns a new instance of the clas
 
 **Returns** `T` — A new `T` with its properties read from the body, or one `T` for each element for an `array<T>`. Each call creates new objects. So a change to an object from one call does not change the result of another call. `json` is different: it returns the same saved value on every call.
 
-**Throws** `LogicError` — The program is not handling a request, or `T` has no `#[Core\Json\Derive]` attribute. It is also thrown when `maximumDepth` is not from 1 to 1024. It is also thrown when `bodyStream` or `files` read the body before this call. Those two methods do not keep the body after they read it.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's `issues` property is a list with one entry for each wrong field. Each entry has the `path` of the field and a `message`. The `Content-Type` header is not checked.; `RecursionError` — The call stack is full when a constructor runs. This happens when a constructor calls itself many times. It can also happen when `jsonAs` is called from code that is already deep in recursion. A deep body within `maximumDepth` does not throw this error.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
+**Throws** `LogicError` — The program is not handling a request, or `T` has no `#[Core\Json\Derive]` attribute. It is also thrown when `maximumDepth` is not from 1 to 1024. It is also thrown when `bodyStream` or `files` read the body before this call. Those two methods do not keep the body after they read it.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's `issues` property is a list with one entry for each wrong field. Each entry has the `path` of the field and a `message`, which is a `tainted string`. The `Content-Type` header is not checked.; `RecursionError` — The call stack is full when a constructor runs. This happens when a constructor calls itself many times. It can also happen when `jsonAs` is called from code that is already deep in recursion. A deep body within `maximumDepth` does not throw this error.; `RuntimeError` — The body is larger than `[limits] request_body`. The bytes past that limit are never stored.; `IOError` — The connection failed while the body arrived, or the client sent fewer bytes than its `Content-Length` said.
 
 <a id="core-core-request-bodystream"></a>
 #### `Core\Request::bodyStream`
@@ -49369,7 +49396,7 @@ Reads the submitted form as the type `T` that you write at the call. Each form f
 
 **Returns** `T` — A new value of the type `T`. If `T` is an array type, such as `array<Line>`, the result has one `Line` for each entry. Every call reads the form again and returns a new value. Like `formField`, this method reads the body to its end. On a `multipart/form-data` request, call it **after** the `files()` loop.
 
-**Throws** `LogicError` — This program is not handling a request. Or `bodyStream` already read the body of this request. Or `T` is a class without `#[Core\Json\Derive]`. Calling `formFieldsAs` after `body` or `files()` is allowed.; `ParseError` — The body is not a valid form, for the same reasons as in `formField`. Or a field that `T` needs is missing, or `as` cannot convert its value to the declared type. Or the value under `name` is not a set of fields. Or the form has no field with that `name`, even when every field of `T` is optional. The error has one issue for each wrong field. The `path` of an issue is the place of the field in `T`, such as `city` or `address.city`.; `IOError` — The connection failed while the body was read, or the body ended before the length it declared.
+**Throws** `LogicError` — This program is not handling a request. Or `bodyStream` already read the body of this request. Or `T` is a class without `#[Core\Json\Derive]`. Calling `formFieldsAs` after `body` or `files()` is allowed.; `ParseError` — The body is not a valid form, for the same reasons as in `formField`. Or a field that `T` needs is missing, or `as` cannot convert its value to the declared type. Or the value under `name` is not a set of fields. Or the form has no field with that `name`, even when every field of `T` is optional. The error has one issue for each wrong field. The `path` of an issue is the place of the field in `T`, such as `city` or `address.city`. Its `message` is a `tainted string`.; `IOError` — The connection failed while the body was read, or the body ended before the length it declared.
 
 <a id="core-core-request-clientip"></a>
 #### `Core\Request::clientIp`
@@ -50244,7 +50271,7 @@ Saves a short-lived value under one key in the session of this request. Use it f
 | `$key` | `string` (neutral) | The key to save the value under. If the key already has a short-lived or a long-lived value, this call replaces it. The key then has the lifetime of this call. A key that starts with a NUL byte throws a `LogicError`. |
 | `$value` | `mixed` | The value to save: a string, a number, a bool, `null`, an array or an object. A `tainted` value (text that came from the request) is not allowed here, so the call does not compile. |
 
-**Returns** `void` — Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status `500`. In a session with a cookie, the first short-lived value also sends a second cookie. Its name is `[session] cookie` with `-short` added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.
+**Returns** `void` — Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status `500`. With `backend = "shared"` in `[session]`, it fails for a session over about 8 MB or 32,764 keys. In a session with a cookie, the first short-lived value also sends a second cookie. Its name is `[session] cookie` with `-short` added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.
 
 **Throws** `LogicError` — The program is not handling a request. A command-line program, a job and a test have no session.; `LogicError` — The call is inside `Core\Html::later` or `Core\Task::runAfterResponse`. The response headers are already sent there, so the session cannot change. A call written directly in the callable does not compile. If the callable uses another function that makes the call, this error is thrown.; `RuntimeError` — The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With `[session] backend = "shared"`, there are two possible causes. Either `[cache.shared] url` is not set, or the program does not have the `cache.shared` capability. A capability is a permission that the server configuration gives your program.; `IOError` — The store cannot be reached. The user may still have a session there, so do not treat them as signed out.; `LogicError` — `$value` cannot be saved: it is a callable or a resource, or it contains one.; `RuntimeError` — `[session] cookie` is not a valid cookie name. It is thrown when the call must send the cookie.
 
@@ -50262,7 +50289,7 @@ Saves a long-lived value under one key in the session of this request. Use it fo
 | `$key` | `string` (neutral) | The key to save the value under. If the key already has a short-lived or a long-lived value, this call replaces it. The key then has the lifetime of this call. A key that starts with a NUL byte throws a `LogicError`. |
 | `$value` | `mixed` | The value to save: a string, a number, a bool, `null`, an array or an object. A `tainted` value (text that came from the request) is not allowed here, so the call does not compile. |
 
-**Returns** `void` — Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status `500`. While the session has a long-lived value, the session cookie has a `Max-Age`. So the cookie is still there when the visitor closes the browser and opens it again. Do not save a login here: the visitor would stay signed in after the browser closes.
+**Returns** `void` — Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status `500`. With `backend = "shared"` in `[session]`, it fails for a session over about 8 MB or 32,764 keys. While the session has a long-lived value, the session cookie has a `Max-Age`. So the cookie is still there when the visitor closes the browser and opens it again. Do not save a login here: the visitor would stay signed in after the browser closes.
 
 **Throws** `LogicError` — The program is not handling a request. A command-line program, a job and a test have no session.; `LogicError` — The call is inside `Core\Html::later` or `Core\Task::runAfterResponse`. The response headers are already sent there, so the session cannot change. A call written directly in the callable does not compile. If the callable uses another function that makes the call, this error is thrown.; `RuntimeError` — The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With `[session] backend = "shared"`, there are two possible causes. Either `[cache.shared] url` is not set, or the program does not have the `cache.shared` capability. A capability is a permission that the server configuration gives your program.; `IOError` — The store cannot be reached. The user may still have a session there, so do not treat them as signed out.; `LogicError` — `$value` cannot be saved: it is a callable or a resource, or it contains one.; `RuntimeError` — `[session] cookie` is not a valid cookie name. It is thrown when the call must send the cookie.
 
@@ -52064,7 +52091,7 @@ Keywords: list, walk, exists, metadata, readBytes, readStream, write, append, mo
 $connection->list(string $folder = ""): Core\FileTransfer\Listing
 ```
 
-Lists the files and folders in the folder `$folder`. The list does not include `.` and `..`. Use it in a `foreach` loop.
+Lists the files and folders in the folder `$folder`. The list does not include `.`, `..` or a name that contains `/`. Use it in a `foreach` loop.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -52072,7 +52099,7 @@ Lists the files and folders in the folder `$folder`. The list does not include `
 
 **Returns** `Core\FileTransfer\Listing` — One `Core\FileTransfer\Entry` per item, in the order the server sends them.
 
-**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist, or the server does not answer.; `LogicError` — The connection is closed.
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder does not exist, or the server does not answer. Over FTPS, a server must end the list with the TLS message `close_notify`. Without it, `list` throws this error, because the end of the list may be missing.; `LogicError` — The connection is closed.
 
 <a id="core-core-filetransfer-connection-walk"></a>
 #### `Core\FileTransfer\Connection->walk`
@@ -52081,7 +52108,7 @@ Lists the files and folders in the folder `$folder`. The list does not include `
 $connection->walk(string $folder = ""): Core\FileTransfer\Walk
 ```
 
-Gives every file and folder below the folder `$folder`. Use it in a `foreach` loop. Each step reads at most one folder. A link is given, and the walk does not go into it.
+Gives every file and folder below the folder `$folder`. Use it in a `foreach` loop. Each step reads at most one folder. A link is given, and the walk does not go into it. The walk does not give `.`, `..` or a name that contains `/`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -52089,7 +52116,7 @@ Gives every file and folder below the folder `$folder`. Use it in a `foreach` lo
 
 **Returns** `Core\FileTransfer\Walk` — One `Core\FileTransfer\Entry` per item. A folder comes first, then everything in it. The items of one folder come in name order.
 
-**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder `$folder` does not exist, or the server does not answer. The loop also throws it when it reaches a folder that is more than 64 levels below `$folder` or no longer exists.; `LogicError` — The connection is closed.
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The folder `$folder` does not exist, or the server does not answer. The loop also throws it when it reaches a folder that is more than 64 levels below `$folder` or no longer exists. Over FTPS, a server must end each list of a folder with the TLS message `close_notify`. Without it, the walk throws this error.; `LogicError` — The connection is closed.
 
 <a id="core-core-filetransfer-connection-exists"></a>
 #### `Core\FileTransfer\Connection->exists`
@@ -52140,7 +52167,7 @@ Reads the whole file `$path`.
 
 **Returns** `tainted bytes` — The content. The server sent it, so it is `tainted` (data from outside your program).
 
-**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer. `readBytes` also throws this error when the file is larger than the memory the request can still use under its memory limit. It throws before it reads any byte when the server gives the correct size. Without a correct size, it throws during the download. Use `readStream` for such a file.; `LogicError` — The connection is closed.
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer. `readBytes` also throws this error when the file is larger than the memory the request can still use under its memory limit. It throws before it reads any byte when the server gives the correct size. Without a correct size, it throws during the download. Use `readStream` for such a file. Over FTPS, a server must end the download with the TLS message `close_notify`. Without it, `readBytes` throws this error, because the end of the file may be missing.; `LogicError` — The connection is closed.
 
 <a id="core-core-filetransfer-connection-readstream"></a>
 #### `Core\FileTransfer\Connection->readStream`
@@ -52158,7 +52185,7 @@ Reads the file `$path` in chunks of at most 64 KiB. Use it in a `foreach` loop, 
 
 **Returns** `Core\FileTransfer\Chunks` — The chunks. The server sent them, so they are `tainted`.
 
-**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer. On FTP and FTPS, another call on the same connection during the loop ends the download. Then the next chunk throws this error.; `LogicError` — The connection is closed.
+**Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — The file does not exist, or the server does not answer. On FTP and FTPS, another call on the same connection during the loop ends the download. Then the next chunk throws this error. Over FTPS, a server must end the download with the TLS message `close_notify`. Without it, the loop throws this error, because the end of the file may be missing.; `LogicError` — The connection is closed.
 
 <a id="core-core-filetransfer-connection-write"></a>
 #### `Core\FileTransfer\Connection->write`
@@ -53704,7 +53731,7 @@ Checks that `$key` signed `$token`, that the token has not expired and that its 
 
 **Returns** `array<tainted string>` — Every claim in the payload, by name, and each one is `tainted`. A signature shows who wrote a value, but not that the value is safe to use. The result includes `exp` and `iat` as strings of decimal digits.
 
-**Throws** `LogicError` — `$key` is shorter than 32 bytes, so it cannot be a signing key.; `RuntimeError` — The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no `exp`, or has a claim that is `null`, an array or an object. A token whose `nbf` is more than 60 seconds in the future throws too.
+**Throws** `LogicError` — `$key` is shorter than 32 bytes, so it cannot be a signing key.; `RuntimeError` — The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no `exp`, or has a claim that is `null`, an array or an object. A token whose `nbf` is more than 60 seconds in the future throws too. So does a token whose header has `jku`, `jwk`, `x5u`, `x5c`, `crit`, `b64`, `zip` or `cty`.
 
 <a id="core-core-jwt-verifyissued"></a>
 #### `Core\Jwt::verifyIssued`
@@ -54058,7 +54085,7 @@ Runs `$fn` as a separate task and returns a placeholder. Write the placeholder w
 |---|---|---|
 | `$fn` | `callable(): mixed` | The function to run. It takes no arguments. Its output is what it echoes, followed by the `Core\Html\Markup` it returns, if any. It can read the request with `Core\Request`, but not the body. A body read throws a `LogicError`. |
 | `{ placeholder: … }` | `Core\Html\Markup` (default `null`) | The markup the page shows until the output is ready. The default is empty. |
-| `{ error: … }` | `Core\Html\Markup` (default `null`) | The markup shown instead of the output when `$fn` throws an error or runs past its `deadline`. The default is empty. |
+| `{ error: … }` | `Core\Html\Markup` (default `null`) | The markup shown instead of the output when `$fn` throws an error, calls `exit` or runs past its `deadline`. The default is empty. |
 | `{ deadline: … }` | `Core\Time\Duration` (default `null`) | The longest time `$fn` may run. Without it, only the request's own limits apply. |
 
 **Returns** `Core\Html\Markup` — A `Core\Html\Markup` placeholder. Outside an HTML response, `$fn` runs at once and the result is its output.
@@ -55402,7 +55429,7 @@ Checks `$url` against the outbound policy. It checks the scheme, the `net.connec
 
 **Returns** `Core\Http\Target` — A `Core\Http\Target` with every address of the host that the policy approved. It has at most eight addresses, in the order the name lookup returned them. The client connects only to these addresses, so a second name lookup cannot change them.
 
-**Throws** `RuntimeError` — The text is not a URL, its scheme is not `http`, `https`, `ws` or `wss`, or it has no host. Or `net.connect` does not grant the host, or the host resolves to no address. Or the host resolves to a loopback, private, link-local or unspecified address that `net.internal` does not list. When `net.internal` is not written, loopback is allowed on a command-line run and in development mode.
+**Throws** `RuntimeError` — The text is not a URL, its scheme is not `http`, `https`, `ws` or `wss`, or it has no host. Or `net.connect` does not grant the host, or the host resolves to no address. Or the host resolves to a loopback, private, link-local or unspecified address that `net.internal` does not list. When `net.internal` is not written, loopback is allowed on a command-line run and in development mode.; `TimeoutError` — The name lookup took longer than `[http.client] deadline` in `nvs.toml`.
 
 <a id="core-core-http-methodname"></a>
 #### `Core\Http::methodName`
@@ -55537,7 +55564,7 @@ Sends a `GET` request to `$url`, with a time limit. A `GET` sends no body. So a 
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55574,7 +55601,7 @@ Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempote
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55611,7 +55638,7 @@ Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sendi
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55648,7 +55675,7 @@ Sends a `PATCH` request to `$url`, with a time limit. A `PATCH` is not idempoten
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55685,7 +55712,7 @@ Sends a `DELETE` request to `$url`, with a time limit.
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55722,7 +55749,7 @@ Sends a `HEAD` request to `$url`, with a time limit. The reply has the status an
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55760,7 +55787,7 @@ Sends a request with `$method` to `$url`, with a time limit. Use it when the HTT
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -55798,7 +55825,7 @@ Sends a request with `$method` to `$url`, and returns when the status and header
 | `{ form: … }` | `array<secret tainted string>` (default `null`) | The fields to send as `application/x-www-form-urlencoded`, by name. |
 | `{ body: … }` | `secret tainted string\|secret tainted bytes\|Core\Http\Part` (default `null`) | The bytes to send exactly as given, with the media type in `contentType`. It can also be a `Core\Http\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives two of them does not compile. `get` and `head` send no body, so none of the four is allowed in a call to them. |
 | `{ contentType: … }` | `string` (default `null`, sink) | The media type of `body`. It has no effect without `body`. A call that gives it without `body` does not compile. |
-| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. |
+| `{ multipart: … }` | `array<secret tainted string\|Core\Http\Part>` (default `null`) | The parts to send as `multipart/form-data`, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a `RuntimeError` before anything is sent. |
 | `{ identity: … }` | `Core\Http\Identity` (default `null`) | The client certificate to send when the server asks for one. Create it with `Core\Http\Identity::read`. Nothing is sent to a server that does not ask. The runtime keeps connections open to reuse them for later calls. A call with an identity reuses only a connection opened with the same identity. A call without an identity reuses only a connection opened without one. |
 | `{ tlsCa: … }` | `string` (default `null`, sink) | The certificates to trust for this call, in PEM format. PEM is the text form that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This grant lists the hosts for which a call may choose the certificates to trust. If the host is not listed, the call throws an error before it connects. |
 | `{ tlsPin: … }` | `string\|array<string>` (default `null`, sink) | One public-key pin, or several, each written as `sha256//<base64>`. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the `tls.pin` grant. This grant lists the hosts for which a call may use a pin. |
@@ -58163,7 +58190,7 @@ Opens a connection to a database server or a SQLite file that the program choose
 
 **Returns** `Core\Db\Connection` — A `Core\Db\Connection`. It is closed when the request ends. Two calls with the same settings return the same object. With `shared: false`, each call returns a new one.
 
-**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when `user`, `database` or `password` has more than 16 KiB, or when `path` starts with `file:`.; `LogicError` — A TLS setting needs a capability that the configuration does not give for this host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time.
+**Throws** `RuntimeError` — `db.open` does not grant the host, or the host's address is in a private range that `net.internal` does not allow. It is also thrown when `user`, `database` or `password` has more than 16 KiB, or when `path` starts with `file:`.; `LogicError` — A TLS setting needs a capability that the configuration does not give for this host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. It is also thrown when `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or is lower than `[tls.client] min_version`. Nothing is connected.; `IOError` — The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time. On a server, it is also thrown when the request already has too many files, connections and pipes open.
 
 <a id="core-core-db-inlist"></a>
 #### `Core\Db::inList`
@@ -59335,7 +59362,7 @@ Opens the directory named by an `[ldap.<name>]` block in `nvs.toml`. A second ca
 
 **Returns** `Core\Ldap\Connection` — A `Core\Ldap\Connection`, logged in as the block's `user`. After the request, the server can keep it open and use it again for a later request. With `pool = false` in the block, it is closed when the request ends.
 
-**Throws** `RuntimeError` — `ldap.connect` does not grant `$name`, or no `[ldap.<name>]` block has that name.; `IOError` — Too many connections of this block are open, and none was free within the block's `timeout`. `pool.max` in the block sets how many connections each processor core of the server may have open.; `Core\Ldap\LdapError` — No URL in the block responded, or the server did not accept the block's user and password. It is also thrown when the block has `tls = "none"` and `ldap.cleartext` does not grant the host of an `ldap://` URL. `$kind` says why, and for the last case it is `EncryptionRequired`.
+**Throws** `RuntimeError` — `ldap.connect` does not grant `$name`, or no `[ldap.<name>]` block has that name.; `IOError` — Too many connections of this block are open, and none became free in time. The call waits for `pool.acquire` or for `timeout` in the block, whichever is shorter. `pool.max` in the block sets how many connections each processor core of the server may have open.; `Core\Ldap\LdapError` — No URL in the block responded, or the server did not accept the block's user and password. It is also thrown when the block has `tls = "none"` and `ldap.cleartext` does not grant the host of an `ldap://` URL. `$kind` says why, and for the last case it is `EncryptionRequired`.
 
 <a id="core-core-ldap-open"></a>
 #### `Core\Ldap::open`
@@ -61052,7 +61079,7 @@ Returns what is known about one job: its state, its attempts, when it runs next 
 |---|---|---|
 | `$job` | `Core\Queue\Id` | The `Core\Queue\Id` that `push` returned. It identifies the job and its queue. |
 
-**Returns** `Core\Queue\JobStatus` — A `Core\Queue\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all its attempts. It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and `lastError()` say when a failed job tries again and why it failed.
+**Returns** `Core\Queue\JobStatus` — A `Core\Queue\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all its attempts. It is also `Dead` at once after the job threw `Core\Queue\GiveUp`, or a `Core\Mail\SendError` whose `$kind` is not `TryLater`. It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and `lastError()` say when a failed job tries again and why it failed.
 
 **Throws** `RuntimeError` — The configuration has no `[queue]` block. It is also thrown when the database has no job with this id, for example because `delete` deleted it.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet.
 
@@ -61140,7 +61167,7 @@ Lists the jobs of one queue that are in one state, newest first. Each job is a `
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$queue` | `string` (neutral) | The name of the queue. It must match the name `push` used exactly. The `queue.purge` capability is checked for this name. |
-| `$state` | `Core\Queue\State` | The `Core\Queue\State` of the jobs to list. `Dead` lists the jobs that failed on every attempt. |
+| `$state` | `Core\Queue\State` | The `Core\Queue\State` of the jobs to list. `Dead` lists the jobs that failed and do not run again. |
 | `$limit` | `int` | The most jobs one call returns, from `1` to `1000`. |
 
 **Returns** `array<Core\Queue\JobStatus>` — An array of `Core\Queue\JobStatus`, newest job first. It is empty when no job matches. For a `Dead` job, `lastError()` says why it failed.
@@ -61154,7 +61181,7 @@ Lists the jobs of one queue that are in one state, newest first. Each job is a `
 Core\Queue::retry(Core\Queue\Id $job): bool
 ```
 
-Moves one dead job back to the queue, so a worker runs it again. A dead job is a job that failed on every attempt. The job keeps its id, its arguments and its errors. Its attempts start again at `0`, and it can run now. You need the `queue.purge` capability for the queue of the job.
+Moves one dead job back to the queue, so a worker runs it again. A dead job is a job that failed on every attempt, or that threw `Core\Queue\GiveUp`. A `Core\Mail\SendError` whose `$kind` is not `TryLater` also makes a job dead. The job keeps its id, its arguments and its errors. Its attempts start again at `0`, and it can run now. You need the `queue.purge` capability for the queue of the job.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -61380,7 +61407,7 @@ The total number of attempts the jobs of this queue have used. If this number gr
 $stats->deadLettered(): uint
 ```
 
-The number of jobs that used all their attempts and are now in the dead-letter table. These jobs did not finish, so this is a good number to alert on.
+The number of jobs in the dead-letter table (the table of jobs that failed and do not run again). A job moves there after its last attempt, or at once after it threw `Core\Queue\GiveUp`. A `Core\Mail\SendError` whose `$kind` is not `TryLater` also moves it at once. These jobs did not finish, so this is a good number to alert on.
 
 **Returns** `uint` — A `uint`. It goes down when `purge` or `delete` deletes a job from the dead-letter table, or when `retry` moves one back to the jobs table.
 
@@ -66445,14 +66472,14 @@ What kind of object an entry is, read from `sAMAccountType`.
 <a id="enum-core-queue-state"></a>
 #### `Core\Queue\State`
 
-The state of a background job, as `Core\Queue\JobStatus::state` returns it. There are five states and no `Failed` state. A failed attempt is retried, so the job goes back to `Pending`.
+The state of a background job, as `Core\Queue\JobStatus::state` returns it. There are five states and no `Failed` state. After a failed attempt, the job goes back to `Pending`, or it is `Dead`.
 
 | Case | Meaning |
 |---|---|
 | `Core\Queue\State::Pending` | The job waits for a worker. This includes jobs whose `runAt` time is still in the future, and jobs that wait between two attempts. |
 | `Core\Queue\State::Claimed` | A worker is running the job. If that worker stops, the job goes back to `Pending` after the time in the setting `[queue] visibility`. The default is 5 minutes. |
 | `Core\Queue\State::Succeeded` | The job ran to the end. A job can run more than once, so this means the work happened at least once. It does not mean the work happened exactly once. |
-| `Core\Queue\State::Dead` | The job used all its attempts and is now in the dead-letter table (the table of jobs that failed too often). The table keeps its data and the errors of its newest 100 failed attempts. The job is deleted only when you call `Core\Queue::purge` or `Core\Queue::delete`. |
+| `Core\Queue\State::Dead` | The job failed and does not run again. This happens after its last attempt, or at once after it threw `Core\Queue\GiveUp`. A `Core\Mail\SendError` whose `$kind` is not `TryLater` also makes the job `Dead` at once. The job is now in the dead-letter table, which keeps its data and the errors of its newest 100 failed attempts. The job is deleted only when you call `Core\Queue::purge` or `Core\Queue::delete`. |
 | `Core\Queue\State::Cancelled` | `cancel` removed the job while it was still waiting, so no worker runs it. A job that a worker already started never gets this state. `cancel` does not stop work in progress. |
 
 <a id="enum-novis-image-format"></a>
@@ -67839,6 +67866,12 @@ address. It opens the viewer only when `nvs debug` answers.
 When no browser can be started, for example over SSH, the command prints the link. The link
 contains the token, a long random text that signs a browser in. So do not share the link.
 
+On Linux, other user accounts can see the link that a browser is started with. So the command starts
+your browser with a link that has a code in place of the token. The code works once, within one
+minute, and only for your user account. When `[debug] url` is set or `nvs debug` runs in a container,
+`nvs debug` cannot check the user account. On Linux, the command then starts no browser. It prints
+the link with the token.
+
 | Option | What it does |
 |---|---|
 | `--new-token` | create a new token, so every browser is signed out; then restart each `nvs debug` |
@@ -69040,7 +69073,7 @@ A `[mail.<name>]` block has these keys:
 
 - The server and the sender: `host`, `port`, `from`, `from_name` (the name the receiver sees), `return_path` (the address that bounced mail goes to) and `timeout`.
 - The sign-in: `user`, `password`, `password_file` and `auth`. `auth` is `plain`, `login` or `xoauth2`.
-- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not.
+- `tls` is `implicit`, `starttls` or `none`. On port 465 the default is `implicit`. On another port the default is `starttls` when the block has sign-in keys, and `none` when it does not. If that `none` is a default and `host` is another machine, each start gives the warning `W1042`.
 - For `xoauth2`: `oauth_token_url`, `oauth_client_id`, `oauth_client_secret`, `oauth_client_secret_file`, `oauth_scope`, `oauth_refresh_token` and `oauth_refresh_token_file`.
 - To sign each message with DKIM: `dkim_selector`, `dkim_key_file` and `dkim_domain`.
 - `capture = true` keeps each message and sends nothing. `pool` sets the bounds of the kept connections, as `[mail.<name>.pool]` in the table above.
@@ -69141,6 +69174,9 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 `nvs run` and `nvs test` have no `cpu_time` limit unless you set one. `false` removes a limit, except
 where the table says that it does not.
 
+The value `0` is an error for `memory`, `max_output`, `cpu_time`, `wall_time`, `request_body` and
+`upload_total`. `Core\Config::set` with `0` for one of them returns `false`.
+
 | Key | Unit | Meaning |
 |---|---|---|
 | `memory` | size | the memory a request may use |
@@ -69239,7 +69275,8 @@ Outbound connections have a default too. Every run may connect to any public hos
 address (`127.0.0.1`, `::1`) is allowed on a command-line run, and in server work when the
 configuration sets `[mode] default = "development"`. Every other private address needs a grant: its address or range in `[capabilities.net] internal`.
 
-A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Server
+A command-line run may start any program. A bare name such as `git` is looked up on `PATH`. Novis
+skips a relative folder in `PATH`. Server
 work starts a program only when `[capabilities.process] exec` lists it. In `exec = ["git"]` the name is looked up on `PATH` when the
 configuration loads. If the name is not found, the configuration does not load. To list a folder,
 end it with a slash, such as `"bin/"`. Without the slash, Novis reads it as a program name.
@@ -69295,6 +69332,9 @@ script.spawn = true                   # unrestricted
 Novis first turns a path into its full form, without `..` or links. It then compares whole folder
 names. So `data/../etc` is not under `data`, and `data2` is not under `data`. A grant to read a file
 does not allow running it as a script.
+
+Some folders are closed to every program and every extension, and no grant opens them. These are
+`cache` and `run` in the data folder, and the folder that `[opcache] file_cache_dir` names.
 
 **A denied call throws an ordinary `RuntimeError`.** Its message names the method, the capability
 and the argument. A program can catch it and continue. In this example, the program catches two
@@ -69403,7 +69443,9 @@ reads only there, even when `grants` names `data/geo/`. A `write` folder needs b
 
 A file outside the granted folders, or a host that is not granted, is an error in the extension.
 How the extension reports it is up to the extension. An extension cannot use `..` or a symbolic link
-to open a file outside a granted folder.
+to open a file outside a granted folder. It also cannot open the closed folders that
+`[capabilities]` lists. On a server, its open files count toward the files that one request may have
+open, at most 4,096.
 
 ### `[[app]]` — per-application blocks
 
@@ -69518,6 +69560,9 @@ with `E0607`. The check belongs to a served host reading its tree as the serving
 build neither `nvs run` nor `nvs config check` applies it: `nvs run` executes a program the same
 person chose, from a working directory they chose, and an offline audit on another machine cannot
 answer the question the check asks.
+
+The server also checks its session file, `sessions/session.sqlite` in the data folder. If another
+account can write to it, `Core\Session` throws an `IOError`.
 
 A tree that passes on Linux. Only `root` can write, and the group `novis` that runs the server can
 read:
@@ -70498,6 +70543,9 @@ each path tells systemd to skip a folder that does not exist. If the `nvs` binar
 of these folders is in `/home`, `/root` or `/run/user`, the unit has `ProtectHome=read-only`. With
 `ProtectHome=true` the service could not read or write there.
 
+The unit sets no memory limit for the service. To set one, run `systemctl edit shop` and add
+`MemoryMax=` under `[Service]`. The server uses that limit after a restart.
+
 A port below 1024 is a privileged port. Only root may listen on one, and the service does not run as
 root. When `[server] listen` or the command has a privileged port, `install` also writes a socket
 unit, `/etc/systemd/system/shop.socket`. systemd listens on every TCP address of the server, and
@@ -70859,6 +70907,12 @@ The table can only take capabilities away. `nvs.toml` still decides what the pro
 all, and each path or host a call uses is still checked when the call runs. A call can do only what
 both files allow.
 
+`Core\Db::open` compiles when the line does not list `fs.write`. It then opens a SQLite file
+read-only, and a write to that database throws an error.
+
+Some methods of `Core\Test` give fake replies, such as `Core\Test::answerHttp`. Code in a namespace
+with a line may call them only under `nvs test`. In any other run, the call throws a `LogicError`.
+
 These lines are errors:
 
 | Line | Error |
@@ -71184,6 +71238,10 @@ you copied into `vendor/` yourself stays.
 A package that contains a file named `nvs.toml`, in any folder, stops the fetch with an error that
 names the file. Only the person who runs the server writes that file. The package is not written to
 `vendor/`, and `package.lock` does not change.
+
+Some file systems cannot store two files whose names differ only in case, such as `A.nvs` and
+`a.nvs`. When a package from a git repository has two such files, the fetch stops with an error.
+`nvs pkg pack` does not pack them either.
 
 When a package contains an extension, the fetch prints the entry that loads it. The path is relative
 to the folder of your application:
@@ -72198,7 +72256,7 @@ In VS Code, you write this in `.vscode/launch.json`, or start it from the Run an
 | `program` | The `.nvs` file. This field is required |
 | `args` | The arguments the program gets. Under `serve`, `--listen <address>` or `--port <port>` sets where the server listens. Without them, `[server] listen` applies. Any other argument under `serve` is an error |
 | `cwd` | The folder the program runs in |
-| `env` | Environment variables for the program. A `null` value removes the variable |
+| `env` | Environment variables for the program. A `null` value removes the variable. `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` are ignored here |
 | `stopOnEntry` | `true` stops the program at its first statement |
 | `filter` | Under `test`, only the tests whose name contains this text run |
 | `skipFiles` | Glob patterns, such as `"**/vendor/**"`. A step does not stop in a file that matches. Under *All Exceptions*, an exception that such a file catches does not stop the program |
@@ -72420,7 +72478,8 @@ The extension does not include `nvs`. When none of the three places has one that
 item says so, and clicking it starts the download. A message offers the same two commands:
 
 - **Novis: Download nvs** finds the newest release with the same `major.minor` version as the
-  extension, and downloads the archive for this machine. It checks the archive against the
+  extension, and downloads the archive for this machine. It skips a release that GitHub marks as a
+  pre-release. It checks the archive against the
   release's `SHA256SUMS` file before it unpacks anything. If the check fails, it keeps nothing and
   names the file that failed. The binary goes into the extension's own storage, and the server
   restarts on it.

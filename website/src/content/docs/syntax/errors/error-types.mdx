@@ -37,7 +37,8 @@ class it expects.
 
 <FeatureSection examples="lang/errors/properties-not-accessors" heading="Properties" id="properties" />
 
-`Core\Db\DbError` also has `kind`, `sql` and `serverMessage`, and `Core\Db\RolledBack` has `reason`. `Core\Ldap\LdapError` has
+`Core\Db\DbError` also has `kind`, `sql` and `serverMessage`. `Core\Db\RolledBack` has `reason`, with
+the same text as `message`. Both are a `tainted string`. `Core\Ldap\LdapError` has
 `kind` and `code`. `Core\Mail\SendError` has `kind`, `retryAfter`, `code`, `status` and `rejected`.
 Its `kind` is a `Core\Mail\SendError::Kind`: `TryLater`, `Rejected` or `Unknown`.
 

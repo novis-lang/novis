@@ -648,7 +648,8 @@ const QUERY_AS_DOC: MethodDoc = MethodDoc {
                    fields. It is also thrown when the query string has no parameter with that \
                    `name`, even when every field of `T` is optional. The error has one issue for \
                    each wrong field, so a form can show the whole list. The `path` of an issue \
-                   is the place of the field in `T`, such as `min` or `price.min`.",
+                   is the place of the field in `T`, such as `min` or `price.min`. Its `message` \
+                   is a `tainted string`.",
         },
     ],
 };
@@ -848,8 +849,8 @@ const JSON_AS_DOC: MethodDoc = MethodDoc {
             desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
                    or has the wrong type. The error's `issues` property is a list with one entry \
-                   for each wrong field. Each entry has the `path` of the field and a `message`. \
-                   The `Content-Type` header is not checked.",
+                   for each wrong field. Each entry has the `path` of the field and a `message`, \
+                   which is a `tainted string`. The `Content-Type` header is not checked.",
         },
         ErrorDoc {
             error: "RecursionError",
@@ -1034,7 +1035,8 @@ const POST_AS_DOC: MethodDoc = MethodDoc {
                    declared type. Or the value under `name` is not a set of fields. Or the form \
                    has no field with that `name`, even when every field of `T` is optional. The \
                    error has one issue for each wrong field. The `path` of an issue is the \
-                   place of the field in `T`, such as `city` or `address.city`.",
+                   place of the field in `T`, such as `city` or `address.city`. Its `message` is \
+                   a `tainted string`.",
         },
         ErrorDoc {
             error: "IOError",

@@ -552,8 +552,8 @@ const CLOSED_ERROR: ErrorDoc = ErrorDoc {
 };
 
 const LIST_DOC: MethodDoc = MethodDoc {
-    short: "Lists the files and folders in the folder `$folder`. The list does not include `.` \
-            and `..`. Use it in a `foreach` loop.",
+    short: "Lists the files and folders in the folder `$folder`. The list does not include `.`, \
+            `..` or a name that contains `/`. Use it in a `foreach` loop.",
     params: &[ParamDoc {
         name: "folder",
         desc: "The folder, relative to the block's `root`. An empty string is the `root` itself.",
@@ -564,7 +564,9 @@ const LIST_DOC: MethodDoc = MethodDoc {
         PATH_ERROR,
         ErrorDoc {
             error: "IOError",
-            desc: "The folder does not exist, or the server does not answer.",
+            desc: "The folder does not exist, or the server does not answer. Over FTPS, a server \
+                   must end the list with the TLS message `close_notify`. Without it, `list` \
+                   throws this error, because the end of the list may be missing.",
         },
         CLOSED_ERROR,
     ],
@@ -573,7 +575,7 @@ const LIST_DOC: MethodDoc = MethodDoc {
 const WALK_DOC: MethodDoc = MethodDoc {
     short: "Gives every file and folder below the folder `$folder`. Use it in a `foreach` loop. \
             Each step reads at most one folder. A link is given, and the walk does not go into \
-            it.",
+            it. The walk does not give `.`, `..` or a name that contains `/`.",
     params: &[ParamDoc {
         name: "folder",
         desc: "The folder, relative to the block's `root`. An empty string is the `root` itself.",
@@ -587,7 +589,9 @@ const WALK_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The folder `$folder` does not exist, or the server does not answer. The loop \
                    also throws it when it reaches a folder that is more than 64 levels below \
-                   `$folder` or no longer exists.",
+                   `$folder` or no longer exists. Over FTPS, a server must end each list of a \
+                   folder with the TLS message `close_notify`. Without it, the walk throws this \
+                   error.",
         },
         CLOSED_ERROR,
     ],
@@ -634,7 +638,9 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
                    throws this error when the file is larger than the memory the request can \
                    still use under its memory limit. It throws before it reads any byte when the \
                    server gives the correct size. Without a correct size, it throws during the \
-                   download. Use `readStream` for such a file.",
+                   download. Use `readStream` for such a file. Over FTPS, a server must end the \
+                   download with the TLS message `close_notify`. Without it, `readBytes` throws \
+                   this error, because the end of the file may be missing.",
         },
         CLOSED_ERROR,
     ],
@@ -658,7 +664,9 @@ const READ_STREAM_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The file does not exist, or the server does not answer. On FTP and FTPS, \
                    another call on the same connection during the loop ends the download. Then \
-                   the next chunk throws this error.",
+                   the next chunk throws this error. Over FTPS, a server must end the download \
+                   with the TLS message `close_notify`. Without it, the loop throws this error, \
+                   because the end of the file may be missing.",
         },
         CLOSED_ERROR,
     ],

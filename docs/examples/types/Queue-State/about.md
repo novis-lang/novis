@@ -6,10 +6,13 @@ is in exactly one of them.
 
 `Pending` means the job waits for a worker. This includes a job whose start time is still in the
 future, and a job that waits between two attempts. `Claimed` means a worker is running the job now.
-`Succeeded` means the job ran to the end. `Dead` means the job used all its attempts. It is now in
-the dead-letter table, with its data and the error of each attempt, and it stays there until a person
-deletes it. `Cancelled` means the job was cancelled before a worker started it.
+`Succeeded` means the job ran to the end. `Cancelled` means the job was cancelled before a worker
+started it.
 
-**Good to know:** there is no `Failed` state. A failed attempt does not end a job. The job goes back
-to `Pending` and runs again. Only a job that used all its attempts is `Dead`, so `Dead` is the state
-to watch.
+`Dead` means the job failed and does not run again. This happens after its last attempt, or at once
+after it throws `Core\Queue\GiveUp` or a `Core\Mail\SendError` whose `kind` is not `TryLater`. The
+job is now in the dead-letter table, with its data and its newest 100 errors. It stays there until
+you delete it or call `Core\Queue::retry`.
+
+**Good to know:** there is no `Failed` state. After a failed attempt, the job goes back to `Pending`
+and runs again, or it is `Dead`. So `Dead` is the state to watch.

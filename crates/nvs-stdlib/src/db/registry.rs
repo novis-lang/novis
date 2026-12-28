@@ -2282,7 +2282,9 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The host name does not resolve, or the connection, the TLS handshake or the \
                    login failed. It is also thrown when the connection pool for \
-                   these settings is full and no connection became free in time.",
+                   these settings is full and no connection became free in time. On a server, it \
+                   is also thrown when the request already has too many files, connections and \
+                   pipes open.",
         },
     ],
 };

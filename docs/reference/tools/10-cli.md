@@ -847,6 +847,12 @@ address. It opens the viewer only when `nvs debug` answers.
 When no browser can be started, for example over SSH, the command prints the link. The link
 contains the token, a long random text that signs a browser in. So do not share the link.
 
+On Linux, other user accounts can see the link that a browser is started with. So the command starts
+your browser with a link that has a code in place of the token. The code works once, within one
+minute, and only for your user account. When `[debug] url` is set or `nvs debug` runs in a container,
+`nvs debug` cannot check the user account. On Linux, the command then starts no browser. It prints
+the link with the token.
+
 | Option | What it does |
 |---|---|
 | `--new-token` | create a new token, so every browser is signed out; then restart each `nvs debug` |

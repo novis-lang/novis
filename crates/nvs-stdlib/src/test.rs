@@ -1628,11 +1628,11 @@ const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
           `Core\\Cli\\NotInteractive`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "When a package calls it outside `nvs test`. A package here is code that has its \
-               own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs \
-               in a server, such as in a request, a connection, a scheduled task or a queued job. \
-               There is one exception for server code: a request that a test sends with \
-               `Core\\Test::request` may call it.",
+        desc: "When the call runs in a server, such as in a request, a connection, a scheduled \
+               task or a queued job. There is one exception for server code: a request that a \
+               test sends with `Core\\Test::request` may call it. A package that calls it outside \
+               `nvs test` gets this error too. A package here is code that has its own line in \
+               the `[grants]` table of `package.toml`.",
     }],
 };
 
@@ -1760,8 +1760,9 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "When the call runs outside `nvs test` and `nvs run`. The call also throws \
                    inside a request that `request` sent, because a request cannot send another \
-                   request. In `multipart`, a field name, a file name and a media type cannot contain a \
-                   `\"` or a control character, such as a line break.",
+                   request. The error is also thrown when a name or a media type in `multipart` \
+                   has a `\"` or a control character, such as a line break. The names are the \
+                   field names and the file names.",
         },
     ],
 };
@@ -2009,8 +2010,8 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
         desc: "The call gives both `json` and `body`, which are two ways to write one body. It is \
                also thrown when the status is not from `100` to `999`, and when a `tls` session is \
                given for an `http://` URL. A package that calls it outside `nvs test` gets this \
-               error too. A package here is code that has its own line in the `[grants]` block of \
-               `nvs.toml`. The error is also thrown for a call in a server, such as in a request, a \
+               error too. A package here is code that has its own line in the `[grants]` table of \
+               `package.toml`. The error is also thrown for a call in a server, such as in a request, a \
                    scheduled task or a queued job. There is one exception for server code: a \
                    request that a test sends with `Core\\Test::request` may call it.",
     }],
@@ -2079,7 +2080,8 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
                connection, a scheduled task or a queued job. There is one exception: a request \
                that a test sends with `Core\\Test::request` may call it. A package that calls it \
                outside `nvs test` gets this error too. A package here is code that has its own \
-               line in the `[grants]` block of `nvs.toml`.",
+               line in the `[grants]` table of `package.toml`. Outside `nvs test`, the error is also \
+               thrown when you pass `Core\\Test::tlsSession` as a callable and it is called.",
     }],
 };
 
@@ -2087,7 +2089,7 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
 const PACKAGE_CALL: ErrorDoc = ErrorDoc {
     error: "LogicError",
     desc: "A package calls it outside `nvs test`. A package here is code that has its own line in \
-           the `[grants]` block of `nvs.toml`.",
+           the `[grants]` table of `package.toml`.",
 };
 
 /// `Core\Test::sentHttp`'s reference card — `rule:core-api/reference-card`.
@@ -2146,11 +2148,11 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
                    gets the peer of the longest one.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "When a package calls it outside `nvs test`. A package here is code that has its \
-               own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs \
-               in a server, such as in a request, a connection, a scheduled task or a queued job. \
-               There is one exception for server code: a request that a test sends with \
-               `Core\\Test::request` may call it.",
+        desc: "When the call runs in a server, such as in a request, a connection, a scheduled \
+               task or a queued job. There is one exception for server code: a request that a \
+               test sends with `Core\\Test::request` may call it. A package that calls it outside \
+               `nvs test` gets this error too. A package here is code that has its own line in \
+               the `[grants]` table of `package.toml`.",
     }],
 };
 

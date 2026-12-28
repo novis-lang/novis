@@ -2176,8 +2176,9 @@ const SHAPE_AS_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "ParseError",
             desc: "A field that `T` requires is missing, or its value cannot be converted to the \
-                   declared type. Every failed field is one issue on the error, at its own \
-                   dotted path. A form can then show the whole list of problems.",
+                   declared type. The error has an `issues` list with one entry for each failed \
+                   field. Each entry has a `path`, such as `address.city`, and a `message`, \
+                   which is a `tainted string`. A form can then show the whole list of problems.",
         },
         ErrorDoc {
             error: "LogicError",

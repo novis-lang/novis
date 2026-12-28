@@ -7,9 +7,11 @@ stopped, after the bytes you already have. When the offset is the size of the fi
 no chunks and no error. So you can use the saved size as the offset, even when the earlier download
 was complete.
 
-On SFTP, the offset is part of each read request. On FTP and FTPS, the download starts with the
-`REST` command (an FTP command that sets the first byte to send). A `directory` block (a folder on
+On FTP and FTPS, the `REST` command sends the offset to the server. A `directory` block (a folder on
 disk that replaces the server) reads the file from the offset.
+
+An FTPS server must end the download with the TLS message `close_notify`. Without it, the loop
+throws an `IOError`.
 
 **Good to know:** on FTP and FTPS, another call on the same connection during the loop ends the
 download. The next chunk then throws an `IOError`. On SFTP, the download continues.

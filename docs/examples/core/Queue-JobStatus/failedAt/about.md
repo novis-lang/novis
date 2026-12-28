@@ -1,4 +1,4 @@
-Returns the time a background job failed for the last time, after it used all its attempts.
+Returns the time a background job failed for the last time. After that, the job does not run again.
 
 `Core\Queue::status` returns a `Core\Queue\JobStatus`, and `failedAt()` is one of its methods. It is
 a `?Core\Time\Instant`. A worker is the part of the server that runs queued jobs. When the last

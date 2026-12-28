@@ -238,14 +238,21 @@ const ALLOW_URL_DOC: MethodDoc = MethodDoc {
     ret: "A `Core\\Http\\Target` with every address of the host that the policy approved. It has \
           at most eight addresses, in the order the name lookup returned them. The client \
           connects only to these addresses, so a second name lookup cannot change them.",
-    errors: &[ErrorDoc {
-        error: "RuntimeError",
-        desc: "The text is not a URL, its scheme is not `http`, `https`, `ws` or `wss`, or it \
-               has no host. Or `net.connect` does not grant the host, or the host resolves to no \
-               address. Or the host resolves to a loopback, private, link-local or unspecified \
-               address that `net.internal` does not list. When `net.internal` is not written, \
-               loopback is allowed on a command-line run and in development mode.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "The text is not a URL, its scheme is not `http`, `https`, `ws` or `wss`, or \
+                   it has no host. Or `net.connect` does not grant the host, or the host \
+                   resolves to no address. Or the host resolves to a loopback, private, \
+                   link-local or unspecified address that `net.internal` does not list. When \
+                   `net.internal` is not written, loopback is allowed on a command-line run and \
+                   in development mode.",
+        },
+        ErrorDoc {
+            error: "TimeoutError",
+            desc: "The name lookup took longer than `[http.client] deadline` in `nvs.toml`.",
+        },
+    ],
 };
 
 /// `Core\Http::methodName`'s reference card — `rule:core-api/reference-card`.
@@ -2526,7 +2533,9 @@ macro_rules! request_params {
     },
     ParamDoc {
         name: "multipart",
-        desc: "The parts to send as `multipart/form-data`, by name.",
+        desc: "The parts to send as `multipart/form-data`, by name. A name with a quote or a \
+               control character, such as a line break, is not allowed. The call then throws a \
+               `RuntimeError` before anything is sent.",
         shape: &[],
     }
     ;

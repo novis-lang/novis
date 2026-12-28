@@ -124,14 +124,15 @@ the folder `done`:
 <Snippet src="guides/how-to-use/transferring-files/download-new.nvs" />
 
 `readBytes` returns the whole file as `bytes`. Use it for a small file. `readBytes` throws an
-`IOError` when the file is larger than the memory the request has left. It throws before it
-downloads the file.
+`IOError` when the file is larger than the memory the request has left. It throws before the
+download when the server gives the correct size. Otherwise, it throws during the download.
 
 `walk` returns every file and folder below a folder, also the ones in sub-folders. It returns a
-folder first, and then everything in that folder. The entries of each folder are in name order. The
-connection
-also has `exists`, `remove`, `makeDirectory`, `removeDirectory`, `setPermissions` and
-`setModifiedAt`. They work as the methods of the same name in `Core\IO`.
+folder first, and then everything in that folder. The entries of each folder are in name order.
+
+The connection also has `exists`, `remove`, `makeDirectory` and `removeDirectory`. They work as the
+methods of the same name in `Core\IO`. `setPermissions` sets the permissions of a file, and
+`setModifiedAt` sets its modified time.
 
 ## Every name from the server is tainted
 
@@ -175,6 +176,10 @@ A new sign-in takes time. So after a request, Novis keeps the network connection
 a later request can use it. Novis keeps it only when no download or upload is still open on it. Before a later
 request uses the connection, Novis checks that the connection still works. `pool = false` in the
 block opens a new connection for each `open`.
+
+`[file_transfer.<name>.pool] max` is the highest number of open connections for each CPU core. The
+default is `4`. When all of them are busy, `open` waits for a free one. The setting `acquire` in the
+same block limits this wait, and its default is `5s`. After that time, `open` throws an `IOError`.
 
 ## Do and don't
 

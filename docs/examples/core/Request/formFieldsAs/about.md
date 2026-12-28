@@ -13,11 +13,11 @@ of form: `application/x-www-form-urlencoded` and `multipart/form-data`.
 
 The option `name` reads only the fields that have this name before the brackets. For
 `address[city]=Paris`, you write `{ name: "address" }`, and the field `city` gets `Paris`. If the
-form has no field with that name, `formFieldsAs` throws a `ParseError`. This happens
-even when every field of your type is optional.
+form has no such field, `formFieldsAs` throws a `ParseError`. This happens even when every field is
+optional.
 
 If a field is missing or its value does not convert, `formFieldsAs` throws a `ParseError`. Its
-`issues` list has one entry for each wrong field.
+`issues` list has a `path` and a `tainted string` `message` for each wrong field.
 
 **The examples below** read a sign-up form into a class and show the error for a wrong age. The
 last one reads the lines of an order form into a list.

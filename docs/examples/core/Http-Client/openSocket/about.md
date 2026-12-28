@@ -4,10 +4,10 @@ A WebSocket is a connection that stays open, and both sides can send messages on
 other server, and `close` ends the connection. When the other server closes it, `receive` returns
 `null`.
 
-The URL must start with `ws://` or `wss://`. You can list the allowed hosts in the `net.connect`
-setting under `[capabilities.net]` in `nvs.toml`. With a list, a host that is not in it throws a
-`RuntimeError`. With no list, any public host is allowed. An address inside your own network
-throws a `RuntimeError`. Your server program can connect to `127.0.0.1` only in development mode.
+The URL must start with `ws://` or `wss://`. Any public host is allowed, unless `net.connect` in
+`[capabilities.net]` in `nvs.toml` lists the allowed hosts. An address inside your own network
+throws a `RuntimeError`, unless `net.internal` in the same section lists it. If `net.internal` is
+not set, loopback (`127.0.0.1`) is allowed from the command line and in development mode.
 
 `idle` is how long the connection may stay quiet, `maximumDuration` is how long it may stay open, and
 `maximumMessage` is the largest message in bytes.

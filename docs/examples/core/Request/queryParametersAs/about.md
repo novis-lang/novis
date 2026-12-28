@@ -13,11 +13,11 @@ the same way `as` does. Parameters that the type does not name are ignored.
 
 The option `name` reads only the parameters that have this name before the brackets. For
 `price[min]=10`, you write `{ name: "price" }`, and the field `min` gets `10`. If the query
-string has no parameter with that name, `queryParametersAs` throws a `ParseError`. This happens even when every field of your type is
-optional.
+string has no such parameter, `queryParametersAs` throws a `ParseError`. This happens even when every
+field is optional.
 
 If a field is missing or its value does not convert, `queryParametersAs` throws a `ParseError`. Its
-`issues` list has one entry for each wrong field.
+`issues` list has a `path` and a `tainted string` `message` for each wrong field.
 
 **The examples below** read a search into a class and show the error for a wrong page number. The
 last one filters a product list by a price range.

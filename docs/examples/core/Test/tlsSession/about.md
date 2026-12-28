@@ -13,8 +13,8 @@ with a certificate that was checked. These are the options:
 - `issuer` names the organization that signed the certificate.
 - `expiry` is the date when the certificate stops being valid.
 
-`subject` and `issuer` are written as `KEY=value` pairs, such as `CN=api.example.com, O=Shop`. The
-keys are short names from the certificate standard:
+`subject` and `issuer` are written as `KEY=value` pairs, such as `CN=api.example.com, O=Shop`. These
+are the keys:
 
 | Key | Meaning |
 |---|---|
@@ -32,7 +32,8 @@ You can call `tlsSession` in a test and in a command-line program. In server cod
 exception: a request that a test sends with `Core\Test::request` may call it.
 
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
-the `[grants]` block of `nvs.toml`. That line says what the package may do.
+the `[grants]` table of `package.toml`. The same limit applies when you pass `Core\Test::tlsSession` as a
+callable.
 
 **The examples below** show the default session, and a fake HTTP reply from `Core\Test::answerHttp` that has a session. The last
 one tests a client that accepts only TLS 1.3.

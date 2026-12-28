@@ -706,6 +706,9 @@ each path tells systemd to skip a folder that does not exist. If the `nvs` binar
 of these folders is in `/home`, `/root` or `/run/user`, the unit has `ProtectHome=read-only`. With
 `ProtectHome=true` the service could not read or write there.
 
+The unit sets no memory limit for the service. To set one, run `systemctl edit shop` and add
+`MemoryMax=` under `[Service]`. The server uses that limit after a restart.
+
 A port below 1024 is a privileged port. Only root may listen on one, and the service does not run as
 root. When `[server] listen` or the command has a privileged port, `install` also writes a socket
 unit, `/etc/systemd/system/shop.socket`. systemd listens on every TCP address of the server, and

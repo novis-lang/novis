@@ -399,7 +399,7 @@ In VS Code, you write this in `.vscode/launch.json`, or start it from the Run an
 | `program` | The `.nvs` file. This field is required |
 | `args` | The arguments the program gets. Under `serve`, `--listen <address>` or `--port <port>` sets where the server listens. Without them, `[server] listen` applies. Any other argument under `serve` is an error |
 | `cwd` | The folder the program runs in |
-| `env` | Environment variables for the program. A `null` value removes the variable |
+| `env` | Environment variables for the program. A `null` value removes the variable. `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` are ignored here |
 | `stopOnEntry` | `true` stops the program at its first statement |
 | `filter` | Under `test`, only the tests whose name contains this text run |
 | `skipFiles` | Glob patterns, such as `"**/vendor/**"`. A step does not stop in a file that matches. Under *All Exceptions*, an exception that such a file catches does not stop the program |
@@ -621,7 +621,8 @@ The extension does not include `nvs`. When none of the three places has one that
 item says so, and clicking it starts the download. A message offers the same two commands:
 
 - **Novis: Download nvs** finds the newest release with the same `major.minor` version as the
-  extension, and downloads the archive for this machine. It checks the archive against the
+  extension, and downloads the archive for this machine. It skips a release that GitHub marks as a
+  pre-release. It checks the archive against the
   release's `SHA256SUMS` file before it unpacks anything. If the check fails, it keeps nothing and
   names the file that failed. The binary goes into the extension's own storage, and the server
   restarts on it.

@@ -132,8 +132,9 @@ that is part of the mail and shows inside the HTML.
 - `Attachment::fromFile` reads a file. The file is read at this call, so it needs the `fs.read`
   capability.
 - `Attachment::fromBytes` makes a file from a value in your program, such as a CSV export.
-- `Attachment::inlineFile` reads an inline image. Its `src()` returns a `cid:` URL. A `cid:` URL
-  points at an image inside the same mail. Write it in an `<img src>`.
+- `Attachment::inlineFile` reads an inline image. Its `src()` returns a `cid:` URL as a
+  `tainted string`. A `cid:` URL points at an image inside the same mail. Write it in an
+  `<img src>`.
 - `Attachment::inlineBytes` makes an inline image from a value in your program, such as a photo from
   a database. Its `src()` works in the same way.
 

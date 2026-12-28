@@ -18,7 +18,7 @@ A test and a command-line program can call `answerSocket`. In server code, it th
 exception: a request that a test sends with `Core\Test::request` may call it.
 
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
-the `[grants]` block of `nvs.toml`. That line says what the package may do.
+the `[grants]` table of `package.toml`. That line says what the package may do.
 
 **The examples below** show a service that sends messages, then which service is used when two
 services match one URL, then a price feed client.

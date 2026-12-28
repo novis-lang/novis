@@ -2,7 +2,7 @@ Lists the background jobs of one queue that are in one state. An admin page uses
 jobs that wait, or the jobs that failed.
 
 `jobs` returns an array of `Core\Queue\JobStatus`, newest job first. The array is empty when no job
-matches. `State::Dead` lists the jobs that failed on every attempt, and `lastError()` says why.
+matches. `State::Dead` lists the jobs that failed and do not run again. `lastError()` says why.
 
 The limit must be from `1` to `1000`. Any other value throws a `LogicError`.
 

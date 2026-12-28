@@ -3,10 +3,10 @@ Builds a slow part of a page in a separate task, while the rest of the page is w
 `Core\Html::later` takes a callable and returns a placeholder at once. You write the placeholder
 where the part belongs. When the page is finished, the output of the callable replaces the
 placeholder. Several `later` calls run at the same time, so a page with three slow parts waits
-for the slowest one, not for all three in a row.
+for the slowest one, not for all three.
 
-If the callable throws an error, the page shows the `error` markup in its place, and the status
-stays the same. `deadline` sets the longest time the callable may run. On a route with
+If the callable throws an error or calls `exit`, the page shows the `error` markup in its place. The
+status stays the same. `deadline` sets the longest time the callable may run. On a route with
 `slotted: true`, the browser gets the page first and each part as soon as it is ready.
 
 **Good to know:** a callable in `later` cannot set a header, a cookie or the status. It can read

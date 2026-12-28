@@ -11,7 +11,7 @@ A `secret` value is a value your program must keep hidden, such as a password. I
 one, it is plain text in the `SentRequest`. A test can then compare it with the value it expects.
 
 Code of a package can call `sentHttp` only under `nvs test`. Otherwise it throws a `LogicError`. A
-package here is code that has its own line in the `[grants]` block of `nvs.toml`. That line says
+package here is code that has its own line in the `[grants]` table of `package.toml`. That line says
 what the package may do.
 
 **The examples below** show how to read one request, and how the list grows with each request. The

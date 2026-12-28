@@ -13,3 +13,6 @@ Calling a method on a value that is not an object throws a `LogicError`.
 
 A `mixed` value is never assigned to a narrower type without `as`. `int $i = $m;` is the error
 `E0401`, and so is a `mixed` argument for a `string` parameter.
+
+`$m as array<int>` gives an `array<tainted string, int>`, because the keys can come from outside the
+program. Assigning it to an `array<int>` variable is the error `E0401`.

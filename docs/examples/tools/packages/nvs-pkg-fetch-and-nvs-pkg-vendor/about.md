@@ -16,7 +16,5 @@ change a file in `vendor/`.
 For a package that contains an extension, the fetch prints the `[[extension]]` entry for `nvs.toml`.
 
 **Good to know:** a package may read the files it came with, even when its grant line is empty. The
-fetch stops with an error when a package contains an `nvs.toml` file or a second `package.toml`.
-
-**The examples below** show one `require` line, a shared version, a package reading its own file,
-and an extension.
+fetch stops with an error when a package contains an `nvs.toml` file or a second `package.toml`. In
+a package from git, two file names that differ only in case are an error too.

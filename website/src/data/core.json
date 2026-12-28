@@ -2631,7 +2631,7 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "A field that <code>T</code> requires is missing, or its value cannot be converted to the declared type. Every failed field is one issue on the error, at its own dotted path. A form can then show the whole list of problems."
+                "descHtml": "A field that <code>T</code> requires is missing, or its value cannot be converted to the declared type. The error has an <code>issues</code> list with one entry for each failed field. Each entry has a <code>path</code>, such as <code>address.city</code>, and a <code>message</code>, which is a <code>tainted string</code>. A form can then show the whole list of problems."
               },
               {
                 "error": "LogicError",
@@ -8604,7 +8604,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time."
+                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when the connection pool for these settings is full and no connection became free in time. On a server, it is also thrown when the request already has too many files, connections and pipes open."
               }
             ]
           },
@@ -12849,7 +12849,7 @@
           "options": [],
           "returnType": "Core\\FileTransfer\\Listing",
           "doc": {
-            "shortHtml": "Lists the files and folders in the folder <code>$folder</code>. The list does not include <code>.</code> and <code>..</code>. Use it in a <code>foreach</code> loop.",
+            "shortHtml": "Lists the files and folders in the folder <code>$folder</code>. The list does not include <code>.</code>, <code>..</code> or a name that contains <code>/</code>. Use it in a <code>foreach</code> loop.",
             "params": [
               {
                 "name": "folder",
@@ -12864,7 +12864,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The folder does not exist, or the server does not answer."
+                "descHtml": "The folder does not exist, or the server does not answer. Over FTPS, a server must end the list with the TLS message <code>close_notify</code>. Without it, <code>list</code> throws this error, because the end of the list may be missing."
               },
               {
                 "error": "LogicError",
@@ -12896,7 +12896,7 @@
           "options": [],
           "returnType": "Core\\FileTransfer\\Walk",
           "doc": {
-            "shortHtml": "Gives every file and folder below the folder <code>$folder</code>. Use it in a <code>foreach</code> loop. Each step reads at most one folder. A link is given, and the walk does not go into it.",
+            "shortHtml": "Gives every file and folder below the folder <code>$folder</code>. Use it in a <code>foreach</code> loop. Each step reads at most one folder. A link is given, and the walk does not go into it. The walk does not give <code>.</code>, <code>..</code> or a name that contains <code>/</code>.",
             "params": [
               {
                 "name": "folder",
@@ -12911,7 +12911,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The folder <code>$folder</code> does not exist, or the server does not answer. The loop also throws it when it reaches a folder that is more than 64 levels below <code>$folder</code> or no longer exists."
+                "descHtml": "The folder <code>$folder</code> does not exist, or the server does not answer. The loop also throws it when it reaches a folder that is more than 64 levels below <code>$folder</code> or no longer exists. Over FTPS, a server must end each list of a folder with the TLS message <code>close_notify</code>. Without it, the walk throws this error."
               },
               {
                 "error": "LogicError",
@@ -13052,7 +13052,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, or the server does not answer. <code>readBytes</code> also throws this error when the file is larger than the memory the request can still use under its memory limit. It throws before it reads any byte when the server gives the correct size. Without a correct size, it throws during the download. Use <code>readStream</code> for such a file."
+                "descHtml": "The file does not exist, or the server does not answer. <code>readBytes</code> also throws this error when the file is larger than the memory the request can still use under its memory limit. It throws before it reads any byte when the server gives the correct size. Without a correct size, it throws during the download. Use <code>readStream</code> for such a file. Over FTPS, a server must end the download with the TLS message <code>close_notify</code>. Without it, <code>readBytes</code> throws this error, because the end of the file may be missing."
               },
               {
                 "error": "LogicError",
@@ -13111,7 +13111,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The file does not exist, or the server does not answer. On FTP and FTPS, another call on the same connection during the loop ends the download. Then the next chunk throws this error."
+                "descHtml": "The file does not exist, or the server does not answer. On FTP and FTPS, another call on the same connection during the loop ends the download. Then the next chunk throws this error. Over FTPS, a server must end the download with the TLS message <code>close_notify</code>. Without it, the loop throws this error, because the end of the file may be missing."
               },
               {
                 "error": "LogicError",
@@ -14523,7 +14523,7 @@
               },
               {
                 "name": "error",
-                "descHtml": "The markup shown instead of the output when <code>$fn</code> throws an error or runs past its <code>deadline</code>. The default is empty."
+                "descHtml": "The markup shown instead of the output when <code>$fn</code> throws an error, calls <code>exit</code> or runs past its <code>deadline</code>. The default is empty."
               },
               {
                 "name": "deadline",
@@ -14844,6 +14844,10 @@
               {
                 "error": "RuntimeError",
                 "descHtml": "The text is not a URL, its scheme is not <code>http</code>, <code>https</code>, <code>ws</code> or <code>wss</code>, or it has no host. Or <code>net.connect</code> does not grant the host, or the host resolves to no address. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. When <code>net.internal</code> is not written, loopback is allowed on a command-line run and in development mode."
+              },
+              {
+                "error": "TimeoutError",
+                "descHtml": "The name lookup took longer than <code>[http.client] deadline</code> in <code>nvs.toml</code>."
               }
             ]
           },
@@ -15087,7 +15091,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -15299,7 +15303,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -15511,7 +15515,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -15723,7 +15727,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -15935,7 +15939,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -16147,7 +16151,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -16371,7 +16375,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -16603,7 +16607,7 @@
               },
               {
                 "name": "multipart",
-                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name."
+                "descHtml": "The parts to send as <code>multipart/form-data</code>, by name. A name with a quote or a control character, such as a line break, is not allowed. The call then throws a <code>RuntimeError</code> before anything is sent."
               },
               {
                 "name": "identity",
@@ -20976,7 +20980,7 @@
             "errors": [
               {
                 "error": "ParseError",
-                "descHtml": "<code>$json</code> is not valid JSON, nests deeper than <code>maximumDepth</code>, or does not match <code>T</code>. It does not match when a field is missing or has the wrong type. It also does not match when the top level is not an object, or not an array for <code>array&lt;C&gt;</code>. A key written twice and a whole number too large for <code>int</code> throw this error too. The error has an <code>issues</code> list with one entry for each wrong field. Each entry has a <code>path</code>, such as <code>items.2.price</code>, and a <code>message</code>. That <code>path</code> names the <code>price</code> of element 2 of the list <code>items</code>. The error's own <code>message</code> gives the number of entries. For <code>array&lt;C&gt;</code>, reading stops at the first bad element, and the entries are the wrong fields of that element. The list has at most 64 entries. When more fields are wrong, the last entry says that the list was cut, and its <code>path</code> is the empty string."
+                "descHtml": "<code>$json</code> is not valid JSON, nests deeper than <code>maximumDepth</code>, or does not match <code>T</code>. It does not match when a field is missing or has the wrong type. It also does not match when the top level is not an object, or not an array for <code>array&lt;C&gt;</code>. A key written twice and a whole number too large for <code>int</code> throw this error too. The error has an <code>issues</code> list with one entry for each wrong field. Each entry has a <code>path</code>, such as <code>items.2.price</code>, and a <code>message</code>. That <code>path</code> names the <code>price</code> of element 2 of the list <code>items</code>. The <code>message</code> is a <code>tainted string</code>. The error's own <code>message</code> gives the number of entries. For <code>array&lt;C&gt;</code>, reading stops at the first bad element, and the entries are the wrong fields of that element. The list has at most 64 entries. When more fields are wrong, the last entry says that the list was cut, and its <code>path</code> is the empty string."
               },
               {
                 "error": "LogicError",
@@ -21141,7 +21145,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "An item contains something that JSON cannot represent, as for <code>encode</code>. The error is thrown when the loop reaches that item. Your loop may already have received some pieces. The text of earlier items that the loop has not received yet is lost. The error is also thrown when the code that produces <code>$items</code> reads the pieces of this same call."
+                "descHtml": "An item contains something that JSON cannot represent, as for <code>encode</code>. The error is thrown when the loop reaches that item. Your loop may already have received some pieces. The text of earlier items that the loop has not received yet is lost. The error is also thrown when the code that produces <code>$items</code>, or the <code>toJson</code> method of an item, reads the pieces of this same call."
               }
             ]
           },
@@ -21779,7 +21783,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is <code>null</code>, an array or an object. A token whose <code>nbf</code> is more than 60 seconds in the future throws too."
+                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is <code>null</code>, an array or an object. A token whose <code>nbf</code> is more than 60 seconds in the future throws too. So does a token whose header has <code>jku</code>, <code>jwk</code>, <code>x5u</code>, <code>x5c</code>, <code>crit</code>, <code>b64</code>, <code>zip</code> or <code>cty</code>."
               }
             ]
           },
@@ -22034,7 +22038,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "Too many connections of this block are open, and none was free within the block's <code>timeout</code>. <code>pool.max</code> in the block sets how many connections each processor core of the server may have open."
+                "descHtml": "Too many connections of this block are open, and none became free in time. The call waits for <code>pool.acquire</code> or for <code>timeout</code> in the block, whichever is shorter. <code>pool.max</code> in the block sets how many connections each processor core of the server may have open."
               },
               {
                 "error": "Core\\Ldap\\LdapError",
@@ -39879,7 +39883,7 @@
                 "descHtml": "The <code>Core\\Queue\\Id</code> that <code>push</code> returned. It identifies the job and its queue."
               }
             ],
-            "returnHtml": "A <code>Core\\Queue\\JobStatus</code>. Its <code>state()</code> is <code>Pending</code> while the job waits, and <code>Claimed</code> while a worker runs it. It is <code>Succeeded</code> after the job ran, and <code>Dead</code> after the job used all its attempts. It is <code>Cancelled</code> after <code>cancel</code> removed the waiting job. <code>nextRunAt()</code> and <code>lastError()</code> say when a failed job tries again and why it failed.",
+            "returnHtml": "A <code>Core\\Queue\\JobStatus</code>. Its <code>state()</code> is <code>Pending</code> while the job waits, and <code>Claimed</code> while a worker runs it. It is <code>Succeeded</code> after the job ran, and <code>Dead</code> after the job used all its attempts. It is also <code>Dead</code> at once after the job threw <code>Core\\Queue\\GiveUp</code>, or a <code>Core\\Mail\\SendError</code> whose <code>$kind</code> is not <code>TryLater</code>. It is <code>Cancelled</code> after <code>cancel</code> removed the waiting job. <code>nextRunAt()</code> and <code>lastError()</code> say when a failed job tries again and why it failed.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -40148,7 +40152,7 @@
               },
               {
                 "name": "state",
-                "descHtml": "The <code>Core\\Queue\\State</code> of the jobs to list. <code>Dead</code> lists the jobs that failed on every attempt."
+                "descHtml": "The <code>Core\\Queue\\State</code> of the jobs to list. <code>Dead</code> lists the jobs that failed and do not run again."
               },
               {
                 "name": "limit",
@@ -40195,7 +40199,7 @@
           "options": [],
           "returnType": "bool",
           "doc": {
-            "shortHtml": "Moves one dead job back to the queue, so a worker runs it again. A dead job is a job that failed on every attempt. The job keeps its id, its arguments and its errors. Its attempts start again at <code>0</code>, and it can run now. You need the <code>queue.purge</code> capability for the queue of the job.",
+            "shortHtml": "Moves one dead job back to the queue, so a worker runs it again. A dead job is a job that failed on every attempt, or that threw <code>Core\\Queue\\GiveUp</code>. A <code>Core\\Mail\\SendError</code> whose <code>$kind</code> is not <code>TryLater</code> also makes a job dead. The job keeps its id, its arguments and its errors. Its attempts start again at <code>0</code>, and it can run now. You need the <code>queue.purge</code> capability for the queue of the job.",
             "params": [
               {
                 "name": "job",
@@ -40629,7 +40633,7 @@
     {
       "id": "Queue.Stats",
       "name": "Core\\Queue\\Stats",
-      "summary": "The numbers that `Core\\Queue::stats` returns for one queue. All five are read at the same moment. Each number is a method, so you write `$stats->pending()`, not `$stats->pending`.",
+      "summary": "The numbers that `Core\\Queue::stats` returns for one queue. All of them are read at the same moment. Each number is a method, so you write `$stats->pending()`, not `$stats->pending`.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -40700,7 +40704,7 @@
           "options": [],
           "returnType": "uint",
           "doc": {
-            "shortHtml": "The number of jobs that used all their attempts and are now in the dead-letter table. These jobs did not finish, so this is a good number to alert on.",
+            "shortHtml": "The number of jobs in the dead-letter table (the table of jobs that failed and do not run again). A job moves there after its last attempt, or at once after it threw <code>Core\\Queue\\GiveUp</code>. A <code>Core\\Mail\\SendError</code> whose <code>$kind</code> is not <code>TryLater</code> also moves it at once. These jobs did not finish, so this is a good number to alert on.",
             "returnHtml": "A <code>uint</code>. It goes down when <code>purge</code> or <code>delete</code> deletes a job from the dead-letter table, or when <code>retry</code> moves one back to the jobs table."
           },
           "slug": "deadlettered",
@@ -40748,7 +40752,7 @@
       "url": "/reference/core/queue-stats/",
       "summaryBlocks": [
         {
-          "html": "<p>The numbers that <code>Core\\Queue::stats</code> returns for one queue. All five are read at the same moment. Each number is a method, so you write <code>$stats-&gt;pending()</code>, not <code>$stats-&gt;pending</code>.</p>"
+          "html": "<p>The numbers that <code>Core\\Queue::stats</code> returns for one queue. All of them are read at the same moment. Each number is a method, so you write <code>$stats-&gt;pending()</code>, not <code>$stats-&gt;pending</code>.</p>"
         }
       ],
       "returnedBy": [
@@ -43852,7 +43856,7 @@
               },
               {
                 "error": "ParseError",
-                "descHtml": "A field that <code>T</code> needs is missing, or <code>as</code> cannot convert its value to the declared type. It is also thrown when the value under <code>name</code> is not a set of fields. It is also thrown when the query string has no parameter with that <code>name</code>, even when every field of <code>T</code> is optional. The error has one issue for each wrong field, so a form can show the whole list. The <code>path</code> of an issue is the place of the field in <code>T</code>, such as <code>min</code> or <code>price.min</code>."
+                "descHtml": "A field that <code>T</code> needs is missing, or <code>as</code> cannot convert its value to the declared type. It is also thrown when the value under <code>name</code> is not a set of fields. It is also thrown when the query string has no parameter with that <code>name</code>, even when every field of <code>T</code> is optional. The error has one issue for each wrong field, so a form can show the whole list. The <code>path</code> of an issue is the place of the field in <code>T</code>, such as <code>min</code> or <code>price.min</code>. Its <code>message</code> is a <code>tainted string</code>."
               }
             ]
           },
@@ -44120,7 +44124,7 @@
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's <code>issues</code> property is a list with one entry for each wrong field. Each entry has the <code>path</code> of the field and a <code>message</code>. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's <code>issues</code> property is a list with one entry for each wrong field. Each entry has the <code>path</code> of the field and a <code>message</code>, which is a <code>tainted string</code>. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RecursionError",
@@ -44333,7 +44337,7 @@
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not a valid form, for the same reasons as in <code>formField</code>. Or a field that <code>T</code> needs is missing, or <code>as</code> cannot convert its value to the declared type. Or the value under <code>name</code> is not a set of fields. Or the form has no field with that <code>name</code>, even when every field of <code>T</code> is optional. The error has one issue for each wrong field. The <code>path</code> of an issue is the place of the field in <code>T</code>, such as <code>city</code> or <code>address.city</code>."
+                "descHtml": "The body is not a valid form, for the same reasons as in <code>formField</code>. Or a field that <code>T</code> needs is missing, or <code>as</code> cannot convert its value to the declared type. Or the value under <code>name</code> is not a set of fields. Or the form has no field with that <code>name</code>, even when every field of <code>T</code> is optional. The error has one issue for each wrong field. The <code>path</code> of an issue is the place of the field in <code>T</code>, such as <code>city</code> or <code>address.city</code>. Its <code>message</code> is a <code>tainted string</code>."
               },
               {
                 "error": "IOError",
@@ -46885,7 +46889,7 @@
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. In a session with a cookie, the first short-lived value also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. With <code>backend = &quot;shared&quot;</code> in <code>[session]</code>, it fails for a session over about 8 MB or 32,764 keys. In a session with a cookie, the first short-lived value also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.",
             "errors": [
               {
                 "error": "LogicError",
@@ -46956,7 +46960,7 @@
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>. So the cookie is still there when the visitor closes the browser and opens it again. Do not save a login here: the visitor would stay signed in after the browser closes.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. With <code>backend = &quot;shared&quot;</code> in <code>[session]</code>, it fails for a session over about 8 MB or 32,764 keys. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>. So the cookie is still there when the visitor closes the browser and opens it again. Do not save a login here: the visitor would stay signed in after the browser closes.",
             "errors": [
               {
                 "error": "LogicError",
@@ -52984,7 +52988,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "When a package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
+                "descHtml": "When the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },
@@ -53136,7 +53140,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "When the call runs outside <code>nvs test</code> and <code>nvs run</code>. The call also throws inside a request that <code>request</code> sent, because a request cannot send another request. In <code>multipart</code>, a field name, a file name and a media type cannot contain a <code>&quot;</code> or a control character, such as a line break."
+                "descHtml": "When the call runs outside <code>nvs test</code> and <code>nvs run</code>. The call also throws inside a request that <code>request</code> sent, because a request cannot send another request. The error is also thrown when a name or a media type in <code>multipart</code> has a <code>&quot;</code> or a control character, such as a line break. The names are the field names and the file names."
               }
             ]
           },
@@ -53370,7 +53374,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. It is also thrown when the status is not from <code>100</code> to <code>999</code>, and when a <code>tls</code> session is given for an <code>http://</code> URL. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
+                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. It is also thrown when the status is not from <code>100</code> to <code>999</code>, and when a <code>tls</code> session is given for an <code>http://</code> URL. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53445,7 +53449,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "When the version is not <code>TLSv1.3</code> or <code>TLSv1.2</code>, or Novis does not support the cipher for that version. For a cipher, the message lists the ones it supports. It is also thrown when a subject or issuer is not written as <code>KEY=value</code> pairs with the keys above, or has a key twice. An expiry before 1950 or after 9999 throws it too. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>."
+                "descHtml": "When the version is not <code>TLSv1.3</code> or <code>TLSv1.2</code>, or Novis does not support the cipher for that version. For a cipher, the message lists the ones it supports. It is also thrown when a subject or issuer is not written as <code>KEY=value</code> pairs with the keys above, or has a key twice. An expiry before 1950 or after 9999 throws it too. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>. Outside <code>nvs test</code>, the error is also thrown when you pass <code>Core\\Test::tlsSession</code> as a callable and it is called."
               }
             ]
           },
@@ -53469,7 +53473,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>."
+                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },
@@ -53529,7 +53533,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "When a package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
+                "descHtml": "When the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },
@@ -53553,7 +53557,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>."
+                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },
@@ -53617,7 +53621,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "<code>exitCode</code> is outside the range of a 32-bit integer. It is also thrown when a package calls it outside <code>nvs test</code>, and when the call runs in a server. A server call is one in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>."
+                "descHtml": "<code>exitCode</code> is outside the range of a 32-bit integer. It is also thrown when a package calls it outside <code>nvs test</code>, and when the call runs in a server. A server call is one in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },
@@ -53641,7 +53645,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>."
+                "descHtml": "A package calls it outside <code>nvs test</code>. A package here is code that has its own line in the <code>[grants]</code> table of <code>package.toml</code>."
               }
             ]
           },

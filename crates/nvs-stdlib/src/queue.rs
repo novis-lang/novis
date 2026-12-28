@@ -3178,8 +3178,10 @@ const STATUS_DOC: MethodDoc = MethodDoc {
     }],
     ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker \
                    runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all \
-                   its attempts. It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and `lastError()` say when a \
-          failed job tries again and why it failed.",
+                   its attempts. It is also `Dead` at once after the job threw \
+          `Core\\Queue\\GiveUp`, or a `Core\\Mail\\SendError` whose `$kind` is not `TryLater`. \
+          It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and \
+          `lastError()` say when a failed job tries again and why it failed.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -3357,7 +3359,7 @@ const JOBS_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "state",
             desc: "The `Core\\Queue\\State` of the jobs to list. `Dead` lists the jobs that \
-                   failed on every attempt.",
+                   failed and do not run again.",
             shape: &[],
         },
         ParamDoc {
@@ -3393,9 +3395,10 @@ const JOBS_DOC: MethodDoc = MethodDoc {
 /// `Core\Queue::retry`'s reference card — `rule:core-api/reference-card`.
 const RETRY_DOC: MethodDoc = MethodDoc {
     short: "Moves one dead job back to the queue, so a worker runs it again. A dead job is a job \
-            that failed on every attempt. The job keeps its \
-            id, its arguments and its errors. Its attempts start again at `0`, and it can run \
-            now. You need the `queue.purge` capability for the queue of the job.",
+            that failed on every attempt, or that threw `Core\\Queue\\GiveUp`. A \
+            `Core\\Mail\\SendError` whose `$kind` is not `TryLater` also makes a job dead. The \
+            job keeps its id, its arguments and its errors. Its attempts start again at `0`, and \
+            it can run now. You need the `queue.purge` capability for the queue of the job.",
     params: &[ParamDoc {
         name: "job",
         desc: "The `Core\\Queue\\Id` that `push` returned, or the `id()` of a job that `jobs` \
@@ -3423,7 +3426,7 @@ const RETRY_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue\Stats`'s class card — `rule:core-api/reference-card`.
 const STATS_CARD: ClassDoc = ClassDoc {
-    short: "The numbers that `Core\\Queue::stats` returns for one queue. All five are read at the \
+    short: "The numbers that `Core\\Queue::stats` returns for one queue. All of them are read at the \
             same moment. Each number is a method, so you write `$stats->pending()`, not \
             `$stats->pending`.",
 };
@@ -3459,8 +3462,10 @@ const STATS_ATTEMPTS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue\Stats::deadLettered`'s reference card — `rule:core-api/reference-card`.
 const STATS_DEAD_LETTERED_DOC: MethodDoc = MethodDoc {
-    short: "The number of jobs that used all their attempts and are now in the dead-letter table. \
-            These jobs did not finish, so this is a good number to alert on.",
+    short: "The number of jobs in the dead-letter table (the table of jobs that failed and do not \
+            run again). A job moves there after its last attempt, or at once after it threw \
+            `Core\\Queue\\GiveUp`. A `Core\\Mail\\SendError` whose `$kind` is not `TryLater` also \
+            moves it at once. These jobs did not finish, so this is a good number to alert on.",
     params: &[],
     ret: "A `uint`. It goes down when `purge` or `delete` deletes a job from the dead-letter \
           table, or when `retry` moves one back to the jobs table.",
@@ -4023,8 +4028,8 @@ pub(crate) const STATE: CoreEnum = CoreEnum {
 /// [`STATE`]'s reference card — `rule:core-api/reference-card`.
 const STATE_DOC: EnumDoc = EnumDoc {
     short: "The state of a background job, as `Core\\Queue\\JobStatus::state` returns it. There are \
-            five states and no `Failed` state. A failed attempt is retried, so the job goes back to \
-            `Pending`.",
+            five states and no `Failed` state. After a failed attempt, the job goes back to \
+            `Pending`, or it is `Dead`.",
     cases: &[
         CaseDoc {
             name: "Pending",
@@ -4044,8 +4049,10 @@ const STATE_DOC: EnumDoc = EnumDoc {
         },
         CaseDoc {
             name: "Dead",
-            desc: "The job used all its attempts and is now in the dead-letter table (the table of \
-                   jobs that failed too often). The table keeps its data and the errors of its \
+            desc: "The job failed and does not run again. This happens after its last attempt, or \
+                   at once after it threw `Core\\Queue\\GiveUp`. A `Core\\Mail\\SendError` whose \
+                   `$kind` is not `TryLater` also makes the job `Dead` at once. The job is now in \
+                   the dead-letter table, which keeps its data and the errors of its \
                    newest 100 failed attempts. The job is deleted only when you call \
                    `Core\\Queue::purge` or `Core\\Queue::delete`.",
         },

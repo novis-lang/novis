@@ -6,8 +6,8 @@ is already there, the new one replaces it. You give the record with one body opt
 
 The URL is checked before anything is sent. Any public host is allowed, unless `net.connect` in
 `[capabilities.net]` in `nvs.toml` lists the allowed hosts. An address inside your own network
-throws a `RuntimeError`. Loopback (`127.0.0.1`) is allowed only from the command line and in
-development mode.
+throws a `RuntimeError`, unless `net.internal` in the same section lists it. If `net.internal` is
+not set, loopback (`127.0.0.1`) is allowed from the command line and in development mode.
 A `PUT` request sent twice gives the same result, so `retryAttempts` can try it again with no other
 option. `retryBackoff` is the wait between two tries.
 

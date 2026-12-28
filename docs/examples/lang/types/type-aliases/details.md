@@ -15,5 +15,8 @@ shape and `array<Foo>` are allowed.
 An alias may use another alias, such as `type Ids = array<Id>;`. An alias that contains itself is
 the error `E0310`, such as `type Tree = array<Tree>;`. Use a class for a type that contains itself.
 
+The full type of an alias has at most 10,000 parts and 128 levels. An alias inside another alias is
+one level. A larger type is the error `E0348`. Use a class for a part of the type.
+
 Two declarations with the same name are the error `E0304`. This is also true for an alias and a
 class with the same name.

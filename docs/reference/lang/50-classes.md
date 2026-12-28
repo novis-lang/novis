@@ -1967,11 +1967,11 @@ Two interfaces may both give a class a method with the same name. Then the class
 method itself, or it does not compile.
 
 **Good to know:** Novis has no `trait`. To share methods, write them in an interface. To pass the
-work to another object, write `implements Greets by $voice`. Every method of `Greets` then calls the
-same method on the object in `$voice`.
+work to another object, write `implements Greets by $voice`. Every method of `Greets` without a
+body then calls the same method on the object in `$voice`.
 
 **The examples below** show a class that implements an interface, an interface with its own method,
-and a class that passes its work to another object. Examples 04 and 05 show more of an interface,
+and a class that passes work to another. Examples 04 and 05 show more of an interface,
 and the others do not compile.
 
 An interface has no properties. `public string $path;` in an interface is the error `E0254`. A

@@ -39,7 +39,7 @@ from nvs_jobs
 SQL, []);
 $db->execute('delete from nvs_jobs', []);
 
-// A dead job is a job that failed on every attempt. `State::Dead` lists the dead jobs.
+// A dead job is a job that failed and does not run again. `State::Dead` lists the dead jobs.
 // `lastError()` gives each reason. The newest job is first: `mailbox 2 is full`, then `mailbox 1 is full`.
 foreach (Queue::jobs('mail', State::Dead, 100) as var $job) {
     echo $job->attempts(), ' attempts, last error: ', $job->lastError()?->message() ?? 'none', "\n";

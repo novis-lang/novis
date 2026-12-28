@@ -9,7 +9,7 @@ The list contains the messages of every fake WebSocket in the test. Reading it d
 Before your program sends anything, the list is empty.
 
 Code of a package can call `sentSocket` only under `nvs test`. Otherwise it throws a `LogicError`. A
-package here is code that has its own line in the `[grants]` block of `nvs.toml`. That line says
+package here is code that has its own line in the `[grants]` table of `package.toml`. That line says
 what the package may do.
 
 **The examples below** show how to read the sent messages and how to count them. The last one tests

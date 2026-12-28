@@ -699,7 +699,8 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
                    reason the signature check fails. It also throws when the token has \
                    expired, has no `exp`, or has a claim that is `null`, an array or an \
                    object. A token whose `nbf` is more \
-                   than 60 seconds in the future throws too.",
+                   than 60 seconds in the future throws too. So does a token whose header has \
+                   `jku`, `jwk`, `x5u`, `x5c`, `crit`, `b64`, `zip` or `cty`.",
         },
     ],
 };
