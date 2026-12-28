@@ -2282,12 +2282,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the search for the cause of the fix of `Core\Html::later`, the first open item.
+**Take first:** the test of a refused last `echo`, the first open item.
 
-- [ ] **Work after a program's last poll that nobody asks for.** Start at `crates/nvs-host/src/isolate.rs:1612` (`finish`). An `Explore` was started for it and stopped before it reported, so nothing is known yet.
-  - Look for a copy whose size the program or a client controls, with no ask, or with an ask whose refusal nobody reads. Follow what `finish` calls: the handlers, `drain_exit_hooks`, `end_session`, `flush_inline_debug` and the copy of the answer.
-  - Then the deferred work (`crates/nvs-runtime/src/deferred.rs:297`), the end of a child (`crates/nvs-host/src/group.rs:496`) and what `crates/nvs-server/src/serve.rs` does with a `Completion`.
-  - The two callers of `take_buffered_output` there, `group.rs:496` and `isolate.rs:1566`, get an empty body for a refused join. By reading, the parent of a group reads the refusal at its next poll. For the deferred work it was not checked.
+- [ ] **A refusal after a program's last poll ends nothing.** Start at `crates/nvs-host/src/isolate.rs:1612` (`finish`). It has the cause of the hole of `Core\Html::later`. The last session read it, ran nothing and changed no code. So each point is a suspect until a test is red.
+  - **The first suspect is a last `echo` that the memory limit refuses.** `append_asked` and `write_text` (`crates/nvs-runtime/src/ctx/output.rs:1667`, `:302`) then write nothing and wait for the next poll. The echo helpers still return `Ok`, and `run_member` (`crates/nvs-runtime/src/abi.rs:1033`) asks after a failed body alone. Neither `finish` nor `run_later` with no slot reads the breach. So a visitor may get a `200` with missing text.
+    - `[limits] max_output` has the same shape: `charge_output` raises a flag that only a poll reads. So a last write past it may be sent.
+    - Not checked: whether compiled code or the `Program` that `crates/nvs-cli/src/script.rs:5949` builds asks once more at the end.
+  - **Write the test first.** In `crates/nvs-host/tests/limits.rs`, copy `a_childs_memory_breach_arrives_as_ok_false_and_the_parent_keeps_running` (`:1230`). Its child echoes as its last act and never polls. A program is a second proof: `[limits] memory = "8M"`, and as last statement an `echo` of 3,000,000 ESC characters, which grow three times.
+  - **A plan for the fix.** After `run_later`, at `isolate.rs:1324` and `:1544`, a context with nothing pending, no cancellation and no recorded `FATAL` asks `collect_if_asked` and `memory_breach`, then `output_breach`. A breach runs `run_limit_handler`, `set_pending_fatal` and `set_ending(FATAL)`, as the poll does (`crates/nvs-runtime/src/ctx/safepoint.rs:1682`). It does not ask the time limits, because the program is over. `nvs run` ends its main script elsewhere (`crates/nvs-cli/src/main.rs:3732`) and needs a look.
+  - **The second suspect is a limit met in an exit hook.** `run_exit_hooks` (`crates/nvs-runtime/src/ctx/hooks.rs:271`) leaves the `FATAL` pending, and `finish` read `thrown` before the hooks ran. By reading, nothing reports it, and the answer is still `ok`. `rule:observability/a-hook-observes-and-never-steers` says that the ladder takes over.
+  - Read, and no hole seen, with no second reader: the inline debug blocks ask through `append_asked`, the escalation of `ladder.rs` runs in the reserve, the body chunks move with no copy, and `answer` of `serve.rs` copies one header value at a time while it frees the old ones. `log_output` (`deferred.rs:296`) copies at most `OUTPUT_CAP`.
+  - `hand_over` (`isolate.rs:1221`) joins the chunks of a child with no ask. By reading, a `spawn script` child never has chunks, because `write_body_chunks` keeps them only outside `RunKind::Isolate`. The run kind of a `[log] handler` was not checked.
+  - A refused join in `group.rs:496` or in the deferred work gives an empty output. The parent of a group reads the refusal at its next poll. After the deferred work nobody reads it, so its log record may be missing with no word about it. By reading.
+  - Not read: `end_session`'s `write_back` in this session, and `placed.rs:309`, where a completion crosses to another core.
 - [x] **`Core\Html::later` copies whole texts with no ask.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.
