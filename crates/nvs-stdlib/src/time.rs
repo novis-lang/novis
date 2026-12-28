@@ -4304,7 +4304,7 @@ pub(crate) fn instant_at(at: &Civil, offset: i32) -> Option<Value> {
 /// The grammar is [`jiff`]'s ISO 8601 reader and not a second one written here,
 /// so a cell this accepts is a cell `Core\Time` would have rendered.
 pub(crate) fn date_of_text(text: &str) -> Option<Value> {
-    let date: civil::Date = text.trim().parse().ok()?;
+    let date: civil::Date = read_within_the_limit(text)?;
     date_at(
         i32::from(date.year()),
         u8::try_from(date.month()).ok()?,
@@ -4315,7 +4315,7 @@ pub(crate) fn date_of_text(text: &str) -> Option<Value> {
 /// [`date_of_text`]'s twin for `rule:core-classes/db-column-types`'s `TIME`
 /// column.
 pub(crate) fn time_of_day_of_text(text: &str) -> Option<Value> {
-    let time: civil::Time = text.trim().parse().ok()?;
+    let time: civil::Time = read_within_the_limit(text)?;
     time_of_day_at(
         u8::try_from(time.hour()).ok()?,
         u8::try_from(time.minute()).ok()?,
@@ -4333,12 +4333,11 @@ pub(crate) fn time_of_day_of_text(text: &str) -> Option<Value> {
 /// the result is the same moment, in the declared zone. Dropping the offset
 /// would give a moment that many hours away.
 pub(crate) fn datetime_of_text(text: &str, offset: i32) -> Option<Value> {
-    let text = text.trim();
-    if let Ok(moment) = text.parse::<Timestamp>() {
+    if let Some(moment) = read_within_the_limit::<Timestamp>(text) {
         let zone = TimeZone::fixed(Offset::from_seconds(offset).ok()?);
         return Some(datetime_built(&moment.to_zoned_datetime(zone)));
     }
-    let at: civil::DateTime = text.parse().ok()?;
+    let at: civil::DateTime = read_within_the_limit(text)?;
     datetime_at(
         &Civil {
             year: i32::from(at.year()),
@@ -4360,7 +4359,21 @@ pub(crate) fn datetime_of_text(text: &str, offset: i32) -> Option<Value> {
 ///
 /// `None` for text with no offset, which names no moment.
 pub(crate) fn instant_of_text(text: &str) -> Option<Value> {
-    text.trim().parse::<Timestamp>().ok().map(instant_built)
+    read_within_the_limit(text).map(instant_built)
+}
+
+/// The reading [`jiff`] makes of a column's text, or `None` where there is none.
+///
+/// Where text is left after a valid reading, [`jiff`] copies that rest into its
+/// error. A cell may have megabytes of it, so this asks the request's memory
+/// limit for the size of the text first. A refused ask is `None` too, and the
+/// request ends with the limit's own `FATAL`.
+fn read_within_the_limit<T: std::str::FromStr>(text: &str) -> Option<T> {
+    let text = text.trim();
+    if !nvs_runtime::budget::affords(text.len()) {
+        return None;
+    }
+    text.parse().ok()
 }
 
 /// A fresh `Core\Time\Instant` at the moment the `Core\Time\DateTime` in
@@ -7087,6 +7100,36 @@ mod tests {
             &[text.get()],
         );
         assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
+    /// A column's text with a long rest after a valid reading asks before it is
+    /// read, because the reader copies that rest into its error.
+    // covers: Core\Db\Transaction::query
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_text_of_a_time_column_stops_at_the_memory_limit() {
+        // Longer than the smallest limits, so a copy with no ask passes them.
+        let rest = "x".repeat(4 << 20);
+        let day = format!("2026-09-03{rest}");
+        let clock = format!("14:05:00{rest}");
+        let civil = format!("2026-09-03 14:05:00{rest}");
+        let moment = format!("2026-09-03 14:05:00+00:00{rest}");
+        let read = |of: &dyn Fn() -> Option<Value>| {
+            crate::tests::limit::most_past_the_limit_in(|_| {
+                assert!(of().is_none(), "a text with a rest is no reading");
+            })
+        };
+        let past = [
+            read(&|| date_of_text(&day)),
+            read(&|| time_of_day_of_text(&clock)),
+            read(&|| datetime_of_text(&civil, 0)),
+            read(&|| datetime_of_text(&moment, 0)),
+            read(&|| instant_of_text(&moment)),
+        ];
+        assert!(
+            past.iter().all(|past| *past < 64 << 10),
+            "bytes past the limit for a date, a time, two datetimes and an instant: {past:?}"
+        );
     }
 
     #[test]

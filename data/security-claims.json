@@ -15518,6 +15518,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/time.rs",
+      "path": "the text of a date or time column of SQLite asks the memory limit before it is read",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/time.rs::a_long_text_of_a_time_column_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/time.rs",
       "path": "the error of a duration shows a part of a unit that does not exist",
       "state": "guarded",
       "guards": [

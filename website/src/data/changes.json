@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Db\\Connection::query"
+      ],
+      "text": "The `memory` limit now counts the copy that is made when a date or time column of SQLite contains a valid date and then more text. Before, a very long text could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Xml\\Writer::endElement",
         "Core\\Xml\\Writer::endDocument"
       ],
