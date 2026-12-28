@@ -2126,19 +2126,35 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - Three tests were red and are green: `a_long_program_name_stops_before_it_is_copied` (`process.rs`), `a_long_path_of_an_archive_stops_before_it_is_copied` (`zip/write.rs`) and `a_long_path_stops_before_it_is_copied` (`io.rs`), which has `walk` now. The three tests of a refused shell target ran and are green, as Clippy is.
 - Not run: every other test and every conformance case. One that compares the error of a relative path of `createForFile` may be red.
 
+**The path of an extension's file call** (547180d57a). It is a hole, and its entry has a vector.
+
+- On the old code and a debug build, 1,000, 2,000 and 4,000 missing folders took 0.15, 0.46 and 1.56 seconds in one host call. One name of 2 MiB took 0.09 seconds. No tick reaches a guest there, so `cpu_time` did not stop it. The probe is not in the tree.
+- Green: the five tests of `wasi/files.rs`, four of them new, nine of the eleven tests of `crates/nvs-ext/tests/files.rs`, and Clippy. The new tests did not run on the old code, because `reach` takes the budget now.
+- Not run: the other two of `tests/files.rs`, `no_file_call_of_a_guest_follows_a_link_planted_after_its_check` (`nvs-cli`), and any of it on Linux or macOS. None is expected to be red.
+
+**The resources that a request keeps** (4292254b21). It is a hole, and its entry has a vector.
+
+- `a_resource_that_a_request_keeps_stops_at_the_memory_limit` (`crates/nvs-ext/tests/convert.rs`) was red and is green, and so are `an_extension_resource_is_dropped_when_its_request_ends` and Clippy.
+- The square in `pass` was read and not timed. No test counts its steps. The other tests of `convert.rs` and the resource test of `nvs-cli` did not run.
+
+Two older fixes, moved here from the handoff:
+
+- **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
+- **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **A path of an extension's file call has the bound of a door and stops at `cpu_time`** (547180d57a). `PATH_BYTES` is in `crates/nvs-config/src/capability.rs` now.
+- **A resource that an extension returns asks the memory limit, and passing it back is a binary search** (4292254b21).
 - **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
 - **An attribute name is compared with no copy, and the header readers ask before they copy a name or join lines** (e1a7febda6). No conformance case ran.
 - **The key path of a property guard shares its text keys and copies none** (090c11d61b).
 - **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
-- **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
-- **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
 - **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
@@ -2162,13 +2178,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the path that an extension passes to a file call, from `crates/nvs-ext/src/wasi/files.rs:165`. Nothing is written for it yet.
+**Take first:** the listing of a folder, from `crates/nvs-runtime/src/capability.rs:1566`. Nothing is written for it yet.
 
-- [ ] **A long path of an extension may be copied and resolved with no bound.** Start at `crates/nvs-ext/src/wasi/files.rs:165` (`reach`). Read, not run.
-  - [ ] Show whether it is red: a path of 2 MiB with one name, and one with many `a/`, both under a granted folder. `crates/nvs-ext/tests/files.rs:366` has the roots of a test.
-  - [ ] `reach` (`crates/nvs-ext/src/wasi/files.rs:165`) checks no length. It makes a list with 16 bytes per name, and it calls `step` once per name. `step` resolves the whole path again, so by reading the work is the square of the number of names.
-  - [ ] The doors of a program refuse more than 98,301 bytes (`PATH_BYTES`, `crates/nvs-runtime/src/capability.rs:215`). Refuse such a path here too, before the split. Read which WASI error fits.
-  - [ ] Read the callers from `crates/nvs-ext/src/wasi/files.rs:624` on that take a second path, for a link and a rename, and whether the fuel or the deadline of the guest stops the loop.
+- [ ] **A listing resolves each link of a folder with no look at the deadline.** Start at `crates/nvs-runtime/src/capability.rs:1566` (the `retain` of the `read_dir` door). One `Explore` reported it. Not read by the session, not run.
+  - [ ] Read at `crates/nvs-runtime/src/capability.rs:1566` whether each link costs a `resolved` and an `allows_at`, and whether `cpu_time` or `wall_time` ends the loop. The size of the folder is the bound, and a visitor may fill a folder of uploads, but not with links.
+  - [ ] Read the listing itself (`list`, `crates/nvs-runtime/src/beneath.rs:378`) for the same: it asks the memory limit for each entry.
+- [x] **A long path of an extension was resolved with no bound.** Fixed in 547180d57a. Every caller of `reach` in `wasi/files.rs` passes the budget, also both paths of a rename. `link-at` and `symlink-at` read no path.
+- [x] **The search for its cause: a loop in a host import that the guest makes long.** One `Explore` searched `crates/nvs-ext/src` and `crates/nvs-cli/src/extensions.rs`. It opened no file in full.
+  - One hit was a hole, `pass` and `keep` of `crates/nvs-ext/src/call.rs`, fixed in 4292254b21.
+  - Read by the session and left so: `write_all_at` and `Log::write` are linear in bytes that the guest has already, and `Spent::log` asks for each line. `reads` copies what the import asked for before it queued.
+  - Not read by the session: `sends` (`crates/nvs-cli/src/extensions.rs:846`) sends each queued request in turn. Whether `extension_send` returns at once after the deadline was not checked. `from_list` (`crates/nvs-ext/src/wasi/http.rs:497`) copies the headers before `fields` asks, and `entries` (`:559`) copies all headers per call with no ask. The conversion of a result (`crates/nvs-ext/src/convert.rs:448`) and `Request::end` have no poll, and are linear.
 - [x] **A long path was copied before its length was checked.** Fixed for a bare program name (`exec_with` and `exec_judged`), `Core\IO::walk`, `Core\Zip::extract` and `Core\Zip::createForFile`.
   - Every other door checks the length first, through `relative_refusal`. So `compared` (`crates/nvs-runtime/src/reserved.rs`) and the messages with `display()` get at most 98,301 bytes of what a program wrote.
   - The search for the cause was a text search of `nvs-stdlib` by the session, for `PathBuf::from`, `to_path_buf` and `join`. The paths of `[imap]` and `[file_transfer]` blocks are the operator's. `storage.rs` checks the key first. Nobody doubted it.
