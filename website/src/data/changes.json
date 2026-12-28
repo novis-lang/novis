@@ -5,6 +5,27 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\BigInt::dividedBy",
+        "Core\\BigInt::format",
+        "Core\\BigInt::gcd",
+        "Core\\BigInt::lcm",
+        "Core\\BigInt::minus",
+        "Core\\BigInt::multipliedBy",
+        "Core\\BigInt::parse",
+        "Core\\BigInt::plus",
+        "Core\\BigInt::raisedToModulo",
+        "Core\\BigInt::remainder",
+        "Core\\BigInt::shiftedRight",
+        "Core\\BigInt::sqrt",
+        "Core\\BigInt::toString"
+      ],
+      "text": "The `memory` limit now counts what a calculation with a `Core\\BigInt` needs before it starts. Before, one call with a very large number could use several times the size of that number past the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "lang:classes/revocable-objects"
       ],
       "text": "The `cpu_time` limit now stops a `foreach` over a `Core\\ObjectMap` or a `Core\\ObjectSet` while it skips revoked objects. Before, a loop that revoked very many objects could run for some time after the limit."

@@ -23,9 +23,9 @@
 //! **What it spends:** one object plus one magnitude allocation per result
 //! value, and one magnitude copy per operand read, all charged to the request
 //! that produced them and released with it. [`nvs_runtime::affordable`] accounts
-//! every magnitude against the request's ceiling before it is built, so a loop
-//! that squares its way upward meets the request's memory cap rather than the
-//! host's. A `BigInt` is on no served request's hot path by design; a program
+//! every magnitude, and the working memory of the calculation ([`room`]),
+//! against the request's ceiling before it is built, so a loop that squares its
+//! way upward meets the request's memory cap rather than the host's. A `BigInt` is on no served request's hot path by design; a program
 //! that puts one there pays what it asked for.
 //!
 //! # Decision: the two members the engine reaches by name are rows like any other
@@ -794,14 +794,15 @@ pub(crate) fn address(symbol: &str) -> Option<nvs_runtime::Entry> {
 // ============================================================================
 
 /// A fresh `BigInt` instance holding `value`, accounted against the request's
-/// memory ceiling before the magnitude is copied into the heap.
+/// memory ceiling before the magnitude is copied into the heap. The octets are
+/// written once by the library and once into the slot, so it asks for both.
 ///
 /// # Errors
 ///
 /// Whatever [`nvs_runtime::affordable`] answers for a request at its ceiling.
 fn built(value: &BigInt) -> Result<Value, Fault> {
+    room(2, &[value])?;
     let (sign, magnitude) = value.to_bytes_le();
-    nvs_runtime::affordable(Some(magnitude.len()), NAME)?;
     Ok(crate::instance::build(
         &CLASS,
         [
@@ -814,6 +815,47 @@ fn built(value: &BigInt) -> Result<Value, Fault> {
         ],
     ))
 }
+
+/// Asks the memory limit for `times` the widths of `values` together, in front
+/// of the work that takes it. The library asks nothing, so a member that did
+/// not would pass the limit by everything the call holds.
+///
+/// Each member's factor is the most that its working memory and its answer
+/// took beside the operands, over the shapes of
+/// `sums_and_shifts_stop_at_the_memory_limit` and the tests after it. It is an
+/// upper bound, so a request that is within a few widths of its limit is
+/// stopped although the call might have fitted.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s `FATAL`.
+fn room(times: u64, values: &[&BigInt]) -> Result<(), Fault> {
+    let widths: u64 = values
+        .iter()
+        .map(|value| width_bytes(value.magnitude()).next_multiple_of(8))
+        .sum();
+    let bytes = usize::try_from(widths.saturating_mul(times)).ok();
+    nvs_runtime::affordable(bytes, NAME).map(drop)
+}
+
+/// [`room`]'s factor for a sum, a difference and a shift: a carry out of the
+/// top word doubles the block that the answer is in.
+const SUM_ROOM: u64 = 2;
+
+/// [`room`]'s factor for a product or a quotient, over both operands: the
+/// digits of each split level and the answer.
+const PRODUCT_ROOM: u64 = 5;
+
+/// [`room`]'s factor for a `gcd`, an `lcm` and a square root.
+const GCD_ROOM: u64 = 6;
+
+/// [`room`]'s factor for the modulus of [`pow_mod`], whose table has sixteen
+/// powers beside the products of one step.
+const POW_MOD_ROOM: u64 = 48;
+
+/// [`room`]'s factor for the powers and the quotients of [`Pieces::text`],
+/// without the digits.
+const TEXT_ROOM: u64 = 12;
 
 /// The sign of the `BigInt` in argument slot `at`, as `-1`, `0` or `1`, read
 /// from the slot [`built`] wrote rather than through [`operand`].
@@ -1621,15 +1663,7 @@ impl<'a> Pieces<'a> {
             let square = self.mul(last, last)?;
             powers.push(square);
         }
-        let digits = f64::from(radix).log2();
-        #[expect(
-            clippy::cast_possible_truncation,
-            clippy::cast_sign_loss,
-            clippy::cast_precision_loss,
-            reason = "a capacity: a few bytes over or under only moves one allocation"
-        )]
-        let capacity = (value.bits() as f64 / digits) as usize + 1;
-        let mut out = String::with_capacity(capacity);
+        let mut out = String::with_capacity(digits_of(value, radix));
         self.digits_into(value, radix, &powers, powers.len() - 1, false, &mut out)?;
         Ok(out)
     }
@@ -1667,6 +1701,17 @@ impl<'a> Pieces<'a> {
         self.digits_into(&high, radix, powers, k - 1, pad, out)?;
         self.digits_into(&low, radix, powers, k - 1, true, out)
     }
+}
+
+/// The digits of `value` in `radix`, or one more.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    clippy::cast_precision_loss,
+    reason = "a capacity: a few bytes over or under only moves one allocation"
+)]
+fn digits_of(value: &BigUint, radix: u32) -> usize {
+    (value.bits() as f64 / f64::from(radix).log2()) as usize + 1
 }
 
 /// The estimated CPU time of a quotient of an `wide`-byte dividend by a
@@ -1754,11 +1799,15 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_bigint_parse(ctx, args: [2]) {
         let text = text_of(&args[0], "parse")?;
         let radix = radix(&args[1], "parse")?;
+        let digits = u64::try_from(text.len()).unwrap_or(u64::MAX);
+        let bytes = digits.saturating_mul(u64::from(radix.ilog2() + 1)) / 8;
+        // One byte per digit, the number, and the powers and products of a radix that needs them.
+        let mut working = digits.saturating_add(bytes);
         if !radix.is_power_of_two() {
-            let digits = u64::try_from(text.len()).unwrap_or(u64::MAX);
-            let bytes = digits.saturating_mul(u64::from(radix.ilog2() + 1)) / 8;
             afford(ctx, 2.4 * mul_ns(bytes, bytes), "Core\\BigInt::parse()")?;
+            working = working.saturating_add(bytes.saturating_mul(PRODUCT_ROOM));
         }
+        nvs_runtime::affordable(usize::try_from(working).ok(), NAME)?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::parse()");
         let value = if text.as_bytes().contains(&b'_') {
             None
@@ -1786,14 +1835,20 @@ nvs_runtime::nvs_helper! {
 nvs_runtime::nvs_helper! {
     /// `$n->plus(BigInt $other): BigInt`.
     fn nvs_core_bigint_plus(_ctx, args: [2]) {
-        built(&(operand(args, 0, "plus")? + operand(args, 1, "plus")?))
+        let left = operand(args, 0, "plus")?;
+        let right = operand(args, 1, "plus")?;
+        room(SUM_ROOM, &[&left, &right])?;
+        built(&(left + right))
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `$n->minus(BigInt $other): BigInt`.
     fn nvs_core_bigint_minus(_ctx, args: [2]) {
-        built(&(operand(args, 0, "minus")? - operand(args, 1, "minus")?))
+        let left = operand(args, 0, "minus")?;
+        let right = operand(args, 1, "minus")?;
+        room(SUM_ROOM, &[&left, &right])?;
+        built(&(left - right))
     }
 }
 
@@ -1806,6 +1861,7 @@ nvs_runtime::nvs_helper! {
         let right = operand(args, 1, "multipliedBy")?;
         let cost = mul_ns(width_bytes(left.magnitude()), width_bytes(right.magnitude()));
         afford(ctx, cost, MUL)?;
+        room(PRODUCT_ROOM, &[&left, &right])?;
         built(&product(ctx, &left, &right)?)
     }
 }
@@ -1822,6 +1878,7 @@ nvs_runtime::nvs_helper! {
         }
         let cost = quotient_ns(&dividend, &divisor);
         afford(ctx, cost, "Core\\BigInt::dividedBy()")?;
+        room(PRODUCT_ROOM, &[&dividend, &divisor])?;
         if cost <= PIECE_NS {
             return built(&(dividend / divisor));
         }
@@ -1844,6 +1901,7 @@ nvs_runtime::nvs_helper! {
         }
         let cost = quotient_ns(&dividend, &divisor);
         afford(ctx, cost, "Core\\BigInt::remainder()")?;
+        room(PRODUCT_ROOM, &[&dividend, &divisor])?;
         if cost <= PIECE_NS {
             return built(&(dividend % divisor));
         }
@@ -1941,6 +1999,8 @@ nvs_runtime::nvs_helper! {
         }
         let cost = pow_mod_ns(modulus.magnitude(), exponent.magnitude());
         afford(ctx, cost, "Core\\BigInt::raisedToModulo()")?;
+        room(PRODUCT_ROOM, &[&base])?;
+        room(POW_MOD_ROOM, &[&modulus])?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::raisedToModulo()");
         let residue = pow_mod(&pieces, base.magnitude(), exponent.magnitude(), modulus.magnitude())?;
         let residue = if base.sign() == Sign::Minus
@@ -2117,6 +2177,7 @@ nvs_runtime::nvs_helper! {
         }
         let width = width_bytes(value.magnitude());
         afford(ctx, 2.5 * mul_ns(width, width), "Core\\BigInt::sqrt()")?;
+        room(GCD_ROOM, &[&value])?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::sqrt()");
         built(&BigInt::from(root(&pieces, value.magnitude())?))
     }
@@ -2391,6 +2452,7 @@ nvs_runtime::nvs_helper! {
         let right = operand(args, 1, "gcd")?;
         let cost = mul_ns(width_bytes(left.magnitude()), width_bytes(right.magnitude()));
         afford(ctx, 1.3 * cost, "Core\\BigInt::gcd()")?;
+        room(GCD_ROOM, &[&left, &right])?;
         let pieces = Pieces::new(ctx, "Core\\BigInt::gcd()");
         built(&BigInt::from(gcd(&pieces, left.magnitude(), right.magnitude())?))
     }
@@ -2407,6 +2469,7 @@ nvs_runtime::nvs_helper! {
         let right = operand(args, 1, "lcm")?;
         let cost = mul_ns(width_bytes(left.magnitude()), width_bytes(right.magnitude()));
         afford(ctx, 2.5 * cost, "Core\\BigInt::lcm()")?;
+        room(GCD_ROOM, &[&left, &right])?;
         if left.sign() == Sign::NoSign || right.sign() == Sign::NoSign {
             return built(&BigInt::from(0));
         }
@@ -2462,6 +2525,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_bigint_shifted_right(_ctx, args: [2]) {
         let value = operand(args, 0, "shiftedRight")?;
         let bits = width(args, 1, "shiftedRight")?;
+        room(SUM_ROOM, &[&value])?;
         built(&(value >> bits))
     }
 }
@@ -2558,31 +2622,42 @@ nvs_runtime::nvs_helper! {
         let width = width_bytes(value.magnitude());
         let cost = 2.4 * mul_ns(width, width);
         afford(ctx, cost, "Core\\BigInt::toString()")?;
-        let text = if cost <= PIECE_NS {
-            value.to_string()
-        } else {
-            signed_text(&Pieces::new(ctx, "Core\\BigInt::toString()"), &value, 10)?
-        };
-        nvs_runtime::affordable(Some(text.len()), NAME)?;
-        Ok(Value::text(&text))
+        written(&Pieces::new(ctx, "Core\\BigInt::toString()"), &value, 10, cost)
     }
 }
 
-/// `value` in `radix`, which is not a power of two, with a `-` in front where
-/// it is negative, by [`Pieces::text`].
+/// `value` in `radix`, with a `-` in front where it is negative: by the library
+/// where `cost`, the estimate of the conversion, fits one piece, and by
+/// [`Pieces::text`] above it.
+///
+/// The memory limit is asked before the first digit is written, because the
+/// digits in radix 2 are eight times as wide as the number. The answer is
+/// joined from the sign and the digits, and that copy asks for itself.
 ///
 /// # Errors
 ///
-/// [`Pieces::poll`]'s `FATAL`.
-fn signed_text(pieces: &Pieces<'_>, value: &BigInt, radix: u32) -> Result<String, Fault> {
-    let digits = pieces.text(value.magnitude(), radix)?;
-    if value.sign() != Sign::Minus {
-        return Ok(digits);
+/// [`Pieces::poll`]'s `FATAL`, and [`nvs_runtime::affordable`]'s.
+fn written(pieces: &Pieces<'_>, value: &BigInt, radix: u32, cost: f64) -> Result<Value, Fault> {
+    let magnitude = value.magnitude();
+    if !radix.is_power_of_two() {
+        room(TEXT_ROOM, &[value])?;
     }
-    let mut text = String::with_capacity(digits.len() + 1);
-    text.push('-');
-    text.push_str(&digits);
-    Ok(text)
+    nvs_runtime::affordable(Some(digits_of(magnitude, radix)), NAME)?;
+    let digits = if cost <= pieces.piece {
+        magnitude.to_str_radix(radix)
+    } else {
+        pieces.text(magnitude, radix)?
+    };
+    let sign: &[u8] = if value.sign() == Sign::Minus {
+        b"-"
+    } else {
+        b""
+    };
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the sign and the digits are ASCII"
+    )]
+    Ok(Value::str(NvsStr::from_pieces(&[sign, digits.as_bytes()])))
 }
 
 nvs_runtime::nvs_helper! {
@@ -2591,20 +2666,15 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_bigint_format(ctx, args: [2]) {
         let value = operand(args, 0, "format")?;
         let radix = radix(&args[1], "format")?;
-        let text = if radix.is_power_of_two() {
-            value.to_str_radix(radix)
+        // The library writes a radix that is a power of two with shifts, in linear time.
+        let cost = if radix.is_power_of_two() {
+            0.0
         } else {
             let width = width_bytes(value.magnitude());
-            let cost = 2.4 * mul_ns(width, width);
-            afford(ctx, cost, "Core\\BigInt::format()")?;
-            if cost <= PIECE_NS {
-                value.to_str_radix(radix)
-            } else {
-                signed_text(&Pieces::new(ctx, "Core\\BigInt::format()"), &value, radix)?
-            }
+            2.4 * mul_ns(width, width)
         };
-        nvs_runtime::affordable(Some(text.len()), NAME)?;
-        Ok(Value::text(&text))
+        afford(ctx, cost, "Core\\BigInt::format()")?;
+        written(&Pieces::new(ctx, "Core\\BigInt::format()"), &value, radix, cost)
     }
 }
 
@@ -2666,6 +2736,266 @@ mod tests {
             assert!(most < 256 << 10, "{most} bytes past the limit");
         }
         released(held);
+    }
+
+    /// One kilobyte, for the widths of the tests of the memory limit.
+    const KB: usize = 1 << 10;
+
+    /// A number of `bytes` octets, each of them `octet`.
+    fn wide(sign: Sign, bytes: usize, octet: u8) -> Value {
+        built(&BigInt::from_bytes_le(sign, &vec![octet; bytes])).expect("it is built")
+    }
+
+    /// A number of `bytes` octets with every bit set.
+    fn ones(bytes: usize) -> Value {
+        wide(Sign::Plus, bytes, 0xff)
+    }
+
+    /// [`ones`], negative.
+    fn minus_ones(bytes: usize) -> Value {
+        wide(Sign::Minus, bytes, 0xff)
+    }
+
+    /// A number of `bytes` octets that shares no pattern with [`ones`].
+    fn other(bytes: usize) -> Value {
+        wide(Sign::Plus, bytes, 0xa7)
+    }
+
+    /// Asserts that no call goes past the memory limit of its request, and that each of them
+    /// returns under a limit it fits in.
+    fn assert_stops_at_the_limit(calls: Vec<(&str, nvs_runtime::Helper, Vec<Value>)>) {
+        let mut past = Vec::new();
+        for (name, helper, args) in calls {
+            let most = crate::tests::limit::most_past_the_limit(helper, &args);
+            if most >= 256 * KB {
+                past.push((name, most));
+            }
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(256 * KB * KB);
+            released(call(helper, &mut ctx, &args).expect(name));
+        }
+        assert_eq!(past, []);
+    }
+
+    /// A sum and a shift ask the memory limit before the answer is made.
+    // covers: Core\BigInt::plus, Core\BigInt::minus, Core\BigInt::shiftedRight
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn sums_and_shifts_stop_at_the_memory_limit() {
+        assert_stops_at_the_limit(vec![
+            (
+                "plus",
+                nvs_core_bigint_plus::HELPER,
+                vec![ones(3 * KB * KB), ones(3 * KB * KB)],
+            ),
+            (
+                "plus one",
+                nvs_core_bigint_plus::HELPER,
+                vec![ones(5 * KB * KB), of(1)],
+            ),
+            (
+                "minus",
+                nvs_core_bigint_minus::HELPER,
+                vec![ones(3 * KB * KB), minus_ones(3 * KB * KB)],
+            ),
+            (
+                "one minus",
+                nvs_core_bigint_minus::HELPER,
+                vec![of(1), ones(5 * KB * KB)],
+            ),
+            (
+                "shiftedRight",
+                nvs_core_bigint_shifted_right::HELPER,
+                vec![minus_ones(5 * KB * KB), Value::uint(1)],
+            ),
+        ]);
+    }
+
+    /// A product asks the memory limit for its answer and for its working memory.
+    // covers: Core\BigInt::multipliedBy, Core\BigInt::raisedToModulo
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn products_stop_at_the_memory_limit() {
+        assert_stops_at_the_limit(vec![
+            (
+                "product by 3",
+                nvs_core_bigint_multiplied_by::HELPER,
+                vec![ones(5 * KB * KB), of(3)],
+            ),
+            (
+                "product by 4 KB",
+                nvs_core_bigint_multiplied_by::HELPER,
+                vec![ones(2 * KB * KB), ones(4 * KB)],
+            ),
+            (
+                "product by a third",
+                nvs_core_bigint_multiplied_by::HELPER,
+                vec![ones(600 * KB), other(200 * KB)],
+            ),
+            (
+                "square",
+                nvs_core_bigint_multiplied_by::HELPER,
+                vec![ones(400 * KB), other(400 * KB)],
+            ),
+            (
+                "modulo of a wide base",
+                nvs_core_bigint_raised_to_modulo::HELPER,
+                vec![ones(5 * KB * KB), of(3), of(1_000_003)],
+            ),
+            (
+                "modulo",
+                nvs_core_bigint_raised_to_modulo::HELPER,
+                vec![other(100 * KB), of(3), ones(100 * KB)],
+            ),
+            (
+                "modulo an even number",
+                nvs_core_bigint_raised_to_modulo::HELPER,
+                vec![other(200 * KB), of(3), wide(Sign::Plus, 200 * KB, 0xfe)],
+            ),
+        ]);
+    }
+
+    /// A quotient asks the memory limit for its answer and for its working memory.
+    // covers: Core\BigInt::dividedBy, Core\BigInt::remainder
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn quotients_stop_at_the_memory_limit() {
+        assert_stops_at_the_limit(vec![
+            (
+                "quotient by 3",
+                nvs_core_bigint_divided_by::HELPER,
+                vec![ones(5 * KB * KB), of(3)],
+            ),
+            (
+                "quotient by 4 KB",
+                nvs_core_bigint_divided_by::HELPER,
+                vec![ones(2 * KB * KB), other(4 * KB)],
+            ),
+            (
+                "quotient by half",
+                nvs_core_bigint_divided_by::HELPER,
+                vec![ones(400 * KB), other(200 * KB)],
+            ),
+            (
+                "quotient by less than half",
+                nvs_core_bigint_divided_by::HELPER,
+                vec![ones(500 * KB), other(220 * KB)],
+            ),
+            (
+                "quotient by wide",
+                nvs_core_bigint_divided_by::HELPER,
+                vec![ones(500 * KB), other(400 * KB)],
+            ),
+            (
+                "remainder of 3",
+                nvs_core_bigint_remainder::HELPER,
+                vec![ones(5 * KB * KB), of(3)],
+            ),
+            (
+                "remainder of less than half",
+                nvs_core_bigint_remainder::HELPER,
+                vec![ones(500 * KB), other(220 * KB)],
+            ),
+            (
+                "remainder of wider",
+                nvs_core_bigint_remainder::HELPER,
+                vec![ones(3 * KB * KB), other(4 * KB * KB)],
+            ),
+        ]);
+    }
+
+    /// A common divisor and a root ask the memory limit for their working memory.
+    // covers: Core\BigInt::gcd, Core\BigInt::lcm, Core\BigInt::sqrt
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn divisors_and_roots_stop_at_the_memory_limit() {
+        assert_stops_at_the_limit(vec![
+            (
+                "gcd with 3",
+                nvs_core_bigint_gcd::HELPER,
+                vec![ones(5 * KB * KB), of(3)],
+            ),
+            (
+                "gcd",
+                nvs_core_bigint_gcd::HELPER,
+                vec![ones(256 * KB), other(256 * KB)],
+            ),
+            (
+                "lcm with 7",
+                nvs_core_bigint_lcm::HELPER,
+                vec![ones(5 * KB * KB), of(7)],
+            ),
+            (
+                "lcm",
+                nvs_core_bigint_lcm::HELPER,
+                vec![ones(256 * KB), other(256 * KB)],
+            ),
+            ("sqrt", nvs_core_bigint_sqrt::HELPER, vec![ones(500 * KB)]),
+        ]);
+    }
+
+    /// Digits are written and read only where the memory limit has room for them.
+    // covers: Core\BigInt::toString, Core\BigInt::format, Core\BigInt::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn digits_stop_at_the_memory_limit() {
+        assert_stops_at_the_limit(vec![
+            (
+                "toString",
+                nvs_core_bigint_to_string::HELPER,
+                vec![minus_ones(200 * KB)],
+            ),
+            (
+                "format 7",
+                nvs_core_bigint_format::HELPER,
+                vec![minus_ones(200 * KB), Value::uint(7)],
+            ),
+            (
+                "format 36",
+                nvs_core_bigint_format::HELPER,
+                vec![other(200 * KB), Value::uint(36)],
+            ),
+            (
+                "format 2",
+                nvs_core_bigint_format::HELPER,
+                vec![ones(KB * KB), Value::uint(2)],
+            ),
+            (
+                "format -2",
+                nvs_core_bigint_format::HELPER,
+                vec![minus_ones(KB * KB), Value::uint(2)],
+            ),
+            (
+                "format -8",
+                nvs_core_bigint_format::HELPER,
+                vec![minus_ones(2 * KB * KB), Value::uint(8)],
+            ),
+            (
+                "format -32",
+                nvs_core_bigint_format::HELPER,
+                vec![minus_ones(4 * KB * KB), Value::uint(32)],
+            ),
+            (
+                "parse 2",
+                nvs_core_bigint_parse::HELPER,
+                vec![text(&"1".repeat(8 * KB * KB)), Value::uint(2)],
+            ),
+            (
+                "parse 32",
+                nvs_core_bigint_parse::HELPER,
+                vec![text(&"v".repeat(8 * KB * KB)), Value::uint(32)],
+            ),
+            (
+                "parse 10",
+                nvs_core_bigint_parse::HELPER,
+                vec![text(&"9".repeat(400 * KB)), Value::uint(10)],
+            ),
+            (
+                "parse 3",
+                nvs_core_bigint_parse::HELPER,
+                vec![text(&"2".repeat(400 * KB)), Value::uint(3)],
+            ),
+        ]);
     }
 
     /// The order read off the stored octets is the order of the numbers, for
@@ -3897,8 +4227,9 @@ mod tests {
         }
         assert_eq!(checked, 18);
         let negative = -BigInt::from(scrambled(20_000, &mut seed));
-        let text = signed_text(&pieces, &negative, 10).expect("a request with no deadline");
-        assert_eq!(text, negative.to_string());
+        let text = written(&pieces, &negative, 10, f64::MAX).expect("a request with no deadline");
+        assert_eq!(text.as_text(), Some(negative.to_string().as_str()));
+        released(text);
     }
 
     /// [`power`] is the library's `pow` for every shape of exponent: zero,

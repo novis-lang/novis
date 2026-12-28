@@ -14380,6 +14380,19 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/bigint.rs",
+      "path": "a calculation with a wide number asks the memory limit for its working memory and its answer",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/bigint.rs::sums_and_shifts_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/bigint.rs::products_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/bigint.rs::quotients_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/bigint.rs::divisors_and_roots_stop_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/bigint.rs::digits_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/bigint.rs",
       "path": "a refused conversion of a wide number writes no digits, and an operand asks before it is copied",
       "state": "guarded",
       "guards": [
