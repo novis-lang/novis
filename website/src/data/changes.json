@@ -6,7 +6,7 @@
         "Novis\\Pdf\\Document::render",
         "directive:image.max_pixels"
       ],
-      "text": "`Novis\\Pdf\\Document::render` now checks the size of each image against `[image] max_pixels` before it decodes the image. An image over the limit throws a `ParseError`. Before, a small file with a huge image could use a lot of memory of its request. An SVG image inside another SVG image can no longer be compressed with gzip."
+      "text": "`Novis\\Pdf\\Document::render` now checks the size of each image against `[image] max_pixels` before it decodes the image. An image over the limit throws a `ParseError`. An SVG image inside another SVG image can no longer be compressed with gzip."
     },
     {
       "kind": "fixed",
@@ -46,7 +46,7 @@
         "Core\\Jwe::encrypt",
         "Core\\Jwe\\Key::password"
       ],
-      "text": "`Core\\Jwe::encrypt` now computes 600,000 rounds of PBKDF2 for a key from `Core\\Jwe\\Key::password`. Before, it computed 100,000. A stolen token now needs six times as much work per guessed password. One call takes about 40 milliseconds. Tokens made before still open."
+      "text": "`Core\\Jwe::encrypt` now computes 600,000 rounds of PBKDF2 for a key from `Core\\Jwe\\Key::password`, and one call takes about 40 milliseconds. Before, it computed 100,000 rounds. Tokens made before still open."
     },
     {
       "kind": "fixed",
@@ -55,7 +55,7 @@
       "features": [
         "Core\\Jwt::verify"
       ],
-      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token whose start is more than 60 seconds in the future throws a `RuntimeError`. Before, it was accepted. A token whose header has `crit` throws too."
+      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token whose header has `crit` throws too."
     },
     {
       "kind": "changed",
@@ -63,7 +63,7 @@
         "Core\\Http\\Client::get",
         "Core\\Http\\Client::openSocket"
       ],
-      "text": "`Core\\Http\\Client` now throws a `RuntimeError` for the headers `Host`, `Content-Length`, `Transfer-Encoding` and `Connection`. The client sets these itself. A second one could make a server read the end of the request in the wrong place. To connect to another host, use `connectTo`."
+      "text": "`Core\\Http\\Client` now throws a `RuntimeError` for the headers `Host`, `Content-Length`, `Transfer-Encoding` and `Connection`, because the client sets these itself. To connect to another host, use `connectTo`."
     },
     {
       "kind": "changed",
@@ -382,7 +382,8 @@
         "Core\\Test::assertThrows",
         "Core\\Test::assertDoesNotThrow",
         "Core\\Test::assertMatchesInline",
-        "Core\\Test::assertCalled"
+        "Core\\Test::assertCalled",
+        "Core\\Test::assertNeverCalled"
       ],
       "text": "The message of a failed assertion is now counted against the `memory` limit before it is written. Before, a snapshot of 1 MB could use about 17 MB more than the limit."
     },
@@ -621,7 +622,7 @@
       "features": [
         "directive:limits"
       ],
-      "text": "`nvs serve` now stops a request that writes more than `[limits] max_output`. Before, only `nvs run` checked this limit, and a visitor got the whole page. The limit now also applies to an event stream, a scheduled script and a queued job. A single read from a file or a program is limited by it too, as documented."
+      "text": "`nvs serve` now stops a request that writes more than `[limits] max_output`. Before, only `nvs run` checked this limit. The limit now also applies to an event stream, a scheduled script, a queued job and one read from a file or a program."
     },
     {
       "kind": "fixed",
@@ -630,7 +631,7 @@
       "features": [
         "Core\\Script::onExit"
       ],
-      "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. Before, the visitor could get a page with missing text. A limit that a `Core\\Script::onExit` function passes now ends the request too. Before, the error was not reported."
+      "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. The same is true when a `Core\\Script::onExit` function passes a limit. Before, the visitor could get a page with missing text and no error was reported."
     },
     {
       "kind": "fixed",
@@ -639,7 +640,7 @@
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A page with `Core\\Html::later` parts no longer passes the `memory` limit while it is put together. Before, a page with 3 MB of text could use about 2 MB more than the limit. A page that does not fit now ends with an error. Before, a visitor could get a page with missing text."
+      "text": "A page with `Core\\Html::later` parts no longer passes the `memory` limit while it is put together. A page that does not fit now ends with an error. Before, a visitor could get a page with missing text."
     },
     {
       "kind": "fixed",
@@ -666,7 +667,7 @@
       "features": [
         "directive:debug.store"
       ],
-      "text": "With `[debug] store = true`, a recorded request body no longer costs much more work or memory than its size. Before, a request with a very long multipart boundary could keep a processor core busy for a long time, and a form with many password fields used many times its size."
+      "text": "With `[debug] store = true`, a recorded request body no longer costs much more work or memory than its size. Before, a very long multipart boundary could keep a processor core busy for a long time. A form with many password fields used many times its size."
     },
     {
       "kind": "fixed",
@@ -675,7 +676,7 @@
       "features": [
         "directive:debug.store"
       ],
-      "text": "With `[debug] store = true`, the record of a request now has only the start of a very long error message, and at most 512 KiB of response headers. Before, the server copied them whole after the request, where no `memory` limit counts."
+      "text": "With `[debug] store = true`, the record of a request now has only the start of a very long error message. It has at most 512 KiB of response headers. Before, the server copied them whole after the request, where no `memory` limit counts."
     },
     {
       "kind": "fixed",
@@ -755,9 +756,10 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
-        "Core\\Db\\Connection::query"
+        "Core\\Db\\Connection::query",
+        "Core\\Db\\Transaction::query"
       ],
-      "text": "The `memory` limit now counts the copy that is made when a date or time column of SQLite contains a valid date and then more text. Before, a very long text could use more memory than the limit allows."
+      "text": "The `memory` limit now counts one more copy when a program reads a date or time column of SQLite. The copy is made when text follows a valid date. Before, a very long text could use more memory than the limit allows."
     },
     {
       "kind": "fixed",
@@ -843,7 +845,8 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
-        "lang:classes/revocable-objects"
+        "lang:classes/revocable-objects",
+        "Core\\ObjectSet::add"
       ],
       "text": "The `cpu_time` limit now stops a `foreach` over a `Core\\ObjectMap` or a `Core\\ObjectSet` while it skips revoked objects. Before, a loop that revoked very many objects could run for some time after the limit."
     },
@@ -980,7 +983,7 @@
       "features": [
         "tools:config/extension-grants-what-a-component-may-reach"
       ],
-      "text": "On a server, the files that an extension has open now count as part of the 4,096 files, connections and pipes that one request can have open. One more open fails with an error in the extension. Before, an extension that opened many files and closed none could stop the server from accepting connections."
+      "text": "On a server, the open files of an extension now count toward the 4,096 files, connections and pipes of one request. One more fails with an error in the extension. Before, an extension that closed no file could stop the server from accepting connections."
     },
     {
       "kind": "fixed",
@@ -1165,7 +1168,8 @@
       "features": [
         "Core\\Ldap\\Dn::of",
         "Core\\Ldap\\Dn::child",
-        "Core\\Ldap\\Dn::isWithin"
+        "Core\\Ldap\\Dn::isWithin",
+        "Core\\Ldap\\Dn::parent"
       ],
       "text": "A long value in a DN (the name of an entry in a directory) is now counted against the `memory` limit before it is copied. Before, a value of 3 MB could use up to 3 MB more than the limit. `isWithin` now also treats the two small forms of the Greek letter sigma as the same letter."
     },
@@ -1243,7 +1247,7 @@
         "Core\\Socket::upgrade",
         "lang:concurrency/isolates-spawn-script-and-await"
       ],
-      "text": "A size, a duration or a count now has at most 64 bytes. This is checked in `Core\\Queue::push`, in `Core\\Config::set` and in `nvs.toml`. Before, a size of 4 MiB with zeros at its start was valid. One `push` with such a size could use about 20 MB more than the `memory` limit. Any other value of `Core\\Config::set` has at most 16 KiB. A long list in `grants` no longer uses extra memory in `push`, in `spawn script` and in `Core\\Socket::upgrade`."
+      "text": "A size, a duration or a count now has at most 64 bytes in `Core\\Queue::push`, `Core\\Config::set` and `nvs.toml`. Any other value of `Core\\Config::set` has at most 16 KiB. Before, a very long value could use more memory than the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -1279,7 +1283,7 @@
       "features": [
         "tools:server/nvs-serve"
       ],
-      "text": "Many open WebSockets or event streams no longer end `nvs serve` in a small container. Before, a client could open them until the system stopped the server for using too much memory. Now the server keeps memory free for requests. It also counts the memory that deep function calls use. When too little is left, it closes a new WebSocket with the code `1013`, and a new event stream gets the status `503`."
+      "text": "Many open WebSockets or event streams no longer end `nvs serve` in a small container, because the server now keeps memory free for requests. When too little is left, it closes a new WebSocket with the code `1013`. A new event stream then gets the status `503`."
     },
     {
       "kind": "changed",
@@ -1384,14 +1388,14 @@
         "Core\\Session::setShortLived",
         "Core\\Session::setLongLived"
       ],
-      "text": "The session file now deletes at most 1,000 expired sessions at a time. Before, one request deleted all of them at once. After a visitor started very many sessions, that delete could take longer than the 5 seconds that other requests wait for the file, and those requests could not save their session."
+      "text": "The session file now deletes at most 1,000 expired sessions at a time. Before, one request deleted all of them at once. With very many sessions this could take so long that other requests could not save their session."
     },
     {
       "kind": "fixed",
       "features": [
         "Core\\Imap::open"
       ],
-      "text": "On a server, a mailbox of a `directory` block now counts as one of the 4,096 files, connections and pipes that one request can have open. One more throws an `IOError`. Before, only a mailbox on a mail server counted."
+      "text": "On a server, a mailbox of a `directory` block now counts toward the 4,096 files, connections and pipes of one request. One more throws an `IOError`. Before, only a mailbox on a mail server counted."
     },
     {
       "kind": "fixed",
@@ -1417,7 +1421,7 @@
       "features": [
         "Core\\IO::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open. Where the operating system allows few open files, the limit is a quarter of that number. One more throws an `IOError`. Before, a request that opened many files and closed none could stop the server from opening files and accepting connections for all other requests. The same limit counts for sockets, streamed HTTP replies, database connections and child processes."
+      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open, or a quarter of the operating system's limit. One more throws an `IOError`. Before, one request could stop the server from accepting connections for all others."
     },
     {
       "kind": "fixed",
@@ -1427,7 +1431,7 @@
         "Core\\Db\\Schema::applySafe",
         "Core\\Db\\Schema::applyIncludingRisky"
       ],
-      "text": "These methods now stop at the `memory` and time limits for a very large schema. Before, a plan could use more memory than the limit. A SQLite table with 1,000 new columns used 147 MB more. The error message of a wrong schema array now shows at most 64 bytes of each key."
+      "text": "These methods now stop at the `memory` and time limits for a very large schema. Before, a SQLite table with 1,000 new columns used 147 MB more than the limit. The error message of a wrong schema array now shows at most 64 bytes of each key."
     },
     {
       "kind": "fixed",
@@ -1446,7 +1450,7 @@
         "Core\\Db\\Connection::execute",
         "Core\\Db\\Connection::executeMany"
       ],
-      "text": "A statement that uses one long `inList` many times now stops at the `memory` limit. Before, a request could use more memory than its limit. A list of 50,000 values that was used 40 times used 34 MB more. A statement with many thousands of `:name` parameters is now prepared much faster, and `executeMany` now stops at the time limits before it sends its sets."
+      "text": "A statement that uses one long `inList` many times now stops at the `memory` limit. A statement with many thousands of `:name` parameters is now prepared much faster. `executeMany` now stops at the time limits before it sends its sets."
     },
     {
       "kind": "fixed",
@@ -1508,7 +1512,7 @@
         "Core\\Regex::quote",
         "Core\\Regex::compile"
       ],
-      "text": "Each processor core now keeps at most 64 MiB of compiled patterns for `Core\\Regex`. Before, it kept 256 patterns of any size. Many long search texts in `Core\\Regex::quote` could leave about 750 MB on each core. A program that uses more patterns than fit compiles some of them again."
+      "text": "Each processor core now keeps at most 64 MiB of compiled patterns for `Core\\Regex`. Before, it kept 256 patterns of any size, which could be about 750 MB. A program that uses more patterns than fit compiles some of them again."
     },
     {
       "kind": "fixed",
@@ -1527,7 +1531,7 @@
         "Core\\Cache\\Store::put",
         "Core\\RateLimit::consumeLocally"
       ],
-      "text": "The memory cache now stays below `[cache.memory] max_size`, also with many small values. Before, a flood of new keys could make it use about four times that limit. Each value now counts with its key and about 430 bytes more, so the cache keeps fewer small values. Set a larger `max_size` to keep more."
+      "text": "The memory cache now stays below `[cache.memory] max_size`, also with many small values. Each value now counts with its key and about 430 bytes more, so the cache keeps fewer small values. Set a larger `max_size` to keep more."
     },
     {
       "kind": "fixed",
@@ -1674,7 +1678,7 @@
         "Core\\FileTransfer\\Connection::readBytes",
         "Core\\Db\\Transaction::rollBack"
       ],
-      "text": "These methods now check the `memory` limit before they copy a long text. Before, a request could use more memory than its limit. In a Markdown document, the URL of an image of 4 MB used up to 16 MB more. An XML text of 2 MB used up to 24 MB more."
+      "text": "These methods now check the `memory` limit before they copy a long text. Before, an XML text of 2 MB used up to 24 MB more than the limit. The URL of an image of 4 MB in a Markdown document used up to 16 MB more."
     },
     {
       "kind": "fixed",
@@ -1695,7 +1699,7 @@
         "Core\\Session::clearShortLived",
         "Core\\Session::clearLongLived"
       ],
-      "text": "`Core\\Response\\Stream::write` now checks the `memory` limit before it copies a chunk. `Core\\Zip\\Writer::add` no longer copies a `bytes` value or a string that it stores at level 0. Before, a value of 24 MB could use 24 MB more than the limit in each of them. A session with many short keys now also stays within the limit when it is loaded."
+      "text": "`Core\\Response\\Stream::write` and `Core\\Zip\\Writer::add` now stay within the `memory` limit for a large value. Before, a value of 24 MB could use 24 MB more than the limit. A session with many short keys now also stays within the limit when it is loaded."
     },
     {
       "kind": "fixed",
@@ -1712,7 +1716,7 @@
         "Core\\FileTransfer\\Connection::list",
         "Core\\FileTransfer\\Connection::walk"
       ],
-      "text": "A listing from an SFTP server now checks the `memory` limit for each name. Before, it checked only after each reply. A reply with many short names could use about 7 MB more than the limit. A listing of a `directory` block now checks the limit too."
+      "text": "A listing from an SFTP server or of a `directory` block now checks the `memory` limit for each name. Before, an SFTP reply with many short names could use about 7 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1730,7 +1734,7 @@
         "Core\\Db\\Connection::executeMany",
         "Core\\Queue::jobs"
       ],
-      "text": "A `Core` method that returns an array of objects now checks the `memory` limit for each object. Before, it checked only when the array needed more room. So `Core\\Ldap\\Entry::sids` could use about 4 MB more than the limit for an attribute with many values. `executeMany` now also checks the limit for a batch with many empty sets. `Core\\Queue::jobs` no longer reads the unused parts of a stored error into memory."
+      "text": "A `Core` method that returns an array of objects now checks the `memory` limit for each object. `executeMany` now also checks it for a batch with many empty sets. Before, `Core\\Ldap\\Entry::sids` could use about 4 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1743,7 +1747,7 @@
         "Core\\FileTransfer::open",
         "Core\\Http\\Client::get"
       ],
-      "text": "`Core\\Sse::send` and `Core\\Reflect::steps` now check the `memory` limit before they build their result. Before, a text of 1 MiB with only line breaks could make `send` use about 11 MB more than the limit. `Core\\Queue::push` checks the limit before it copies the names in `grants`. An error now shows at most 1,024 bytes of a redirect address, of a name in a certificate and of a text from an SFTP server."
+      "text": "`Core\\Sse::send`, `Core\\Reflect::steps` and `Core\\Queue::push` now check the `memory` limit before they copy a text. Before, a text of 1 MiB with only line breaks could make `send` use about 11 MB more than the limit. An error now shows at most 1,024 bytes of a text from a server."
     },
     {
       "kind": "fixed",
@@ -1759,7 +1763,7 @@
         "Core\\Cache\\Store::get",
         "Core\\Mail::send"
       ],
-      "text": "A long error text or message from another server now stops at the `memory` limit before it is copied. This applies to PostgreSQL, MySQL, MariaDB and LDAP. Before, a wrong or hostile server could make a request use about twice its limit. An error now shows at most 1,024 bytes of a text from an LDAP, IMAP, FTP, SFTP or cache server. The error of `Core\\Mail::send` shows the first 20 refused recipients, and its `rejected` property has all of them."
+      "text": "A long error text from a PostgreSQL, MySQL, MariaDB or LDAP server now stops at the `memory` limit before it is copied. Before, a hostile server could make a request use about twice its limit. The error of `Core\\Mail::send` now shows the first 20 refused recipients, and its `rejected` property has all of them."
     },
     {
       "kind": "fixed",
@@ -1778,7 +1782,7 @@
         "Core\\BigInt::toUint",
         "Core\\BigInt::toDecimal"
       ],
-      "text": "`Core\\Uri::compareTo` and `Core\\Uri::verifySignature` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could make a request use about 100 MB more than its limit. The methods of `Core\\Response` check the limit before they copy a header. The error of `Core\\BigInt::toInt` shows the number of bits of a very large number."
+      "text": "`Core\\Uri::compareTo`, `Core\\Uri::verifySignature` and the header methods of `Core\\Response` now stop at the `memory` limit. Before, a URI of 2 MiB from a visitor could use about 100 MB more than the limit. The error of `Core\\BigInt::toInt` now shows the number of bits of a very large number."
     },
     {
       "kind": "fixed",
@@ -1794,7 +1798,7 @@
         "Core\\Ldap\\Sid::parse",
         "Core\\Zip::read"
       ],
-      "text": "Many errors of `Core` classes now show at most 64 bytes of a text that they do not accept, such as a name in an XML document. Before, the error contained the whole text. So a long text from a visitor could make a request use several times its size in memory, past the `memory` limit."
+      "text": "Many errors of `Core` classes now show at most 64 bytes of a text that they do not accept. Before, the error contained the whole text. So a long text from a visitor could make a request use more memory than its limit."
     },
     {
       "kind": "fixed",
@@ -1829,7 +1833,7 @@
         "Core\\Http\\Socket::close",
         "Core\\Process\\Handle::writeStdin"
       ],
-      "text": "`Core\\Socket::send`, `sendBytes` and `Core\\Process\\Handle::writeStdin` now check the `memory` limit before they copy the data. `Core\\Http\\Client` checks it before it copies the URL and the headers. A URL whose host has more than 254 bytes throws an error. Before, a long text from a visitor could make a request use several times its size in memory, past the limit."
+      "text": "`Core\\Socket::send`, `sendBytes`, `Core\\Process\\Handle::writeStdin` and `Core\\Http\\Client` now check the `memory` limit before they copy data. Before, a long text from a visitor could make a request use several times its size in memory. A URL whose host has more than 254 bytes now throws an error."
     },
     {
       "kind": "fixed",
@@ -1883,9 +1887,11 @@
         "Core\\Arr::values",
         "Core\\Arr::appendAll",
         "Core\\Arr::mapKeys",
-        "Core\\Arr::reverse"
+        "Core\\Arr::reverse",
+        "Core\\Arr::padStart",
+        "Core\\Arr::padEnd"
       ],
-      "text": "`Core\\Arr::slice`, `values`, `appendAll`, `mapKeys` and `reverse` now check the `memory` limit before they build a list from a large array. Before, they could use more memory than the limit allows."
+      "text": "`Core\\Arr::slice`, `values`, `appendAll`, `padStart`, `padEnd`, `mapKeys` and `reverse` now check the `memory` limit before they build a list from a large array. Before, they could use more memory than the limit allows."
     },
     {
       "kind": "fixed",
@@ -2063,7 +2069,7 @@
       "features": [
         "lang:errors/an-uncaught-throw"
       ],
-      "text": "The report of an uncaught error now has only the 64 innermost calls of the backtrace when the `memory` limit has no room for all of them. Before, an error in a deep recursion could use more memory than the limit."
+      "text": "The report of an uncaught error can now have only the 64 innermost calls of the backtrace. This happens when the `memory` limit has no room for all of them. Before, an error in a deep recursion could use more memory than the limit."
     },
     {
       "kind": "fixed",
@@ -2122,7 +2128,7 @@
         "Core\\Cli\\Text::plain",
         "Core\\Cli\\Text::styled"
       ],
-      "text": "`echo` and these methods now check the `memory` limit before they write or escape a text. Before, one long text from a visitor could use more memory than the limit, and a text of many quotes or text direction characters could use many times its size."
+      "text": "`echo` and these methods now check the `memory` limit before they write or escape a text. Before, one long text from a visitor could use more memory than the limit. A text of many quotes or text direction characters could use many times its size."
     },
     {
       "kind": "fixed",
@@ -2959,9 +2965,10 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
-        "Core\\Queue::push"
+        "Core\\Queue::push",
+        "Core\\Queue\\Stats::deadAttempts"
       ],
-      "text": "A background job that ends the server process now stops after its last attempt. It moves to the dead-letter table. Before, a worker started it again after each `[queue] visibility`, with no end."
+      "text": "A background job that ends the server process now stops after its last attempt and moves to the dead-letter table. `Core\\Queue\\Stats::deadAttempts` counts at most the maximum number of attempts of such a job. Before, a worker started it again after each `[queue] visibility`, with no end."
     },
     {
       "kind": "fixed",
@@ -2971,7 +2978,7 @@
         "Core\\Config::set",
         "tools:config/limits-and-limits-hard"
       ],
-      "text": "A size or time limit in `[limits]` cannot be `0` now. `Core\\Config::set` returns `false` for it, and a configuration file with it does not start. Before, `0` could remove a limit that the operator had set. Write `false` for no limit."
+      "text": "A size or time limit in `[limits]` cannot be `0` now, because `0` could remove a limit that the operator had set. `Core\\Config::set` returns `false` for it, and a configuration file with it does not start. Write `false` for no limit."
     },
     {
       "kind": "fixed",
@@ -3151,7 +3158,8 @@
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "lang:iteration/the-two-interfaces",
-        "lang:iteration/core-collections-are-iterable"
+        "lang:iteration/core-collections-are-iterable",
+        "Core\\IO::stdinStream"
       ],
       "text": "`current()` on an iterator from a `Core` class now throws a `LogicError` before the first `advance()` and after the last one. Before, it could return an empty value, and using that value stopped the whole process."
     },
@@ -3304,7 +3312,7 @@
         "Core\\Test::double",
         "Core\\Test::partial"
       ],
-      "text": "A method must now fit every interface of its class that declares it. Before, only the first interface was checked. A call through another one could read a memory address as a number. `implements I by $property` no longer forwards a method that returns `static`. A function of a test double that returns an `int` no longer replaces a method that returns a `float`."
+      "text": "A method must now fit every interface of its class that declares it. Before, only the first interface was checked, and a call through another one could read a memory address as a number. `implements I by $property` no longer forwards a method that returns `static`."
     },
     {
       "kind": "fixed",
@@ -3549,7 +3557,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "A program no longer uses memory that is already free when a method replaces its array parameter and then reads the property that the array came from. Before, the property could become empty, or the program crashed."
+      "text": "A program no longer uses freed memory when a method replaces its array parameter and then reads the property that the array came from. Before, the property could become empty, or the program crashed."
     },
     {
       "kind": "fixed",
@@ -3558,7 +3566,7 @@
       "features": [
         "lang:types/array-t"
       ],
-      "text": "An element that you read through one variable now stays correct when a later part of the same expression passes a second variable with the same array to a method. Before, the expression could contain text from other memory."
+      "text": "An element that you read through one variable now stays correct while the same expression passes the array to a method through a second variable. Before, the expression could contain text from other memory."
     },
     {
       "kind": "fixed",
@@ -3592,7 +3600,7 @@
       "features": [
         "lang:iteration/generators"
       ],
-      "text": "A program no longer uses memory that is already free when a generator ends inside an array. This happened when a method read a property, replaced or removed an array element that was the last use of a generator, and the `finally` of that generator changed the same property."
+      "text": "A program no longer uses freed memory when a generator ends inside an array. This happened when a method read a property and then removed the last use of a generator from the array. The `finally` of that generator then changed the same property."
     },
     {
       "kind": "fixed",
@@ -5178,9 +5186,33 @@
         "tools:editor/the-vs-code-extension"
       ],
       "text": "The command that downloads `nvs` now skips drafts and pre-releases. It installs the newest full release of the extension's own series."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Time\\DateTime::format",
+        "Core\\Time\\Date::format",
+        "Core\\Time\\TimeOfDay::format"
+      ],
+      "text": "`format` of `Core\\Time\\DateTime`, `Core\\Time\\Date` and `Core\\Time\\TimeOfDay` now checks the `memory` limit while it reads a long pattern and writes the text. Before, a pattern of several megabytes could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Db\\Row::get"
+      ],
+      "text": "The error of `Core\\Db\\Row::get` for an unknown column lists the columns of the row. This list is now counted against the `memory` limit. Before, a row with many long column names could use more memory than the limit allows."
     }
   ],
   "unseen": {
+    "Core\\Arr::prepend": {
+      "hash": "f5b39bff38cae2c4",
+      "why": "A new test checks that this method stays inside the `memory` limit. The code of the method is the same."
+    },
+    "Core\\Arr::withoutFirst": {
+      "hash": "0ff87aa9262c10fd",
+      "why": "A new test checks that this method stays inside the `memory` limit. The code of the method is the same."
+    },
     "Core\\Attributes::all": {
       "hash": "7c1c5c5d0118cac2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -5198,8 +5230,8 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Cli::ask": {
-      "hash": "c9a60e527d39a2e6",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "ecedff4a3cb6e83b",
+      "why": "New tests cover control characters, outside text and a rejected line in a prompt. The method already handled each one so."
     },
     "Core\\Cli::askSecret": {
       "hash": "0b6310770202cd1e",
@@ -5209,16 +5241,8 @@
       "hash": "0a57b6cb3b995971",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Cli::select": {
-      "hash": "1ec6071b1da0fbc9",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
     "Core\\Cli::selectMany": {
       "hash": "6d50a5e7f7c07e4b",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Command::help": {
-      "hash": "c942b35e6140d9f4",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Config::get": {
@@ -5236,6 +5260,10 @@
     "Core\\Crypto::expandKey": {
       "hash": "32c0870d329022d0",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Crypto::open": {
+      "hash": "43dbcbc3c62a7929",
+      "why": "The new test for `Core\\Crypto::seal` also opens its message. The code of `open` is the same."
     },
     "Core\\Crypto::sign": {
       "hash": "8663666e51ff46ad",
@@ -5258,8 +5286,16 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Db::statementCount": {
-      "hash": "adef5e3e7ee1e089",
-      "why": "A new test for trace files stands beside one of its tests. Its behaviour is the same."
+      "hash": "9142f4c4288cd737",
+      "why": "The test file of trace files moved, and one of its tests names this method. The count of statements is the same."
+    },
+    "Core\\Db\\Write::changed": {
+      "hash": "801e59c6a3e2f52c",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Db\\Write::lastId": {
+      "hash": "ae054c7dc2437cdd",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
     },
     "Core\\FileTransfer\\Connection::append": {
       "hash": "8d997e0832df9151",
@@ -5281,20 +5317,8 @@
       "hash": "ce3cc7d0e11b4ec2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Http\\Client::get": {
-      "hash": "2a049d648e6434e0",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
     "Core\\Http\\Client::head": {
       "hash": "bce7752aef82865f",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Client::openSocket": {
-      "hash": "405bb81161438e9f",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Client::openStream": {
-      "hash": "02cd0211a58b1e43",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Http\\Identity::read": {
@@ -5306,20 +5330,12 @@
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Http\\Part::bytes": {
-      "hash": "4deb15fa78b8cc5a",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "07eb599e393b27dc",
+      "why": "New tests pass outside text as a file name and a content type. The checks of this method are the same."
     },
-    "Core\\Http\\Socket::close": {
-      "hash": "dedce3e54b85437d",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Socket::send": {
-      "hash": "5d06b151bc859021",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Http\\Socket::sendBytes": {
-      "hash": "7a2ac1acced03b84",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Http\\Response::jsonAs": {
+      "hash": "3347de6cfc47a03c",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
     },
     "Core\\Http\\Stream::header": {
       "hash": "b03a66950ee0b80b",
@@ -5329,44 +5345,148 @@
       "hash": "3240d158610df6ac",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Imap\\Folder::delete": {
-      "hash": "fffb10c271302447",
-      "why": "New tests cover how a server's responses are read. Deleting a message did not change."
+    "Core\\IO::writeStream": {
+      "hash": "37bbf8e477d9b3ae",
+      "why": "A new test cancels a task during the write. The method already deleted its partial file then."
     },
     "Core\\Jwe\\Key::password": {
       "hash": "db74c6ffa25447a9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Ldap::open": {
-      "hash": "10721094600eaa62",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Ldap\\Ad\\AccountFlags::allowsReversibleEncryption": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
     },
-    "Core\\Ldap\\Connection::authenticate": {
-      "hash": "a8b83f61c4c69169",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Ldap\\Ad\\AccountFlags::bits": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::hasLogonScript": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::hasNonExpiringPassword": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isDisabled": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isHomeDirectoryRequired": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isInterdomainTrustAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isLockedOut": {
+      "hash": "4ca0a78b0e70e1e8",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isMnsLogonAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isNormalAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isNotDelegated": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPartialSecretsAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordExpired": {
+      "hash": "4ca0a78b0e70e1e8",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPasswordNotRequired": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isPreauthNotRequired": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isServerTrustAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isSmartcardRequired": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTemporaryDuplicateAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedForDelegation": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isTrustedToAuthenticateForDelegation": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::isWorkstationTrustAccount": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::mustChangePassword": {
+      "hash": "b4fe415a2c4a27a5",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::usesDesKeyOnly": {
+      "hash": "9d2b74593ce63c68",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Ad\\AccountFlags::with": {
+      "hash": "db3dc4965f6c3f36",
+      "why": "Its test file has internal Rust code beside the tests, and only that code moved. The flags of an account read the same."
+    },
+    "Core\\Ldap\\Dn::rdnAttribute": {
+      "hash": "72576002a753dc56",
+      "why": "Its test now builds two DNs from copies of one DN in Rust. The checks and the results are the same."
+    },
+    "Core\\Ldap\\Dn::rdnValue": {
+      "hash": "72576002a753dc56",
+      "why": "Its test now builds two DNs from copies of one DN in Rust. The checks and the results are the same."
+    },
+    "Core\\Ldap\\Dn::toString": {
+      "hash": "b7b048c43b5546ce",
+      "why": "Its test now builds two DNs from copies of one DN in Rust. The checks and the results are the same."
     },
     "Core\\Ldap\\Entry::bytes": {
       "hash": "8efbde92a83bdda2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
+    "Core\\Ldap\\Entry::dn": {
+      "hash": "411c669bd170e9d7",
+      "why": "The test file of the LDAP values has new tests for `sids`, `string` and `int` and changed internal code. This method returns the same."
+    },
     "Core\\Ldap\\Entry::duration": {
       "hash": "5cc1649a56c81146",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Ldap\\Entry::has": {
+      "hash": "411c669bd170e9d7",
+      "why": "The test file of the LDAP values has new tests for `sids`, `string` and `int` and changed internal code. This method returns the same."
     },
     "Core\\Ldap\\Entry::instant": {
       "hash": "0972b7b35ace762e",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
+    "Core\\Ldap\\Entry::isDeleted": {
+      "hash": "c121396337d3512b",
+      "why": "The test file of the LDAP values has new tests for `sids`, `string` and `int` and changed internal code. This method returns the same."
+    },
     "Core\\Ldap\\Entry::sid": {
       "hash": "0972b7b35ace762e",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Ldap\\Entry::sids": {
-      "hash": "0972b7b35ace762e",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Ldap\\Entry::string": {
-      "hash": "8efbde92a83bdda2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Ldap\\Entry::strings": {
@@ -5378,8 +5498,8 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Mail\\Attachment::fromBytes": {
-      "hash": "acda7024c9453fea",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "b3107916d00ad746",
+      "why": "Its Rust test has a changed internal call, and a new test passes outside text to `Core\\Mail::send`. An attachment from bytes is the same."
     },
     "Core\\Mail\\Attachment::inlineBytes": {
       "hash": "6d0e46b5b9b85e03",
@@ -5393,9 +5513,13 @@
       "hash": "90f883f032022efa",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Passkey::credentialId": {
-      "hash": "c63d15b9200e3f5d",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
+    "Core\\ObjectMap::get": {
+      "hash": "c79bcaac63b7cf38",
+      "why": "A new test sets a key of another kind and reads every value back. The map already worked this way."
+    },
+    "Core\\ObjectMap::keys": {
+      "hash": "b67f46813a734f45",
+      "why": "A new test sets a key of another kind and reads every value back. The map already worked this way."
     },
     "Core\\Passkey::registerOptions": {
       "hash": "40f58e6740fded2d",
@@ -5409,10 +5533,6 @@
       "hash": "50588f102aee6a27",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
     },
-    "Core\\Passkey\\Credential::of": {
-      "hash": "5170e72d6b24162f",
-      "why": "Only the declared type in its examples and tests changed: they now say tainted."
-    },
     "Core\\Passkey\\Credential::signCount": {
       "hash": "50588f102aee6a27",
       "why": "Only the declared type in its examples and tests changed: they now say tainted."
@@ -5420,6 +5540,34 @@
     "Core\\Password::hash": {
       "hash": "179d747fa1818e1f",
       "why": "Only a test changed: it reads one more input. The method itself did not change."
+    },
+    "Core\\Queue\\AttemptError::errorClass": {
+      "hash": "7795a4068b82a32b",
+      "why": "Its test now also reads a stored entry with a very large extra field. The values that a program reads are the same."
+    },
+    "Core\\Queue\\AttemptError::message": {
+      "hash": "836adac2086dcfbe",
+      "why": "Its test now also reads a stored entry with a very large extra field. The values that a program reads are the same."
+    },
+    "Core\\Queue\\AttemptError::retryAfter": {
+      "hash": "7795a4068b82a32b",
+      "why": "Its test now also reads a stored entry with a very large extra field. The values that a program reads are the same."
+    },
+    "Core\\Queue\\AttemptError::startedAt": {
+      "hash": "7795a4068b82a32b",
+      "why": "Its test now also reads a stored entry with a very large extra field. The values that a program reads are the same."
+    },
+    "Core\\Reflect\\AttributeInfo::fields": {
+      "hash": "9b95fe9d2571ca17",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Reflect\\ClassInfo::construct": {
+      "hash": "590ac2fe4bfff74a",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Reflect\\ClassInfo::methods": {
+      "hash": "941bd163a3a67aef",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
     },
     "Core\\Request::cookie": {
       "hash": "32b4e17390e49c33",
@@ -5433,6 +5581,10 @@
       "hash": "01a7b6d1bf858de2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
+    "Core\\Request::jsonAs": {
+      "hash": "e6a2af0309e6981b",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
     "Core\\Request::queryParametersAs": {
       "hash": "4e66e346594f91b5",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -5440,18 +5592,6 @@
     "Core\\Response::sendText": {
       "hash": "f012e6eeaa51d296",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Response::startStream": {
-      "hash": "05977821ec410bcc",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Router::match": {
-      "hash": "aa7a34a3abec993f",
-      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
-    },
-    "Core\\Router::methodsFor": {
-      "hash": "518750a4d8fec5a4",
-      "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "Core\\Router\\Match::parameter": {
       "hash": "a794225c58758277",
@@ -5469,14 +5609,6 @@
       "hash": "6341314fc72ef3ba",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Socket::send": {
-      "hash": "fd1900c12caa2e88",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Socket::sendBytes": {
-      "hash": "d0df7b61bdd9eac1",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
     "Core\\Taint::assertTrusted": {
       "hash": "7a66349aeca807bb",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -5485,21 +5617,13 @@
       "hash": "5138822b211bdf93",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Test::answerHttp": {
-      "hash": "e8c566ab9f0d0784",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Task\\Channel::close": {
+      "hash": "2703acdced4394a9",
+      "why": "Its Rust test steps through the channel with a new internal helper. The checks are the same."
     },
-    "Core\\Test::answerProcess": {
-      "hash": "427aa67d0e7331c3",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Test::answerSocket": {
-      "hash": "707bcf7add74ce89",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Test::assertCalled": {
-      "hash": "c53ae43891289e0c",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Task\\Channel::send": {
+      "hash": "aa2bdf3ae888106a",
+      "why": "Its Rust test steps through the channel with a new internal helper. The checks are the same."
     },
     "Core\\Test::assertCompletes": {
       "hash": "5f81c55f179ca220",
@@ -5513,14 +5637,6 @@
       "hash": "861f5bfb51e9caba",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Test::assertMatchesInline": {
-      "hash": "72a218cd681d5736",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Test::assertNeverCalled": {
-      "hash": "98325da382a3fce8",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
     "Core\\Test::assertNoText": {
       "hash": "861f5bfb51e9caba",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -5530,20 +5646,136 @@
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Test::assertTrue": {
-      "hash": "1753b124f33a9762",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+      "hash": "ce331301e1d6b4ac",
+      "why": "Its Rust test passes the new internal argument of `Core\\Test::answerCli`, and a new test gives outside text as the message. The assertion is the same."
     },
-    "Core\\Test::run": {
-      "hash": "e35af3e9e984bc49",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Test::expectFailure": {
+      "hash": "512227b0cb785a91",
+      "why": "Its Rust test passes the new internal argument of `Core\\Test::answerCli`. The method itself is the same."
     },
-    "Core\\Test::tlsSession": {
-      "hash": "bd3242a5da7929f5",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
+    "Core\\Test\\Outcome::attempt": {
+      "hash": "efb0221f1734ae5c",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Outcome::class": {
+      "hash": "efb0221f1734ae5c",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Outcome::failures": {
+      "hash": "efb0221f1734ae5c",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Outcome::hasPassed": {
+      "hash": "efb0221f1734ae5c",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Outcome::name": {
+      "hash": "efb0221f1734ae5c",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Response::body": {
+      "hash": "27a13726d81879a3",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Test\\Response::bytes": {
+      "hash": "e78dc822484f2d5a",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Test\\Response::error": {
+      "hash": "e130971802275465",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
     },
     "Core\\Test\\Response::header": {
       "hash": "64246e99f0c9a9f7",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
+    },
+    "Core\\Test\\Response::json": {
+      "hash": "475d86d47de5b22f",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Test\\Response::jsonAs": {
+      "hash": "09d9cb33c023609e",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Test\\Response::status": {
+      "hash": "6d07a33a3a1844dd",
+      "why": "Its Rust test builds its input for a changed internal call. The checks on the results are the same."
+    },
+    "Core\\Test\\SentCommand::argv": {
+      "hash": "09b6d72052cb3f68",
+      "why": "Its Rust test passes the new internal argument that says the call is from the application. What the recorded request or command returns is the same."
+    },
+    "Core\\Test\\SentCommand::path": {
+      "hash": "09b6d72052cb3f68",
+      "why": "Its Rust test passes the new internal argument that says the call is from the application. What the recorded request or command returns is the same."
+    },
+    "Core\\Test\\SentMail::bcc": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::cc": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::endpoint": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::html": {
+      "hash": "ea88d18a01525ea6",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::replyTo": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::subject": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::text": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentMail::to": {
+      "hash": "107fb55f64c9b1f9",
+      "why": "Its Rust test file has internal code beside the tests, and that code and help texts of other methods moved. A sent mail reads the same."
+    },
+    "Core\\Test\\SentRequest::body": {
+      "hash": "1e955e9ef2432d24",
+      "why": "Its Rust test passes the new internal argument that says the call is from the application. What the recorded request or command returns is the same."
+    },
+    "Core\\Test\\SentRequest::method": {
+      "hash": "1e955e9ef2432d24",
+      "why": "Its Rust test passes the new internal argument that says the call is from the application. What the recorded request or command returns is the same."
+    },
+    "Core\\Test\\SentRequest::url": {
+      "hash": "1e955e9ef2432d24",
+      "why": "Its Rust test passes the new internal argument that says the call is from the application. What the recorded request or command returns is the same."
+    },
+    "Core\\Test\\Summary::class": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Summary::failed": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Summary::failedTests": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Summary::flaky": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Summary::passed": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
+    },
+    "Core\\Test\\Summary::skipped": {
+      "hash": "31639f9446da7f7b",
+      "why": "Its Rust test frees its objects in another way. The checks on the values are the same."
     },
     "Core\\Uri::toString": {
       "hash": "d239092cda1736fd",
@@ -5561,6 +5793,34 @@
       "hash": "19a64cf3357bd582",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
+    "LateInit": {
+      "hash": "af1bb07e22db594f",
+      "why": "Its test now waits for a channel and not for 20 ms. What the test expects is the same."
+    },
+    "directive:debug.spool_max": {
+      "hash": "d504f1f77187a380",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
+    "directive:http.client.pool_idle": {
+      "hash": "38b4efa5e9aa9103",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
+    "directive:http.client.pool_idle_timeout": {
+      "hash": "1252f875eb313494",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
+    "directive:limits.fatal_reserve_memory": {
+      "hash": "674c1120834e1842",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
+    "directive:log.keep": {
+      "hash": "b9f7d8b19d293829",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
+    "directive:log.max_size": {
+      "hash": "b9f7d8b19d293829",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
+    },
     "lang:attributes/an-attribute-is-declared-with-the-places-it-may-be-used": {
       "hash": "725cf0331040c46c",
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
@@ -5574,8 +5834,12 @@
       "why": "A test writes its route or command parameter as a tainted string. The behaviour of the member is the same."
     },
     "lang:programs/doc-comments": {
-      "hash": "8d89e51e3f4d96ce",
-      "why": "A new test checks that a masked secret is hidden in the output. The behaviour of doc comments is the same."
+      "hash": "47960ecc0fd0a605",
+      "why": "The test file of `nvs meta` has new checks for `secret` values and for grants of options. The behaviour of doc comments is the same."
+    },
+    "tools:server/the-server-block": {
+      "hash": "6af51d062adac0a2",
+      "why": "A new test checks that a value in `nvs.toml` is the one in use. The setting works as before."
     }
   }
 }

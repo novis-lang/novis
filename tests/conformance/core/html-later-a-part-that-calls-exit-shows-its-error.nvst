@@ -2,6 +2,7 @@
 A `Core\Html::later` part that calls `exit`, throws or passes its `deadline` shows its `error` fragment in place of what it wrote before, and the other parts and the status of the page do not change — `rule:core-classes/html-later`
 --FILE--
 <?nvs
+// covers: Core\Html::later
 // `Core\Test::request` runs this file again, and in that run the first branch is
 // the page.
 if (Core\Env::context() == Core\Env::Context::Request) {
