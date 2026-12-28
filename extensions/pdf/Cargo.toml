@@ -64,7 +64,7 @@ html5ever = { path = "../../vendor/html5ever" }
 # that list the next one twice. A page's decodes share one allowance, and a broken cross-reference
 # entry is looked up in a rebuilt table beside the first one, where upstream replaces the table in
 # the middle of a read. The predictors of Flate and LZW take any numbers from the file with no
-# overflow and no division by zero. The version stays
+# overflow and no division by zero. A chain of filters gets the ratio once. The version stays
 # 0.7.2, so every crate that names 0.7 resolves to this copy, and upgrading means
 # carrying the patch onto the new release. Each patched line says `Novis:`.
 hayro-syntax = { path = "../../vendor/hayro-syntax" }
@@ -72,5 +72,6 @@ hayro-syntax = { path = "../../vendor/hayro-syntax" }
 # tables of a font: a range ends at the largest CID, 65,535, and the entries come out of the
 # page's allowance in `hayro_syntax::bound`. Upstream writes an entry for each character a range
 # states, up to 2^32 of them from a few bytes. The fonts of its `embed-fonts` feature are not
-# copied, and nothing here turns that feature on.
+# copied, and nothing here turns that feature on. It takes `hayro-syntax` without `images`, so the
+# component has no decoder for the images inside a PDF file, whose size the file states itself.
 hayro-interpret = { path = "../../vendor/hayro-interpret" }

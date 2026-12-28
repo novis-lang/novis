@@ -72,7 +72,11 @@ PDF file the document places as an image under both bounds too, from the layout 
 of the file, since the writer decodes the placed page's content to copy it. The host clamps the
 bound in the render's options, as it does a reader's. Their message has the spreadsheet reader's
 shape. A stream's decode stops as its output grows, in the repository's patched
-`hayro-syntax` (`vendor/hayro-syntax`), and an image's pixels are bounded by its dimensions instead.
+`hayro-syntax` (`vendor/hayro-syntax`). Where a stream has a chain of filters, the ratio compares each
+output with the stream's bytes in the file too, so a chain gets the ratio once. The component decodes no
+image inside a PDF file: it is built without the image filters, because it reads text and copies pages
+compressed, and a file states the size of its images itself. An attachment behind such a filter is left
+out, as one that does not decode is.
 `Reader::text` also gives the decodes of each page one shared allowance of `max_decompressed` bytes,
 and each decode takes 1 KiB from it besides its bytes. A page decodes a form again each time it draws
 it, so forms that each draw the next one twice would double the work at every level. The page's own
@@ -105,5 +109,7 @@ that has not thought about them.
 - **`max_decompressed` for held and streamed output both.** That key protects memory. Raising it for
   a large extraction also raises what `read` and `Core\Compress::decompress` may hold, and a breach
   then ends on the memory limit and not on a catchable `ParseError`. One key would have two jobs.
+- **A ceiling on the image filters of the PDF component.** Each of the four decoders would need its own
+  check before it allocates, inside third-party code, for pixels that no member returns.
 - **Refusing early on the uncompressed size a frame or archive header declares.** The input's author
   wrote that number, so no member uses it, not even as a hint, and the output is measured as it grows.

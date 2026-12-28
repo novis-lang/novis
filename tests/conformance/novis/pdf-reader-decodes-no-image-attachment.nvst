@@ -1,0 +1,26 @@
+--TEST--
+`Reader::open` leaves out an attachment stored behind an image filter, whose size the file states itself, and returns the other attachments: rule:core-classes/decompression-bound
+--FILE--
+<?nvs
+// covers: Novis\Pdf\Reader::open
+// covers: Novis\Pdf\Reader::attachments
+use Novis\Pdf\Reader;
+
+// The file `scan` has two bytes of fax data. The PDF file says that they are 8 million pixels.
+string $pdf = "%PDF-1.7\n"
+    . "1 0 obj\n<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles"
+    . " << /Names [(scan) 4 0 R (notes.txt) 6 0 R] >> >> >>\nendobj\n"
+    . "2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n"
+    . "3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>\nendobj\n"
+    . "4 0 obj\n<< /Type /Filespec /F (scan) /EF << /F 5 0 R >> >>\nendobj\n"
+    . "5 0 obj\n<< /Length 5 /Filter [/ASCIIHexDecode /CCITTFaxDecode]"
+    . " /DecodeParms [null << /K -1 /Columns 1000000 /Rows 8 >>] >>\nstream\nFFFF>\nendstream\nendobj\n"
+    . "6 0 obj\n<< /Type /Filespec /F (notes.txt) /EF << /F 7 0 R >> >>\nendobj\n"
+    . "7 0 obj\n<< /Length 4 >>\nstream\nShop\nendstream\nendobj\n"
+    . "trailer\n<< /Size 8 /Root 1 0 R >>\n%%EOF\n";
+
+foreach (Reader::open($pdf as bytes)->attachments() as var $file) {
+    echo $file->name, ": ", Core\Bytes::length($file->data), " bytes\n";
+}
+--EXPECT--
+notes.txt: 4 bytes

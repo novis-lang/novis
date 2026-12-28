@@ -124,14 +124,10 @@ impl Filter {
             _ => Err(DecodeFailure::StreamDecode),
         };
 
-        // Novis: a filter that decompresses fails past the bound. An image filter's output is
-        // its pixels, which the image's own dimensions bound.
-        let image = matches!(
-            self,
-            Self::DctDecode | Self::CcittFaxDecode | Self::Jbig2Decode | Self::JpxDecode
-        );
+        // Novis: a filter that decompresses fails past the bound. The image filters do not check it
+        // while they run, so Novis builds this crate without the `images` feature.
         let res = match res {
-            Ok(out) if !image && crate::bound::passed(out.data.len(), data.len()) => {
+            Ok(out) if crate::bound::passed(out.data.len(), data.len()) => {
                 Err(DecodeFailure::StreamDecode)
             }
             res => res,

@@ -186,6 +186,11 @@ impl<'a> Stream<'a> {
                 params,
                 image_params,
             )?;
+            // Novis: each filter compares with its own input, so a chain would get the ratio once
+            // per filter. Its output also compares with the stream's bytes in the file.
+            if crate::bound::passed(new.data.len(), data.len()) {
+                return Err(DecodeFailure::StreamDecode);
+            }
             current = Some(new);
         }
 

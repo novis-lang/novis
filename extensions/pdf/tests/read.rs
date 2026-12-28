@@ -694,6 +694,68 @@ fn a_stream_past_the_decompression_bound_throws() {
     text(data, &[1]).unwrap();
 }
 
+/// A one-page PDF with two attachments: `scan`, whose stream has the dictionary entries `filters` and
+/// the content `data`, and then `notes.txt`, which has no filter.
+fn attached_pdf(filters: &str, data: &str) -> Vec<u8> {
+    pdf_of(&[
+        "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names \
+         [(scan) 4 0 R (notes.txt) 6 0 R] >> >> >>"
+            .to_owned(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_owned(),
+        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>".to_owned(),
+        "<< /Type /Filespec /F (scan) /EF << /F 5 0 R >> >>".to_owned(),
+        format!(
+            "<< /Length {} {filters} >>\nstream\n{data}\nendstream",
+            data.len()
+        ),
+        "<< /Type /Filespec /F (notes.txt) /EF << /F 7 0 R >> >>".to_owned(),
+        "<< /Length 4 >>\nstream\nShop\nendstream".to_owned(),
+    ])
+}
+
+/// The file states the width of a fax image itself, so two bytes could make any number of pixels.
+/// The component decodes no image: such an attachment is left out, and the others are read.
+#[test]
+fn an_attachment_with_an_image_filter_makes_no_pixels() {
+    let data = attached_pdf(
+        "/Filter [/ASCIIHexDecode /CCITTFaxDecode] \
+         /DecodeParms [null << /K -1 /Columns 1000000 /Rows 8 >>]",
+        "FFFF>",
+    );
+    let sizes: Vec<_> = read(data)
+        .unwrap()
+        .attachments
+        .into_iter()
+        .map(|(name, bytes)| (name, bytes.len()))
+        .collect();
+    assert_eq!(sizes, [("notes.txt".to_owned(), 4)]);
+}
+
+/// Each run-length filter here gives at most 64 bytes per byte, and the two together 1,680 per byte
+/// in the file. The ratio compares with the file, so the second filter does not get it again.
+#[test]
+fn a_chain_of_filters_has_the_ratio_once() {
+    // Eight runs of 128 bytes 0x81, one byte 0x80 and the end marker 0x80. Decoded once, that is
+    // 512 runs and an end marker.
+    let runs = format!("{}008080>", "8181".repeat(8));
+    let chain = |filters: &str| {
+        read(attached_pdf(
+            &format!("/Filter [/ASCIIHexDecode {filters}]"),
+            &runs,
+        ))
+    };
+    let once = chain("/RunLengthDecode").unwrap();
+    let (name, bytes) = &once.attachments[0];
+    assert_eq!((name.as_str(), bytes.len()), ("scan", 1025));
+    match chain("/RunLengthDecode /RunLengthDecode") {
+        Err(Error::Parse(message)) => assert!(
+            message.contains("`[limits] max_decompression_ratio`"),
+            "{message}"
+        ),
+        other => panic!("two filters past the ratio gave {other:?}"),
+    }
+}
+
 #[test]
 fn an_attachment_past_the_decompression_bound_throws() {
     let padding = format!("<!-- {} -->", "Shop ".repeat(20_000));

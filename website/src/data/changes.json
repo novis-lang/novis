@@ -2,6 +2,14 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Novis\\Pdf\\Reader::open",
+        "Novis\\Pdf\\Reader::attachments"
+      ],
+      "text": "`Novis\\Pdf\\Reader::open` no longer decodes an attached file that is stored as image data inside the PDF file. `attachments` leaves out such a file. Before, a PDF file of a few hundred bytes could use all memory of its request."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

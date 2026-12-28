@@ -50,11 +50,12 @@ version = "2.10"
 version = "0.1.0"
 default-features = false
 
+# Novis: without `images`. The PDF component reads text and no pixels, and nothing bounds what an
+# image decoder makes from a few bytes.
 [dependencies.hayro-syntax]
 version = "0.7.0"
 features = [
     "std",
-    "images",
     "unsafe",
 ]
 default-features = false

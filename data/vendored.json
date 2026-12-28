@@ -171,7 +171,7 @@
       "patched": [
         {
           "path": "Cargo.toml",
-          "sha256": "f9cbc7fa18e477b161f619aa100398334ac7c5d827220ef2384c0ef2c7d942a9"
+          "sha256": "621d3794f873f809469c4fd320a99dfc7e32c3f242eff25ca4b3e8f5c6babe4f"
         },
         {
           "path": "src/font/cid.rs",
@@ -202,7 +202,7 @@
         },
         {
           "path": "src/filter/mod.rs",
-          "sha256": "6c0d2c43696b0ff53c13c0219605eea9e2a6471d28d44f4334b4cd011bad96d9"
+          "sha256": "3ac735f9d8969da1bc83825782b575ec6ddf4240c7330b111e54b4809a81bf24"
         },
         {
           "path": "src/filter/run_length.rs",
@@ -214,7 +214,7 @@
         },
         {
           "path": "src/object/stream.rs",
-          "sha256": "c37da08a13bf961d23aa5cf8a0109dd146fba258900bb84154d83989b285af00"
+          "sha256": "7b4546868baef67997430c083580f14a34a46647cb4ec48f4fd54706507ddd07"
         },
         {
           "path": "src/page.rs",

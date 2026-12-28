@@ -10,7 +10,7 @@ GENERATED FILE — do not edit by hand. Regenerate with:
     bun nv gen-attribution
 
 
-COMPONENTS (781)
+COMPONENTS (780)
 ------------------------------------------------------------------------------
 
 Where a component offers a choice of licenses, Novis takes the one shown and
@@ -310,7 +310,6 @@ platform Novis builds for, so one may appear that a given build omits.
   hashify                                    0.3.2                          MIT                             (Apache-2.0 OR MIT)
   hashlink                                   0.12.2                         MIT                             (MIT OR Apache-2.0)
   hayro                                      0.9.0                          MIT                             (Apache-2.0 OR MIT)
-  hayro-ccitt                                0.3.0                          MIT                             (Apache-2.0 OR MIT)
   hayro-ccitt                                0.4.0                          MIT                             (Apache-2.0 OR MIT)
   hayro-ccitt                                0.5.0                          MIT                             (Apache-2.0 OR MIT)
   hayro-cmap                                 0.1.1                          MIT                             (Apache-2.0 OR MIT)
@@ -5270,7 +5269,6 @@ DEALINGS IN THE SOFTWARE.
 
 Applies to:
   hayro 0.9.0
-  hayro-ccitt 0.3.0
   hayro-ccitt 0.4.0
   hayro-ccitt 0.5.0
   hayro-cmap 0.1.1
