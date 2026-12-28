@@ -2229,12 +2229,13 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed two holes of one cause, a copy with no ask of the memory limit.** Both new tests were red first and are green, and clippy is green.
+- **The last session changed no code and ran no test.** It read files for the first open item of `### Next` and found two suspects, which that item has with their plans. Neither has a test yet, so neither is confirmed.
+- **The session before fixed two holes of one cause, a copy with no ask of the memory limit.** Both new tests were red first and are green, and clippy is green.
   - `Core\Uri` (6b3a6ec32b): `decodeComponent`, `decodeFormValue`, `with`, `withQueryParameter`, `signed` and `resolved` ask before the text exists (`decoded` and `recompose`, `crates/nvs-stdlib/src/uri.rs`). `signed` shares the code of `withQueryParameter` and was not measured alone.
   - `Core\Markdown` (178957b7f4): a web, `www.` or email address in plain text is copied after an ask (`address`, `crates/nvs-stdlib/src/markdown/autolink.rs`).
   - Left so: `form_pairs` (`uri.rs`) copies each name of a client's form with no ask, and `secret_form_spans` (`json.rs`) keeps a list. By reading, both run only while the debug viewer records the request.
   - Not run: the other tests of `uri.rs` and `markdown/`, except four of `uri.rs` that are about recomposing and resolving, and the attacks, the examples and the conformance cases of both classes. None is known to be red.
-- **No confirmed hole is open.**
+- **No confirmed hole is open.** Two suspects wait for their tests.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2261,8 +2262,16 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/cldr.rs:1`.
-  - Left: `time.rs`, `reflect.rs`, `debug.rs`, `hash.rs`, `csv.rs`, the writer of `xml.rs` and the parser of `cldr.rs`, which one `Explore` searched by text alone. The rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/xml.rs:4230`.
+  - **Suspect 1, take it first: `Core\Xml\Writer::endElement` copies the element's name with no ask.** `Pen::innermost` returns a `String` made with `to_owned`. `endDocument` calls it too, for the error about an open element. Read, not run.
+    - Test: next to `an_escaped_text_stops_at_the_memory_limit` (`crates/nvs-stdlib/src/xml.rs:5033`), with `most_past_the_limit` of that file. Start an element with a name of 1 MiB, write a short text so that the start tag is closed, then call `endElement`. A second case calls `endDocument` with the element open.
+    - Fix: `innermost` lends the `&str` to a closure and copies nothing. By reading, `emit` writes the document's slot alone, so the name stays alive.
+  - **Suspect 2: a date, time or datetime column of SQLite with a long text after a valid date.** `jiff` 1.1.0 copies the unread rest into its error (`into_full_error`, `src/error/fmt/mod.rs`), with no ask. The callers are `date_of_text`, `time_of_day_of_text`, `datetime_of_text` and `instant_of_text` (`crates/nvs-stdlib/src/time.rs:4306`). Read, not run.
+    - Test: call `date_of_text` and the others through `most_past_the_limit_in` (`tests/limit.rs`), with `2026-09-03` and 1 MiB of `x` after it.
+    - Fix: one helper for the four that asks `nvs_runtime::budget::affords(text.len())` before it parses, and returns `None` where that is refused.
+  - Read by the last session and safe, with no second reader: `csv.rs` (`parse`, `format` and the walk of `rows`), the compile, the render and the literals of the read in `cldr.rs`, the rest of the writer of `xml.rs`, `hmac` and the stream of `hash.rs`, and `render` and the two renderings of `debug.rs`. The zone readers of `crates/nvs-runtime/src/iso.rs` stop at `ZONE_NAME_MAX` before they call `jiff`.
+  - `reflect.rs` was read only at the places that a text search named. The errors for an unknown name use `quoted`. `Core\Reflect::steps` writes a refused path whole into its `FATAL` (`crates/nvs-stdlib/src/reflect.rs:3123`), and its comment says that the checker refuses such a path first.
+  - Left: the rest of `time.rs`, and `read_field` of `cldr.rs` from line 1475. The rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
   - **A test of a limit proves something only where one of its calls succeeds.** The harness tries limits up to 16 MiB. A text of 3 MiB that is copied five times is refused at each of them before it reaches the last copy. So use 1 MiB, and print `is_ok()` once when a test is green without a fix.
   - Settled by a run: `inherited` (`crates/nvs-stdlib/src/xml.rs:3255`) copies a long prefix with no ask, and the peak stayed under the limit, because the larger asks before it are refused first. A streamed node has no children, so it makes no list.
   - Settled by reading, with no second reader: `reparent_children` (`crates/nvs-stdlib/src/html.rs:1649`) adds 8 bytes per moved node, less than the old block of the node list that the last growth freed. A test with 98,304 children was green, but it may have stopped before the move. `live_in` is for the fuzz code alone. `append_str_to_text_slot` appends through `NvsStr::append`, and `add_chunk` through an array, which ask themselves.
