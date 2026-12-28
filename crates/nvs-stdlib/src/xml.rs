@@ -5182,7 +5182,8 @@ mod tests {
         };
         assert!(stopped(), "the walk itself found the deadline");
         let before = nvs_runtime::budget::live_bytes();
-        for _ in 0..8 {
+        let rounds = if cfg!(miri) { 1 } else { 8 };
+        for _ in 0..rounds {
             assert!(stopped(), "the walk itself found the deadline");
         }
         assert_eq!(

@@ -3013,7 +3013,7 @@ mod tests {
 
     #[test]
     fn a_rebuild_starts_at_its_first_text_or_element() {
-        let blank = "<x> \n</x>".repeat(1_000);
+        let blank = "<x> \n</x>".repeat(if cfg!(miri) { 20 } else { 1_000 });
         for (document, cleaned) in [
             (format!("{blank}<x> a </x><x> </x>b"), "a  b"),
             (format!("{blank}<p> a</p>"), "<p> a</p>"),
@@ -4722,7 +4722,9 @@ mod tests {
     // covers: Core\Html::sanitize
     #[test]
     fn a_tree_at_the_cap_is_unchanged_when_it_is_sanitized_again() {
-        for open in OPEN_ELEMENTS_CAP - 8..OPEN_ELEMENTS_CAP + 2 {
+        // Miri takes minutes for every count, so it starts at the cap itself.
+        let below = if cfg!(miri) { 0 } else { 8 };
+        for open in OPEN_ELEMENTS_CAP - below..OPEN_ELEMENTS_CAP + 2 {
             let divs = "<div>".repeat(open);
             for document in [
                 format!("<p><b><i></p>{divs}x"),
@@ -4777,7 +4779,13 @@ mod tests {
     // covers: Core\Html::sanitize
     #[test]
     fn a_link_left_open_around_many_blocks_is_sanitized_to_a_fixed_point() {
-        for blocks in [7, 8, 9, 40, 200] {
+        // The cap on open elements is 16 under Miri, so the longer runs go past it there.
+        let counts: &[usize] = if cfg!(miri) {
+            &[7, 8, 9]
+        } else {
+            &[7, 8, 9, 40, 200]
+        };
+        for &blocks in counts {
             let document = format!(
                 "<a href=\"/a\">{}x<a href=\"/b\">y</a> <a href=\"/c\">z</a>",
                 "<div>".repeat(blocks)

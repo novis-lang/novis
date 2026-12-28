@@ -5511,8 +5511,15 @@ pub(crate) mod tests {
             body: b"okend".to_vec(),
             after: 4,
         };
-        for beside in 0..=sent.len() {
-            for chunk in [1, 2, 3, usize::MAX] {
+        // Each read clears a 64 KiB buffer, which takes Miri about a second, and a reply has 60
+        // seconds. Pieces of 3 still cut between the two octets that end the first chunk.
+        let (step, pieces): (usize, &[usize]) = if cfg!(miri) {
+            (17, &[3, usize::MAX])
+        } else {
+            (1, &[1, 2, 3, usize::MAX])
+        };
+        for beside in (0..=sent.len()).step_by(step) {
+            for &chunk in pieces {
                 assert_eq!(
                     reply_body(sent, ReplyFrame::Chunked, beside, chunk).as_ref(),
                     Some(&whole),
@@ -5547,6 +5554,7 @@ pub(crate) mod tests {
     }
 
     /// Each copy of a redirect's URL is asked for before it is made.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_long_redirect_stops_at_the_memory_limit() {
         let base = "https://api.example/";
@@ -7373,7 +7381,8 @@ pub(crate) mod tests {
             pins,
             ..CallPolicy::default()
         };
-        let many = pinning(vec!["A".repeat(52); 1 << 16]);
+        let count = if cfg!(miri) { 1 << 6 } else { 1 << 16 };
+        let many = pinning(vec!["A".repeat(52); count]);
         let past = crate::tests::limit::most_past_the_limit_in(|_| drop(super::policy_key(&many)));
         assert!(past < 64 << 10, "bytes past the limit: {past}");
 

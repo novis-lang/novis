@@ -4932,6 +4932,7 @@ mod tests {
     /// first.
     // covers: Core\Router::match
     // covers: Core\Router::methodsFor
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_match_of_a_long_path_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit_in;
@@ -4984,6 +4985,7 @@ mod tests {
     /// A key of `$params` may be long. The check of the keys reads each one
     /// where it is and copies none.
     // covers: Core\Router::url
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_long_key_of_a_link_is_not_copied() {
         use crate::tests::limit::most_past_the_limit_in;
@@ -5003,6 +5005,7 @@ mod tests {
     /// A link writes each value once into one text, which asks the memory limit
     /// before each growth, and so does the copy that adds the token of a
     /// signed link.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn a_link_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit;

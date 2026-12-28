@@ -960,6 +960,7 @@ mod tests {
     /// A visitor may have written the message of an error and a text of its
     /// properties, so the report of it stays near the memory limit however long
     /// they are. It is written also where the whole of it does not fit.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn the_report_of_an_uncaught_error_stops_at_the_memory_limit() {
         const LENGTH: usize = 4 << 20;
@@ -1028,21 +1029,23 @@ mod tests {
     /// frames alone where the memory limit has no room for all of them.
     #[test]
     fn the_frames_of_an_uncaught_error_stop_at_the_memory_limit() {
+        // The frames do not fit in the limit in either size.
+        const FRAMES: usize = if cfg!(miri) { 1_000 } else { 40_000 };
+        const LIMIT: usize = if cfg!(miri) { 64 << 10 } else { 1 << 20 };
         let mut table = ClassTable::new();
         let id = table.define("ImportError", &THROWABLE_SLOTS, &[]);
         #[expect(unsafe_code, reason = "the table outlives the exception")]
         let thrown = unsafe { Thrown::new(table.desc(id), "too deep") };
-        for line in 0..40_000 {
+        for line in 0..FRAMES {
             thrown.push_frame(&format!("Tree::walk() at src/Tree.nvs:{line}"));
         }
-        assert_eq!(uncaught(&thrown).nodes.len(), 40_000, "with no limit");
+        assert_eq!(uncaught(&thrown).nodes.len(), FRAMES, "with no limit");
 
-        let limit = 1 << 20;
         let mut ctx = Ctx::buffered();
-        ctx.set_memory_limit(limit);
+        ctx.set_memory_limit(LIMIT);
         let nodes = uncaught(&thrown).nodes.len();
         let stack = thrown.stack();
-        let past = ctx.memory_peak().saturating_sub(limit);
+        let past = ctx.memory_peak().saturating_sub(LIMIT);
         assert_eq!(nodes, super::FRAMES_KEPT);
         assert!(stack.frames_cut);
         assert!(past < 128 << 10, "{past} bytes past the limit");

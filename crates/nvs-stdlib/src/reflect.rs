@@ -8247,7 +8247,8 @@ mod tests {
         classes.set_public_fields(node, vec![true]);
         classes.set_field_types(node, vec!["N".to_owned()]);
         let classes = described(classes);
-        let path = OwnedValue::text(&format!("a{}", ".a".repeat(1 << 17)));
+        let steps = if cfg!(miri) { 1 << 6 } else { 1 << 17 };
+        let path = OwnedValue::text(&format!("a{}", ".a".repeat(steps)));
         let graph = OwnedValue::text("N\na\t00000000\n\n");
         let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
             ctx.set_runtime_error_class(ErrorClass::new(std::sync::Arc::clone(&classes), node));

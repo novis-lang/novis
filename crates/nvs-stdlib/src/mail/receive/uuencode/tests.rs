@@ -152,6 +152,7 @@ fn an_x_uuencode_part_is_decoded() {
 
 /// A line of one byte needs no record of its own, so a text of short lines takes the memory of its
 /// copies alone.
+#[cfg_attr(miri, ignore = "it reads a megabyte of lines twice")]
 #[test]
 fn a_text_of_many_short_lines_takes_no_table_of_its_lines() {
     const LIMIT: usize = 4 << 20;

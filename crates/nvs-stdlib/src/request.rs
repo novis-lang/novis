@@ -5588,7 +5588,7 @@ pub(crate) mod tests {
     /// past its own bytes that matters: a read makes no table of so many pairs.
     #[test]
     fn a_line_of_many_empty_cookies_stays_in_the_memory_limit() {
-        let line = "=;".repeat(200_000) + "last=here";
+        let line = "=;".repeat(if cfg!(miri) { 200 } else { 200_000 }) + "last=here";
         let past = crate::tests::limit::most_past_the_limit_in(|_| {
             let inbound = carrying(&[("cookie", &line)]);
             assert_eq!(cookie_of(&inbound, b"last"), Some(&b"here"[..]));

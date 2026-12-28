@@ -6482,6 +6482,8 @@ mod tests {
     /// request's memory stays with the process after the request.
     #[test]
     fn a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values() {
+        // The rooms are fewer under Miri, and the first one, with no room at all, still refuses.
+        const STEP: usize = if cfg!(miri) { 8 << 10 } else { 1 << 10 };
         let mut before = 0;
         let mut refused = 0;
         // The first pass makes what a thread keeps for its later contexts.
@@ -6490,7 +6492,7 @@ mod tests {
                 .into_iter()
                 .flat_map(|(pass, entries)| {
                     (0..32 << 10)
-                        .step_by(1 << 10)
+                        .step_by(STEP)
                         .map(move |room| (pass, entries, room))
                 })
         {
@@ -6615,8 +6617,10 @@ mod tests {
     /// reference it gave must still be there at every limit.
     #[test]
     fn a_spread_the_memory_limit_stops_leaves_the_caller_its_reference() {
+        // Fewer limits under Miri, which takes minutes for all of them.
+        const STEP: usize = if cfg!(miri) { 256 } else { 16 };
         let mut refused = 0;
-        for room in (0..8192).step_by(16) {
+        for room in (0..8192).step_by(STEP) {
             let mut ctx = crate::Ctx::buffered();
             let current = crate::ctx::CurrentCtx::install(&mut ctx);
             let alias = NvsArray::new();

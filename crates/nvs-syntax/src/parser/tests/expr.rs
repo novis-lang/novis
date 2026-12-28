@@ -1433,7 +1433,9 @@ fn chains_around_chains_are_charged_to_the_height_of_the_tree() {
         " && 1",
         " || 1",
     ];
-    for link in links {
+    // Miri takes minutes for every link, and each one goes through the same count of levels.
+    let nested_links = if cfg!(miri) { &links[..2] } else { &links[..] };
+    for link in nested_links {
         // Parentheses take six levels of the parser's own limit, at most.
         let mut nested = "$a".to_owned();
         for level in (0..15).rev() {

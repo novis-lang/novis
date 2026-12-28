@@ -2307,6 +2307,7 @@ mod tests {
     /// The pooled connection is to a SQLite file, because this test has no server
     /// and the pool does not look at the driver.
     // covers: Core\Db::open
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
     #[test]
     fn a_pooled_connection_is_drawn_only_under_the_approved_address() {
         const HOST: &str = "db.example.com";
@@ -2514,6 +2515,10 @@ mod tests {
     /// opens connections with `shared: false` stops at its share of the
     /// process's descriptors.
     // covers: Core\Db::connect
+    #[cfg_attr(
+        miri,
+        ignore = "reads a limit with `getrlimit`, which Miri does not emulate"
+    )]
     #[test]
     fn a_block_with_no_pool_stops_at_the_requests_share() {
         #[derive(Debug)]

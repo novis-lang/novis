@@ -1034,6 +1034,7 @@ fn a_status_text_that_ends_in_braces_is_no_literal() {
 }
 
 /// A server that repeats its search response does not choose how many UIDs are held.
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
 #[test]
 fn a_repeated_search_response_is_limited() {
     use super::fuzz_door::{ImapCommand, imap_reply};
@@ -1060,6 +1061,7 @@ fn hearing(sent: &str) -> Session<crate::fuzz::Peer> {
 /// A server cannot make a request hold many times its memory limit. A response of short items is
 /// decoded into a tree far larger than its text, so each shape stops before the tree is built.
 // covers: Core\Imap\Mailbox::folders
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
 #[test]
 fn a_response_stops_at_the_memory_limit_before_it_is_decoded() {
     const LIMIT: usize = 4 << 20;
@@ -1122,6 +1124,7 @@ fn a_response_stops_at_the_memory_limit_before_it_is_decoded() {
 /// A message is held twice while it is copied out of its response, so one that fits the limit once
 /// stops before the copy. A search of many messages fits a limit a few times its line's length.
 // covers: Core\Imap\Folder::fetch, Core\Imap\Folder::search
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
 #[test]
 fn a_fetched_message_and_a_search_ask_the_memory_limit() {
     const LIMIT: usize = 8 << 20;

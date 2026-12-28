@@ -1239,6 +1239,10 @@ mod tests {
 
     /// A file body larger than the context's memory ceiling stops the read with
     /// `OutOfMemory` and records the breach, and one that fits is read whole.
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
     #[test]
     fn a_file_body_is_read_within_the_memory_ceiling() {
         const CEILING: usize = 64 << 10;

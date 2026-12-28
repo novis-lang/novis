@@ -1065,6 +1065,10 @@ fn a_listed_name_that_leaves_its_folder_is_left_out() {
 /// where `metadata` reads the parent folder. The request holds at most about its limit, and the
 /// stopped connection is not kept for another request.
 // covers: Core\FileTransfer\Connection::list
+#[cfg_attr(
+    miri,
+    ignore = "it sends many megabytes, and the block's `timeout` ends first"
+)]
 #[test]
 fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
     const LIMIT: usize = 2 << 20;
@@ -1103,6 +1107,10 @@ fn a_listing_stops_at_the_memory_limit_while_it_arrives() {
 /// A listing asks the memory limit for the list its items grow into, and `readBytes` for the bytes
 /// of a file whose size the server does not say. So neither goes past the limit at a growth.
 // covers: Core\FileTransfer\Connection::list, Core\FileTransfer\Connection::readBytes
+#[cfg_attr(
+    miri,
+    ignore = "it sends many megabytes, and the block's `timeout` ends first"
+)]
 #[test]
 fn a_listing_and_a_file_of_no_known_size_ask_before_they_grow() {
     let past = [true, false].map(|listing| {

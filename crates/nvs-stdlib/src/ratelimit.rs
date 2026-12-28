@@ -1009,6 +1009,7 @@ mod tests {
     /// A key is a visitor's text, such as the name of a login. The copies that
     /// put the limiter's prefix and the application before it are asked of the
     /// memory limit.
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
     #[test]
     fn a_long_key_of_a_limiter_stops_at_the_memory_limit() {
         let _serial = crate::cache::tests::TIER.lock();

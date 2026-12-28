@@ -1794,6 +1794,7 @@ mod tests {
 
     /// Each line break of a payload is seven bytes of the event, so a text of a
     /// visitor may grow seven times. The event is asked for before it is built.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn an_event_of_many_lines_stops_at_the_memory_limit() {
         let handle = crate::instance::build(&super::CLASS, []);

@@ -4249,7 +4249,8 @@ mod tests {
     fn a_nested_name_whose_write_is_refused_gives_no_freed_array() {
         let key = [b'k'; 4096];
         let mut refused_after_the_key = 0;
-        for room in (0..16 << 10).step_by(64) {
+        // Fewer limits under Miri, which takes minutes for all of them.
+        for room in (0..16 << 10).step_by(if cfg!(miri) { 512 } else { 64 }) {
             let mut ctx = Ctx::buffered();
             let mut parent = nvs_runtime::NvsArray::new();
             for n in 0..56 {

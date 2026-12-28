@@ -439,7 +439,7 @@ impl Ctx {
             yielder: std::ptr::null(),
             fault: None,
             helper_calls: 0,
-            statics_store: Vec::new().into_boxed_slice(),
+            statics_store: Vec::new(),
             unit_statics: None,
             constant_arrays: None,
             unit_calls: None,

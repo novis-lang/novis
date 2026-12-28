@@ -3254,7 +3254,9 @@ mod tests {
             use crate::budget::{CHUNK, ChunkWriter};
 
             let chunk = vec![7_u8; CHUNK];
+            // Miri takes minutes for every ceiling, so it takes one in eight.
             let past: Vec<(usize, usize)> = (0..192)
+                .step_by(if cfg!(miri) { 8 } else { 1 })
                 .map(|step| 64 * CHUNK + step * 1024)
                 .filter_map(|ceiling| {
                     let mut ctx = crate::Ctx::buffered();

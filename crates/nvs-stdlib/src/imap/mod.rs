@@ -1464,6 +1464,10 @@ mod tests {
     /// A `directory` block has no server that ends the opens of one request, so the request's
     /// share does.
     // covers: Core\Imap::open
+    #[cfg_attr(
+        miri,
+        ignore = "reads a limit with `getrlimit`, which Miri does not emulate"
+    )]
     #[test]
     fn a_request_that_opens_a_directory_block_again_and_again_stops_at_its_share() {
         const ONE_TOO_MANY: usize = 4096;

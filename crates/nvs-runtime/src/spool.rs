@@ -3823,6 +3823,7 @@ mod tests {
 
     /// A body and a query string have at most [`super::SECRETS_MAX`] values replaced, and one more
     /// withholds them. The same ranges named by many calls count once.
+    #[cfg_attr(miri, ignore = "it replaces 4,096 values many times")]
     #[test]
     fn a_record_with_more_secret_values_than_the_bound_is_withheld() {
         let store = Store {
@@ -3928,7 +3929,7 @@ mod tests {
     /// where every field is a credential. It runs after the request, where no memory limit counts.
     #[test]
     fn a_body_of_credential_fields_is_replaced_in_its_own_size() {
-        const FIELDS: usize = 20_000;
+        const FIELDS: usize = if cfg!(miri) { 200 } else { 20_000 };
         let store = Store {
             spool_max: u64::MAX,
             development: true,

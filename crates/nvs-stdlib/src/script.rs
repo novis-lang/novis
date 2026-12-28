@@ -1453,9 +1453,14 @@ mod tests {
     #[test]
     fn a_long_list_of_a_childs_grants_stops_at_the_memory_limit() {
         let known = nvs_runtime::OwnedValue::text("fs.read");
-        let unknown = nvs_runtime::OwnedValue::text(&"a".repeat(1 << 20));
+        let (count, length) = if cfg!(miri) {
+            (100, 1 << 10)
+        } else {
+            (100_000, 1 << 20)
+        };
+        let unknown = nvs_runtime::OwnedValue::text(&"a".repeat(length));
         let mut names = nvs_runtime::NvsArray::new();
-        for _ in 0..100_000 {
+        for _ in 0..count {
             names.append(known.clone().into_raw());
             names.append(unknown.clone().into_raw());
         }
@@ -1563,7 +1568,7 @@ mod tests {
     // covers: Core\Script::onExit, Core\Task::runAfterResponse
     #[test]
     fn the_queues_of_a_request_stop_at_the_memory_limit() {
-        const ENTRIES: usize = 1 << 20;
+        const ENTRIES: usize = if cfg!(miri) { 1 << 8 } else { 1 << 20 };
         const SLACK: usize = 64 << 10;
         let hooks = crate::tests::limit::most_past_the_limit_in(|ctx| {
             for _ in 0..ENTRIES {
@@ -2322,12 +2327,13 @@ mod tests {
     /// the first of the unknown ones.
     #[test]
     fn the_names_of_a_large_arguments_map_are_not_copied() {
+        const ENTRIES: i64 = if cfg!(miri) { 1 << 10 } else { 1 << 16 };
         let agree = |names: &[&str], map: Value| {
             let names: Vec<String> = names.iter().map(|&name| name.to_owned()).collect();
             super::entry_names_agree("spawn script Shop::run", &names, map)
         };
         let mut map = nvs_runtime::NvsArray::new();
-        for value in 0..1_i64 << 16 {
+        for value in 0..ENTRIES {
             map.append(Value::int(value));
         }
         let map = nvs_runtime::OwnedValue::from(map);
@@ -2339,7 +2345,8 @@ mod tests {
         drop(ctx);
         assert!(held < 64 << 10, "the comparison held {held} bytes");
         assert!(
-            refused.contains("holds `1`, `2`") && refused.contains("and 65519 more"),
+            refused.contains("holds `1`, `2`")
+                && refused.contains(&format!("and {} more", ENTRIES - 17)),
             "the first names and the count of the rest: {refused}"
         );
 

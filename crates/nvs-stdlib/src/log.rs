@@ -1291,6 +1291,7 @@ mod tests {
     /// Each copy of a record asks the memory limit first: the message, a key
     /// and a value of `fields`, and the line of each format. A control
     /// character is written three times as long as it is, and a quote twice.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn a_record_stops_at_the_memory_limit() {
         use nvs_runtime::OwnedValue;
@@ -1352,6 +1353,7 @@ mod tests {
 
     /// The copy of an extension's log line asks the memory limit first. A
     /// control character is written three times as long as it is.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn a_line_of_an_extension_stops_at_the_memory_limit() {
         const LENGTH: usize = 1 << 20;

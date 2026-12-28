@@ -1634,6 +1634,10 @@ pub(crate) mod tests {
 
         /// The message names the first refused recipients, and `rejected` has every one.
         // covers: Core\Mail::send
+        #[cfg_attr(
+            miri,
+            ignore = "the send's own time limit ends before 30 replies under Miri"
+        )]
         #[test]
         fn a_long_list_of_refusals_is_cut_in_the_message() {
             let recipients: Vec<String> = (0..30).map(|n| format!("user{n}@example.com")).collect();
@@ -1645,7 +1649,10 @@ pub(crate) mod tests {
                 &recipients,
             );
             let said = format!("{fault:?}");
-            assert!(said.contains("user19@example.com") && said.contains(", and 10 more"));
+            assert!(
+                said.contains("user19@example.com") && said.contains(", and 10 more"),
+                "{said}"
+            );
             assert!(!said.contains("user20@example.com"), "{said}");
             assert_eq!(seen(&fault).rejected, recipients);
         }
@@ -1653,6 +1660,7 @@ pub(crate) mod tests {
         /// The server chooses how many recipients it refuses. The list of them borrows each
         /// address, and the error's own list asks the memory limit.
         // covers: Core\Mail::send
+        #[cfg_attr(miri, ignore = "it sends 1,500 commands twice")]
         #[test]
         fn a_long_list_of_refusals_stops_at_the_memory_limit() {
             let recipients: Vec<String> = (0..1500)

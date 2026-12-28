@@ -3301,6 +3301,10 @@ mod tests {
 
     /// The shared store's fields are longer copies of the keys, and a load copies each key out of
     /// its field, a long-lived one twice. Each copy is asked of the memory limit.
+    #[cfg_attr(
+        miri,
+        ignore = "it sends many megabytes, and the store's deadline ends first"
+    )]
     #[test]
     fn a_session_on_the_shared_store_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit_in;

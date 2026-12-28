@@ -1960,6 +1960,7 @@ pub(crate) mod tests {
     /// and the places of the values are asked of the memory limit at each of them. A statement with
     /// many names asks for its table of names too.
     // covers: Core\Db::inList
+    #[cfg_attr(miri, ignore = "it binds many thousand values many times")]
     #[test]
     fn a_list_that_a_statement_names_many_times_stops_at_the_memory_limit() {
         let numbers: Vec<Value> = (0..50_000).map(Value::int).collect();

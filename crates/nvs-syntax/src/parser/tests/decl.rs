@@ -910,13 +910,12 @@ fn extremely_deep_nesting_does_not_overflow_the_stack() {
 /// A type declared in a class body, a `new` target's chain and a run of
 /// `tainted` or `secret` each count as nesting, so a long run of any of them is
 /// an error and no stack overflow.
+#[cfg_attr(
+    miri,
+    ignore = "it parses nine runs nested to the limit, which takes Miri more than half an hour"
+)]
 #[test]
 fn a_long_run_of_nested_declarations_links_or_qualifiers_is_refused() {
-    let count = if cfg!(miri) {
-        MAX_RECURSION_DEPTH as usize + 1
-    } else {
-        10_000
-    };
     for (before, unit) in [
         ("", "class "),
         ("", "interface "),
@@ -929,7 +928,7 @@ fn a_long_run_of_nested_declarations_links_or_qualifiers_is_refused() {
         ("", "secret "),
     ] {
         let mut map = SourceMap::new();
-        let id = map.add("t.nvs", format!("<?nvs {before}{}", unit.repeat(count)));
+        let id = map.add("t.nvs", format!("<?nvs {before}{}", unit.repeat(10_000)));
         let mut diags = Diagnostics::new();
         let _ = parse_file(map.file(id), &mut diags);
         assert!(diags.has_errors(), "{unit:?} was accepted");

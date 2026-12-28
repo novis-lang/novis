@@ -1446,12 +1446,17 @@ impl TraceSink {
     /// What the operating system returned for the create, or a refusal where a part of the path is
     /// a link.
     pub fn create(path: &std::path::Path) -> std::io::Result<Self> {
-        Ok(Self {
+        Ok(Self::over(path, crate::beneath::create_file(path, true)?))
+    }
+
+    /// A sink that writes `file`, which was opened at `path`.
+    fn over(path: &std::path::Path, file: std::fs::File) -> Self {
+        Self {
             path: path.to_path_buf(),
-            out: std::io::BufWriter::new(crate::beneath::create_file(path, true)?),
+            out: std::io::BufWriter::new(file),
             open: Vec::new(),
             failed: None,
-        })
+        }
     }
 
     /// The file this sink writes.
@@ -2210,8 +2215,15 @@ mod tests {
         let dir = nvs_repo::scratch(name);
         let mut ctx = Ctx::buffered();
         ctx.set_debug_flags(DebugFlags::TRACE);
-        let sink =
-            TraceSink::create(&dir.join("calls.jsonl")).expect("the scratch directory exists");
+        let path = dir.join("calls.jsonl");
+        // `TraceSink::create` opens the file with an `openat` that Miri does not emulate. Under
+        // Miri `std` opens it, so Miri still checks the probes that write to it.
+        let sink = if cfg!(miri) {
+            std::fs::File::create(&path).map(|file| TraceSink::over(&path, file))
+        } else {
+            TraceSink::create(&path)
+        }
+        .expect("the scratch directory exists");
         assert!(ctx.set_trace_sink(Some(sink)).is_none());
         (ctx, dir)
     }

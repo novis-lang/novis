@@ -931,6 +931,7 @@ mod tests {
     /// refused, and none of its rows is read.
     // covers: tools:config/trust
     #[cfg(unix)]
+    #[cfg_attr(miri, ignore = "SQLite is C, which Miri cannot interpret")]
     #[test]
     fn a_session_file_others_can_write_is_not_opened() {
         use std::os::unix::fs::PermissionsExt;

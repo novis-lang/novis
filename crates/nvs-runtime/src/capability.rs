@@ -3852,6 +3852,7 @@ mod tests {
     fn a_request_that_closes_no_file_stops_at_its_share() {
         const ONE_TOO_MANY: usize = 4096;
 
+        let _many = crate::open_handles::opening_many();
         let root = scratch("descriptor-share");
         let mut greedy = serving_at(&root);
         let mut other = serving_at(&root);

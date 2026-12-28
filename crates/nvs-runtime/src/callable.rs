@@ -1418,9 +1418,12 @@ mod tests {
     /// still an error with both counts.
     #[test]
     fn a_spread_of_a_long_array_reads_only_the_declared_arguments() {
+        // A copy of the array takes 16 bytes for each entry, so it is past the bound in both.
+        const ENTRIES: i64 = if cfg!(miri) { 1 << 11 } else { 1 << 16 };
+        const BOUND: usize = if cfg!(miri) { 16 << 10 } else { 64 << 10 };
         let (table, callable) = one_int_param();
         let mut long = crate::NvsArray::new();
-        for value in 0..1_i64 << 16 {
+        for value in 0..ENTRIES {
             long.append(Value::int(value));
         }
         let long = crate::OwnedValue::from(long);
@@ -1432,7 +1435,7 @@ mod tests {
         let called = crate::call(spread, &mut ctx, &[callable, long.get()]);
         let held = ctx.memory_peak().saturating_sub(before);
         assert!(called.is_ok(), "the first entry is the `int` it declares");
-        assert!(held < 64 << 10, "the call held {held} bytes");
+        assert!(held < BOUND, "the call held {held} bytes");
 
         let few = crate::call(spread, &mut ctx, &[callable, empty.get()]);
         assert!(few.is_err(), "it declares one parameter");

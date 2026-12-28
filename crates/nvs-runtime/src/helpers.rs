@@ -4716,6 +4716,9 @@ mod tests {
     // covers: lang:types/array-t
     #[test]
     fn a_refused_array_conversion_never_gives_the_unconverted_array() {
+        // The converted array takes 16 bytes for each entry, which is past the room in both.
+        const ENTRIES: i64 = if cfg!(miri) { 500 } else { 100_000 };
+        const ROOM: usize = if cfg!(miri) { 2 << 10 } else { 64 << 10 };
         for helper in [nvs_to_array_of::HELPER, nvs_to_array_of_or_null::HELPER] {
             for (element, nested) in [
                 (Tag::Str, false),
@@ -4725,7 +4728,7 @@ mod tests {
             ] {
                 let mut ctx = Ctx::buffered();
                 let mut numbers = crate::NvsArray::new();
-                for n in 0..100_000 {
+                for n in 0..ENTRIES {
                     numbers.append(Value::int(n));
                 }
                 let mut tags = element as u64;
@@ -4736,7 +4739,7 @@ mod tests {
                     tags = (tags << 4) | Tag::Array as u64;
                 }
                 let subject = Value::array(numbers);
-                ctx.set_memory_limit(ctx.memory_used() + (64 << 10));
+                ctx.set_memory_limit(ctx.memory_used() + ROOM);
                 let answer = call(helper, &mut ctx, &[subject, Value::uint(tags)]);
                 assert_eq!(
                     answer.err(),

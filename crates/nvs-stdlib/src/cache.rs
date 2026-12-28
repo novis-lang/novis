@@ -5736,6 +5736,7 @@ pub(crate) mod tests {
 
     /// A key is a visitor's text, and each member of the store makes a longer
     /// key of it. Every one of those copies is asked of the memory limit.
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
     #[test]
     fn a_long_key_of_the_cache_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit;

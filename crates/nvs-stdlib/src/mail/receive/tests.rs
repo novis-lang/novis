@@ -453,7 +453,7 @@ fn a_long_delimiter_line_is_read_once_and_not_once_per_part() {
 #[test]
 #[cfg(debug_assertions)]
 fn a_part_that_starts_on_a_folded_line_does_not_read_the_rest_of_the_message() {
-    for parts in [200, 400] {
+    for parts in if cfg!(miri) { [10, 20] } else { [200, 400] } {
         let mut raw = String::from("Content-Type: multipart/mixed; boundary=b\r\n\r\n x--b\r\n");
         raw += &" a\r\n \r\n x--b\r\n".repeat(parts);
         raw += &" y\r\n".repeat(parts * 100);

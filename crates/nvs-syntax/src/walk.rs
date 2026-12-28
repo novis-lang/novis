@@ -1960,7 +1960,8 @@ mod tests {
             "f();".repeat(8),
             "/// text\npublic function f(): void { g(); }\n".repeat(8),
         );
-        for stop_at in 1..=questions(&source) {
+        // Each question stops one parse of the whole source, so Miri takes one question in eight.
+        for stop_at in (1..=questions(&source)).step_by(if cfg!(miri) { 8 } else { 1 }) {
             let mut asked = 0;
             let parsed = super::located_within("<test>", &source, &mut |_| {
                 asked += 1;

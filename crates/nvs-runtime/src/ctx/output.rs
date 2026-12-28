@@ -1869,6 +1869,7 @@ mod tests {
     /// page. `echo` and a body asks for the written text and for the room in
     /// the response before it allocates either. What is left is the table of
     /// the directional controls, one bit per three bytes of the text.
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
     #[test]
     fn a_text_written_to_a_sink_stops_at_the_memory_limit() {
         const LENGTH: usize = 1 << 19;

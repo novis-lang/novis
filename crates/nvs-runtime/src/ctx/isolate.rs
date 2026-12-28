@@ -306,19 +306,17 @@ impl Ctx {
     /// unit is one per program and read by every core.
     pub fn install_statics(&mut self, defaults: std::sync::Arc<[Option<FieldDefault>]>) {
         self.release_statics();
-        let mut store: Box<[Value]> = defaults
+        self.statics_store = defaults
             .iter()
             .map(|default| {
                 default
                     .as_ref()
                     .map_or_else(Value::null, FieldDefault::materialize)
             })
-            .collect::<Vec<_>>()
-            .into_boxed_slice();
-        // The pointer is taken before the move, and stays valid across it:
-        // moving a `Box` moves the three words, never the heap buffer.
-        self.statics = store.as_mut_ptr();
-        self.statics_store = store;
+            .collect();
+        // Taken from the list where it stays. A later move of this context
+        // moves the list's three words and never its buffer.
+        self.statics = self.statics_store.as_mut_ptr();
         self.unit_statics = Some(defaults);
     }
 
@@ -1212,9 +1210,9 @@ impl Ctx {
                   owner of them exists"
     )]
     pub(super) fn release_statics(&mut self) {
-        let store = std::mem::replace(&mut self.statics_store, Vec::new().into_boxed_slice());
+        let store = std::mem::take(&mut self.statics_store);
         self.statics = std::ptr::null_mut();
-        for value in store.into_vec() {
+        for value in store {
             unsafe { value.release() };
         }
     }

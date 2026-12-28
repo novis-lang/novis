@@ -3606,6 +3606,7 @@ mod tests {
     /// Each copy of a text these members make for a terminal or a page asks the memory limit
     /// first. The text is written three times as long as it is for a control character, and six
     /// times for a quote on a page. A menu repeats one long option.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn each_text_for_the_terminal_stops_at_the_memory_limit() {
         use crate::tests::limit::{most_past_the_limit, most_past_the_limit_in};
@@ -3672,6 +3673,7 @@ mod tests {
 
     /// Each copy of a frame asks the memory limit first: the rows of a live region, where many rows
     /// may be one text, and the caption of a progress bar.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_frame_of_a_region_stops_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit_in;
@@ -3747,6 +3749,7 @@ mod tests {
     }
 
     /// The list of a menu's options asks the memory limit before it is made.
+    #[cfg_attr(miri, ignore = "it makes a menu of 200,000 options many times")]
     #[test]
     fn the_options_of_a_menu_stop_at_the_memory_limit() {
         let mut options = NvsArray::new();

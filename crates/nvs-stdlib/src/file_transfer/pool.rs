@@ -324,6 +324,10 @@ mod tests {
     /// No `max` bounds a `directory` block or one with `pool = false`, so a served request that
     /// opens connections and closes none stops at its share of the process's descriptors.
     // covers: Core\FileTransfer::open
+    #[cfg_attr(
+        miri,
+        ignore = "reads a limit with `getrlimit`, which Miri does not emulate"
+    )]
     #[test]
     fn a_request_that_closes_no_connection_stops_at_its_share() {
         const ONE_TOO_MANY: usize = 4096;

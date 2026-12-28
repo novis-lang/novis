@@ -3,7 +3,20 @@
 //!
 //! Tests of one binary may run side by side and open files of their own, so one exact comparison
 //! would fail at random. [`assert_none_left_open`] repeats the call instead: a call that leaves one
-//! thing open grows the count by [`REPEATS`], and the other tests never open [`ALLOWED`] at once.
+//! thing open grows the count by [`REPEATS`], which is more than the [`ALLOWED`] that other tests
+//! may open meanwhile. A test that opens more than that at once holds [`opening_many`], so it never
+//! runs during a count.
+
+use parking_lot::{Mutex, MutexGuard};
+
+/// Held during a count, and by a test that opens many files.
+static COUNTING: Mutex<()> = Mutex::new(());
+
+/// Keeps every count of this process waiting until the guard is dropped, for a test that opens
+/// [`ALLOWED`] files or more at once. The test takes it before it opens the first one.
+pub(crate) fn opening_many() -> MutexGuard<'static, ()> {
+    COUNTING.lock()
+}
 
 /// How often [`assert_none_left_open`] repeats the call.
 const REPEATS: usize = 500;
@@ -16,6 +29,7 @@ const ALLOWED: usize = 250;
 /// Where the system allows fewer open files than [`REPEATS`], a leak fails inside `once`.
 #[track_caller]
 pub(crate) fn assert_none_left_open(mut once: impl FnMut()) {
+    let _counting = COUNTING.lock();
     // The first run opens what the process keeps, such as the system's random source.
     once();
     let before = count();

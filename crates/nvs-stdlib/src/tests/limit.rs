@@ -34,13 +34,17 @@ pub(crate) fn most_past_the_limit_in(work: impl Fn(&mut Ctx)) -> usize {
     most_past_each_limit(None, work)
 }
 
+/// The largest limit of the search, in MiB. A test that runs under Miri has an input there that is
+/// smaller than every limit, so more than one limit would run the same code again.
+const LIMITS: usize = if cfg!(miri) { 1 } else { 16 };
+
 /// [`most_past_the_limit_in`] under the configuration `config`, where there is one.
 pub(crate) fn most_past_each_limit(
     config: Option<&Arc<Snapshot>>,
     work: impl Fn(&mut Ctx),
 ) -> usize {
     let mut most = 0;
-    for limit in (1..=16).map(|step: usize| step << 20) {
+    for limit in (1..=LIMITS).map(|step| step << 20) {
         let mut ctx = Ctx::buffered();
         // The configuration sets limits of its own, so the test's limit comes after it.
         if let Some(config) = config {

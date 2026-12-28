@@ -1708,11 +1708,13 @@ pub struct Ctx {
     /// This request's static-property slots, owned. Cold: compiled code
     /// reaches them through [`Self::statics`], never through this field.
     ///
-    /// A boxed slice rather than a `Vec` on purpose — the pointer beside it is
-    /// only sound while nothing can reallocate the buffer, and a boxed slice
-    /// has no `push`. [`Ctx::install_statics`] is the one place the two are
-    /// written, so they cannot disagree.
-    statics_store: Box<[Value]>,
+    /// A `Vec` and not a boxed slice, because a `Box` claims its contents as
+    /// unique each time it moves, also inside a moved [`Ctx`]. The pointer
+    /// beside it would then no longer be allowed to reach the slots. Nothing
+    /// may push to this list, because a push can move the buffer.
+    /// [`Ctx::install_statics`] and `Ctx::release_statics` are the only places
+    /// the two are written.
+    statics_store: Vec<Value>,
     /// The **recipes** the slots above were materialized from — the compiled
     /// unit whose code this context is running, as the one thing a child of it
     /// needs that its own class table does not already carry.

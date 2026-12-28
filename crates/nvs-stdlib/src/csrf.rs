@@ -471,6 +471,7 @@ mod tests {
     /// `issue` and `verify` count each copy of the session and of the token. A visitor chooses how
     /// long the token is, and a token of another length than the session's is `false` with no copy.
     // covers: Core\Csrf::issue Core\Csrf::verify
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_long_token_and_a_long_session_stop_at_the_memory_limit() {
         use crate::tests::limit::most_past_the_limit;

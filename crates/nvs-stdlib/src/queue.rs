@@ -8439,7 +8439,8 @@ mod tests {
     fn a_job_that_keeps_failing_keeps_its_newest_errors() {
         let failures = i64::try_from(ERRORS_KEPT).expect("a small count") + 5;
         // The longest entry: four bytes for each character of the message.
-        let message = "\u{1F600}".repeat(MESSAGE_CAP);
+        // Miri takes minutes for so much text, so its messages are short.
+        let message = "\u{1F600}".repeat(if cfg!(miri) { 8 } else { MESSAGE_CAP });
         let mut errors = None;
         for at in 1..=failures {
             errors = Some(dead_errors(errors.as_deref(), at, "RuntimeError", &message));
@@ -10838,7 +10839,8 @@ mod tests {
         let config = crate::tests::granting("[capabilities.fs]\nread = [\"/srv\"]\n");
         let name = nvs_runtime::OwnedValue::text("fs.read");
         let mut names = nvs_runtime::NvsArray::new();
-        for _ in 0..100_000 {
+        let count = if cfg!(miri) { 100 } else { 100_000 };
+        for _ in 0..count {
             names.append(name.clone().into_raw());
         }
         let names = nvs_runtime::OwnedValue::from(names);
@@ -11318,7 +11320,7 @@ mod tests {
         // An entry that somebody else wrote may have a large field that no status reads.
         let wide = format!(
             r#"[{{"at":1,"class":"X","message":"a\nb","retryAfter":"soon","more":[{}1]}}]"#,
-            "1,".repeat(500_000)
+            "1,".repeat(if cfg!(miri) { 500 } else { 500_000 })
         );
         let past = crate::tests::limit::most_past_the_limit_in(|_| {
             if let Some(error) = super::last_attempt_error(&wide) {

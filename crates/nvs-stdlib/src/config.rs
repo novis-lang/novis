@@ -692,6 +692,7 @@ mod tests {
     }
 
     /// Each copy of a written name or value is asked for, or the call is refused before it.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn a_long_value_stops_at_the_memory_limit() {
         let config = crate::tests::granting("[limits.hard]\nmemory = \"1g\"\n");

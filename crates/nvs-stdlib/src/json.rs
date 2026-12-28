@@ -8515,7 +8515,12 @@ pub(crate) mod tests {
 
     #[test]
     fn is_valid_past_the_memory_limit_stops_the_request() {
-        let (count, limit) = (100_000, 1 << 20);
+        // The table of the keys is past the limit in both sizes.
+        let (count, limit) = if cfg!(miri) {
+            (1_000, 8 << 10)
+        } else {
+            (100_000, 1 << 20)
+        };
         let keys: String = (0..count).map(|i| format!("\"k{i}\":0,")).collect();
         let document = format!("{{{keys}\"last\":0}}");
         // Made before the context, so the text is not on its balance.
@@ -10673,6 +10678,7 @@ pub(crate) mod tests {
 
     /// The ranges of a recorded body stop at the memory limit: a form and a document with a `secret`
     /// value every few bytes, and a form with one long name that is decoded.
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
     #[test]
     fn the_secret_ranges_of_a_recorded_body_stop_at_the_memory_limit() {
         let (login, _) = secret_classes();

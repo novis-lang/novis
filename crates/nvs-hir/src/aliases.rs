@@ -1265,6 +1265,7 @@ mod tests {
         diags.iter().filter(|d| d.code == code).count()
     }
 
+    #[cfg_attr(miri, ignore = "it builds types of 10,000 parts")]
     #[test]
     fn an_alias_that_doubles_per_line_is_refused_before_it_is_built() {
         let mut src = "<?nvs\ntype A0 = {a: int};\n".to_owned();
@@ -1276,6 +1277,10 @@ mod tests {
         assert!(too_large(&diags) > 0, "{diags:?}");
     }
 
+    #[cfg_attr(
+        miri,
+        ignore = "it expands chains of 1,000 aliases, which takes Miri more than half an hour"
+    )]
     #[test]
     fn a_long_chain_of_aliases_is_refused_in_either_order() {
         let chain = |len: usize, forward: bool| {

@@ -9556,6 +9556,10 @@ mod tests {
     /// the static policy's table, as the server sends it. A file that is gone
     /// by the time the response is read throws and names it.
     // covers: Core\Test::request
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
     #[test]
     fn a_response_that_sends_a_file_answers_with_its_bytes_and_its_media_type() {
         let dir = nvs_repo::scratch("test-request-send-file");

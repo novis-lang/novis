@@ -730,6 +730,7 @@ mod tests {
     /// An array of eight levels, where each level has the one below it in a
     /// hundred places, has 100^8 paths. The record stops at its node cap, and a
     /// scalar after it in the same record is still shown.
+    #[cfg_attr(miri, ignore = "it makes two records of 10,000 nodes")]
     #[test]
     fn a_value_whose_arrays_are_shared_makes_a_bounded_record() {
         let mut value = crate::OwnedValue::from(NvsArray::new());

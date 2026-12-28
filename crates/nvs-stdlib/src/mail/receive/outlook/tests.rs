@@ -1077,6 +1077,7 @@ fn a_forwarded_eml_attachment_parses_again() {
 /// Each of these takes several times its size when nothing asks the memory limit: a record per open
 /// RTF group, text whose letters grow as they are decoded, a copy of an embedded message, and an
 /// entry per property.
+#[cfg_attr(miri, ignore = "it reads many megabytes")]
 #[test]
 fn an_outlook_file_stops_at_the_memory_limit_while_it_is_read() {
     const LIMIT: usize = 4 << 20;
@@ -1209,9 +1210,10 @@ fn the_sector_tables_of_an_outlook_file_stop_at_the_memory_limit() {
 /// The limit changes nothing in a file that fits it.
 #[test]
 fn an_outlook_file_with_many_recipients_is_read_within_the_limit() {
+    const COUNT: usize = if cfg!(miri) { 10 } else { 300 };
     let raw = Fixture {
-        messages: vec![with_recipients(300)],
-        ..with_recipients(300)
+        messages: vec![with_recipients(COUNT)],
+        ..with_recipients(COUNT)
     }
     .build();
     let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
@@ -1221,7 +1223,7 @@ fn an_outlook_file_with_many_recipients_is_read_within_the_limit() {
     let copies = messages(&parsed);
     assert_eq!(copies.len(), 1);
     let copy = message_of(&copies[0].data).unwrap();
-    assert_eq!(copy.recipients.len(), 300);
+    assert_eq!(copy.recipients.len(), COUNT);
 }
 
 #[test]
