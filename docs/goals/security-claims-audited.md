@@ -2423,11 +2423,7 @@ From the session of the three copies of `nvs-stdlib`:
   Not run: the other tests of the extension, a read of such a file through `Reader::rows`, and `bun nv site --check changes`. None is known to be red.
 - **The row "a panic, an index or a recursion on input of a request ends that request alone" is `guarded`**, by tests that were there. They did not run after the change. The item in `### Next` says what was read.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+**The session of the parsed tree's height:**
 
 - **A text that `Core\Ast::parse` reads no longer ends the process.** It is a hole, CVSS 8.2, and its entry has the vector. A chain gave its levels back when it ended, so 18 KB of chains around chains made a tree of thousands of levels, and the stack of 8 MiB overflowed.
   The parser counts the height of the tree now (`finish_link`, `MAX_TREE_HEIGHT` 512, `crates/nvs-syntax/src/parser/mod.rs`). It costs a program an expression that nests deeper. The old debug and release builds both crashed on the probe.
@@ -2437,6 +2433,23 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   `an_edit_with_a_tall_expression_does_not_end_the_server` (`live_edit.rs`) is green. The probe before the fix showed the crash, and the test itself was not run on the old code. The pool, the formatter and the index have no test of their own. The formatter was run once on three tall files.
   Not run: the other tests of `nvs-stdlib` past `ast::`, `nvs-host`, `nvs-lsp` and `nvs-cli`, and `bun nv site --check changes`. None is known to be red.
 - `bun nv rules --render` also wrote older rule changes into six topic files. They are in the first commit.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **The type of a value has at most 10,000 parts and 128 levels** (`E1037`, `infer`, `crates/nvs-types/src/expr/mod.rs`). It is the bound of a written alias. Before, 26 lines
+  that each used the object before them twice kept `nvs check` busy for more than 60 s, and an error that named the type had to write all of it. It is the developer's own source, so it is a bug and no hole.
+  It spends eight bytes per interned type while a check runs. An object around a refused value starts a new small type, so 40 such lines give one error per dozen lines.
+- **Two nested types are compared once per pair** (`Compared`, `crates/nvs-types/src/ty.rs`, and `assignable`, `crates/nvs-types/src/expr/assign.rs`). The fields of two shapes are compared in both
+  directions, so each level doubled the work: 22 levels took 0.85 s to 2.3 s on the release binary of December 27. 30 levels take 0.15 s on the debug build now.
+- What ran: the three new tests of `crates/nvs-types/tests/objects_and_shapes.rs` by name, the probes on the new debug build, the build, clippy, rustfmt and `bun nv rules --check`. All are green. The slowness was
+  seen on the release binary, and the new tests were not run on the old code.
+  Not run: the other tests of `nvs-types`, `nvs-ir`, `nvs-lsp` and `nvs-diagnostics`, the conformance corpus, and `bun nv site --check changes`. None is known to be red. No case under
+  `tests/conformance/reject/` has `E1037`, and whether a check wants one was not looked at.
+- No second reader doubted this, and no `Explore` searched for other places where a comparison goes both ways.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2455,7 +2468,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the row of `crates/nvs-syntax/src`, further down. The depth of its tree is settled, and what it lists as not read is left. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
+**Take first:** the row of `crates/nvs-syntax/src`, further down. A request reaches the parser and the walk of `Core\Ast::parse` alone, so judge whether that row can be `guarded` by their tests. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
 
 - [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
 - [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
@@ -2824,7 +2837,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
   - The depth of a chain in parentheses is settled, as `### State` says. It has a row of its own, which is `guarded`.
   - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
-  - Not read: `crates/nvs-ir`, `crates/nvs-codegen`, the `match` checks past one enum, and constants that name each other (`crates/nvs-types/src/defaults.rs:697`).
+  - By a text search of `nvs-stdlib`, `nvs-runtime` and `nvs-server`, only `ast.rs` calls `nvs_syntax`. The passes after the parser read the developer's own source, and `SECURITY.md` puts adversarial Novis source out of scope.
+  - The walk of `walk.rs` was seen as one line per loop, and each visits a node once. `Core\Ast::parse` reads the deadline and the memory limit while it parses, and once per statement in the walk.
+  - Tests that may guard it: `a_parse_stops_at_the_memory_limit` and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` (`crates/nvs-stdlib/src/ast.rs`), `nested_array_statements_parse_each_body_once` (`crates/nvs-syntax/src/parser/tests/stmt.rs`) and `a_repeated_parameter_is_found_in_a_list_of_any_length`. No test of the deadline in `Core\Ast::parse` was seen by a search of the test names, so write one first.
+  - Constants that name each other cannot double: one that reads another in an array or a `.` has no compile-time value (`E0792`), by a run.
+  - Probes on the release binary: a `match` over an enum of 2,000 cases, one over 4,000 strings, 4,000 methods and a union of 800 classes each took under 0.2 s. 4,000 `int` locals that are each read in an `if` took 3.3 s, four times the 0.77 s of 2,000. The cause was not looked for.
+  - Not read: `crates/nvs-ir` and `crates/nvs-codegen`. By the point above they are speed alone.
 - [x] **The row "a panic, an index or a recursion on input of a request ends that request alone".** It is `guarded`. Two new readers read the code, and nothing was run.
   - A panic is caught under each helper, at the root of each coroutine, in a placed job and in the blocking pool. A connection is a coroutine of its own.
   - One reader read the files of `nvs-server` that no session had read, outside their tests, and named no suspect. The session read what they call: `folded_host`, the parser of `traceparent`, the route matcher with its redirects, and `Key::verify` of the CSRF check. Each is safe.
