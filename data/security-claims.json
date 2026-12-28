@@ -14196,6 +14196,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/revoke.rs",
+      "path": "a freed collection leaves the list of each revocable object in constant time per entry, and leaves no entry behind",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/revoke.rs::an_entry_of_a_long_list_is_found_with_no_walk",
+        "test:crates/nvs-runtime/src/revoke.rs::an_entry_under_nan_is_unlinked"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "WebSockets and event streams that a client opens one after another leave memory for requests",
       "state": "guarded",

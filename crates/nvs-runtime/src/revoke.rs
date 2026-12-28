@@ -38,9 +38,13 @@
 //! heap, charged to it and freed with it.
 
 use std::cell::Cell;
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+use std::hash::{BuildHasher, BuildHasherDefault, Hasher, RandomState};
 use std::ptr;
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use crate::array::PassDigest;
 use crate::{Ctx, NvsObj, ObjHeader, ThrownClass, Value};
 
 /// The revoked flag: the top bit of an object's count word.
@@ -89,6 +93,11 @@ pub struct Membership {
     pub collection: *mut ObjHeader,
     /// Which part of the entry the object is.
     pub kind: MembershipKind,
+    /// How many equal entries this one counts. It is above one only for an
+    /// object a `Core\Heap` holds more than once. A heap that holds one object
+    /// more than `u32::MAX` times needs 64 GB for its store alone, and the
+    /// count stays at that figure there.
+    pub times: u32,
     /// The entry's key, for a map value; `null` otherwise.
     pub key: Value,
 }
@@ -108,10 +117,209 @@ pub enum MembershipKind {
 
 /// Every collection entry that holds one revocable object, which the hidden
 /// slot points to while the object is in a collection.
+///
+/// Finding one entry to remove is a walk while the list is short, and a lookup
+/// from [`INDEXED_FROM`] entries on. A collection unlinks each of its members in
+/// one call that never polls, so a walk per member would let one object under
+/// many keys hold a core past every time limit.
+///
+/// **What it spends:** a hash and a position per entry of a long list, about 17
+/// bytes and the map's slack, charged to the request and freed with the list.
 #[derive(Debug, Default)]
 pub struct Memberships {
-    /// The entries, in the order they were added.
+    /// The entries. A removal moves the last one into the gap.
     pub entries: Vec<Membership>,
+    /// Where each entry is, once the list is long.
+    index: Option<Box<Index>>,
+}
+
+/// The fewest entries a list has before it is indexed.
+const INDEXED_FROM: usize = 16;
+
+/// The position of each entry of a long [`Memberships`] list, by a hash of what
+/// [`Membership::is`] compares. The seed is random, because a request may choose
+/// the keys.
+#[derive(Debug)]
+struct Index {
+    /// The position of the first entry seen with each hash.
+    at: HashMap<u64, usize, BuildHasherDefault<PassDigest>>,
+    /// How many entries are not in `at`, because another one had their hash.
+    /// A lookup that misses walks the list where this is not zero.
+    left_out: usize,
+    /// This index's hash seed.
+    seed: RandomState,
+}
+
+impl Index {
+    /// The hash of the entry that `collection`, `kind` and `key` name.
+    fn hash(&self, collection: *mut ObjHeader, kind: MembershipKind, key: Value) -> u64 {
+        let mut hasher = self.seed.build_hasher();
+        hasher.write_usize(collection.addr());
+        hasher.write_u8(kind as u8);
+        crate::value_hash(key, &mut hasher);
+        hasher.finish()
+    }
+
+    /// The hash of `entry`.
+    fn hash_of(&self, entry: &Membership) -> u64 {
+        self.hash(entry.collection, entry.kind, entry.key)
+    }
+
+    /// Adds `entry`, which is at `position`.
+    fn enter(&mut self, entry: &Membership, position: usize) {
+        let hash = self.hash_of(entry);
+        match self.at.entry(hash) {
+            Entry::Vacant(free) => {
+                free.insert(position);
+            }
+            Entry::Occupied(_) => self.left_out = self.left_out.saturating_add(1),
+        }
+    }
+
+    /// Takes out `entry`, which was at `position`.
+    fn leave(&mut self, entry: &Membership, position: usize) {
+        let hash = self.hash_of(entry);
+        if self.at.get(&hash) == Some(&position) {
+            self.at.remove(&hash);
+        } else {
+            self.left_out = self.left_out.saturating_sub(1);
+        }
+    }
+
+    /// Records that `entry` moved from the position `from` to `to`.
+    fn moved(&mut self, entry: &Membership, from: usize, to: usize) {
+        let hash = self.hash_of(entry);
+        if let Some(position) = self.at.get_mut(&hash)
+            && *position == from
+        {
+            *position = to;
+        }
+    }
+}
+
+impl Membership {
+    /// Whether this is the entry that `collection`, `kind` and `key` name.
+    fn is(&self, collection: *mut ObjHeader, kind: MembershipKind, key: Value) -> bool {
+        #[cfg(test)]
+        COMPARED.with(|count| count.set(count.get().saturating_add(1)));
+        ptr::eq(self.collection, collection) && self.kind == kind && same_key(self.key, key)
+    }
+}
+
+/// Whether two keys name one entry. The key a collection keeps always names its
+/// own entry. So a `NaN` is equal to itself here, and one array is equal to
+/// itself with no walk, which the memory ceiling could refuse. An entry that
+/// [`unlink`] did not find would name a freed collection.
+fn same_key(left: Value, right: Value) -> bool {
+    if let (Some(left), Some(right)) = (left.array_ptr(), right.array_ptr())
+        && ptr::eq(left, right)
+    {
+        return true;
+    }
+    if let (Some(left), Some(right)) = (left.as_float(), right.as_float())
+        && left.to_bits() == right.to_bits()
+    {
+        return true;
+    }
+    crate::identity::value_identical(left, right)
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How many entries this thread compared to find one. The tests read it,
+    /// because the proof of less work is a count.
+    static COMPARED: Cell<usize> = const { Cell::new(0) };
+}
+
+impl Memberships {
+    /// The position of the entry that `collection`, `kind` and `key` name.
+    fn position(
+        &self,
+        collection: *mut ObjHeader,
+        kind: MembershipKind,
+        key: Value,
+    ) -> Option<usize> {
+        if let Some(index) = &self.index {
+            let found = index
+                .at
+                .get(&index.hash(collection, kind, key))
+                .copied()
+                .filter(|&at| {
+                    self.entries
+                        .get(at)
+                        .is_some_and(|entry| entry.is(collection, kind, key))
+                });
+            if found.is_some() || index.left_out == 0 {
+                return found;
+            }
+        }
+        self.entries
+            .iter()
+            .position(|entry| entry.is(collection, kind, key))
+    }
+
+    /// Whether the request can afford one more entry, asking for the list and
+    /// for the index where either has to grow.
+    fn affords_one_more(&self) -> bool {
+        let len = self.entries.len();
+        let slot = size_of::<(u64, usize)>();
+        let index = match &self.index {
+            Some(index) => crate::budget::table_growth(index.at.len(), index.at.capacity(), slot),
+            None if len >= INDEXED_FROM => {
+                crate::budget::table_bytes(len.saturating_add(1), slot) + size_of::<Index>()
+            }
+            None => 0,
+        };
+        (index == 0 || crate::budget::affords(index))
+            && crate::budget::affords_growth(
+                len,
+                self.entries.capacity(),
+                1,
+                size_of::<Membership>(),
+            )
+    }
+
+    /// Adds `entry`, and indexes the list once it is long.
+    fn add(&mut self, entry: Membership) {
+        let position = self.entries.len();
+        if position >= INDEXED_FROM {
+            let entries = &self.entries;
+            let index = self.index.get_or_insert_with(|| {
+                let mut index = Index {
+                    at: HashMap::with_capacity_and_hasher(
+                        position.saturating_add(1),
+                        BuildHasherDefault::default(),
+                    ),
+                    left_out: 0,
+                    seed: RandomState::new(),
+                };
+                for (at, held) in entries.iter().enumerate() {
+                    index.enter(held, at);
+                }
+                Box::new(index)
+            });
+            index.enter(&entry, position);
+        }
+        // Most objects are in one or two collections, so a short list grows
+        // by one entry at a time, and a long one as a `Vec` does.
+        if position < 4 {
+            self.entries.reserve_exact(1);
+        }
+        self.entries.push(entry);
+    }
+
+    /// Takes out the entry at `position`, which must be in the list. The last
+    /// entry takes its place.
+    fn take(&mut self, position: usize) -> Membership {
+        let gone = self.entries.swap_remove(position);
+        if let Some(index) = &mut self.index {
+            index.leave(&gone, position);
+            if let Some(moved) = self.entries.get(position) {
+                index.moved(moved, self.entries.len(), position);
+            }
+        }
+        gone
+    }
 }
 
 /// What [`revoke`] and a release ask of a collection class, which only
@@ -252,13 +460,17 @@ pub unsafe fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKi
             fresh
         } else {
             let list = usize::try_from(held).unwrap_or(0) as *mut Memberships;
-            let entries = &(*list).entries;
-            if !crate::budget::affords_growth(
-                entries.len(),
-                entries.capacity(),
-                1,
-                size_of::<Membership>(),
-            ) {
+            let members = &mut *list;
+            // Only a heap holds one object more than once. Its entries are
+            // equal, so one of them counts the others.
+            if kind == MembershipKind::HeapEntry
+                && let Some(at) = members.position(collection, kind, key)
+                && let Some(entry) = members.entries.get_mut(at)
+            {
+                entry.times = entry.times.saturating_add(1);
+                return;
+            }
+            if !members.affords_one_more() {
                 return;
             }
             list
@@ -266,15 +478,10 @@ pub unsafe fn link(object: Value, collection: *mut ObjHeader, kind: MembershipKi
         if key.obj_ptr().is_none() {
             key.retain();
         }
-        // Most objects are in one or two collections, so a short list grows
-        // by one entry at a time, and a long one as a `Vec` does.
-        let entries = &mut (*list).entries;
-        if entries.len() < 4 {
-            entries.reserve_exact(1);
-        }
-        entries.push(Membership {
+        (*list).add(Membership {
             collection,
             kind,
+            times: 1,
             key,
         });
     }
@@ -307,20 +514,20 @@ pub fn unlink(object: Value, collection: *mut ObjHeader, kind: MembershipKind, k
             return;
         }
         let list = usize::try_from(held).unwrap_or(0) as *mut Memberships;
-        let entries = &mut (*list).entries;
-        let found = entries.iter().position(|entry| {
-            ptr::eq(entry.collection, collection)
-                && entry.kind == kind
-                && (kind != MembershipKind::MapValue
-                    || crate::identity::value_identical(entry.key, key))
-        });
-        if let Some(at) = found {
-            let gone = entries.swap_remove(at);
+        let members = &mut *list;
+        if let Some(at) = members.position(collection, kind, key) {
+            if let Some(entry) = members.entries.get_mut(at)
+                && entry.times > 1
+            {
+                entry.times -= 1;
+                return;
+            }
+            let gone = members.take(at);
             if gone.key.obj_ptr().is_none() {
                 gone.key.release();
             }
         }
-        if entries.is_empty() {
+        if members.entries.is_empty() {
             drop(Box::from_raw(list));
             slot.write(Value::null());
         }
@@ -472,12 +679,14 @@ pub unsafe fn revoke(ptr: *mut ObjHeader, site: *const u8) {
         for entry in &list.entries {
             let class = &*NvsObj::class_of(entry.collection);
             if let Some(hooks) = class.collection_hooks() {
-                (hooks.drop_entry)(
-                    Value::from_obj_ptr(entry.collection),
-                    object,
-                    entry.kind,
-                    entry.key,
-                );
+                for _ in 0..entry.times {
+                    (hooks.drop_entry)(
+                        Value::from_obj_ptr(entry.collection),
+                        object,
+                        entry.kind,
+                        entry.key,
+                    );
+                }
             }
         }
         for entry in &list.entries {
@@ -696,6 +905,98 @@ mod tests {
         #[expect(unsafe_code, reason = "the reference `into_raw` gave up")]
         drop(unsafe { NvsObj::from_raw(ptr) });
         assert_eq!(second.refcount(), 1);
+    }
+
+    /// One object under many keys of two maps is unlinked with about one
+    /// comparison per entry, from either end. An `unlink` never polls, so a walk
+    /// of the list for each would hold the core.
+    // covers: Core\ObjectMap::clear, lang:classes/revocable-objects
+    #[test]
+    fn an_entry_of_a_long_list_is_found_with_no_walk() {
+        let (table, post) = revocable();
+        let many: i64 = if cfg!(miri) { 64 } else { 4096 };
+        #[expect(unsafe_code, reason = "the table outlives the object")]
+        let new = || unsafe { NvsObj::new(table.desc(post)) }.into_raw();
+        let object = new();
+        // An `unlink` compares a collection's address and never reads it, so
+        // any live object stands for one here.
+        let collections = [new(), new()];
+        let held = Value::from_obj_ptr(object);
+        for backwards in [false, true] {
+            let mut keys: Vec<i64> = (0..many).collect();
+            for &n in &keys {
+                for collection in collections {
+                    #[expect(
+                        unsafe_code,
+                        reason = "both collections live to the end of the test, and \
+                                  each entry is unlinked below"
+                    )]
+                    unsafe {
+                        link(held, collection, MembershipKind::MapValue, Value::int(n));
+                    }
+                }
+            }
+            if backwards {
+                keys.reverse();
+            }
+            let before = COMPARED.with(Cell::get);
+            for collection in collections {
+                for &n in &keys {
+                    unlink(held, collection, MembershipKind::MapValue, Value::int(n));
+                }
+            }
+            let compared = COMPARED.with(Cell::get) - before;
+            let entries = usize::try_from(many).expect("fits") * collections.len();
+            assert!(
+                compared <= entries * 2,
+                "{compared} comparisons for {entries} entries"
+            );
+            #[expect(unsafe_code, reason = "the object is live")]
+            let slot = unsafe { hidden_slot(object).read() };
+            assert_eq!(slot.bits(), 0, "the list is freed with its last entry");
+        }
+        for ptr in [object, collections[0], collections[1]] {
+            #[expect(unsafe_code, reason = "the reference `into_raw` gave up")]
+            drop(unsafe { NvsObj::from_raw(ptr) });
+        }
+    }
+
+    /// An entry under a key that `==` finds equal to nothing is unlinked by the
+    /// key itself, in a short list and in a long one.
+    // covers: lang:classes/revocable-objects
+    #[test]
+    fn an_entry_under_nan_is_unlinked() {
+        let (table, post) = revocable();
+        #[expect(unsafe_code, reason = "the table outlives the object")]
+        let new = || unsafe { NvsObj::new(table.desc(post)) }.into_raw();
+        let (object, collection) = (new(), new());
+        let held = Value::from_obj_ptr(object);
+        for others in [0_i64, 40] {
+            let keys: Vec<Value> = (0..others)
+                .map(Value::int)
+                .chain([Value::float(f64::NAN)])
+                .collect();
+            for &key in &keys {
+                #[expect(
+                    unsafe_code,
+                    reason = "the collection lives to the end of the test, and each \
+                              entry is unlinked below"
+                )]
+                unsafe {
+                    link(held, collection, MembershipKind::MapValue, key);
+                }
+            }
+            for &key in &keys {
+                unlink(held, collection, MembershipKind::MapValue, key);
+            }
+            #[expect(unsafe_code, reason = "the object is live")]
+            let slot = unsafe { hidden_slot(object).read() };
+            assert_eq!(slot.bits(), 0, "with {others} other entries");
+        }
+        for ptr in [object, collection] {
+            #[expect(unsafe_code, reason = "the reference `into_raw` gave up")]
+            drop(unsafe { NvsObj::from_raw(ptr) });
+        }
     }
 
     #[test]

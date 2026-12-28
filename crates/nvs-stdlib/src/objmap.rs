@@ -622,13 +622,17 @@ fn held_under(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Opti
 ///
 /// It is another object than `key` where an equal `Core\Time` value was set
 /// first. A membership does not retain an object key, so it may name only the
-/// one the map keeps alive.
+/// one the map keeps alive. An array key is the kept one too, because the
+/// membership is then found by its address. A comparison of two equal arrays asks
+/// the memory ceiling, and a refused one would leave the membership behind.
 ///
 /// # Errors
 ///
 /// [`store::borrow`]'s, unchanged.
 fn kept_key(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Value, Fault> {
-    if key.obj_ptr().is_none() || keying_of(receiver) != store::Keying::Chain {
+    if (key.obj_ptr().is_none() && key.array_ptr().is_none())
+        || keying_of(receiver) != store::Keying::Chain
+    {
         return Ok(key);
     }
     let (chain, _) = at(receiver, key, member)?;

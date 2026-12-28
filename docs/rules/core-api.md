@@ -974,6 +974,11 @@ value's entry keeps its key.
   ceiling refused leaves the collection as it was and links nothing. A revoked value removes a map
   entry only when the value under its key is that object, so it never removes an entry another value
   holds under the same key.
+- **A membership is found by the key the collection keeps, in constant time.** A list of 16 entries or
+  more has a seeded hash index, because a collection that is freed unlinks all its members in one call
+  that never polls. A `NaN` key names its own entry here, although `==` finds it equal to nothing: a
+  membership left behind would name a freed collection. A heap that holds one object many times has one
+  membership with a count.
 - `revoke()` sets the flag, follows the memberships and removes each entry in O(1). A map or set leaves
   a hole and compacts later, as an array's `unset` does. A `Heap` entry stays in place, and the heap's
   count drops by one.
@@ -999,8 +1004,9 @@ value's entry keeps its key.
   process flag, and every membership step is behind it. A loop reads the thread's revoke count at its
   start, and checks an entry for a revoked object only once that count moves.
 
-**Memory.** A 16-byte hidden slot per revocable object. An object in any collection has one 24-byte
-list, and each (collection, kind, key) that holds it costs a 32-byte membership. All of it is on the request heap, so the accounting allocator charges it to the request,
+**Memory.** A 16-byte hidden slot per revocable object. An object in any collection has one 32-byte
+list, and each (collection, kind, key) that holds it costs a 32-byte membership. An object in 16 or more
+of them pays about 17 bytes and a hash table's slack more for each. All of it is on the request heap, so the accounting allocator charges it to the request,
 and it is freed with the request: O(in-flight), never O(requests served).
 
 **Trade-offs.** A read from a collection costs what a plain array's read costs. Adding a revocable

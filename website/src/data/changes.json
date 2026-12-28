@@ -3,6 +3,26 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\ObjectMap::set",
+        "lang:classes/revocable-objects"
+      ],
+      "text": "You can now revoke an object after a cloned `Core\\ObjectMap` that had it under the key `NaN` is freed. Before, `revoke()` read memory that was already free, and the server could stop."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\ObjectMap::clear",
+        "lang:classes/revocable-objects"
+      ],
+      "text": "Clearing or freeing a `Core\\ObjectMap` that has one revocable object under many keys is now fast. Before, it could take many seconds, and the `cpu_time` limit did not stop it."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Arr::flattenDeep",

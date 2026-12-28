@@ -471,7 +471,7 @@ impl<'a> Borrow<dyn Lookup + 'a> for Filed {
 /// [`Index`]'s hasher. Every key it sees is already a SipHash digest, so it
 /// passes that word through and computes nothing.
 #[derive(Default)]
-struct PassDigest(u64);
+pub(crate) struct PassDigest(u64);
 
 impl Hasher for PassDigest {
     fn finish(&self) -> u64 {

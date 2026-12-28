@@ -1,0 +1,37 @@
+--TEST--
+An object is revoked after a copy of a map that had it under `NaN` is gone
+--FILE--
+<?nvs
+// `NaN` is not equal to any value, not even to itself. A copy of a map with this key is
+// freed here, and then its object is revoked. The program must not read the freed map.
+class Status implements Revocable {
+    public string $name = 'open';
+}
+
+class Shop {
+    public static function run(int $others): void {
+        var $status = new Status();
+        var $map = new Core\ObjectMap<float, Status>();
+        for (var $i = 0; $i < $others; $i++) {
+            $map->set($i as float, $status);
+        }
+        $map->set(Core\Math::sqrt(-1.0), $status);
+        var $copy = clone $map;
+        echo $copy->count(), "\n";
+        $copy = new Core\ObjectMap<float, Status>();
+        $status->revoke();
+        echo $status->isRevoked() ? "revoked" : "not revoked", "\n";
+        echo $copy->count(), "\n";
+    }
+}
+
+Shop::run(0);
+Shop::run(40);
+// covers: lang:classes/revocable-objects, Core\ObjectMap::set
+--EXPECT--
+1
+revoked
+0
+41
+revoked
+0
