@@ -1872,6 +1872,109 @@ mod tests {
         assert_eq!(kinds, ["ClassDecl", "Method", "Echo", "Int"]);
     }
 
+    /// How often [`located_within`](super::located_within) asks its caller about
+    /// `source`, which has no error.
+    fn questions(source: &str) -> usize {
+        let mut asked = 0;
+        let parsed = super::located_within("<test>", source, &mut |_| {
+            asked += 1;
+            true
+        });
+        if let Err(message) = parsed {
+            panic!("{message}: {}", source.get(..200).unwrap_or(source));
+        }
+        asked
+    }
+
+    /// Twice the source is at most about twice the work, for each production
+    /// that repeats. The questions count the work: there is one per statement
+    /// and one per batch of tokens, and a trial that is undone counts its
+    /// tokens again.
+    #[test]
+    #[cfg_attr(miri, ignore = "it parses millions of tokens")]
+    fn the_questions_grow_as_the_source_does() {
+        const COUNT: usize = 6_000;
+        for (before, unit, after) in [
+            ("", "$a = 1;", ""),
+            ("", "Foo $a = 1;", ""),
+            ("", "Foo::bar();", ""),
+            ("", "($a || $b) ? f() : g();", ""),
+            ("", "[int $a, 'k' => int $b] = $c;", ""),
+            ("", "[1, 2, 3];", ""),
+            ("", "{ $a = 1; }", ""),
+            ("", "if ($a) { f(); }", ""),
+            ("", "for (int $i = 0; $i < 1; $i++) { f(); }", ""),
+            ("", "for ($i = 0; $i < 1; $i++) { f(); }", ""),
+            ("", "try { f(); } finally { g(); }", ""),
+            ("", "class A { public int $x = 1; }", ""),
+            ("if ($a) { f(); }", " elseif ($b) { g(); }", ""),
+            ("switch ($a) {", "case 1: f(); break;", "}"),
+            ("$a = [", "1,", "];"),
+            ("$a = [", "'k' => [$b],", "];"),
+            ("$a = [", "fn() => 1,", "];"),
+            ("[", "1,", "];"),
+            ("[", "int $a,", "] = $c;"),
+            ("[", "'k' => int $a,", "] = $c;"),
+            ("[", "[int $a],", "] = $c;"),
+            ("f(", "$a,", ");"),
+            ("f(", "$a->b < C,", ");"),
+            ("f(", "$a->b<C>(1),", ");"),
+            ("$a = match ($b) {", "1 => 2,", "};"),
+            ("$a = \"", "x {$b} $c ", "\";"),
+            ("$f = fn(", "int $a@,", "): int => 1;"),
+            ("A", "|A", " $a = 1;"),
+            ("", "A|B;", ""),
+            ("class A {", "public const int B = 1;", "}"),
+            ("class A { public const int B = 1", ", B = 1", "; }"),
+            ("class A {", "public int $x { get => 1; }", "}"),
+            (
+                "class A {",
+                "/// text\n#[B(c: 1)] public function f(int $a): int { return 1; }\n",
+                "}",
+            ),
+            ("enum A {", "B,", "}"),
+            ("class A implements B", ", B", " {}"),
+        ] {
+            // An `@` is the number of the copy, for a name that may not repeat.
+            let of = |count: usize| {
+                let units: String = (0..count)
+                    .map(|at| unit.replace('@', &at.to_string()))
+                    .collect();
+                questions(&format!("<?nvs {before}{units}{after}"))
+            };
+            let (once, twice) = (of(COUNT), of(2 * COUNT));
+            assert!(
+                twice <= 2 * once + 8,
+                "`{before}{unit}{after}`: {once} questions, and {twice} for twice the source"
+            );
+        }
+    }
+
+    /// The parse and the walk ask nothing more after the first `false`,
+    /// whichever question it answers.
+    #[test]
+    fn a_stopped_parse_asks_nothing_more() {
+        let source = format!(
+            "<?nvs $a = [{}]; {} class A {{ {} }}",
+            "1,".repeat(2_048),
+            "f();".repeat(8),
+            "/// text\npublic function f(): void { g(); }\n".repeat(8),
+        );
+        for stop_at in 1..=questions(&source) {
+            let mut asked = 0;
+            let parsed = super::located_within("<test>", &source, &mut |_| {
+                asked += 1;
+                asked < stop_at
+            });
+            assert_eq!(
+                parsed.err().as_deref(),
+                Some(super::STOPPED),
+                "at {stop_at}"
+            );
+            assert_eq!(asked, stop_at, "it asked again after a `false`");
+        }
+    }
+
     /// A node's children are a list of exactly their number, and so are the
     /// roots of a file's statements.
     #[test]

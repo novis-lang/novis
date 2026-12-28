@@ -16045,8 +16045,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-syntax/src",
-      "path": "the compiler's work and depth are bounded by the source's size",
-      "state": "unexamined"
+      "path": "the parser and its walk, the one part of the compiler that a request reaches, do work that grows as the text does, and stop at the time limits and the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ast.rs::a_parse_stops_at_an_expired_deadline",
+        "test:crates/nvs-stdlib/src/ast.rs::a_parse_stops_at_the_memory_limit",
+        "test:crates/nvs-syntax/src/parser/tests/decl.rs::a_parse_that_may_stop_ends_at_the_first_error_that_stays",
+        "test:crates/nvs-syntax/src/parser/tests/stmt.rs::nested_array_statements_parse_each_body_once",
+        "test:crates/nvs-syntax/src/walk.rs::a_stopped_parse_asks_nothing_more",
+        "test:crates/nvs-syntax/src/walk.rs::the_questions_grow_as_the_source_does"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

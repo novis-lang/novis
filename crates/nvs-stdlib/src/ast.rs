@@ -921,6 +921,53 @@ mod tests {
         }
     }
 
+    // covers: Core\Ast::parse
+    /// A parse whose deadline passed ends at a question of the parser. The limit
+    /// here has no room for the whole tree, so a parse that went on would report
+    /// the memory limit. The build of the nodes ends at the deadline too.
+    #[test]
+    #[cfg_attr(miri, ignore = "it parses 64 KiB")]
+    fn a_parse_stops_at_an_expired_deadline() {
+        let text = format!("<?nvs {}", "1;".repeat(32_768));
+        let source = OwnedValue::text(&text);
+        let refusal = |expired: bool| {
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            ctx.set_memory_limit(8 << 20);
+            if expired {
+                ctx.expire_deadline();
+            }
+            let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
+            assert_eq!(answered.map(|_| ()), Err(nvs_runtime::FATAL));
+            ctx.take_pending()
+                .map(std::borrow::Cow::into_owned)
+                .expect("a refusal leaves its message in the context")
+        };
+        let whole = refusal(false);
+        assert!(whole.contains("memory limit"), "{whole}");
+        let stopped = refusal(true);
+        assert!(stopped.contains("deadline"), "{stopped}");
+
+        let parsed = nvs_syntax::walk::located("t.nvs", &text).expect("parses");
+        let ctx = Ctx::new(OutputSink::Sink);
+        ctx.expire_deadline();
+        let mut positions = parsed.positions().into_iter();
+        let built = super::instance_of(
+            &ctx,
+            &parsed.tree,
+            &mut positions,
+            &mut nvs_runtime::DeadlineBatch::new(&ctx),
+        );
+        assert!(
+            matches!(built, Err(nvs_runtime::Fault::Fatal(_))),
+            "{built:?}"
+        );
+        assert!(
+            positions.len() > 65_000,
+            "the build went on after the deadline, with {} nodes left",
+            positions.len()
+        );
+    }
+
     /// The walk asks for its own size alone, so a source that fits is not refused
     /// for the room that only the parser needs.
     #[test]
