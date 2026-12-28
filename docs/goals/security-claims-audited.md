@@ -2280,17 +2280,26 @@ Of the sessions before the fix of the served `max_output`:
   - A run that failed already keeps its error, and a limit its hook met is logged. No test covers that.
   - Green by name on Windows: all of `gate.rs`, `html_later.rs` and `tests/limits.rs` of `nvs-host`, and `a_limit_met_at_the_end_of_a_program_fails_the_run`. Clippy is green. Not run: the unit tests of `script.rs`, `hooks.rs` and `isolate.rs`, the other tests of `run_command.rs`, and `bun nv site --check changes` for the new entry. None is known to be red.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+From the session before the LDAP copies:
 
 - **A recorded request replaces at most 4,096 `secret` values** (834f00563b). `SECRETS_MAX` (`crates/nvs-runtime/src/spool.rs`) is the bound. Past it, `Recorder` withholds the body and `RecordedQuery` records the query as `[redacted]`. The decoded copy of a form's name asks first (`decoded_name`, `uri.rs`).
   - Red without the fix: a form with many values, a form with one long name and a JSON document were each 2 MB past the limit.
   - Green by name on Windows: all of `spool::` in `nvs-runtime`, and the tests of `nvs-stdlib` with `secret_` or `recorded` in their names. Not run: the tests of `nvs-server` that read a recorded request. None is known to be red.
 - **A `user`, a `database` and a `password` of `Core\Db::open` have at most 16 KiB** (`credential`, `crates/nvs-stdlib/src/db/open.rs`). Red without the fix: a `user` of 3 MiB was 2.1 MB past the limit. The test stopped at that first case, so the other two were not seen red. Green by name: all of `db::open` in `nvs-stdlib`. Nothing was run against a real database.
 - Clippy is green after both fixes. The host name and the refused `Core\Html::later` page of the session before are in § *What the earlier sessions did*.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **The copies of `Core\Ldap` ask the memory limit first.** With texts of 1.5 MiB, each case was red without the fix, by the bytes past the limit:
+  - `Core\Ldap::open`: the URL (529 KB), the `base` with its copy for a search (2.1 MB), and `tlsCa`, which `authenticate` copied again (1.1 MB). A login shares the `Redial` now.
+  - `Filter::present`, `Ad::bitAnd` and `Ad::bitOr` (524 KB each), and a nested `Ad::memberOf` (1 MB).
+- **The certificates of a `tlsCa` ask for four times their text before they are read** (`anchors_of`, `crates/nvs-host/src/tls.rs`). Red without the fix: 2.2 MB past the limit. The door serves `Core\Http`, `Core\Db::open` and `Core\Ldap::open`. The test calls the function direct, so no member was run through it.
+- Green by name on Windows: `the_settings_of_an_open_stop_at_the_memory_limit`, `a_filter_of_a_long_name_stops_at_the_memory_limit` and `long_certificates_of_a_call_stop_at_the_memory_limit`. Clippy is green. Not run: the other tests of `ldap` and of `tls.rs`, and anything against a real directory. None is known to be red.
+- `bun nv site --check changes` names stale hashes in `unseen` for `Core\Ldap::open` and `Core\Ldap\Connection::authenticate`. Whether they were stale before this session was not looked at. The goal's end settles them.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2310,17 +2319,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the sites of `nvs-ldap` that copy a name, a password or a DN, at `crates/nvs-stdlib/src/ldap/mod.rs:1188`, as the item of the host name says. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/blocks.rs:1`.
+**Take first:** the files of the host name's item that no session opened, from `crates/nvs-stdlib/src/tls_fix.rs:1` on. Then `Core\Db::connect`, which copies the block's name before the grant, at `crates/nvs-stdlib/src/db/open.rs:265`. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/ctx/answers.rs:1`.
 
 - [x] **The lists of `secret` ranges of a recorded request grow with no ask.** Fixed, as `### State` says. What is left:
   - `credentials::find` (`crates/nvs-runtime/src/spool/credentials.rs`) decodes each name of a form after the request, where no limit counts. By reading, one copy has at most the size of the body, and it is freed at once. It was left so.
   - `redacted_query` makes one range per parameter that is named as a credential. The size of the head bounds it.
 - [x] **A host name of any length is copied with no ask.** Fixed, as `### State` says. What is left:
-  - **The search for its cause.** The cause is a text that is short in practice and has no bound. `Core\Db::open` had it and is fixed, as `### State` says. One `Explore` named the sites below. Each was read at most in part, and none was run, so none is a hole yet. Start at `crates/nvs-stdlib/src/ldap/mod.rs:1188`.
-    - `Core\Ldap::open` (`user` and `password`) and `authenticate` (`ldap/mod.rs:737`) reach `bind_request` (`crates/nvs-ldap/src/proto.rs:1165`), which builds the packet. No ask was seen in `bind` (`crates/nvs-ldap/src/conn.rs:411`). `request` of `conn.rs` was not read for one. A bound like `credential` of `db/open.rs` may fit both.
-    - `Core\Ldap\Filter::present` (`ldap/search.rs:948`), and `bitAnd` and `bitOr` of `Core\Ldap\Ad` (`:966`), copy the attribute's name with no ask, and `filter_value` encodes it. `memberOf` asks for one copy of the group, and `matching` makes a second one.
-    - `Core\Ldap\Filter::parse` (`:914`), `Core\Ldap\Dn::parse` (`ldap/dn.rs:97`) and `rename` (`ldap/write.rs:111`) call the parsers of `nvs-ldap` with no ask of their own. Whether `Dn::parse` (`crates/nvs-ldap/src/dn.rs:245`) asks inside was not read.
-    - `setPassword` and `changePassword` (`ldap/write.rs:138`): `stored_password` asks through `afford::grow`. Whether `modify_request` does was not read.
+  - **The search for its cause.** The cause is a text that is short in practice and has no bound. `Core\Db::open` had it and is fixed, as `### State` says. One `Explore` named the sites below. Each was read at most in part, and those left were not run, so none is a hole yet. Start at `crates/nvs-stdlib/src/tls_fix.rs:1`.
+    - `Core\Ldap` is done. Its holes are fixed, as `### State` says. Read by the session and safe, with no second reader: the `Writer` of `ber.rs` asks at each growth, so every request of `proto.rs` does, and `request` sends nothing after a refusal. `Dn::parse` and `Filter::parse` ask per part, and `stored_password` asks.
+    - No search was made for the cause of the `tlsCa` hole, a library that decodes a program's text with no ask. `NvsIdentity` (`crates/nvs-host/src/tls.rs:876`) reads a chain in the same way, and its caller was not read.
     - `Core\Db::connect` copies the block's name before the grant (`db/open.rs:265`), and `Value::text` asks for the later copy itself. The path of SQLite was read: `resolve_for` bounds its length by the doc of an earlier item alone, and `:1222` copies it once.
     - Not opened, or by text search alone: `tls_fix.rs`, `net.rs`, `mail/account.rs`, `mail/smtp.rs`, `cache.rs` 2700 to 3050, `db/pool.rs`, and `session.rs` 1100 to 1260 and 2140 to 2230.
 - [x] **A served request is never stopped at `[limits] max_output`.** Fixed, as `### State` says. What is left:
@@ -2344,9 +2351,9 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
     - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
     - By reading, `sent_headers` of the viewer (`crates/nvs-cli/src/debug/to_test.rs:457`) compares each header with each one before, and a head has at most 100 lines.
-  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/blocks.rs:1`.
+  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/ctx/answers.rs:1`.
     - Read by the last session at the growth sites, and nobody doubted it: `spool.rs` from 1000 on is bounded, except for the lists of the first item. `withheld_len` is the ask for `withheld_tree`, and its caller was not checked. In `metrics.rs`, `max_series`, `KEY_BYTES` and `REFUSED_NAMES` bound the registry. `source.rs` reads what the compiler wrote.
-    - `ctx/trace.rs` is done, and nobody doubted it. Its list has one entry per call of a member, with a fixed or a cut label, so the next poll bounds it. `blocks.rs` was seen as a list alone, and it seems to be for diagnostics.
+    - `ctx/trace.rs` is done, and nobody doubted it. Its list has one entry per call of a member, with a fixed or a cut label, so the next poll bounds it. `blocks.rs` is for diagnostics: only a build with the feature `blocks` records there, and no default build has it.
     - Read by the last session at the sites that a text search named, and nobody doubted it: `dispatch.rs` from 879 on asks or is bounded by the arguments. In `routes.rs`, `fill`, `fill_raw`, `write_raw` and `location` copy parts of the request's path, which the head bounds. The other sites of `routes.rs` were seen as a list alone.
     - `capability.rs` was read from 160 to 360 and from 440 to 815, and its suspect is the item above. Its other sites were seen as a list or in part. The value of an environment variable is asked for in `start`, by its doc alone.
   - Read by the last session, and nobody doubted it: `queue.rs` 4085 to 4860 has an ask (`afford_names`) or a bound (`ID_TEXT_MAX`), and `last_error` runs for `nvs` commands and the debug snapshot alone. `parameter` of `mail/parts.rs` gets at most `LONGEST_NAME` bytes, and `compose` asks for them.
