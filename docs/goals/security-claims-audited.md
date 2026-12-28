@@ -2416,16 +2416,27 @@ From the session of the three copies of `nvs-stdlib`:
   `the_flags_width_and_precision_answer_what_php_answers`, by name. All are green, and so is clippy. The new tests were not run on the old code. The two panics were seen on the release binary.
   Not run: the other tests of `nvs-syntax`, `nvs-diagnostics` and `format.rs`, and `bun nv site --check changes`. None is known to be red.
 
+**The session before the tree of `Core\Ast::parse`:**
+
+- **An elapsed-time part of a spreadsheet's format code shows at most 255 digits** (da1006ae6c, `padded`, `extensions/spreadsheet/src/format/date.rs`). A longer one than 65,535 letters made Rust's formatter panic.
+  The sandbox contains it, so it is a bug and no hole. `an_elapsed_part_of_any_length_shows_at_most_255_digits` was red on the old code and is green, and so are `elapsed_time_and_both_epochs_render` and clippy of the extension.
+  Not run: the other tests of the extension, a read of such a file through `Reader::rows`, and `bun nv site --check changes`. None is known to be red.
+- **The row "a panic, an index or a recursion on input of a request ends that request alone" is `guarded`**, by tests that were there. They did not run after the change. The item in `### Next` says what was read.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **An elapsed-time part of a spreadsheet's format code shows at most 255 digits** (da1006ae6c, `padded`, `extensions/spreadsheet/src/format/date.rs`). A longer one than 65,535 letters made Rust's formatter panic.
-  The sandbox contains it, so it is a bug and no hole. `an_elapsed_part_of_any_length_shows_at_most_255_digits` was red on the old code and is green, and so are `elapsed_time_and_both_epochs_render` and clippy of the extension.
-  Not run: the other tests of the extension, a read of such a file through `Reader::rows`, and `bun nv site --check changes`. None is known to be red.
-- **The row "a panic, an index or a recursion on input of a request ends that request alone" is `guarded`**, by tests that were there. They did not run after the change. The item in `### Next` says what was read.
+- **A text that `Core\Ast::parse` reads no longer ends the process.** It is a hole, CVSS 8.2, and its entry has the vector. A chain gave its levels back when it ended, so 18 KB of chains around chains made a tree of thousands of levels, and the stack of 8 MiB overflowed.
+  The parser counts the height of the tree now (`finish_link`, `MAX_TREE_HEIGHT` 512, `crates/nvs-syntax/src/parser/mod.rs`). It costs a program an expression that nests deeper. The old debug and release builds both crashed on the probe.
+  Green: all 438 tests of `nvs-syntax`, `a_parse_needs_none_of_its_callers_stack`, the build and clippy. The attack `03-many-declarations-inside-each-other.nvs` ran and ended well.
+  One `Explore` searched for the cause, a loop that wraps a tree and gives its levels back. It found no other. It did not open the parsers of markdown, html, json, sql, rtf, css and LDAP in full, or the vendored ones.
+- **Every thread that walks the compiler's tree has 8 MiB of stack** (`nvs_syntax::TREE_STACK`): the blocking pool, `nvs-revalidate`, the workers of `nvs fmt` and of the editor's index. Before, an edit with a tall expression ended a debug server. It is the developer's own source, so it is a bug and no hole. A release build was not tried.
+  `an_edit_with_a_tall_expression_does_not_end_the_server` (`live_edit.rs`) is green. The probe before the fix showed the crash, and the test itself was not run on the old code. The pool, the formatter and the index have no test of their own. The formatter was run once on three tall files.
+  Not run: the other tests of `nvs-stdlib` past `ast::`, `nvs-host`, `nvs-lsp` and `nvs-cli`, and `bun nv site --check changes`. None is known to be red.
+- `bun nv rules --render` also wrote older rule changes into six topic files. They are in the first commit.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2444,7 +2455,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the row of `crates/nvs-syntax/src`, further down. Its open question is the depth of a chain in parentheses. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
+**Take first:** the row of `crates/nvs-syntax/src`, further down. The depth of its tree is settled, and what it lists as not read is left. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
 
 - [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
 - [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
@@ -2811,7 +2822,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `pulldown-cmark` and `html5ever` were run and not read, as `### State` says. Not looked at: `test.rs`.
 - [ ] **The row of `crates/nvs-syntax/src` (`crates/nvs-syntax/src/parser/mod.rs:258`), the compiler's work and depth.** Each is a bug and no hole, as `### State` says.
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
-  - A chain in parentheses nests the tree up to about 700 levels deep, and the compiler has no stack of its own for it. The accepted ones overflowed 1 MiB on a debug build. A server compiles on a pool thread with no written stack size (`crates/nvs-host/src/blocking.rs:368`).
+  - The depth of a chain in parentheses is settled, as `### State` says. It has a row of its own, which is `guarded`.
   - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
   - Not read: `crates/nvs-ir`, `crates/nvs-codegen`, the `match` checks past one enum, and constants that name each other (`crates/nvs-types/src/defaults.rs:697`).
 - [x] **The row "a panic, an index or a recursion on input of a request ends that request alone".** It is `guarded`. Two new readers read the code, and nothing was run.
