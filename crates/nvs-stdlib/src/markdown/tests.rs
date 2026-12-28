@@ -503,9 +503,16 @@ fn a_tilde_matches_its_opener_below_other_openers() {
         ("~a *b c~~ d~", "<p><del>a *b c~~ d</del></p>\n"),
         ("~a *b* c~~ d~", "<p><del>a <em>b</em> c~~ d</del></p>\n"),
         ("*a ~b* c~ ~d~", "<p><em>a ~b</em> c~ <del>d</del></p>\n"),
-        ("~~a *b ~c* d~ e~~", "<p><del>a <em>b ~c</em> d~ e</del></p>\n"),
+        (
+            "~~a *b ~c* d~ e~~",
+            "<p><del>a <em>b ~c</em> d~ e</del></p>\n",
+        ),
     ] {
-        assert_eq!(rendered(markdown, "toHtml").expect("no limit"), html, "{markdown}");
+        assert_eq!(
+            rendered(markdown, "toHtml").expect("no limit"),
+            html,
+            "{markdown}"
+        );
     }
 }
 
