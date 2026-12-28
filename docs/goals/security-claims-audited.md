@@ -2752,6 +2752,9 @@ The causes below were read in the logs and in part in the code. Only what this l
 - `changes.json` is untouched. `bun nv site --check changes` has 207 findings.
 - `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
 
+**The last session fixed one red of the nightly and read the cause of six more**, which are in the first two items of `### Next`. `Core\Html::mergeAttributes` takes a literal with a tainted value again (`check_generic_args`).
+The four cases of `tests/conformance/core/` that call it are green by name, and its result is still refused as a plain array. The other tests of `nvs-types` did not run.
+
 Clippy with `--all-targets` and `cargo fmt --check` are green. A test that compares the text of a changed card may be red. The tests that the open CI items name are expected to be red.
 A build of all test binaries needs `-j 8` with about 9 GB free.
 
@@ -2759,21 +2762,25 @@ A build of all test binaries needs `-j 8` with about 9 GB free.
 
 Stage 10, the gate stage. The first three items are the red nightly. They share no file, so writing subagents can do them side by side, and the session builds once they end.
 
-- [ ] **The checker and the lowering.** Start at `crates/nvs-types/src/expr/args.rs:1010`.
-  - `Core\Html::mergeAttributes` refuses a literal with a tainted value (E0401), a regression that two cases of `tests/conformance/core/` show. The result must stay `tainted`.
-    - Tried and reverted: `untainted_toward` in place of `untainted_entries` in `check_arg_admitting_quals`, for a contagious literal and then for every widened one. Both cases failed with the same message, so the cause is not known.
-      First find which call reports the mismatch, and which `Admitted` the variadic `sets` parameter gets (`crates/nvs-stdlib/src/html.rs:238`).
+- [ ] **The checker and the lowering.** Start at `crates/nvs-ir/src/effects.rs:267`.
+  - A callee beside `finally { $this->n = 1; }` is lent no slot (`crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). By reading, the cause is bb063cdd67: a `throw` in flight through a `finally` now
+    has `Helper::FinishReplaces`, and `may_run_user_code` (`crates/nvs-ir/src/ir.rs`) says that it may run the `[log] handler`. So the summary of each such `finally` is `Anything`.
+    In the `finally` of an abandoned generator that handler never runs (`report_replaced`, `crates/nvs-runtime/src/ctx/error.rs:600`), so `finallys_of` need not count it.
+    The body also runs in a normal `advance()`, where the handler may run. So `Summary` needs to tell the handler apart, for example by one flag that `finallys_of` drops
+    and every other reader takes as `Anything`. The readers are in `effects.rs`, `ownership.rs`, `ownership/lent.rs`, `forms.rs` and `lower/reuse.rs`, and `stored.rs` stores the type.
+  - `a_sort_of_scalars_is_still_lent_the_array` (`crates/nvs-codegen/tests/helper_effects.rs:141`) is an imprecise test. The IR has `nvs_core_arr_sort_owned` with no retain. The retain that the
+    test finds is of the later `Core\Json::encode`. Move that `echo` out of `Cart::run`, after the call of it.
+  - The two snapshots about a `finally` (`crates/nvs-ir/src/lower/tests.rs:299`, `:4255`): the first diff was read whole and fits `lower_finally_in_flight`, and the second was read to its `bb18`. Read the rest, then accept both.
+  - `crates/nvs-types/tests/classes.rs:655` gives `Cat` a further parameter with a default. `rule:classes/constructor-compatibility` refuses that now, so the test is old: give `Cat` the same parameters,
+    and assert `E0794` for the further one. The error text of example 11 (`docs/reference/lang/50-classes.md:1628`) was not compared with the binary.
   - The recorded regex tiers need `NVS_RECORD_REGEX_TIERS=1`, and the diff read.
-  - `crates/nvs-types/tests/classes.rs:672` and `docs/reference/lang/50-classes.md:1628`: c0c9f1327d asks the same number of parameters of each constructor. By reading, the test and the text are old.
-
-  - A sort of integers and a callee beside `finally { $this->n = 1; }` are lent no slot any more, so each copies its array (`crates/nvs-codegen/tests/helper_effects.rs:157`, `crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). The commit was not found. Suspects, by their messages alone: 7ce6f1807d and 8585e63371. Narrow the refusal, unless safety needs it.
-  - Two snapshots of `crates/nvs-ir/src/lower/tests.rs` about a `finally` differ. The part of the diff that was read fits bb063cdd67 (`class.test ..., Throwable`) and the rule that `finish()` wins (`helper.finish_replaces`). Read the rest, then accept them.
 - [ ] **The host, the library and the counts.** Start at `crates/nvs-stdlib/src/cache/redis.rs:1559`.
-  - `a_reply_cut_at_every_byte_reads_as_the_whole_one` (`crates/nvs-stdlib/src/cache/redis.rs:1559`): suspect 6b5d177730, which cuts a long text of another server.
-  - `sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live` counts 6 and not 7. The job `five-driver matrix` is red with it alone.
+  - `a_reply_cut_at_every_byte_reads_as_the_whole_one` (`crates/nvs-stdlib/src/cache/redis.rs:1549`) is old: 6b5d177730 cuts a line to `SERVER_TEXT_BYTES` and `…`. Expect the cut text, for the whole reply and for the one cut at every byte.
+  - `sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live` (`crates/nvs-stdlib/tests/queue_sqlite.rs:940`) counts 6 and not 7. `push_on` writes `max_attempts` 3 and the test buries a row with 4 attempts. The move,
+    `DEAD_LETTER_MYSQL`, caps `attempts` at `max_attempts`, and 1 + 2 + 3 is 6. So the test is old: use rows whose attempts are within their maximum. The job `five-driver matrix` is red with it alone.
   - `no-other-code-runs-inside-a-finally-that-a-release-runs.nvst` lacks its last line, `cpu_time: 3`, on every platform.
   - The release soak on Windows: 1 of 80,240 responses differs, for `late-init-a-second-task-waits-for-the-first.nvst`. It is a timing in the case or a race in late init.
-  - `each_workbook_seed_reaches_its_reader`: `xlsx_number_infinite` gives no rows, since eedb4576fb by reading.
+  - `each_workbook_seed_reaches_its_reader` (`crates/nvs-fuzz-checks/src/tests.rs:240`): since eedb4576fb a read of `xlsx_number_infinite` throws, and by its commit message `xlsx_number_nan` does too. Add both to `damaged`.
   - Counts: `start_cost` (506 over 500, 4.16 over 4.1, 5.24 over 5.1), `reference_steps` (`queryParameters` 5 for 3, `Router::url` 0 for 2), the served cases of `crates/nvs-cli/src/serve.rs` (151 for 160 and 650 for 665, so fewer),
     a row for `append_asked` in `HELLO_ROWS`, and the `count:` lines of `docs/reference/lang/95-testing.md:2586`, `:2633` and `:2702`.
 - [ ] **Miri and ASAN.** Start at `crates/nvs-runtime/src/ctx/isolate.rs:320`.
