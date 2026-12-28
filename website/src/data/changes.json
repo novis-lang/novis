@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ast::parse"
+      ],
+      "text": "A source with long chains of operators around each other now throws a `ParseError` when it nests more than 512 levels deep. Before, 18 KB of such text could overflow the stack and end the whole process."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Novis\\Spreadsheet\\Reader::rows"
       ],

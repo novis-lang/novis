@@ -104,6 +104,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 break;
             }
             links += 1;
+            let before = self.start_link();
             self.bump();
             let rhs = next(self);
             let span = lhs.span.to(rhs.span);
@@ -111,6 +112,13 @@ impl<'src, 'd> Parser<'src, 'd> {
                 span,
                 kind: ExprKind::binary(op, lhs, rhs),
             };
+            if self.finish_link(before) {
+                lhs = Expr {
+                    span: lhs.span,
+                    kind: ExprKind::Error(lhs.span),
+                };
+                break;
+            }
         }
         for _ in 0..links {
             self.exit_recursive();
@@ -561,6 +569,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 break;
             }
             links += 1;
+            let before = self.start_link();
             let refused = self.at_keyword(Keyword::InstanceOf);
             let keyword = self.bump().span;
             if refused {
@@ -574,6 +583,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                     span,
                     kind: ExprKind::Error(span),
                 };
+                self.height = before;
                 continue;
             }
             let against = self.parse_test_operand();
@@ -585,6 +595,13 @@ impl<'src, 'd> Parser<'src, 'd> {
                     against,
                 },
             };
+            if self.finish_link(before) {
+                lhs = Expr {
+                    span: lhs.span,
+                    kind: ExprKind::Error(lhs.span),
+                };
+                break;
+            }
         }
         for _ in 0..links {
             self.exit_recursive();
@@ -655,8 +672,9 @@ impl<'src, 'd> Parser<'src, 'd> {
                 break;
             }
             stages += 1;
+            let before = self.start_link();
             self.bump();
-            let outer = self.pipe_hole.replace(lhs);
+            let outer = self.pipe_hole.replace((lhs, before));
             self.pipe_rhs_depth += 1;
             let mut rhs = self.parse_postfix();
             self.pipe_rhs_depth -= 1;
@@ -669,6 +687,13 @@ impl<'src, 'd> Parser<'src, 'd> {
                 };
             }
             lhs = rhs;
+            if self.finish_link(before) {
+                lhs = Expr {
+                    span: lhs.span,
+                    kind: ExprKind::Error(lhs.span),
+                };
+                break;
+            }
         }
         for _ in 0..stages {
             self.exit_recursive();
@@ -740,7 +765,10 @@ impl<'src, 'd> Parser<'src, 'd> {
             };
         }
         match self.pipe_hole.take() {
-            Some(lhs) => lhs,
+            Some((lhs, height)) => {
+                self.height = self.height.max(height);
+                lhs
+            }
             None => {
                 self.diags.report(
                     Diagnostic::error(
@@ -965,6 +993,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 break;
             }
             chain_len += 1;
+            let before = self.start_link();
             match self.peek().kind {
                 TokenKind::Arrow | TokenKind::NullsafeArrow => {
                     let nullsafe = matches!(self.peek().kind, TokenKind::NullsafeArrow);
@@ -1073,10 +1102,18 @@ impl<'src, 'd> Parser<'src, 'd> {
                     // No postfix operator here after all — this iteration's
                     // increment doesn't correspond to a real link, so give
                     // it straight back rather than counting it.
+                    self.height = before;
                     self.exit_recursive();
                     chain_len -= 1;
                     break;
                 }
+            }
+            if self.finish_link(before) {
+                e = Expr {
+                    span: e.span,
+                    kind: ExprKind::Error(e.span),
+                };
+                break;
             }
         }
         for _ in 0..chain_len {
@@ -1933,6 +1970,7 @@ impl<'src, 'd> Parser<'src, 'd> {
                 break;
             }
             chain_len += 1;
+            let before = self.start_link();
             match self.peek().kind {
                 TokenKind::Arrow | TokenKind::NullsafeArrow => {
                     let nullsafe = matches!(self.peek().kind, TokenKind::NullsafeArrow);
@@ -1989,7 +2027,17 @@ impl<'src, 'd> Parser<'src, 'd> {
                         },
                     };
                 }
-                _ => break,
+                _ => {
+                    self.height = before;
+                    break;
+                }
+            }
+            if self.finish_link(before) {
+                e = Expr {
+                    span: e.span,
+                    kind: ExprKind::Error(e.span),
+                };
+                break;
             }
         }
         for _ in 0..chain_len {

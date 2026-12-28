@@ -16050,6 +16050,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-syntax/src/parser/mod.rs",
+      "path": "the tree of a parsed text has a bounded height, so no walk of it overflows the stack",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ast.rs::a_parse_needs_none_of_its_callers_stack",
+        "test:crates/nvs-syntax/src/parser/tests/expr.rs::chains_around_chains_are_charged_to_the_height_of_the_tree"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "vendor/html5ever/src/tokenizer/mod.rs",
       "path": "each buffer of the HTML tokenizer is counted against the memory limit before it grows",
       "state": "guarded",

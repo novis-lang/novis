@@ -1101,7 +1101,8 @@ the slowest slot ends. A browser without JavaScript shows the placeholders.
 
 - **Memory:** each `later` task's output is held until it is sent, and a slotted shell from the end
   of the main script until it is written: per request, O(in-flight), under the request's `memory`
-  cap. While the slots run, they share one copy of the request without its body. The head inside it
+  cap. Each copy asks that cap first, and a refusal fails the request also after the main script's last
+  poll. While the slots run, they share one copy of the request without its body. The head inside it
   is shared with the request, so the copy is one small struct, the mount strings and the route's
   captures.
 
@@ -2652,7 +2653,10 @@ different name; it is the same refusal restated.
 A handler that passes request text to `parse` makes the parser reachable by whoever sent the
 request, so its bounds hold at run time as they do at compile time: nesting past 96 levels stops the
 parse with an error, and once it stops, the rest of the input costs at most one step per token. A type
-declared in a class body, a link of a chain and a `tainted` or `secret` each count as a level. The
+declared in a class body, a link of a chain and a `tainted` or `secret` each count as a level. A chain
+gives its levels back when it ends, so the parser also counts the height of the tree. A link that makes a
+tree of more than 512 levels stops the parse with the same error. Without that, 18 KB of chains around
+chains made a tree that overflowed the parse's stack and ended the process. The
 parse ends soon after its first error that no trial can undo, and keeps that error alone. It reads
 `memory`, `cpu_time` and `wall_time` before each statement and once per 1,024 tokens. The parse, the
 walk and the shaping run on a stack of their own of 8 MiB, because the tree may nest several hundred
@@ -2662,7 +2666,11 @@ target of its own drives the member with arbitrary input.
 
 **Memory:** one object per node of the parsed source, plus one array per node with children,
 charged to the request that called `parse` and freed with the tree. The source's line table is held
-only for the length of the call.
+only for the length of the call. The parse asks the memory limit before its lists grow. At each question
+the parser keeps room for twice what it has taken and for eight copies of the source, because a list may
+double and an error may quote a long word. So some sources need about twice the memory that the call
+reaches. The tree is walked once more to count its nodes, so the walk asks for its whole size at once and
+keeps no other room.
 
 The stack of the parse is reserved for the length of the call, and only the pages it touches are
 committed. Nothing waits during the call, so a core has at most one.
@@ -2849,6 +2857,10 @@ its core's pool ([`security/db-pool-reset-is-a-boundary`](security.md#security-d
 `Db\Settings` is a discriminated union over enum-case types rather than one loose shape: SQLite takes
 a `path` and has no `host`, so a `host` on a SQLite settings object is a compile error rather than a
 silently ignored field.
+
+The `user`, the `database` and the `password` of `Db\Settings` have at most 16 KiB each
+(`CREDENTIAL_BYTES`, `crates/nvs-stdlib/src/db/open.rs`). A longer one throws before the name is looked
+up, because the target and the login packet of each driver copy the text with no ask of the memory limit.
 
 A connection is released by the runtime at request teardown — the job a destructor would have done,
 done by the arena instead. `close()` releases one early, and the name is then free for the next
@@ -4394,6 +4406,8 @@ words, so a filter a request built in a loop cannot take every request on the co
 builder that would pass the limit throws
 `LogicError`, and so does `parse` at the `(` that does; no filter a person writes comes near it.
 
+A filter asks the memory limit before it copies an attribute name, a value or a group.
+
 **Declined:**
 - **`Filter::escape` beside text filters.** A second, weaker answer to a question the value builder
   settles, and an escaper over filter text is the catch-all [`security/launderers-are-sink-named`](security.md#security-launderers-are-sink-named)
@@ -5149,8 +5163,9 @@ $uid, string $folder)`, `markSeen`, `markUnseen`, `flag(int $uid, string $flag)`
 
 **The protocol.** `imap-codec` 1.x (MIT OR Apache-2.0) encodes and decodes with no IO of its own, driven
 over the host's TCP and TLS as `Core\Mail` drives SMTP. A folder name and every search string are
-encoded as a quoted string or a literal, so no value ends a command. Folder names are decoded from
-modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
+encoded as a quoted string or a literal, so no value ends a command. A block name, a folder name and a
+search text are at most 8 KiB, and a longer one is a `RuntimeError` before its first copy. RFC 2683
+lets a server stop at a command line of 8,000 bytes. Folder names are decoded from modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
 because a script polls and a session holds a selected folder. `fetch` reads `RFC822.SIZE` first, and a
 message larger than the request's remaining memory is an `IOError` before its body is read. A response
 whose decoded form could pass the memory limit is the request's `FATAL` before it is decoded, because
@@ -5188,6 +5203,8 @@ when it ends. An app that never opens a block pays nothing.
 - **A plain `EXPUNGE` or a `\Deleted` flag through `flag`.** Either removes messages the program did
   not name.
 - **Plaintext IMAP.** A password is never sent without TLS.
+- **An ask of the memory limit in front of each copy of a name.** Every later command would have to
+  repeat it, and no server has a folder with such a name.
 
 <sub>See also [`core-classes/mail-receive`](core-classes.md#core-classes-mail-receive), [`core-classes/mail-transport`](core-classes.md#core-classes-mail-transport), [`core-classes/db-capabilities`](core-classes.md#core-classes-db-capabilities), [`testing/a-test-reads-its-logs-and-mail`](testing.md#testing-a-test-reads-its-logs-and-mail).</sub>
 
@@ -5331,7 +5348,7 @@ key file and `known_hosts_file` are read again for each new connection. The requ
 checked before each step of a transfer.
 
 **Bounds**, each a named constant with its reason, none an `nvs.toml` key: an FTP reply line at most
-8 KiB, a multi-line reply at most 1 MiB and a listing line at most 64 KiB; an SSH packet and an SFTP
+8 KiB, a multi-line reply at most 1 MiB and 4,096 lines, and a listing line at most 64 KiB; an SSH packet and an SFTP
 message at most 256 KiB, OpenSSH's own maximum; the SSH version line and banner at most 64 KiB, as
 `Core\Imap`'s greeting is; a `walk` at most 64 folders deep. A listing has no bound of its own. Its
 items are checked against the request's memory limit while they arrive, and past it the request ends

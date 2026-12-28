@@ -116,6 +116,9 @@ pub struct Parser<'src, 'd> {
     /// destructuring targets) — one shared counter, since they all draw on
     /// the same physical call stack. See [`Self::enter_recursive`].
     depth: u32,
+    /// How many levels the tallest tree has that was built since the guard or
+    /// the link that is open now began. See [`Self::finish_link`].
+    height: u32,
     /// Set once [`Self::enter_recursive`] first refuses to recurse further,
     /// and cleared only where [`Self::restore`] undoes the trial that set it.
     /// That method's docs say why staying tripped for the rest of this parse
@@ -137,8 +140,8 @@ pub struct Parser<'src, 'd> {
     /// here and restores the enclosing one afterwards, and [`Self::parse_hole`],
     /// which takes it. `None` inside a right side means an earlier `$_` already
     /// took it, which is the whole of `rule:expressions/pipeline-hole-once`'s
-    /// upper bound.
-    pipe_hole: Option<Expr>,
+    /// upper bound. The number is the height of that tree.
+    pipe_hole: Option<(Expr, u32)>,
     /// How many `|>` right sides enclose the cursor. Only the *lower* bound
     /// needs this: with the slot alone, "no hole is waiting" cannot tell a
     /// second `$_` on one right side from a `$_` written nowhere near a `|>`.
@@ -282,6 +285,16 @@ const TOKENS_PER_POLL: u32 = 1024;
 /// on `nvs_host::on_deep_stack`, so no build overflows there.
 const MAX_RECURSION_DEPTH: u32 = 96;
 
+/// How many levels a tree may have where [`Parser::finish_link`] adds one.
+///
+/// [`MAX_RECURSION_DEPTH`] counts what is open, and a chain gives its levels
+/// back when it ends. The chain of each operator may follow the one before it,
+/// at each level of parentheses, so that count alone lets 18 KB of text make a
+/// tree of many thousand levels. A later walk or the drop of such a tree
+/// overflows the stack. The guards that are open around a link add at most
+/// [`MAX_RECURSION_DEPTH`] levels, so no tree has more than the sum of both.
+const MAX_TREE_HEIGHT: u32 = 512;
+
 /// How many searches for the `=>` of a destructuring key may run to the end of the
 /// file. Each one means a bracket that nothing closes, so the file has an error, and a
 /// search per statement would read the rest of the file once per statement. After this
@@ -317,6 +330,8 @@ struct Checkpoint {
     /// the production that is read next reports for itself.
     depth: u32,
     depth_exceeded: bool,
+    /// [`Parser::height`], because the tree of a trial that is undone is gone.
+    height: u32,
 }
 
 impl<'src, 'd> Parser<'src, 'd> {
@@ -334,6 +349,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             suppress_as: false,
             in_as_target: false,
             depth: 0,
+            height: 0,
             depth_exceeded: false,
             docs_attached: Vec::new(),
             docblocks_reported: Vec::new(),
@@ -842,24 +858,50 @@ impl<'src, 'd> Parser<'src, 'd> {
             return true;
         }
         self.depth += 1;
-        if self.depth > MAX_RECURSION_DEPTH {
-            self.depth_exceeded = true;
-            let span = self.peek().span.shrink_to_start();
-            self.diags.report(
-                Diagnostic::error(
-                    code::E_TOO_DEEPLY_NESTED,
-                    "parsing nested too deeply and was stopped",
-                )
-                .with_primary(span, "nested past the limit here")
-                .with_note(format!(
-                    "the recursion limit is {MAX_RECURSION_DEPTH} levels; legitimate source never \
-                     comes close to it"
-                )),
-            );
-            true
-        } else {
-            false
+        let too_deep = self.depth > MAX_RECURSION_DEPTH;
+        if too_deep {
+            self.report_too_deep(MAX_RECURSION_DEPTH);
         }
+        too_deep
+    }
+
+    /// Ends the parse of anything nested, as [`Self::enter_recursive`] says,
+    /// and reports that `limit` levels are the most.
+    fn report_too_deep(&mut self, limit: u32) {
+        self.depth_exceeded = true;
+        let span = self.peek().span.shrink_to_start();
+        self.diags.report(
+            Diagnostic::error(
+                code::E_TOO_DEEPLY_NESTED,
+                "parsing nested too deeply and was stopped",
+            )
+            .with_primary(span, "nested past the limit here")
+            .with_note(format!(
+                "the recursion limit is {limit} levels; legitimate source never comes close to it"
+            )),
+        );
+    }
+
+    /// Takes the height of the tree before a link of a chain, so that
+    /// [`Self::height`] counts the link's own operand alone until
+    /// [`Self::finish_link`].
+    fn start_link(&mut self) -> u32 {
+        std::mem::take(&mut self.height)
+    }
+
+    /// Counts the node that a link of a chain has put around the tree before
+    /// it, and returns `true` where the tree is now too high. The caller then
+    /// replaces it with an error node, as after [`Self::enter_recursive`].
+    ///
+    /// `before` is what [`Self::start_link`] returned, so the new node is one
+    /// level above the higher one of its two sides.
+    fn finish_link(&mut self, before: u32) -> bool {
+        self.height = self.height.max(before) + 1;
+        let too_high = self.height > MAX_TREE_HEIGHT && !self.depth_exceeded;
+        if too_high {
+            self.report_too_deep(MAX_TREE_HEIGHT);
+        }
+        too_high
     }
 
     fn exit_recursive(&mut self) {
@@ -879,12 +921,14 @@ impl<'src, 'd> Parser<'src, 'd> {
         fallback: impl FnOnce(&mut Self) -> T,
         body: impl FnOnce(&mut Self) -> T,
     ) -> T {
+        let siblings = std::mem::take(&mut self.height);
         let result = if self.enter_recursive() {
             fallback(self)
         } else {
             body(self)
         };
         self.exit_recursive();
+        self.height = siblings.max(self.height + 1);
         result
     }
 
@@ -922,6 +966,7 @@ impl<'src, 'd> Parser<'src, 'd> {
             modifiers_len: self.modifiers.as_ref().map_or(0, ModifierRuns::len),
             depth: self.depth,
             depth_exceeded: self.depth_exceeded,
+            height: self.height,
         }
     }
 
@@ -939,6 +984,7 @@ impl<'src, 'd> Parser<'src, 'd> {
         self.diags.truncate(cp.diags_len);
         self.depth = cp.depth;
         self.depth_exceeded = cp.depth_exceeded;
+        self.height = cp.height;
         if let Some(runs) = self.modifiers.as_mut() {
             runs.truncate(cp.modifiers_len);
         }

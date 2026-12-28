@@ -1422,9 +1422,16 @@ holds first, and the workers it starts claim on the new connection, whose storag
 before it publishes, as the boot does. A new `opcache.file_cache_dir` takes the next compile, and a
 directory the ownership check refuses keeps the running one and is named in the log. A reload builds the outbound TLS client `[tls.client]` names, reading
 its anchor files again, and installs it only when its anchors, version floor or key log differ from
-the running client's. The next connection is judged by it, and the pool files every connection under
-the client that opened it, so no socket the old anchors accepted serves a later call. A block that
-does not build keeps the running client and is named the same way. A request dials the
+the running client's. It reads every `tls_ca_file` in use again too, and `nvs reload` does both where no
+key changed, because a file may have other certificates under the same name. The next connection is
+judged by the new content. Every pool files a connection under one number for the process, which rises
+with each such change (`nvs_runtime::pool::trust_generation`), so no pooled socket the old anchors
+accepted serves a later call. A queue worker compares the same number before each claim and opens its
+connection again where it changed. A job it has already claimed is written back on the old connection,
+because the job would otherwise run twice. A block that
+does not build keeps the running client and is named the same way. A `tls_ca_file` that does not parse
+any more is not replaced by its old content: the next connection of its block throws an error that names
+the file. A request dials the
 `[cache.shared]` store its own snapshot names, and the schedule ticker opens its fleet lease again
 when that block moves, so the next `fleet` fire takes its key in the new store. A changed `Boot` key
 **does not take effect**: the published snapshot carries the running value forward, and the reload
@@ -1441,7 +1448,8 @@ unreachable store does not hold back an unrelated change that may be a security 
 
 - **Memory:** each replaced resource, such as a store, a connection pool or an exporter, lives until
   the last request or job using it ends. Bounded by what is in flight, never by the number of
-  reloads.
+  reloads. A change of the trusted certificates starts each connection pool again, with its own `max`,
+  while the old connections wait unused for the end of their `lifetime`.
 
 **Declined:**
 - **Refusing the whole reload when one resource cannot be built.** An unreachable session database

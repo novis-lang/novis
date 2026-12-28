@@ -617,8 +617,9 @@ Every member on `nvs_stdlib::registry::RECORDED_SITE_MEMBERS` takes the same id 
 an outbound HTTP call, a cache or session read or write, and a `Core\IO` member that opens a file.
 Its `http`, `cache`, `session` or `file` event ([`observability/trace-events-carry-a-kind`](observability.md#observability-trace-events-carry-a-kind))
 carries the table's row as a query's span does, and with it a target: the host and path, the key or
-the file path. The editor's recorded lens counts the most frequent target as the call's repeats. The
-member reads the id only when the request is recorded, so a call nobody records reads nothing.
+the file path, and of a long one its first 1,024 bytes. The peer, the queue and the script of an
+event are cut the same way. The editor's recorded lens counts the most frequent target as the call's
+repeats. The member reads the id only when the request is recorded, so a call nobody records reads nothing.
 
 The id follows the rosters the registry already keeps for constants of a call
 ([`security/reflection-enforces-visibility`](security.md#security-reflection-enforces-visibility)'s call site is one): there is no argument position a

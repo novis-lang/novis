@@ -3576,7 +3576,9 @@ at any depth, in a URL-encoded form and in a multipart form, as the request's `C
 (`crates/nvs-runtime/src/spool/credentials.rs`). The scan reads tokens and parses nothing whole, so a
 value the cap cut is replaced to the end of what was kept. The body's record lists the replaced
 names, at most 32, as `replaced`, and the request page shows them. A body of any other type is kept
-as it was sent and is marked `unchecked`, and the request page says it was not checked for
+as it was sent and is marked `unchecked`, and so is a multipart body whose boundary has more than 70
+characters. `Core\Request` refuses such a boundary, and the scan compares it at every byte of the body,
+after the request, where no time limit ends it. For an unchecked body, the request page says it was not checked for
 passwords. A response body is written as the program writes it and is not scanned.
 
 The input is what makes a recorded request comparable with another and replayable, and what
@@ -3613,19 +3615,22 @@ the service's account can open. The `nvs debug` reference page says so. A `jsonA
 throws replaces the fields as well, because the bytes it read are recorded either way. Where those
 fields cannot be found, the record keeps no byte of the body and says `withheld`: a body that is not
 one JSON document or nests deeper than 128 levels, a multipart form, and a class that writes its own
-decoder, each where `X` can reach a `secret` property.
+decoder, each where `X` can reach a `secret` property. A body with more than 4,096 values of `secret`
+properties is withheld too (`SECRETS_MAX`, `crates/nvs-runtime/src/spool.rs`). A client writes such a value in
+a few bytes, and each one is replaced after the request, where no memory limit counts.
 
 **A query string loses its credentials the same two ways.** `Core\Request::queryParametersAs<X>()` gives
 the record the range of each parameter that lands in a `secret` property of `X`, also where the decode
 then throws. The names above are replaced in every recorded query. The door holds the query as it was
 sent and replaces the values when it writes the line, so a cancelled request and a streamed answer
 lose them too. The ranges are on the request's shared head
-(`nvs_runtime::spool::RecordedQuery`), which a `Core\Html::later` slot and a rerun read as well. A
+(`nvs_runtime::spool::RecordedQuery`), which a `Core\Html::later` slot and a rerun read as well. A query
+with more than 4,096 such values is recorded as `[redacted]` alone. A
 `secret` value under another name that the program reads with `queryParameter` is stored as it was sent.
 
 - **Memory:** per recorded request, the bytes the program read, up to `request_body`, held until the
-  request's record is written at its end, one range per credential field found, and one small
-  allocation for the ranges of the query. The response
+  request's record is written at its end, one replaced copy of a body with a credential field while it
+  is written, and one small allocation for the ranges of the query. The response
   body is written through to the spool, so it adds one write's bytes at a time. A request with the
   gate off holds nothing more. A production dump writes a few names and numbers in place of its tree.
 

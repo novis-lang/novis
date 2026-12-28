@@ -946,10 +946,20 @@ mod tests {
     #[test]
     #[cfg_attr(miri, ignore = "it switches stacks, which Miri cannot run")]
     fn a_parse_needs_none_of_its_callers_stack() {
-        // Chains as long as the parser takes at each level of parentheses.
+        // Chains inside each other, about as high as the parser takes a tree.
         let mut chains = "$a".to_owned();
-        for links in (1..17).map(|level| level * 5) {
+        for links in (1..13).map(|level| level * 5) {
             chains = format!("({chains}{})", "->b".repeat(links));
+        }
+        // A chain of each operator around the one before it, at each level.
+        let mut every = "$a".to_owned();
+        for links in (1..17).map(|level| level * 5) {
+            for link in [
+                "->b", " * 1", " + 1", " << 1", " . 1", " & 1", " | 1", " && 1",
+            ] {
+                every.push_str(&link.repeat(links));
+            }
+            every = format!("({every})");
         }
         let run = move || {
             for unit in [
@@ -971,6 +981,13 @@ mod tests {
                 let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
                 assert!(answered.is_err(), "`{unit}` a thousand times was accepted");
             }
+            let source = OwnedValue::text(&format!("<?nvs $x = {every};"));
+            let mut ctx = Ctx::new(OutputSink::Sink);
+            let answered = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
+            assert!(
+                answered.is_err(),
+                "a tree of thousands of levels was accepted"
+            );
             let source = OwnedValue::text(&format!("<?nvs $x = {chains};"));
             let mut ctx = Ctx::new(OutputSink::Sink);
             let tree = call(super::nvs_core_ast_parse::HELPER, &mut ctx, &[source.get()]);
@@ -992,7 +1009,7 @@ mod tests {
             )]
             let nodes = unsafe { OwnedValue::from_raw(nodes) };
             let array = nodes.get().array_ptr().expect("`nodes` gives an array");
-            assert!(crate::arr::borrowed(array).count() > 680);
+            assert!(crate::arr::borrowed(array).count() > 390);
         };
         std::thread::Builder::new()
             .stack_size(256 << 10)

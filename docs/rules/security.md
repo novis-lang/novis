@@ -184,7 +184,14 @@ tighter of what the configuration says and what the record says. So `restore` in
 `Core\Config::get`'s text to the file's value, while the ceiling in force stays the record's.
 **What it spends:** four words per context, and one subtraction and four compares per refresh.
 Nothing per allocation, and one branch for a context no spawn made. A child on its parent's core
-records no output or CPU ceiling, because the root's readings of those already bound it.
+records no CPU ceiling, because the watchdog stops the tree at the root's.
+
+**A child stops itself at the output the tree has left.** The parent may wait in a join and poll
+nothing while the child writes, so the root's own reading would stop the tree too late. A served
+request, an upgraded connection, a scheduled run and a queued job are children of a host that runs
+no program and never polls. Each takes the whole `max_output` (`Ctx::take_tree_output_limit`), and
+`Core\Config::set` moves it within `[limits.hard]`, because no program spawned it. Each request of a
+connection counts from zero.
 
 The cap attaches as **arithmetic at the allocation that asks**, not as the bound of a mapping. An
 isolate that asks for more than its share is refused at the call that asked, with a limit report
@@ -1581,7 +1588,13 @@ asked at the connect. What the table does **not** govern is a *bind*, whose term
 [`security/net-listen-is-a-separate-grant-from-net-connect`](security.md#security-net-listen-is-a-separate-grant-from-net-connect) is that grant and says why it carries
 no policy of its own.
 
+A host has at most 254 bytes: a DNS name has at most 253 characters and a dot at its end, and an
+address is shorter. A longer one is refused after the grant and before the lookup, because the lookup
+and each error copy the host, and no ask of the memory limit counts those copies.
+
 **Declined:**
+- **An ask of the memory limit in front of each copy of a host.** Every later door would have to
+  repeat it, and no longer text can be a host.
 - **Reading `64:ff9b:1::/48` as the IPv4 address in its low 32 bits**, as the well-known prefix is
   read. A translator set to a `/64` layout puts the address elsewhere, so a private address written
   that way reads as a public one. Denying the prefix costs an IPv6-only network that uses it one
@@ -2814,9 +2827,10 @@ is therefore two pools, and the superseded generation's connections retire again
 **The key of a `Core\Db::open` includes the address that call approved.** The host is a name, and the
 address policy ([`security/net-address-policy`](security.md#security-net-address-policy)) judges the address it leads to at each call. A
 connection pooled under the settings alone could lead to an address that a reload or a changed DNS
-record no longer allows. A reload does not split this pool, because the settings and the address say
-everything the connection is. **What it spends:** a pool, with its own `max`, per address a name leads
-to.
+record no longer allows. A reload splits this pool only where it changes the certificates the host
+trusts or its TLS version floor, because the settings and the address say everything else the
+connection is. **What it spends:** a pool, with its own `max`, per address a name leads
+to, and one per change of that trust.
 
 The pool is **per core and never shared between cores**: a task never migrates, so the acquire path
 takes no lock, which is the reason to prefer it over one process-wide pool. Per backend, PostgreSQL
@@ -3884,7 +3898,9 @@ The block is every outbound client's, not HTTP's: `Core\Http\Client`, `Core\Mail
 `[mail.<name>]` block, `Core\Ldap::open` and each `[ldap.<name>]` block, `Core\Db::open` and each
 `[db.<name>]` block over PostgreSQL, MySQL, MariaDB and SQL Server, each `[imap.<name>]` block, and
 the shared cache over `rediss://`. Each of them reaches `NvsTls::over_policy`, which hands the
-handshake this one configuration. A user who looked for
+handshake this one configuration. A session with an option or a key of its own, or with a client
+identity, is built for that connection, and `config_for` gives it this floor too, and these `roots`
+where it names no CA. A user who looked for
 a program-wide CA setting under LDAP did not find it under an HTTP name, which is why the block is
 named for TLS.
 
@@ -3915,7 +3931,8 @@ own* call's verification only through [`security/tls-trust-is-relaxed-only-under
 never through any of these three keys.
 
 - **Memory:** per process, the `roots` files, parsed once beside or in place of the bundled set. A connection
-  naming any TLS relaxation builds its own client configuration and frees it with the connection, so
+  naming any TLS relaxation or a client identity builds its own client configuration and frees it with the
+  connection, and so does a block with a `tls_ca_file` where `min_version` is `"1.3"`, so
   that cost is O(in-flight). A hint costs one check of the error, on a handshake that already failed.
 
 **Declined:**

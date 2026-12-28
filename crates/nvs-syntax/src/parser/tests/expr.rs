@@ -1412,6 +1412,53 @@ fn a_left_associative_chain_is_charged_to_the_recursion_guard() {
     }
 }
 
+/// A chain gives its levels back when it ends, so chains that follow each other
+/// at each level of parentheses are bounded by the height of the tree. The
+/// operands of one chain stand beside each other, so their heights are not added.
+#[test]
+fn chains_around_chains_are_charged_to_the_height_of_the_tree() {
+    let links = [
+        "->b",
+        " |> f($_)",
+        " is Foo",
+        " * 1",
+        " + 1",
+        " << 1",
+        " . 1",
+        " < 1",
+        " == 1",
+        " & 1",
+        " ^ 1",
+        " | 1",
+        " && 1",
+        " || 1",
+    ];
+    for link in links {
+        // Parentheses take six levels of the parser's own limit, at most.
+        let mut nested = "$a".to_owned();
+        for level in (0..15).rev() {
+            nested = format!("({nested}{})", link.repeat(80 - level * 5));
+        }
+        let (_, diags) = parse_with_diags(&nested);
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.code == Some(code::E_TOO_DEEPLY_NESTED)),
+            "chains of `{link}` inside each other must be refused: {diags:?}"
+        );
+    }
+    let every: String = links.iter().map(|link| link.repeat(80)).collect();
+    let (_, diags) = parse_with_diags(&format!("$a{every}"));
+    assert!(
+        diags
+            .iter()
+            .any(|d| d.code == Some(code::E_TOO_DEEPLY_NESTED)),
+        "{diags:?}"
+    );
+
+    parse_ok(&format!("$a{}", " . f($b[0][1]->c->d * 2 + 1)".repeat(64)));
+}
+
 /// The bound on both sides. A `|>` chain is a loop, so nothing about parsing
 /// one grows the parser's own stack — but each stage wraps the previous tree in
 /// one more node, and `rule:expressions/pipeline-substitution` makes that tree
