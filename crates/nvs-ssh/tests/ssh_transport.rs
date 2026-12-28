@@ -301,6 +301,69 @@ fn a_scan_reads_each_host_key_and_never_finishes_the_key_exchange() {
     }
 }
 
+/// The whole of what the client offers, so an algorithm that is added is judged here first. None
+/// uses SHA-1 or CBC, and every cipher authenticates its packet.
+#[test]
+fn the_client_offers_these_algorithms_and_no_other() {
+    let mut client = Transport::client(Config::default(), HostKeys::default());
+    let mut server = Transport::server(ServerConfig::new(vec![HostKey::ed25519().unwrap()]));
+    server.feed(&client.take_output()).unwrap();
+    client.feed(&server.take_output()).unwrap();
+    let offer = &clear_payloads(&client.take_output())[0];
+    // The message number and the cookie come first (RFC 4253 § 7.1).
+    let mut at = 1 + 16;
+    let mut lists = || String::from_utf8(string(offer, &mut at)).unwrap();
+    assert_eq!(
+        lists(),
+        "mlkem768x25519-sha256,curve25519-sha256,curve25519-sha256@libssh.org,\
+         ecdh-sha2-nistp256,ecdh-sha2-nistp384,kex-strict-c-v00@openssh.com,ext-info-c",
+        "the last two are no key exchange: strict key exchange, and RFC 8308's extensions"
+    );
+    assert_eq!(
+        lists(),
+        "ssh-ed25519,ecdsa-sha2-nistp256,ecdsa-sha2-nistp384,rsa-sha2-512,rsa-sha2-256"
+    );
+    for direction in ["to the server", "to the client"] {
+        assert_eq!(
+            lists(),
+            "chacha20-poly1305@openssh.com,aes256-gcm@openssh.com,aes128-gcm@openssh.com",
+            "{direction}"
+        );
+    }
+}
+
+/// A host that copied the public key of a pinned server has no signature of this exchange.
+#[test]
+fn a_pinned_host_key_with_a_wrong_signature_is_refused() {
+    for algorithm in HOST_KEY_ALGORITHMS {
+        let key = match algorithm {
+            "ssh-ed25519" => HostKey::ed25519().unwrap(),
+            "ecdsa-sha2-nistp256" => HostKey::ecdsa(false).unwrap(),
+            "ecdsa-sha2-nistp384" => HostKey::ecdsa(true).unwrap(),
+            _ => HostKey::rsa(RSA_HOST_KEY).unwrap(),
+        };
+        let pins = pinned(&[&key]);
+        let mut config = ServerConfig::new(vec![key]);
+        config.host_key_algorithms = vec![algorithm];
+        let mut server = Transport::server(config);
+        let mut client = Transport::client(Config::default(), pins);
+        server.feed(&client.take_output()).unwrap();
+        client.feed(&server.take_output()).unwrap();
+        server.feed(&client.take_output()).unwrap();
+        let mut reply = clear_payloads(&server.take_output())[0].clone();
+        assert_eq!(reply[0], 31);
+        // The signature is the reply's last field, so this is one bit of it.
+        *reply.last_mut().unwrap() ^= 1;
+        let error = client.feed(&clear_packet(&reply)).unwrap_err();
+        assert!(
+            error.to_string().contains("signature does not verify"),
+            "{algorithm}: {error}"
+        );
+        assert!(!client.is_ready(), "{algorithm}");
+        assert!(client.host_key().is_none(), "{algorithm}");
+    }
+}
+
 #[test]
 fn an_unpinned_host_key_is_refused_before_the_keys_are_derived() {
     let other = HostKey::ed25519().unwrap();

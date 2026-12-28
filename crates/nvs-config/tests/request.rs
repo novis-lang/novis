@@ -926,7 +926,11 @@ fn the_defaults_that_a_deployment_relies_on_are_the_safe_ones() {
         ("session.short_lived", "2h", "a stolen login ends"),
         ("session.long_lived", "180d", "a record is not kept forever"),
         ("tls.client.min_version", "1.2", "no broken version"),
-        ("trace.sample", "0.0", "no trace leaves with nothing written"),
+        (
+            "trace.sample",
+            "0.0",
+            "no trace leaves with nothing written",
+        ),
     ] {
         assert_eq!(request.get(key).as_deref(), Some(value), "{key}: {why}");
     }

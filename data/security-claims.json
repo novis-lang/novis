@@ -17161,7 +17161,14 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-ssh/src",
       "path": "algorithms, host keys and every setting that relaxes an SSH check",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-ssh/tests/ssh_transport.rs::the_client_offers_these_algorithms_and_no_other",
+        "test:crates/nvs-ssh/tests/ssh_transport.rs::a_pinned_host_key_with_a_wrong_signature_is_refused",
+        "test:crates/nvs-ssh/tests/ssh_transport.rs::an_unpinned_host_key_is_refused_before_the_keys_are_derived",
+        "test:crates/nvs-ssh/tests/ssh_transport.rs::under_strict_key_exchange_a_packet_before_kexinit_is_refused",
+        "test:crates/nvs-config/tests/file_transfer_config.rs::each_refused_shape_fails_naming_its_key"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
