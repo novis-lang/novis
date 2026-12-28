@@ -14108,6 +14108,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/helpers.rs",
+      "path": "the key path that a property guard gets shares each text key and copies none",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/helpers.rs::the_key_path_of_a_guard_does_not_copy_the_keys"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/pool.rs",
       "path": "a pooled database or directory connection keeps no room of a large message, and no search result",
       "state": "guarded",

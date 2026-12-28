@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "PropertyGuard"
+      ],
+      "text": "A write to an array element of a class with a `PropertyGuard` no longer copies the key. Before, one key of 3 MB could use 2 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db\\Schema::planAgainst",
         "Core\\Db\\Schema::applySafe",
         "Core\\Db\\Schema::applyIncludingRisky"

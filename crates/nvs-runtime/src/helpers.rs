@@ -639,7 +639,8 @@ crate::nvs_helper! {
 crate::nvs_helper! {
     /// `nvs_ir::Helper::GuardKeyPath` — the `$keys` a `PropertyGuard` is given
     /// for an element write. Reads the root array along the path and writes
-    /// nothing, so a row the write would create is simply absent here.
+    /// nothing, so a row the write would create is simply absent here. A text key
+    /// is shared with the write and never copied, because a visitor may choose it.
     fn nvs_guard_key_path(_ctx, args: [2]) {
         let mut path = crate::array::NvsArray::new();
         let mut row = Some(args[0]);
@@ -647,22 +648,28 @@ crate::nvs_helper! {
             let mut slot = raw.next_slot(0);
             while let Some(at) = slot {
                 let key = raw.value_at(at).unwrap_or_default();
-                let text = if let Some(bytes) = key.as_str_bytes() {
-                    bytes.to_vec()
-                } else if let Some(index) = key.as_int() {
-                    index.to_string().into_bytes()
+                let text = if key.str_ptr().is_some() {
+                    #[expect(
+                        unsafe_code,
+                        reason = "the path's array owns a reference to the live key, and this \
+                                  read borrows that array"
+                    )]
+                    unsafe {
+                        crate::OwnedValue::retained(key)
+                    }
                 } else {
-                    row.and_then(|r| r.as_array().map(|a| a.next_append_index()))
-                        .unwrap_or(0)
-                        .to_string()
-                        .into_bytes()
+                    let index = key.as_int().unwrap_or_else(|| {
+                        row.and_then(|r| r.as_array().map(|a| a.next_append_index()))
+                            .unwrap_or(0)
+                    });
+                    crate::OwnedValue::text(&index.to_string())
                 };
-                row = row.and_then(|r| r.as_array().and_then(|a| a.get(&text)));
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the key is copied from a Novis `string` or written as ASCII digits"
-                )]
-                path.append(Value::str(NvsStr::new(&text)));
+                row = row.and_then(|r| {
+                    let bytes = text.get();
+                    r.as_array()
+                        .and_then(|a| a.get(bytes.as_str_bytes().unwrap_or_default()))
+                });
+                path.append(text.into_raw());
                 slot = raw.next_slot(at + 1);
             }
         }
@@ -4586,6 +4593,40 @@ mod tests {
             most = most.max(ctx.memory_peak().saturating_sub(limit));
         }
         assert!(most < 64 << 10, "past the limit: {most} bytes");
+    }
+
+    /// The path that a guard gets shares each text key with the write, so a long key that a
+    /// visitor sent is not copied for it.
+    #[test]
+    fn the_key_path_of_a_guard_does_not_copy_the_keys() {
+        const LENGTH: usize = 3 << 20;
+        let root = crate::OwnedValue::from(crate::NvsArray::new());
+        let mut written = crate::NvsArray::new();
+        written.append(crate::OwnedValue::text(&"k".repeat(LENGTH)).into_raw());
+        written.append(Value::int(-7));
+        written.append(Value::null());
+        let written = crate::OwnedValue::from(written);
+        let mut most = 0;
+        for limit in (1..=8).map(|step: usize| step << 20) {
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            let path = call(
+                nvs_guard_key_path::HELPER,
+                &mut ctx,
+                &[root.get(), written.get()],
+            );
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+            assert!(most < 64 << 10, "past the limit: {most} bytes");
+            let path = path.expect("a path that copies no text fits in 1 MiB");
+            #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+            let path = unsafe { crate::OwnedValue::from_raw(path) };
+            let path = path.get();
+            let texts = path.as_array().expect("the path is an array");
+            let text = |at: usize| texts.value_at(at).expect("the path has three keys");
+            assert_eq!(text(0).as_str_bytes().map(<[u8]>::len), Some(LENGTH));
+            assert_eq!(text(1).as_str_bytes(), Some(&b"-7"[..]));
+            assert_eq!(text(2).as_str_bytes(), Some(&b"0"[..]));
+        }
     }
 
     /// Calls a helper and returns the string it produced, releasing it.
