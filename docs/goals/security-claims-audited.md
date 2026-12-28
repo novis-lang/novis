@@ -2156,6 +2156,12 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - `the_end_of_a_child_copies_no_long_message_past_the_memory_limit` (`crates/nvs-host/src/isolate.rs`) was red with 1.5 MB past the limit and is green. So are `an_uncaught_throw_in_a_child_leaves_the_parent_running` and Clippy.
 - Not run: the other tests of `nvs-host`, `script.rs` and `later.rs`, and the attacks. None is expected to be red. The places in `group.rs`, `script.rs` and `later.rs` have no test of their own.
 
+**The header lists of `wasi:http`.** It is a hole, and its entry has a vector.
+
+- Four new tests of `crates/nvs-ext/src/wasi/http.rs` were red and are green. They cover a write to a list, each copy of a list, each copy of a text of a request, and a request body that grows. `a_sent_request_has_its_headers_in_order_and_no_framing` is green on both.
+- Clippy is green. No extension ran with the new code, and how far one passed the limit before was not measured.
+- Not run: `crates/nvs-ext/tests/http.rs`, and the tests of the extensions that send a request. None is expected to be red.
+
 Two older fixes, moved here from the handoff:
 
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
@@ -2167,7 +2173,7 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **A hole is confirmed by reading and not fixed: the header lists of `wasi:http`.** No test shows it yet, and nothing of it is in the tree. It is the first item of `### Next`.
+- **The header lists, the texts and the body of a request of `wasi:http` ask the memory limit for what they take** (`block`, `copied` and `copied_text`, `crates/nvs-ext/src/wasi/http.rs`). No hole is known to be open.
 - **The usage page of a command and the stop of a debugger copy only the start of a long message.** `parse_each` (`crates/nvs-stdlib/src/command.rs`) and `throw_stops` (`crates/nvs-host/src/debug.rs`) use `Ctx::pending_report`. It is no hole: only the program's own class writes such a message there. The tests of `command.rs` and clippy are green. No test covers the debugger's part, and no test of `nvs-host` ran.
 - **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
 - **A listing of a folder stops at the time limits**, for a program, an extension and a `directory` block of `Core\FileTransfer`.
@@ -2197,16 +2203,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the header lists of `wasi:http`, `crates/nvs-ext/src/wasi/http.rs:110`. Nothing is written for it.
+**Take first:** the item *What is left of what the readers reported and nobody ran*, `crates/nvs-runtime/src/ctx/held.rs:546`.
 
-- [ ] **A header list of an extension asks for less than it takes.** Start at `crates/nvs-ext/src/wasi/http.rs:110`. Read in the code, not run.
-  - `Fields::set`, `Fields::append` and `Context::fields` (`:410`) ask for the bytes of the names and the values. They do not count the entry, a `(String, Vec<u8>)` of 48 bytes. So one `set` of a one-letter name with many empty values asks for one byte per value and takes more than 48.
-  - `entries`, `clone` and the three `headers` members copy the list before `fields` asks. `get` copies the values with no ask. `path_with_query`, `authority` and `method` copy a text with no ask.
-  - `outgoing` (`:443`) copies each header and the URL with no ask. `handle` (`:1024`) owns the request, so it can move the headers.
-  - The plan for the fix: count `size_of` per entry and the new block of a list that grows, and ask before each copy. `from_list` can change the case of each name in place, so it copies nothing.
-  - The plan for the test: unit tests in `http.rs`, with `Context::new` and a `Meter` that has a memory limit, as in the tests of `crates/nvs-ext/src/wasi.rs:518`. A `set` of 100,000 empty values at 1 MiB must fail, and so must `entries` after a `from_list` of as many. Show them red first. A `Meter` counts only what is charged to it, so it does not see the host's own allocations.
-  - `docs/rules/packaging/a-guest-runs-under-the-requests-budget.md` lists what asks, so it may need the entries too.
-  - The search for the cause was started and stopped with no result: an ask that counts the texts of a list and not `size_of` per entry, in the crates that call `affordable`, `affords` or `afford`.
+- [x] **A header list of an extension asked for less than it takes.** Fixed, with the copies of a request's texts and the block of its body.
+  - One `Explore` searched for the cause, an ask that counts the texts of a list and not its entries. It named `read_rows` of `crates/nvs-stdlib/src/db/schema.rs:476`. The session read it, and it is no hole: a row has a fixed set of columns, and `size_of` per row counts them.
+  - It read about 60 asks. By text alone or not at all: most asks of `mail`, `json`, `markdown`, `xml`, `zip`, `ldap`, `http` and `imap` in `nvs-stdlib`, `pg.rs`, `tds/` and `conn.rs` of `nvs-db`, `conn.rs` and `dn.rs` of `nvs-ldap`, and `ctx/` of `nvs-runtime`.
+  - The headers of a received response (`received`) still move to a new list with no ask. The bound of a reply's head keeps it small.
 - [x] **The search for the cause of the copied message.** The cause is a getter that copies a whole value, called for a yes or no or for a short part of it. Read by the session, and nobody doubted it.
   - The text search of `src` lists no other caller of `pending()` or `take_pending()` outside tests. The other getters of `Ctx` and `Thrown` were searched by text too, and the callers of `message()` in reports use `report_message` or `affordable_message`.
   - Left so: `Thrown::message()` in `crates/nvs-cli/src/runner.rs` copies the message of the developer's own test. `take_fatal` copies the text of a limit, and `location` a file and a line.
@@ -2222,7 +2224,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **The search for its cause: a loop in a host import that the guest makes long.** One `Explore` searched `crates/nvs-ext/src` and `crates/nvs-cli/src/extensions.rs`. It opened no file in full.
   - One hit was a hole, `pass` and `keep` of `crates/nvs-ext/src/call.rs`, fixed in 4292254b21.
   - Read by the session and left so: `write_all_at` and `Log::write` are linear in bytes that the guest has already, and `Spent::log` asks for each line. `reads` copies what the import asked for before it queued.
-  - Not read by the session: `sends` (`crates/nvs-cli/src/extensions.rs:846`) sends each queued request in turn. Whether `extension_send` returns at once after the deadline was not checked. The header lists are the first item of this list. The conversion of a result (`crates/nvs-ext/src/convert.rs:448`) and `Request::end` have no poll, and are linear.
+  - `sends` (`crates/nvs-cli/src/extensions.rs:846`) sends each queued request in turn. It looks at the memory limit before each, and not at the deadline. By reading, a guest queues only what it asks for between two polls. Whether `extension_send` returns at once after the deadline was not checked. The conversion of a result (`crates/nvs-ext/src/convert.rs:448`) and `Request::end` have no poll, and are linear.
 - [x] **A long path was copied before its length was checked.** Fixed for a bare program name (`exec_with` and `exec_judged`), `Core\IO::walk`, `Core\Zip::extract` and `Core\Zip::createForFile`.
   - Every other door checks the length first, through `relative_refusal`. So `compared` (`crates/nvs-runtime/src/reserved.rs`) and the messages with `display()` get at most 98,301 bytes of what a program wrote.
   - The search for the cause was a text search of `nvs-stdlib` by the session, for `PathBuf::from`, `to_path_buf` and `join`. The paths of `[imap]` and `[file_transfer]` blocks are the operator's. `storage.rs` checks the key first. Nobody doubted it.
