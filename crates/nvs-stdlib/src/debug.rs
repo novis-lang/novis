@@ -1187,6 +1187,35 @@ mod tests {
         );
     }
 
+    /// The HTML of an array writes each key quoted and escaped, which may be
+    /// several times as long as the key. No copy of it is made without asking
+    /// the memory limit. The call at the largest limit shows the whole key.
+    // covers: Core\Debug::dump
+    #[cfg_attr(miri, ignore = "renders megabytes 16 times")]
+    #[test]
+    fn a_long_key_in_an_inline_dump_stops_at_the_memory_limit() {
+        let mut keyed = nvs_runtime::NvsArray::new();
+        // A private-use character has 3 bytes, and `\u{e000}` has 8.
+        let key = "\u{E000}".repeat(1 << 18);
+        keyed.set(nvs_runtime::NvsStr::new(key.as_bytes()), Value::int(1));
+        let mut tail = nvs_runtime::NvsArray::new();
+        tail.append(OwnedValue::from(keyed).into_raw());
+        let tail = OwnedValue::from(tail);
+        let (mut most, mut shown) = (0, 0);
+        for limit in (1..=16).map(|step: usize| step << 20) {
+            let mut ctx = requesting("[debug]\ninline = true\n");
+            ctx.set_memory_limit(limit);
+            let args = [Value::null(), tail.get()];
+            let _ = nvs_runtime::call(nvs_core_debug_dump::HELPER, &mut ctx, &args);
+            most = most.max(ctx.memory_peak().saturating_sub(limit));
+            ctx.set_memory_limit(1 << 30);
+            ctx.flush_inline_debug().expect("a body sink never fails");
+            shown = ctx.take_buffered_output().map_or(0, |page| page.len());
+        }
+        assert!(shown > 8 << 18, "the largest limit shows {shown} bytes");
+        assert!(most < 1 << 18, "{most} bytes past the limit");
+    }
+
     /// The debug spool keeps a copy of a log's message and a tree of the values.
     /// Both ask the memory limit first, for a dump and for a log record. The line
     /// is written with no copy of it.

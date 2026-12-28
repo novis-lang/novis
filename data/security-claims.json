@@ -14848,7 +14848,8 @@
       "path": "the HTML of a dump, and the blocks kept for the end of the page, are counted against the memory limit before they grow",
       "state": "guarded",
       "guards": [
-        "test:crates/nvs-stdlib/src/debug.rs::an_inline_dump_stops_at_the_memory_limit"
+        "test:crates/nvs-stdlib/src/debug.rs::an_inline_dump_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/debug.rs::a_long_key_in_an_inline_dump_stops_at_the_memory_limit"
       ]
     },
     {

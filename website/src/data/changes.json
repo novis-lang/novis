@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "Core\\Debug::dump"
+      ],
+      "text": "A dump that `[debug] inline` adds to a page now stops at the `memory` limit when an array has a very long key. Before, such a key could use several times its own size more than the limit allows."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

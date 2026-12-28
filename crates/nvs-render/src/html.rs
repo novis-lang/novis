@@ -56,6 +56,7 @@
 //! [`Node::Elided`]: crate::Node::Elided
 
 use std::borrow::Cow;
+use std::fmt::{self, Write as _};
 
 use crate::bidi::{CONTROL_LEN, Unterminated, unterminated};
 use crate::out::{Afford, Out, always};
@@ -321,7 +322,7 @@ pub fn render(record: &Record) -> String {
     if !record.envelope.fields.is_empty() {
         out.push_str("<ul class=\"nvs-fields\">");
         for (name, node) in &record.envelope.fields {
-            write_entry(&mut out, name, node);
+            write_entry(&mut out, format_args!("{name}"), node);
         }
         out.push_str("</ul>");
     }
@@ -412,10 +413,13 @@ fn write_header(out: &mut Out, envelope: &Envelope) {
 ///
 /// The key is escaped like any other model text — a map's key is a value too,
 /// and an object's property name reaches here with the `$` sigil the
-/// declaration writes already on it.
-fn write_entry(out: &mut Out, key: &str, node: &Node) {
-    out.push_str("<li>");
-    span(out, "nvs-key", key);
+/// declaration writes already on it. A key has no cap on its length, so it is
+/// written into `out` in pieces and no text of the whole key is built.
+fn write_entry(out: &mut Out, key: fmt::Arguments<'_>, node: &Node) {
+    out.push_str("<li><span class=\"nvs-key\">");
+    // Writing into an `Out` never fails.
+    let _ = Escaping(out).write_fmt(key);
+    out.push_str("</span>");
     write_node(out, node);
     out.push_str("</li>");
 }
@@ -432,14 +436,14 @@ fn write_node(out: &mut Out, node: &Node) {
                 &format!("array({})", items.len()),
             );
             for (index, item) in items.iter().enumerate() {
-                write_entry(out, &index.to_string(), item);
+                write_entry(out, format_args!("{index}"), item);
             }
             out.push_str("</ul></details>");
         }
         Node::Map(entries) => {
             open_container(out, "nvs-map", None, &format!("array({})", entries.len()));
             for (key, value) in entries {
-                write_entry(out, &format!("{:?}", key.as_str()), value);
+                write_entry(out, format_args!("{:?}", key.as_str()), value);
             }
             out.push_str("</ul></details>");
         }
@@ -456,7 +460,7 @@ fn write_node(out: &mut Out, node: &Node) {
                 &format!("{class}{identity} ({})", properties.len()),
             );
             for (name, value) in properties {
-                write_entry(out, &format!("${name}"), value);
+                write_entry(out, format_args!("${name}"), value);
             }
             out.push_str("</ul></details>");
         }
@@ -570,10 +574,23 @@ fn write_elision(out: &mut Out, elision: &Elision) {
     }
 }
 
+/// Escapes each piece that is formatted into it.
+///
+/// A piece is one span of the bidi predicate. So a control that a later piece
+/// closes is replaced too, and none stays open past the piece that has it.
+struct Escaping<'a>(&'a mut Out);
+
+impl fmt::Write for Escaping<'_> {
+    fn write_str(&mut self, piece: &str) -> fmt::Result {
+        escape_into(piece, &mut |escaped| self.0.push_str(escaped));
+        Ok(())
+    }
+}
+
 /// One `<span>` of `class` around `text`, escaped.
 ///
-/// Every piece of model text the rendering writes goes through here, which is
-/// what makes "escaped on the way in" a property of the rendering rather than
+/// Every piece of model text the rendering writes goes through here or through
+/// [`Escaping`], which is what makes "escaped on the way in" a property of the rendering rather than
 /// of each arm remembering to ask.
 fn span(out: &mut Out, class: &str, text: &str) {
     out.push_str(&format!("<span class=\"{class}\">"));
