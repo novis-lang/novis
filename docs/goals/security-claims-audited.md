@@ -2734,8 +2734,9 @@ Pages under website/src/content/docs/:
 Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
 The register has no `unexamined` row.
 
-**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show, except two counts.** Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the first item of `### Next` is done.
+**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show, except one count.** No newer nightly has run. Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the first item of `### Next` is done.
 
+- **The count of `check app.nvs` is under its bound**: 5.04 allocations per token, over 40,069 tokens, with the bound at 5.1. A SID is a fixed value of 68 bytes and no `Vec` now, and the trusted ones are built once per process (`Sid` and `fixed`, `crates/nvs-config/src/trust.rs`). A SID longer than Windows allows is `Unreadable`, so the check fails closed. Three walks over ancestors in `nvs-types` use `nvs_hir::Seen` and copy no name. What ran: a debug build, `rustfmt --check` and the two count tests. **Not run:** clippy, the tests of `trust.rs`, and every test of `nvs-types`.
 - **The checker (0dff7e8476).** An effect summary has the `[log] handler` of a replaced error apart (`Summary::reports`, `crates/nvs-ir/src/effects.rs`). Every reader gets "any slot" for it, and `finallys_of` alone leaves it out. All tests of `nvs-ir` ran and are green, with the two snapshots read whole and accepted. So are `helper_effects`, `classes` and `intrinsics`. The regex record read the subject of `replaceWith` as a pattern, and now it reads the pattern.
 - **Miri and ASAN.** `Ctx::statics_store` is a `Vec`, and its pointer is taken after the store. 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
   - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows it: whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
@@ -2743,10 +2744,9 @@ The register has no `unexamined` row.
   - `miri (hir)` and `miri (syntax)` hit their limit of 45 minutes, because of three new tests with deep input. These are ignored under Miri now.
 - **The host and the library.** Eight tests with old expectations are green by name, and so are the three changed conformance cases. The soak on Windows, `the_release_allocator_serves_the_corpus_while_cores_rest`, did not run.
   - The case about a `finally` that a release runs is two cases now. By a local run with a lower limit, the old one failed where `cpu_time` ended before the handler was there. That the runner of CI is that slow is a guess. The macOS count of `json-api`, 152, was not run.
-- Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`.
-  Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
+- Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
 
-**Expected red:** `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` and `a_whole_program_check_on_a_large_program_stays_within_its_counted_work` (`crates/nvs-cli/tests/start_cost.rs`), on Windows. The first item has the cause.
+**Expected red:** `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` (`crates/nvs-cli/tests/start_cost.rs`), on Windows. The first item has the numbers.
 
 **The website's texts are not settled, and that comes before the gate too:**
 
@@ -2755,16 +2755,20 @@ The register has no `unexamined` row.
 - `changes.json` is untouched. `bun nv site --check changes` had 207 findings before this session, and each test that changed since moves a hash.
 - `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
 
-Clippy with `--all-targets`, `cargo fmt --check`, and `--check` of `render`, `shared-state` and `security-claims` are green. A test that compares the text of a changed card may be red. A build of all test binaries needs `-j 8` with about 9 GB free.
+Five writing subagents on the texts were stopped before one of them changed a file of the tree. `--check` of `render`, `shared-state` and `security-claims` were green before this session's two code commits, and did not run again. A test that compares the text of a changed card may be red. A build of all test binaries needs `-j 8` with about 9 GB free.
 
 ### Next
 
 Stage 10, the gate stage. The first item is code alone. The items about the texts come after it, and their writers can run side by side.
+A writer that starts beside a build edits nothing under `crates/`. It lists its changes of help cards in a patch for `bun nv splice`.
 
-- [ ] **Two counts of allocations on Windows.** Start at `crates/nvs-config/src/trust.rs:244`. The bounds of `Ratios` (`crates/nvs-cli/tests/start_cost.rs`) are never raised, so the work must fall.
-  - `check app.nvs` makes 5.24 allocations per token, over 5.1. By a reader's estimate, about 9,150 of the 13,300 new ones are d3c433300a, which checks the owner of each of the 255 cache shards with about 36 allocations.
-    Build the fixed SIDs of `trusted()` and `examine()` once per process, or check each shard's parent once. The first alone gives about 5.13, by estimate.
-  - `code refs` makes 4.15, over 4.1. That is about 10 more per file since December 24, and `check` has the same increase. It is not the parser. The suspects are the `tainted` and `secret` marks in `nvs-types`: 60b0c2d4a2, 35e48a48ab and 2c1e7966ac.
+- [ ] **The count of `code refs` at one worker.** Start at `crates/nvs-cli/tests/start_cost.rs:505`. It made 165,567 allocations, 4.13 per token, over 4.1. So about 1,300 must go. The bound is never raised.
+  - The cause is not known. The three commits of `nvs-types` that were suspects are read, and what they added per lookup is removed. That and the SIDs took it from 4.15 to 4.13.
+  - Measure, and do not guess. `bun .agent-tmp/sampler.ts on` adds a sampler to `process::add` (`crates/nvs-runtime/src/budget.rs:2683`), and `off` takes it out again. It has never been built to the end or run.
+    Build `nvs`, write `large::write`'s program, and run `code refs 'Shop3\Book'` with `NOVIS_COUNT_WORK=1`, `NOVIS_INDEX_WORKERS=1` and `NVS_ALLOC_SAMPLE=<file>`. `bun .agent-tmp/fold.ts <file>` then counts the samples per function.
+    Delete both scripts at the end.
+  - Not measured, by reading alone: `lower_param` and `copied_keys` (`crates/nvs-types/src/core_lib.rs:650`) walk the type of each `Core` parameter, and `Link::crossed` (`crates/nvs-diagnostics/src/source.rs:762`) builds an absolute path.
+  - Then run clippy over the whole tree and the tests of `trust.rs` by name.
 - [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit after this session's. Compare its red jobs with `### State`.
 - [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list. A feature whose
   tests moved gets an entry where a user sees a change, and an `unseen` record where nobody does.
