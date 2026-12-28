@@ -109,6 +109,7 @@ The bar at the top has the search box, the live state and the theme button. The 
 text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when you started
 `nvs debug` yourself. This text is not about your server. A server that runs at that time still
 records its requests. When you look at another server, the live state shows the name of that server.
+
 The theme button changes between the system's theme, dark and light.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a list of every page and action. Type a few letters to
@@ -351,7 +352,9 @@ The **Logs** page lists the log lines, newest first. Filter them by level, by ro
 The **Server** filter shows the lines that the server wrote about itself. These are, for example,
 its start, a reload, a compile error, a scheduled job that did not start, or a sign-in to the
 viewer. Each such line names the part of the server that wrote it. The viewer always shows these
-lines. To read a log file in the viewer too, start `nvs debug` with the option `--tail`.
+lines.
+
+To read a log file in the viewer too, start `nvs debug` with the option `--tail`.
 
 ## Outbound
 
