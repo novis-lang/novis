@@ -2625,18 +2625,23 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, waits for its second full gate. No decision is open. The first full gate was red at its step `test`, with 27 red tests and nine complaints of the impact lists.
-**Every one of them has its fix in the tree now, and no `verify` ran on these fixes.**
+Stages 1 to 9 are done. Stage 10, the gate stage, waits for its third full gate. No decision is open.
 
-**What the last session ran on the fixes, on Windows:**
+**The second full gate was red at its step `test`, with two red test binaries and one complaint of the impact lists.** The 27 red tests of the first gate are green in it. The fixes of its three failures are
+in the tree, and no `verify` ran on them:
 
-- **Green:** clippy over all targets, and each red test by name: the FTPS refusal and its neighbour `a_transfer_cut_without_close_notify_is_an_error`, the two tests of a watched save, the two SQLite tests that use `Inserts`,
-  the queue's limit, the card text, and the whole of `conformance_coverage`, `load`, `pdf_read`, `pdf_standards`, `qualifiers_hold`, the `coverage` test of `nvs-lsp` and `agent`. `bun nv site --check changes` is green too.
-- **The impact lists:** a script over the sources of seven crates found no way out that the list does not cover. `verify`'s own check, which reads each binary's sources, did not run.
-- **Red:** `bun nv site --check stale` names six pages. The first item below has them.
-- **Not run:** `crates/nvs-runtime/src/descriptors.rs` and the `id` test of `elevate.rs` changed for Unix alone, so nothing compiled them. The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
-- **Not reached by any gate so far:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`.
-- That load caused the red SQLite test is a guess. Its wait for the write lock is 60 seconds now.
+- `agent` had three red tests, because an edit of this session wrote `strlen` as code in the chapter's prose. `nvs agent find strlen` then found that section. The name is out of the prose again, and the three are green by name.
+- `zero_growth` was red beside the other binaries: `a_heap_reading_says_whether_a_pass_of_the_compile_check_ran` saw no reading in a pass within 60 seconds. A pass over its small program seems to have ended before the first
+  reading. The program has a comment of 8 MiB now. The test is green alone and in 12 processes side by side. The red state was not made again under load, so the cause is by reading.
+- `load` was called wide, although it reads `crates` and `Cargo.lock` alone. The store kept the `tree:.` of a run before its fix. `recordRun` (`tools/nv/select/store.ts`) takes it out now, once a run reads less.
+  The next run of `load` has to clear it. The gate runs `load` again only if its selection reaches it.
+
+**Also green in this session:** the two tests that only Unix compiles in part (`descriptors.rs`, `elevate.rs`), in WSL, and clippy. `ci --check`, `close`, `verify --doc` and `security-claims --complete` were green before the
+second gate, and not repeated after its three fixes.
+
+- **Red:** `bun nv site --check review` names one text, the help of `tools:agents/a-worked-session`. One sentence of it changed after its review.
+- **Not reached by any gate so far:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`. They may have reds that nobody has seen.
+- The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
 - An upload whose data connection the server refuses may still show the socket's error and not the reply (`FtpUpload::write`, `crates/nvs-stdlib/src/file_transfer/ftp.rs`). Read in the code, not run.
 
 **The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it is more than 80 commits ahead of `origin/main`.
@@ -2649,16 +2654,13 @@ Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item a
 
 ### Next
 
-Stage 10, the gate stage. The first two items are small, and the gate follows them.
+Stage 10, the gate stage. The first item is small, and the gate follows it.
 
-- [ ] **Six texts are stale since the fixes.** Start at `docs/examples/core/Markdown/toHtmlEach/about.md:1`. Reread each one, correct it where the change made it wrong, and stamp it with `bun nv site --stamp KEY...`.
-  - `about.md` of `Core\Markdown::toHtmlEach`, `Core\Queue::push`, `tools:config/capabilities` and `tools:agents/a-worked-session`, and the help of `Core\Queue::push` and `tools:config/capabilities`.
-  - The changes behind them: one word of the card of `toHtmlEach` (`link:`), one line in `docs/reference/tools/50-agents.md`, and tests alone for the queue and the capabilities, as far as the session knows.
-  - `bun nv render` wrote nothing after the card changed. Look whether `core.json` has the new text.
-- [ ] **Run the checks that a changed chapter and changed code need.** Start at `docs/reference/tools/50-agents.md:422`. Run `bun nv proofs --gate --goal security-claims-audited --limit 0`, because the chapter may make perf proofs stale.
-  Then run `bun nv linux-test` for `descriptors.rs` and `elevate.rs`, which only Unix compiles in part.
-- [ ] **Run the full gate again.** Start at `docs/goals/security-claims-audited.md:443`. Run `bun tools/looper/main.ts verify` in the background. If its first line says `joined verify job` and nobody else runs one, read that job's
-  `supervisor.log` under `.looper/verify/`. Repeat `ci --check`, `close` and `verify --doc` too, because these fixes change code and texts after their green run.
+- [ ] **One text owes its newcomer review.** Start at `docs/reference/tools/50-agents.md:323`. Send the brief of `bun nv site --review --brief help:tools:agents/a-worked-session` to a `reader`, fix what it finds, and stamp it with
+  `bun nv site --review --stamp help:tools:agents/a-worked-session`. Never write `strlen` in backticks in the prose of this chapter, because `nvs agent find strlen` must find nothing.
+- [ ] **See that `load` is no longer called wide.** Start at `tools/nv/select/store.ts:491`. Run `bun nv verify --fast -p nvs-ext`. If the gate still names `load`, its recorded keys in `.cache/select.sqlite` still have `tree:.`.
+- [ ] **Run the full gate again.** Start at `docs/goals/security-claims-audited.md:443`. Run `ci --check`, `close` and `verify --doc` first, because they are quick. Then run `bun tools/looper/main.ts verify` in the background.
+  The second gate took 16 minutes to its red step `test`.
 - [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. Compare its red jobs with `### State`.
 
 ### Backlog
