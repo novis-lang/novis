@@ -481,9 +481,7 @@ impl Child {
         // the caller as a throw a `catch` would see.
         let fatal = if cancelled { None } else { ctx.take_fatal() };
         let exited = if cancelled { None } else { ctx.take_exit() };
-        // Two statements, because `pending()` borrows the context and
-        // `take_thrown` needs it back.
-        let failed = !cancelled && ctx.pending().is_some();
+        let failed = !cancelled && ctx.has_pending();
         let thrown = failed.then(|| ctx.take_thrown());
         // A helper that threw may still have handed back a value, and it is not
         // an answer. It is released here, before the group is borrowed, because
@@ -891,7 +889,7 @@ fn run_here(ctx: &mut Ctx, jobs: Vec<Job>, bounds: Bounds) -> Outcome {
         }
         let answer = job(ctx);
         exited = ctx.take_exit();
-        if exited.is_some() || ctx.pending().is_some() {
+        if exited.is_some() || ctx.has_pending() {
             ending = Some(Ending::Threw);
             answers.push(answer);
             break;

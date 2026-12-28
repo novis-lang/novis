@@ -759,7 +759,28 @@ impl Ctx {
         self.pending = Some(Pending::Thrown(thrown));
     }
 
+    /// Whether a failure is pending. It copies nothing, where [`Self::pending`] copies the whole
+    /// message of an exception object.
+    #[must_use]
+    pub fn has_pending(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    /// The pending message for a report, cut as [`crate::floor::bounded`] cuts it. The copy is
+    /// small, so it asks no memory limit.
+    #[must_use]
+    pub fn pending_report(&self) -> Option<Cow<'_, str>> {
+        Some(match self.pending.as_ref()? {
+            Pending::Message(_, message) => crate::floor::bounded(message.as_bytes()),
+            Pending::Thrown(thrown) => Cow::Owned(thrown.report_message()),
+        })
+    }
+
     /// The pending message, if any, without clearing it.
+    ///
+    /// The message of an exception object is copied whole, with no ask of the memory limit. A
+    /// caller that only needs to know whether there is one calls [`Self::has_pending`], and one
+    /// that writes a report calls [`Self::pending_report`].
     #[must_use]
     pub fn pending(&self) -> Option<Cow<'_, str>> {
         self.pending.as_ref().map(Pending::message)

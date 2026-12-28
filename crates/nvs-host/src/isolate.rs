@@ -1622,7 +1622,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
             .pending_class()
             .as_deref()
             .is_some_and(nvs_runtime::is_finish);
-    let failed = !cancelled && !finished && isolate_ctx.pending().is_some();
+    let failed = !cancelled && !finished && isolate_ctx.has_pending();
     let thrown = failed.then(|| isolate_ctx.take_thrown());
     // The marker, off the context and onto this frame. It is a separate binding
     // from the throw above because every gate below reads that one to mean *this
@@ -2037,8 +2037,6 @@ pub(crate) fn refused_completion(message: &str) -> Completion {
     }
 }
 
-/// The answer for an isolate that never reported: cancelled, or torn down before
-/// its body finished.
 /// Notes why a connection's isolate ended on its debug record, where it has one: a cancellation,
 /// an uncaught throw, a limit, or the handler's return. The client's close, noted where the
 /// connection saw it, is kept over all but the first. A connection the scheduler unwound never
@@ -2049,19 +2047,23 @@ fn note_connection_ending(isolate_ctx: &mut Ctx, cancelled: bool) {
         isolate_ctx.connection_closing(CloseCause::Cancelled, None);
     } else if isolate_ctx.ending() == Err(nvs_runtime::FATAL) {
         isolate_ctx.connection_closing(CloseCause::Limit, None);
-    } else if isolate_ctx.pending().is_some()
+    } else if isolate_ctx.has_pending()
         && !isolate_ctx
             .pending_class()
             .as_deref()
             .is_some_and(nvs_runtime::is_finish)
     {
-        let message = isolate_ctx.pending().map(std::borrow::Cow::into_owned);
+        let message = isolate_ctx
+            .pending_report()
+            .map(std::borrow::Cow::into_owned);
         isolate_ctx.connection_closing(CloseCause::Error, message.as_deref());
     } else {
         isolate_ctx.connection_closing(CloseCause::Returned, None);
     }
 }
 
+/// The answer for an isolate that never reported: cancelled, or torn down before
+/// its body finished.
 pub(crate) fn cancelled_completion() -> Completion {
     Completion {
         ok: false,
@@ -3198,6 +3200,27 @@ pub(crate) mod tests {
         let failure = done.error.expect("a failure is a value");
         assert!(failure.message.contains("callable"), "{failure:?}");
         assert!(ctx.pending().is_none(), "the parent is not failing");
+    }
+
+    /// An error's message may be a visitor's text and nearly as long as the memory limit allows. The
+    /// end of the isolate asks whether something was thrown, and for a record's part of the message.
+    /// Neither copies the whole text.
+    #[test]
+    fn the_end_of_a_child_copies_no_long_message_past_the_memory_limit() {
+        const MESSAGE: usize = 2 << 20;
+        let mut child = parent();
+        child.set_pending("m".repeat(MESSAGE));
+        let thrown = child.take_thrown();
+        child.raise(thrown);
+        // The answer of a throw is freed at the end, so it takes the room until then.
+        let answer = Value::bytes(nvs_runtime::NvsStr::new(&[b'a'; 2 * MESSAGE]));
+        let limit = child.memory_used() + (MESSAGE >> 2);
+        child.set_memory_limit(limit);
+
+        let done = finish(&mut child, answer, None);
+        assert_eq!(done.error.expect("it threw").message.len(), MESSAGE);
+        let past = child.memory_peak().saturating_sub(limit);
+        assert_eq!(past, 0, "bytes past the limit");
     }
 
     /// `rule:security/isolate-failure-is-a-value`: the child's throw is data on the result,

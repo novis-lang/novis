@@ -923,7 +923,7 @@ nvs_runtime::nvs_helper! {
             // while that error is a throw. `Fault::Pending` is how a helper
             // says the status is already on the context; the handle is dropped
             // unjoined, which `host::Running`'s own doc allows.
-            Some(Ok(_)) if ctx.pending().is_some() => {
+            Some(Ok(_)) if ctx.has_pending() => {
                 return Err(Fault::Pending(nvs_runtime::FATAL));
             }
             Some(Ok(running)) => running,
@@ -1148,7 +1148,7 @@ nvs_runtime::nvs_helper! {
             // depth ceiling, the argument that could not cross and the missing
             // scheduler are all facts about the boundary rather than about
             // which form named the entry.
-            Some(Ok(_)) if ctx.pending().is_some() => {
+            Some(Ok(_)) if ctx.has_pending() => {
                 return Err(Fault::Pending(nvs_runtime::FATAL));
             }
             Some(Ok(running)) => running,
@@ -1197,7 +1197,7 @@ nvs_runtime::nvs_helper! {
         let completion = running.join(ctx);
         // This request was stopped while it waited, so no line after the `await` runs
         // (`rule:concurrency/cancellation-runs-no-user-code`).
-        if ctx.pending().is_some() {
+        if ctx.has_pending() {
             return Err(Fault::Pending(nvs_runtime::FATAL));
         }
         result_of(ctx, completion)

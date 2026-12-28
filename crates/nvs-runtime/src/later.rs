@@ -257,7 +257,7 @@ pub fn run_later(ctx: &mut Ctx) {
     // Before the early return: a request with no slot still has a main script
     // that is over, and its after-response work reads this.
     ctx.main_ended = true;
-    if !ctx.has_later() || ctx.pending().is_some() || ctx.ending().is_err() {
+    if !ctx.has_later() || ctx.has_pending() || ctx.ending().is_err() {
         return;
     }
     let Some(mut body) = ctx.take_buffered_output() else {

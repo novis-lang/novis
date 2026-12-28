@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "tools:config/limits-and-limits-hard"
+      ],
+      "text": "A request that ends with an error now copies only the start of a very long error message for its report. Before, a message with a long text from a visitor could use more memory than the `memory` limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Zip::extract"
       ],
       "text": "The `cpu_time` limit now also stops `Core\\Zip::extract` before each folder that it creates. Before, a small archive with many nested folders could block other requests for longer than the limit allows."

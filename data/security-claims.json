@@ -13863,6 +13863,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/isolate.rs",
+      "path": "the end of a request that threw copies no long message past the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/isolate.rs::the_end_of_a_child_copies_no_long_message_past_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/placed.rs",
       "path": "the answer of a child on another core is encoded under the memory limit",
       "state": "guarded",
