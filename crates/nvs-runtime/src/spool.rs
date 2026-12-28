@@ -62,7 +62,8 @@
 //! queued. Per recorded response body in flight, a [`Recorder`] holds at most [`BODY_CHUNK`]
 //! bytes. Per recorded request body in flight, it holds the bytes the program read, up to
 //! `[limits] request_body`, so a `secret` field the decoder found is replaced before any byte of
-//! the body is written ([`Recorder::redact`]).
+//! the body is written ([`Recorder::redact`]). A body with credential fields has one replaced copy
+//! beside it while it is written.
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -1135,26 +1136,33 @@ impl Recorder {
         if self.of != BodyOf::Request || self.held.is_empty() {
             return (Vec::new(), false);
         }
-        let Some(found) = credentials::find(&self.form, &self.held) else {
-            return (Vec::new(), true);
-        };
         let with: &'static [u8] = if self.form == credentials::Form::Json {
             b"\"[redacted]\""
         } else {
             REDACTED.as_bytes()
         };
-        let mut names = Vec::new();
-        let spans = found
-            .into_iter()
-            .map(|(span, name)| {
-                if names.len() < credentials::LISTED_MAX && !names.contains(&name) {
-                    names.push(name);
-                }
-                span
-            })
-            .collect::<Vec<_>>();
-        self.redact(&spans, with);
-        self.replace_redactions();
+        // The first pass counts, and the second one writes into a block of that size. No limit
+        // counts the memory here, so the fields are never put into a list.
+        let mut names: Vec<String> = Vec::new();
+        let mut length = self.held.len();
+        let checked = credentials::find(&self.form, &self.held, |span, name| {
+            length = length + with.len() - span.len();
+            if names.len() < credentials::LISTED_MAX && !names.iter().any(|one| one == name) {
+                names.push(name.to_owned());
+            }
+        });
+        if names.is_empty() {
+            return (names, !checked);
+        }
+        let mut out = Vec::with_capacity(length);
+        let mut at = 0;
+        credentials::find(&self.form, &self.held, |span, _| {
+            out.extend_from_slice(&self.held[at..span.start]);
+            out.extend_from_slice(with);
+            at = span.end;
+        });
+        out.extend_from_slice(&self.held[at..]);
+        self.held = out;
         (names, false)
     }
 
@@ -3795,6 +3803,47 @@ mod tests {
         response.push(br#"{"token":"t"}"#);
         let response = response.finish(None);
         assert!(!response.unchecked && response.replaced.is_empty());
+    }
+
+    /// The replacement of a body's credential fields holds the body and its replaced copy, also
+    /// where every field is a credential. It runs after the request, where no memory limit counts.
+    #[test]
+    fn a_body_of_credential_fields_is_replaced_in_its_own_size() {
+        const FIELDS: usize = 20_000;
+        let store = Store {
+            spool_max: u64::MAX,
+            development: true,
+            body_max: u64::MAX,
+            capture: None,
+        };
+        for (content_type, field, replaced) in [
+            (
+                "application/x-www-form-urlencoded",
+                "token=x&",
+                "token=[redacted]&",
+            ),
+            (
+                "application/json",
+                "\"token\":1,",
+                "\"token\":\"[redacted]\",",
+            ),
+        ] {
+            let mut recorder =
+                Recorder::new(BodyOf::Request, store, crate::TraceContext::started());
+            recorder.check_credentials(Some(content_type));
+            recorder.push(field.repeat(FIELDS).as_bytes());
+            let written = replaced.repeat(FIELDS);
+            let enclosing = crate::budget::rebase_peak();
+            let before = crate::budget::live_bytes();
+            let (names, unchecked) = recorder.replace_credentials();
+            let peak = crate::budget::peak_bytes() - before;
+            crate::budget::publish_peak(enclosing);
+            assert_eq!(names, ["token"]);
+            assert!(!unchecked);
+            assert!(recorder.held == written.as_bytes(), "{content_type}");
+            let bound = isize::try_from(written.len() + 1024).unwrap();
+            assert!(peak <= bound, "{content_type}: {peak} bytes, past {bound}");
+        }
     }
 
     /// A body up to [`BODY_INLINE`] stays in its `request` line. A longer one is written as `body`

@@ -14225,10 +14225,28 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/spool.rs",
+      "path": "the credential fields of a recorded body are replaced in the size of the body, after the request",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/spool.rs::a_body_of_credential_fields_is_replaced_in_its_own_size"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/spool.rs",
       "path": "the recorded line of a failed request has only the start of a long message",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-runtime/src/spool.rs::a_recorded_exception_has_the_start_of_a_long_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/spool/credentials.rs",
+      "path": "the scan of a recorded multipart body compares a boundary of a bounded length",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/spool/credentials.rs::a_boundary_past_the_longest_valid_one_is_not_scanned_for"
       ]
     },
     {
