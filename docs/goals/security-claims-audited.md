@@ -2370,13 +2370,6 @@ From the session of the three copies of `nvs-stdlib`:
   - `a_worker_leaves_a_server_whose_certificate_is_no_longer_trusted` was red without the check and is green on Windows. The changed
     test of `worker/snapshot.rs` is green too, and so is clippy. Not run: the other tests of `worker.rs`, and any live database. None is known to be red.
   - The test changes the content of a `tls_ca_file` for PostgreSQL. A change of `[tls.client] roots` raises the same number, and no test covers it for the worker.
-
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
 - **The reply of an FTP server has a bound on its lines now**, 4,096 (9a2a3f7b79). It was a hole: empty lines counted as nothing. The entry has a vector, 8.2, and the row is `guarded`.
   - The two new tests, `a_reply_line_past_its_bound_is_an_error`, `a_long_reply_is_cut_in_a_message` and `every_saved_fuzz_input_passes_its_targets_check` ran by name and are green. The first new test was red before the check. Clippy is green. Not run: the other tests of `file_transfer`. The fake server's `greeting` is its whole greeting now, with the `220`.
   - The search for the cause is done, by one `Explore` and by text. It named two more sites, and neither is a hole. `recorded_headers` (`crates/nvs-server/src/spooled.rs:265`) has at most one entry per header line of a response, and `crates/nvs-cli/src/cache.rs:1184` lists the operator's own cache folder. It looked 25 lines past a loop's head in `nvs-stdlib`, `nvs-server`, `nvs-db` and `nvs-ssh`, and 8 lines in the other crates.
@@ -2390,6 +2383,22 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   - Run by name and green after the fix: that test, `changed_anchors_judge_the_next_outbound_connection`, the test of `tls_floor.rs`, `pool::tests` of `nvs-runtime`, three tests of `tls.rs` and four of `http/transport.rs`. Clippy is green. Not run: the other tests of the changed crates, `pool_reuse.rs`, `db_stream.rs` and the live database tests. None is known to be red. A test that writes a pool key as a literal text would be.
   - The search for the cause is done. By a text search, each pool gets its key from `Ticket`, which has the number. `Core\Imap` has no pool, and `queue/bell.rs` has no connection.
 - **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **`crates/nvs-render` is read for work and copies that grow with the input.** One bug was found and fixed: the HTML of a dump built each array key as a
+  whole quoted text with no ask. One key of 768 KiB went 6 MB past the limit. `[debug] inline` is off in production, so the entry has no vector.
+  - `a_long_key_in_an_inline_dump_stops_at_the_memory_limit` was red before and is green, and so is `an_inline_dump_stops_at_the_memory_limit`. Clippy is green. Not run: the other tests of
+    `nvs-render` and `debug.rs`. None is known to be red.
+  - By reading, the rest of the crate is linear, or `Caps` bounds it, and `crates/nvs-runtime/src/record.rs` asks before each text and list. Nobody doubted it.
+  - One `Explore` searched for the cause, a `format!` of a whole text with no ask, mostly by text. The session read two of its hits, and neither is a hole: `LONGEST_PATH` (4,096 bytes) bounds the
+    paths of `file_transfer/`, and the lease keys of `cache.rs` are the operator's. Its lists were cut, so most of `db/`, `ldap/`, `imap/`, `mail/`, `markdown/` and `json/` was not searched.
+    Not opened by the session: `nvs_trace_push` (`crates/nvs-runtime/src/throwable.rs:1685`), and the `Host` header that `crates/nvs-server/src/serve.rs:948` escapes, which the size of the head bounds.
+- **The lexer and `string_lit.rs` of `nvs-syntax` are read outside their tests, except most of `lex_operator`.** One place is quadratic, and it is the first item of `### Next`. The rest is linear by reading, and nobody doubted it.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2408,9 +2417,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** `crates/nvs-render`, which no session read for work that grows faster than its input. Start at `render_nodes_within` of its `plain` and `html` modules, which `crates/nvs-stdlib/src/debug.rs:868` calls. Then the rows of `nvs-server` and `nvs-syntax`, whose items are further down.
+**Take first:** the label of a heredoc, `crates/nvs-syntax/src/lexer.rs:1557`. Then the parser of `nvs-syntax`, from `crates/nvs-syntax/src/parser/mod.rs:350` on, and the row of `nvs-server`, whose items are further down.
 
-- [x] **The lines of one FTP reply have no bound.** Fixed, as `### State` says.
+- [ ] **Each segment of a heredoc copies its label.** `lex_quoted_body` clones the `String` of `Mode::Heredoc` (`crates/nvs-syntax/src/lexer.rs:78`) once per segment, and each mark of the parser clones it too.
+  So a long label and many `$a` cost their product. `Core\Ast::parse` reads a program's text this way. By reading, it asks the deadline every 1,024 tokens (`TOKENS_PER_POLL`), so `cpu_time` ends it, and it is a bug and no hole. Not run.
+  - The fix: keep the label as its start and end in the source, and read it from `self.text`, which borrows nothing from the lexer. It copies nothing then.
+- [ ] **The parser of `nvs-syntax`, from `crates/nvs-syntax/src/parser/mod.rs:350` on.** Only the names of its fields were seen. Look for a trial that is undone inside another trial, because each one reads its tokens again.
+
+- [x] **The lines of one FTP reply have no bound.** Fixed, as § *The record for the full gate* says.
 
 - [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as § *The record for the full gate* says. By an earlier
   report, the exporters and the debug forwarder keep no TLS connection, and the fleet lease uses the Redis connection that is fixed.
@@ -2764,7 +2778,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
   - A chain in parentheses nests the tree up to about 700 levels deep, and the compiler has no stack of its own for it. The accepted ones overflowed 1 MiB on a debug build. A server compiles on a pool thread with no written stack size (`crates/nvs-host/src/blocking.rs:368`).
   - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
-  - Not read: the lexer, `crates/nvs-ir`, `crates/nvs-codegen`, the `match` checks past one enum, and constants that name each other (`crates/nvs-types/src/defaults.rs:697`).
+  - Not read: `crates/nvs-ir`, `crates/nvs-codegen`, the `match` checks past one enum, and constants that name each other (`crates/nvs-types/src/defaults.rs:697`).
 - [ ] **The row "a panic, an index or a recursion on input of a request ends that request alone"** (`crates/nvs-server/src/serve.rs:3756` is one entry). One reader reported. Nothing was run, and a second reader has not doubted it.
   - A panic is caught under each helper (`crates/nvs-runtime/src/abi.rs:1043`, `:1215`), at the root of each coroutine (`abi.rs:1899`, `crates/nvs-host/src/scheduler.rs:1106`), in a placed job (`crates/nvs-host/src/worker.rs:1413`) and in the blocking pool (`crates/nvs-host/src/blocking.rs:878`). A connection is a coroutine of its own, so a panic there ends that connection.
   - Not settled: what a panic in the scheduler outside a task does to its core. By reading, it ends the thread. An accept loop starts again after a panic.
