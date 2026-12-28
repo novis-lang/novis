@@ -3941,12 +3941,10 @@ fn described(
     if let Some((_, host)) = hosts.into_iter().next_back() {
         spec.set_host(host);
     }
-    spec.set_headers(
-        headers
-            .into_iter()
-            .map(|(name, value)| (name, value.into_bytes()))
-            .collect(),
-    );
+    let mut headers: Vec<(String, Vec<u8>)> = headers
+        .into_iter()
+        .map(|(name, value)| (name, value.into_bytes()))
+        .collect();
     spec.set_cookies(cookies_of(&args[6])?);
     spec.set_peer(client_ip_of(&args[7])?, scheme_of(&args[8])?);
     // A body is described only where one was written: a request carrying no
@@ -3957,11 +3955,13 @@ fn described(
         crate::http::spec_body_of(ctx, args, &REQUEST_BODY_SLOTS, "Core\\Test::request")?
     {
         if let Some(content_type) = content_type {
-            spec.push_header("content-type", content_type.as_bytes());
+            // Moved, because its one copy is the one that was asked for.
+            headers.push(("content-type".to_owned(), content_type.into_bytes()));
         }
         spec.set_body(body)
             .map_err(|refusal| Fault::thrown(format!("Core\\Test::request(): {refusal}")))?;
     }
+    spec.set_headers(headers);
     // The door the request is to have come through, and the root for a bag
     // naming none. Unreachable as anything but text — the option declares
     // `string` and defaults to `""`, so `E0401` refuses the rest a phase
@@ -10171,6 +10171,8 @@ mod tests {
         lines.set(nvs_runtime::NvsStr::new(b"set-cookie"), list);
         let lines = Value::array(lines);
         let long = Value::text(&format!("/{}", "é".repeat(4 << 20)));
+        // Two copies of 1 MiB fill a limit of 2 MiB exactly, and 1.5 MiB shows the second one.
+        let media = Value::text(&"m".repeat(3 << 19));
         let empty = Value::array(nvs_runtime::NvsArray::new());
         let root = Value::text("/");
         let shop = Value::text("/shop");
@@ -10186,6 +10188,10 @@ mod tests {
             args[5] = empty;
             args[6] = empty;
             args[9] = Value::unset();
+            // A media type is read only beside a body.
+            if slot == REQUEST_BODY_SLOTS.content_type {
+                args[REQUEST_BODY_SLOTS.body] = root;
+            }
             args[slot] = held;
             most_past_the_limit_in(|ctx| {
                 nvs_runtime::inproc::scoped(&Silent, || {
@@ -10233,6 +10239,7 @@ mod tests {
             ("few captures", request(5, few)),
             ("few cookies", request(6, few_named)),
             ("a form", request(10, few_named)),
+            ("a media type", request(11, media)),
             ("a multipart form", request(12, few_named)),
             ("a reply's headers", http(map, null, url)),
             ("a reply's lines of one header", http(lines, null, url)),
@@ -10248,7 +10255,7 @@ mod tests {
         .filter(|(_, most)| *most >= 256 << 10)
         .collect();
         for value in [
-            map, short, few, few_named, lines, long, empty, root, shop, url,
+            map, short, few, few_named, lines, long, media, empty, root, shop, url,
         ] {
             dropped(value);
         }
