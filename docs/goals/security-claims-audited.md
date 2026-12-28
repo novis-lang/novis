@@ -2640,14 +2640,13 @@ Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No d
 
 **The website's texts:**
 
-- **Every finding of the rereading is settled (85b33851c2).** Five writing subagents checked each one in the code. The session read each diff, and checked the claims about the queue, the limits, `PATH` and the closed folders itself. `cargo build`, clippy over the whole tree, `cargo fmt`, `bun nv render`, `bun nv render --website` and `bun nv site --check changes` are green. No test ran.
-  - The tests that compare the text of a card did not run. A search for some of the old sentences found no test that has one. One comment changed in `docs/examples/core/Queue/jobs/02-why-the-dead-jobs-failed.nvs`, with the same number of lines.
-  - These abouts have more than 200 words, as before: `Arr/shapeAs`, `Request/formFieldsAs`, `Request/queryParametersAs`, `Jwt/verify`, `Test/tlsSession`, `Http/allowUrl`, `FileTransfer-Connection/readBytes`, `the-command-table`, `grants` and `extension-grants`. `config/cache-shared` has 358. The goal proofs of the close may name them.
-  - `bun nv prose` names old lines: the examples sentences of `Test/answerMail`, `assertCompletes`, `logs` and `sentMail`, and the configuration block at the top of `docs/examples/config/session/01-where-a-session-is-kept.nvs`. Give it no `.json` file: such a run did not end within minutes.
-- **The disk was swept.** `target/miri`, the old folders of `target/test-scratch` and the older incremental caches are gone. The next build of the test binaries and of `target/covws` is slower for it.
+- **The newcomer review of the 122 texts is done (f97029288d).** Nine readers read them, and eight writing subagents fixed the real findings from the code. 119 texts are stamped. Clippy over the whole tree, `cargo fmt`, both renders and `bun nv site --check changes` are green. No test ran.
+  - The session checked these claims in the code itself: the retries, `idle` and the connect time of the HTTP client, a stopped queue worker, a cancelled job, and the write right of one account on Windows. The rest rests on the writers' reports.
+  - All 75 abouts over 200 words are cut, so the goal proofs name none for its length. The cuts and the shared card texts changed 97 more texts, which have no review yet.
+  - `bun nv proofs --gate --goal security-claims-audited` names the missing reviews and 75 stale perf proofs, and nothing else.
+  - These may be red: `crates/nvs-cli/tests/agent.rs`, which compares sentences of the `[capabilities]` card, and any test that quotes a card. The writers searched for the main sentences and found none.
 - **A second `Core\Test::answerHttp` or `answerSocket` with the same full URL replaces the first one now** (`selected`, `crates/nvs-runtime/src/ctx/answers.rs`). Before, the first reply stayed, against the comment of the function. The new test `a_later_row_for_one_exact_url_replaces_the_earlier_one` is green by name. It was not shown red, and no other test ran. A test that answers one URL twice and expects the first reply may be red. The changelog has an entry for it. `bun nv site --check changes` is green after the last edit of an entry. Give `bun nv prose` no `.json` file: a run with `changes.json` and `core.json` did not end within minutes and was stopped.
 - **All 294 stale features and all 38 pages were reread by nine readers**, each against what its tests and examples changed since its stamp. `bun nv site --check stale` has 589 lines now, and nothing of it is stamped. A feature with no finding has a text that its reader found right. Nobody doubted the readers.
-- **The changelog is settled.** `--check changes` is green after the last edit of it.
   - The markers of `Core\IO::readText`, `Core\Storage::put`, `Core\Db\Schema::applySafe`, `applyIncludingRisky`, `Core\Ldap\Connection::searchChanges`, `Core\Session::setLongLived`, `setShortLived` and `Core\Random\Seeded::*` are on tests of the shared function below them, and not of a call of the member. That was judged by reading.
 - All tests of `crates/nvs-cli/tests/agent.rs` were green before the last cards changed, and did not run again. Not run: the other tests that compare the text of a card, and any changed example or attack. Only comments changed in those, and some gained a line, so an `.out` file with a line number may be red. Not compiled after its change: `extensions/spreadsheet/tests/format.rs`. The TypeScript tests of the editor extension did not run. `extensions/pdf/nvs/Document.nvs` has new doc comments, so a built copy of the PDF extension may be stale.
 
@@ -2655,15 +2654,26 @@ Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No d
 
 Stage 10, the gate stage. The order matters: the reviews come before the page stamps, and both before the gate.
 
-- [ ] **Review the changed texts and stamp them.** Start at `tools/nv/cmd/site.ts:2643`. `bun nv site --review` lists 122 texts. 28 of them were read by a newcomer before, and an open item changed most of those once more.
-  - Send seven batches of at most 20 keys to `reader` subagents, all in one call. Each runs `bun nv site --review --brief <key>...` itself, with `MSYS2_ARG_CONV_EXCL='*'` for a `help:` key, and answers from that output alone.
-  - Ask each reader for its findings and for one line per text on what the feature does, so the answers stay short.
-  - Fix what is real. Then build, run `bun nv render`, build again and run `bun nv render --website`, because the binary contains the rendered chapters of the language. Then `--review --stamp <key>...`.
+- [ ] **Review the 100 texts that the cuts changed, and stamp them.** Start at `tools/nv/cmd/site.ts:2643`. `bun nv site --review` lists them.
+  - Write each batch's brief to a file under `.agent-tmp/`, all at once in one call, and give each `reader` its file. A brief is larger than a shell's output. Five batches of 20 keys, with `MSYS2_ARG_CONV_EXCL='*'`.
+  - Three texts are written from scratch and need the most care: `help:tools:config/trust`, `help:tools:editor/the-vs-code-extension` and `docs/examples/config/log-handler/about.md`.
+  - Ask each reader for wrong, contradictory or unreadable sentences alone. Keep each `about.md` at 200 words or fewer. A new round of cuts makes a new round of reviews, so change only what is really wrong.
+  - Then build, `bun nv render`, build, `bun nv render --website`, and `--review --stamp <key>...`.
+- [ ] **Measure the 75 stale perf proofs.** Start at `docs/agent/commands.md:642`. `bun nv proofs --gate --goal security-claims-audited --limit 0` names them. 72 are of the chapters `docs/reference/lang/`, which a
+  render wrote again, and three are of `packages/rest/src/`. Do it after the last render, with `bun nv proofs --record-perf` over those features, and with nothing else running, because it measures time.
 - [ ] **The page stamps.** Start at `tools/nv/cmd/site.ts:521`. Every stale text and page was read, so after the two items above `bun nv site --stamp <key>...` takes them all, with no new reading. Then the questions: `bun nv site --check questions`. `stale`, `changes`, `review`, `questions` and `prose` must be green after it. Give `bun nv prose` the paths, and no `.json` file.
 - [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit of this session or later, so it needs a push. The newest run is still 52278288750 on `fe0556b4b9`. Compare its red jobs with `### State`. If none exists, go on, and the gate names the item as open.
 - [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. The record for the full gate is read up to the first session of stage 8, and names nothing that must be fixed before the run. Only if verify is red, fix every failure in one pass and run it once more. A build of all test binaries needs `-j 8` with about 9 GB free. `E:` had 44 GB free at the end of the last session. Other projects build on that drive too, so run `bun nv disk` first.
 
 ### Backlog
+From the writers of the newcomer review, read in the code and not run:
+
+- Scheduled runs and queued jobs seem to get no `[[app]] origin`, so `Core\Router::urlAbsolute` would throw there. `set_origin` is called at `crates/nvs-cli/src/main.rs:3346`, `shared.rs:183` and
+  `crates/nvs-host/src/isolate.rs:955` alone. The isolate of the schedule (`crates/nvs-cli/src/serve.rs`, about line 2662) and `worker.rs:1853` call no `at_origin`.
+- The cards of `Core\Request::formField` and `formFields` do not list the `RuntimeError` for a body over `[limits] request_body`.
+- `nvs.lsp.enable` and `nvs.taint.mark` in `editors/vscode/package.json` do not say that secrets stay visible without a server, or that `sink` does the same as `declaration`.
+- *Network grants* in `docs/reference/tools/20-config.md` and *nvs lsp-test* in `40-editor.md` have the dense old voice. So have the labels that `docs/examples/config/log-handler/01-*.nvs` prints.
+
 From the rereading of the texts, by the writing subagents, read in the code and not run. None is a hole:
 
 - `nvs meta` prints `bytes` as the result of `Core\Crypto\PublicKey::write`, although the type is `tainted bytes`. The signature comes from `return_ty` (`crates/nvs-cli/src/meta.rs:547`), so
