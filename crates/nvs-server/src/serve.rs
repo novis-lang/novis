@@ -13242,6 +13242,78 @@ pub(crate) mod tests {
         );
     }
 
+    /// A client that pipelines requests answered with no isolate gives the core
+    /// back between them (`rule:concurrency/one-future-per-connection`). One
+    /// `GET`, many preflights and one more `GET` all wait in the socket. The
+    /// first `GET` starts a task on this core, and that task has run before the
+    /// last one is answered.
+    #[test]
+    fn a_client_that_pipelines_preflights_gives_the_core_to_a_waiting_task() {
+        // More than `hyper` answers in the four polls a drive makes in a row,
+        // and few enough that the socket's buffer takes them all.
+        const PREFLIGHTS: usize = 200;
+        let listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+
+        let (all_sent, sent) = crossbeam_channel::unbounded::<()>();
+        let client = std::thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            let preflight = "OPTIONS / HTTP/1.1\r\nHost: a\r\nOrigin: https://b.example\r\n\
+                             Access-Control-Request-Method: POST\r\n\r\n";
+            let all = format!(
+                "GET /first HTTP/1.1\r\nHost: a\r\n\r\n{}\
+                 GET /last HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+                preflight.repeat(PREFLIGHTS)
+            );
+            let mut answer = String::new();
+            let read = socket
+                .set_read_timeout(Some(CLIENT_PATIENCE))
+                .and_then(|()| socket.write_all(all.as_bytes()))
+                .and_then(|()| {
+                    drop(all_sent);
+                    socket.read_to_string(&mut answer)
+                });
+            if let Err(error) = read {
+                answer.push_str(&format!("\nthe client failed: {error}"));
+            }
+            answer
+        });
+
+        let ran = Rc::new(Cell::new(false));
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let handler = Rc::new({
+            let (ran, seen) = (Rc::clone(&ran), Rc::clone(&seen));
+            move |request: Request<Incoming>, _origin: Origin, _: &Record| {
+                seen.borrow_mut().push(ran.get());
+                if request.uri().path() == "/first" {
+                    // Ends when the client drops its sender: every byte is sent.
+                    let _ = sent.recv_timeout(CLIENT_PATIENCE);
+                    let beside = Rc::clone(&ran);
+                    spawn_child(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+                        beside.set(true);
+                    })
+                    .expect("the handler runs on a task");
+                }
+                Reply::status(StatusCode::OK)
+            }
+        });
+
+        let answer = served_by(listener, &handler, client);
+        assert_eq!(
+            *seen.borrow(),
+            [false, true],
+            "the pipelined preflights kept the core from the task beside them"
+        );
+        assert_eq!(
+            answer.matches("HTTP/1.1 403 Forbidden").count(),
+            PREFLIGHTS,
+            "a preflight got no answer: {answer}"
+        );
+    }
+
     /// `rule:http-server/cors-is-closed-until-origins-are-named`'s granting half over the wire: a named origin's preflight is
     /// answered `204` with what the block configures, and **no program is asked**
     /// for that answer either.

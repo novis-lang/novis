@@ -9,6 +9,12 @@ the request context, the arena, a non-atomic refcount — stays exactly as sound
 seam existed. And a pending poll suspends the **task** and not the thread: the core goes back to its
 run queue and serves its other connections.
 
+**A drive that keeps waking itself gives the core up at its fourth poll in a row.** The HTTP library
+ends a poll after 16 rounds and wakes itself where bytes are still there. A client that pipelines
+requests answered without an isolate would otherwise keep the core for as long as it sends. The turn
+goes behind every ready task and behind the readiness the reactor collects next. Three polls in a row
+stay free, because ordinary work wakes a drive once or twice.
+
 The risk this closes is not that a poll loop is hard to write. It is that a poll loop grown carelessly
 becomes an executor — a ready queue, a spawn, work stealing — and then there are two schedulers on
 one core, each with its own idea of which stack may touch an arena.
@@ -20,7 +26,8 @@ implementation instead.
 - **Memory:** per connection, one shared flag and wake slot, one waker, at most one outstanding wake
   permission, and the future itself on the coroutine's own stack. That is O(in-flight), and nothing
   is allocated per poll or per park.
-- **Latency:** a park costs what every other park in the host costs. The one charge over a
+- **Latency:** a pipelining client pays one wake of its core's own poll per four polls that never
+  parked. A park costs what every other park in the host costs. The one charge over a
   hand-written state machine is the poke delivered when the last permission is given up, once per
   drive and not once per wait.
 

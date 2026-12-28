@@ -4,7 +4,8 @@ its own socket.
 
 The Prometheus scrape endpoint is served by this server's own accept loop, on the listener
 `[metrics] listen` names — one more listening socket driven by the same loop as every other, never a
-second HTTP server. A push goes out over `nvs-host`'s parking stream and the one TLS client this
+second HTTP server. Each connection there gets one scrape and is closed, because the loop answers one
+connection at a time and a client could otherwise keep the others out. A push goes out over `nvs-host`'s parking stream and the one TLS client this
 workspace has, under `Core\Http\Client`'s own bounds.
 
 Both wire formats are therefore written here, against their specifications, and what a crate may

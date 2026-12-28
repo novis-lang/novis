@@ -2,6 +2,22 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "A client that sends many requests without waiting for the answers no longer blocks the other clients of the same server core. Before, a client that sent CORS preflight requests this way could keep a core busy for as long as it sent. The same is fixed for clients that open connections without a pause."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "directive:metrics"
+      ],
+      "text": "The address in `[metrics] listen` now answers one request per connection and then closes the connection. Before, one client that kept its connection open could block every other metrics collector."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "lang:types/callable-classes-object-shapes"
       ],

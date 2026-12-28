@@ -104,8 +104,22 @@ use std::time::Instant;
 use crate::reactor::{self, RemoteWake};
 use crate::scheduler::{PastWallTime, Waiting, current_task, suspend_current, suspensions};
 
+/// How many polls in a row that end with the drive's own wake [`block_on`]
+/// makes before it gives the core up for a turn.
+///
+/// `hyper` ends a poll after 16 rounds and wakes itself where bytes are still
+/// waiting. So without this bound a client whose socket never runs dry would
+/// keep the core. Three such polls stay free, because ordinary work wakes a
+/// drive once or twice.
+const OWN_WAKES: u32 = 4;
+
 /// Drives `future` to completion on this task, giving the core back whenever it
 /// answers `Pending`.
+///
+/// A poll that ends with the drive already woken is followed by the next one at
+/// once, and after [`OWN_WAKES`] of them in a row the task gives the core up for
+/// one turn, as [`block_on_yielding`] does after each. **What it costs:** one
+/// counter on the stack, and one wake of the core's own poll per such turn.
 ///
 /// `None` means the task was cancelled while the drive was parked, and it is
 /// the *rarer* of the two ways that ends: a stack standing on a
@@ -130,6 +144,8 @@ pub fn block_on<F: Future>(future: F) -> Option<F::Output> {
     let waker = Waker::from(Arc::clone(&signal));
     let mut cx = Context::from_waker(&waker);
     let mut future = pin!(future);
+    // Polls in a row that ended with this drive already woken.
+    let mut own_wakes = 0_u32;
     loop {
         // Cleared before the poll and re-read after it, never the other way
         // round: the commonest wake there is comes from inside `poll` itself,
@@ -142,13 +158,39 @@ pub fn block_on<F: Future>(future: F) -> Option<F::Output> {
         }
         // The module doc's *A park inside the poll may take the drive's wake*.
         if suspensions() != before {
+            own_wakes = 0;
             continue;
         }
-        if !signal.park() {
+        let going_on = if !signal.woken.load(Ordering::SeqCst) {
+            own_wakes = 0;
+            signal.park()
+        } else if own_wakes + 1 < OWN_WAKES {
+            own_wakes += 1;
+            true
+        } else {
+            own_wakes = 0;
+            signal.yield_turn()
+        };
+        if !going_on {
             signal.disarm();
             return None;
         }
     }
+}
+
+/// Gives the core up for one turn, behind every ready task and behind the
+/// readiness the core's reactor collects next. `false` is a cancellation.
+///
+/// It is for a loop that found its next work ready many times in a row. A plain
+/// `Waiting::Yielded` keeps the run queue filled, and the reactor is polled only
+/// once that queue is empty. Off a core it returns at once.
+///
+/// What it spends: one `RemoteWake`, issued and collected.
+pub(crate) fn yield_behind_readiness() -> bool {
+    let signal = Signal::here(Waiting::Parked);
+    let going_on = signal.yield_turn();
+    signal.disarm();
+    going_on
 }
 
 /// Drives `future` to its end on this task, for a future that wakes itself to
@@ -538,6 +580,55 @@ mod tests {
         assert_eq!(
             pokes, 0,
             "a drive's wake of itself wrote the wake descriptor"
+        );
+        assert_eq!(
+            with_current(|reactor| reactor.remote_waits()),
+            Some(0),
+            "the drive left a permission outstanding"
+        );
+    }
+
+    /// `rule:concurrency/one-future-per-connection`: a future that wakes itself
+    /// in every poll gives the core up after [`OWN_WAKES`] polls in a row, also
+    /// to a task whose wake the reactor collects. The task beside the drive
+    /// waits for such a wake, and the drive ends once that task ran.
+    #[test]
+    fn a_drive_that_always_wakes_itself_gives_the_core_to_a_waiting_task() {
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+
+        let ran = Rc::new(Cell::new(false));
+        let neighbour = Rc::clone(&ran);
+        let wake = Rc::new(std::cell::RefCell::new(None::<RemoteWake>));
+        let arranged = Rc::clone(&wake);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            let me = current_task().expect("the neighbour is a task");
+            *arranged.borrow_mut() = with_current(|reactor| reactor.remote_wake(me));
+            let _ = suspend_current(Waiting::Parked);
+            neighbour.set(true);
+        });
+        let polls = Rc::new(Cell::new(0_u32));
+        let counted = Rc::clone(&polls);
+        sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+            drop(wake.borrow_mut().take());
+            let answer = block_on(std::future::poll_fn(|cx| {
+                counted.set(counted.get() + 1);
+                // The bound ends the test where the core is never given up.
+                if ran.get() || counted.get() == 1_000 {
+                    return Poll::Ready(());
+                }
+                cx.waker().wake_by_ref();
+                Poll::Pending
+            }));
+            assert_eq!(answer, Some(()));
+        });
+
+        let report = run_until_idle(&mut sched).expect("the loop failed");
+        assert_eq!(report.finished, 2);
+        assert_eq!(
+            polls.get(),
+            OWN_WAKES + 1,
+            "the drive kept its core past its own wakes in a row"
         );
         assert_eq!(
             with_current(|reactor| reactor.remote_waits()),

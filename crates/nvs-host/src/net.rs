@@ -236,7 +236,8 @@ pub struct NvsStream<S: Source> {
     cut: Option<Arc<AtomicBool>>,
     /// How many reads and writes returned bytes since this stream last
     /// parked. At [`STREAK`] the next call checks its bound first
-    /// ([`Self::check_streak`]).
+    /// ([`Self::check_streak`]). On a listener it counts the connections that
+    /// [`NvsAcceptor::accept_or_woken`] returned.
     ///
     /// A peer that keeps bytes arriving never makes a read park, so no park
     /// bound and no deadline would ever be read. This count is where such a
@@ -836,13 +837,32 @@ impl<L: Accepting> NvsAcceptor<L> {
     /// syscall count is unchanged, since the accept that answers `WouldBlock`
     /// is the one this parked on.
     ///
+    /// Clients that keep connecting may keep the backlog filled, and then no
+    /// accept parks. So after [`STREAK`] connections with no park the task gives
+    /// the core up for one turn, behind the readiness the reactor collects, and
+    /// this returns `None` (`rule:http-server/time-is-bounded-inside-a-helper`).
+    ///
     /// # Errors
     ///
-    /// [`Self::accept`]'s, on the same terms.
+    /// [`Self::accept`]'s, on the same terms, and `ConnectionAborted` for a task
+    /// that was cancelled in that turn.
     pub fn accept_or_woken(&mut self) -> io::Result<Option<Accepted<L>>> {
+        if self.0.streak >= STREAK {
+            self.0.streak = 0;
+            if !crate::block_on::yield_behind_readiness() {
+                return Err(io::Error::new(
+                    io::ErrorKind::ConnectionAborted,
+                    "the task was cancelled",
+                ));
+            }
+            return Ok(None);
+        }
         loop {
             match self.0.inner.accept() {
-                Ok((stream, peer)) => return Ok(Some((NvsStream::new(stream), peer))),
+                Ok((stream, peer)) => {
+                    self.0.streak += 1;
+                    return Ok(Some((NvsStream::new(stream), peer)));
+                }
                 Err(err) if lost_in_the_backlog(&err) => {}
                 Err(err) if err.kind() == io::ErrorKind::WouldBlock => {
                     self.0.wait_until_ready(Interest::READABLE)?;
@@ -2708,6 +2728,53 @@ mod tests {
         let invalid = io::Error::from_raw_os_error(if cfg!(windows) { 10022 } else { 22 });
         assert_eq!(invalid.kind(), io::ErrorKind::InvalidInput);
         assert!(!lost_in_the_backlog(&invalid));
+    }
+
+    /// A backlog that never runs dry gives the core up: after [`STREAK`]
+    /// connections in a row, `accept_or_woken` returns `None` once, and a task
+    /// whose wake the reactor collects has run by then.
+    #[test]
+    fn a_backlog_that_never_runs_dry_gives_the_core_to_a_waiting_task() {
+        let mut sched = Scheduler::new();
+        let _installed = install(Reactor::new().expect("the OS refused a poll"));
+        let mut listener = NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+            .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let clients: Vec<_> = (0..=STREAK)
+            .map(|_| std::net::TcpStream::connect(addr).expect("loopback refused a connection"))
+            .collect();
+
+        let ran = Rc::new(Cell::new(false));
+        let neighbour = Rc::clone(&ran);
+        let wake = Rc::new(RefCell::new(None::<crate::reactor::RemoteWake>));
+        let arranged = Rc::clone(&wake);
+        sched.spawn(ctx(), TaskRoot::Request, move |_ctx| {
+            let me = current_task().expect("the neighbour is a task");
+            *arranged.borrow_mut() = with_current(|reactor| reactor.remote_wake(me));
+            let _ = suspend_current(Waiting::Parked);
+            neighbour.set(true);
+        });
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let into = Rc::clone(&seen);
+        sched.spawn(ctx(), TaskRoot::Request, move |_ctx| {
+            drop(wake.borrow_mut().take());
+            for _ in 0..=STREAK {
+                let accepted = listener.accept_or_woken().expect("the accept failed");
+                into.borrow_mut().push((accepted.is_some(), ran.get()));
+            }
+        });
+        run_until_idle(&mut sched).expect("the loop failed");
+
+        let mut want = vec![(true, false); usize::from(STREAK)];
+        want.push((false, true));
+        assert_eq!(
+            *seen.borrow(),
+            want,
+            "the accepts gave the core back at the wrong connection"
+        );
+        drop(clients);
     }
 
     /// The parking half: an accept with nothing to accept suspends, the reactor

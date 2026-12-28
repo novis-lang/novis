@@ -15,7 +15,9 @@ connection, and gives it back unused when the drive returns.
 so its loop reads the woken flag before it parks, and the flag is the whole wake. The permission
 stays in its slot, and the core's wake descriptor is not written. The test is the one a handle's own
 drop makes (`rule:concurrency/a-handle-given-up-by-its-task-wakes-nothing`): the current task is the
-one the handle names, and the current reactor is the one that issued it.
+one the handle names, and the current reactor is the one that issued it. The one exception is the
+fourth such poll in a row, where the drive fires its own permission to give the core up for a turn
+(`rule:concurrency/one-future-per-connection`).
 
 **Declined:**
 - **A fresh permission per park.** Each one is issued and collected once per readiness edge, which

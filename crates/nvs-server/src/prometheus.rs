@@ -149,11 +149,20 @@ where
 /// and the connection goes with it. The answer inside it is whatever `hyper`
 /// ended the connection on — a collector that went away, or one that sent
 /// something that is not HTTP.
+///
+/// **One connection carries one scrape.** The loop answers one connection at a
+/// time, so a client that kept its connection would keep every other collector
+/// out, and the drain is read only between two connections. It costs a
+/// collector one connection per scrape.
 fn answer_one(io: ConnectionIo) -> Option<hyper::Result<()>> {
     let service = service_fn(|request: Request<Incoming>| {
         std::future::ready(Ok::<_, Infallible>(answered(request.method())))
     });
-    nvs_host::block_on(http1::Builder::new().serve_connection(io, service))
+    nvs_host::block_on(
+        http1::Builder::new()
+            .keep_alive(false)
+            .serve_connection(io, service),
+    )
 }
 
 /// What one scrape is answered with.
@@ -411,14 +420,20 @@ fn number(value: f64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
+    use std::net::TcpStream;
+    use std::ops::ControlFlow;
     use std::sync::{Arc, Barrier};
     use std::thread;
     use std::time::Duration;
 
+    use nvs_config::server::Waits;
     use nvs_config::tree::Metrics;
     use nvs_config::{Config, Setting};
+    use nvs_runtime::{Ctx, OutputSink, TaskRoot};
 
     use crate::metrics::Registry;
+    use crate::serve::Draining;
 
     /// `rule:observability/a-registry-is-per-core-and-nothing-reads-it`'s merge
     /// and the format it is written in, as one answer: two cores that each
@@ -517,6 +532,64 @@ mod tests {
                 "a line was neither a header nor a sample: {line}"
             );
         }
+    }
+
+    /// One connection gets one scrape. The second of two pipelined requests has
+    /// no answer, and the first answer says `Connection: close`. So a client
+    /// cannot keep the loop for as long as it sends.
+    #[test]
+    fn a_scrape_connection_answers_one_request_and_closes() {
+        let mut listener =
+            nvs_host::NvsListener::bind("127.0.0.1:0".parse().expect("a literal address"))
+                .expect("the OS refused a port");
+        let addr = listener
+            .local_addr()
+            .expect("a bound listener had no address");
+        let client = thread::spawn(move || {
+            let mut socket = TcpStream::connect(addr).expect("the loopback refused a connection");
+            socket
+                .set_read_timeout(Some(Duration::from_secs(30)))
+                .expect("the socket refused a read timeout");
+            socket
+                .write_all(
+                    b"GET /metrics HTTP/1.1\r\nHost: a\r\n\r\n\
+                      GET /metrics HTTP/1.1\r\nHost: a\r\nConnection: close\r\n\r\n",
+                )
+                .expect("the write failed");
+            let mut answer = String::new();
+            socket
+                .read_to_string(&mut answer)
+                .expect("the response could not be read");
+            answer
+        });
+
+        let mut sched = nvs_host::Scheduler::new();
+        let _installed =
+            nvs_host::reactor::install(nvs_host::Reactor::new().expect("the OS refused a poll"));
+        sched.spawn(Ctx::new(OutputSink::Sink), TaskRoot::Request, move |_ctx| {
+            super::serve_scrapes_on_this_core(
+                &mut listener,
+                Waits::default(),
+                &Draining::detached(),
+                |_note| {},
+                || ControlFlow::Break(()),
+            )
+            .expect("the scrape loop failed");
+        });
+        nvs_host::run_until_idle(&mut sched).expect("the loop failed");
+
+        let answer = client.join().expect("the client thread panicked");
+        assert_eq!(
+            answer.matches("HTTP/1.1 200 OK\r\n").count(),
+            1,
+            "one connection got more than one scrape: {answer}"
+        );
+        assert!(
+            answer
+                .to_ascii_lowercase()
+                .contains("\r\nconnection: close\r\n"),
+            "the answer did not say that the connection closes: {answer}"
+        );
     }
 
     /// [`super::scrape_every_core`] reaches a core that is not the one
