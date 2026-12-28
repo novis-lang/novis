@@ -2625,17 +2625,17 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Every stage is done, and the last `DONE` was refused by the floor check `ci-check` alone. Its one red is the example `docs/reference/novis/Image-Image.md:13`, and the cause is a bug of `nvs`, not fixed yet.
-No decision is open, and no code changed in the last session.
+Every stage is done, and the last `DONE` was refused by the floor check `ci-check` alone. The bug behind its one red, the example
+`docs/reference/novis/Image-Image.md:13`, is fixed. `bun nv ci --check` and `bun nv reference` did not run since. No decision is open.
 
-- **A program that uses a built-in component may fail with `E0901` at each start, until its cache is cleared.** It happens where the store lost the program list (`NVSL`) and the manifest (`NVSM`) and still has the
-  lowered parts. The compile starts from stubs, needs their code, and lowers every file again (`Lowering::emit`, `crates/nvs-cli/src/back_end.rs:738`). In that second lowering the methods of the component are missing.
-  - Shown by a trace: the recovery (`take_pending_facts`, `crates/nvs-lsp/src/graph.rs:1444`) found the encoded facts of `main.nvs` alone. The four `Novis\Image\Codec:*.nvs` files had no pending facts and no kept output.
-    So `lower_part` (`crates/nvs-ir/src/lower/mod.rs:1702`) skipped each of their methods with no error, because `shared_method_label` gave `None`. A program with a `require` recovers.
-  - Not known: why the four files have neither. They may have been checked again and freed by `forget_kept_records`, or never seeded. The table may then lack their facts because nobody wanted them.
-  - The five entries of the example that the real cache lacked fit an eviction, since the cache had 232 MB of its 256 MB. That is a guess.
-  - The reproduction is `bun .agent-tmp/img/one.ts`, about 5 seconds: `plain` ends with 0 and `image` with `E0901`. `repro.ts` beside it deletes other kinds of entries. Both use `target/debug/nvs.exe`.
-  - A rebuilt `nvs` has another cache environment, so `ci-check` may be green now with the bug still there.
+- **A program that uses a component starts again where the store lost its list and its manifest.** `Looked::take` (`crates/nvs-cli/src/main.rs:1440`) settles the session between the check and
+  the lowering. It keeps files by canonical path, and a component's file has none, so `Graph::settled` freed its encoded facts. The settle now leaves them in `freed_facts` (`crates/nvs-lsp/src/graph.rs`) for
+  `take_pending_facts`, until the next check. The outputs are not kept, because the id of a file with no path holds for one source map alone, and a later file of a server may take it.
+  - It costs the encoded facts of those files in memory until the next check.
+  - `a_program_that_uses_a_component_runs_after_the_store_lost_its_list` covers `nvs run` and `nvs test`. The test of the extension's source covers an `[[extension]]`. Both are green, and so are the build and clippy. The program of the
+    example failed before the fix and runs after it.
+  - `nvs check` and a server start recover through the same `take_pending_facts`. That is by reading, and no test runs either with a lost list.
+  - `lower_part` still skips a method with no label. The code generator refuses a call of a missing function with `E0901`, so it fails closed there. Whether a method that is only called through its class's table is refused too was not checked.
 - **The nightly's jobs were not looked at again.** The run 52278288750 is 96 commits behind `main`, and no later run exists.
 - **The 24 attacks are green in the proof runner, and `floor-debt` has not run since.** `Core/Process/run/01` was still red there, because `start_size` counts 512 bytes per argument. It passes
   20,000 arguments of 200 bytes now. The fourth full gate is green, with `verify --doc`, `ci --check` and `close`. Its texts are reviewed and stamped.
@@ -2649,18 +2649,20 @@ No decision is open, and no code changed in the last session.
 
 ### Next
 
-- [ ] **Fix the lost facts of a component's files, then claim `DONE` again.** Start at `crates/nvs-lsp/src/graph.rs:807`, `Graph::check_wanting`, and `crates/nvs-types/src/partial.rs:428`, `keep_walked`. Find whether the four
-  files are checked again in the second start, and whether the caller drops the facts that `keep_walked` returns. Until the fix, only the example `Image-Image` is expected to be red.
-  - The cause is found, with `one.ts` as the check.
-  - The second lowering has the facts of every file. Judge also whether `lower_part` should fail where a method has no label, so a lost fact is never a missing method.
-  - A test in `crates/nvs-cli/tests/warm_start.rs`, beside `a_program_that_uses_a_component_written_in_novis_takes_its_manifest` (line 523), deletes `NVSL` and `NVSM` and expects the same output. The kind is at byte 78 of an entry (`magic`, `tests/compile_cache.rs:90`).
-  - The same cause is searched for in `nvs test`, `nvs check` and a server start, and with an `[[extension]]` that has Novis source.
-  - `bun nv reference --only Image-Image` and `bun nv ci --check` are green, and `.agent-tmp/img` is deleted.
+- [ ] **Run the checks that the fix needs, then claim `DONE` again.** Start at `docs/reference/novis/Image-Image.md:13`. No test is expected to be red.
+  - `bun nv reference --only Image-Image` and `bun nv ci --check` are green.
+  - `bun nv close --goal security-claims-audited` and `bun nv site --check stale`, `changes` and `review` are green. The fix has no entry in `website/src/data/changes.json`, because `site --check changes` refuses one for a feature whose own behaviour did not move.
 - [ ] **If `floor-debt` refuses this `DONE` too, fix what it names.** Start at `docs/goals/README.md:10`. Run each red feature with `bun nv proofs --run --id '<feature>' --show`. No atom is expected to be red.
 - [ ] **Read the first nightly after the push.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`. Expect no red of 52278288750 to come back. If one does, look first at the Miri inputs of
   `callable.rs`, `floor.rs`, `helpers.rs`, `json.rs` and `uri.rs`, and at the job `asan`. Then delete `.agent-tmp/ci`.
 
 ### Backlog
+From the fix of the lost facts, read in the code and not run:
+
+- `Graph::settled` moves to a rebuilt type table first (`move_to_next`, `crates/nvs-lsp/src/graph.rs`), and that drops the encoded facts of every file. A server's compile that settles there and then has to lower every file
+  again would lack them, as in the fixed bug. It needs a type table that doubled, parts from the store and a lost list at once. A move that waits for the next check would close it.
+- The language server settles by the index's files, which have no component's file, so it checks those files again after each settle. It costs time alone.
+
 From the comparison of the pages with their questions: six questions have no answer that a reader found. Two are on `E0810`, one is on `E0658`, and the others are on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
 
 From the writers of the newcomer review, read in the code and not run:
