@@ -80,6 +80,8 @@
 //! weak pointer, so a parent never keeps a joined drain alive.
 
 use parking_lot::{Mutex, MutexGuard};
+use rustc_hash::FxHashMap;
+use std::hash::{Hash, Hasher};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, OnceLock, Weak};
 
@@ -99,7 +101,7 @@ impl State {
             follows: Vec::new(),
             parked: Mutex::new(Parked {
                 next: 0,
-                held: Vec::new(),
+                held: FxHashMap::default(),
             }),
         }
     }
@@ -113,9 +115,33 @@ impl State {
 /// different entry the moment one before it went away. The counter is never
 /// reused, which is what makes a stale ticket match nothing rather than the
 /// wrong registration.
+///
+/// A map, because a server registers one wake per open connection and a client
+/// decides how many of those there are: a connection that closes finds its own
+/// wake with one lookup and walks no other. A ticket is this module's own
+/// counter, so nothing outside chooses a key and the hash needs no seed.
 struct Parked {
     next: u64,
-    held: Vec<(u64, Box<dyn FnOnce() + Send>)>,
+    held: FxHashMap<Ticket, Box<dyn FnOnce() + Send>>,
+}
+
+/// The number one registration is held under.
+#[derive(Debug, Clone, Copy, Eq)]
+struct Ticket(u64);
+
+impl Hash for Ticket {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.hash(state);
+    }
+}
+
+impl PartialEq for Ticket {
+    /// Written out so that a test can count the comparisons.
+    fn eq(&self, other: &Self) -> bool {
+        #[cfg(test)]
+        tests::COMPARED.with(|compared| compared.set(compared.get() + 1));
+        self.0 == other.0
+    }
 }
 
 /// This process's own drain, allocated on the first ask and never again.
@@ -196,7 +222,7 @@ impl Drain {
         // scheduler's own code, and a task that resumes far enough to drop its
         // `DrainWake` would take this same lock.
         let owed = std::mem::take(&mut self.parked().held);
-        for (_, wake) in owed {
+        for wake in owed.into_values() {
             wake();
         }
     }
@@ -228,9 +254,9 @@ impl Drain {
             wake();
             return None;
         }
-        let ticket = parked.next;
+        let ticket = Ticket(parked.next);
         parked.next += 1;
-        parked.held.push((ticket, Box::new(wake)));
+        parked.held.insert(ticket, Box::new(wake));
         drop(parked);
         Some(DrainWake {
             drain: Arc::clone(&self.0),
@@ -238,15 +264,15 @@ impl Drain {
         })
     }
 
-    /// Makes room for `waits` more wakes in the list [`Self::wake_at_drain`]
+    /// Makes room for `waits` more wakes in the map [`Self::wake_at_drain`]
     /// adds to.
     ///
     /// A serving core calls it at its start for the waits it can park on this
-    /// drain. The list is shared by every core and keeps its room, so without
+    /// drain. The map is shared by every core and keeps its room, so without
     /// this it grows at each new peak of parked waits, and the resting live
     /// heap moves with the busiest moment the server had
     /// (`rule:programs/memory-comes-back-to-its-baseline`). **What it spends:**
-    /// 24 bytes per wait made room for.
+    /// 25 bytes per bucket, and up to 2.3 buckets per wait made room for.
     pub fn reserve(&self, waits: usize) {
         self.parked().held.reserve(waits);
     }
@@ -277,15 +303,16 @@ impl std::fmt::Debug for Drain {
 #[derive(Debug)]
 pub struct DrainWake {
     drain: Arc<State>,
-    ticket: u64,
+    ticket: Ticket,
 }
 
 impl Drop for DrainWake {
     fn drop(&mut self) {
-        let mut parked = self.drain.parked.lock();
         // Nothing to remove once the drain has fired: `begin` took the whole
-        // list, and this ticket is simply not in it.
-        parked.held.retain(|(ticket, _)| *ticket != self.ticket);
+        // map, and this ticket is simply not in it. The lock ends with this
+        // statement, so the wake is freed outside it.
+        let wake = self.drain.parked.lock().held.remove(&self.ticket);
+        drop(wake);
     }
 }
 
@@ -310,10 +337,16 @@ pub fn is_draining() -> bool {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
     use std::sync::Arc;
     use std::sync::atomic::{AtomicUsize, Ordering};
 
     use super::{Drain, is_draining};
+
+    thread_local! {
+        /// How many tickets this thread has compared.
+        pub(super) static COMPARED: Cell<usize> = const { Cell::new(0) };
+    }
 
     /// A counter a wake can be built over, so a test asserts how many times it
     /// fired rather than merely that it did.
@@ -438,6 +471,24 @@ mod tests {
             parked.load(Ordering::Relaxed),
             1,
             "dropping one registration took another one's wake with it"
+        );
+    }
+
+    /// A wait that ends finds its own wake, however many others are parked. A
+    /// server holds one per open connection, and a client opens and closes
+    /// those.
+    #[test]
+    fn a_registration_ends_without_a_walk_of_the_others() {
+        const PARKED: usize = 1_000;
+        let drain = Drain::detached();
+        let held: Vec<_> = (0..PARKED).map(|_| drain.wake_at_drain(|| ())).collect();
+        COMPARED.set(0);
+        drop(held);
+        assert!(drain.parked().held.is_empty(), "a wake stayed registered");
+        let compared = COMPARED.get();
+        assert!(
+            compared < 4 * PARKED,
+            "{PARKED} waits that ended compared {compared} tickets"
         );
     }
 

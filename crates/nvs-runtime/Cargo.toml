@@ -108,6 +108,9 @@ uuid.workspace = true
 # `serde_json`.
 serde.workspace = true
 serde_json.workspace = true
+# `src/drain.rs`'s wakes, keyed by a counter of its own, so the key needs no seed. No new crate
+# reaches the tree: `nvs-host` names it for its task maps.
+rustc-hash.workspace = true
 # Every lock outside the global allocator: one atomic word that never allocates, so a lock first
 # taken after a reading of the live heap at rest does not move it. `src/blocks.rs` and
 # `src/budget/registry.rs` run inside the allocator and keep `std`'s lock.

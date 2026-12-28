@@ -1172,7 +1172,7 @@ impl Generations {
     /// without this the first connection makes it, and each new peak of open
     /// connections grows it. The resting live heap then moves with which
     /// connection came first (`rule:programs/memory-comes-back-to-its-baseline`).
-    /// **What it spends:** about 1.5 KB per tree a connection still holds.
+    /// **What it spends:** about 3.2 KB per tree a connection still holds.
     fn fresh() -> Drain {
         let drain = Drain::detached();
         drain.reserve(nvs_host::scheduler::TASK_CAPACITY);

@@ -5550,6 +5550,7 @@ dependencies = [
  "nvs-repo",
  "parking_lot 0.12.5",
  "rand 0.10.4",
+ "rustc-hash",
  "serde",
  "serde_json",
  "subtle",
