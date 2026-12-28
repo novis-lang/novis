@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "directive:image.max_pixels"
+      ],
+      "text": "`Novis\\Image\\Image::open` now checks the size of each frame inside a WebP file against `[image] max_pixels`. Before, only the size of the whole image was checked. A small WebP file with a much larger frame could use a lot of memory of its request."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Novis\\Pdf\\Reader::open",
         "Novis\\Pdf\\Reader::attachments"
       ],

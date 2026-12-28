@@ -5,7 +5,9 @@ size. A decompression bomb is refused from what the file claims, never discovere
 memory. An animation's cost is the sum of its frames: width times height times the frame count the
 header states is held to the cap before any frame decodes, whether the plan decodes every frame or
 the first one. One cap bounds a request however many frames a file claims, where a cap per frame
-would let a thousand-frame file take a thousand frames.
+would let a thousand-frame file take a thousand frames. A lossy WebP frame also states its own size,
+and `image-webp` decodes it in full before it compares that size with the canvas, so each such frame
+is held to the cap by its own header too.
 
 It is a throw rather than a resource-limit fatal, because a rejected upload is an ordinary outcome
 the application answers with a status code. A call may pass its own cap **only to lower** it, the

@@ -219,22 +219,49 @@ fn gif_frames(data: &[u8]) -> u64 {
     frames.max(1)
 }
 
+/// The RIFF chunks of `data` from the offset `at` on, each as its name and its body. A body that
+/// the data cuts short is what there is of it.
+fn riff_chunks(data: &[u8], mut at: usize) -> impl Iterator<Item = (&[u8], &[u8])> {
+    std::iter::from_fn(move || {
+        let head = data.get(at..at.saturating_add(8))?;
+        let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
+        let start = at + 8;
+        let end = start.saturating_add(size);
+        at = end.saturating_add(size & 1);
+        Some((&head[..4], &data[start..end.min(data.len())]))
+    })
+}
+
 /// The number of `ANMF` chunks in a WebP, or `1` for a still image, read off the RIFF chunk
 /// headers alone.
 fn webp_frames(data: &[u8]) -> u64 {
-    let mut at = 12usize;
-    let mut frames = 0u64;
-    while let Some(head) = data.get(at..at.saturating_add(8)) {
-        if &head[..4] == b"ANMF" {
-            frames += 1;
-        }
-        let size = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as usize;
-        at = at
-            .saturating_add(8)
-            .saturating_add(size)
-            .saturating_add(size & 1);
-    }
-    frames.max(1)
+    let frames = riff_chunks(data, 12)
+        .filter(|(name, _)| *name == b"ANMF")
+        .count();
+    frames.max(1) as u64
+}
+
+/// The width and height of the largest lossy frame in a WebP, as each `VP8 ` chunk's own header
+/// states them, and `None` when it has none. The decoder decodes such a frame in full before it
+/// compares its size with the canvas. It compares a lossless frame's size first.
+pub(crate) fn webp_lossy_frame(data: &[u8]) -> Option<(u64, u64)> {
+    let size = |(name, body): (&[u8], &[u8])| {
+        let header = body.get(6..10).filter(|_| name == b"VP8 ")?;
+        let side = |at: usize| u64::from(u16::from_le_bytes([header[at], header[at + 1]]) & 0x3fff);
+        Some((side(0), side(2)))
+    };
+    riff_chunks(data, 12)
+        .filter_map(|(name, body)| {
+            if name == b"ANMF" {
+                // The frame's place, size, duration and flags are 16 bytes before its chunks.
+                riff_chunks(body, 16)
+                    .filter_map(size)
+                    .max_by_key(|(width, height)| width * height)
+            } else {
+                size((name, body))
+            }
+        })
+        .max_by_key(|(width, height)| width * height)
 }
 
 #[cfg(test)]

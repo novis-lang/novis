@@ -238,6 +238,11 @@ fn decode_with_image(
     let (width, height) = decoder.dimensions();
     let count = crate::info::frames(format, data);
     check(u64::from(width), u64::from(height), count, cap)?;
+    if format == Format::Webp
+        && let Some((width, height)) = crate::info::webp_lossy_frame(data)
+    {
+        check(width, height, 1, cap)?;
+    }
     let mut limits = Limits::no_limits();
     limits.max_alloc = Some(cap.saturating_mul(8));
     decoder.set_limits(limits.clone()).map_err(parse)?;
@@ -583,6 +588,50 @@ mod tests {
             )
         );
         assert!(decode(&png(10, 10), 100, true, true).is_ok());
+    }
+
+    /// The RIFF chunk `name` of `body`, padded to an even length.
+    fn chunk(name: &[u8; 4], body: &[u8]) -> Vec<u8> {
+        let mut out = name.to_vec();
+        out.extend(u32::try_from(body.len()).unwrap().to_le_bytes());
+        out.extend(body);
+        out.resize(out.len().next_multiple_of(2), 0);
+        out
+    }
+
+    /// A WebP of a few bytes with a canvas of 1 by 1 pixels, whose lossy frame states 16,383 by
+    /// 16,383. The frame is the image itself, or the one frame of an animation.
+    fn webp_with_a_larger_frame(animated: bool) -> Vec<u8> {
+        let mut frame = vec![0x10, 0x02, 0x00, 0x9d, 0x01, 0x2a, 0xff, 0x3f, 0xff, 0x3f];
+        frame.resize(64, 0);
+        let frame = chunk(b"VP8 ", &frame);
+        let mut header = [0; 10];
+        header[0] = if animated { 2 } else { 0 };
+        let mut body = b"WEBP".to_vec();
+        body.extend(chunk(b"VP8X", &header));
+        if animated {
+            body.extend(chunk(b"ANIM", &[0; 6]));
+            body.extend(chunk(b"ANMF", &[&[0; 16], frame.as_slice()].concat()));
+        } else {
+            body.extend(frame);
+        }
+        chunk(b"RIFF", &body)
+    }
+
+    #[test]
+    fn a_webp_frame_larger_than_its_canvas_is_held_to_the_cap() {
+        for animated in [false, true] {
+            let webp = webp_with_a_larger_frame(animated);
+            assert_eq!(
+                decode(&webp, DEFAULT_MAX_PIXELS, true, true).unwrap_err(),
+                Error::Runtime(
+                    "the image is 16383x16383, which is 268402689 pixels, \
+                     over the cap of 25165824 pixels"
+                        .to_string()
+                ),
+                "animated: {animated}"
+            );
+        }
     }
 
     #[test]
