@@ -14980,6 +14980,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/json/pieces.rs",
+      "path": "the text of an item larger than one piece is counted against the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/json/pieces.rs::an_item_larger_than_a_piece_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
       "path": "the attribute names of a repeated `<html>` or `<body>` tag are counted against the memory limit before they are copied",
       "state": "guarded",

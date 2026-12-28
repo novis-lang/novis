@@ -125,8 +125,9 @@ fn writer_at(ctx: &mut nvs_runtime::Ctx, key: u64) -> Result<&mut Writer, Fault>
 ///
 /// # Errors
 ///
-/// A `LogicError` for an item `Core\Json::encode` refuses, and whatever a
-/// hand-written `toJson` threw.
+/// A `LogicError` for an item `Core\Json::encode` refuses, whatever a
+/// hand-written `toJson` threw, and the memory limit's `FATAL` for the copy of
+/// the item's text.
 fn write_item(ctx: &mut nvs_runtime::Ctx, key: u64, item: OwnedValue) -> Result<(), Fault> {
     let written = rendered_chunks(ctx, item.get(), Profile::COMPACT, MEMBER, None, |why| {
         Fault::thrown_as(ThrownClass::Logic, format!("{MEMBER}(): {why}"))
@@ -134,9 +135,13 @@ fn write_item(ctx: &mut nvs_runtime::Ctx, key: u64, item: OwnedValue) -> Result<
     drop(item);
     // A breach of the memory limit is already recorded, and stops the request
     // at its next check, so the refused text is no bytes.
-    let chunks = written?.finish().unwrap_or_default();
+    let written = written?;
+    let size = written.len();
+    let chunks = written.finish().unwrap_or_default();
     let writer = writer_at(ctx, key)?;
     writer.compact();
+    // The text, and the `,` or the line break.
+    crate::regex::grow_bytes(&mut writer.pending, size.saturating_add(1), MEMBER)?;
     if writer.wrote_any && !writer.lines {
         writer.pending.push(b',');
     }
@@ -317,6 +322,35 @@ mod tests {
         let receiver = pieces.obj_ptr().expect("the walk is an object");
         let held = crate::instance::slot(receiver, super::PIECE_AT);
         Ok(Some(held.as_bytes().expect("a piece is bytes").to_vec()))
+    }
+
+    /// The text of an item is copied into the pending buffer, and the copy asks
+    /// the memory limit.
+    // covers: Core\Json::encodeEach
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
+    fn an_item_larger_than_a_piece_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        /// What a walk allocates beside the item, such as one piece.
+        const SLACK: usize = 256 << 10;
+
+        let mut past = Vec::new();
+        for quarters in 4..12_usize {
+            let text = OwnedValue::text(&"x".repeat(quarters << 18));
+            for lines in [false, true] {
+                let most = most_past_the_limit_in(|ctx| {
+                    let mut items = NvsArray::new();
+                    items.append(text.clone().into_raw());
+                    let walk = walk(ctx, Value::array(items), lines);
+                    while next(ctx, walk).is_ok_and(|piece| piece.is_some()) {}
+                    released(walk);
+                });
+                past.push((quarters, lines, most));
+            }
+        }
+        past.retain(|(.., past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// Every piece of a walk over `items`.
