@@ -22,6 +22,9 @@ value's entry keeps its key.
   ceiling refused leaves the collection as it was and links nothing. A revoked value removes a map
   entry only when the value under its key is that object, so it never removes an entry another value
   holds under the same key.
+- **A map finds the entry once per `set()` or `remove()`.** A comparison of two array keys asks the
+  memory ceiling, so a second search in one call could be refused where the first was not. The replaced
+  value would then keep a membership that names a freed map.
 - **A membership is found by the key the collection keeps, in constant time.** A list of 16 entries or
   more has a seeded hash index, because a collection that is freed unlinks all its members in one call
   that never polls. A `NaN` key names its own entry here, although `==` finds it equal to nothing: a

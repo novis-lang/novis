@@ -62,7 +62,7 @@
 //! reachable only by emptying it.
 
 use nvs_runtime::revoke::{self, MembershipKind};
-use nvs_runtime::{Fault, NvsArray, NvsStr, ObjHeader, OwnedValue, Value};
+use nvs_runtime::{Fault, NvsArray, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
@@ -544,30 +544,41 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_object_map_set(_ctx, args: [3]) {
         let receiver = map_of(args[0], "set")?;
         let (key, value) = (args[1], args[2]);
-        if !revoke::in_use() {
-            write_pair(receiver, key, value)?;
-            return Ok(Value::null());
-        }
+        let tracked = revoke::in_use();
         // `rule:core-api/collections-drop-revoked-objects`: a map never holds a
         // revoked object, so a pair with one is dropped at once.
-        if revoke::is_revoked_value(key) || revoke::is_revoked_value(value) {
+        if tracked && (revoke::is_revoked_value(key) || revoke::is_revoked_value(value)) {
+            return Ok(Value::null());
+        }
+        let Some(keying) = keying_for_write(receiver, key, "set")? else {
+            return Ok(Value::null());
+        };
+        let (place, present) = place_in(receiver, keying, key, "set")?;
+        // A comparison of two arrays that the memory ceiling refused says that
+        // the key is absent, and it may be there. The request is over, so the
+        // map stays as it is.
+        if !present && keying == store::Keying::Chain && nvs_runtime::budget::refused() {
+            return Ok(Value::null());
+        }
+        if !tracked {
+            write_pair(receiver, keying, (&place, present), key, value)?;
             return Ok(Value::null());
         }
         // The value this write replaces is kept alive across the write, so
         // its membership can be removed once the write has landed.
-        let old = held_under(receiver, key, "set")?.map(|old| {
+        let old = held_at(receiver, &place, "set")?.map(|old| {
             #[expect(unsafe_code, reason = "borrowed from the store, which holds it")]
             unsafe {
                 OwnedValue::retained(old)
             }
         });
-        let written = write_pair(receiver, key, value).and_then(|()| {
+        let written = write_pair(receiver, keying, (&place, present), key, value).and_then(|()| {
             // A write the memory ceiling refused leaves the map as it was, so
             // it links and unlinks nothing.
-            Ok(held_under(receiver, key, "set")?.is_some_and(|held| same(held, value)))
+            Ok(held_at(receiver, &place, "set")?.is_some_and(|held| same(held, value)))
         });
         if let Ok(true) = written {
-            let kept = kept_key(receiver, key, "set")?;
+            let kept = kept_at(receiver, keying, &place, key, "set")?;
             if let Some(old) = &old {
                 revoke::unlink(old.get(), receiver, MembershipKind::MapValue, kept);
             } else {
@@ -598,27 +609,49 @@ nvs_runtime::nvs_helper! {
     }
 }
 
-/// The value `receiver` holds under `key`, borrowed from its store, or `None`
-/// when it holds no key identical to `key`.
+/// Where `key` lives in `receiver` under `keying`, as `(place, present)`.
+/// `keying` must admit the key.
+///
+/// A write or a removal asks this once and does all its work at the answer. A
+/// comparison of two array keys asks the memory ceiling, so a second search in
+/// one call could be refused where the first was not. The entry would then
+/// change, and its membership would stay on the list of its object.
 ///
 /// # Errors
 ///
 /// [`store::borrow`]'s, unchanged.
-fn held_under(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Option<Value>, Fault> {
-    let keying = keying_of(receiver);
-    if keying == store::Keying::Chain {
-        let (chain, present) = at(receiver, key, member)?;
-        if !present {
-            return Ok(None);
-        }
-        let values = store::borrow(receiver, VALUES, &CLASS, member)?;
-        return Ok(values.get(&chain));
-    }
-    let values = store::borrow(receiver, VALUES, &CLASS, member)?;
-    Ok(store::find(&values, keying, key))
+fn place_in(
+    receiver: *mut ObjHeader,
+    keying: store::Keying,
+    key: Value,
+    member: &str,
+) -> Result<(store::Place, bool), Fault> {
+    let slot = if keying == store::Keying::Chain {
+        KEYS
+    } else {
+        VALUES
+    };
+    let stored = store::borrow(receiver, slot, &CLASS, member)?;
+    Ok(store::place(&stored, keying, key))
 }
 
-/// The key `receiver` keeps for the entry `key` finds, borrowed from its store.
+/// The value `receiver` holds at `place`, borrowed from its store, or `None`
+/// where it holds none.
+///
+/// # Errors
+///
+/// [`store::borrow`]'s, unchanged.
+fn held_at(
+    receiver: *mut ObjHeader,
+    place: &store::Place,
+    member: &str,
+) -> Result<Option<Value>, Fault> {
+    let values = store::borrow(receiver, VALUES, &CLASS, member)?;
+    Ok(store::get(&values, place))
+}
+
+/// The key `receiver` keeps for the entry at `place`, which `key` found,
+/// borrowed from its store.
 ///
 /// It is another object than `key` where an equal `Core\Time` value was set
 /// first. A membership does not retain an object key, so it may name only the
@@ -629,15 +662,18 @@ fn held_under(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Opti
 /// # Errors
 ///
 /// [`store::borrow`]'s, unchanged.
-fn kept_key(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<Value, Fault> {
-    if (key.obj_ptr().is_none() && key.array_ptr().is_none())
-        || keying_of(receiver) != store::Keying::Chain
-    {
+fn kept_at(
+    receiver: *mut ObjHeader,
+    keying: store::Keying,
+    place: &store::Place,
+    key: Value,
+    member: &str,
+) -> Result<Value, Fault> {
+    if keying != store::Keying::Chain {
         return Ok(key);
     }
-    let (chain, _) = at(receiver, key, member)?;
     let keys = store::borrow(receiver, KEYS, &CLASS, member)?;
-    Ok(keys.get(&chain).unwrap_or(key))
+    Ok(store::get(&keys, place).unwrap_or(key))
 }
 
 /// Calls `visit` with each key and value `receiver` holds, both borrowed. A
@@ -703,22 +739,41 @@ fn remove_entry(
     only: Option<Value>,
     member: &str,
 ) -> Result<(), Fault> {
+    let keying = keying_of(receiver);
+    if !keying.admits(key) {
+        return Ok(());
+    }
+    let (place, present) = place_in(receiver, keying, key, member)?;
+    if !present {
+        return Ok(());
+    }
     // Only a program with a revocable class looks the value up first, and
     // `only` comes from a revoke, so it is always such a program.
     if revoke::in_use() {
-        let held = held_under(receiver, key, member)?;
+        let held = held_at(receiver, &place, member)?;
         if let Some(only) = only
             && !held.is_some_and(|held| same(held, only))
         {
             return Ok(());
         }
         if let Some(value) = held {
-            let kept = kept_key(receiver, key, member)?;
+            let kept = kept_at(receiver, keying, &place, key, member)?;
             revoke::unlink(value, receiver, MembershipKind::MapValue, kept);
             revoke::unlink(kept, receiver, MembershipKind::MapKey, Value::null());
         }
     }
-    remove_pair(receiver, key, member)
+    // A `string` or `int` map has no key store.
+    let slots: &[usize] = if keying.keeps_keys() {
+        &[KEYS, VALUES]
+    } else {
+        &[VALUES]
+    };
+    for slot in slots {
+        store::edit(receiver, *slot, &CLASS, member, |stored| {
+            store::remove(stored, &place);
+        })?;
+    }
+    Ok(())
 }
 
 /// The map's [`revoke::CollectionHooks`]: a revoked key or value takes its
@@ -762,95 +817,46 @@ pub(crate) const HOOKS: revoke::CollectionHooks = revoke::CollectionHooks {
     },
 };
 
-/// Writes `value` under `key`, what `set` does once a revoked object is ruled
-/// out.
+/// Writes `value` under `key` at the place [`place_in`] found for it, what `set`
+/// does once a revoked object is ruled out.
 ///
 /// The key is written only where it is new: an insertion-ordered hash keeps a
 /// rewritten entry where it was, so re-setting an existing key would release
 /// and re-store an identical value for nothing, and would be the one place the
-/// two stores could drift apart.
+/// two stores could drift apart. Where the memory ceiling refuses a new key, its
+/// value is not written either.
 ///
 /// # Errors
 ///
-/// [`store::borrow`]'s and [`store::edit`]'s, unchanged.
-fn write_pair(receiver: *mut ObjHeader, key: Value, value: Value) -> Result<(), Fault> {
-    {
-        let Some(keying) = keying_for_write(receiver, key, "set")? else {
-            return Ok(());
-        };
-        if keying == store::Keying::Object {
-            let present = {
-                let values = store::borrow(receiver, VALUES, &CLASS, "set")?;
-                store::place(&values, keying, key).1
-            };
-            for (slot, held) in [(KEYS, key), (VALUES, value)] {
-                if slot == KEYS && present {
-                    continue;
-                }
-                store::edit(receiver, slot, &CLASS, "set", |stored| {
-                    let (place, present) = store::place(stored, keying, key);
-                    #[expect(
-                        unsafe_code,
-                        reason = "the argument is borrowed from the caller's frame, \
-                                  so the copy the store keeps needs a reference of \
-                                  its own"
-                    )]
-                    let held = unsafe { OwnedValue::retained(held) };
-                    store::put(stored, &place, present, held.into_raw());
-                })?;
-            }
-            return Ok(());
-        }
-        if !keying.keeps_keys() {
-            store::edit(receiver, VALUES, &CLASS, "set", |values| {
-                let (place, present) = store::place(values, keying, key);
-                #[expect(
-                    unsafe_code,
-                    reason = "the argument is borrowed from the caller's frame, so \
-                              the copy the store keeps needs a reference of its own"
-                )]
-                let value = unsafe { OwnedValue::retained(value) };
-                store::put(values, &place, present, value.into_raw());
-            })?;
-            return Ok(());
-        }
-        let (chain, present) = at(receiver, key, "set")?;
-        if !present {
-            store::edit(receiver, KEYS, &CLASS, "set", |keys| {
-                #[expect(
-                    unsafe_code,
-                    reason = "the argument is borrowed from the caller's frame, \
-                              so the copy the store keeps needs a reference of \
-                              its own"
-                )]
-                let key = unsafe { OwnedValue::retained(key) };
-                keys.set(NvsStr::new(&chain), key.into_raw());
-            })?;
-        }
-        store::edit(receiver, VALUES, &CLASS, "set", |values| {
+/// [`store::edit`]'s, unchanged.
+fn write_pair(
+    receiver: *mut ObjHeader,
+    keying: store::Keying,
+    (place, present): (&store::Place, bool),
+    key: Value,
+    value: Value,
+) -> Result<(), Fault> {
+    let write = |slot: usize, held: Value| {
+        store::edit(receiver, slot, &CLASS, "set", |stored| {
             #[expect(
                 unsafe_code,
                 reason = "the argument is borrowed from the caller's frame, so \
                           the copy the store keeps needs a reference of its own"
             )]
-            let value = unsafe { OwnedValue::retained(value) }.into_raw();
-            // Releases what this key held, which is what makes a re-`set`
-            // replace rather than leak. An existing entry is overwritten
-            // through the chain key on the stack, so a re-`set` allocates
-            // nothing; the two stores share a key set, so `present` means the
-            // value store has the key too. The value comes back only where the
-            // memory limit refuses the copy of a shared store, and `set` is
-            // then refused too and releases it.
-            if present {
-                if let Err(value) = values.overwrite(&chain, value) {
-                    values.set(NvsStr::new(&chain), value);
-                }
-            } else {
-                values.set(NvsStr::new(&chain), value);
-            }
-        })?;
-        Ok(())
+            let held = unsafe { OwnedValue::retained(held) };
+            let before = stored.count();
+            store::put(stored, place, present, held.into_raw());
+            present || stored.count() > before
+        })
+    };
+    if keying.keeps_keys() && !present && !write(KEYS, key)? {
+        return Ok(());
     }
+    // Releases what this key held, which is what makes a re-`set` replace
+    // rather than leak. The two stores share a key set, so `present` means the
+    // value store has the key too.
+    write(VALUES, value)?;
+    Ok(())
 }
 
 nvs_runtime::nvs_helper! {
@@ -912,52 +918,6 @@ nvs_runtime::nvs_helper! {
         let receiver = map_of(args[0], "remove")?;
         remove_entry(receiver, args[1], None, "remove")?;
         Ok(Value::null())
-    }
-}
-
-/// Takes `key`'s entry out of both stores, and does nothing where the map holds
-/// no such key.
-///
-/// # Errors
-///
-/// [`store::borrow`]'s and [`store::edit`]'s, unchanged.
-fn remove_pair(receiver: *mut ObjHeader, key: Value, member: &str) -> Result<(), Fault> {
-    {
-        let keying = keying_of(receiver);
-        if keying != store::Keying::Chain {
-            let present = {
-                let values = store::borrow(receiver, VALUES, &CLASS, member)?;
-                store::contains(&values, keying, key)
-            };
-            if !present {
-                return Ok(());
-            }
-            // An identity-keyed map removes the key from its key store too.
-            let slots: &[usize] = if keying.keeps_keys() {
-                &[KEYS, VALUES]
-            } else {
-                &[VALUES]
-            };
-            for slot in slots {
-                store::edit(receiver, *slot, &CLASS, member, |stored| {
-                    let (place, present) = store::place(stored, keying, key);
-                    if present {
-                        store::remove(stored, &place);
-                    }
-                })?;
-            }
-            return Ok(());
-        }
-        let (chain, present) = at(receiver, key, member)?;
-        if !present {
-            return Ok(());
-        }
-        for slot in [KEYS, VALUES] {
-            store::edit(receiver, slot, &CLASS, member, |held| {
-                store::vacate(held, &chain);
-            })?;
-        }
-        Ok(())
     }
 }
 
@@ -1092,7 +1052,7 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
-    use nvs_runtime::{Ctx, call};
+    use nvs_runtime::{Ctx, NvsStr, call};
 
     /// Runs `member` with `map` as the receiver and `rest` past it.
     fn on(map: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
@@ -1120,6 +1080,106 @@ mod tests {
             drop(OwnedValue::from_raw(list));
         }
         out
+    }
+
+    /// An object of a revocable class in `table`.
+    fn revocable(table: &nvs_runtime::ClassTable, class: nvs_runtime::ClassId) -> OwnedValue {
+        #[expect(unsafe_code, reason = "the caller keeps the table past the object")]
+        let object = unsafe { nvs_runtime::NvsObj::new(table.desc(class)) };
+        #[expect(
+            unsafe_code,
+            reason = "the object has one reference, and nothing else owns it"
+        )]
+        unsafe {
+            OwnedValue::from_raw(Value::object(object))
+        }
+    }
+
+    /// Whether the object is on the list of a collection.
+    fn is_linked(object: &OwnedValue) -> bool {
+        let object = object.get().obj_ptr().expect("the value is an object");
+        crate::instance::slot(object, revoke::HIDDEN_SLOT).bits() != 0
+    }
+
+    /// A value that `set` replaces leaves the list of its object, also where the
+    /// key has another kind than the map's and is equal to one of its keys. A
+    /// later `revoke()` would read the freed map.
+    // covers: Core\ObjectMap::set, lang:classes/revocable-objects
+    #[test]
+    fn a_value_replaced_under_an_equal_key_of_another_kind_is_unlinked() {
+        let mut table = nvs_runtime::ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        let mut ctx = Ctx::buffered();
+        let map = call(nvs_core_object_map_new_int::HELPER, &mut ctx, &[])
+            .expect("a fresh map does not throw");
+        let (old, new) = (revocable(&table, post), revocable(&table, post));
+        let set = nvs_core_object_map_set::HELPER;
+        on(map, set, &[Value::int(1), old.get()]);
+        on(map, set, &[Value::float(1.0), new.get()]);
+        let (old_linked, new_linked) = (is_linked(&old), is_linked(&new));
+        #[expect(unsafe_code, reason = "this frame owns the map's one reference")]
+        drop(unsafe { OwnedValue::from_raw(map) });
+        assert!(!old_linked, "the map does not have the old value any more");
+        assert!(new_linked, "the map has the new value");
+        assert!(!is_linked(&new), "a freed map is on no list");
+    }
+
+    /// A `set` that the memory limit stops at any point leaves no entry of the
+    /// map on the list of an object once the map is freed. The key is a large
+    /// array, so a comparison with it asks for memory, and a copy shares the
+    /// store, so the write asks too.
+    // covers: Core\ObjectMap::set, lang:classes/revocable-objects
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies many megabytes")]
+    fn a_set_that_the_memory_limit_stops_leaves_no_freed_map_on_a_list() {
+        /// An array of many small arrays, equal to each other one.
+        fn key() -> OwnedValue {
+            let mut key = NvsArray::new();
+            for n in 0..1i64 << 11 {
+                let mut inner = NvsArray::new();
+                inner.append(Value::int(n));
+                key.append(Value::array(inner));
+            }
+            #[expect(unsafe_code, reason = "nothing else owns the array")]
+            unsafe {
+                OwnedValue::from_raw(Value::array(key))
+            }
+        }
+        let mut table = nvs_runtime::ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        let set = nvs_core_object_map_set::HELPER;
+        let (first, second) = (key(), key());
+        let mut replaced = 0;
+        for limit in (1..=64).map(|step: usize| step << 14) {
+            let map = call(nvs_core_object_map_new::HELPER, &mut Ctx::buffered(), &[])
+                .expect("a fresh map does not throw");
+            let (old, new) = (revocable(&table, post), revocable(&table, post));
+            on(map, set, &[first.get(), old.get()]);
+            for n in 0..1i64 << 11 {
+                on(map, set, &[Value::int(n), Value::int(n)]);
+            }
+            let receiver = map.obj_ptr().expect("a map is an object");
+            // A second holder of the store, as a copy of the map is.
+            let shared = NvsArray::clone(
+                &*store::borrow(receiver, VALUES, &CLASS, "set").expect("the map has a store"),
+            );
+            let mut ctx = Ctx::buffered();
+            ctx.set_memory_limit(limit);
+            let _ = call(set, &mut ctx, &[map, second.get(), new.get()]);
+            drop(ctx);
+            replaced += usize::from(!is_linked(&old));
+            drop(shared);
+            #[expect(unsafe_code, reason = "this frame owns the map's one reference")]
+            drop(unsafe { OwnedValue::from_raw(map) });
+            assert!(!is_linked(&old), "the old value, under a limit of {limit}");
+            assert!(!is_linked(&new), "the new value, under a limit of {limit}");
+        }
+        assert!(
+            replaced > 0 && replaced < 64,
+            "{replaced} limits let `set` finish"
+        );
     }
 
     /// A `set` of a key the map already has copies the store where a `clone` of

@@ -576,6 +576,11 @@ pub(crate) fn contains(store: &NvsArray, keying: Keying, key: Value) -> bool {
     keying.admits(key) && place(store, keying, key).1
 }
 
+/// The entry at `place`, borrowed from `store`, or `None` where there is none.
+pub(crate) fn get(store: &NvsArray, place: &Place) -> Option<Value> {
+    place.with_bytes(|bytes| store.get(bytes))
+}
+
 /// Writes `value` at `place`, taking over its reference. `present` is what
 /// [`place`] answered, so an existing entry is overwritten where it is and
 /// builds no key.

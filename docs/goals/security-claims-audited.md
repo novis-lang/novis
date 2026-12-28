@@ -2198,11 +2198,11 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed two holes in the list of collections that a revocable object is in** (`crates/nvs-runtime/src/revoke.rs`). The two new unit tests, the new conformance case and clippy are green. The case was red first, as a probe program.
-  - A clone of a `Core\ObjectMap` linked its entry under a `NaN` key, and no `unlink` found it. A later `revoke()` read the freed map, and the debug build aborted.
-  - One object under many keys of a map made its `clear()` or its release quadratic, in one call with no poll. 60,000 keys took 5.5 seconds under `cpu_time = "1s"`, on the release build of December 27. A long list has a hash index now (`Index`), and a heap counts equal entries in one membership.
-  - An array key is linked by the array that the map keeps (`kept_key`, `objmap.rs`), because a comparison of two equal arrays may be refused at the memory limit.
-  - Not run after it: the older tests of `revoke.rs`, `objmap.rs`, `objset.rs`, `heap.rs`, and `hidden_slot.rs` and `revocable.rs` of `nvs-codegen`. None is known to be red. `bun nv site --check` was not run for the two new entries.
+- **The last session fixed one more hole in the list of collections that a revocable object is in** (`crates/nvs-stdlib/src/objmap.rs`). Its two new unit tests were red first and are green, and clippy is green.
+  - `Core\ObjectMap::set` searched for the key up to four times. A comparison of two array keys asks the memory limit, so a later search could be refused after the write. The replaced value then stayed on its object's list, and a later `revoke()` would read the freed map. No program was written for it, only the unit test. `set` and `remove` search once now (`place_in`).
+  - An `int` map that gets `1.0` had the same result. No program can do that: seven ways were tried, and the checker or the run-time check refused each.
+  - Not run after it: the older tests of `objmap.rs`, and the conformance cases of `Core\ObjectMap`. From the session before, not run: the older tests of `revoke.rs`, `objset.rs`, `heap.rs`, and `hidden_slot.rs` and `revocable.rs` of `nvs-codegen`. None is known to be red. `bun nv site --check` was not run for the three new entries.
+  - One debug build ran with `-p nvs-stdlib` by mistake, so `target/debug` has a second copy of some crates.
 - **No confirmed hole is open.**
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
@@ -2227,11 +2227,18 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
 **Take first:** the first item. Then *What is left of what the readers reported and nobody ran*.
 
-- [ ] **The two causes of the last fix, in the other files.** Start at `crates/nvs-stdlib/src/identity_store.rs:236`. Read each and test it red first.
-  - One `Explore` searched for both causes and reported these. The session opened none of them but `locate`, and nothing was run. It did not open most files that its text search named.
-  - A walk of a list per dropped entry, so many ended waiters may cost their square: `leave` (`crates/nvs-runtime/src/pool.rs:565`), `BellWake::drop` (`crates/nvs-stdlib/src/queue/bell.rs:158`), `DrainWake::drop` (`crates/nvs-runtime/src/drain.rs:288`), `leave` and the scan of each subscribe (`crates/nvs-stdlib/src/topic.rs:636`, `:566`), and `Registration::drop` (`crates/nvs-host/src/watchdog.rs:1406`). Ask first what bounds each list. `max_in_flight` may bound most of them.
-  - Suspect, not run: `locate` compares with `value_identical`, which returns `false` when the memory limit refuses the walk of an array key. `set` (`objmap.rs`) may then replace a value and leave the old one's membership. The request is over then, and only its last handlers run.
+- [ ] **A walk of a list per dropped entry, in the other files.** Start at `crates/nvs-runtime/src/drain.rs:288`. Test it red first, with a count.
+  - `DrainWake::drop` walks one list of the process under a lock, and each parked wait has an entry. In `nvs-server`, `io.rs:336` registers once per connection, and `serve.rs:1702` registers again in its loop, before a wait. Not read: what bounds the idle connections. If nothing does, many idle connections make each request of all cores slower. A map by ticket would end it, and the doc of `reserve` then needs a new number of bytes.
+  - `BellWake::drop` (`crates/nvs-stdlib/src/queue/bell.rs:158`) has one entry per queue worker, by its callers. It is no hole.
+  - Not read for their bound: `leave`, `slot` and `drop` (`crates/nvs-runtime/src/pool.rs:548` to `:590`), which one core's waiters share, `leave` and the scan of each subscribe (`crates/nvs-stdlib/src/topic.rs`), and `withdraw` (`crates/nvs-host/src/watchdog.rs`). `Registration::drop` has one entry per core.
+- [ ] **The search for the cause of the last fix: a question asked twice, where a refusal changes the second answer.** Start at `crates/nvs-stdlib/src/objset.rs:556`.
+  - One `Explore` made it. It read parts of `objset.rs`, `heap.rs` and `revoke.rs`, and found no entry that is left on a list. The session did not open its hits.
+  - `remove_member` (`objset.rs:419`) and `pop` (`crates/nvs-stdlib/src/heap.rs:915`) take the membership off first, and the memory limit may then refuse the removal. By its report, the value stays in the collection with no membership. That leaves no freed address, so it is no memory error.
+  - Not read by it: the property writes and the observers of `crates/nvs-runtime/src/object.rs`, and the callers of `value_identical` in `value_index.rs`, `arr.rs` and `helpers.rs`.
+  - By reading, a set is safe: its members with a membership are objects, and their comparison asks for nothing.
   - By reading, and no memory error: a `set` under `NaN` links nothing, so a revoked value stays in that map and `count()` counts it.
+- [ ] **The members of `Core\ObjectSet` that walk a whole set have no poll.** Start at `collect_into`, `crates/nvs-stdlib/src/objset.rs:357`.
+  - Every `NaN` has one hash and is equal to nothing, so a set of `n` of them is a chain of `n`. By reading, `union`, `intersection` and `difference` then cost the square of `n` in one call, at most about four times what it took to build the sets. Not run. No way for a client to send a `NaN` was found. The members of `Core\Arr` poll once per entry.
 - [ ] **What is left of the search for a walk whose own list grows with no ask.** Start at `crates/nvs-runtime/src/record.rs:102`.
   - Read by the last session, and nobody doubted it: `revoke.rs` asks. A text search for growth outside the tests of `serialize.rs`, `debug.rs`, `hash.rs`, `objmap.rs` and `objset.rs` named nothing that grows.
   - The tables of handles in `ctx/held.rs` (440 to 1000) add one entry per open with no ask, also for a closed one. By reading, the next poll bounds it, and a table may pass the limit for a moment by its new block. It was left so.

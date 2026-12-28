@@ -8,6 +8,16 @@
         "Core\\ObjectMap::set",
         "lang:classes/revocable-objects"
       ],
+      "text": "You can now revoke an object that a `Core\\ObjectMap` had under an array key, also after `set` replaced it at the memory limit. Before, `revoke()` could read memory that was already free, and the server could stop."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\ObjectMap::set",
+        "lang:classes/revocable-objects"
+      ],
       "text": "You can now revoke an object after a cloned `Core\\ObjectMap` that had it under the key `NaN` is freed. Before, `revoke()` read memory that was already free, and the server could stop."
     },
     {

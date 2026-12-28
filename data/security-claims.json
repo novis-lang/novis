@@ -15081,6 +15081,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/objmap.rs",
+      "path": "a map takes a replaced value off the list of its object, also where the memory limit refuses a comparison in the call",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/objmap.rs::a_set_that_the_memory_limit_stops_leaves_no_freed_map_on_a_list",
+        "test:crates/nvs-stdlib/src/objmap.rs::a_value_replaced_under_an_equal_key_of_another_kind_is_unlinked"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/passkey.rs",
       "path": "the JSON and CBOR trees of a browser's response and of a stored public key are counted against the memory limit before they are made",
       "state": "guarded",
