@@ -16,7 +16,14 @@ tighter of what the configuration says and what the record says. So `restore` in
 `Core\Config::get`'s text to the file's value, while the ceiling in force stays the record's.
 **What it spends:** four words per context, and one subtraction and four compares per refresh.
 Nothing per allocation, and one branch for a context no spawn made. A child on its parent's core
-records no output or CPU ceiling, because the root's readings of those already bound it.
+records no CPU ceiling, because the watchdog stops the tree at the root's.
+
+**A child stops itself at the output the tree has left.** The parent may wait in a join and poll
+nothing while the child writes, so the root's own reading would stop the tree too late. A served
+request, an upgraded connection, a scheduled run and a queued job are children of a host that runs
+no program and never polls. Each takes the whole `max_output` (`Ctx::take_tree_output_limit`), and
+`Core\Config::set` moves it within `[limits.hard]`, because no program spawned it. Each request of a
+connection counts from zero.
 
 The cap attaches as **arithmetic at the allocation that asks**, not as the bound of a mapping. An
 isolate that asks for more than its share is refused at the call that asked, with a limit report

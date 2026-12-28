@@ -333,12 +333,11 @@ impl Ctx {
         // old one is dropped at the end of this block, so what that frees is
         // gone before the fresh tree's base is read below.
         {
-            let fresh = TreeState::default();
-            // The count goes on where it was, so `output_base` still fits it.
-            fresh
-                .written
-                .store(self.written(), std::sync::atomic::Ordering::Relaxed);
-            let old = std::mem::replace(&mut self.tree, std::sync::Arc::new(fresh));
+            // The fresh tree has written nothing, so this context's zero point
+            // goes back too. A connection that kept the count would hand each
+            // of its requests less of `[limits] max_output` than the last.
+            let old = std::mem::replace(&mut self.tree, std::sync::Arc::default());
+            self.output_base = 0;
             // The running turn is the fresh tree's from here, in the units it
             // was read in, so bytes the old request allocated and the new one
             // frees are given back where they were charged.

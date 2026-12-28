@@ -354,6 +354,7 @@ fn a_limit_met_at_the_end_of_a_program_is_a_500() {
         )
     };
     let memory = "memory = \"8M\"";
+    let output = "max_output = \"1K\"";
 
     let mut red = Vec::new();
     // Escaped, each `"` is six bytes, so the text is past the memory limit.
@@ -361,6 +362,18 @@ fn a_limit_met_at_the_end_of_a_program_is_a_500() {
         ("last-memory", echo("\"", 2_000_000, ""), memory),
         ("exit-memory", echo("\"", 2_000_000, "exit(0);\n"), memory),
         ("hook-time", hook(SPINS), "cpu_time = \"200ms\""),
+        ("last-output", echo("x", 5_000, ""), output),
+        ("exit-output", echo("x", 5_000, "exit(0);\n"), output),
+        (
+            "finish-output",
+            echo("x", 5_000, "Core\\Script::finish();\n"),
+            output,
+        ),
+        (
+            "hook-output",
+            hook("echo Core\\Str::repeat('x', 5000);"),
+            output,
+        ),
     ] {
         let server = Server::start_with(case, &program, &format!("\n[limits]\n{limit}\n"));
         let (status, body) = server.send("GET", "");
@@ -370,6 +383,32 @@ fn a_limit_met_at_the_end_of_a_program_is_a_500() {
         }
     }
     assert!(red.is_empty(), "answered in spite of the limit: {red:?}");
+}
+
+/// A served request stops at `[limits] max_output`, and each request has the whole of it. A
+/// program may raise its own up to `[limits.hard]`.
+#[test]
+fn a_served_request_stops_at_its_output_limit() {
+    let program = "<?nvs\n\
+        if (Core\\Request::method() == Core\\Http\\Method::Post) {\n\
+            Core\\Config::set('max_output', '1M');\n\
+        }\n\
+        int $turns = Core\\Request::method() == Core\\Http\\Method::Put ? 1 : 50;\n\
+        for (int $turn = 0; $turn < $turns; $turn++) {\n\
+            echo Core\\Str::repeat('x', 5000);\n\
+        }\n";
+    let server = Server::start_with(
+        "output",
+        program,
+        "\n[limits]\nmax_output = \"8K\"\n\n[limits.hard]\nmax_output = \"1M\"\n",
+    );
+    assert_eq!(server.send("GET", ""), (500, String::new()), "over it");
+    for _ in 0..3 {
+        let (status, body) = server.send("PUT", "Content-Length: 0\r\n");
+        assert_eq!((status, body.len()), (200, 5_000), "under it");
+    }
+    let (status, body) = server.send("POST", "Content-Length: 0\r\n");
+    assert_eq!((status, body.len()), (200, 250_000), "raised");
 }
 
 #[test]

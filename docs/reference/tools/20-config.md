@@ -240,9 +240,8 @@ On a platform without one, `cpu_time` is not checked at all, and the server says
 `memory = false` is no limit. A program with no limit can grow until the machine runs out of
 memory. A program can also lower its own limit with `Core\Config::set("memory", "64M")`.
 
-**`nvs run` checks `memory` and `cpu_time`.** It accepts `wall_time`, `max_tasks` and
-`max_output`, and a program can read and set them. A program that passes them under `nvs run` is
-not stopped.
+**`nvs run` checks these limits too.** A program that passes `memory`, `cpu_time`, `wall_time`,
+`max_tasks` or `max_output` under `nvs run` is stopped, as a request is.
 
 # `[mode]`
 

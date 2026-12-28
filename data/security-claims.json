@@ -14082,6 +14082,16 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/ctx/isolate.rs",
+      "path": "a served request and a spawned script stop at the output limit of their request tree",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/gate.rs::a_served_request_stops_at_its_output_limit",
+        "test:crates/nvs-runtime/src/ctx/isolate.rs::a_connections_next_request_has_the_whole_output_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/ctx/limits.rs",
       "path": "the files, sockets, connections, streamed replies and child pipes that the tree of a served request has open stop at its share of the process's descriptors",
       "state": "guarded",

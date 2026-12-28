@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "directive:limits"
+      ],
+      "text": "`nvs serve` now stops a request that writes more than `[limits] max_output`. Before, only `nvs run` checked this limit, and a visitor got the whole page. The limit now also applies to an event stream, a scheduled script and a queued job. A single read from a file or a program is limited by it too, as documented."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Script::onExit"
       ],
       "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. Before, the visitor could get a page with missing text. A limit that a `Core\\Script::onExit` function passes now ends the request too. Before, the error was not reported."

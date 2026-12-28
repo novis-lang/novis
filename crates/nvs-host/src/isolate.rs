@@ -871,6 +871,24 @@ impl Isolate {
         if let Some(folder) = folder {
             isolate_ctx.set_app_folder(folder);
         }
+        // The children that are the root of their request tree, and that no
+        // program spawned: the request itself, an upgraded connection, and a
+        // scheduled run or a queued job. The blocks below say what each takes.
+        let watched = (watch.is_some() || watched_here) && charge == Charge::Tree;
+        let connection =
+            watch.is_none() && charge == Charge::Tree && (peer.is_some() || event_stream.is_some());
+        let background = watch.is_none()
+            && charge == Charge::Tree
+            && inbound.is_none()
+            && !connection
+            && matches!(
+                kind,
+                Some(nvs_runtime::RunKind::Schedule | nvs_runtime::RunKind::Job)
+            );
+        // Before the narrowing, which may only lower what this gives.
+        if watched || connection || background {
+            isolate_ctx.take_tree_output_limit(ctx);
+        }
         // The spawn site's own narrowings, on the child and before its first
         // statement — `rule:security/isolate-budget-is-the-trees`. Against
         // `ctx`, which is the parent, because a sub-cap is tighter than what
@@ -884,15 +902,13 @@ impl Isolate {
         // connection's. Its `Core\Config::set("cpu_time", …)` then moves the
         // ceiling the sweep compares with, as the root's does under `nvs run`.
         // The handler is charged to the engine's reserve and never takes it.
-        if (watch.is_some() || watched_here) && charge == Charge::Tree {
+        if watched {
             isolate_ctx.take_tree_cpu_limit(ctx);
         }
         // An upgraded connection's isolate is the root of the fresh tree its
         // door started, and it states that tree's CPU ceiling. It is published
         // to this core's watchdog where its body starts, and its count starts
         // again at each turn (`rule:concurrency/a-connection-is-a-root-isolate`).
-        let connection =
-            watch.is_none() && charge == Charge::Tree && (peer.is_some() || event_stream.is_some());
         if connection {
             isolate_ctx.root_a_connection();
         }
@@ -900,14 +916,6 @@ impl Isolate {
         // (`rule:config/a-scheduled-run-is-a-root-isolate`), and nothing hands
         // it a registration. A test method is not one: `nvs test` publishes
         // the tree itself.
-        let background = watch.is_none()
-            && charge == Charge::Tree
-            && inbound.is_none()
-            && !connection
-            && matches!(
-                kind,
-                Some(nvs_runtime::RunKind::Schedule | nvs_runtime::RunKind::Job)
-            );
         if background {
             isolate_ctx.root_a_run();
         }

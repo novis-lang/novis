@@ -699,11 +699,14 @@ impl Ctx {
         // allocator with this context's safepoint address beside the number,
         // and until the line above ran that address was a fresh word of this
         // child's own, which nothing in the tree would ever poll.
-        // No output or CPU ceiling: a child on its parent's core writes and
-        // spends on the root's readings, and the root's ceilings stop it.
+        // The rest of the output ceiling, because this context may poll
+        // nothing while the child writes: one that waits in a join does not.
+        // A child that is the root of its tree takes the whole ceiling
+        // instead ([`Self::take_tree_output_limit`]). No CPU ceiling: the
+        // watchdog stops the tree at the root's.
         isolate.hold_to_tree(Remains {
             memory: remaining(self.memory_limit, self.memory_used()),
-            output: 0,
+            output: remaining(self.output_limit, self.output_used()),
             cpu: 0,
         });
         // **Not** sealed, unlike [`Self::child`], and the difference is the one
@@ -1017,6 +1020,25 @@ impl Ctx {
         self.output_limit = decided.output;
         self.cpu_limit = decided.cpu;
         self.set_memory_limit(decided.memory);
+    }
+
+    /// Gives this context — a child of `parent` that is the root of its request
+    /// tree — the whole of the output ceiling `parent` states, and takes that
+    /// ceiling out of the spawn record.
+    ///
+    /// For a served request, an upgraded connection, a scheduled run and a
+    /// queued job. The host that started one runs no program, so nothing else
+    /// would stop it at `[limits] max_output`. No program spawned it either, so
+    /// its `Core\Config::set("max_output", …)` moves the ceiling within
+    /// `[limits.hard]`, which the record would not allow. A narrowing is applied
+    /// after this call and writes the record again ([`Self::narrow`]).
+    ///
+    /// **What it spends:** two stores per root isolate.
+    pub fn take_tree_output_limit(&mut self, parent: &Self) {
+        self.output_limit = parent.output_limit;
+        if let Some(clamp) = self.spawn_clamp.as_mut() {
+            clamp.output = 0;
+        }
     }
 
     /// Lowers each ceiling a refresh just read to the spawn record, where this
@@ -1478,8 +1500,9 @@ mod tests {
     /// `rule:security/isolate-shares-nothing`'s "child output against the root's `max_output`", as the two
     /// readings that sentence implies: a child re-bases at `Ctx::new` and so
     /// reads back only its own bytes, while the root's base predates the child
-    /// and its reading holds both. The ceiling that stops the tree is the
-    /// root's, and no child was given one.
+    /// and its reading holds both. The child stops at what the root had left
+    /// when it was spawned, which is the write that takes the root past its
+    /// own ceiling.
     #[test]
     fn an_isolates_output_is_charged_to_it_and_to_the_root_at_once() {
         let mut root = Ctx::buffered();
@@ -1495,13 +1518,31 @@ mod tests {
         assert!(!root.over_output_limit());
 
         child.write_output(b"1234567").expect("a buffer");
-        assert_eq!(child.output_limit(), 0, "no ceiling crossed to the child");
-        assert!(!child.over_output_limit());
+        assert_eq!(child.output_limit(), 12, "what the root had left");
+        assert!(child.over_output_limit());
         assert!(
             root.over_output_limit(),
             "17 bytes written beneath a ceiling of 16"
         );
         assert!(root.output_breach().is_some());
+    }
+
+    /// A connection counts each of its requests from zero, so the next one may
+    /// write as much as the first.
+    #[test]
+    fn a_connections_next_request_has_the_whole_output_limit() {
+        let mut connection = Ctx::buffered();
+        connection.set_output_limit(16);
+        for _ in 0..3 {
+            connection.reroot();
+            assert_eq!(connection.output_used(), 0);
+            let mut request = connection.isolate(OutputSink::Buffer(Vec::new()));
+            request.take_tree_output_limit(&connection);
+            request.write_output(&[b'x'; 16]).expect("a buffer");
+            assert!(!request.over_output_limit());
+            request.write_output(b"x").expect("a buffer");
+            assert!(request.over_output_limit());
+        }
     }
 
     #[test]
