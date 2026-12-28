@@ -863,12 +863,17 @@ impl Thrown {
     /// message to a program, which gets it whole within the limit.
     #[must_use]
     pub fn affordable_message(&self) -> String {
-        let length = self.with_message(<[u8]>::len);
+        let length = self.message_len();
         if crate::budget::headroom().is_none_or(|room| length <= room) {
             self.message()
         } else {
             self.report_message()
         }
+    }
+
+    /// How many bytes the `message` property has, read with no copy.
+    pub(crate) fn message_len(&self) -> usize {
+        self.with_message(<[u8]>::len)
     }
 
     /// Calls `read` with the bytes of the `message` property, which are empty in

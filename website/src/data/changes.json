@@ -3,6 +3,16 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Test::assertThrows",
+        "Core\\Test::assertDoesNotThrow",
+        "Core\\Test::assertMatchesInline",
+        "Core\\Test::assertCalled"
+      ],
+      "text": "The message of a failed assertion is now counted against the `memory` limit before it is written. Before, a snapshot of 1 MB could use about 17 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Json::encode"
       ],
       "text": "The list of the finished parts of a document is now fully counted against the `memory` limit. Before, a document of 4 MB could use about 1.5 KB more than the limit."

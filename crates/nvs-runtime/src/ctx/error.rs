@@ -918,6 +918,26 @@ impl Ctx {
         }
     }
 
+    /// How many bytes the pending message has, or `None` where nothing is
+    /// pending. [`Self::take_pending`] copies the message of an exception
+    /// object, so a member that quotes it asks the memory limit with this first.
+    #[must_use]
+    pub fn pending_message_len(&self) -> Option<usize> {
+        Some(match self.pending.as_ref()? {
+            Pending::Message(_, message) => message.len(),
+            Pending::Thrown(thrown) => thrown.message_len(),
+        })
+    }
+
+    /// Clears the pending failure and copies nothing, for a caller that does not
+    /// read the message.
+    pub fn discard_pending(&mut self) {
+        // Taken before it is freed: the last reference to an exception may run
+        // a `finally`, which must not find a half-freed value here.
+        let pending = self.pending.take();
+        drop(pending);
+    }
+
     /// Takes the pending message, clearing it — and dropping the exception
     /// object behind it, if there was one.
     #[must_use]
@@ -1049,10 +1069,13 @@ impl Ctx {
 
     /// Records `rule:testing/inline-snapshots`'s mismatch — `Core\Test::assertMatchesInline` is
     /// the one caller, and it calls this beside the failed ledger entry rather
-    /// than instead of it.
+    /// than instead of it. A record the memory limit refuses is dropped, and the
+    /// request ends at its next poll.
     pub fn record_snapshot_mismatch(&mut self, expected: String, produced: String) {
-        self.snapshot_mismatches
-            .push(SnapshotMismatch { expected, produced });
+        drop(crate::budget::push_asked(
+            &mut self.snapshot_mismatches,
+            SnapshotMismatch { expected, produced },
+        ));
     }
 
     /// Every snapshot mismatch this context recorded, taken — read once, on the

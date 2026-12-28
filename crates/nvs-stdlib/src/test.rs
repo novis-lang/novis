@@ -5328,18 +5328,18 @@ nvs_runtime::nvs_helper! {
                 Tag::Str,
                 args[1].tag_byte()
             ))
-        })?.to_owned();
+        })?;
         let produced = crate::debug::rendered(args[0]);
         if produced == expected {
             return Ok(held(ctx, "assertMatchesInline"));
         }
-        ctx.record_snapshot_mismatch(expected.clone(), produced.clone());
-        Err(failed(
-            ctx,
+        let detail = asked_text(
+            format_args!("the rendering is {produced:?}, and the snapshot holds {expected:?}"),
             "assertMatchesInline",
-            &format!("the rendering is {produced:?}, and the snapshot holds {expected:?}"),
-            args[2],
-        ))
+        )?;
+        nvs_runtime::affordable(Some(expected.len()), "Core\\Test::assertMatchesInline")?;
+        ctx.record_snapshot_mismatch(expected.to_owned(), produced);
+        Err(failed(ctx, "assertMatchesInline", &detail, args[2]))
     }
 }
 
@@ -5408,18 +5408,17 @@ nvs_runtime::nvs_helper! {
             }
             Err(Fault::Pending(nvs_runtime::THROWN)) => {
                 if ctx.pending_conforms_to(&expected) {
-                    drop(ctx.take_pending());
+                    ctx.discard_pending();
                     return Ok(held(ctx, "assertThrows"));
                 }
                 let thrown = ctx
                     .pending_class()
                     .unwrap_or_else(|| "an exception with no class".to_owned());
-                let detail = match ctx.take_pending() {
-                    Some(message) => {
-                        format!("`$body` threw {thrown}, not {expected}: {message}")
-                    }
-                    None => format!("`$body` threw {thrown}, not {expected}"),
-                };
+                let detail = with_thrown_message(
+                    ctx,
+                    format!("`$body` threw {thrown}, not {expected}"),
+                    "assertThrows",
+                )?;
                 Err(failed(ctx, "assertThrows", &detail, args[2]))
             }
             Err(other) => Err(other),
@@ -5469,10 +5468,8 @@ nvs_runtime::nvs_helper! {
                 Ok(held(ctx, "assertDoesNotThrow"))
             }
             Err(Fault::Pending(nvs_runtime::THROWN)) => {
-                let detail = match ctx.take_pending() {
-                    Some(message) => format!("`$body` threw: {message}"),
-                    None => "`$body` threw".to_owned(),
-                };
+                let detail =
+                    with_thrown_message(ctx, "`$body` threw".to_owned(), "assertDoesNotThrow")?;
                 Err(failed(ctx, "assertDoesNotThrow", &detail, args[1]))
             }
             Err(other) => Err(other),
@@ -5523,7 +5520,7 @@ nvs_runtime::nvs_helper! {
         {
             return outcome;
         } else {
-            drop(ctx.take_pending());
+            ctx.discard_pending();
         }
         if discharged == 0 {
             return Err(failed(
@@ -5619,6 +5616,67 @@ fn failure_text(member: &str, detail: &str, message: Value) -> Result<String, Fa
         Some(given) => format!("{given}: Core\\Test::{member} failed: {detail}"),
         None => format!("Core\\Test::{member} failed: {detail}"),
     })
+}
+
+/// `text` as a `String` of its exact length, which the memory limit is asked
+/// for first. It writes `text` twice, the first time only to count its bytes.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit.
+fn asked_text(text: std::fmt::Arguments<'_>, member: &str) -> Result<String, Fault> {
+    use std::fmt::Write as _;
+
+    /// Counts the bytes that are written to it.
+    struct Count(usize);
+
+    impl std::fmt::Write for Count {
+        fn write_str(&mut self, piece: &str) -> std::fmt::Result {
+            self.0 = self.0.saturating_add(piece.len());
+            Ok(())
+        }
+    }
+
+    // Neither writer fails, so neither result says anything.
+    let mut count = Count(0);
+    let _ = count.write_fmt(text);
+    let mut out = String::with_capacity(nvs_runtime::affordable(
+        Some(count.0),
+        &format!("Core\\Test::{member}"),
+    )?);
+    let _ = out.write_fmt(text);
+    Ok(out)
+}
+
+/// `before` and the message of the pending throw, which this takes. The memory
+/// limit is asked for the message and for the copy in the result.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, a `FATAL` past the memory limit.
+fn with_thrown_message(ctx: &mut Ctx, before: String, member: &str) -> Result<String, Fault> {
+    if let Some(length) = ctx.pending_message_len() {
+        nvs_runtime::affordable(
+            Some(length.saturating_mul(2).saturating_add(before.len())),
+            &format!("Core\\Test::{member}"),
+        )?;
+    }
+    Ok(match ctx.take_pending() {
+        Some(message) => format!("{before}: {message}"),
+        None => before,
+    })
+}
+
+/// Adds `piece` to `out`, a message that grows with what a test recorded, and
+/// asks the memory limit before `out` grows.
+///
+/// # Errors
+///
+/// [`crate::regex::grow`]'s, a `FATAL` past the memory limit.
+fn add(out: &mut String, piece: &str, name: &str) -> Result<(), Fault> {
+    crate::regex::grow(out, piece.len(), name)?;
+    out.push_str(piece);
+    Ok(())
 }
 
 /// [`failed`]'s other half: the entry an assertion that **held** leaves, and
@@ -6506,20 +6564,16 @@ nvs_runtime::nvs_helper! {
             Some(times) => format!("{times} call(s)"),
             None => "at least one call".to_owned(),
         };
-        let with = match args[3].array_ptr() {
+        let name = "Core\\Test::assertCalled";
+        let mut detail = format!("expected {expected} to `{method}`");
+        if let Some(want) = args[3].array_ptr() {
+            add(&mut detail, " with ", name)?;
             // `nvs_types::testing` refuses a `secret` written here.
-            Some(want) => format!(" with {}", arguments_shown(want, |_| false)),
-            None => String::new()
-        };
-        Err(failed(
-            ctx,
-            member,
-            &format!(
-                "expected {expected} to `{method}`{with}, found {matched} — the record holds {}",
-                record_shown(receiver, &method)
-            ),
-            args[4],
-        ))
+            arguments_shown(&mut detail, want, |_| false, name)?;
+        }
+        add(&mut detail, &format!(", found {matched} — the record holds "), name)?;
+        record_shown(&mut detail, receiver, &method, name)?;
+        Err(failed(ctx, member, &detail, args[4]))
     }
 }
 
@@ -6539,15 +6593,9 @@ nvs_runtime::nvs_helper! {
         if calls == 0 {
             return Ok(held(ctx, member));
         }
-        Err(failed(
-            ctx,
-            member,
-            &format!(
-                "`{method}` was called {calls} time(s), the first as {}",
-                call_shown(receiver, &method, 0)
-            ),
-            args[2],
-        ))
+        let mut detail = format!("`{method}` was called {calls} time(s), the first as ");
+        call_shown(&mut detail, receiver, &method, 0, "Core\\Test::assertNeverCalled")?;
+        Err(failed(ctx, member, &detail, args[2]))
     }
 }
 
@@ -6679,25 +6727,51 @@ fn arguments_match(
     Ok(true)
 }
 
-/// Every call the record holds under `method`, as a failure names them.
-fn record_shown(receiver: *mut nvs_runtime::ObjHeader, method: &str) -> String {
+/// Adds every call the record holds under `method` to `out`, as a failure names
+/// them.
+///
+/// # Errors
+///
+/// [`add`]'s.
+fn record_shown(
+    out: &mut String,
+    receiver: *mut nvs_runtime::ObjHeader,
+    method: &str,
+    name: &str,
+) -> Result<(), Fault> {
     let count = recorded_count(receiver, method);
     if count == 0 {
-        return format!("no call to `{method}`");
+        return add(out, &format!("no call to `{method}`"), name);
     }
-    (0..count)
-        .map(|call| call_shown(receiver, method, call))
-        .collect::<Vec<String>>()
-        .join(", ")
+    for call in 0..count {
+        if call > 0 {
+            add(out, ", ", name)?;
+        }
+        call_shown(out, receiver, method, call, name)?;
+    }
+    Ok(())
 }
 
-/// One recorded call, written as the call site wrote it, with [`REDACTED`] for
-/// each argument whose parameter is declared `secret`.
-fn call_shown(receiver: *mut nvs_runtime::ObjHeader, method: &str, call: usize) -> String {
-    let arguments = recorded_call(receiver, method, call).map_or_else(String::new, |entry| {
-        arguments_shown(entry, |index| takes_secret(receiver, method, index))
-    });
-    format!("{method}({arguments})")
+/// Adds one recorded call to `out`, written as the call site wrote it, with
+/// [`REDACTED`] for each argument whose parameter is declared `secret`.
+///
+/// # Errors
+///
+/// [`add`]'s.
+fn call_shown(
+    out: &mut String,
+    receiver: *mut nvs_runtime::ObjHeader,
+    method: &str,
+    call: usize,
+    name: &str,
+) -> Result<(), Fault> {
+    add(out, method, name)?;
+    add(out, "(", name)?;
+    if let Some(entry) = recorded_call(receiver, method, call) {
+        let secret = |index| takes_secret(receiver, method, index);
+        arguments_shown(out, entry, secret, name)?;
+    }
+    add(out, ")", name)
 }
 
 /// Whether a type the double stands in for declares parameter `index` of
@@ -6733,23 +6807,32 @@ fn takes_secret(receiver: *mut nvs_runtime::ObjHeader, method: &str, index: usiz
     })
 }
 
-/// One argument list — a recorded call's, or the `with` option's — with each
-/// entry rendered as every other failure on this class renders a value, and
-/// [`REDACTED`] for each position `secret` names.
-fn arguments_shown(entry: *mut nvs_runtime::ArrayHeader, secret: impl Fn(usize) -> bool) -> String {
+/// Adds one argument list to `out` — a recorded call's, or the `with` option's —
+/// with each entry rendered as every other failure on this class renders a
+/// value, and [`REDACTED`] for each position `secret` names.
+///
+/// # Errors
+///
+/// [`add`]'s.
+fn arguments_shown(
+    out: &mut String,
+    entry: *mut nvs_runtime::ArrayHeader,
+    secret: impl Fn(usize) -> bool,
+    name: &str,
+) -> Result<(), Fault> {
     let entry = crate::arr::borrowed(entry);
-    (0..entry.count())
-        .map(|index| {
-            if secret(index) {
-                return REDACTED.to_owned();
-            }
-            i64::try_from(index)
-                .ok()
-                .and_then(|at| entry.get_index(at))
-                .map_or_else(|| "?".to_owned(), shown)
-        })
-        .collect::<Vec<String>>()
-        .join(", ")
+    for index in 0..entry.count() {
+        if index > 0 {
+            add(out, ", ", name)?;
+        }
+        if secret(index) {
+            add(out, REDACTED, name)?;
+            continue;
+        }
+        let value = i64::try_from(index).ok().and_then(|at| entry.get_index(at));
+        add(out, &value.map_or_else(|| "?".to_owned(), shown), name)?;
+    }
+    Ok(())
 }
 
 /// The interface descriptor argument 0 carries.
@@ -10329,6 +10412,105 @@ mod tests {
             two,
             long,
         ] {
+            dropped(value);
+        }
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// A failed assertion asks the memory limit before it writes the message
+    /// that a body threw, the two texts of a snapshot, or the calls of a double.
+    // covers: Core\Test::assertThrows, Core\Test::assertDoesNotThrow
+    // covers: Core\Test::assertMatchesInline, Core\Test::assertCalled
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn the_message_of_a_failed_assertion_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        /// What [`throws_long`] throws. It is the test's own, so only the
+        /// member's copies count against a limit.
+        static LONG: std::sync::LazyLock<String> = std::sync::LazyLock::new(|| "m".repeat(3 << 19));
+
+        /// A body that throws [`LONG`].
+        #[expect(
+            unsafe_code,
+            reason = "`call_callable` passes a live context and exactly one retained \
+                      value, the receiver"
+        )]
+        unsafe extern "C" fn throws_long(
+            ctx: *mut Ctx,
+            args: *const Value,
+            _out: *mut Value,
+        ) -> i32 {
+            let ctx = unsafe { &mut *ctx };
+            unsafe { drop(nvs_runtime::OwnedValue::from_raw(*args)) };
+            ctx.set_pending_as(ThrownClass::Logic, LONG.as_str());
+            nvs_runtime::THROWN
+        }
+
+        assert_eq!(LONG.len(), 3 << 19);
+        let null = Value::null();
+        let body = body_of(throws_long);
+        // Each of these bytes is written as six in a quoted text.
+        let snapshot = Value::text(&"\u{7f}".repeat(1 << 20));
+
+        let mut interface = nvs_runtime::ClassTable::new();
+        let id = interface.define("Ledger", &[] as &[&str], &[]);
+        let class = descriptor_for(
+            "double",
+            interface.desc(id),
+            None,
+            &[Answer {
+                name: "send".to_owned(),
+                arity: 1,
+                params: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
+                delegated: None,
+            }],
+        )
+        .expect("one method is well under the ceiling");
+        let double = double_of(
+            class,
+            Value::null(),
+            vec![("send".to_owned(), callable_of())],
+        );
+        let to = Value::text(&"é".repeat(SHOWN_CHARS));
+        let receiver = double.obj_ptr().expect("a double is an object");
+        for _ in 0..1 << 14 {
+            record(receiver, "send", &[to]);
+        }
+        let method = Value::text("send");
+        let many = one_text_many_times(1 << 14, SHOWN_CHARS, false);
+
+        let past: Vec<(&str, usize)> = [
+            (
+                "a thrown message",
+                most_past_the_limit(nvs_core_test_assert_does_not_throw::HELPER, &[body, null]),
+            ),
+            (
+                "a snapshot",
+                most_past_the_limit(
+                    nvs_core_test_assert_matches_inline::HELPER,
+                    &[Value::int(1), snapshot, null],
+                ),
+            ),
+            (
+                "the calls of a double",
+                most_past_the_limit(
+                    nvs_core_test_assert_called::HELPER,
+                    &[double, method, Value::uint(1), null, null],
+                ),
+            ),
+            (
+                "the arguments of `with`",
+                most_past_the_limit(
+                    nvs_core_test_assert_called::HELPER,
+                    &[double, method, null, many, null],
+                ),
+            ),
+        ]
+        .into_iter()
+        .filter(|(_, most)| *most >= 256 << 10)
+        .collect();
+        for value in [body, snapshot, double, to, method, many] {
             dropped(value);
         }
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
