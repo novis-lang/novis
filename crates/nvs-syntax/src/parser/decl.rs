@@ -1535,6 +1535,12 @@ impl<'src, 'd> Parser<'src, 'd> {
             self.parse_class_member_with_attrs(start, attributes, out);
         }
         if let Some(doc) = doc {
+            // Each member gets a copy of the whole run.
+            let copied = (doc.lines.len() + doc.todos.len()) * size_of::<Span>()
+                + doc.tags.len() * size_of::<DocTag>();
+            if !self.has_room(copied.saturating_mul(out.len() - first)) {
+                return;
+            }
             for member in &mut out[first..] {
                 member.doc = Some(doc.clone());
             }
@@ -1801,6 +1807,10 @@ impl<'src, 'd> Parser<'src, 'd> {
             let name = self.parse_decl_name("a constant name").span;
             self.expect(TokenKind::Equals, "`=`");
             let value = self.parse_expr();
+            // Each constant copies the attributes and the type, whatever their size.
+            if self.stopping() {
+                break;
+            }
             members.push(ConstMember {
                 attributes: attributes.to_vec(),
                 modifiers: Modifiers::from(modifiers),
@@ -2001,6 +2011,10 @@ impl<'src, 'd> Parser<'src, 'd> {
                 );
             }
             let span = start.to(self.last_span);
+            // Each property copies the attributes and the type, whatever their size.
+            if self.stopping() {
+                break;
+            }
             out.push(ClassMember {
                 span,
                 doc: None,

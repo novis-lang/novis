@@ -14417,7 +14417,10 @@
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/ast.rs",
       "path": "the lines, the nodes and the positions of a parsed source are counted against the memory limit before they are listed",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ast.rs::a_parse_stops_at_the_memory_limit"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",

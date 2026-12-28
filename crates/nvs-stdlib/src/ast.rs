@@ -625,6 +625,10 @@ nvs_runtime::nvs_helper! {
     }
 }
 
+/// How many copies of the source [`shaped`] keeps room for, for an error that
+/// quotes it. The most that a test measured is four.
+const SOURCE_COPIES: usize = 8;
+
 /// `source` parsed and shaped into nodes, which recurses as deep as it nests.
 ///
 /// # Errors
@@ -633,15 +637,31 @@ nvs_runtime::nvs_helper! {
 fn shaped(ctx: &nvs_runtime::Ctx, source: &str) -> Result<Value, Fault> {
     // The name is what a diagnostic would print for this text, and there
     // is no file behind it — the member is the whole of its provenance.
-    // The parser's own tree asks the budget nothing, and is many times
-    // the size of its source. So the parse reads the ceiling and the
-    // deadline before each statement and once per batch of tokens, and a
-    // source too large for the request stops there. The breach is read at
-    // that moment, while the tree is still held, so it names the reading
+    // The parser's own tree is many times the size of its source, and the
+    // parser never asks the budget itself. So it asks here before each
+    // statement, once per batch of tokens and before each large allocation,
+    // and a source too large for the request stops there. The breach is read
+    // at that moment, while the tree is still held, so it names the reading
     // the request reached.
+    //
+    // Before the next question, a list of the parser may double or be copied
+    // to its exact size. No list has more than the parse has taken so far, so
+    // room for twice that is enough. It costs a large source: most need up to
+    // three times the memory that the parse itself reaches. An error may quote a word of the source several times, also in the
+    // text of a fix, and the word may be the whole source.
+    let room = nvs_runtime::budget::headroom();
+    let quoted = source.len().saturating_mul(SOURCE_COPIES);
     let mut breach = None;
     let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
-    let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut || {
+    let parsed = nvs_syntax::walk::located_within("Core\\Ast::parse", source, &mut |bytes| {
+        if let Some((at_start, now)) = room.zip(nvs_runtime::budget::headroom()) {
+            let taken = at_start.saturating_sub(now);
+            let next = bytes
+                .saturating_add(taken.saturating_mul(2))
+                .saturating_add(quoted);
+            // A refusal is recorded, and `past_ceiling` reads it.
+            let _ = nvs_runtime::budget::affords(next);
+        }
         breach = past_ceiling(ctx).err();
         breach.is_none() && !deadline.poll()
     });
@@ -661,6 +681,7 @@ fn shaped(ctx: &nvs_runtime::Ctx, source: &str) -> Result<Value, Fault> {
             ));
         }
     };
+    nvs_runtime::affordable(Some(parsed.positions_bytes()), "Core\\Ast::parse")?;
     let mut deadline = nvs_runtime::DeadlineBatch::new(ctx);
     instance_of(
         ctx,
@@ -851,6 +872,44 @@ mod tests {
 
         drop(tree);
         drop(source);
+    }
+
+    /// Each list that grows with the source asks the limit first: the parser's
+    /// own, the line table, the comments, the walk, the positions, the copies
+    /// that each constant of one declaration gets, and an error with a long word.
+    #[test]
+    #[cfg_attr(miri, ignore = "it parses megabytes many times")]
+    fn a_parse_stops_at_the_memory_limit() {
+        let word = "x".repeat(1 << 20);
+        let constants: Vec<String> = (0..512).map(|at| format!("C{at} = 1")).collect();
+        let constants = constants.join(", ");
+        for (name, body) in [
+            ("statements", "1;".repeat(131_072)),
+            ("one array", format!("[{}];", "1,".repeat(131_073))),
+            ("lines", "\n".repeat(1 << 20)),
+            (
+                "a doc comment",
+                format!("{}class A {{}}", "/// @see\n".repeat(116_508)),
+            ),
+            (
+                "an error with a long word",
+                format!("/// @throws {word}\nclass A {{}}"),
+            ),
+            (
+                "constants with a long type",
+                format!(
+                    "class A {{ public const {}int {constants}; }}",
+                    "A|".repeat(2_048)
+                ),
+            ),
+        ] {
+            let source = OwnedValue::text(&format!("<?nvs {body}"));
+            let past = crate::tests::limit::most_past_the_limit(
+                super::nvs_core_ast_parse::HELPER,
+                &[source.get()],
+            );
+            assert!(past < 1 << 20, "{name}: {past} bytes past the limit");
+        }
     }
 
     /// A source of many statements builds a tree past the memory limit, and

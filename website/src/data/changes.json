@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ast::parse"
+      ],
+      "text": "`Core\\Ast::parse` no longer passes the `memory` limit. Before, a source of 256 KB could use about 26 MB more than the limit. A very large source may now need a higher `memory` limit than before."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Crypto\\KeyPair::read"
@@ -4510,10 +4519,6 @@
     }
   ],
   "unseen": {
-    "Core\\Ast::parse": {
-      "hash": "8289249668ee44ab",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
     "Core\\Attributes::all": {
       "hash": "7c1c5c5d0118cac2",
       "why": "A new test passes outside text to the member. Its behaviour is the same."

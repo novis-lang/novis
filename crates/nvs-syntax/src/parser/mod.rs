@@ -230,13 +230,17 @@ fn take_exact<T>(open: &mut Vec<T>, base: usize) -> Vec<T> {
 }
 
 /// [`Parser::keep_going`]'s callback, in a type that can be `Debug`.
-struct KeepGoing<'d>(&'d mut dyn FnMut() -> bool);
+struct KeepGoing<'d>(&'d mut dyn FnMut(usize) -> bool);
 
 impl std::fmt::Debug for KeepGoing<'_> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("KeepGoing")
     }
 }
+
+/// How many times its final length a list may take while it grows: its new
+/// block has up to twice the length, and the old one is still there.
+const GROWTH: usize = 3;
 
 /// How many tokens a parse with a [`Parser::keep_going`] reads between two
 /// questions. A trial that is undone reads its tokens again and counts them
@@ -350,10 +354,33 @@ impl<'src, 'd> Parser<'src, 'd> {
         if !self.ended()
             && let Some(KeepGoing(keep_going)) = &mut self.keep_going
         {
-            self.stopped = !keep_going();
+            self.stopped = !keep_going(0);
             self.failed = self.open_checkpoints == 0 && self.diags.has_errors();
         }
         self.ended()
+    }
+
+    /// Asks [`Self::keep_going`] for `bytes` more, in front of an allocation
+    /// that no token bounds, and whether the parse may make it. A `false` ends
+    /// the parse. Always `true` with no [`Self::keep_going`].
+    pub(super) fn has_room(&mut self, bytes: usize) -> bool {
+        if !self.stopped
+            && let Some(KeepGoing(keep_going)) = &mut self.keep_going
+        {
+            self.stopped = !keep_going(bytes);
+        }
+        !self.stopped
+    }
+
+    /// Gives the lexer's list of comments its largest size at once, because one
+    /// read of a token may pass any number of comments and asks nothing on the
+    /// way. The count is of each place where a kept comment may start.
+    fn reserve_trivia(&mut self) {
+        let text = self.file.text();
+        let kept = text.matches(DOC_MARKER).count() + text.matches("/**").count();
+        if kept > 0 && self.has_room(kept.saturating_mul(size_of::<Trivia>())) {
+            self.lexer.put_trivia(Vec::with_capacity(kept));
+        }
     }
 
     /// Whether [`Self::stopping`] was `true` before.
@@ -410,6 +437,10 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// comment, parses a file of n declarations in O(n).
     pub(super) fn take_doc_comment(&mut self, at: Span) -> Option<DocComment> {
         let text = self.file.text();
+        let kept = self.lexer.trivia().len();
+        if kept > 0 && !self.has_room(kept.saturating_mul(GROWTH * size_of::<Span>())) {
+            return None;
+        }
         let mut lines = Vec::new();
         let mut next = at.start;
         for trivium in self.lexer.trivia().iter().rev() {
@@ -428,6 +459,10 @@ impl<'src, 'd> Parser<'src, 'd> {
         self.warn_docblock_above(next);
         let (&first, &last) = (lines.last()?, lines.first()?);
         lines.reverse();
+        let per_line = GROWTH * (size_of::<Span>() + size_of::<DocTag>());
+        if !self.has_room(lines.len().saturating_mul(per_line)) {
+            return None;
+        }
         self.docs_attached.push(first.start);
         let todos: Vec<Span> = lines
             .iter()
@@ -695,6 +730,10 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// a note written with one slash too many.
     fn report_unattached_docs(&mut self) {
         let text = self.file.text();
+        let kept = self.lexer.trivia().len();
+        if !self.has_room(kept.saturating_mul(GROWTH * size_of::<Span>())) {
+            return;
+        }
         let docs: Vec<Span> = self
             .lexer
             .trivia()
@@ -1439,6 +1478,13 @@ pub fn parse_file(file: &SourceFile, diags: &mut Diagnostics) -> Vec<Stmt> {
 /// [`parse_file`], asking `keep_going` before each statement and once per
 /// [`TOKENS_PER_POLL`] tokens, and `None` once it answered `false`.
 ///
+/// Its argument is the bytes of an allocation that comes next, and 0 for a
+/// question alone. The parse asks that way only where no token bounds the
+/// allocation. Between two questions it may also copy or double a list that it
+/// has, and write an error that quotes the source a few times. So a caller with
+/// a memory limit also keeps room for twice what the parse has taken so far and
+/// for some copies of the source.
+///
 /// The parse also ends soon after its first error that no trial can undo, so
 /// `diags` has that error and may miss later ones. Without that, a text whose
 /// every word starts a long trial would cost the square of its length.
@@ -1451,10 +1497,11 @@ pub fn parse_file(file: &SourceFile, diags: &mut Diagnostics) -> Vec<Stmt> {
 pub fn parse_file_within<'d>(
     file: &SourceFile,
     diags: &'d mut Diagnostics,
-    keep_going: &'d mut dyn FnMut() -> bool,
+    keep_going: &'d mut dyn FnMut(usize) -> bool,
 ) -> Option<Vec<Stmt>> {
     let mut parser = Parser::new(file, diags);
     parser.keep_going = Some(KeepGoing(keep_going));
+    parser.reserve_trivia();
     let stmts = parser.parse_all();
     (!parser.stopped).then_some(stmts)
 }

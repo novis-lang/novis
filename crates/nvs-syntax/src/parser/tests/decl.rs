@@ -945,7 +945,7 @@ fn a_parse_that_may_stop_ends_at_the_first_error_that_stays() {
     let id = map.add("t.nvs", format!("<?nvs {}", "int|".repeat(5_000)));
     let mut diags = Diagnostics::first_error_only();
     let mut asked = 0;
-    let stmts = parse_file_within(map.file(id), &mut diags, &mut || {
+    let stmts = parse_file_within(map.file(id), &mut diags, &mut |_| {
         asked += 1;
         true
     });

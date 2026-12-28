@@ -277,7 +277,9 @@ impl SourceFile {
         encoding: PositionEncoding,
     ) -> Vec<(usize, usize)> {
         let mut order: Vec<usize> = (0..positions.len()).collect();
-        order.sort_by_key(|&i| positions[i]);
+        // Equal offsets have equal answers, so their order does not matter, and
+        // this sort allocates nothing.
+        order.sort_unstable_by_key(|&i| positions[i]);
         let mut out = vec![(0, 0); positions.len()];
         let (mut line, mut at, mut col) = (0, 0, 0);
         for i in order {

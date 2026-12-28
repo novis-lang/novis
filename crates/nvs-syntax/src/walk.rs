@@ -420,8 +420,10 @@ pub struct Located {
     /// The file's root node — [`of_source`]'s answer, unchanged.
     pub tree: Node,
     /// The map [`tree`](Self::tree) was parsed against, holding the line table
-    /// [`position`](Self::position) reads.
+    /// [`positions`](Self::positions) reads.
     map: SourceMap,
+    /// How many nodes [`tree`](Self::tree) has, the root included.
+    nodes: usize,
 }
 
 impl Located {
@@ -438,7 +440,7 @@ impl Located {
     /// line's start, and a tree written on one line would pay that per node.
     #[must_use]
     pub fn positions(&self) -> Vec<(u32, u32, u32)> {
-        let mut starts = Vec::new();
+        let mut starts = Vec::with_capacity(self.nodes);
         post_order(&self.tree, &mut starts);
         let file = self.map.file(self.tree.span.file);
         file.line_cols_in(&starts, nvs_diagnostics::PositionEncoding::Utf32)
@@ -452,6 +454,16 @@ impl Located {
                 )
             })
             .collect()
+    }
+
+    /// The most bytes [`positions`](Self::positions) takes at one moment, for a
+    /// caller that asks a memory limit first: per node its offset, its line and
+    /// column, and then the larger of the sort's index and the answer.
+    #[must_use]
+    pub fn positions_bytes(&self) -> usize {
+        let per_node =
+            size_of::<u32>() + size_of::<(usize, usize)>() + size_of::<(u32, u32, u32)>();
+        self.nodes.saturating_mul(per_node)
     }
 }
 
@@ -486,7 +498,7 @@ pub fn of_source(name: &str, source: &str) -> Result<Node, String> {
 /// [`StmtKind::Error`] in it, because a caller asking for a description of
 /// source it cannot compile is asking about source it should be told about.
 pub fn located(name: &str, source: &str) -> Result<Located, String> {
-    located_within(name, source, &mut || true)
+    located_within(name, source, &mut |_| true)
 }
 
 /// What [`located_within`] answers once its `keep_going` said `false`.
@@ -495,6 +507,12 @@ pub const STOPPED: &str = "the parse was stopped";
 /// [`located`], asking `keep_going` before each statement the parser reads, once
 /// per batch of tokens, and before each top-level statement the walk turns into
 /// a [`Node`].
+///
+/// Its argument is the bytes that come next: the copy of the source with its
+/// line table, what [`parse_file_within`] asks for, and all of the walk at once.
+/// It is 0 for a question alone. [`parse_file_within`] says what room a caller
+/// with a memory limit keeps beside it. The size of the walk is known because
+/// the tree is walked once before, with a [`Count`].
 ///
 /// The answer names the first error alone, so the parse ends soon after an error
 /// that no trial can undo, and keeps no other diagnostic.
@@ -505,13 +523,18 @@ pub const STOPPED: &str = "the parse was stopped";
 pub fn located_within(
     name: &str,
     source: &str,
-    keep_going: &mut dyn FnMut() -> bool,
+    keep_going: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Located, String> {
     if source.len() > MAX_SOURCE_LEN {
         return Err("source exceeds 4 GiB".to_owned());
     }
+    let lines = source.bytes().filter(|&b| b == b'\n').count() + 1;
+    if !keep_going(source.len().saturating_add(lines * size_of::<u32>())) {
+        return Err(STOPPED.to_owned());
+    }
     let mut map = SourceMap::new();
     let id = map.add(name, source);
+    let mut count = Count::default();
     let tree = {
         let file = map.file(id);
         let mut diags = Diagnostics::first_error_only();
@@ -524,9 +547,20 @@ pub fn located_within(
             });
             return Err(format!("{where_}{}", first.message));
         }
+        for s in &stmts {
+            if !keep_going(0) {
+                return Err(STOPPED.to_owned());
+            }
+            stmt(&mut count, s);
+        }
+        let moved = count.nodes.saturating_add(count.most);
+        if !keep_going(moved.saturating_mul(size_of::<Node>())) {
+            return Err(STOPPED.to_owned());
+        }
         let children = with_open(|open| {
+            open.reserve_exact(count.most);
             for s in &stmts {
-                if !keep_going() {
+                if !keep_going(0) {
                     return Err(STOPPED.to_owned());
                 }
                 stmt(open, s);
@@ -545,7 +579,11 @@ pub fn located_within(
             fields: Fields::default(),
         }
     };
-    Ok(Located { tree, map })
+    Ok(Located {
+        tree,
+        map,
+        nodes: count.nodes + 1,
+    })
 }
 
 /// The nodes of a file that is already parsed, in source order.
@@ -601,6 +639,30 @@ impl Sink for Vec<Node> {
             children,
             fields: head.fields,
         });
+    }
+}
+
+/// A [`Sink`] that only counts, so a walk's lists are asked for and made once.
+/// It allocates nothing.
+#[derive(Default)]
+struct Count {
+    /// How many nodes ended.
+    nodes: usize,
+    /// How many nodes the open list of the same walk would have now.
+    open: usize,
+    /// The most it had.
+    most: usize,
+}
+
+impl Sink for Count {
+    fn open(&mut self) -> usize {
+        self.open
+    }
+
+    fn finish(&mut self, start: usize, _head: Head) {
+        self.nodes += 1;
+        self.open = start + 1;
+        self.most = self.most.max(self.open);
     }
 }
 
