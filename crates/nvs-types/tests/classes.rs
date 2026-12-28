@@ -652,14 +652,32 @@ fn a_dynamic_new_is_refused_naming_the_subclass_whose_constructor_differs() {
     );
     assert!(!written_out.has_errors(), "{written_out:?}");
 
-    // An inherited constructor is the common case and a widened one is still
-    // substitutable: neither is a divergence.
+    // An inherited constructor is the common case, and one with the same
+    // parameters is compatible: neither is a divergence.
     let compatible = check_src(
         "<?nvs\n\
          abstract class Animal {\n\
          \x20 public function constructor(string $name) {}\n\
          }\n\
          class Dog extends Animal {}\n\
+         class Cat extends Animal {\n\
+         \x20 public function constructor(string $name) {\n\
+         \x20   parent::constructor($name);\n\
+         \x20 }\n\
+         }\n\
+         class T {\n\
+         \x20 function m(class<Animal> $c): void { new $c(\"Rex\"); }\n\
+         }\n",
+    );
+    assert!(!compatible.has_errors(), "{compatible:?}");
+
+    // A further parameter is refused even with a default: the site fills
+    // defaults from `Animal`'s constructor and does not know this one.
+    let further = check_src(
+        "<?nvs\n\
+         abstract class Animal {\n\
+         \x20 public function constructor(string $name) {}\n\
+         }\n\
          class Cat extends Animal {\n\
          \x20 public function constructor(string $name, int $age = 1) {\n\
          \x20   parent::constructor($name);\n\
@@ -669,7 +687,12 @@ fn a_dynamic_new_is_refused_naming_the_subclass_whose_constructor_differs() {
          \x20 function m(class<Animal> $c): void { new $c(\"Rex\"); }\n\
          }\n",
     );
-    assert!(!compatible.has_errors(), "{compatible:?}");
+    assert!(
+        further
+            .iter()
+            .any(|d| d.code == Some(code::E_DYNAMIC_NEW_DIVERGENT_CONSTRUCTOR)),
+        "{further:?}"
+    );
 }
 
 /// `rule:types/class-reference-sites`: the three spellings that reach a class through a *value* take

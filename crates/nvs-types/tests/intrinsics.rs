@@ -544,6 +544,8 @@ fn slice(body: &str, span: nvs_diagnostics::Span) -> &str {
 /// registry rows so this test carries no second copy of the signatures: the
 /// pattern is the `Pattern`-or-`string` union everywhere except at `compile`,
 /// whose argument is the sink itself (`rule:security/regex-pattern-is-a-sink`).
+/// The union is looked for first, because the subject of `replaceWith` is a sink
+/// too and stands before the pattern.
 /// A member taking neither — `quote`, whose argument is text to be escaped — has
 /// no pattern position, and so contributes nothing here.
 fn pattern_position(member: &str) -> Option<usize> {
@@ -551,13 +553,14 @@ fn pattern_position(member: &str) -> Option<usize> {
         .methods
         .iter()
         .find(|row| row.name == member)?;
-    method.params.iter().position(|param| match param {
-        CoreTy::Text(Qual::Sink) => true,
-        CoreTy::Union(members) => members
+    let takes_a_pattern = |param: &CoreTy| {
+        matches!(param, CoreTy::Union(members) if members
             .iter()
-            .any(|one| matches!(one, CoreTy::Instance(name) if *name == PATTERN_CLASS)),
-        _ => false,
-    })
+            .any(|one| matches!(one, CoreTy::Instance(name) if *name == PATTERN_CLASS)))
+    };
+    let position = |wanted: &dyn Fn(&CoreTy) -> bool| method.params.iter().position(wanted);
+    position(&takes_a_pattern)
+        .or_else(|| position(&|param| matches!(param, CoreTy::Text(Qual::Sink))))
 }
 
 /// The tier `literal` lands in, as the compiler settles it: the literal is
@@ -752,7 +755,7 @@ fn every_written_regex_pattern_in_the_suite_has_its_tier_recorded() {
     assert_eq!(
         on_disk, record,
         "the recorded tiers and the suite have drifted apart. Regenerate with \
-         `NVS_RECORD_REGEX_TIERS=1 cargo test -p nvs-types --test intrinsics` and read what \
+         `NVS_RECORD_REGEX_TIERS=1 cargo test --test intrinsics` and read what \
          changed: a line whose tier moved is an engine routing change and wants a decision, \
          while a line added or removed is only a pattern the suite gained or lost."
     );

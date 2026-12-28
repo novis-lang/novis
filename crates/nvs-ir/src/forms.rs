@@ -1967,7 +1967,7 @@ fn judge<'a>(
     let Some(summary) = summaries.get(callback) else {
         return Some(Outcome::AsWritten);
     };
-    if summary.reads == Touches::Anything || summary.writes != Touches::default() {
+    if *summary.reads() == Touches::Anything || *summary.writes() != Touches::default() {
         return Some(Outcome::AsWritten);
     }
     let mut can_fail = false;

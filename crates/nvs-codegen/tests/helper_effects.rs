@@ -138,7 +138,8 @@ Cart::run();
     );
 }
 
-/// An array of scalars runs no hook, so the sort is still lent the property.
+/// An array of scalars runs no hook, so the sort is still lent the property. The script and
+/// not `Cart::run` encodes the result, because that call takes a reference of its own.
 #[test]
 fn a_sort_of_scalars_is_still_lent_the_array() {
     let source = r#"<?nvs
@@ -148,10 +149,10 @@ class Cart {
     public static function run(): void {
         Cart::$items = [3, 1, 2];
         Cart::$items = Core\Arr::sort(Cart::$items);
-        echo Core\Json::encode(Cart::$items), "\n";
     }
 }
 Cart::run();
+echo Core\Json::encode(Cart::$items), "\n";
 "#;
     prints_both_ways("a sort of integers", source, "[1,2,3]\n");
     assert!(

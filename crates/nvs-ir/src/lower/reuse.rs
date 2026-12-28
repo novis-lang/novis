@@ -170,8 +170,7 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
         match known.by_name.get(callee) {
             Some((summary, _)) => {
                 hasher.update(&[1]);
-                touches(&mut hasher, &summary.reads);
-                touches(&mut hasher, &summary.writes);
+                effects(&mut hasher, summary);
             }
             None => {
                 hasher.update(&[0]);
@@ -188,10 +187,16 @@ fn assumed(part: &FilePart, known: &Known<'_>) -> [u8; 32] {
     }
     if releases {
         hasher.update(&[3]);
-        touches(&mut hasher, &known.finallys.reads);
-        touches(&mut hasher, &known.finallys.writes);
+        effects(&mut hasher, &known.finallys);
     }
     *hasher.finalize().as_bytes()
+}
+
+/// Feeds `summary` to `hasher`.
+fn effects(hasher: &mut blake3::Hasher, summary: &Summary) {
+    touches(hasher, &summary.quiet_reads);
+    touches(hasher, &summary.quiet_writes);
+    hasher.update(&[u8::from(summary.reports)]);
 }
 
 /// Feeds `touches` to `hasher`, with its slots in sorted order.
@@ -305,7 +310,7 @@ impl Program {
 
 /// The version of a lowered part's format. It moves with every change to a type a stub holds,
 /// and with every change to what a part's record holds beside its stubs.
-const PART_FORMAT: u32 = 8;
+const PART_FORMAT: u32 = 9;
 
 codec_struct!(FilePart {
     methods,

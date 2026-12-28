@@ -42,6 +42,14 @@
 //! block has ended (`nvs_runtime::Ctx::runs_an_abandoned_finally`), so no summary
 //! has to name them.
 //!
+//! # A replaced error
+//!
+//! A `Core\Script::finish()` that replaces an error reports the lost one to the
+//! `[log] handler`, which is any code ([`Helper::FinishReplaces`]). In the `finally` of an
+//! abandoned generator that handler does not run. The body of a generator runs in both
+//! ways, so a [`Summary`] has this handler apart, as [`Summary::reports`]. Every reader
+//! gets [`Touches::Anything`] for it, and [`finallys_of`] alone leaves it out.
+//!
 //! # A poll
 //!
 //! Another task, or a handler of `Core\Signal`, could run at a poll. No summary
@@ -75,7 +83,7 @@ use std::sync::Arc;
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::ids::ValueId;
-use crate::ir::{Function, InstKind, Slot, Touch, UserCode};
+use crate::ir::{Function, Helper, InstKind, Slot, Touch, UserCode};
 use crate::ty::Ty;
 
 /// A slot by value, so a summary outlives the function it was read from:
@@ -235,26 +243,67 @@ impl Touches {
 }
 
 /// What a call to one function may do: everything it and its callees may
-/// read and write.
+/// read and write. [`Self::reads`] and [`Self::writes`] are the whole answer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Summary {
-    /// The storage it may read.
-    pub(crate) reads: Touches,
-    /// The storage it may write.
-    pub(crate) writes: Touches,
+    /// The storage it may read, the `[log] handler` of [`Self::reports`] left out.
+    pub(crate) quiet_reads: Touches,
+    /// The storage it may write, the `[log] handler` of [`Self::reports`] left out.
+    pub(crate) quiet_writes: Touches,
+    /// Whether it may report a replaced error to the `[log] handler` ([`reports_an_error`]).
+    pub(crate) reports: bool,
 }
 
+/// What [`Summary::reads`] and [`Summary::writes`] lend for a body that may run the handler.
+static ANY_SLOT: Touches = Touches::Anything;
+
 impl Summary {
+    /// The largest summary: every other one joined to it changes nothing.
     const ANYTHING: Self = Self {
-        reads: Touches::Anything,
-        writes: Touches::Anything,
+        quiet_reads: Touches::Anything,
+        quiet_writes: Touches::Anything,
+        reports: true,
     };
 
-    /// Adds what `other` may do, and returns whether this grew.
-    fn join(&mut self, other: &Summary) -> bool {
-        let reads = self.reads.join(&other.reads);
-        self.writes.join(&other.writes) | reads
+    /// The storage it may read.
+    pub(crate) fn reads(&self) -> &Touches {
+        if self.reports {
+            &ANY_SLOT
+        } else {
+            &self.quiet_reads
+        }
     }
+
+    /// The storage it may write.
+    pub(crate) fn writes(&self) -> &Touches {
+        if self.reports {
+            &ANY_SLOT
+        } else {
+            &self.quiet_writes
+        }
+    }
+
+    /// Adds what `other` may do, and returns whether this grew.
+    pub(crate) fn join(&mut self, other: &Summary) -> bool {
+        let reads = self.quiet_reads.join(&other.quiet_reads);
+        let writes = self.quiet_writes.join(&other.quiet_writes);
+        let reports = other.reports && !self.reports;
+        self.reports |= other.reports;
+        reads | writes | reports
+    }
+}
+
+/// Whether `kind` runs no program code but the `[log] handler`, for an error that a
+/// `Core\Script::finish()` replaced. `nvs_finish_replaces` was read for it: the rest of its
+/// body writes the record to the log.
+fn reports_an_error(kind: &InstKind) -> bool {
+    matches!(
+        kind,
+        InstKind::HelperCall {
+            helper: Helper::FinishReplaces,
+            ..
+        }
+    )
 }
 
 /// Whether `name` is the body that runs an abandoned generator's `finally`.
@@ -263,12 +312,15 @@ pub(crate) fn runs_a_finally(name: &str) -> bool {
         .is_some_and(|class| class.ends_with("::"))
 }
 
-/// What a release may do, from the summary of each body [`runs_a_finally`] names.
+/// What a release may do, from the summary of each body [`runs_a_finally`] names. The
+/// `[log] handler` of a replaced error is not in it, because the runtime does not run it in
+/// the `finally` of an abandoned generator (`nvs_runtime::Ctx::report_replaced`).
 pub(crate) fn finallys_of<'s>(bodies: impl IntoIterator<Item = &'s Summary>) -> Summary {
     let mut all = Summary::default();
     for body in bodies {
-        all.join(body);
-        all.writes.join(&body.reads);
+        all.quiet_reads.join(&body.quiet_reads);
+        all.quiet_writes.join(&body.quiet_writes);
+        all.quiet_writes.join(&body.quiet_reads);
     }
     all
 }
@@ -375,7 +427,9 @@ impl<'a> Summaries<'a> {
     /// What it reads counts as written ([`finallys_of`]).
     pub(crate) fn a_finally_reaches(&self, chain: &[Slot<'_>]) -> bool {
         self.read.set(true);
-        chain.iter().any(|&slot| self.finallys.writes.reaches(slot))
+        chain
+            .iter()
+            .any(|&slot| self.finallys.writes().reaches(slot))
     }
 
     /// No summary at all, to run a pass with. Its [`Self::was_read`] then says whether the pass
@@ -407,8 +461,8 @@ impl<'a> Summaries<'a> {
         }
         let effects = kind.effects();
         let mut summary = Summary::default();
-        summary.reads.add(effects.reads);
-        summary.writes.add(effects.writes);
+        summary.quiet_reads.add(effects.reads);
+        summary.quiet_writes.add(effects.writes);
         if may_release(kind) {
             self.read.set(true);
             summary.join(&self.finallys);
@@ -417,10 +471,9 @@ impl<'a> Summaries<'a> {
             UserCode::No => {}
             UserCode::Yes => match callee(kind).and_then(|name| self.get(name)) {
                 Some(callee) => {
-                    summary.reads = Touches::default();
-                    summary.writes = Touches::default();
-                    summary.join(callee);
+                    summary = callee.clone();
                 }
+                None if reports_an_error(kind) => summary.reports = true,
                 None => return Summary::ANYTHING,
             },
             UserCode::ItsCallables => {
@@ -733,16 +786,17 @@ impl Own {
             let effects = kind.effects();
             match effects.user_code {
                 UserCode::No => {
-                    own.reads.add(effects.reads);
-                    own.writes.add(effects.writes);
+                    own.quiet_reads.add(effects.reads);
+                    own.quiet_writes.add(effects.writes);
                 }
                 UserCode::Yes => match callee(kind) {
                     Some(name) => add_callee(names, name, ""),
+                    None if reports_an_error(kind) => own.reports = true,
                     None => own = Summary::ANYTHING,
                 },
                 UserCode::ItsCallables => {
-                    own.reads.add(effects.reads);
-                    own.writes.add(effects.writes);
+                    own.quiet_reads.add(effects.reads);
+                    own.quiet_writes.add(effects.writes);
                     let (tys, defs) = looked.get_or_insert_with(|| (types(f), definitions(f)));
                     for v in object_operands(kind, tys) {
                         match defs.get(&v).and_then(|kind| callback_class(kind)) {

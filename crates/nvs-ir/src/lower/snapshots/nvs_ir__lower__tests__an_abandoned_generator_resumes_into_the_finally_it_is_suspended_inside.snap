@@ -25,7 +25,7 @@ fn G::two$gen::advance(object) -> bool {
     v1 = field.get v0, G::two$gen::gen#state  ; int
     v2 = const.int -1  ; int
     field.set v0, G::two$gen::gen#state, v2
-    switch v1 -> 0: bb2 (e4), 1: bb6 (e5), 2: bb20 (e6), default: bb3 (e7)
+    switch v1 -> 0: bb2 (e8), 1: bb6 (e9), 2: bb28 (e10), default: bb3 (e11)
   bb1:
     release v0
     propagate "G::two$gen::advance() at t.nvs:1"
@@ -40,25 +40,25 @@ fn G::two$gen::advance(object) -> bool {
     v5 = const.bool true  ; bool
     return v5
   bb3:
-    v24 = const.bool false  ; bool
+    v26 = const.bool false  ; bool
     release v0
-    return v24
+    return v26
   bb4:
     v13 = take.thrown  ; object
     ; stmt s4 @7:7-7:22
     v14 = const.str "closing"  ; string
     helper.echo_str v14 ! bb12
     release v14
-    throw v13 -> bb19
+    throw v13 -> bb27
   bb5:
     ; stmt s5 @9:5-9:13
-    v19 = const.int 2  ; int
-    field.set v0, G::two$gen::gen#current, v19
-    v20 = const.int 2  ; int
-    field.set v0, G::two$gen::gen#state, v20
+    v21 = const.int 2  ; int
+    field.set v0, G::two$gen::gen#current, v21
+    v22 = const.int 2  ; int
+    field.set v0, G::two$gen::gen#state, v22
     release v0
-    v21 = const.bool true  ; bool
-    return v21
+    v23 = const.bool true  ; bool
+    return v23
   bb6:
     v6 = field.get v0, G::two$gen::gen#unwind  ; int
     v7 = const.int 0  ; int
@@ -90,9 +90,8 @@ fn G::two$gen::advance(object) -> bool {
     propagate "G::two$gen::advance() at t.nvs:7"
   bb11:
     v15 = take.thrown  ; object
-    v16 = field.get v15, Throwable::previous  ; tagged
-    v17 = is.null v16  ; bool
-    branch v17 -> bb15 (e2), bb16 (e3)
+    v16 = class.test v13, Throwable  ; bool
+    branch v16 -> bb15 (e2), bb16 (e3)
   bb12:
     release v14
     catch -> bb13 else bb14
@@ -103,26 +102,57 @@ fn G::two$gen::advance(object) -> bool {
     release v0
     propagate "G::two$gen::advance() at t.nvs:7"
   bb15:
-    v18 = tag v13  ; tagged
-    field.set v15, Throwable::previous, v18
-    jump bb17
+    v17 = class.test v15, Throwable  ; bool
+    branch v17 -> bb19 (e4), bb20 (e5)
   bb16:
-    release v13
-    jump bb17
+    helper.finish_replaces v15 ! bb17
+    release v15
+    throw v13 -> bb18
   bb17:
-    throw v15 -> bb18
+    release v13
+    release v15
+    release v0
+    propagate "G::two$gen::advance() at t.nvs:7"
   bb18:
     release v0
     propagate "G::two$gen::advance() at t.nvs:7"
   bb19:
+    v18 = field.get v15, Throwable::previous  ; tagged
+    v19 = is.null v18  ; bool
+    branch v19 -> bb23 (e6), bb24 (e7)
+  bb20:
+    helper.finish_replaces v13 ! bb21
+    release v13
+    throw v15 -> bb22
+  bb21:
+    release v15
+    release v13
     release v0
     propagate "G::two$gen::advance() at t.nvs:7"
-  bb20:
-    v22 = const.int -1  ; int
-    field.set v0, G::two$gen::gen#state, v22
+  bb22:
     release v0
-    v23 = const.bool false  ; bool
-    return v23
+    propagate "G::two$gen::advance() at t.nvs:7"
+  bb23:
+    v20 = tag v13  ; tagged
+    field.set v15, Throwable::previous, v20
+    jump bb25
+  bb24:
+    release v13
+    jump bb25
+  bb25:
+    throw v15 -> bb26
+  bb26:
+    release v0
+    propagate "G::two$gen::advance() at t.nvs:7"
+  bb27:
+    release v0
+    propagate "G::two$gen::advance() at t.nvs:7"
+  bb28:
+    v24 = const.int -1  ; int
+    field.set v0, G::two$gen::gen#state, v24
+    release v0
+    v25 = const.bool false  ; bool
+    return v25
 }
 
 fn G::two$gen::current(object) -> int {

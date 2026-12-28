@@ -1,6 +1,5 @@
 ---
 source: crates/nvs-ir/src/lower/tests.rs
-assertion_line: 314
 expression: "print_function(&f, map.file(file))"
 ---
 fn m(object) -> int {
@@ -26,7 +25,7 @@ fn m(object) -> int {
     v5 = const.str "done"  ; string
     helper.echo_str v5 ! bb9
     release v5
-    throw v4 -> bb16
+    throw v4 -> bb24
   bb3:
     release v0
     return
@@ -44,9 +43,8 @@ fn m(object) -> int {
     propagate "m() at t.nvs:7"
   bb8:
     v6 = take.thrown  ; object
-    v7 = field.get v6, Throwable::previous  ; tagged
-    v8 = is.null v7  ; bool
-    branch v8 -> bb12 (e0), bb13 (e1)
+    v7 = class.test v4, Throwable  ; bool
+    branch v7 -> bb12 (e0), bb13 (e1)
   bb9:
     release v5
     catch -> bb10 else bb11
@@ -57,18 +55,49 @@ fn m(object) -> int {
     release v0
     propagate "m() at t.nvs:7"
   bb12:
-    v9 = tag v4  ; tagged
-    field.set v6, Throwable::previous, v9
-    jump bb14
+    v8 = class.test v6, Throwable  ; bool
+    branch v8 -> bb16 (e2), bb17 (e3)
   bb13:
-    release v4
-    jump bb14
+    helper.finish_replaces v6 ! bb14
+    release v6
+    throw v4 -> bb15
   bb14:
-    throw v6 -> bb15
+    release v4
+    release v6
+    release v0
+    propagate "m() at t.nvs:7"
   bb15:
     release v0
     propagate "m() at t.nvs:7"
   bb16:
+    v9 = field.get v6, Throwable::previous  ; tagged
+    v10 = is.null v9  ; bool
+    branch v10 -> bb20 (e4), bb21 (e5)
+  bb17:
+    helper.finish_replaces v4 ! bb18
+    release v4
+    throw v6 -> bb19
+  bb18:
+    release v6
+    release v4
+    release v0
+    propagate "m() at t.nvs:7"
+  bb19:
+    release v0
+    propagate "m() at t.nvs:7"
+  bb20:
+    v11 = tag v4  ; tagged
+    field.set v6, Throwable::previous, v11
+    jump bb22
+  bb21:
+    release v4
+    jump bb22
+  bb22:
+    throw v6 -> bb23
+  bb23:
+    release v0
+    propagate "m() at t.nvs:7"
+  bb24:
     release v0
     propagate "m() at t.nvs:7"
 }

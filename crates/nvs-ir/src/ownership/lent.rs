@@ -323,10 +323,10 @@ impl Reach<'_> {
         let window = self.effects_of(&insts[start..from]);
         let stmt = self.effects_of(&insts[from..to]);
         let lent = Touches::Slots(self.slots.clone());
-        if stmt.writes.meets(&lent)
-            || stmt.writes.meets(&window.reads)
-            || stmt.writes.meets(&window.writes)
-            || stmt.reads.meets(&window.writes)
+        if stmt.writes().meets(&lent)
+            || stmt.writes().meets(window.reads())
+            || stmt.writes().meets(window.writes())
+            || stmt.reads().meets(window.writes())
         {
             return None;
         }
@@ -363,8 +363,7 @@ impl Reach<'_> {
             let one = self.summaries.of_inst(&inst.kind, &self.tys, |v| {
                 self.defs.get(&v).and_then(|kind| callback(kind))
             });
-            all.reads.join(&one.reads);
-            all.writes.join(&one.writes);
+            all.join(&one);
         }
         all
     }
@@ -374,13 +373,10 @@ impl Reach<'_> {
         if self.slots.is_empty() {
             return false;
         }
-        let reads = self
-            .summaries
-            .of_inst(kind, &self.tys, |v| {
-                self.defs.get(&v).and_then(|kind| callback(kind))
-            })
-            .reads;
-        match reads {
+        let summary = self.summaries.of_inst(kind, &self.tys, |v| {
+            self.defs.get(&v).and_then(|kind| callback(kind))
+        });
+        match summary.reads() {
             Touches::Anything => true,
             Touches::Slots(read) => read.iter().any(|s| self.slots.contains(s)),
         }

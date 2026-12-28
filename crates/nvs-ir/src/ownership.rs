@@ -1556,7 +1556,7 @@ impl Lend<'_> {
         self.callbacks_are_quiet((b, c), args, subject, &chain, None)?;
         if let Some(callee) = callee
             && !self.ignore
-            && chain.iter().any(|&s| callee.writes.reaches(s))
+            && chain.iter().any(|&s| callee.writes().reaches(s))
         {
             return None;
         }
@@ -2041,8 +2041,8 @@ impl Lend<'_> {
                 return None;
             }
             let summary = self.summaries.get(&body)?;
-            if chain.iter().any(|&s| summary.writes.reaches(s))
-                || sole.is_some_and(|s| summary.reads.reaches(s))
+            if chain.iter().any(|&s| summary.writes().reaches(s))
+                || sole.is_some_and(|s| summary.reads().reaches(s))
             {
                 return None;
             }

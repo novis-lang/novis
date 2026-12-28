@@ -2973,15 +2973,43 @@ fn recursive_callees_reach_one_summary() {
         class: &class,
         name: &y_name,
     };
-    assert!(a.writes.reaches(x) && !a.writes.reaches(y), "{a:?}");
+    assert!(a.writes().reaches(x) && !a.writes().reaches(y), "{a:?}");
     // `b`'s read of `y` reaches `a` through the call. A store reads the old
     // value it releases, so `a` reads `x` too.
-    assert!(a.reads.reaches(y), "{a:?}");
+    assert!(a.reads().reaches(y), "{a:?}");
     let c = summaries.get("T::c").expect("T::c");
-    assert!(c.writes.reaches(y) && !c.writes.reaches(x), "{c:?}");
-    assert!(!c.reads.reaches(x), "{c:?}");
+    assert!(c.writes().reaches(y) && !c.writes().reaches(x), "{c:?}");
+    assert!(!c.reads().reaches(x), "{c:?}");
     let d = summaries.get("T::d").expect("T::d");
-    assert_eq!(d.writes, Touches::Anything, "{d:?}");
+    assert_eq!(*d.writes(), Touches::Anything, "{d:?}");
+}
+
+/// A `finally` may report an error that a `Core\Script::finish()` replaced to
+/// the `[log] handler`, which is any code. So a function with one, and its
+/// caller, may touch any slot. The `finally` of an abandoned generator runs no
+/// handler, so what a release may do has only the slots the blocks name.
+#[test]
+fn the_log_handler_of_a_finally_counts_except_in_an_abandoned_generator() {
+    use crate::effects::{Summaries, Touches, finallys_of};
+    let (p, _, _) = lower_program(concat!(
+        "<?nvs\n",
+        "final class T {\n",
+        "  public static int $x = 0;\n",
+        "  public static function plain(): void {\n",
+        "    try { T::$x = 1; } finally { T::$x = 2; }\n",
+        "  }\n",
+        "  public static function caller(): void { T::plain(); }\n",
+        "}\n",
+    ));
+    let summaries = Summaries::of(&p.functions);
+    for name in ["T::plain", "T::caller"] {
+        let summary = summaries.get(name).expect(name);
+        assert_eq!(*summary.writes(), Touches::Anything, "{summary:?}");
+        assert_eq!(*summary.reads(), Touches::Anything, "{summary:?}");
+        let released = finallys_of([summary]);
+        assert_ne!(*released.writes(), Touches::Anything, "{released:?}");
+        assert_ne!(*released.writes(), Touches::default(), "{released:?}");
+    }
 }
 
 /// A local inside a `try` whose `catch` reads it cannot move into the call,
@@ -8339,7 +8367,7 @@ fn a_stub_keeps_every_functions_effect_summary() {
     let named = |summaries: &Summaries<'_>, name: &str| summaries.get(name).cloned();
     assert!(
         named(&whole, "Tally::bump")
-            .is_some_and(|summary| summary.writes != crate::effects::Touches::default()),
+            .is_some_and(|summary| *summary.writes() != crate::effects::Touches::default()),
         "`bump` writes through its own body and through `add`"
     );
     for at in 0..program.effects.len() {

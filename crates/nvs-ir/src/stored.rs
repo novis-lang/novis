@@ -79,7 +79,11 @@ codec_struct!(OwnedSlot {
     class,
     name
 });
-codec_struct!(Summary { reads, writes });
+codec_struct!(Summary {
+    quiet_reads,
+    quiet_writes,
+    reports
+});
 codec_struct!(Own {
     own,
     callees,
