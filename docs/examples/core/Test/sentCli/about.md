@@ -1,6 +1,7 @@
 `Core\Test::sentCli()` returns every command your program ran after the first
-`Core\Test::answerProcess` call. The list is in the order the commands ran, and the first command
-comes first. Each item is a `Core\Test\SentCommand`.
+`Core\Test::answerProcess` call. `answerProcess` sets a fake result for a command, so a test does not
+start the real program. The list is in the order the commands ran. Each item is a
+`Core\Test\SentCommand`.
 
 A `SentCommand` has two methods. `path()` returns the path of the program, as your code wrote it.
 `argv()` returns the arguments as a list of strings. The path is not in that list.

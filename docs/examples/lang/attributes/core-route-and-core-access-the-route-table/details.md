@@ -1,6 +1,7 @@
 Novis collects every route into one table at compile time. A capture is a part of the path in braces,
 such as `{id}` in `/users/{id}`. It takes the text at that place of the address, and gives it to the
-parameter with the same name.
+parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
+none, and `{name...}` matches all segments that are left.
 
 `Core\Router::url` needs a method reference: the method's name without parentheses, such as
 `Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
@@ -47,7 +48,8 @@ classes, and when their captures only have different names, such as `/users/{id}
 must all have the same path. Two different paths on one method are `E0891`.
 
 A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or a class that implements `Parses`. The text comes from the
+allowed values such as `"en"|"de"`, one of the time types above, or a class that implements `Parses`,
+such as `Core\Uuid`. The text comes from the
 visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
@@ -78,14 +80,15 @@ for you.
 
 A route with no `#[Core\Access]` is `E0762`. `#[Core\Access]` on a method with no route is `E0788`.
 Two `#[Core\Access]` lines on one method are `E0763`, and one with no `allow:` is `E0760`. The
-`allow:` value must be an enum case or a class constant. A number is `E0761`. `csrf: false` on a
-method whose routes are all `Head` or `Options` is `E0764`. It is allowed on `Get`, because a
-WebSocket upgrade arrives as a `Get`.
+`allow:` value must be an enum case or a class constant. A number is `E0761`.
 
 The server checks the `Origin` header before it looks for a route. A `POST`, `PUT`, `PATCH` or
 `DELETE` from another origin gets `Core\Router\Refusal::Csrf` and the status `403`. This is also true
-when no route has its path. So a request gets `NotFound` only when it comes from the same origin,
-has no `Origin`, or uses `Get`, `Head` or `Options`.
+when no route has its path, so such a request never gets `NotFound`.
+
+The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
+routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket upgrade
+arrives as a `Get`.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -109,12 +112,13 @@ it with `as`. A text capture gives a `tainted string`. A name that is not a capt
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
-`accessAs<Core\Audience>()` on a route with `allow: Role::Staff` returns `null`.
+`accessAs<Role>()` returns the `allow:` value as a case of the enum `Role`. When the value is not a
+case of that enum, the result is `null`.
 
 `Core\Router::url` with a method that has no `#[Core\Route]` is `E0754`. A method the class does not
 have is `E0309`. A params array that leaves out a capture is `E0755`. A key that is neither a capture
-nor a `#[Core\Query]` parameter is `E0759`. A value outside a closed set, such as `"fr"` for
-`"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
+nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allowed values, such as
+`"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
 the array directly in the call.
 
 You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
@@ -129,11 +133,16 @@ compiles. `"x"` for a `uint` capture gives the link `/x`, and that link does not
 A value of a class that implements `Parses` is written as the text its `format` method returns. Any
 other object throws a `RuntimeError`.
 
-A capture value is encoded for one segment, so `x/y?z#` becomes `x%2Fy%3Fz%23`. An empty string gives
-an empty segment. A space is `%20` in the path and `+` in the query string, and `&` in a query value is
-`%26`. A `{name?}` key that you leave out drops its segment, so the link is `/u`. A `null` value for it
-gives `/u/`, and the route matches that link too. A `null` value for a `#[Core\Query]` key leaves
+A capture value is encoded for one segment, so `x/y?z#` becomes `x%2Fy%3Fz%23`. The server does not accept
+`%2F` in a path, so put a value that can contain a `/` in the query string. An empty string gives an
+empty segment. A space is `%20` in the path and `+` in the query string, and `&` in a query value is
+`%26`.
+
+For the route `/u/{name?}`, a params array without `name` gives the link `/u`. A `null` value for `name`
+gives `/u/`, and this route matches both links. A `null` value for a `#[Core\Query]` key leaves
 that key out of the query string.
 
-`Core\Router::urlAbsolute` with no `origin` setting throws a `RuntimeError`. An `origin` that ends in
+`Core\Router::urlAbsolute` builds a link that starts with the address of your site, such as
+`https://example.com`. The address is the `origin` setting of the `[[app]]` block in `nvs.toml`.
+Without that setting, `urlAbsolute` throws a `RuntimeError`. An `origin` that ends in
 `/` does not give two `/` characters in the link.

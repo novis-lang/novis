@@ -4,10 +4,9 @@ Fills the placeholders in a template with values, and returns the text.
 with `%` and is replaced by one value. `%s` writes a string, `%d` a whole number and `%f` a number
 with decimals. `%x` writes a number in hexadecimal, and `%%` writes one `%`.
 
-A placeholder can also set a width, such as `%8s`, which pads the value with spaces. A precision is
-a number after a dot. For a number, it sets how many decimals are written, such as two for `%.2f`.
-For a string, it cuts the text: `%.3s` writes only the first three characters. A width and a
-precision count `"é"` as one character. `%2$s` uses the second value, so a template can use the
+A placeholder can also set a width, such as `%8s`, which pads the value with spaces. It can also set
+a precision, which is a dot and a number. `%.2f` writes a number with two decimals. `%.3s` writes only
+the first three characters of a string. The width and the precision both count `"é"` as one character. `%2$s` uses the second value, so a template can use the
 values in another order.
 
 When the template is written in the code, Novis checks it when the program compiles. Every

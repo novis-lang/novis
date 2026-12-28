@@ -34,7 +34,8 @@ generator.
 A loop over a generator cannot have a key. `foreach (G::g() as string $k => int $v)` is the error
 `E0444`.
 
-`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError`.
+A generator cannot be cloned. `clone G::g()` does not compile, with the error `E0858`. `clone` of a
+generator in a variable throws a `LogicError` when the program runs.
 
 A `finally` block around a `yield` runs when the body reaches its end. It also runs when the loop
 stops early with `break`, before the code after the loop. The block also runs when Novis frees a
@@ -46,8 +47,8 @@ An error thrown in the body is thrown again at the `foreach` loop or the `advanc
 The values yielded before it have already been given to the loop. A `try` and `catch` inside the body
 can catch the error, and the body can then go on yielding.
 
-A generator can read another generator with `foreach`, and a generator can call itself in the same
-way.
+The body of a generator can loop over another generator with `foreach`. It can also loop over a new
+call of the same generator method.
 
 A `foreach` over a `mixed` variable is the error `E0443`, even when the value in it is a generator. Test
 the type first. Inside `if ($m is Iterator<mixed>)`, the loop over `$m` works. The test is `true` for

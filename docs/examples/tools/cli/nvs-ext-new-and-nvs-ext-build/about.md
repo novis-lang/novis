@@ -13,6 +13,6 @@ A program uses the class after `nvs.toml` lists the file in an `[[extension]]` e
 `wasm32-wasip2`. A file for the older target `wasm32-wasip1` gives an error. The same project always
 gives the same `.nvsx` file.
 
-An extension can ask for files or hosts in `nvsx.toml`. Then each text that its methods return is
-`tainted`: it comes from outside the program. Such a method cannot return a `Core\Uri`. Return the
-address as a `string`.
+An extension can ask for files or hosts in `nvsx.toml`. Each text that the methods of such an extension
+return is `tainted`: it comes from outside the program. These methods cannot return a `Core\Uri`. To
+return a web address, use a `string`.

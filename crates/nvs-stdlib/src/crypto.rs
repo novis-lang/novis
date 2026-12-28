@@ -1257,7 +1257,8 @@ const PUBLIC_KEY_READ_DOC: MethodDoc = MethodDoc {
 const PUBLIC_KEY_WRITE_DOC: MethodDoc = MethodDoc {
     short: "Returns this key in `$format`. The formats are the ones that `read` accepts, so you \
             can give a browser the key in the format it needs. One key always gives the same \
-            bytes in each format. They can differ from the bytes you gave `read`.",
+            bytes in one format. The result can differ from the bytes you gave `read`, for example \
+            when a JWK had extra fields.",
     params: &[ParamDoc {
         name: "format",
         desc: "The format to write. `Jwk` gives only the fields that RFC 7638 requires, in \
@@ -1265,11 +1266,11 @@ const PUBLIC_KEY_WRITE_DOC: MethodDoc = MethodDoc {
                computed from this form.",
         shape: &[],
     }],
-    ret: "The bytes of the key, as `tainted bytes`. For a JWK, this is its UTF-8 JSON.",
+    ret: "The bytes of the key, as `tainted bytes` (data from outside your program). For a JWK, \
+          this is its UTF-8 JSON.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "`$format` is `Raw` and the key has an RSA kind. An RSA key has no raw form, so \
-               there is nothing to return.",
+        desc: "`$format` is `Raw` and the key is an RSA key. An RSA key has no raw form.",
     }],
 };
 

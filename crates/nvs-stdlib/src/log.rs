@@ -175,8 +175,8 @@ const CARD: ClassDoc = ClassDoc {
 const WRITE_DOC: MethodDoc = MethodDoc {
     short: "Writes one log record. Novis writes its own records about a stopped program in the \
             same format, so every record in the log has the same shape. When `[log] target` is \
-            not set, the record goes to standard error. A server that runs as a service writes \
-            it to `logs/nvs.log` in its data folder. A record never appears in the program's \
+            not set, the record goes to standard error. A server that runs as a service then \
+            writes it to `logs/nvs.log` in its data folder. A record never appears in the program's \
             output or in a web response. `[log] format` sets the format. `\"json\"` writes one \
             JSON object per line, and `\"text\"` writes plain text. The default is `\"json\"` \
             in production and `\"text\"` in development.",
@@ -194,15 +194,16 @@ const WRITE_DOC: MethodDoc = MethodDoc {
                    `\\n` in JSON and as `␊` in text, so the message always stays on one line. \
                    Every other control character except a tab is replaced by a visible \
                    character, such as `␛`. A `secret` value does not \
-                   compile, as in every message a person reads.",
+                   compile here, because people read the log.",
             shape: &[],
         },
         ParamDoc {
             name: "fields",
             desc: "Extra data about the event. It is written as a `fields` object next to the \
-                   message. When it is empty, the record has no `fields` key. Nothing in \
-                   `fields` makes a write fail. A value the log format cannot contain, such as `bytes`, a \
-                   callable or a cycle, is written as text that describes it.",
+                   message. When it is empty, the record has no `fields` key. The log format \
+                   cannot contain some values, such as `bytes`, a callable or an object that \
+                   contains itself. Such a value is written as text that describes it, and the \
+                   record is still written.",
             shape: &[],
         },
     ],

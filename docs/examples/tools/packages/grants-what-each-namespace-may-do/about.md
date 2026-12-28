@@ -10,19 +10,19 @@ The check happens when the program compiles. A call compiles only if the calling
 capability it needs. When several keys match, the longest key wins. A namespace that no key matches
 has every capability of the application.
 
-`Core\Env::get` needs `env`. `spawn script`, `Core\Queue::push` and the `upgrade` methods need
-`script.spawn`.
+`Core\Env::get` needs `env`. `spawn script`, `Core\Queue::push` and methods such as
+`Core\Socket::upgrade` need `script.spawn`.
 
 Some options need one more capability. For example, `tlsVerify: false` needs `tls.insecure`, and
 `connectTo` needs `net.connect_to`. The page of each method says which options these are.
 
-A package lists the capabilities it needs in its own `package.toml`. Your application's `[grants]`
-line for the package must list each capability in `required`. Without it, the program does not
-compile.
+A package lists the capabilities it needs in its own `package.toml`. The block `[capabilities]` there
+has two keys, `required` and `optional`. Your application's `[grants]` line for the package must list
+each capability that is in `required`. Without it, the program does not compile.
 
-The line may leave out a capability in `optional`. The program then compiles, but a call that needs
-the capability throws a `RuntimeError`. The package can test this first: `Core\Cap::has` returns
-`false`.
+Your line does not need to list a capability that is in `optional`. The program then compiles, also
+when the package has a call that needs it. That call throws a `RuntimeError`. The package can test this
+first: `Core\Cap::has` returns `false`.
 
-**Good to know:** the table only takes capabilities away. A call also needs the capability in
-`nvs.toml`.
+**Good to know:** `[grants]` only takes capabilities away. The `[capabilities]` block of `nvs.toml`, or
+its defaults, must allow the capability too.

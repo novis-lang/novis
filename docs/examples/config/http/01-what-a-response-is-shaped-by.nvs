@@ -1,7 +1,7 @@
 <?nvs
-// `[http]` configures every response: security headers, cross-origin calls, cookie
-// defaults and how much an error page shows. This file sets nothing, so each value
-// is the built-in default. Each default is the safest choice, like this one:
+// `[http]` configures every response: security headers, calls from pages of other websites,
+// cookie defaults and how much an error page shows. This file sets nothing, so each value
+// is the built-in default. This default shows a visitor no details of an error:
 //
 //     [http.errors]
 //     detail = "generic"
@@ -10,8 +10,8 @@ echo 'error detail:    ', Core\Config::get('http.errors.detail') ?? '(no value)'
 echo 'cookies default: ', Core\Config::get('http.cookies.same_site') ?? '(no value)', "\n";
 echo 'CORS origins:    ', Core\Config::get('http.cors.origins') ?? '(nothing, so no cross-origin call is answered)', "\n";
 
-// A program may change these values for the request it is handling. The next request
-// uses the values from the file again. This prints `yes` and then `Strict`.
+// A program may change `http.cookies.same_site` for the request it is handling. The next
+// request uses the value from the file again. This prints `yes` and then `Strict`.
 echo 'stricter:        ', Core\Config::set('http.cookies.same_site', 'Strict') ? 'yes' : 'no', "\n";
 echo 'now in force:    ', Core\Config::get('http.cookies.same_site') ?? '(nothing)', "\n";
 

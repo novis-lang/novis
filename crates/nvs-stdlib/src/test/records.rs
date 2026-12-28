@@ -284,8 +284,9 @@ pub(crate) const PUSHED_JOB: CoreClass = CoreClass {
 
 /// `Core\Test::pushedJobs`' reference card — `rule:core-api/reference-card`.
 pub(crate) const PUSHED_JOBS_DOC: MethodDoc = MethodDoc {
-    short: "Returns every job `Core\\Queue::push` stored since this test started. This includes \
-            the jobs of every request and run the test made. Under `nvs test`, `Core\\Queue::push` \
+    short: "Returns every job your program added with `Core\\Queue::push` since this test started. \
+            This includes the jobs that the code run by `Core\\Test::request` and \
+            `Core\\Test::run` added. Under `nvs test`, `Core\\Queue::push` \
             writes nothing to the database, and no worker runs the job.",
     params: &[],
     ret: "One `Core\\Test\\PushedJob` for each job, in the order pushed. A second push with the \

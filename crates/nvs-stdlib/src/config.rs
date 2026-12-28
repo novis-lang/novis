@@ -251,9 +251,9 @@ const SET_DOC: MethodDoc = MethodDoc {
           duration or a count has at most 64 bytes, and any other value at most 16 KiB. A \
           limit has a \
           ceiling, the highest value a request may set. A value above it is not allowed. The \
-          ceiling is the limit's value in `[limits.hard]`. Without one, the ceiling is the \
-          limit's value in `nvs.toml`. `debug.inline` and `debug.store` take only `false`. \
-          `set` never throws an error.",
+          ceiling is the limit's value under `[limits.hard]` in `nvs.toml`. If that section does \
+          not set it, the ceiling is the limit's value under `[limits]`. `debug.inline` and \
+          `debug.store` take only `false`. `set` never throws an error.",
     errors: &[],
 };
 
@@ -264,9 +264,9 @@ const RESTORE_DOC: MethodDoc = MethodDoc {
     params: &[ParamDoc {
         name: "name",
         desc: "The dotted name of the setting, such as `limits.memory`, as `get` takes it. \
-               If you write the name as text in the call, the compiler checks it. The program \
-               does not compile when it is a setting that `set` cannot change. A `tainted` name \
-               does not compile either.",
+               If you write the name as text in the call, the compiler checks it. If `set` cannot \
+               change that setting, the program does not compile. A `tainted` name (text from \
+               outside your program) does not compile either.",
         shape: &[],
     }],
     ret: "Nothing. A name this request never changed is not an error. There is nothing to undo.",

@@ -179,12 +179,13 @@ connection, a scheduled script and a queued job cannot raise a limit above its h
 
 When `[limits] memory` is not set, every program may hold 128M. When `[limits] cpu_time` is not
 set, a request, a connection, a scheduled script and a queued job may use 30s of processor time.
-`nvs run` and `nvs test` have no `cpu_time` limit unless you set one. `false` removes a limit.
+`nvs run` and `nvs test` have no `cpu_time` limit unless you set one. `false` removes a limit, except
+where the table says that it does not.
 
 | Key | Unit | Meaning |
 |---|---|---|
 | `memory` | size | the memory a request may use |
-| `cpu_time` | duration | the processor time the request spends computing. Every script and task the request starts uses the same limit. Time spent waiting on a database, a socket or a sleep does not count |
+| `cpu_time` | duration | the processor time the request spends computing. The time of every script and task that the request starts is added to it. Time spent waiting on a database, a socket or a sleep does not count |
 | `wall_time` | duration | the time from start to finish, waiting included |
 | `max_tasks` | count | how many tasks may run at the same time |
 | `max_output` | size | the bytes written to the response |
@@ -201,8 +202,8 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 `[limits.hard]` takes only the keys a request may raise: `memory`, `cpu_time`, `wall_time`,
 `max_tasks`, `max_output`, `max_regex_steps` and `max_multipart_parts`.
 
-A request that passes a limit does **not throw an exception**, so the program cannot `catch` it.
-The request stops. The handler registered with `Core\Fatal::onLimit` runs, using the reserve if
+A request that goes over `memory`, `cpu_time`, `wall_time`, `max_tasks` or `max_output` does **not throw
+an exception**, so the program cannot `catch` it. The request stops. The handler registered with `Core\Fatal::onLimit` runs, using the reserve if
 there is one. `FATAL: …` is written to standard error, and `nvs run` exits with `1`. Output
 already written to standard output stays.
 
@@ -226,8 +227,8 @@ before the cap
 ```
 
 **`cpu_time` and `wall_time` limit different things.** `wall_time` limits how long a client waits.
-`cpu_time` limits how much processor time one request uses. So a loop that never ends is stopped,
-and a request that waits on a slow query is not.
+`cpu_time` limits how much processor time one request uses. So `cpu_time` stops a loop that never
+ends. Only `wall_time` stops a request that waits a long time for a slow query.
 
 Set `cpu_time` lower than `wall_time`. Otherwise a loop that never ends reaches `wall_time` first.
 One kind of request is different: it starts scripts with `on: "worker"`, and they run on other
@@ -418,7 +419,8 @@ Three parties decide, and the extension gets only what all three allow:
 1. The `grants` key of the extension's `[[extension]]` entry in `nvs.toml`.
 2. The extension's manifest: a description inside the `.nvsx` file. It lists the files and hosts that
    the extension asks for.
-3. The capabilities of the program that calls the extension, at the moment of the call.
+3. The program that calls the extension. Its capabilities, such as `fs.read` in the `[capabilities]`
+   block, are read at the moment of the call.
 
 ```toml
 [[extension]]
@@ -427,8 +429,9 @@ sha256 = "…"
 grants = { read = ["data/geo/"], write = ["data/out/"], connect = ["tiles.example.com"] }
 ```
 
-`read` and `write` are lists of folders. A relative folder starts in the directory of the file it is
-written in. The extension sees each folder under its full path. It may read files in a `read`
+`read` and `write` are lists of folders. A relative path starts in the folder of the configuration file
+that contains it. The code of the extension opens a file by its full path, such as
+`/srv/app/data/geo/roads.csv`. It may read files in a `read`
 folder, and read and write files in a `write` folder. `connect` is a list of hosts that the
 extension may send HTTP requests to. `grants` has no other keys.
 

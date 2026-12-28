@@ -516,10 +516,10 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             desc: "The server cannot be reached or does not accept the sign-in, or the \
                    `directory` of the block does not exist. It is also thrown when the server \
                    does not answer within the `timeout` of the block. \
-                   `[file_transfer.<endpoint>.pool] max` is the limit of connections for each \
-                   CPU core. At that limit, the call waits as long as `acquire` in the same table \
-                   allows, and then throws. On a server, it is also thrown when the request \
-                   already has too many files, connections and pipes open.",
+                   `[file_transfer.<endpoint>.pool] max` limits the open connections for each \
+                   CPU core. It is also thrown when all of them stay busy for as long as \
+                   `[file_transfer.<endpoint>.pool] acquire` allows. On a server, it is also \
+                   thrown when the request already has too many files, connections and pipes open.",
         },
     ],
 };

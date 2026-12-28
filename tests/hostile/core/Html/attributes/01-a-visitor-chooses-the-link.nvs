@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a visitor sends a `javascript:` link, an `on*` attribute name and a class with a quote.
-// None of them may run as JavaScript on the page that writes them.
+// The page writes them into a link. None of them may run as JavaScript there.
 use Core\Http\Method;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
@@ -31,7 +31,8 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $quote = Core\Test::request(Method::Post, '/', { form: ['class' => "x\"onclick=\"alert(1)"] });
     echo 'step 3 ', $quote->status(), "\n", $quote->body(), "\n";
 
-    // 4. The class has a space before the new attribute. It is written as two classes, and each quote as `&quot;`.
+    // 4. The same class, with a space between the quote and `onclick=`. Each quote is written as `&quot;`,
+    // so `onclick` is again only text in the class.
     var $space = Core\Test::request(Method::Post, '/', { form: ['class' => "x\" onclick=\"alert(1)"] });
     echo 'step 4 ', $space->status(), "\n", $space->body(), "\n";
 }

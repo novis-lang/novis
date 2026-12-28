@@ -1,6 +1,6 @@
 `Core\Debug::render` returns a `Core\Cli\Text`, not a `string`. `echo` prints it. Call `->text()` to
 get the `string`, for example to compare it: `Core\Debug::render(1)->text() == "int(1)"` is `true`.
-Two `Core\Cli\Text` values are objects, so `==` on them compares the objects, not the text.
+A `Core\Cli\Text` is an object, so `==` between two of them compares the objects and not their text.
 
 Each value shows its type. `null` is `null`, and a number is `int(1)`, `uint(3)`, `float(1.5)` or
 `decimal(2.50)`. An enum case shows its number, such as `int(1)`. A function shows the number of its
@@ -11,12 +11,13 @@ A newline is shown as `\n` and a tab as `\t`. Other control bytes and the charac
 direction of text are shown as visible symbols.
 
 An array shows its first 100 entries, then `[elided: 200 of 300 entries]` for the rest. A string over
-1024 bytes shows its first 1024 bytes, as `string(1024+) "…" [elided: 3976 bytes]`. A structure shows
-eight levels, and a deeper value is `[elided: below the depth cap]`. An object that was already shown
+1024 bytes shows its first 1024 bytes, as `string(1024+) "…" [elided: 3976 bytes]`. Arrays and
+objects inside each other are shown eight levels deep. A deeper value is
+`[elided: below the depth cap]`. An object that was already shown
 higher up is `[cycle -> #1]`, with the number of that object.
 
-One call shows about ten thousand values at most. After that, the rest of an array is cut in the same
-way. Every other value that is left is shown as `[elided: the record is full]`.
+One call shows about ten thousand values at most. After that, the rest of an array is shown as a count
+of the entries left out. Any other value is shown as `[elided: the record is full]`.
 
 `Core\Debug::dump()` with no value writes nothing. Output from `dump` inside `Core\Out::capture` is
 not captured. It still goes to standard error.

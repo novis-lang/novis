@@ -719,17 +719,20 @@ A string is never a `callable`. `callable $f = "strlen";` is the error `E0418`. 
 reference such as `Core\Str::length` instead.
 
 A plain `callable` does not say which parameters it takes, so each call of it is checked while the
-program runs. If a parameter has the type `callable(int): string`, the function you give it must fit
-that type. Another function throws a `LogicError`.
+program runs. If a parameter has the type `callable(int): string`, the function you give it must take an
+`int` and return a `string`. A function with other types is the error `E0401`. A variable of the plain type
+`callable` is `E0401` there too, so test it first with `$f is callable(int): string`. You can also call
+a plain `callable` directly. If the arguments do not fit the function, the call throws a `LogicError`.
 
 Any class instance can be assigned to an `object` variable. You can read a property through it by
 name, and the result is `mixed`. A property the object does not have throws a `RuntimeError`.
 `$o is Cell` tests the class, and `$o as Cell` converts to it. If the object is another class, `as`
 throws a `RuntimeError`. `as ?Cell` is the error `E0473`, so use `is` to test first.
 
-A `class<T>` variable contains a class, not an instance. `T` is a class or an interface, and every
-class in the variable is `T` or extends or implements it. A `class<Dog>` can be assigned to a
-`class<Animal>`. Two class references are equal when they are the same class.
+A `class<T>` variable contains a class and no object of it. This value is a class reference. `T` is a
+class or an interface. A `class<Animal>` can contain `Animal` and every class that extends it. When `T`
+is an interface, the variable can contain every class that implements it. A `class<Dog>` can be
+assigned to a `class<Animal>`. Two class references are equal when they are the same class.
 
 There are two ways to get a class reference. Where a `class<T>` is expected, `Dog::class` is a class
 reference. That place can be a variable, a parameter, a return value or a default value.
@@ -743,24 +746,25 @@ the program compiles. A name in a variable is checked when the program runs. A w
 does not compile. The error message shows how to write the `as`. `$cls as string` gives the class
 name.
 
-Only three places take a class reference: `new $cls()`, `$cls::f()` and `$x is $cls`. A `string` in
-any of the three is the error `E0496`. Comparing a `string` with a `class<T>` is the error `E0466`.
+You can use a class reference in place of a class name in three ways: `new $cls()`, `$cls::f()` and
+`$x is $cls`. A `string` in any of the three is the error `E0496`. Comparing a `string` with a `class<T>` is the error `E0466`.
 
 You can put a class reference in a `mixed` variable or in an array, and it is still a class
 reference. It is not a string. `==`, `Core\Arr::contains` and `Core\Test::assertSame` compare it by
 its class, and it is never equal to the string `"Dog"`. `Core\Reflect::typeOf` returns `Class` for
 it. `$cls as ?string` gives `null` when the `?class<T>` variable is `null`.
 
-JSON, a log line and a test failure message write the class name. A value that is stored and read
-back later cannot be a class reference. So `Core\Cache`, the session, `Core\Queue` and a database
-parameter throw a `LogicError` for it. Convert it with `as string` first.
+JSON, a log line and a test failure message write the class name. `Core\Cache`, the session,
+`Core\Queue` and a database parameter store a value outside the running program. They cannot store a
+class reference, and they throw a `LogicError` for it. Convert it with `as string` first.
 
-A shape cannot be written in front of a variable, because a `{` at the start of a statement opens a
-block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
+A shape is a type that lists the fields of an object and the type of each one, such as
+`{ x: int, y: int }`. A shape cannot be written in front of a variable, because a `{` at the start of a
+statement opens a block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
 
-A value assigned to a shape needs every field the shape names, with the type it gives. A missing
-field or a field of another type is the error `E0401`. You can assign a new value to an existing
-field of an anonymous object. Adding a field it does not have throws a `RuntimeError`.
+A value assigned to a shape needs every field of the shape, and each field must have the type that the
+shape lists. A missing field or a field of another type is the error `E0401`. An anonymous object is an
+object written as `{ x: 5, y: 6 }`. You can assign a new value to one of its fields. Adding a field it does not have throws a `RuntimeError`.
 
 `as Point` checks the type of each field too. `{ x: 5, y: "six" } as Point` throws a `RuntimeError`,
 and `as ?Point` gives `null` for it.
@@ -909,7 +913,8 @@ foreach ($settings as string $setting) {
     echo $report->render($rows), "\n";
 }
 
-// `is null` checks whether the name was a `Renders` class.
+// Without `??`, the result is `null` for a name that is not a `Renders` class.
+// `is null` tests for that.
 string $name = $settings[1];
 ?class<Renders> $wanted = $name as ?class<Renders>;
 if ($wanted is null) {
@@ -5114,19 +5119,23 @@ low
 text from outside your program, such as a form field. `secret string` is a confidential value, such
 as a password or an API key.
 
-A string built from such a value with `.` or interpolation is tainted or secret too. Text that a
-`Core` method returns is tainted, unless the method's documentation says where the text comes from.
-The compiler checks both words, so they do not make the program slower.
+A string built from such a value with `.` or interpolation is tainted or secret too. When you pass
+tainted text to a `Core` method such as `Core\Str::upper`, the text it returns is tainted too. A method
+that reads from outside your program, such as from a request or a database, also returns tainted
+text. The return type in the method's documentation shows it. The compiler checks both words, so they
+do not make the program slower.
 
 The keys of an array can come from outside too. `array<tainted string, int>` is an array of numbers
 with such keys, and a loop over it gives each key as a `tainted string`.
 
-A tainted string cannot be a regular expression, a format template or a plain `string`. The error
-names the method that makes the value safe there, such as `Core\IO::within` for a path. A secret
-value does not compile with `echo`, in an error message, in a debug dump or in `Core\Json::encode`.
+You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
+`string` variable. The error
+names the method that makes the value safe there, such as `Core\IO::within` for a path. You cannot use a
+secret value in `echo`, an error message, a debug dump or `Core\Json::encode`. Such code does not
+compile.
 
-`secret` can also go before `mixed`. `Core\Secret::reveal($value, "reason")` is the only method that
-gives a plain value from a secret one.
+`secret` can also go before `mixed`. To get a plain string from a secret one, call
+`Core\Secret::reveal($value, "reason")`. For `bytes`, call `Core\Secret::revealBytes`.
 
 Examples 04 to 07 show each kind of mistake, and none of them compiles. Example 09 shows an array
 with keys from outside.
@@ -5144,8 +5153,8 @@ Some `Core` parameters do not take a tainted string. Examples are a regular expr
 `Core\Str::format` template, a `Core\Bytes::pack` format and a date pattern. The compiler gives the
 error `E0401` for such a call. `string $plain = $input;` is `E0401` too when `$input` is tainted.
 
-For a tainted string, `as int`, `as uint`, `as float`, `as bool` and `as` an enum give a plain
-value. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
+For a tainted string, `as int`, `as uint`, `as float` and `as bool` give a plain value. A conversion to
+an enum does too. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
 as int` instead. `as string` and `as bytes` keep `tainted` and `secret`, so
 `string $s = $input as string;` is `E0401`. A type test keeps them too: after `$x is string`, a
 `?tainted string` is a `tainted string`. Two methods give a plain string that is safe for one use:
@@ -5154,8 +5163,9 @@ as int` instead. `as string` and `as bytes` keep `tainted` and `secret`, so
 A secret string stays secret through `.` and interpolation, separately from `tainted`. These do not
 compile with a secret value. `echo` and `print` are `E0790`, also for `echo "Bearer {$token}"`.
 An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
-`Core\Json::encode` is `E0791`. Every `Core` parameter of type `string` or `bytes` is `E0401`. That
-includes the parameters that take a tainted string, so `Core\Str::length($token)` does not compile.
+`Core\Json::encode` is `E0791`. A `Core` parameter of type `string` or `bytes` does not accept a secret
+value: that is `E0401`. A parameter of type `tainted string` does not accept one either, so
+`Core\Str::length($token)` does not compile.
 
 A `Core\Test` assertion that shows the value in its message is `E0724`, such as
 `Core\Test::assertSame($token, "a")`. Write `Core\Test::assertTrue($token == "a")` instead.
@@ -5164,7 +5174,7 @@ You can compare a secret with `==`, because the result is only `true` or `false`
 be a secret or a plain string.
 
 A declared `array<secret string>` keeps `secret`, so `Core\Json::encode` of it is `E0791`. An array
-written in the call is the same: `Core\Json::encode(["token" => $token])` is `E0791` too.
+that you write directly in the call is `E0791` too, such as `Core\Json::encode(["token" => $token])`.
 
 A secret value can be in a `mixed` variable only when you write `secret mixed`.
 `mixed $m = $token;` is `E0401`. A value read from `secret mixed` is secret, and `as string` gives a
@@ -5172,9 +5182,15 @@ A secret value can be in a `mixed` variable only when you write `secret mixed`.
 `E0896`, because `Core\Arr::keys` and `foreach` return the keys as plain text. Store the secret as the
 value of the entry instead.
 
-You cannot pass a secret or tainted value to a `callable` with no parameter types. That is `E0895`.
-Write the parameter types, such as `callable(secret string): void`. The methods `set`, `call` and
-`construct` of `Core\Reflect\ClassInfo` do not take such a value either, with the same error.
+A secret or tainted value is not allowed where the compiler does not know the type that receives it.
+In these places, a `mixed` value counts as tainted too. Each of these is `E0895`:
+
+- An argument of a `callable` with no parameter types. Write the types, such as
+  `callable(secret string): void`.
+- An argument of a method call on a `mixed` value.
+- A value you assign to a property of a `mixed` or an `object` value. For this and for the method call,
+  test the class first with `$x is ClassName`.
+- A value you give to `set`, `call` or `construct` of `Core\Reflect\ClassInfo`.
 
 `Core\Secret::reveal($value, $reason)` gives a plain string, and `Core\Secret::revealBytes` gives
 plain `bytes`. It removes only `secret`. For a `secret tainted string`, the result is a

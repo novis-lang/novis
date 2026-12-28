@@ -17,7 +17,7 @@ runs on several machines. `"memory"` is not allowed, and the server does not sta
 server process could not find such a session, and a restart would delete every session.
 
 **How long a value is kept.** `Core\Session::setShortLived` saves a short-lived value, such as a login.
-It also ends when the browser closes. `setLongLived` saves a long-lived value, such as a language.
+It ends after the time in `short_lived`, or earlier when the browser closes. `setLongLived` saves a long-lived value, such as a language.
 It is still there after the browser closes.
 
 **The name of the cookie.** Over HTTPS, the default name is `__Host-nvsid`. A browser accepts a name that

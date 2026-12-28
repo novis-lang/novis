@@ -447,8 +447,9 @@ const PARAMS_DOC: ParamDoc = ParamDoc {
            the code must be a capture or a declared `#[Query]` parameter. Any other key is a \
            compile error. A value written directly in the code must have a type that its \
            capture or parameter accepts. For example, a `Core\\Time\\Date` value for a `uint` \
-           capture does not compile. A `string` value is always allowed. In `url` and \
-           `urlAbsolute`, `$params` is `[]` if you leave it out. `urlSigned` always needs it.",
+           capture does not compile. A `string` value is always allowed. If you \
+           leave out `$params`, `url` and `urlAbsolute` use `[]`. In a call of `urlSigned` you \
+           must always write it, even when it is `[]`.",
     shape: &[],
 };
 
@@ -458,17 +459,17 @@ const URL_DOC: MethodDoc = MethodDoc {
             capture (a `{name}` part of the route's path) with the same name. The other values \
             become the query string. Every value is percent-encoded, so it stays inside its own \
             part of the link. `$route` may be a route of another module on the same server. \
-            Its class must then be in a folder whose `autoload` line has `links: true`. The \
-            link then starts with the mount of that module: the path at which the server runs \
-            it.",
+            Your program must then load the folder of its class with `autoload` and the option \
+            `links: true`. The link then starts with the mount of that module: the path at \
+            which the server runs it.",
     params: &[ROUTE_DOC, PARAMS_DOC],
     ret: "The path, for example `/users/42?page=2`. An optional `{name?}` capture is left out \
           when `$params` has no value for it. The `/` characters in a `{name...}` capture stay \
           as they are. A query value that is `null` is left out of the link. A `bool` is \
           written `1` or `0`. A `Core\\Time\\Date`, `TimeOfDay`, `Instant` or `DateTime` value is \
-          written as its `toIso` text. In the path that text is not encoded, so `08:30` stays \
-          `08:30`. An object of a class that implements `Parses` is written as the text its \
-          `format` method returns.",
+          written as its `toIso` text. The `:` in a time is not percent-encoded in the path, so \
+          the time `08:30` stays `08:30`. An object of a class that implements the interface \
+          `Parses` is written as the text its `format` method returns.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "When `$route` is a variable, and its value is not a method that has a \
@@ -477,8 +478,8 @@ const URL_DOC: MethodDoc = MethodDoc {
                does not match the value of a capture, such as `abc` for a `uint` capture. When \
                `$params` has no value for a capture that the path needs. When \
                a value cannot be written as text. When a value is `.` or `..`. When a \
-               `{name...}` value has `.` or `..` between its `/` characters, because a browser \
-               would change the path of such a link.",
+               `{name...}` value has a part between its `/` characters that is `.` or `..`. A \
+               browser would change the path of such a link.",
     }],
 };
 
@@ -503,8 +504,9 @@ const URL_ABSOLUTE_DOC: MethodDoc = MethodDoc {
 const URL_SIGNED_DOC: MethodDoc = MethodDoc {
     short: "Builds the same link as `url`, with a signature in the `_sig` query parameter at \
             the end. The signature is made from the route's `path` in its `#[Route]` and from \
-            `$params`. It does not include the method's name or the path where the program \
-            runs. So you can rename the method or move the program, and the link still works. \
+            `$params`. It is not made from the method's name or from the path at which the server \
+            runs the program. So the signature stays valid when you rename the method or change \
+            that path. \
             `Core\\Router::signedRoute` checks the signature. \
             `$route` cannot be a route of another module. Such a call does not compile.",
     params: &[
@@ -512,7 +514,8 @@ const URL_SIGNED_DOC: MethodDoc = MethodDoc {
         PARAMS_DOC,
         ParamDoc {
             name: "settings",
-            desc: "The keys and the time when the link stops working. Both are required.",
+            desc: "The keys and the time when the link stops working. You must write both. For a \
+                   link that never stops working, write `null` for `until`.",
             shape: &[
                 ShapeKeyDoc {
                     key: "keys",
@@ -534,9 +537,9 @@ const URL_SIGNED_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "The link from `url` with `_sig=…` at the end, for example `/users/42?page=2&_sig=…`. \
-          The same route, values, keys and end time always give the same link. The signature \
-          makes the link longer by about 4/3 of the length of the route's path and values, \
-          plus about 53 characters.",
+          The same route, values, keys and end time always give the same link. The text \
+          in `_sig` contains a copy of the route's path and the values. So its length is about \
+          4/3 of their length, plus about 53 characters.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -914,15 +917,16 @@ const MATCH_PARAMS_DOC: MethodDoc = MethodDoc {
     short: "Returns every value captured from the path, in the order of the path. A capture is a \
             part of the path that the route writes in braces, such as `{id}` in `/orders/{id}`. \
             Each key is the capture's name. Inside `Core\\Router::dispatch`, the array also has \
-            each `#[Core\\Query]` value, under its parameter's name. So `Gate::allows` can check \
+            each `#[Core\\Query]` value, under its parameter's name. Such a value comes \
+            from the query string. So the `allows` method of your `Core\\Router\\Gate` can check \
             every value the route method gets.",
     params: &[],
     ret: "An array of the captures. Each value is already percent-decoded, so `%20` is a space. \
           Each value has the type of the route method's parameter with the same name. For the \
           capture `{id}` and the parameter `uint $id`, the value is a number. A text capture is a \
           `tainted string`: it is text from outside the program, which you must check before you \
-          use it. An optional capture that the path does not have is not in the array. A query key \
-          that is absent and has the default `null` is not in the array either. The match from \
+          use it. An optional capture that the path does not have is not in the array. A query \
+          value with the default `null` is left out when the request does not have it. The match from \
           `Core\\Request::route()` or `Core\\Router::match()` has no query values. A route with no \
           captures returns an empty array.",
     errors: &[],

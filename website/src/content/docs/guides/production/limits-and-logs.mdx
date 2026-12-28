@@ -30,8 +30,8 @@ cpu_time = "60s"
 A request that goes over a limit stops, and the other requests keep running.
 [Limits](/guides/how-to-use/limits/) explains each key.
 
-A WebSocket or an event stream stays open after the request that opened it ends. `wall_time` ends
-that request, and it does not close the connection. `memory` applies to the connection too.
+A WebSocket or an event stream stays open after the request that opened it ends. `wall_time` applies
+only to that request, so it does not close the connection. `memory` applies to the connection too.
 `cpu_time` applies to each turn of the connection. A turn is the work between two waits for the next
 message, such as two calls to `receive()`. `[server.connection] max_lifetime` closes a connection after one day by default:
 
@@ -52,8 +52,10 @@ body_idle_timeout = "30s"    # the longest pause while a client sends the body
 ```
 
 Every wait has a time limit. If you do not set one, Novis uses a default. A client that sends nothing
-cannot keep a connection open forever. But the time starts again with each byte of the body that a
-client sends or reads. So a very slow client can keep its request open for a long time. Set limits
+cannot keep a connection open forever.
+
+But the time of `body_idle_timeout` starts again with each byte
+of the body that a client sends. `write_idle_timeout` does the same for each byte that a client reads. So a very slow client can keep its request open for a long time. Set limits
 for size and speed in the reverse proxy in front of Novis.
 
 The server also has a memory limit for all requests together. A client can open many connections
@@ -66,8 +68,8 @@ The log gets at most one warning a minute about these closed connections.
 
 ## Idle times
 
-An idle time is the longest time a connection may stay silent. The timer starts again each time
-data arrives or is sent. When the time passes, the server closes the connection. Each idle time has a
+An idle time is the longest time a connection may wait for the event in the table below. The timer
+starts again after each such event. When the time passes, the server closes the connection. Each idle time has a
 default, so no connection waits forever.
 
 | Setting | Default | The server closes the connection when |
@@ -83,7 +85,8 @@ The idle times also apply while the server stops or reloads and finishes its ope
 
 `[server] header_timeout` is not an idle time. It is the total time a client has to send the
 request line and the headers, and it is `10s` by default. A request can set `idle` for one call to
-`openStream`. Only the person who runs the server can set the other keys:
+`openStream`. A program cannot change the other settings in the table. Only the person who runs the
+server sets them, in `nvs.toml`:
 
 ```toml
 [server]
@@ -137,7 +140,9 @@ Check the log to see the result. Each reload writes one `configuration reloaded`
   restarts.
 - `invalidated` is the number of program files that the server compiles again.
 
-Four keys need a restart: `[server] listen`, `socket_mode`, `workers` and `watchdog_margin`.
+Four keys need a restart: `[server] listen`, `socket_mode`, `workers` and `watchdog_margin`. The last
+one sets how late a request may be before the server reports that a worker has stopped.
+
 `nvs config dump --origin` prints every key in force, and the file that set it. A key that no file
 sets shows its default value and the word `default`.
 

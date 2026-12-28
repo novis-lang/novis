@@ -49,8 +49,8 @@ for (int $i = 0; $i < 100000; $i++) {
 var $third = { f: $deep };
 echo Box::replace($third, $other), "\n";
 
-// 4. Each list has 20,001 small lists in it. Novis compares each new small list with all the
-//    old ones, and only the last one fits. The CPU time limit should stop the program.
+// 4. Each list has 20,001 small lists in it. Only the last old one has the type of the new ones.
+//    So Novis compares each new one with every old one. The CPU time limit should stop the program.
 var $fourth = { f: Core\Json::decode(Box::text('[1]', '["a"]')) };
 mixed $lists = Core\Json::decode(Box::text('["b"]', '["b"]'));
 Core\Config::set('limits.cpu_time', '1s');

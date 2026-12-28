@@ -107,9 +107,9 @@ file or no file.
 Some servers do not allow a rename. For them, pass `false` as the third argument, `$atomic`.
 Then `write` writes the file directly.
 
-`write` takes `bytes`, an open `Core\IO\File`, an uploaded file, the request body, or chunks such
-as the chunks of `readStream`. A file or chunks are sent in parts, so the whole file is never in
-memory.
+`write` takes `bytes`, an open `Core\IO\File`, an uploaded file or the request body. It also takes the
+result of `readStream`, which gives a file in parts. All of these except `bytes` are sent in parts, so
+the whole file is never in memory.
 
 `append` adds content at the end of a file. You can use it to finish an upload that stopped.
 `metadata($path)->size()` returns the number of bytes the server already has. Send the content after

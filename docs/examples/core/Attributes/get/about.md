@@ -1,18 +1,21 @@
 Returns the one attribute of one kind attached to a class, a method, a property or a parameter. The
 result is `null` when there is none.
 
-You write the attribute's name between `<` and `>` at the call. This is the name of an `attribute`
-declaration, such as `Cache` for `attribute Cache on method { seconds: int }`. Only attributes written
-as `#[Cache(…)]` match. Test the result against `null` before you read a field out of it.
+An attribute is extra information that you write in front of code, such as `#[Cache(seconds: 300)]`.
+You define it with `attribute`, for example `attribute Cache on method { seconds: int }`.
 
-Name the declaration with a method reference, which is the method's name without a call.
-`User::constructor` names the class `User` itself, and `User::save` names its method `save`. For a
-property or a parameter, add its name as a second argument. Write that name as a string in quotes.
-With a variable there, the result is `null`.
+You write the attribute's name between `<` and `>` in the call, such as
+`Core\Attributes::get<Cache>(Reports::monthly)`. Only attributes written as `#[Cache(…)]` match. Test
+the result against `null` before you read a field of it.
 
-**Good to know:** two matching attributes on one declaration do not compile. The error names
-`Core\Attributes::all` as the method that returns both. Novis reads the attributes while it compiles
-your program, so this costs nothing while the program runs.
+The first argument says where to look. It is the name of a method without a call. `User::save` reads
+the attributes of the method `save`. `User::constructor` reads the attributes of the class `User`. For
+a property or a parameter, add its name as a second argument. Write that name as a string in quotes.
+If you pass a variable as the second argument, the result is `null`.
 
-**The examples below** read a length limit off a parameter, then a page size with a default for the
-class that carries none, then a cache setting a handler may leave out.
+**Good to know:** if two attributes match, the call does not compile. Use `Core\Attributes::all` to
+get both. Novis reads the attributes while it compiles your program, so this costs nothing while the
+program runs.
+
+**The examples below** read three attributes: the length limit of a parameter, the page size of a
+class, and the cache time of a method. When the attribute is missing, the program uses a default.

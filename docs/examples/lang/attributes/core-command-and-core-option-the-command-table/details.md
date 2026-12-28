@@ -19,9 +19,9 @@ that are written the same way are `E0745`. For example, one parameter has `long:
 parameter is called `$name`. Both options are `--name`, so this is `E0745`. Case matters, so
 `short: "v"` and `short: "V"` can be used in one command.
 
-A parameter of a type that text does not convert to is `E0746`, with or without `#[Core\Option]`. A
-`?tainted string` parameter is `E0746` too. The words come from outside your program, so a plain
-`string` or `array<string>` is also `E0746`. `nvs check --fix` adds the word `tainted` for you.
+Text must be able to convert to the type of each parameter. Any other type is `E0746`, with or without
+`#[Core\Option]`. A `?tainted string` parameter is `E0746` too. The words come from outside your
+program, which is what `tainted` means. So a plain `string` or `array<string>` is also `E0746`. `nvs check --fix` adds the word `tainted` for you.
 
 `Core\Command::run` fills the parameters from the words after the command's name. An option may come
 before, between or after the positional words. An option with a value is written `--retries 7`. The

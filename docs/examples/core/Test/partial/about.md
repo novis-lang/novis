@@ -7,11 +7,11 @@ A call to a replaced method runs your callable. A call to any other method runs 
 real object, with the same arguments. Inside the real object, `$this` is still the real object. So
 when a real method calls another method on `$this`, it calls the real one and not your callable.
 
-An interface can give a method a body. If the real class has no version of that method, the body in
-the interface runs. There, `$this` is the partial and not the real object. So when that body calls a
+An interface can give a method a body. If the real class does not declare that method itself, the body
+in the interface runs. There, `$this` is the double that `partial` returned, not the real object. So when that body calls a
 replaced method, your callable runs.
 
-Like `Core\Test::double`, a partial keeps a list of its calls for `Core\Test::assertCalled`.
+The double keeps a list of its calls. `Core\Test::assertCalled` checks this list.
 
 **The examples below** show how to replace one method, how the real object keeps its own state, and
 a test of a disk that is full.

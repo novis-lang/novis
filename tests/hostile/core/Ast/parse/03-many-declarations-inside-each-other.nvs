@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a program parses text with thousands of declarations inside each other.
-// It also parses other long text that a slow parser would read many times.
+// Attack: a program parses code that repeats the start of a class, an enum or a type 20000 times.
+// It also parses very long expressions and an HTML template with 200000 open braces.
 // Each parse should end quickly with an error, and the program should continue.
 
 array<string> $units = [
@@ -28,8 +28,8 @@ try {
     echo "chain refused\n";
 }
 
-// Write eight groups in parentheses. Each group contains the group before it
-// and then many operators in a row.
+// Start with `$a`. Add many operators after it and put parentheses around the result.
+// Do this eight times, each time with the result of the step before.
 string $nested = '$a';
 array<uint> $lengths = [10, 20, 30, 40, 50, 60, 70, 80];
 array<string> $operators = ['->b', ' * 1', ' + 1', ' << 1', ' . 1', ' & 1', ' | 1', ' && 1'];
@@ -46,7 +46,7 @@ try {
     echo "nested chains refused\n";
 }
 
-// Write 200000 opening braces in one template.
+// Write 200000 opening braces in one `html` template and close none of them.
 try {
     Core\Ast::parse('<?nvs $x = html`' . Core\Str::repeat('{a::', 200000) . '`;');
     echo "braces read\n";

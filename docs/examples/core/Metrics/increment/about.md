@@ -9,7 +9,7 @@ name is a counter. Calling `observe` or `setGauge` with the same name later thro
 A label is a name and a value that you add to a call, such as `status` and `paid`. Labels split one
 counter into several, for example one per payment status. Each of these separate numbers is called a
 series. A label value from a request is not allowed, because every different value makes a new
-series. One call can have at most 64 labels. More throws a `LogicError`.
+series. One call can have at most 64 labels. With more labels, it throws a `LogicError`.
 
 **Good to know:** a program cannot read the total back. The call returns nothing. All applications
 of one server share the metric names. Start each name with the name of your application, such as

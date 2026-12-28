@@ -1,8 +1,9 @@
 When the server is told to stop, it first finishes the work it has. This is called the drain.
 
 A stop is `Ctrl-C`, `nvs service stop` or a stop from the service manager. From that moment the
-server accepts no new connection. A request that is running has `[server] drain_timeout` to
-finish, and then its connection closes. A connection with no work closes at once. A WebSocket client gets the close
+server accepts no new connection. A request that is running may take up to
+`[server] drain_timeout` to finish. A request that needs longer is stopped. Its connection closes when
+the request ends. A connection with no work closes at once. A WebSocket client gets the close
 code `going away`, so it can connect again. When every connection is closed, the server exits.
 
 A program reads the state with `Core\Server::isDraining()`, which returns `true` after the stop.

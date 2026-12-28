@@ -414,7 +414,7 @@
 
 [image]
 # Before it decodes an image, `Novis\Image` reads the width and height from the file header.
-# An image with more pixels than this throws a `RuntimeError`, and nothing is decoded. For an
+# If the image has more pixels than `max_pixels`, the call throws a `RuntimeError`. For an
 # animation, every frame counts. `K` means 1,024 pixels and `M` means 1,048,576 pixels.
 # A call may set a lower cap for itself, never a higher one. `false` and `0` are not allowed.
 # A PDF render checks each image that it decodes in the same way, and throws a `ParseError`.
@@ -455,9 +455,10 @@
 # A program may turn this off for its own request. It may not turn it on.
 #store = false                        # default
 
-# A spool file is a file in `debug/spool` with the debug records of one request. `nvs debug` has
-# not read it into the index yet. This setting is the most disk space that the spool files of one
-# process may use. When they use more, Novis deletes the oldest files. `false` removes the limit.
+# A spool file is a file in `debug/spool` with debug records that `nvs debug` has not read into its
+# database yet. One file can have the records of several requests. This setting is the most disk
+# space that the spool files of one process may use. When they use more, Novis deletes the oldest
+# files. `false` removes the limit.
 #spool_max = "256M"                   # default
 
 # The index is the database of `nvs debug`, `debug/index.sqlite` in the data folder. `nvs debug`
@@ -1463,9 +1464,10 @@
 # Whether Novis saves compiled code to files on disk, so a later start can use it again.
 #file_cache = true                    # default
 # The folder for the compiled code files. Only this setting sets that folder. The `[cache]` block
-# is for `Core\Cache`, and it does not set this folder. A running server uses a new folder after
-# it reloads. The folder must be owned by the account that compiles the code. No other account
-# may write to it. No program and no extension can read or write a file in this folder.
+# is for `Core\Cache`, and it does not set this folder. When you save a new folder here, a running
+# server reloads and uses it for the next compile. The folder must be owned by the account that
+# compiles the code. No other account may write to it. No program and no extension can read or
+# write a file in this folder.
 #file_cache_dir = "/var/cache/novis"  # default: `cache` in the data folder
 # The cache's ceiling in bytes, and the probability pair that decides how often a sweep runs — the
 # shape PHP's session GC uses, read the same way: a sweep on `file_cache_gc_probability` runs in

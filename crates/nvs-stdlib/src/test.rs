@@ -1613,7 +1613,7 @@ const SERVER_URL_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::answerCli`'s reference card — `rule:core-api/reference-card`.
 const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
-    short: "Gives the answers for the next questions your program asks with `Core\\Cli`, such \
+    short: "Sets the answers to the next questions your program asks with `Core\\Cli`, such \
             as `Core\\Cli::confirm`. Such a question is called a prompt. Each prompt uses the \
             next answer in the list, and the terminal is not read.",
     params: &[ParamDoc {
@@ -1628,9 +1628,10 @@ const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
           `Core\\Cli\\NotInteractive`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "A package calls it outside `nvs test`. It is also thrown when the call runs in a \
-               server, such as in a request, a connection, a scheduled task or a queued job. There \
-               is one exception for server code: a request that a test sends with \
+        desc: "When a package calls it outside `nvs test`. A package here is code that has its \
+               own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs \
+               in a server, such as in a request, a connection, a scheduled task or a queued job. \
+               There is one exception for server code: a request that a test sends with \
                `Core\\Test::request` may call it.",
     }],
 };
@@ -1677,8 +1678,9 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "captures",
-            desc: "The values in `mount` for `{1}`, `{2}` and so on, in order. A server may \
-                   configure a mount with such a pattern. For the pattern `/shops/{1}` and `mount: \"/shops/acme\"`, this is `[\"acme\"]`. \
+            desc: "The values in `mount` for `{1}`, `{2}` and so on, in order. The path of a \
+                   mount in `nvs.toml` can have such parts, as in `/shops/{1}`. For that path \
+                   and `mount: \"/shops/acme\"`, this is `[\"acme\"]`. \
                    `Core\\Request::mount()->captures()` returns this list. The default is an \
                    empty list. You need `mount` to give `captures`.",
             shape: &[],
@@ -1756,9 +1758,9 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "There is no program to answer, because the call is not in `nvs test` or \
-                   `nvs run`. The call is also an error inside a request that `request` sent, \
-                   because a request cannot send another request. In `multipart`, a `\"` or a \
+            desc: "When the call runs outside `nvs test` and `nvs run`. The call also throws \
+                   inside a request that `request` sent, because a request cannot send another \
+                   request. In `multipart`, a `\"` or a \
                    control character, such as a line break, is not allowed in a field name, a \
                    file name or a media type.",
         },
@@ -1977,8 +1979,8 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "body",
             desc: "The body of a reply that is not JSON. It can be text, or the bytes of a reply \
-                   that is not text. `Core\\Http\\Response::bytes` reads such a body, and \
-                   `::text` throws an error for it. Give `body` or `json`, not both.",
+                   that is not text. Read a body that is not text with \
+                   `Core\\Http\\Response::bytes`, because `::text` throws an error for it. Give `body` or `json`, not both.",
             shape: &[],
         },
         ParamDoc {
@@ -2005,8 +2007,9 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
         desc: "The call gives both `json` and `body`, which are two ways to write one body. It is \
                also thrown when the status is not from `100` to `999`, and when a `tls` session is \
                given for an `http://` URL. A package that calls it outside `nvs test` gets this \
-               error too. So does a call that runs in a server, such as in a request, a \
-               connection, a scheduled task or a queued job. There is one exception for server \
+               error too. A package here is code that has its own line in the `[grants]` block of \
+               `nvs.toml`. The error is also thrown for a call that runs in a server, such as in \
+               a request, a connection, a scheduled task or a queued job. There is one exception for server \
                code: a request that a test sends with `Core\\Test::request` may call it.",
     }],
 };
@@ -2025,8 +2028,8 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "cipher",
             desc: "The cipher suite: the set of encryption methods the session uses. Write its \
-                   standard name. Novis must support it for that version. The default \
-                   is `TLS_AES_128_GCM_SHA256` for TLS 1.3 and \
+                   standard name. Only a suite that Novis supports for that version is \
+                   allowed. The default is `TLS_AES_128_GCM_SHA256` for TLS 1.3 and \
                    `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` for TLS 1.2.",
             shape: &[],
         },
@@ -2066,13 +2069,15 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
           `Core\\Test::answerHttp` as `tls`, and the fake reply reports this session.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The version is not `TLSv1.3` or `TLSv1.2`. Or Novis does not support the cipher \
-               for that version. The message then lists the ones it supports. Or a subject or \
-               issuer is not written as `KEY=value` pairs with the keys above, or has a key \
-               twice. Or the expiry is before 1950 or after 9999. Or the \
-               call runs in a server, such as in a request, a connection, a scheduled task or \
-               a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
+        desc: "When the version is not `TLSv1.3` or `TLSv1.2`, or Novis does not support the \
+               cipher for that version. For a cipher, the message lists the ones it supports. It \
+               is also thrown when a subject or issuer is not written as `KEY=value` pairs with \
+               the keys above, or has a key twice. An expiry before 1950 or after 9999 throws it \
+               too. It is also thrown when the call runs in a server, such as in a request, a \
+               connection, a scheduled task or a queued job. There is one exception: a request \
+               that a test sends with `Core\\Test::request` may call it. A package that calls it \
+               outside `nvs test` gets this error too. A package here is code that has its own \
+               line in the `[grants]` block of `nvs.toml`.",
     }],
 };
 
@@ -2089,8 +2094,8 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
             call. The oldest request comes first.",
     params: &[],
     ret: "One `Core\\Test\\SentRequest` for each request, in the order the program sent them. \
-          The list is empty when the program sent nothing. Nothing in a request is `tainted`, \
-          because the program wrote all of it. A `secret` value is a value the program must keep \
+          The list is empty when the program sent nothing. Nothing in a request is `tainted` \
+          (data from outside the program), because the program wrote all of it. A `secret` value is a value the program must keep \
           hidden, such as a password. If the program sent one, it is plain text here, so a test \
           can compare it.",
     errors: &[PACKAGE_CALL],
@@ -2098,7 +2103,8 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::answerSocket`'s reference card — `rule:core-api/reference-card`.
 const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
-    short: "Gives a fake WebSocket server for one URL, so this test does not use the network. \
+    short: "Sets a fake WebSocket server for one URL. After the first call, no \
+            `Core\\Http\\Client` call in this test connects to the network. \
             The fake server is called the peer. A socket your program opens to a matching URL \
             connects to it. The socket receives the peer's messages in order, and then the peer \
             closes it.",
@@ -2123,8 +2129,8 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "protocol",
             desc: "The subprotocol the peer chooses. A subprotocol is a name that both sides \
-                   agree on when the socket opens. It must be one of the names your call \
-                   offered in `protocols`. If the peer chooses a name that was never offered, \
+                   agree on when the socket opens. It must be one of the names your \
+                   program gives to `openSocket` in the option `protocols`. If the peer chooses a name that was never offered, \
                    `openSocket` throws an error, as it does with a real server. If you leave it \
                    out, the peer chooses no subprotocol.",
             shape: &[],
@@ -2136,9 +2142,10 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
           one.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "A package calls it outside `nvs test`. It is also thrown when the call runs in a \
-               server, such as in a request, a connection, a scheduled task or a queued job. There \
-               is one exception for server code: a request that a test sends with \
+        desc: "When a package calls it outside `nvs test`. A package here is code that has its \
+               own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs \
+               in a server, such as in a request, a connection, a scheduled task or a queued job. \
+               There is one exception for server code: a request that a test sends with \
                `Core\\Test::request` may call it.",
     }],
 };
@@ -2168,14 +2175,14 @@ const DOUBLE_DOC: MethodDoc = MethodDoc {
                parameters than the method. A field for a method that `T` does not declare does \
                not compile. A method of `T` that has no field does not compile either. The \
                exception is a method that has a body in the interface. Without a field, that \
-               body runs. With a field, the field's function runs. `T` can inherit one method \
-               from two interfaces with a different number of parameters. A double of such a `T` \
-               does not compile.",
+               body runs. With a field, the field's function runs. `T` can extend two \
+               interfaces that each declare a method with the same name. If those two methods have \
+               a different number of parameters, a double of `T` does not compile.",
         shape: &[],
     }],
     ret: "The double, typed as `T`. It records every call made to it, and \
-          `Core\\Test::assertCalled` reads that record later. A backtrace through the double \
-          shows only classes that you wrote.",
+          `Core\\Test::assertCalled` reads that record later. If one of the functions throws \
+          an error, the backtrace of the error shows only classes that you wrote.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`T` declares more methods than one double supports. This limit is fixed, and it \

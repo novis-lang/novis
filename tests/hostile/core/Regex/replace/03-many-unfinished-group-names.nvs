@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a replacement text starts a group name many times and never ends one.
-// The time to read it should grow in step with its length, so it should finish quickly.
+// The text is long, but the program should still finish quickly.
 
 // 1. Each `${` has no `}`, so it is not a group and stays in the result.
 string $text = Core\Str::repeat('${', 200000);

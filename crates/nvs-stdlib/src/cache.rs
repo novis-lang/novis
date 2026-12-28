@@ -520,12 +520,12 @@ const DEFAULT_TIMEOUT: Duration = nvs_config::defaults::CACHE_SHARED_TIMEOUT;
 /// `Core\Cache\Store::put`'s reference card — `rule:core-api/reference-card`.
 const PUT_DOC: MethodDoc = MethodDoc {
     short: "Saves a copy of `$value` in the store under `$key`. It replaces any value already \
-            there. The copy is deep, so the entry shares nothing with the request that wrote it.",
+            there. A later change to `$value` does not change the stored copy.",
     params: &[
         ParamDoc {
             name: "key",
-            desc: "The name to store under. A `tainted` string is allowed, because the key is \
-                   never part of a returned value. A key that starts with `nvs:` or a NUL byte \
+            desc: "The name to store under. A `tainted` string (text from outside your program) is \
+                   allowed. A key that starts with `nvs:` or a NUL byte \
                    throws a `LogicError` in every method of the store, because Novis stores its \
                    own entries there.",
             shape: &[],
@@ -533,7 +533,7 @@ const PUT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "value",
             desc: "The value to copy in. It cannot be a callable, a `secret` or a \
-                   `Core\\Task\\Channel`. The same rule applies to a value sent to an isolate.",
+                   `Core\\Task\\Channel`. To store a secret, use `putSecret`.",
             shape: &[],
         },
         ParamDoc {
@@ -551,8 +551,7 @@ const PUT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "The value cannot be stored. It is or contains a callable, a \
-                   `Core\\Task\\Channel`, or an object with a `secret` property that was not \
-                   revealed.",
+                   `Core\\Task\\Channel`, or an object with a `secret` property.",
         },
         ErrorDoc {
             error: "IOError",
@@ -664,8 +663,7 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "key",
-            desc: "The name to read. Use the same name as in `putSecret`, because the name is part \
-                   of the encrypted entry.",
+            desc: "The name to read. It is the name you gave `putSecret`.",
             shape: &[],
         },
         ParamDoc {
@@ -686,12 +684,14 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "wait",
-            desc: "How long this caller waits for another caller's `fill`. The default is \
-                   `[cache.memory] fill_wait`. You cannot wait forever.",
+            desc: "How long this caller waits for another caller's `fill`. The default is the \
+                   setting `fill_wait` under `[cache.memory]` in `nvs.toml`, for both caches. If \
+                   it is not set, it is 5 seconds.",
             shape: &[],
         },
     ],
-    ret: "The secret, or `null`. It is `tainted`, because `putSecret` accepts a `tainted` secret. \
+    ret: "The secret, or `null`. It is `tainted` (it may be data from outside your program), \
+          because `putSecret` accepts such a secret. \
           An entry that no key in `$keys` can decrypt returns `null`. An \
           expired entry also returns `null`. Neither is an error, so after a key change the \
           secret is fetched again. On a `shared` cache, an entry that another application wrote \

@@ -1,6 +1,6 @@
 <?nvs
 // Attack: an array contains a smaller array twice, and this repeats 30 levels deep.
-// Read level by level, that is more than a billion arrays.
+// A program that visits every array inside it visits more than a billion arrays.
 // Comparing two of them should be quick. Flattening one should stop at the CPU time limit.
 // hostile: ends-early 3 FATAL
 
@@ -12,7 +12,8 @@ for (int $i = 0; $i < 30; $i++) {
     $right = [$right, $right];
 }
 
-// 2. Compare the two arrays. This prints "same", then "1", then "0".
+// 2. Compare the two arrays in three ways. They are equal, so `==` prints "same".
+// `unique` keeps one of them and prints "1". `difference` keeps none and prints "0".
 Core\Config::set('limits.cpu_time', '2s');
 echo $left == $right ? 'same' : 'different', "\n";
 echo Core\Arr::count(Core\Arr::unique([$left, $right])), "\n";

@@ -5,7 +5,7 @@ and the first message comes first. Each item is a `Core\Socket\Message`.
 For a text message, `text()` returns the text and `bytes()` returns `null`. For a binary message,
 `bytes()` returns the bytes and `text()` returns `null`.
 
-The list contains the messages of every fake socket in the test. Reading it does not clear it.
+The list contains the messages of every fake WebSocket in the test. Reading it does not clear it.
 Before your program sends anything, the list is empty.
 
 Code of a package can call `sentSocket` only under `nvs test`. Otherwise it throws a `LogicError`. A

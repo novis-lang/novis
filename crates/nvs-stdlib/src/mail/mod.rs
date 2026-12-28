@@ -629,23 +629,25 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "autoSubmitted",
             desc: "Whether the message has the header `Auto-Submitted: auto-generated`. It is \
-                   `true` by default, and then automatic replies such as out-of-office messages \
-                   are not sent back. Use `false` for a message that a person wrote.",
+                   `true` by default. The header tells the recipient's mail system not to send \
+                   an automatic reply, such as an out-of-office message. Use `false` for a \
+                   message that a person wrote.",
             shape: &[],
         },
         ParamDoc {
             name: "bounceTag",
-            desc: "A short tag, such as an order number, that is added to the bounce address. \
-                   With `return_path = \"bounces@example.com\"` and the tag `order-42`, a bounce \
+            desc: "A short tag, such as an order number, that is added to the bounce address. A \
+                   bounce is a report that a mail could not be delivered. `return_path` in the \
+                   `[mail.<name>]` block sets the address that bounces go to. With `return_path = \"bounces@example.com\"` and the tag `order-42`, a bounce \
                    goes to `bounces+order-42@example.com`. The tag has 1 to 64 letters, digits, \
                    dots, underscores or hyphens.",
             shape: &[],
         },
     ],
     ret: "The message id, such as `3f2a…@example.com`, without angle brackets. The call returns \
-          when the mail server has accepted the message. A `[mail.<name>]` block with \
-          `capture = true` keeps each message and sends nothing, as `nvs test` does. Then the \
-          call returns at once. Store the id to match a reply or a bounce to the message, or to \
+          when the mail server has accepted the message. If the `[mail.<name>]` block has \
+          `capture = true`, the message is kept and not sent, as under `nvs test`. The call then \
+          returns at once. Store the id to match a reply or a bounce to the message, or to \
           pass it to `inReplyTo` later.",
     errors: &[
         ErrorDoc {
@@ -660,9 +662,9 @@ const SEND_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The body or its attachments are wrong, and nothing is sent. `text` is given \
-                   with a `string` body. A `cid:` URL points at an image inside the same mail. \
-                   The HTML uses a `cid:` URL that no inline attachment has. An inline \
-                   attachment is not used in the HTML. The HTML has a \
+                   with a `string` body. The HTML uses a `cid:` URL (the address of an image \
+                   inside the same mail) that no inline attachment has. An inline attachment is \
+                   not used in the HTML. The HTML has a \
                    `<link rel=\"stylesheet\">`. A mail cannot load a stylesheet, so put the CSS \
                    in a `<style>` element. The HTML has a `<style>` element, and its elements are \
                    nested more than 256 levels deep. An attachment of a received message has no \
@@ -675,8 +677,11 @@ const SEND_DOC: MethodDoc = MethodDoc {
                    later. `TryLater` is a short problem, such as a reply that starts with 4 or a \
                    server that cannot be reached. Nothing was sent, and `$retryAfter` is the time \
                    to wait. A queued job waits at least that long and tries again. `Rejected` is \
-                   a reply that starts with 5, or a setting the server cannot use: TLS, a \
-                   certificate, `AUTH`, `SMTPUTF8` or the message size. Nothing was sent, and a \
+                   a reply that starts with 5, or a server that cannot be used for this message. \
+                   Examples are a TLS connection that fails, a certificate that is not trusted, \
+                   and a message larger than the server allows. Another is a server without a \
+                   feature the message needs, such as `AUTH` (the sign-in) or `SMTPUTF8` \
+                   (addresses that are not ASCII). Nothing was sent, and a \
                    queued job does not try again. `Unknown` means the connection ended after the \
                    whole message was sent. The mail may have been delivered, so a queued job \
                    does not send it again. `$code` is the SMTP reply code, or `0` without a \

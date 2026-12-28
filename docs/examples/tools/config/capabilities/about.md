@@ -4,14 +4,16 @@
 program. `net.connect`, `net.listen` and `net.local` are for the network. Others cover databases,
 LDAP directories, mail and the shared cache. `file_transfer.connect` lists the
 `[file_transfer.<name>]` blocks that a program may open. `tls.anchors`, `tls.pin`,
-`tls.any_name` and `tls.insecure` list the hosts where a TLS certificate check may skip a step.
+`tls.any_name` and `tls.insecure` list the hosts for which the TLS certificate check may be less strict.
 
 With no `[capabilities]`, a command-line program may use any file, connect to public hosts and
-loopback, and run any program. A server program may read its application folder, except `nvs.toml` and names that start with `.`. It may write only in folders from `Core\IO::createTemporaryDirectory`, and connect to public hosts.
-Both may start a script from the application folder. Every other capability needs a grant.
+loopback, and run any program. A server program may read its application folder, except `nvs.toml` and
+names that start with `.`. It may connect to public hosts. It may write only in folders from
+`Core\IO::createTemporaryDirectory`. Both may start a script from the application folder.
 
-A grant is `true` for all, or a list of directories, hosts or block names. `false` or `[]` allows nothing.
-A capability you write replaces its default.
+Every other capability needs a grant, which is a line under `[capabilities]`. The value is `true` for
+all, or a list of directories, hosts or block names. `false` or `[]` allows nothing. A capability you
+write replaces its default.
 
 A call without its grant throws a `RuntimeError` that names the method, the capability and the
 argument.

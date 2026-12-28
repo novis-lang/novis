@@ -37,7 +37,7 @@ Some parameter types have their own schema:
 
 | Parameter | Schema |
 |---|---|
-| `#[Core\Query] ?int $page = null` | `"required": false`, typed by `int` |
+| `#[Core\Query] ?int $page = null` | the schema of an `int`, and the parameter has `"required": false` |
 | a `bool` query value | `{"type": "integer", "enum": [0, 1]}` |
 | `Core\Time\Date` | `{"type": "string", "format": "date"}` |
 | `Core\Time\Instant` | `{"type": "string", "format": "date-time"}` |
@@ -51,7 +51,8 @@ A `bool` query value is written `1` or `0`, so its schema is an integer. A `Time
 - A `DateTime` ends with a time zone name, such as `2026-07-05T08:30:00+02:00[Europe/Vienna]`. The
   format `date-time` does not allow the name.
 
-A property of a `#[Core\Json\Derive]` class uses the same schemas. A `Core\Time\Duration` or a
+A class with the attribute `#[Core\Json\Derive]` can be converted to JSON and back. Its properties use
+the same schemas. A `Core\Time\Duration` or a
 `Core\Time\Zone` property is `{"type": "string"}`.
 
 `title` is the name of the file without `.nvs`. `version` is the `version` in the nearest
@@ -68,8 +69,9 @@ A program with no `#[Core\Route]` writes no document. The command prints a messa
 is `0`. A program with a compile error writes no document either. The command prints the errors, and
 the exit code is `1`.
 
-Two routes can have the same path in the document. An example is `/a/{id}` and `/a/{key}`. Then the
-command prints an error that names both routes, and writes no document.
+An API document cannot have two routes whose paths differ only in the name of a parameter, such as
+`/a/{id}` and `/a/{key}`. For such a program, the command prints an error that names both routes, and
+writes no document.
 
 ## Describe a route with `#[Core\Api]`
 
@@ -128,7 +130,8 @@ Each line starts with one of three words:
 The last line counts the changes. When the two documents are the same, the command prints
 `no change`.
 
-The three documents below are for the route above. In `v2.json`, the method has a new parameter:
+The example below compares three documents of the route `GET /orders/{id}`. `v1.json` is the first
+version. In `v2.json`, the method has a new parameter:
 `#[Core\Query] tainted string $currency = 'EUR'`. A client may leave it out, because it has a default value.
 In `v3.json`, the parameter has no default value, so every client must send it:
 

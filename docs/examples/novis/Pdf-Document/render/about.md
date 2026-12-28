@@ -8,8 +8,8 @@ The result also lists what `render` could not draw:
 - `dropped` lists the CSS it does not support. It also lists each name in `font-family` that has no
   font, such as a typo. A font must come from `@font-face` or be a built-in font.
 - `missingGlyphs` lists the text that no font has.
-- `overflows` lists each text that did not fit in its place. The place can be a header, a footer or a
-  `<slot>` of a table, which `withSlots` fills. It can also be a box that `@page` puts in the margin of
+- `overflows` lists each text that did not fit in its place. The place can be a header or a footer. It can be
+  a `<slot>` in a table row, a place that the function you give to `withSlots` fills. It can also be a box that `@page` puts in the margin of
   the page, such as `@top-right`.
 
 `render` does not throw an error for these, so check the lists in a test.

@@ -268,8 +268,9 @@ const CONNECT_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "IOError",
-            desc: "This core already has the block's `pool.max` connections open, and none was \
-                   free within the block's `timeout`.",
+            desc: "Too many connections of this block are open, and none was free within the \
+                   block's `timeout`. `pool.max` in the block sets how many connections each \
+                   processor core of the server may have open.",
         },
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",

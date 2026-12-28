@@ -20,6 +20,6 @@ call that sets one of them throws a `RuntimeError`.
 `deadline` is the time limit for the whole request. If you do not set it, the limit in `nvs.toml` is
 used.
 
-**Good to know:** the examples run without a network, so every request in them throws an error before
-it is sent. The first example calls an address that is not allowed. The second sends a header with a
+**Good to know:** the examples need no network, because every request in them throws an error before
+anything is sent. The first example calls an address that is not allowed. The second sends a header with a
 line break. In the third, a shop uses a saved exchange rate when it cannot reach the rate service.

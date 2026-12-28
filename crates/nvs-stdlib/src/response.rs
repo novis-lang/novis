@@ -878,8 +878,9 @@ const BYTES_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "body",
-            desc: "The bytes to send. Nothing is escaped or changed. A `tainted` body does not \
-                   compile with a content type that a browser runs, such as `text/html`, \
+            desc: "The bytes to send. Nothing is escaped or changed. A `tainted` body (bytes from \
+                   outside the program, such as from a request) does not compile with a content \
+                   type that a browser runs, such as `text/html`, \
                    `image/svg+xml` or `text/javascript`. With a `tainted` body, write the content \
                    type directly in the call, such as `'image/png'`. The compiler has to know it \
                    to check the body.",
@@ -1082,7 +1083,8 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
             desc: "Which requests from other sites send the cookie. The default is \
                    `[http.cookies] same_site`, which is `Lax` if you do not set it. Browsers \
                    ignore a `None` cookie that is not `Secure`. So `None` without `Secure` throws \
-                   an error. If `[http.cookies]` sets this pair, the server does not start.",
+                   an error. The server does not start if `[http.cookies]` sets `same_site` to \
+                   `None` and `secure` to `false`.",
             shape: &[],
         },
         ParamDoc {

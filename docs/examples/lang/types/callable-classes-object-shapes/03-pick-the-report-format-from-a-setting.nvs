@@ -53,7 +53,8 @@ foreach ($settings as string $setting) {
     echo $report->render($rows), "\n";
 }
 
-// `is null` checks whether the name was a `Renders` class.
+// Without `??`, the result is `null` for a name that is not a `Renders` class.
+// `is null` tests for that.
 string $name = $settings[1];
 ?class<Renders> $wanted = $name as ?class<Renders>;
 if ($wanted is null) {

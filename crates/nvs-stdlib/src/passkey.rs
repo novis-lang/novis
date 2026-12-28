@@ -459,7 +459,9 @@ const VERIFY_REGISTRATION_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The new passkey, with its id, its public key, its algorithm and its sign counter.",
+    ret: "The new passkey, with its id, its public key, its algorithm and its sign counter. The \
+          sign counter is the number of sign-ins that the device counted. Many devices do not \
+          count and always send `0`.",
     errors: &[
         crate::session::NO_REQUEST,
         crate::session::NO_STORE,
@@ -468,7 +470,8 @@ const VERIFY_REGISTRATION_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "No registration is waiting, or the challenge is older than five minutes. It is also thrown when a check fails. The \
                checks are the challenge, the origin, the domain, the user verification and the \
-               key algorithm. An answer longer than 64 KB also throws.",
+               key algorithm. User verification means that the device checked who uses it, for \
+               example with a PIN or a fingerprint. An answer longer than 64 KB also throws.",
         },
     ],
 };
@@ -537,7 +540,8 @@ const VERIFY_SIGN_IN_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "stored",
-            desc: "The saved passkey with the id that `credentialId` returned.",
+            desc: "The saved passkey of this sign-in. `Core\\Passkey::credentialId` reads its id \
+                   from `$response`, so you can find it.",
             shape: &[],
         },
         ParamDoc {
@@ -552,7 +556,8 @@ const VERIFY_SIGN_IN_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The passkey with its new sign counter.",
+    ret: "The passkey with its new sign counter. The sign counter is the number of sign-ins that \
+          the device counted. Many devices do not count and always send `0`.",
     errors: &[
         crate::session::NO_REQUEST,
         crate::session::NO_STORE,
@@ -561,7 +566,9 @@ const VERIFY_SIGN_IN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "No sign-in is waiting, or the challenge is older than five minutes. It is also thrown when a check fails. The checks are \
                the passkey id, the challenge, the origin, the domain, the user verification, the \
-               signature and the sign counter. An answer longer than 64 KB also throws.",
+               signature and the sign counter. User verification means that the device checked \
+               who uses it, for example with a PIN or a fingerprint. An answer longer \
+               than 64 KB also throws.",
         },
     ],
 };
@@ -611,15 +618,18 @@ const OF_DOC: MethodDoc = MethodDoc {
 const ID_DOC: MethodDoc = MethodDoc {
     short: "Returns the id of the passkey. The browser sends this id when the user signs in.",
     params: &[],
-    ret: "From 1 to 1023 bytes, as `tainted bytes`. The browser sent them.",
+    ret: "From 1 to 1023 bytes, as `tainted bytes`. `tainted` means that the value comes from \
+          outside your program. The browser sent these bytes.",
     errors: &[],
 };
 
 /// `Core\Passkey\Credential::publicKey`'s reference card — `rule:core-api/reference-card`.
 const PUBLIC_KEY_DOC: MethodDoc = MethodDoc {
-    short: "Returns the public key of the passkey, in the COSE format that WebAuthn uses.",
+    short: "Returns the public key of the passkey. The bytes are in COSE, the key format of \
+            WebAuthn. WebAuthn is the browser standard for passkeys.",
     params: &[],
-    ret: "The key as `tainted bytes`. The browser sent them. Save them unchanged.",
+    ret: "The key as `tainted bytes`. `tainted` means that the value comes from outside your \
+          program. The browser sent these bytes. Save them unchanged.",
     errors: &[],
 };
 

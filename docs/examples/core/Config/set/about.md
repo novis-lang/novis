@@ -30,9 +30,11 @@ Some values are not allowed together. If `http.cors.credentials` is `true`, `htt
 cannot contain `*` or `null`. If `http.cookies.same_site` is `None`, `http.cookies.secure` must be
 `true`. `http.cookies.path` cannot be empty or contain a `;`.
 
-A limit has a ceiling: the highest value a request may set. It is the limit's value in
-`[limits.hard]`, or else its value in `[limits]`. A size or a time limit cannot be `0`.
-`mode.default` takes `development` only when `[mode] ceiling` allows it. `debug.inline` and
-`debug.store` take only `false`.
+A limit has a ceiling: the highest value a request may set. It is the limit's value under
+`[limits.hard]` in `nvs.toml`. If that section does not set it, the ceiling is the limit's value
+under `[limits]`. A size or a time limit cannot be `0`.
+
+A request can set `mode.default` to `development` only when the setting `mode.ceiling` allows it.
+`debug.inline` and `debug.store` take only `false`.
 
 Code in a package (a library your program installs) may only lower a `[limits]` setting.

@@ -10,8 +10,8 @@ After the first call, this name is a histogram. Calling `increment` or `setGauge
 name later throws a `LogicError`.
 
 A label is a name and a value that you add to a call, such as `table` and `orders`. Labels split one
-histogram into several, for example one per database table. One call can have at most 64 labels. More
-throws a `LogicError`.
+histogram into several, for example one per database table. One call can have at most 64 labels. With
+more labels, it throws a `LogicError`.
 
 **Good to know:** a program cannot read the histogram back. The call returns nothing. All
 applications of one server share the metric names. Start each name with the name of your

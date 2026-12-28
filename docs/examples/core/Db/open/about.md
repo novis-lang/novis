@@ -25,4 +25,5 @@ server, a program can read the files in its application folder without a capabil
 `:memory:` gives a database that exists only in memory, and it needs no capability.
 
 The `[grants]` table in `package.toml` says which capabilities a package (a library your program
-installs) may use. To write a SQLite file, the package needs `fs.write` there too.
+installs) may use. A package that writes a SQLite file needs `fs.write` in that table and in
+`nvs.toml`.

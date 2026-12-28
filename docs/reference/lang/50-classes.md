@@ -1162,24 +1162,29 @@ subclass with no constructor uses the parent's constructor.
 
 A subclass can use the parent's `public` and `protected` methods and properties. A `private` one
 is the error `E0471` in the subclass. `parent::` in a class with no parent is `E0303`.
-`parent::f()` runs the nearest version above the class. When the parent does not declare `f`, it
-calls the grandparent's method.
-A default parameter value comes from the declared type of the variable. Say `A::f(int $x = 1)` is
-replaced by `B::f(int $x = 2)`. A call on an `A` variable uses `1`, even when it contains a `B`.
-A method that replaces a parent's method keeps the type of each `inout` parameter. The method also
-writes the variable of the caller, so a wider type is the error `E0404`.
+`parent::f()` runs the parent's method `f`. When the parent does not declare `f`, the grandparent's
+method runs.
+
+When a call leaves out an argument, the default value comes from the type of the variable before `->`.
+For example, `B` extends `A`. `A` has `f(int $x = 1)`, and `B` replaces it with `f(int $x = 2)`. A call
+`$a->f()` on a variable of type `A` uses `1`, even when the object in it is a `B`.
+
+A method that replaces a parent's method must have the same type for each `inout` parameter. A wider
+type is the error `E0404`, because the method can assign a new value to the variable of the caller.
 
 A class that does not write every `abstract` method of its parent is the error `E0449`. An
 `abstract` class that extends another one does not need to write them. `new` on an `abstract` class
-or on an interface is the error `E0785`. `new static()` inside an `abstract` class compiles, because
-it makes an object of the subclass the call was made on. A method without a body in a class that is
+or on an interface is the error `E0785`. `new static()` inside an `abstract` class compiles. For
+example, the static method `make` of `Animal` contains `new static()`. Then `Dog::make()` makes a
+`Dog`. `Animal::make()` throws a `LogicError`, because `Animal` is `abstract`. A method without a body in a class that is
 not `abstract` is the error `E0786`, and so is an `abstract` method there. A method cannot be both
 `abstract` and `final`: that is the error `E0106`.
 
-An `abstract static` method has no body, so a call to it must reach a subclass. `self::title()` and
-`static::title()` in a static method call the class the method was called on. `Page::title()` on the
-`abstract` class is the error `E0835`. `self::title()` inside an anonymous function is `E0835` too,
-because it calls the class the function is written in.
+An `abstract static` method has no body, so a call to it must reach a subclass. In a static
+method, `self::title()` and `static::title()` both run the `title` of the class that the method was
+called on. `Page::title()` on the
+`abstract` class is the error `E0835`. Inside an anonymous function, `self` is always the class that
+contains the function. So `self::title()` there is `E0835` too, when that class has no body for `title`.
 
 A class that extends a `final` class is the error `E0783`. A method that replaces a `final` method
 is the error `E0784`, also in a grandchild class. Other methods of the same class can be replaced as
@@ -1194,9 +1199,14 @@ A `class<T>` value works in three places: `new $cls(...)`, `$cls::f(...)` and `$
 `string` in any of them is the error `E0496`. `$obj->$name` with a string is the error `E0235`. A
 static call through a `class<T>` value runs the subclass's method, and `static::` in it is that
 subclass. `new $cls(...)` checks the arguments against the constructor of `T`, and `new static(...)`
-against the constructor of the current class. Every subclass needs a constructor with the same number of
-parameters, and each must accept the same types. Otherwise, the `new` is the error `E0794`. Convert to
-the subclass, as in `as class<Strict>`, or give the subclass a constructor that fits.
+against the constructor of the current class.
+
+A subclass may have a constructor with other parameters. But `new $cls(...)` and `new static(...)` can
+make an object of any subclass, so the arguments must fit each one. If one subclass has another number
+of parameters or does not accept the same types, the `new` is the error `E0794`. For example,
+`Formatter` needs one argument, and its subclass `Strict` needs two. Then `new $cls('a')` with a
+`class<Formatter>` does not compile. Use a `class<Strict>` with two arguments, or change the
+constructor of `Strict`.
 
 Where a `class<T>` is expected, write a class as `Strict::class`, with no `as`. A class name in a
 string needs `as class<T>`. A class name written in the code that is not a subclass of `T` is the
@@ -1966,12 +1976,15 @@ and the others do not compile.
 
 An interface has no properties. `public string $path;` in an interface is the error `E0254`. A
 constant in an interface needs a type, as in any class: `public const MAX = 3;` is the error
-`E0246`. A class may declare the constant again with its own value. A default method reads the
-value of the class with `static::MAX`, and the interface's value when the class has none.
+`E0246`. A class may declare the constant again with its own value.
+
+A method with a body in an interface is a default method. In it, `static::MAX` is the value that the
+class declares. When the class declares none, it is the value of the interface.
 
 A `private` method with a body is a helper. Only the interface's own methods can call it. A call
 from anywhere else is the error `E0435`. A class that replaces a default method can still call the
-interface's version with `Greets::greet()`. A subclass calls its parent's version with `parent::`.
+interface's method with `Greets::greet()`. A subclass of that class calls the method of its parent
+class with `parent::greet()`.
 A default method cannot read a property, because the interface has none: `$this->name` there is the
 error `E0313`. It calls a method instead.
 
@@ -1980,8 +1993,8 @@ replace it. A `static` method without a body must be written by every class, lik
 method.
 
 A class that does not write a required method is the error `E0449`. The message names the method
-and the interface. A name after `implements` that is a class is the error `E0303`. A name after an
-interface's `extends` that is a class is `E0303` too. An interface may extend several interfaces,
+and the interface. A class name after `implements` is the error `E0303`. In an interface, a class
+name after `extends` is `E0303` too. An interface may extend several interfaces,
 separated by commas. Two interfaces that extend each other are the error `E0305`. When a class
 extends a parent class and also gets a default method of the same name from an interface, the
 parent's method is used.
@@ -1989,16 +2002,23 @@ parent's method is used.
 When two interfaces give a class default methods with the same name, the class must declare that
 method itself. Otherwise it is the error `E0859`. Its body can call `A::h()` and `B::h()`.
 
-`implements Greets by $voice` needs a property named `$voice`. A missing property is the error
-`E0720`. The property's type must be the interface, or a class that implements it. A `?Greets`
-property, an `int` property and a class that only has the same methods are all the error `E0720`.
-The forward covers the methods without a body. A default method of the interface still runs its own
-body, and calls the class's methods. The forward reads the property on every call, so assigning a
-new object to it changes where later calls go. A `lateinit` property that is not set yet throws
-`LogicError` on the first forwarded call. A `static` method, a method with a `...` parameter and a
-method with an `inout` parameter cannot be forwarded. `compareTo` of `Comparable` cannot be
-forwarded either, because it compares two objects of the same class. Each is the error `E0721`, and
-the class must write that method itself. One `implements` list may mix interfaces with `by` and without it.
+With `implements Greets by $voice`, the class does not write the methods of `Greets`. `$voice` is a
+property of the class, and a call of such a method calls the same method on the object in `$voice`.
+This is a forwarded call.
+
+A class with no property `$voice` is the error `E0720`. The property's type must be the interface, or a
+class that implements it. A `?Greets` property, an `int` property and a class that only has the same
+methods are all the error `E0720`.
+
+Only the methods without a body are forwarded. A default method of the interface still runs its own
+body, and calls the class's methods. Each call reads the property again. When you assign a new object to
+the property, later calls use the new object. A `lateinit` property that is not set yet throws
+`LogicError` on the first forwarded call.
+
+A `static` method, a method with a `...` parameter and a method with an `inout` parameter cannot be
+forwarded. `compareTo` of `Comparable` cannot be forwarded either, because it compares two objects of
+the same class. Each is the error `E0721`, and the class must write that method itself. One
+`implements` list may have interfaces with `by` and interfaces without it.
 
 `trait`, `use T;` in a class body and `insteadof` are all the error `E0227`.
 
@@ -3940,14 +3960,18 @@ has the type of your class. In a route, `parse` runs before `Core\Router\Gate::a
 from a form. Then come a class used in a route and a route that does not compile. The last one shows
 a `final` class that loads a stored order.
 
-The two methods are `public static function parse(tainted string $s): static` and
+The interface `Parses` has two methods: `public static function parse(tainted string $s): static` and
 `public function format(): tainted string`. `tainted` text comes from outside your program, such as
 a web request or a command line.
 
-Novis needs this interface wherever it builds an object of your class from text that came from
-outside. This happens for a route capture, a `#[Core\Query]` parameter, a command argument and a
-command option. If the parameter's class does not implement `Parses`, the program does not compile.
-The error says so.
+Your class must implement `Parses` when Novis builds an object of it from such text. This happens for
+these parameters:
+
+- a route capture, which is a part of the path such as `{id}` in `/users/{id}`,
+- a `#[Core\Query]` parameter, which is a value from the query string,
+- an argument or an option of a command.
+
+If the parameter's class does not implement `Parses`, the program does not compile. The error says so.
 
 In a route, `parse` runs before `Core\Router\Gate::allows`. So `allows` can check the object with
 `$route->parameter('name')`, and this works the same for a path capture and a query value. If
@@ -3959,9 +3983,9 @@ object of the subclass back. In a `final` class, `static` is that class. There, 
 object that already exists, such as a record it loads by its id.
 
 `parse` runs for every request that matches the route, before `allows`. It runs whether the visitor
-is signed in or not. A visitor can measure how long a response takes. A lookup may take longer when
-the record exists, so the time can show this. To prevent that, declare the parameter as `string`.
-Then load the record in the route method, after `allows` has run.
+is signed in or not. When `parse` loads a record, the response may take longer for a record that exists.
+A visitor who measures this time can find out which records exist. To prevent that, declare the
+parameter as `tainted string`. Then load the record in the route method, after `allows` has run.
 
 `Core\Router::url` puts the text that `format` returns into its own path segment and percent-encodes
 it. A `/`, `?` or `#` in that text cannot reach another route or start the query string.

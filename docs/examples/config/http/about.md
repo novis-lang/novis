@@ -23,4 +23,5 @@ returns `false` for every other setting, such as these:
 - `http.errors.detail`. The server uses only the value from the file for an error page.
 - `http.cors.methods`, `http.cors.headers` and `http.cors.max_age`. Before some cross-origin calls, the
   browser sends a preflight request, which asks the server whether the call is allowed. Only the
-  response to a preflight request uses these three settings. No program runs for it.
+  response to a preflight request uses these three settings. The server sends that response without
+  running your program.

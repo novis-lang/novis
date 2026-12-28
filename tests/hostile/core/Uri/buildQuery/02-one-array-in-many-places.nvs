@@ -1,10 +1,11 @@
 <?nvs
-// Attack: a program puts an array twice into a new array, and repeats this thirty times.
-// To read every part of the result takes more than a billion steps. The cache and the debug
-// output should still be quick. `buildQuery` should stop at the CPU time limit.
+// Attack: a small array is built so that reading every part of it takes over a billion steps.
+// The program gives it to the memory cache and to `buildQuery`, and prints a similar array.
+// The cache and the printing should finish quickly. `buildQuery` should stop at the CPU time limit.
 // hostile: ends-early 4 FATAL
 
-// 1. Build the array. Each loop puts the last array into a new array twice.
+// 1. Build the array. Each of the thirty rounds makes a new array with two elements.
+// Both elements are the array from the round before.
 array<mixed> $shared = [];
 for (int $i = 0; $i < 30; $i++) {
     $shared = [$shared, $shared];

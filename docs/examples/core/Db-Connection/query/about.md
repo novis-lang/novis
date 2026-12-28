@@ -13,9 +13,9 @@ each, and pass the values as the second argument. A value that looks like SQL st
 value.
 
 A value can be a `Core\Time\Instant`. It is sent in UTC, with microseconds. SQLite stores it as
-text, such as `2026-03-01 09:30:00.000000+00:00`. The `[db.<name>]` block in `nvs.toml` configures
-the connection. If its `time_zone` is not UTC, a call with an `Instant` value throws a `LogicError`.
-The message tells you to set `time_zone = "UTC"`.
+text, such as `2026-03-01 09:30:00.000000+00:00`. The time zone of the connection must be UTC, or a
+call with an `Instant` value throws a `LogicError`. You set it with `time_zone = "UTC"` in the
+`[db.<name>]` block of `nvs.toml`.
 
 **Good to know:** some dates and times in a database have no `Core\Time` value. Examples are
 `0000-00-00` in MySQL and `24:00:00` in PostgreSQL. A result with such a value throws a

@@ -1,11 +1,14 @@
 An interface has no properties. `public string $path;` in an interface is the error `E0254`. A
 constant in an interface needs a type, as in any class: `public const MAX = 3;` is the error
-`E0246`. A class may declare the constant again with its own value. A default method reads the
-value of the class with `static::MAX`, and the interface's value when the class has none.
+`E0246`. A class may declare the constant again with its own value.
+
+A method with a body in an interface is a default method. In it, `static::MAX` is the value that the
+class declares. When the class declares none, it is the value of the interface.
 
 A `private` method with a body is a helper. Only the interface's own methods can call it. A call
 from anywhere else is the error `E0435`. A class that replaces a default method can still call the
-interface's version with `Greets::greet()`. A subclass calls its parent's version with `parent::`.
+interface's method with `Greets::greet()`. A subclass of that class calls the method of its parent
+class with `parent::greet()`.
 A default method cannot read a property, because the interface has none: `$this->name` there is the
 error `E0313`. It calls a method instead.
 
@@ -14,8 +17,8 @@ replace it. A `static` method without a body must be written by every class, lik
 method.
 
 A class that does not write a required method is the error `E0449`. The message names the method
-and the interface. A name after `implements` that is a class is the error `E0303`. A name after an
-interface's `extends` that is a class is `E0303` too. An interface may extend several interfaces,
+and the interface. A class name after `implements` is the error `E0303`. In an interface, a class
+name after `extends` is `E0303` too. An interface may extend several interfaces,
 separated by commas. Two interfaces that extend each other are the error `E0305`. When a class
 extends a parent class and also gets a default method of the same name from an interface, the
 parent's method is used.

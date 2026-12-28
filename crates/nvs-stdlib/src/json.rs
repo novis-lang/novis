@@ -681,9 +681,9 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`at` is not a valid JSON Pointer, or `maximumDepth` is `0` or above `1024`. It \
-                   is also thrown when `lines` is `true` and `at` is not `''`. A `$source` that \
-                   reads the result of this same call, while the loop waits for its next piece, \
-                   throws it too.",
+                   is also thrown when `lines` is `true` and `at` is not `''`. It is \
+                   thrown too when the code that produces `$source` reads the elements of this \
+                   same call.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -720,9 +720,9 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
         error: "LogicError",
         desc: "An item contains something that JSON cannot represent, as for `encode`. The error \
                is thrown when the loop reaches that item. Your loop may already have received \
-               some pieces. Only complete pieces reach the loop, so the text of earlier items \
-               that was not yet in a piece is lost. It is also thrown when `$items` reads the \
-               result of this same call while the loop waits for the next item.",
+               some pieces. The text of earlier items that the loop has not received yet is \
+               lost. The error is also thrown when the code that produces `$items` reads the \
+               pieces of this same call.",
     }],
 };
 
@@ -747,8 +747,8 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "value",
             desc: "The value to encode: `null`, `bool`, `int`, `uint`, `float`, `decimal`, \
-                   `string`, an array, a `{ name: value }` shape, or an instance of a class \
-                   with `#[Json\\Derive]`. A class with its own method `toJson(): mixed` needs \
+                   `string`, an array, an anonymous object such as `{ name: \"Kim\" }`, or an \
+                   instance of a class with `#[Json\\Derive]`. A class with its own method `toJson(): mixed` needs \
                    no attribute. The value that the method returns is written in place of the \
                    object. A `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, \
                    `Instant`, `Duration`, `Zone` or `Core\\Uuid` is written as a JSON string. A \

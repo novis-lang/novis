@@ -9,7 +9,7 @@ same name later throws a `LogicError`.
 A label is a name and a value that you add to a call, such as `database` and `orders`. Labels split
 one gauge into several, for example one per database. Each of these separate numbers is called a
 series. A label value from a request is not allowed, because every different value makes a new
-series. One call can have at most 64 labels. More throws a `LogicError`.
+series. One call can have at most 64 labels. With more labels, it throws a `LogicError`.
 
 **Good to know:** a program cannot read the value back. The call returns nothing. All applications
 of one server share the metric names. Start each name with the name of your application, such as

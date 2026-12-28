@@ -1189,16 +1189,17 @@ const CANONICALIZE_DOC: MethodDoc = MethodDoc {
 /// `Core\IO::within`'s reference card — `rule:core-api/reference-card`.
 const WITHIN_DOC: MethodDoc = MethodDoc {
     short: "Resolves `$path` against `$base` and then **checks** that the result is still inside \
-            `$base`. This is the path traversal check, so its result is accepted where a \
-            `tainted` string is not. `Core\\Path::normalize` cannot make this check. It removes \
-            `..` from the text, but a symbolic link in the path can still lead somewhere else. It \
-            needs the `fs.read` capability for both paths, because resolving a path reads the \
-            directories above it.",
+            `$base`. A `tainted` string is text from outside the program that is not checked yet. \
+            This method is the check for a file name, so its result is not `tainted`. \
+            `Core\\Path::normalize` cannot make this check. It removes `..` from the text, but a \
+            symbolic link in the path can still lead somewhere else. On a server, a path outside \
+            the application folder needs the `fs.read` capability (a permission in `nvs.toml`). \
+            This is true for `$base` and for the joined path.",
     params: &[
         ParamDoc {
             name: "base",
             desc: "The directory the result must stay inside. It must exist, because the check \
-                   uses its canonical path.",
+                   follows every symbolic link in it.",
             shape: &[],
         },
         ParamDoc {
@@ -1218,9 +1219,9 @@ const WITHIN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "The resolved path is not inside `$base`. The message names the base and the \
                    argument, but never the place the argument led to. So the error shows nothing \
-                   about the target of a symbolic link. The same error class is thrown earlier \
-                   when the configuration does not grant `fs.read` for either path. It is also \
-                   thrown when `$path` has more than 98,301 bytes.",
+                   about the target of a symbolic link. A `RuntimeError` is also thrown when the \
+                   program may not read `$base` or the joined path, because `fs.read` is \
+                   missing. A `$path` with more than 98,301 bytes throws one too.",
         },
         ErrorDoc {
             error: "IOError",

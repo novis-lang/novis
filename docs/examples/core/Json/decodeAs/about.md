@@ -2,8 +2,8 @@
 `User`. Write `array<User>` to read a JSON array of objects.
 
 The class needs the `#[Core\Json\Derive]` attribute, and each public property reads the key with the
-same name. A class inside an object type such as `{user: User}`, or inside an array type, needs the
-attribute too. The compiler checks this. A property with a default value is optional: with
+same name. You can also use the class as a part of another type, such as `{user: User}` or
+`array<User>`. It needs the attribute there too. The compiler checks this. A property with a default value is optional: with
 `?string $city = null`, a missing `city` key gives `null`. The elements of an `array<?int>` property
 may be `null`.
 

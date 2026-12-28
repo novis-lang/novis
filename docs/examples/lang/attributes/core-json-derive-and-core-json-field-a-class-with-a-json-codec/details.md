@@ -1,7 +1,7 @@
 The document has one key for each instance property of the class. A `private` or `protected`
-property has a key too. A property promoted in the `constructor` has its key in the place where it
-is written. A `static` property has no key. A `readonly` property has a key. A class with no such
-property is `E0758`.
+property has a key too, and so does a `readonly` property. A constructor parameter written with
+`public`, `protected` or `private` is also a property. Its key is in the place where it is written. A
+`static` property has no key. A class with no instance property is `E0758`.
 
 A subclass also has a key for each property of its parent classes. The keys of the top parent come
 first, then the keys of each class below it, and the subclass's own keys come last. A parent does
@@ -21,8 +21,8 @@ A property may have one of these types:
 - `?T`, `array<T>` or `array<?T>` of one of these types.
 
 The elements of an `array<?T>` may be `null`. An encode writes `null` for such an element, and a decode
-keeps it. In an `array<T>`, a `null` element makes the decode throw a `ParseError`. Its issue has the
-path of the element, such as `tags.1`. An enum case is written in JSON as its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
+keeps it. In an `array<T>`, a `null` element makes the decode throw a `ParseError`. The error has a
+list of problems, called issues. The issue for this element has its path, such as `tags.1`. An enum case is written in JSON as its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
 
 A `mixed` property takes any JSON value: an object, an array, a string, a number, a `bool` or `null`.
 An encode writes the value back as it is.
@@ -30,13 +30,15 @@ An encode writes the value back as it is.
 A set of allowed values is a type such as `"draft"|"live"` or `1|2|3`. All values are strings, or
 all are numbers. It is written in JSON as the plain string or number. A decode checks that the value
 is in the set. `"gone"` gives the issue `` `"gone"` is not one of `"draft"`, `"live"` ``. A long
-value is cut to 64 characters in the message. `?"pinned"` and `"a"|"b"|null` also accept `null`.
+value is cut to 64 characters in the message. To also accept `null`, write `"a"|"b"|null`, or `?"pinned"` for
+a set with one value.
 
 Any other type with `|` is `E0756`. Examples are `string|int`, a mix of string and number values,
 and two classes. Use `mixed` for a value that can have more than one type.
 
-A `secret` property is decoded like any other property. Encoding its class does not compile, and is
-`E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out.
+A `secret` property is for a value that must stay hidden, such as a password. It is decoded like any
+other property. Encoding its class does not compile, and is `E0462`. A `lateinit` property gets its
+value after the constructor. In a class with this attribute it does not compile, and is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out.
 
 A property with no constructor parameter of the same name is `E0460`. A parameter with the same name and
 another type is `E0461`. A parameter that is `inout` or variadic (`...`) is `E0461` too.

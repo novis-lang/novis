@@ -8,17 +8,18 @@
 //     long_lived  = "180d"
 //     cookie      = "nvs_session"
 
-// This file does not write `[session]`. So the last three keys have their defaults.
+// This file does not write `[session]`, so every key has its default. For `backend`,
+// `get` returns `null`, and sessions are saved in a SQLite file.
 echo 'records live in: ', Core\Config::get('session.backend') ?? '(not set, so it is the SQLite file)', "\n";
 echo 'short-lived for: ', Core\Config::get('session.short_lived') ?? '(no value)', "\n";
 echo 'long-lived for:  ', Core\Config::get('session.long_lived') ?? '(no value)', "\n";
 echo 'cookie name:     ', Core\Config::get('session.cookie') ?? '(no value)', "\n";
 
-// A program cannot change any setting in `[session]`. A name written directly in the
-// call does not compile. Each name below is in a variable, so the call runs and returns `false`.
+// A program cannot change a setting in `[session]`. `set` does not compile with such a name
+// in quotes. Below, each name is in a variable, so `set` runs and returns `false`.
 
-// There are only two stores. The next request may run in another server process,
-// so `memory` is not allowed and this call returns `false`.
+// This tries to keep sessions in the memory of the server process. That is not allowed,
+// because the next request may run in another process.
 string $backend = 'session.backend';
 echo 'keep mine in memory:        ', Core\Config::set($backend, 'memory') ? 'accepted' : 'not allowed', "\n";
 

@@ -1,16 +1,19 @@
-Writes a public key out as octets, in the encoding you name, so you can send it or store it.
+Returns a public key as bytes, in the format you choose, so you can send it or store it.
 
-The three encodings are the ones `Core\Crypto\PublicKey::read` accepts: the plain key material
-(`Raw`), a `SubjectPublicKeyInfo` document (`Spki`), and a JSON Web Key (`Jwk`). A browser reads all
-three, so a key crosses to one in whichever form the other end asked for.
+There are three formats, and `Core\Crypto\PublicKey::read` accepts the same three:
 
-The octets are written from the key itself, not copied out of the octets the key arrived in. One key
-therefore has one spelling per encoding, however it was read. A `Jwk` holds the members the standard
-requires, sorted by name, and nothing else. Members such as `ext` and `key_ops` are left out, even
-when the key was read from a document that had them.
+- `Raw` is only the bytes of the key.
+- `Spki` is the format that certificates and `.pem` files use.
+- `Jwk` is a JSON Web Key, which is a JSON object.
 
-The result is `tainted bytes`, because somebody else may have made the key. For a method that needs
-plain `bytes`, check the key first. Then call `Core\Taint::assertTrustedBytes`.
+A browser can read all three.
 
-**Good to know:** an RSA key has no `Raw` form, so asking for one is an error in your program.
-`Spki` and `Jwk` are the encodings it has.
+One key always gives the same bytes in one format. It does not matter which format the key was read
+from. A `Jwk` has only the fields that the standard requires, sorted by name. Optional fields, such as
+`ext` and `key_ops`, are left out, even when the key was read from a JSON Web Key that had them.
+
+The result is `tainted bytes` (data from outside your program), because somebody else may have made
+the key. Some methods accept only plain `bytes`. Before you use such a method, make sure that you
+trust the key. Then call `Core\Taint::assertTrustedBytes`.
+
+**Good to know:** an RSA key has no `Raw` format, so `Raw` throws a `LogicError`. Use `Spki` or `Jwk`.

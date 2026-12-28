@@ -480,8 +480,9 @@ must return a value, or it is the error `E0739`.
 an anonymous function, is the error `E0445`. This is also true for an anonymous function inside a
 generator.
 
-A static method, an instance method and `iterate()` may each be a generator. An `iterate()` that
-yields gives a new generator for each loop, so you can use the object in many loops.
+A static method and an instance method may each be a generator. The method `iterate()` of the interface
+`Iterable<T>` may be one too. `foreach` calls `iterate()` when you loop over an object of the class.
+Each loop gets a new generator, so you can loop over the same object many times.
 
 `yield` is a statement and has no value. These forms are the error `E0448`:
 
@@ -506,7 +507,8 @@ generator.
 A loop over a generator cannot have a key. `foreach (G::g() as string $k => int $v)` is the error
 `E0444`.
 
-`clone G::g()` is the error `E0858`. `clone` of a generator in a variable throws a `LogicError`.
+A generator cannot be cloned. `clone G::g()` does not compile, with the error `E0858`. `clone` of a
+generator in a variable throws a `LogicError` when the program runs.
 
 A `finally` block around a `yield` runs when the body reaches its end. It also runs when the loop
 stops early with `break`, before the code after the loop. The block also runs when Novis frees a
@@ -518,9 +520,12 @@ An error thrown in the body is thrown again at the `foreach` loop or the `advanc
 The values yielded before it have already been given to the loop. A `try` and `catch` inside the body
 can catch the error, and the body can then go on yielding.
 
-A generator can read another generator with `foreach`, and a generator can call itself in the same
-way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<mixed>` is `true`. A
-`foreach` over the `mixed` variable is the error `E0443`.
+The body of a generator can loop over another generator with `foreach`. It can also loop over a new
+call of the same generator method.
+
+A `foreach` over a `mixed` variable is the error `E0443`, even when the value in it is a generator. Test
+the type first. Inside `if ($m is Iterator<mixed>)`, the loop over `$m` works. The test is `true` for
+every generator, such as an `Iterator<int>`.
 
 ## Example 01: a method that yields its values
 
@@ -856,42 +861,43 @@ To read what a code means and how to fix it, run `nvs agent show <code>`.
 
 # `Core` collections are `Iterable`
 
-A `foreach` loop walks a `Core` collection the same way it walks an array.
+You can loop over a `Core` collection with `foreach`, as you loop over an array.
 
 Four classes work this way. `Core\ObjectSet` gives you its elements in the order you added them.
 `Core\ObjectMap` gives you its keys in the same order. Write `foreach ($map as var $key => var $value)`
 to get each key with its value. `Core\Heap` is a collection that sorts its elements. It gives you its
-elements smallest first, and they stay in the heap. `Core\Task\Channel` is a queue between two tasks.
+elements in sorted order, by default the smallest first, and they stay in the heap. `Core\Task\Channel` is a queue between two tasks.
 It gives you each value the other task sent, and the loop ends when that task calls `close`.
 
-A set, a map and a heap take a copy of their contents when the loop starts. The loop walks that copy,
-so your code may add or remove elements inside the loop body. The loop still visits what was there at
-the start, and your changes are in the collection when it ends.
+A loop over a set, a map or a heap uses a copy that is made when the loop starts. So your code may add
+or remove elements inside the loop. Each change is made in the collection at once. The loop still gives you
+the elements that were there at the start.
 
 **The examples below** show a set and a map first, then a heap, then a channel between two tasks.
 
 `Core\ObjectSet<T>`, `Core\Heap<T>` and `Core\Task\Channel<T>` are each an `Iterable<T>`.
-`Core\ObjectMap<K, V>` is an `Iterable<K>` and a `KeyedIterable<K, V>`. You can pass each collection to
-a parameter with one of its types.
+`Core\ObjectMap<K, V>` is an `Iterable<K>` and a `KeyedIterable<K, V>`. So you can pass
+an `ObjectSet<int>` to a parameter of the type `Iterable<int>`. A `KeyedIterable<K, V>` gives a key
+and a value in each step.
 
-A loop with only a value variable over a map gives the keys. A loop with a key variable gives each key
-with its value. Over an `ObjectMap<Tag, int>`, `foreach ($map as var $tag => var $n)` gives `$tag` the
+A loop over a map with one variable, `foreach ($map as var $key)`, gives the keys. A loop with two
+variables gives each key with its value. Over an `ObjectMap<Tag, int>`, `foreach ($map as var $tag => var $n)` gives `$tag` the
 type `Tag` and `$n` the type `int`. If you write a type for a variable and it does not fit, the error
 is `E0401`. A set, a heap and a channel have no keys, so a key variable over one is the error `E0444`.
 
 A heap made with a compare function gives its elements in the order that function sets. A heap of
 `Comparable` objects gives them in the order of `compareTo`.
 
-A set, a map and a heap can be walked many times, and each loop gives every element again.
+You can loop over a set, a map and a heap many times. Each loop gives every element again.
 
-A loop over a channel takes each value out of it, so a second loop over the same closed channel gets no
-values. The first loop also gets the values that were sent before `close`.
+A loop over a channel takes each value out of it. After `close`, the loop still gets every value that
+was sent before, and then it ends. A second loop over the same closed channel gets no values.
 
 ## Example 01: walking a set and a map
 
 ```nvs
 <?nvs
-// Shows how to walk a `Core\ObjectSet` and a `Core\ObjectMap` with `foreach`.
+// Shows how to loop over a `Core\ObjectSet` and a `Core\ObjectMap` with `foreach`.
 
 var $tags = new Core\ObjectSet<string>();
 $tags->add('blue');
@@ -913,7 +919,8 @@ foreach ($stock as string $name) {
     echo $name, ' ', $stock->get($name), "\n";
 }
 
-// `as Iterable<mixed>` converts an `object` to a type that a loop can use.
+// A variable of the type `object` can contain any object, so `foreach` does not accept it.
+// `as Iterable<mixed>` converts it to a type that `foreach` accepts.
 object $anything = $tags;
 var $items = $anything as Iterable<mixed>;
 foreach ($items as mixed $item) {

@@ -158,13 +158,14 @@ request.
 it sends the last 50 lines of the room.
 
 After that, one loop handles every message. `receive()` returns the next message from the browser
-or from the room. `topic()` is `null` for a message from the browser, and it is the name of the
-topic for a message from the room. When the visitor closes the page, `receive()` returns `null`,
+or from the room. The method `topic()` of the message tells which one it is. It returns `null` for a
+message from the browser, and the name of the topic for a message from the room. When the visitor closes the page, `receive()` returns `null`,
 and the connection tells the room that the visitor left.
 
 `src/Rooms.nvs` has the list of rooms. The name of a room in the address is `tainted`: it is text from
-outside the program, because it comes from the request. `Rooms::find` returns the name from its own
-list, which is not `tainted`. Only that name is used for the topic.
+outside the program, because it comes from the request. `Rooms::find` looks for this
+name in the list and returns the name from the list. The returned name is not `tainted`, and only that
+name is used for the topic.
 
 `public/chat.js` opens the WebSocket and shows each message. It writes text with `textContent` and
 `append`, so no chat line can become HTML. When the connection breaks, the script waits and
@@ -261,8 +262,8 @@ your computer and on the server.
 
 `production.toml` sets `wall_time` to 30 seconds. This limit ends a request that runs too long. It
 does not close a WebSocket connection, which stays open after its request ends. A connection has its
-own limits: a memory limit, a size limit for each message, and 5 minutes without a message.
-`[server.connection] max_lifetime` closes a connection after one day.
+own limits: a memory limit and a size limit for each message. A connection with no message for 5 minutes
+is closed. `[server.connection] max_lifetime` closes a connection after one day.
 
 ### The proxy
 
@@ -295,8 +296,8 @@ must also send the `Host` header unchanged. Both proxy files do this.
   A connection that needs more is closed, and the other connections keep running.
 - **Each message has a size limit.** `[server.connection] max_message` is 16 KB. A larger message
   closes the connection.
-- **Each visitor has a speed limit.** `Limiter` allows 5 lines in 10 seconds. A faster visitor gets
-  a `problem` message, and the line is not sent.
+- **Each connection has a speed limit.** `Limiter` allows 5 lines in 10 seconds. A visitor who sends
+  faster gets a `problem` message, and the line is not sent.
 - **Another website cannot open a connection.** A browser sends cookies with a WebSocket request
   from any page. So Novis checks the `Origin` header first, and a request from another website gets
   the status `403`. `LiveTest` tests this.
@@ -320,7 +321,8 @@ must also send the `Host` header unchanged. Both proxy files do this.
 
 1. Copy the folder `apps/chat` and give it the name of your app.
 2. Choose a namespace for your app, for example `Support`. Change `namespace Chat;` in each file
-   under `src/`, and the `autoload` line and `Chat\Gate` in `public/index.nvs`.
+   under `src/`. In `public/index.nvs`, change `Chat\Gate` and the `autoload` line, which tells Novis
+   the folder of the classes.
 3. In `nvs.toml`, rename the database `chat` and its file. Change the name in
    `[capabilities.db]` and in the call to `Core\Db::connect` in `src/History.nvs`.
 4. Change the port in `nvs.toml` and `deploy/production.toml`, and the host name and the port in the

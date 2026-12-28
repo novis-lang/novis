@@ -99,7 +99,8 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 /// `$target`, documented once — both members take the same one.
 const TARGET_DOC: ParamDoc = ParamDoc {
     name: "target",
-    desc: "The class or function whose attributes are read.",
+    desc: "The method whose attributes are read, as its name without a call, such as \
+           `User::save`. `User::constructor` reads the attributes of the class `User`.",
     shape: &[],
 };
 
@@ -115,27 +116,26 @@ const MEMBER_DOC: ParamDoc = ParamDoc {
 
 /// `Core\Attributes::get`'s reference card — `rule:core-api/reference-card`.
 const GET_DOC: MethodDoc = MethodDoc {
-    short: "Returns the one attribute on `$target`, or on the part of it named `$member`, whose \
-            payload object matches the shape `T` written at the call site. `nvs check` finds it and \
-            replaces the call with the result, so nothing runs.",
+    short: "Returns the one attribute `T` of `$target`, or of its property or parameter `$member`. \
+            `T` is the name of an attribute, such as `Cache` for `#[Cache(seconds: 300)]`. Novis \
+            finds the attribute while it compiles the program, so the call costs nothing at run \
+            time.",
     params: &[TARGET_DOC, MEMBER_DOC],
-    ret: "The payload object of the matching attribute, as `T`. The result is `null` when no \
-          attribute matches `T`. When more than one matches, the code does not compile, and the \
-          error names `all<T>` as the fix. A payload matches when it has at least the fields of \
-          `T`. So the empty shape `{}` matches every attribute, and a marker type with no fields \
-          gives that compile error when the target has a second attribute.",
+    ret: "An object with the fields of the attribute, such as `seconds`. The result is `null` when \
+          there is no attribute `T`. When there is more than one, the code does not compile. Use \
+          `all<T>` to get all of them. Another attribute with the same fields does not match.",
     errors: &[],
 };
 
 /// `Core\Attributes::all`'s reference card — `rule:core-api/reference-card`.
 const ALL_DOC: MethodDoc = MethodDoc {
-    short: "Returns every attribute on `$target`, or on the part of it named `$member`, whose \
-            payload object matches the shape `T` written at the call site. `nvs check` finds them and \
-            replaces the call with the result, so nothing runs.",
+    short: "Returns every attribute `T` of `$target`, or of its property or parameter `$member`. \
+            `T` is the name of an attribute, such as `Tag` for `#[Tag(name: 'users')]`. Novis finds \
+            the attributes while it compiles the program, so the call costs nothing at run time.",
     params: &[TARGET_DOC, MEMBER_DOC],
-    ret: "An `array<T>` of the matching payload objects, in the order they are declared. It is \
-          empty when no attribute matches `T`. A payload matches when it has at least the \
-          fields of `T`, so the empty shape `{}` matches every attribute.",
+    ret: "An array with one object for each attribute, in the order they are written. Each object \
+          has the fields of the attribute, such as `name`. The array is empty when there is no \
+          attribute `T`. Another attribute with the same fields does not match.",
     errors: &[],
 };
 

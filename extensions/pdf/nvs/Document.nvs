@@ -91,9 +91,9 @@ final class Document
         return new Document($this->html, $this->assets, $this->standard, $this->invoiceXml, $this->password, $this->created, $this->header, $this->footer, $slots);
     }
 
-    /// `render` returns the PDF file and its pages.
+    /// `render` returns the PDF file and its number of pages.
     /// Two renders of the same document give the same bytes.
-    /// An image with more pixels than `max_pixels` in the block `[image]` of `nvs.toml` throws a `ParseError`.
+    /// An image with more pixels than `max_pixels` in the block `[image]` of `nvs.toml` throws a `ParseError`. A JPEG image in an `<img>` has no such limit.
     public function render(): Rendered
     {
         // The server sets the decompression limits of a placed PDF file from its configuration.

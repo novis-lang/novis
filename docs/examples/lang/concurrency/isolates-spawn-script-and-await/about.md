@@ -8,8 +8,8 @@ file returned, and you convert it with `as`. `output` is what the file printed, 
 To give the file a value, write `with(arguments: ...)` after the path. The file reads the value with
 `Core\Script::arguments()`.
 
-The value may contain a `class<T>`, which is a class. The file then gets its own class with the same
-name. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
+The value may contain a class reference, such as `Dog::class` in a `class<Animal>`. The file then gets
+a reference to the class that has this name in the file. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
 a class in the file's result: your program gets its own class with that name. If your program has no
 such class, `ok` is false.
 
@@ -18,5 +18,5 @@ time must be a full path, or `spawn script` throws `RuntimeError`. Build one wit
 `spawn script` can also start a static method, written `Class::method`. The method cannot return a
 `secret` value.
 
-A static method and a file inside your application folder need no capability. Other files need the
-`script.spawn` capability. A second `await` of the same handle throws `LogicError`.
+A static method needs no permission, and neither does a file inside your application folder. For any
+other file, `nvs.toml` must allow the capability `script.spawn`. A second `await` of the same handle throws `LogicError`.

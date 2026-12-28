@@ -519,9 +519,9 @@ const WRITE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "stream",
-            desc: "Which standard stream to write to. The default is `Out`. `Err` writes to this \
-                   request's diagnostic output, which `Core\\Out::capture` does not capture. \
-                   `In` throws an error.",
+            desc: "Which standard stream to write to. The default is `Out`. `Err` is standard \
+                   error, for messages that are not part of the result. `Core\\Out::capture` does \
+                   not capture it. `In` throws an error.",
             shape: &[],
         },
         ParamDoc {

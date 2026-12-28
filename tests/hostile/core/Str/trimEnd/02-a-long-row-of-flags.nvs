@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a text is the letter `a` and then 400,000 flag emoji. The call removes every flag.
-// It should return quickly, and this should print `a`.
+// Attack: a text is the letter `a` and then 400,000 flag emoji.
+// `trimEnd` removes every flag. It should return quickly, and this should print `a`.
 // hostile: timeout-ms 20000
 
 string $flags = Core\Str::repeat("\u{1F1E9}\u{1F1EA}", 400000);

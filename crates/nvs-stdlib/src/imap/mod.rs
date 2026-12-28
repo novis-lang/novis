@@ -323,7 +323,7 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             desc: "The name is not listed in `[capabilities.imap] connect`, or no block has that \
                    name. Or the block is for a mail server, and its sign-in is missing or not \
                    complete. Or `[capabilities.fs] read` does not allow the folder of a \
-                   `directory` block. A name longer than 8 KiB throws too.",
+                   `directory` block. An `$endpoint` longer than 8 KiB throws too.",
         },
         ErrorDoc {
             error: "IOError",
@@ -365,11 +365,11 @@ const FOLDER_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The name is longer than 8 KiB. It is also thrown when the block in \
-                   `nvs.toml` has a `directory` setting and the name is not allowed there. The \
-                   mailbox is then a folder on disk. A name is not allowed when it is empty, \
-                   `.` or `..`, or has a `/`, `\\`, `:` or control character. A name that ends \
-                   with a dot or a space is not allowed either.",
+            desc: "The name is longer than 8 KiB. If the `[imap.<name>]` block in `nvs.toml` has a \
+                   `directory` setting, the mailbox is a folder on disk, and some names are not \
+                   allowed. These are an empty name, `.`, `..`, and a name with `/`, `\\`, `:` or \
+                   a control character. A name that ends with a dot or a space is not allowed \
+                   either.",
         },
         ErrorDoc {
             error: "IOError",
@@ -396,8 +396,9 @@ const UID_VALIDITY_DOC: MethodDoc = MethodDoc {
 
 /// `search`'s card.
 const SEARCH_DOC: MethodDoc = MethodDoc {
-    short: "Returns the UID (the number the server gives each message in a folder) of each \
-            message that matches every option you set. With no option, it returns every message.",
+    short: "Finds the messages that match every option you set, and returns their UIDs. A UID is \
+            the number the server gives each message in a folder. With no option, it returns the \
+            UID of every message.",
     params: &[
         ParamDoc {
             name: "unseen",
@@ -495,7 +496,7 @@ const CHANGE_ERROR: ErrorDoc = ErrorDoc {
 const FLAG_PARAM: ParamDoc = ParamDoc {
     name: "flag",
     desc: "`\\Answered`, `\\Flagged`, `\\Draft`, `\\Seen`, or a keyword such as `$Important`. \
-           A keyword has only ASCII characters and cannot be empty. It cannot have a space, a \
+           A keyword is a label with a name you choose. It has only ASCII characters and cannot be empty. It cannot have a space, a \
            control character or any of these characters: `(){%*\"\\]`.",
     shape: &[],
 };
@@ -526,10 +527,11 @@ const MOVE_DOC: MethodDoc = MethodDoc {
         UID_ERROR,
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`$folder` is longer than 8 KiB. It is also thrown when the block in `nvs.toml` \
-                   has a `directory` setting and the name is not allowed there. A name is not \
-                   allowed when it is empty, `.` or `..`, or has a `/`, `\\`, `:` or control \
-                   character. A name that ends with a dot or a space is not allowed either.",
+            desc: "`$folder` is longer than 8 KiB. If the `[imap.<name>]` block in `nvs.toml` has \
+                   a `directory` setting, the mailbox is a folder on disk, and some names are \
+                   not allowed. These are an empty name, `.`, `..`, and a name with `/`, `\\`, \
+                   `:` or a control character. A name that ends with a dot or a space is not \
+                   allowed either.",
         },
         ErrorDoc {
             error: "IOError",

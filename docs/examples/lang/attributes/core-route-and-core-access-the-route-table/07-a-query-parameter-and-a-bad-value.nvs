@@ -13,7 +13,7 @@ class Shop
         echo 'page ', $page, ' sorted by ', $sort;
     }
 
-    // `$page` is a `tainted string`, so every value is allowed.
+    // Here `$page` is a `tainted string` (text from a visitor), so any text is allowed.
     // `as ?uint` gives `null` for text that is not a whole number, and `?? 1` then gives `1`.
     #[Core\Route(path: '/search', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
@@ -49,7 +49,7 @@ class Gate implements Core\Router\Gate
 if (Core\Env::context() == Core\Env::Context::Request) {
     Core\Router::dispatch(new Gate());
 } else {
-    // `page` is missing, so `$page` is `1`. This prints `200`.
+    // `/products` gets no `page`, so `$page` has its default value `1`. This prints `200`.
     var $first = Core\Test::request(Method::Get, '/products?sort=name');
     echo $first->status(), ' ', $first->body(), "\n";
 
@@ -57,7 +57,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $third = Core\Test::request(Method::Get, '/products?sort=price&page=3');
     echo $third->status(), ' ', $third->body(), "\n";
 
-    // `three` is not a whole number. This prints `400`.
+    // In `/products`, `$page` is a `uint`, and `three` is not a whole number. This prints `400`.
     var $word = Core\Test::request(Method::Get, '/products?sort=name&page=three');
     echo $word->status(), ' ', $word->body(), "\n";
 

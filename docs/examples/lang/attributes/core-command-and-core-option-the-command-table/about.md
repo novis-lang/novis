@@ -5,7 +5,9 @@ A command needs a `name:`, the word that selects it, and the name is unique in t
 parameter without `#[Core\Option]` gets its value from its position after the command's name. A `bool`
 option is a flag: it is `true` when the user writes it.
 
-The words on the command line are text, so each parameter needs a type that text converts to:
+The words on the command line are text, so each parameter needs a type that text converts to. A
+`tainted string` is text from outside your program, which your code must check before use. These
+types are allowed:
 
 - `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
 - a time value, written as ISO text such as `2026-03-14`,

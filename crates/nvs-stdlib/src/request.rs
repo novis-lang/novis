@@ -621,26 +621,25 @@ const SHAPE_NAME_OPTIONS: &[CoreOption] = &[CoreOption {
 
 /// `Core\Request::queryParametersAs`'s reference card — `rule:core-api/reference-card`.
 const QUERY_AS_DOC: MethodDoc = MethodDoc {
-    short: "Reads the query string as the type `T` that you write at the call. It works like \
-            `Core\\Arr::shapeAs` on what `queryParameter` reads, and converts each field with `as`. \
-            Without `name`, it reads all parameters. With `name`, it reads the nested value under \
-            that name.",
+    short: "Reads the query string as the type `T` that you write at the call. Each parameter is \
+            text, and it is converted to the type of its field the same way `as` does. Without \
+            `name`, it reads all parameters. With `name`, it reads only the parameters that have \
+            this name before the brackets.",
     params: &[ParamDoc {
         name: "name",
-        desc: "The parameter whose nested value is read, written without brackets. Brackets \
-               work the same way as in `queryParameter`. If you leave it out, the whole query string is \
-               read.",
+        desc: "The name before the brackets. For `price[min]=10`, the name is `price`, and the \
+               field `min` of `T` gets `10`. If you leave it out, the whole query string is read.",
         shape: &[],
     }],
-    ret: "A new `T` with every field of its declared type, or one `T` for each entry for an \
-          `array<T>`. Nothing is kept. Every call reads the query string again, so two callers \
-          never get the same object.",
+    ret: "A new value of the type `T`. If `T` is an array type, such as `array<Filter>`, the \
+          result has one `Filter` for each entry. Every call reads the query string again and \
+          returns a new value.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
             desc: "This program is not handling a request. Or the query string has percent \
                    escapes that decode to bytes that are not UTF-8. Or `T` is a class without \
-                   `#[Json\\Derive]`.",
+                   `#[Core\\Json\\Derive]`.",
         },
         ErrorDoc {
             error: "ParseError",
@@ -648,7 +647,8 @@ const QUERY_AS_DOC: MethodDoc = MethodDoc {
                    declared type. It is also thrown when the value under `name` is not a set of \
                    fields. It is also thrown when the query string has no parameter with that \
                    `name`, even when every field of `T` is optional. The error has one issue for \
-                   each wrong field, at its own dotted path, so a form can show the whole list.",
+                   each wrong field, so a form can show the whole list. The `path` of an issue \
+                   is the place of the field in `T`, such as `min` or `price.min`.",
         },
     ],
 };
@@ -925,18 +925,18 @@ const FILES_DOC: MethodDoc = MethodDoc {
 /// `Core\Request::formField`'s reference card — `rule:core-api/reference-card`.
 const POST_DOC: MethodDoc = MethodDoc {
     short: "Returns one submitted form field by its name, as text. The fields are read the same \
-            way `queryParameter` reads them. The body can be `multipart/form-data`, where the parts that \
-            are not files are read, or urlencoded.",
+            way `queryParameter` reads them. The body can be urlencoded or `multipart/form-data`. \
+            In a `multipart/form-data` body, the uploaded files are skipped.",
     params: &[ParamDoc {
         name: "name",
         desc: "The field's name, as the form declared it. Upper and lower case are different.",
         shape: &[],
     }],
     ret: "The field's value as a `tainted string`, or `null` when the form has no field with \
-          this name. A name with square brackets, such as `item[]=pen`, also gives `null`. Read \
-          those values with `formFields`. This method reads the body to its end. On a \
-          `multipart/form-data` request, call it **after** `files()`, because it skips the \
-          uploads on its way to the last field.",
+          this name. `tainted` means that the text comes from outside your program. A name with \
+          square brackets, such as `item[]=pen`, also gives `null`. Read those values with \
+          `formFields`. This method reads the body to its end and skips the uploaded files. If \
+          your program needs the files, call `files()` **before** this method.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -945,8 +945,9 @@ const POST_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not the form it says it is, or a `multipart/form-data` body has \
-                   no boundary.",
+            desc: "The body is not valid for the form type in its `Content-Type` header. It is \
+                   also thrown when that header is `multipart/form-data` without a `boundary`, \
+                   the text that separates the parts.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -970,9 +971,11 @@ const POST_ARRAY_DOC: MethodDoc = MethodDoc {
         desc: "The field's name without the brackets. For `item[]=pen`, the name is `item`.",
         shape: &[],
     }],
-    ret: "An `array<tainted string>`. `item[]=pen&item[]=book` gives `[\"pen\", \"book\"]`, and \
-          `size[shirt]=M` gives `[\"shirt\" => \"M\"]`. A name without brackets gives an array \
-          with its one value. A name that is not in the form gives an empty array. Like `formField`, \
+    ret: "An `array<tainted string>`. `tainted` means that the text comes from outside your \
+          program. `item[]=pen&item[]=book` gives `[\"pen\", \"book\"]`, and `size[shirt]=M` gives \
+          `[\"shirt\" => \"M\"]`. If the form sends the field without brackets, such as \
+          `item=pen`, the result is an array with that one value. A name that is not in the \
+          form gives an empty array. Like `formField`, \
           this method reads the body to its end, so call it **after** `files()`.",
     errors: &[
         ErrorDoc {
@@ -982,8 +985,9 @@ const POST_ARRAY_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not the form it says it is, or a value under this name has a \
-                   second pair of brackets, such as `item[a][b]=c`. Read nested values with \
+            desc: "The body is not valid for the form type in its `Content-Type` header, or a \
+                   value under this name has a second pair of brackets, such as `item[a][b]=c`. \
+                   Read nested values with \
                    `formFieldsAs`.",
         },
         ErrorDoc {
@@ -1001,34 +1005,36 @@ const POST_ARRAY_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Request::formFieldsAs`'s reference card — `rule:core-api/reference-card`.
 const POST_AS_DOC: MethodDoc = MethodDoc {
-    short: "Reads the submitted form as the type `T` that you write at the call. It works like \
-            `Core\\Arr::shapeAs` on what `formField` reads, and converts each field with `as`. Without \
-            `name`, it reads the whole form. With `name`, it reads the nested value under that \
-            name.",
+    short: "Reads the submitted form as the type `T` that you write at the call. Each form field \
+            is text, and it is converted to the type of its field in `T` the same way `as` does. \
+            Without `name`, it reads the whole form. With `name`, it reads only the form fields \
+            that have this name before the brackets.",
     params: &[ParamDoc {
         name: "name",
-        desc: "The field whose nested value is read, written without brackets. Brackets work the \
-               same way as in `formField`. If you leave it out, the whole form is read.",
+        desc: "The name before the brackets. For `address[city]=Paris`, the name is `address`, \
+               and the field `city` of `T` gets `Paris`. If you leave it out, the whole form is \
+               read.",
         shape: &[],
     }],
-    ret: "A new `T` with every field of its declared type, or one `T` for each entry for an \
-          `array<T>`. Like `formField`, this method reads the body to its end. On a \
-          `multipart/form-data` request, call it **after** the `files()` loop. Nothing is kept. \
-          Every call reads the form again, so two callers never get the same object.",
+    ret: "A new value of the type `T`. If `T` is an array type, such as `array<Line>`, the result \
+          has one `Line` for each entry. Every call reads the form again and returns a new value. \
+          Like `formField`, this method reads the body to its end. On a `multipart/form-data` \
+          request, call it **after** the `files()` loop.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
             desc: "This program is not handling a request. Or `bodyStream` already read the body \
-                   of this request. Or `T` is a class without `#[Json\\Derive]`. Calling \
+                   of this request. Or `T` is a class without `#[Core\\Json\\Derive]`. Calling \
                    `formFieldsAs` after `body` or `files()` is allowed.",
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not the form it says it is, for the same reasons as in `formField`. Or \
-                   a field that `T` needs is missing, or `as` cannot convert its value to the \
+            desc: "The body is not a valid form, for the same reasons as in `formField`. Or a \
+                   field that `T` needs is missing, or `as` cannot convert its value to the \
                    declared type. Or the value under `name` is not a set of fields. Or the form \
                    has no field with that `name`, even when every field of `T` is optional. The \
-                   error has one issue for each wrong field, at its own dotted path.",
+                   error has one issue for each wrong field. The `path` of an issue is the \
+                   place of the field in `T`, such as `city` or `address.city`.",
         },
         ErrorDoc {
             error: "IOError",

@@ -1,11 +1,12 @@
 Builds the link to one of your routes. You give `Core\Router::url` the method that has the
-`#[Route]`, written without `()`, such as `Articles::show`, and an array of values. Each value fills
-the capture with the same name in the path. The other values become the query string. The result is
-a string such as `/articles/42?page=2`.
+`#[Route]`, written without `()`, such as `Articles::show`, and an array of values. A capture is a
+part of the route's path in braces, such as `{id}` in `/articles/{id}`. Each value fills the capture
+with the same name. The other values become the query string. The result is a string such as
+`/articles/42?page=2`.
 
 Every value is percent-encoded, so a visitor's text cannot change where the link goes. A method
-written in the call must have a `#[Route]`, or the program does not compile. When its class is
-under an `autoload` folder, that folder needs `links: true`.
+written in the call must have a `#[Route]`, or the program does not compile. When `autoload` loads
+its class from a folder, the `autoload` line of that folder needs the option `links: true`.
 
 The method can also be a variable, such as an item of an `array<callable>` menu. For an instance
 method, write `$shop->order(...)`. With a variable, `url` checks the call when it runs. It throws a
@@ -15,8 +16,9 @@ method, write `$shop->order(...)`. With a variable, `url` checks the call when i
 - A key in the array is not a capture or a `#[Query]` parameter of the route.
 - The route does not match the value of a capture, such as `abc` for a `uint` capture.
 
-A `bool` is written `1` or `0`, and a date as its ISO text. A `Parses` object is written with its
-`format` method. A `null` query value is left out. A value of the wrong type does not compile.
+A `bool` is written `1` or `0`, and a date as its ISO text. An object of a class
+that implements the interface `Parses` is written as the text its `format` method returns. A `null`
+query value is left out. A value of the wrong type does not compile.
 
 When a path changes, you change only the `#[Route]`, and every link follows it.
 

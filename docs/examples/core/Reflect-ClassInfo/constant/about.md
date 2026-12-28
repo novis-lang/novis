@@ -13,6 +13,7 @@ be read from outside its class.
 value is a calculation, such as `20 * 1024`. `ConstantInfo::hasValue` tells you whether a constant
 has a value to read. A constant you may not read throws a `RuntimeError`.
 
-A constant with `secret` in its type also throws a `RuntimeError`, even inside its own class. A
-`mixed` value cannot stay secret. This includes `array<secret string>`, and an alias such as
-`type Token = secret string`.
+A `secret` value is a value your program must keep hidden, such as a password. A constant with
+`secret` in its type always throws a `RuntimeError`, even inside its own class. The reason is that
+the `mixed` result cannot be `secret`. A constant of the type `array<secret string>` throws too, and
+so does one whose type is an alias such as `type Token = secret string`.

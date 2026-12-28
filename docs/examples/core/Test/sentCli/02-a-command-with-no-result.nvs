@@ -1,5 +1,5 @@
 <?nvs
-// Shows that the list also has a command that has no fake result.
+// Shows that `sentCli` also returns a command for which the test set no fake result.
 
 use Core\Process;
 use Core\Test;
@@ -8,6 +8,7 @@ use Core\Test\SentCommand;
 // Before the first `answerProcess` call, the list is empty. This prints `0`.
 echo Core\Arr::count(Test::sentCli()), "\n";
 
+// `answerProcess` sets a fake result for `git`, so the real program does not start.
 Test::answerProcess('git');
 Process::run('git', ['pull']);
 

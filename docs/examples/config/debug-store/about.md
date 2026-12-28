@@ -11,10 +11,11 @@ place of these values:
 - the headers `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`,
 - a form field, a JSON field or a query parameter named `password`, `passwd`, `secret`, `token`,
   `api_key` or `apikey`,
-- a header whose name ends in one of these names, such as `X-Api-Key`.
+- a header whose name is one of these names or ends in one, such as `X-Api-Key`. In a header name, `-`
+  counts as `_`.
 
-A body that is not a form and not JSON is saved as it was sent. The viewer shows the note *Not checked
-for passwords* for it.
+A body that is not a form and not JSON is saved as it was sent. `nvs debug` shows the note
+*Not checked for passwords* for it.
 
 In production mode, a record has no headers and no body. A dump record has the type and size of
 each value, but not the value.

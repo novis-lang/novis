@@ -7,5 +7,5 @@ work after it. After `bodyStream` or `files`, `body` throws a `LogicError`, beca
 keep the body. A command-line program has no request, so `body` throws a `LogicError` there too.
 
 **Good to know:** the result is tainted, which means it came from outside your program. You cannot
-use it as the pattern of a regular expression or as other text that Novis parses. You can still
-print it, hash it, compare it and store it.
+use it as the pattern of a regular expression or as the text of an SQL query. You can still print
+it, hash it, compare it and store it.

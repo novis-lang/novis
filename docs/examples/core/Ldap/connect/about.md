@@ -1,8 +1,8 @@
-Opens an LDAP directory, such as Active Directory, under the name an operator gave it.
+Connects to an LDAP directory, such as Active Directory, that is set up in `nvs.toml`.
 
 An `[ldap.<name>]` block in `nvs.toml` has the server's URL, the account to log in with and its
 password. `Core\Ldap::connect` opens the block with that name and logs in as that account. Your
-program writes the name and nothing else, so a password never reaches your source code.
+program passes only the name, so the password is never in your source code.
 
 The block can list more than one URL. The servers are tried in that order, and the first one that
 answers is used. If none answers, the call throws a `Core\Ldap\LdapError`, and its `kind` is

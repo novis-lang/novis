@@ -278,10 +278,10 @@ const ENV_DOC: ParamDoc = ParamDoc {
            so a variable that is not in the array is not set. Without `env`, the started program \
            gets a copy of only these variables of your Novis program: `PATH`, `HOME` or \
            `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value \
-           comes from outside the program, such as from a request. It does not compile here. A \
-           `secret` value is a value the program must keep hidden, such as a password. It does not \
-           compile here either. Call `Core\\Secret::reveal` on it first. A name that starts with \
-           `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program.",
+           (text from outside the program, such as from a request) is not allowed in this array, so \
+           the call does not compile. A `secret` value (a value the program must keep hidden, such \
+           as a password) is not allowed either. Call `Core\\Secret::reveal` on it first. A name \
+           that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program.",
     shape: &[],
 };
 
@@ -344,11 +344,11 @@ const RUN_DOC: MethodDoc = MethodDoc {
             desc: "`process.exec` does not allow this program, or it is a `.bat`, `.cmd` or `.ps1` \
                    file. Those are not allowed on any platform, because Windows starts them \
                    through a shell. The error is also thrown when the program writes more than \
-                   `[limits] max_output` in total. Then the program is stopped and nothing is \
-                   returned. It is also thrown when `workingDirectory` is a relative path that is \
-                   not written directly in the code. A `timeout` that is zero or negative throws \
-                   the same error. So does a variable name in `env` that is empty, or that contains \
-                   a `=` or a null byte. So does a variable value with a null byte.",
+                   the setting `[limits] max_output` in `nvs.toml` allows. Then the program is \
+                   stopped and nothing is returned. It is also thrown when `workingDirectory` is a \
+                   relative path that is not written directly in the code. A `timeout` that is zero \
+                   or negative throws the same error. In `env`, a variable name that is empty or \
+                   contains a `=` throws it too. A null byte in a name or a value also throws it.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -401,8 +401,8 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
                    file. Those are not allowed on any platform, because Windows starts them \
                    through a shell. It is also thrown when `workingDirectory` is a relative path \
                    that is not written directly in the code. A `timeout` that is zero or negative \
-                   throws the same error. So does a variable name in `env` that is empty, or that \
-                   contains a `=` or a null byte. So does a variable value with a null byte.",
+                   throws the same error. In `env`, a variable name that is empty or contains a `=` \
+                   throws it too. A null byte in a name or a value also throws it.",
         },
         ErrorDoc {
             error: "IOError",

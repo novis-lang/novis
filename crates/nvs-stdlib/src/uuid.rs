@@ -366,7 +366,8 @@ const TO_BYTES_DOC: MethodDoc = MethodDoc {
             bytes long.",
     params: &[],
     ret: "Sixteen `tainted` bytes, in the same order as the digits of the UUID's text. \
-          `Core\\Uuid::fromBytes` reads them back as the same UUID.",
+          Tainted means that the data may come from outside your program, so check it before use. \
+          `Core\\Uuid::fromBytes` reads the bytes back as the same UUID.",
     errors: &[],
 };
 

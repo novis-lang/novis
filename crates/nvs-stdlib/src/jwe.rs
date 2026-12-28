@@ -404,8 +404,8 @@ const KEY_SHARED_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Jwe\Key::password`'s reference card — `rule:core-api/reference-card`.
 const KEY_PASSWORD_DOC: MethodDoc = MethodDoc {
-    short: "Makes a key from a person's password, for the algorithm `PBES2-HS256+A128KW`. For \
-            each token, `encrypt` makes a new random key and encrypts the data with it. The key \
+    short: "Makes a key from a person's password, to encrypt and decrypt tokens. The algorithm \
+            is `PBES2-HS256+A128KW`. For each token, `encrypt` makes a new random key and encrypts the data with it. The key \
             from the password encrypts that random key.",
     params: &[ParamDoc {
         name: "password",
@@ -415,8 +415,9 @@ const KEY_PASSWORD_DOC: MethodDoc = MethodDoc {
         shape: &[],
     }],
     ret: "The key from the password, for `encrypt` and `decrypt`. The random key is never \
-          returned. `encrypt` computes 600,000 rounds of PBKDF2, which takes about 40 \
-          milliseconds. The number of rounds and the salt (random bytes) are in the token's \
+          returned. Each call to `encrypt` calculates the key with 600,000 rounds of PBKDF2, \
+          which takes about 40 milliseconds. PBKDF2 is a slow function that makes a password \
+          harder to guess. The number of rounds and the salt (random bytes) are in the token's \
           header, so the other side can calculate the same key from the password.",
     errors: &[],
 };

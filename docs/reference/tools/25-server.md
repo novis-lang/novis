@@ -45,57 +45,62 @@ anywhere the server listens on `127.0.0.1:8000`.
 
 ```toml
 [server]
-root               = "/srv/app"           # every mount path resolves inside this; required with a mount table
+root               = "/srv/app"           # the folder with every file that [[server.mount]] names; required with such a block
 listen             = ["127.0.0.1:8000"]   # "host:port" entries, or an absolute path for a Unix socket
 socket_mode        = "0660"               # Unix-socket entries only
-dispatch           = "entry"              # "entry" or "path"; unset is "entry", or "path" in development
-static             = false                # serve files under the mount root; unset is false, or true in development
+dispatch           = "entry"              # "entry" or "path"; the default is "entry", or "path" in development
+static             = false                # send static files, such as images; the default is false, or true in development
 trusted_proxies    = []                   # empty: forwarding headers are never read
 development_hosts  = []                   # in development, the extra hosts a request from this machine may use
 health_path        = ""                   # "" is off
 max_in_flight      = 10000                # requests in flight before a 503
-workers            = 4                    # accept cores; unset is the machine's parallelism
-header_timeout     = "10s"                # the waits, each finite with nothing written
-body_idle_timeout  = "30s"
-write_idle_timeout = "30s"
-keepalive_timeout  = "75s"
+workers            = 4                    # CPU cores that accept connections; the default is every core
+header_timeout     = "10s"                # the total time to send the headers of a request
+body_idle_timeout  = "30s"                # the longest pause while a client sends the body
+write_idle_timeout = "30s"                # the longest pause while a client reads the response
+keepalive_timeout  = "75s"                # the longest wait for the next request on an open connection
 drain_timeout      = "30s"                # after a stop: the time a running request has to finish
 ```
 
 A running server applies a change to any key here by itself, except `listen`, `socket_mode` and
-`workers`. A change to one of those three takes effect at the next start (§ *What reaches a running
-server*). `listen` is one flat list. An entry that begins with a path separator is a Unix socket, which is
-Unix-only and is the transport to prefer behind a proxy; `socket_mode` is who may connect to it.
-On Windows the server listens on TCP.
+`workers`. A change to one of those three takes effect at the next start. The same is true for
+`watchdog_margin`, a key that sets when the server reports a worker that has stopped.
 
-`dispatch` and `static` are the two keys the mode selects a default for. Left unwritten, they take
-the value of the `[mode] default` the file names, each time the configuration is loaded or
-reloaded: a development server dispatches by path and serves static files, and a production server
-does neither. A mode switch made while the server runs changes neither key, and no request may
-change either. `workers` is how many cores accept; every core holds its own handle on every
-listener. `max_in_flight` answers a fixed `503` with `Retry-After` before any program runs.
+`listen` is a list. An entry that starts with `/` is the path of a Unix socket. Use a Unix socket when
+a proxy on the same machine sends the requests. `socket_mode` sets the file permissions of the socket,
+so it says who may connect. On Windows the server listens on TCP only.
+
+With `dispatch = "entry"`, every request of an application runs its one entry file. With
+`dispatch = "path"`, the path of the URL can also name the `.nvs` file that runs. With `static = true`,
+the server also sends files such as images. When you do not set these two keys, `[mode] default` in
+`nvs.toml` decides. In development, the defaults are `"path"` and `true`. In production, they are
+`"entry"` and `false`. No request can change them.
+
+`workers` is the number of CPU cores that accept connections. A request over `max_in_flight` gets the
+status `503` with a `Retry-After` header, and no program runs for it.
 
 The server also checks its memory before it starts a request. It takes the memory of the machine,
 or of the container, and keeps `128M` for itself. A new request starts only when the memory that
 the running requests use now, plus the memory limit of one request, fits in the rest. That limit is
-`[limits.hard] memory`, else `[limits] memory`, else `128M`. It is the most memory one request may
-use. The server does not count it as the memory each request uses. With `memory = false`, a request
+`[limits.hard] memory`, else `[limits] memory`, else `128M`. For a request that already runs, the
+server counts only the memory it uses now, and not its limit. With `memory = false`, a request
 starts while the running requests use less than the rest. When no request is running, a request
 always starts. A request that cannot start gets the status `503`. If the running requests together
 grow past the rest, the server stops the request that grew, with an error that says the server's
 memory is full.
 
-`header_timeout` is the total time a client has to send a whole request head. The clock starts
+`header_timeout` is the total time a client has to send the request line and the headers. The time starts
 at the first byte of the request. Before that byte, the connection waits up to `keepalive_timeout`.
 This is the same for the first request on a new connection and for every later request.
 `keepalive_timeout` must be longer than the idle timeout your proxy uses for its connections to
 the server. Otherwise the proxy can send a request on a connection that the server is closing, and
 the client gets a `502` error.
-The other three waits are idle waits: each starts again whenever bytes move. None of the four can be
-turned off. `[server.connection]`
-bounds a connection that was upgraded out of a request — a WebSocket, or an event stream — with
-`max_open`, `max_frame`, `max_message`, `idle_timeout`, `max_lifetime` and `send_timeout`, all
-finite with nothing written.
+`body_idle_timeout`, `write_idle_timeout` and `keepalive_timeout` limit a pause: the time starts again
+each time data is sent or received. None of the four timeouts can be turned off.
+
+A WebSocket or an event stream stays open after its request. The block `[server.connection]` sets the
+limits of such a connection: `max_open`, `max_frame`, `max_message`, `idle_timeout`, `max_lifetime`
+and `send_timeout`. Each one has a default.
 
 # Mounts: which file answers a request
 
@@ -512,23 +517,25 @@ with `on = "reload"` runs after a reload, and its arguments include `programs` a
 A stop makes the server drain. A stop is `Ctrl-C`, `nvs service stop` or a stop from the service
 manager. The server accepts no new connection, finishes the work it has, and then exits:
 
-- A request that is running has `drain_timeout` to finish, and then its connection closes.
-- A connection with no work closes at once. This is a kept-alive connection between two requests,
-  a WebSocket whose program waits for a message, and an event stream with nothing to write.
-- A WebSocket or an event stream whose program keeps writing is closed a short time later.
+- A request that is running may take up to `drain_timeout` to finish. Its connection closes when the
+  request ends.
+- A connection with no work closes at once. Examples are an open connection between two requests, a
+  WebSocket whose program waits for a message, and an event stream with nothing to write.
+- A WebSocket or an event stream whose program keeps writing is closed a short time after the stop.
 
 A WebSocket is closed with the code `1001` (`going away`), so its client can connect again.
 
 `drain_timeout` is the time that a running request has to finish after a stop. A request that needs
-longer is stopped. You cannot set it to `false` or `0`:
+longer is stopped. You cannot set it to `false` or `0`. The default is 30 seconds:
 
 ```toml
 [server]
 drain_timeout = "30s"                 # default
 ```
 
-While the server drains, `[server] health_path` answers `503`. A program reads the same state with
-`Core\Server::isDraining()`, which returns `false` in a program that no server runs. A long request
+`[server] health_path` sets a URL path that a load balancer can request to test the server. While the
+server drains, that path returns the status `503`. A program reads the same state with
+`Core\Server::isDraining()`. Under `nvs run` there is no server, so it returns `false`. A long request
 can test it between two steps and end early:
 
 ```nvs skip
@@ -546,8 +553,8 @@ foreach ($orders as string $order) {
 **A reload drains the connections that are open.** When the server applies a saved configuration
 file, it closes each connection that was opened before the reload, the same way a stop does. A
 request that is running finishes with the configuration it started with, and then its connection
-closes. The server still accepts new connections, and they use the new configuration. The health
-path still answers `200`, and `Core\Server::isDraining()` still returns `false`.
+closes. The server still accepts new connections, and they use the new configuration. The
+`health_path` still returns `200`, and `Core\Server::isDraining()` still returns `false`.
 
 <!-- src: `rule:concurrency/a-drain-closes-a-connection-cleanly`, `rule:config/the-config-is-an-immutable-snapshot`, `rule:http-server/health-path-is-off-and-checks-nothing` -->
 

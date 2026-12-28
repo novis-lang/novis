@@ -3062,7 +3062,7 @@ const PUSH_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "script",
-            desc: "The path of the file a worker runs, written the way `spawn script` writes one. \
+            desc: "The path of the Novis file that a worker runs, such as `jobs/send-mail.nvs`. \
                    A relative path starts at the folder of the file that calls `push`. \
                    The job cannot use the variables of the code that calls `push`. Pass the \
                    values it needs in `arguments`.",
@@ -3114,7 +3114,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "grants",
-            desc: "The capabilities the job may use, written the way `nvs.toml` grants them. The \
+            desc: "The capabilities the job may use, written the way `nvs.toml` grants them. A \
+                   capability is a permission that the server configuration gives your program. The \
                    list may only contain capabilities this request has. The default is what this \
                    request has. `[]` gives the job no capabilities.",
             shape: &[],
@@ -3155,8 +3156,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`maximumAttempts` is `0`, or `backoff` is negative. It is also thrown when \
-                   `grants` contains a name that is not a capability. A limit, such as `memory`, \
-                   throws it when its value is not valid or is higher than `[limits.hard]` allows.",
+                   `grants` contains a name that is not a capability. It is also thrown when a \
+                   limit, such as `memory`, is not valid or is higher than `[limits.hard]` allows.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3220,9 +3221,12 @@ const CANCEL_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Queue::stats`'s reference card — `rule:core-api/reference-card`.
 const STATS_DOC: MethodDoc = MethodDoc {
-    short: "Counts the jobs of one queue. The result has five numbers: waiting jobs, running jobs, \
-            attempts used, jobs in the dead-letter table, and the attempts those jobs used. All \
-            five are read at the same moment.",
+    short: "Counts the jobs of one queue. The result has six numbers, all read at the same moment. \
+            `pending` counts the waiting jobs, and `claimed` counts the running jobs. `attempts` \
+            is how many attempts the jobs in the jobs table used. `deadLettered` counts the jobs \
+            in the dead-letter table (the table of jobs that failed too often). `deadAttempts` is \
+            how many attempts those jobs used. `nonTransactional` counts the jobs that were pushed \
+            inside a transaction of a different database connection.",
     params: &[ParamDoc {
         name: "queue",
         desc: "The name of the queue, the same name `push` used in its `queue` option. Each call \
@@ -3247,8 +3251,9 @@ const STATS_DOC: MethodDoc = MethodDoc {
 /// `Core\Queue::delete`'s reference card — `rule:core-api/reference-card`.
 const DELETE_DOC: MethodDoc = MethodDoc {
     short: "Deletes the row of one job. The row can be in the jobs table or in the dead-letter \
-            table. A job that a worker is running is not deleted. You need the `queue.purge` \
-            capability for the queue of the job.",
+            table (the table of jobs that failed too often). A job that a worker is running is not \
+            deleted. You need the `queue.purge` capability for the queue of the job. A capability \
+            is a permission that the server configuration gives your program.",
     params: &[ParamDoc {
         name: "job",
         desc: "The `Core\\Queue\\Id` that `push` returned. It still works after the job moves to \
@@ -3289,8 +3294,9 @@ const PURGE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "state",
-            desc: "One `Core\\Queue\\State` to delete in place of the default ones. `Dead` deletes \
-                   from the dead-letter table. `Pending` deletes jobs that have not run yet. \
+            desc: "The `Core\\Queue\\State` of the jobs to delete. Without it, `purge` deletes the \
+                   `Succeeded` and `Cancelled` jobs. `Dead` deletes from the dead-letter table (the \
+                   table of jobs that failed too often). `Pending` deletes jobs that have not run yet. \
                    `Claimed` throws an error, because a worker is running those jobs.",
             shape: &[],
         },
@@ -3456,8 +3462,8 @@ const STATS_DEAD_LETTERED_DOC: MethodDoc = MethodDoc {
     short: "The number of jobs that used all their attempts and are now in the dead-letter table. \
             These jobs did not finish, so this is a good number to alert on.",
     params: &[],
-    ret: "A `uint`. It goes down only when `purge` or `delete` deletes a job from the dead-letter \
-          table.",
+    ret: "A `uint`. It goes down when `purge` or `delete` deletes a job from the dead-letter \
+          table, or when `retry` moves one back to the jobs table.",
     errors: &[],
 };
 
@@ -4028,7 +4034,8 @@ const STATE_DOC: EnumDoc = EnumDoc {
         CaseDoc {
             name: "Claimed",
             desc: "A worker is running the job. If that worker stops, the job goes back to \
-                   `Pending` after the `[queue] visibility` time.",
+                   `Pending` after the time in the setting `[queue] visibility`. The default is 5 \
+                   minutes.",
         },
         CaseDoc {
             name: "Succeeded",

@@ -6,8 +6,8 @@ The device sends this key when the user registers the passkey. At each sign-in,
 an `ES256` key is usually 77 bytes.
 
 Save the bytes unchanged, with the other three values of the passkey. Pass them to
-`Core\Passkey\Credential::of` to create the passkey again. `of` checks that the bytes are a key of
-the saved algorithm. If they are not, it throws a `LogicError`.
+`Core\Passkey\Credential::of` to create the passkey again. This method checks that the bytes are a
+key of the saved algorithm. If they are not, it throws a `LogicError`.
 
 **Good to know:** the key is public, so it does not need to be secret. But nobody else may change
 it. Somebody who replaces the saved key with their own key can sign in to the account. Save it

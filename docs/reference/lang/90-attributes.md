@@ -767,9 +767,9 @@ The examples show an encode, a renamed key, a request body, each check of a deco
 property and a class with its own `fromJson`.
 
 The document has one key for each instance property of the class. A `private` or `protected`
-property has a key too. A property promoted in the `constructor` has its key in the place where it
-is written. A `static` property has no key. A `readonly` property has a key. A class with no such
-property is `E0758`.
+property has a key too, and so does a `readonly` property. A constructor parameter written with
+`public`, `protected` or `private` is also a property. Its key is in the place where it is written. A
+`static` property has no key. A class with no instance property is `E0758`.
 
 A subclass also has a key for each property of its parent classes. The keys of the top parent come
 first, then the keys of each class below it, and the subclass's own keys come last. A parent does
@@ -779,12 +779,18 @@ its own properties. If one is missing, the error is reported at the subclass's a
 property that a subclass declares again is one key, at the parent's position. A parent from `Core`
 gives no keys.
 
-A property may be a number, a `string`, a `bool`, `mixed`, an enum or a set of allowed values. It
-may also be an inline shape, or a `?T`, an `array<T>` or an `array<?T>` of these. Another class
-with `#[Core\Json\Derive]` is allowed too. The elements of an `array<?T>` may be `null`. An encode
-writes `null` for such an element, and a decode keeps it. A `null` element in an `array<T>` is an
-issue, such as `tags.1`. A class without the attribute is `E0756`. An enum case is written in JSON as
-its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
+A property may have one of these types:
+
+- a number, a `string`, a `bool` or `mixed`,
+- an enum, or a set of allowed values such as `"draft"|"live"`,
+- a `Core\Uuid` or a `Core\Time` value, which is a string in the JSON,
+- an object type written in the property, such as `{ city: string }`,
+- another class with `#[Core\Json\Derive]`. A class without the attribute is `E0756`,
+- `?T`, `array<T>` or `array<?T>` of one of these types.
+
+The elements of an `array<?T>` may be `null`. An encode writes `null` for such an element, and a decode
+keeps it. In an `array<T>`, a `null` element makes the decode throw a `ParseError`. The error has a
+list of problems, called issues. The issue for this element has its path, such as `tags.1`. An enum case is written in JSON as its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
 
 A `mixed` property takes any JSON value: an object, an array, a string, a number, a `bool` or `null`.
 An encode writes the value back as it is.
@@ -792,17 +798,26 @@ An encode writes the value back as it is.
 A set of allowed values is a type such as `"draft"|"live"` or `1|2|3`. All values are strings, or
 all are numbers. It is written in JSON as the plain string or number. A decode checks that the value
 is in the set. `"gone"` gives the issue `` `"gone"` is not one of `"draft"`, `"live"` ``. A long
-value is cut to 64 characters in the message. `?"pinned"` and `"a"|"b"|null` also accept `null`.
+value is cut to 64 characters in the message. To also accept `null`, write `"a"|"b"|null`, or `?"pinned"` for
+a set with one value.
 
 Any other type with `|` is `E0756`. Examples are `string|int`, a mix of string and number values,
 and two classes. Use `mixed` for a value that can have more than one type.
 
-A `secret` property is decoded like any other property. Encoding its class does not compile, and is
-`E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out. A property with no constructor parameter of the same name is
-`E0460`. A parameter with the same name and another type is `E0461`. So is one that is `inout` or variadic (`...`). A class that writes its own
-`fromJson` method gets only the generated `toJson`. Its constructor is not checked, so `E0460` and
-`E0461` are never reported for it. The method must be `static`, and its one parameter must have the type `mixed`. It must return an object of the class. Any other form throws a `LogicError` at the decode. `#[Core\Json\Field]` has the options `name` and
-`skip` only, and any other option is `E0464`. `skip: false` is the same as no `skip`.
+A `secret` property is for a value that must stay hidden, such as a password. It is decoded like any
+other property. Encoding its class does not compile, and is `E0462`. A `lateinit` property gets its
+value after the constructor. In a class with this attribute it does not compile, and is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out.
+
+A property with no constructor parameter of the same name is `E0460`. A parameter with the same name and
+another type is `E0461`. A parameter that is `inout` or variadic (`...`) is `E0461` too.
+
+A class that writes its own `fromJson` method gets only the generated `toJson`. Its constructor is not
+checked, so `E0460` and `E0461` are never reported for it. The method must be `static`, and its one
+parameter must have the type `mixed`. It must return an object of the class. Any other form throws a
+`LogicError` at the decode.
+
+`#[Core\Json\Field]` has the options `name` and `skip` only, and any other option is `E0464`.
+`skip: false` is the same as no `skip`.
 
 A constructor parameter that matches no property of the class is `E0820` at the `Core\Json::decodeAs` call. This is
 true even when the parameter has a default value. `Core\Json::decodeAs` on a class without the
@@ -815,12 +830,12 @@ for any other property. Only its value may be `null`.
 
 A key in the document that the class does not have is ignored.
 
-`#[Core\Json\KeepKeyOrder(reason: '...')]` on the class says that somebody reads the keys in their
-order. An example is a client that reads the `type` key first. The encoder does not change: it
-always writes the keys in the order the properties are written. The attribute changes what
-`nvs code order` and the editor's *Order class members* action do. They keep the instance properties
-of this class in their written order. `reason` is required, and says who needs the order. The
-attribute on a class without `#[Core\Json\Derive]` is `E0892`. Without `reason`, it is `E0401`.
+An encode always writes the keys in the order in which the class declares the properties. Two tools can
+change that order in your code: the command `nvs code order` and the editor action
+*Order class members*. Write `#[Core\Json\KeepKeyOrder(reason: '...')]` on the class when the order is
+important. An example is a client that needs the `type` key first. Then the two tools do not move the
+properties of this class. `reason` is required, and says who needs the order. Without `reason`, the
+attribute is `E0401`. On a class without `#[Core\Json\Derive]`, it is `E0892`.
 
 The `ParseError` has every problem in its `issues`. Each issue has a `path` and a `message`.
 
@@ -1481,10 +1496,20 @@ Its zone name, such as `Europe/Vienna`, has a `/`, and in a path a `/` would spl
 **The examples below** show links, captures, query values that may be missing, `bool` and time
 values, and a missing `#[Core\Access]`.
 
-Novis collects every route into one table at compile time. You write the method for
-`Core\Router::url` without brackets, such as `Shop::show`. An unknown method, a method with no route
-or a missing capture is a compile error. The server matches each request to a route before your program runs. A program can read the
-match with `Core\Request::route()`.
+Novis collects every route into one table at compile time. A capture is a part of the path in braces,
+such as `{id}` in `/users/{id}`. It takes the text at that place of the address, and gives it to the
+parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
+none, and `{name...}` matches all segments that are left.
+
+`Core\Router::url` needs a method reference: the method's name without parentheses, such as
+`Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
+server matches each request to a route before your program runs. A program can read the match with
+`Core\Request::route()`.
+
+`Core\Router::dispatch` takes an object of a class that implements `Core\Router\Gate`. The class has
+three methods. `allows` returns whether the visitor may use the route. `refused` runs when the route
+method cannot run, and its first argument is the reason, a case of `Core\Router\Refusal`. `failed`
+runs when the route method throws an error.
 
 A parameter written `?uint $page = null` is optional. When the key is missing, the value is `null`.
 When the key is there, its value converts as a `uint`, and a bad value is a `400`. This works for
@@ -1501,9 +1526,12 @@ For a `DateTime`, the offset `+01:00` may be left out. A `DateTime` path capture
 name has a `/`, which a path can only carry as `%2F`, and the server does not accept `%2F` in a path.
 Use an `Instant` in the path instead.
 
-A time capture is read as it arrived, so `08%3A30` is not `08:30`. A capture that does not convert is
-a `404`, and a query value that does not convert is a `400`. In a query string, a `+` that you type
-is read as a space, so that value is a `400`. Write it as `%2B`.
+A time value in the path must be written without percent-encoding. `/at/08:30` matches a `TimeOfDay`
+capture, and `/at/08%3A30` does not. A capture that does not convert is a `404`, and a query value
+that does not convert is a `400`.
+
+In a query string, a `+` means a space. So `?from=2026-01-05T07:30:00+01:00` is a `400`. Write the `+`
+as `%2B`, or build the link with `Core\Router::url`.
 
 `Core\Router::url` writes a time value as its ISO text. In the path the text is not encoded. In the
 query string, `:`, `+`, `/` and the brackets are percent-encoded, and the route reads that link.
@@ -1518,7 +1546,8 @@ classes, and when their captures only have different names, such as `/users/{id}
 must all have the same path. Two different paths on one method are `E0891`.
 
 A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or a class that implements `Parses`. The text comes from the
+allowed values such as `"en"|"de"`, one of the time types above, or a class that implements `Parses`,
+such as `Core\Uuid`. The text comes from the
 visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
@@ -1538,7 +1567,7 @@ are a `400`, and the route method does not run:
 - a key that is sent twice,
 - a key with brackets, such as `page[]=1`.
 
-For each `400`, `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
+For each `400`, the gate's `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
 does not convert is a `404`, because then no route matches the request.
 
 Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
@@ -1549,14 +1578,15 @@ for you.
 
 A route with no `#[Core\Access]` is `E0762`. `#[Core\Access]` on a method with no route is `E0788`.
 Two `#[Core\Access]` lines on one method are `E0763`, and one with no `allow:` is `E0760`. The
-`allow:` value must be an enum case or a class constant. A number is `E0761`. `csrf: false` on a
-method whose routes are all `Head` or `Options` is `E0764`. It is allowed on `Get`, because a
-WebSocket upgrade arrives as a `Get`.
+`allow:` value must be an enum case or a class constant. A number is `E0761`.
 
 The server checks the `Origin` header before it looks for a route. A `POST`, `PUT`, `PATCH` or
 `DELETE` from another origin gets `Core\Router\Refusal::Csrf` and the status `403`. This is also true
-when no route has its path. So a request gets `NotFound` only when it comes from the same origin,
-has no `Origin`, or uses `Get`, `Head` or `Options`.
+when no route has its path, so such a request never gets `NotFound`.
+
+The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
+routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket upgrade
+arrives as a `Get`.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -1578,21 +1608,22 @@ throws the same error.
 `$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
 it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
-name, so `allows` can read it. The match from `Core\Request::route()` has no query values.
+name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
-`accessAs<Core\Audience>()` on a route with `allow: Role::Staff` returns `null`.
+`accessAs<Role>()` returns the `allow:` value as a case of the enum `Role`. When the value is not a
+case of that enum, the result is `null`.
 
 `Core\Router::url` with a method that has no `#[Core\Route]` is `E0754`. A method the class does not
 have is `E0309`. A params array that leaves out a capture is `E0755`. A key that is neither a capture
-nor a `#[Core\Query]` parameter is `E0759`. A value outside a closed set, such as `"fr"` for
-`"en"|"de"`, is `E0772`. These checks need the method reference and the array written directly in
-the code.
+nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allowed values, such as
+`"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
+the array directly in the call.
 
-A method reference written in the call works for a static method and an instance method. The link
-does not call the method. You can also pass a method reference in a variable, such as an
-`array<callable>` for a menu. A static method goes in as `Shop::products`. An instance method goes
-in as `$shop->order(...)`. A `callable` with no route throws a `RuntimeError` when the program runs.
-A params array in a variable that leaves out a capture throws a `RuntimeError` too.
+You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
+not call the method. You can also put a method reference in a variable, such as an `array<callable>`
+for a menu. Write a static method as `Shop::products` there, and an instance method as
+`$shop->order(...)`. A `callable` with no route throws a `RuntimeError` when the program runs. A params
+array in a variable that leaves out a capture throws a `RuntimeError` too.
 
 The compiler checks the type of each value written in the params array. A value whose type the
 parameter cannot take is `E1010`, such as a `Date` for a `uint` capture. A `string` value always
@@ -1600,13 +1631,18 @@ compiles. `"x"` for a `uint` capture gives the link `/x`, and that link does not
 A value of a class that implements `Parses` is written as the text its `format` method returns. Any
 other object throws a `RuntimeError`.
 
-A capture value is encoded for one segment, so `x/y?z#` becomes `x%2Fy%3Fz%23`. An empty string gives
-an empty segment. A space is `%20` in the path and `+` in the query string, and `&` in a query value is
-`%26`. A `{name?}` key that you leave out drops its segment, so the link is `/u`. A `null` value for it
-gives `/u/`, and the route matches that link too. A `null` value for a `#[Core\Query]` key leaves
+A capture value is encoded for one segment, so `x/y?z#` becomes `x%2Fy%3Fz%23`. The server does not accept
+`%2F` in a path, so put a value that can contain a `/` in the query string. An empty string gives an
+empty segment. A space is `%20` in the path and `+` in the query string, and `&` in a query value is
+`%26`.
+
+For the route `/u/{name?}`, a params array without `name` gives the link `/u`. A `null` value for `name`
+gives `/u/`, and this route matches both links. A `null` value for a `#[Core\Query]` key leaves
 that key out of the query string.
 
-`Core\Router::urlAbsolute` with no `origin` setting throws a `RuntimeError`. An `origin` that ends in
+`Core\Router::urlAbsolute` builds a link that starts with the address of your site, such as
+`https://example.com`. The address is the `origin` setting of the `[[app]]` block in `nvs.toml`.
+Without that setting, `urlAbsolute` throws a `RuntimeError`. An `origin` that ends in
 `/` does not give two `/` characters in the link.
 
 ## Example 01: declare a route and build a link
@@ -1987,7 +2023,7 @@ class Shop
         echo 'page ', $page, ' sorted by ', $sort;
     }
 
-    // `$page` is a `tainted string`, so every value is allowed.
+    // Here `$page` is a `tainted string` (text from a visitor), so any text is allowed.
     // `as ?uint` gives `null` for text that is not a whole number, and `?? 1` then gives `1`.
     #[Core\Route(path: '/search', method: Method::Get)]
     #[Core\Access(allow: Core\Audience::Public)]
@@ -1998,6 +2034,8 @@ class Shop
     }
 }
 
+// `Core\Router::dispatch` calls the methods of this class. `allows` says whether the visitor
+// may use the route. `refused` runs when the route method cannot run.
 class Gate implements Core\Router\Gate
 {
     public function allows(Core\Router\Match $route): bool
@@ -2006,7 +2044,7 @@ class Gate implements Core\Router\Gate
     }
 
     // When a query value does not convert to its type, the route method does not run.
-    // The server calls `refused` instead, with the reason `Refusal::BadCapture`.
+    // `dispatch` calls `refused` instead, with the reason `Refusal::BadCapture`.
     public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
     {
         echo 'The address is not valid.';
@@ -2021,7 +2059,7 @@ class Gate implements Core\Router\Gate
 if (Core\Env::context() == Core\Env::Context::Request) {
     Core\Router::dispatch(new Gate());
 } else {
-    // `page` is missing, so `$page` is `1`. This prints `200`.
+    // `/products` gets no `page`, so `$page` has its default value `1`. This prints `200`.
     var $first = Core\Test::request(Method::Get, '/products?sort=name');
     echo $first->status(), ' ', $first->body(), "\n";
 
@@ -2029,7 +2067,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $third = Core\Test::request(Method::Get, '/products?sort=price&page=3');
     echo $third->status(), ' ', $third->body(), "\n";
 
-    // `three` is not a whole number. This prints `400`.
+    // In `/products`, `$page` is a `uint`, and `three` is not a whole number. This prints `400`.
     var $word = Core\Test::request(Method::Get, '/products?sort=name&page=three');
     echo $word->status(), ' ', $word->body(), "\n";
 
@@ -3049,11 +3087,20 @@ orders of 2026-03-14 since the start of the day
 one of its parameters an option. The compiler collects every command into one table and checks it.
 
 A command needs a `name:`, the word that selects it, and the name is unique in the program. A
-parameter is a positional argument unless it has `#[Core\Option]`, and a `bool` option is a flag.
-Each parameter needs a type that text converts to: `tainted string`, `int`, `uint`, `decimal`, `bool`, an
-enum, a time value, or a class that implements `Parses`. A time value is written as ISO text, such as
-`2026-03-14`. A word that does not convert is a usage error. No parameter may be `inout`. The method
-returns `void` or the exit status as a `uint`.
+parameter without `#[Core\Option]` gets its value from its position after the command's name. A `bool`
+option is a flag: it is `true` when the user writes it.
+
+The words on the command line are text, so each parameter needs a type that text converts to. A
+`tainted string` is text from outside your program, which your code must check before use. These
+types are allowed:
+
+- `tainted string`, `int`, `uint`, `decimal`, `bool`, an enum or `Core\Uuid`,
+- a time value, written as ISO text such as `2026-03-14`,
+- a class of your own that implements the interface `Parses`. Its `parse` method makes the object from
+  the text.
+
+The last parameter without `#[Core\Option]` may be an `array<tainted string>`. It gets all words that
+are left. A word that does not convert is a usage error. The method returns `void` or the exit status as a `uint`.
 
 `Core\Command::run()` calls the command that the first word names. `Core\Command::help` returns the
 help page of one command, or the list of all commands. `Core\Attributes::get` reads the fields of a
@@ -3072,8 +3119,10 @@ has two `#[Core\Command]` lines with the same name. Two lines with different nam
 one command two names, and `Core\Command::help(null)` lists both.
 
 A method that is not `static` is `E0789`. A return type other than `void` or `uint` is `E0789` too,
-and that includes `int`. A variadic parameter (`...`) is also `E0789`. `#[Core\Option]` on a parameter of a method with no `#[Core\Command]` is
-`E0766`.
+and that includes `int`. A variadic parameter (`...`) is also `E0789`. To take all words that are left,
+give the last parameter without `#[Core\Option]` the type `array<tainted string>`. An `inout` parameter, which changes the
+variable of the caller, is `E0789` as well. `#[Core\Option]` on a parameter of a method with no
+`#[Core\Command]` is `E0766`.
 
 Each option has a long form. It is `--` and the `long` value, or `--` and the parameter's name when
 there is no `long`. With `short: "v"`, the option can also be written `-v`. Two options of one command
@@ -3081,16 +3130,18 @@ that are written the same way are `E0745`. For example, one parameter has `long:
 parameter is called `$name`. Both options are `--name`, so this is `E0745`. Case matters, so
 `short: "v"` and `short: "V"` can be used in one command.
 
-A parameter of a type that text does not convert to is `E0746`, with or without `#[Core\Option]`. A
-`?tainted string` parameter is `E0746` too. The words come from outside your program, so a plain
-`string` or `array<string>` is also `E0746`. `nvs check --fix` adds the word `tainted` for you.
+Text must be able to convert to the type of each parameter. Any other type is `E0746`, with or without
+`#[Core\Option]`. A `?tainted string` parameter is `E0746` too. The words come from outside your
+program, which is what `tainted` means. So a plain `string` or `array<string>` is also `E0746`. `nvs check --fix` adds the word `tainted` for you.
 
 `Core\Command::run` fills the parameters from the words after the command's name. An option may come
 before, between or after the positional words. An option with a value is written `--retries 7`. The
 form `--retries=7` is not an option. A `bool` option is `true` when it is written and `false` when it
 is not, even with the default value `true`. An option with a default value may be left out. An enum
 parameter takes the name of a case, written exactly, so `Fast` works and `fast` does not.
-`--help` is not an option of its own, so `deploy --help` is a usage error.
+
+Novis does not add a `--help` option to your commands, so `deploy --help` is a usage error. Print the
+help page with `Core\Command::help`.
 
 A time value is a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. A `DateTime` needs its time
 zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`.
@@ -3321,17 +3372,17 @@ exit status 0
 # `Core\Program::classes<T>()`: every class that matches a query
 
 `Core\Program::classes<T>()` returns one row for every class in your program that is a `T`. `T` is an
-interface or a class. Novis finds the classes while it compiles your program. A class joins the list when it
-implements or extends `T`. A class under an `autoload` folder joins it only when that folder has
-`discoverable: true`.
+interface or a class of your program, with no type arguments. `Iterator<int>` is `E0743`. Novis finds the classes while it compiles your program. A class joins the list when it
+implements or extends `T`. A class under an `autoload` folder joins it only when that
+`autoload` call has the option `discoverable: true`.
 
 Each row is a `Core\Program\FoundClass`. `$class->name` is the full class name, and
 `$class->create()` creates a new object of the class. The array is sorted by the full class name. An `abstract` class is not in the list.
 
 You can add filters in braces after the type: `classes<Plugin>({ hasMethod: 'render' })`. A class
 must match every filter. `hasMethod` and `declares` test for a method. `withAttribute` tests for an
-attribute on the class, on a method or on a property. `inNamespace` tests the namespace. `alsoIs` tests
-that the class is also each of the interfaces or classes you list. Each filter value must be
+attribute on the class, on a method or on a property. `inNamespace` tests the namespace. `alsoIs`
+is a list of more interfaces or classes, and the class must implement or extend all of them. Each filter value must be
 written in the call, such as `'render'`. A variable is not allowed.
 
 With `withAttribute`, each row also has `matches`. It lists every place the attribute is written,
@@ -3339,11 +3390,12 @@ with the attribute's values.
 
 `T` can be an interface or a class. When `T` is a class that is not `abstract`, `T` itself is in the
 list. A class that implements an interface which extends `T` is in the list too. The test for each
-class is the same as `$object is T`. Without `T`, the list has every class, and each row's `T` is
-`object`.
+class is the same as `$object is T`. `classes()` with no type in angle brackets
+returns every class, and `create()` then returns an `object`.
 
-`T` must be an interface or a class that your program declares. An enum, a shape, a scalar, `mixed`
-and `object` are `E0743`. A name that nothing declares is `E0303`.
+`T` must be an interface or a class that your program declares. An enum, an object type
+such as `{ name: string }`, a simple type such as `int`, `mixed` and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
+too. A name that nothing declares is `E0303`.
 
 The filters are:
 

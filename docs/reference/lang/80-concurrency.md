@@ -985,17 +985,21 @@ The result has four fields. `ok` is true when the file finished without an error
 file returned, and you convert it with `as`. `output` is what the file printed, when you wrote
 `output: "capture"`. `error` has the class name and the message when the file stopped with an error.
 
-A `class<T>` value in `arguments`, or in the file's result, arrives as the receiver's own class with
-that name. If the file has no such class, `spawn script` throws `LogicError`. If your program has no
+To give the file a value, write `with(arguments: ...)` after the path. The file reads the value with
+`Core\Script::arguments()`.
+
+The value may contain a class reference, such as `Dog::class` in a `class<Animal>`. The file then gets
+a reference to the class that has this name in the file. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
+a class in the file's result: your program gets its own class with that name. If your program has no
 such class, `ok` is false.
 
 A path in quotes is relative to the folder of the file that contains it. A path you build at run
 time must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`.
-`spawn script` can also start a static method, written `Class::method`. It may not return a
+`spawn script` can also start a static method, written `Class::method`. The method cannot return a
 `secret` value.
 
-A static method and a file inside your application folder need no capability. Other files need the
-`script.spawn` capability. A second `await` of the same handle throws `LogicError`.
+A static method needs no permission, and neither does a file inside your application folder. For any
+other file, `nvs.toml` must allow the capability `script.spawn`. A second `await` of the same handle throws `LogicError`.
 
 `spawn script` gives a `Core\Script\Handle`. The handle has no properties, so `$h->ok` is `E0405`.
 `await` needs a handle. `await $n` on an `int` is `E0401`.

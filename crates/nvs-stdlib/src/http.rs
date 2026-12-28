@@ -1335,14 +1335,15 @@ pub(crate) const PART: CoreClass = CoreClass {
 /// `Core\Http\Part::file`'s reference card — `rule:core-api/reference-card`.
 const PART_FILE_DOC: MethodDoc = MethodDoc {
     short: "Creates a body, or one field of a multipart body, from the file at `$path`. The file \
-            is read while the request is sent, so it is not loaded into memory first. It needs \
-            the `fs.read` capability. The capability is checked at this call, so a path without \
-            access throws an error here.",
+            is read while the request is sent, so it is not loaded into memory first. On a \
+            server, a file outside the application folder needs the `fs.read` capability. So do \
+            `nvs.toml` and a name that starts with `.`. The capability is checked at this call, \
+            so a path without access throws an error here.",
     params: &[
         ParamDoc {
             name: "path",
             desc: "The file to send. A relative path must be a string written directly in the \
-                   code. It is joined to the folder of the file that contains it.",
+                   code. It starts at the folder of the code file that contains this call.",
             shape: &[],
         },
         ParamDoc {
@@ -1355,14 +1356,14 @@ const PART_FILE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "contentType",
             desc: "The media type of this part. If it is not given, a multipart field is sent \
-                   as `application/octet-stream`. A whole body uses the call's own \
-                   `contentType`. In a multipart body, a media type with a quote or a control \
+                   as `application/octet-stream`. When the part is the whole body, the \
+                   `contentType` option of the request replaces this one. In a multipart body, a media type with a quote or a control \
                    character is not allowed. The request then throws a `RuntimeError` before \
                    anything is sent.",
             shape: &[],
         },
     ],
-    ret: "A part. Pass it as `body` or as one key of `multipart`.",
+    ret: "A part. Pass it as `body`, or as the value of one field in `multipart`.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -1370,7 +1371,8 @@ const PART_FILE_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "IOError",
-            desc: "Nothing exists at `$path`, or the operating system did not return its details.",
+            desc: "Nothing exists at `$path`, or the operating system did not let the program \
+                   check the file.",
         },
     ],
 };
@@ -1395,12 +1397,14 @@ const PART_BYTES_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "contentType",
-            desc: "The media type of this part. The default is the same as for `file`. In a \
-                   multipart body, a quote or a control character is not allowed here either.",
+            desc: "The media type of this part. If it is not given, a multipart field is sent \
+                   as `application/octet-stream`. When the part is the whole body, the \
+                   `contentType` option of the request replaces this one. In a multipart body, a \
+                   quote or a control character is not allowed here either.",
             shape: &[],
         },
     ],
-    ret: "A part. Pass it as `body` or as one key of `multipart`.",
+    ret: "A part. Pass it as `body`, or as the value of one field in `multipart`.",
     errors: &[],
 };
 
@@ -2384,8 +2388,8 @@ macro_rules! connection_params {
                reach the API it is for. A `tainted` value is not allowed. A name that is not a \
                valid header name throws a `RuntimeError`. So does a header that the runtime \
                controls: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, \
-               `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. Every method \
-               except `openSocket` also controls `Accept-Encoding`.",
+               `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. \
+               `Accept-Encoding` is allowed only in a call to `openSocket`.",
         shape: &[],
     },
     $($exchange,)*
@@ -2402,10 +2406,9 @@ macro_rules! connection_params {
         name: "tlsCa",
         desc: "The certificates to trust for this call, in PEM format. PEM is the text form \
                that starts with `-----BEGIN CERTIFICATE-----`. They replace the certificates in \
-               `[tls.client] roots`. The URL's host must be in the `anchors` grant of \
-               `capabilities.tls`. This grant lists the hosts that may trust their own \
-               certificates. If the host is not listed, the call throws an error before it \
-               connects.",
+               `[tls.client] roots`. The URL's host must be in the `tls.anchors` grant. This \
+               grant lists the hosts for which a call may choose the certificates to trust. If \
+               the host is not listed, the call throws an error before it connects.",
         shape: &[],
     },
     ParamDoc {
@@ -2414,23 +2417,22 @@ macro_rules! connection_params {
                SHA-256 hash of the server's public key, as its certificate stores it. The server \
                is accepted if its key matches one of the pins. No certificate chain is checked. \
                Use this to reach a server with a self-signed certificate. The host must be in the \
-               `pin` grant of `capabilities.tls`. This grant lists the hosts that may use a pin.",
+               `tls.pin` grant. This grant lists the hosts for which a call may use a pin.",
         shape: &[],
     },
     ParamDoc {
         name: "tlsVerifyHost",
         desc: "If it is `false`, the certificate chain is still checked. But the certificate does \
-               not need to name the URL's host. The host must be in the `any_name` grant of \
-               `capabilities.tls`. This grant lists the hosts that may skip the name check.",
+               not need to name the URL's host. The host must be in the `tls.any_name` grant. \
+               This grant lists the hosts for which a call may skip the name check.",
         shape: &[],
     },
     ParamDoc {
         name: "tlsVerify",
         desc: "If it is `false`, neither the chain nor the name is checked. The connection is \
                still encrypted. But any server can claim to be the host, because nothing checks \
-               who owns its certificate. The host must be in the `insecure` grant of \
-               `capabilities.tls`. This grant lists the hosts that may skip every certificate \
-               check.",
+               who owns its certificate. The host must be in the `tls.insecure` grant. This \
+               grant lists the hosts for which a call may skip every certificate check.",
         shape: &[],
     },
     ParamDoc {
@@ -2510,8 +2512,8 @@ macro_rules! request_params {
     },
     ParamDoc {
         name: "body",
-        desc: "The bytes to send exactly as given, with the media type in `contentType`. Only \
-               one of `json`, `form`, `body` and `multipart` may be given. A call that gives \
+        desc: "The bytes to send exactly as given, with the media type in `contentType`. It can \
+               also be a `Core\\Http\\Part`, which is a file or data with a file name. Only one of `json`, `form`, `body` and `multipart` may be given. A call that gives \
                two of them does not compile. `get` and `head` send no body, so none of the four \
                is allowed in a call to them.",
         shape: &[],
@@ -2572,15 +2574,17 @@ macro_rules! url_settings {
     () => {
         " The file `nvs.toml` sets which hosts a program may call. `net.connect` is the \
          `connect` line under `[capabilities.net]`, and lists the allowed hosts. If it is not \
-         set, every public host is allowed. `net.internal` lists the addresses inside your own \
-         network that are allowed. There are four common kinds. A loopback address is this \
-         computer, such as `127.0.0.1`. A private address is in a local network, such as \
-         `10.0.0.12`. A link-local address works only between directly connected computers, such \
-         as `169.254.1.1`. The unspecified address is `0.0.0.0`, which names no computer. If \
-         `net.internal` is not set, only loopback is allowed, on the command line and in \
-         development mode. `[http.client]` and `[tls.client]` are also sections of `nvs.toml`. \
-         Some options, such as `tlsCa`, need a grant. A grant is a list of hosts in `nvs.toml`. \
-         The program may use the option only for a host in that list."
+         set, every public host is allowed. An address that is not on the public internet is \
+         allowed only if `net.internal` lists it. These addresses have four common kinds. A \
+         loopback address is this computer, such as `127.0.0.1`. A private address is in a local \
+         network, such as `10.0.0.12`. A link-local address works only between directly \
+         connected computers, such as `169.254.1.1`. The unspecified address is `0.0.0.0`, which \
+         names no computer. If `net.internal` is not set, loopback is allowed on the command \
+         line and in development mode. The other kinds are then never allowed. Some options, \
+         such as `tlsCa`, need a grant. A grant is a list of hosts in `nvs.toml`. The program \
+         may use the option only for a host in that list. For example, the grant `tls.anchors` \
+         is the `anchors` line under `[capabilities.tls]`. The sections `[http.client]` and \
+         `[tls.client]` of `nvs.toml` set the default limits and certificates."
     };
 }
 
@@ -2647,8 +2651,7 @@ const PROTOCOLS_PARAM: ParamDoc = ParamDoc {
     desc: "The subprotocols to offer, most preferred first. A subprotocol is the name of a \
            message format that both sides agree to use. The names are sent in the \
            `Sec-WebSocket-Protocol` header. Each \
-           name is one word of letters, digits and the punctuation an HTTP token allows, such as \
-           `.`, `-` and `_`. A space, a comma or a control character throws an error. \
+           name is one word of letters, digits and characters such as `.`, `-` and `_`. A space, a comma or a control character throws an error. \
            `Core\\Http\\Socket::protocol` returns the one the server chooses. If the server \
            chooses a name that was not offered, the call throws an error.",
     shape: &[],
@@ -2697,8 +2700,8 @@ const SEND_TIMEOUT_PARAM: ParamDoc = ParamDoc {
 const PING_PARAM: ParamDoc = ParamDoc {
     name: "ping",
     desc: "How long the socket stays silent before it sends a ping. A ping is a small control \
-           message, and a working server replies to it. So `idle` closes only a connection that \
-           has stopped working. If this option is not given, the socket sends no ping. A ping \
+           message, and a working server replies to it. Set `ping` to a shorter time than \
+           `idle`. Then `idle` closes only a connection that has stopped working. If this option is not given, the socket sends no ping. A ping \
            from the server always gets a reply, because the WebSocket protocol requires it.",
     shape: &[],
 };
@@ -2759,7 +2762,7 @@ macro_rules! request_errors {
     ErrorDoc {
         error: "RuntimeError",
         desc: concat!(concat!(
-            "The call is not allowed, and this error is thrown before anything is sent. The URL \
+            "Before anything is sent, this error means that the call is not allowed. The URL \
              is not valid, its scheme is not `http` or `https`, or it has no host. Or \
              `net.connect` is set and does not list the host. Or the host has a loopback, \
              private, link-local or unspecified address that `net.internal` does not allow. Or a \
@@ -2768,7 +2771,7 @@ macro_rules! request_errors {
              line break. Or a header name is not valid, or it is a header that the runtime \
              controls.",
             $($runtime)*),
-            " The same error is thrown later, when the server or its reply is not accepted. An \
+            " Later, the same error means that the server or its reply is not accepted. An \
              `https` server sent a certificate that does not verify against `[tls.client] \
              roots`, or against `tlsCa` when it is given. Or the certificate is not valid for \
              the host name. For these two certificate errors, the message names the setting that \
@@ -2784,8 +2787,7 @@ macro_rules! request_errors {
     },
     ErrorDoc {
         error: "IOError",
-        desc: "The last attempt could not connect to any address of the host that passed \
-               these checks. Or the connection failed while the request was sent or the reply \
+        desc: "The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply \
                was read.",
     },
     ] };
@@ -2795,7 +2797,7 @@ macro_rules! request_errors {
 const CALL_OPTION_ERROR: ErrorDoc = ErrorDoc {
     error: "LogicError",
     desc: "`tlsMinimumVersion` is not `\"1.2\"` or `\"1.3\"`, or it is lower than `[tls.client] \
-           min_version`. Or a TLS option needs a grant that does not list the host. `tlsCa` \
+           min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` \
            needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs \
            `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given \
            together with a `Core\\Http\\Target`. Nothing is sent.",
@@ -2924,7 +2926,8 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
 const STREAM_DOC: MethodDoc = MethodDoc {
     short: "Sends a request with `$method` to `$url`, and returns when the status and headers \
             arrive. The program then reads the body as it comes. Use it for a reply that is read \
-            piece by piece, such as server-sent events or a result set one line at a time.",
+            piece by piece, such as server-sent events or a long list with one record on each \
+            line.",
     params: STREAM_PARAMS,
     ret: "A `Core\\Http\\Stream`. Its `status()`, `header()` and `headers()` methods return the \
           status and headers. Read the body with exactly one of `events()`, `lines()`, `chunks()` \
@@ -2941,22 +2944,22 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
     params: SOCKET_PARAMS,
     ret: "A `Core\\Http\\Socket` for the conversation. `receive()` returns the server's next \
           message as a `Core\\Socket\\Message`, the same class a server-side connection uses. \
-          `send()` and `sendBytes()` send the two kinds of message, and `close()` ends the \
-          conversation. The socket belongs to the task that opened it. When that task ends, the \
+          `send()` sends a text message, `sendBytes()` sends a binary message, and `close()` ends \
+          the conversation. The socket belongs to the task that opened it. When that task ends, the \
           socket is closed with close code `1001`, which means the client is going away. So the \
           socket never lives longer than its request, command or job.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The call is not allowed, and this error is thrown before anything is sent. The \
+            desc: "Before anything is sent, this error means that the call is not allowed. The \
                URL is not valid, its scheme is not `ws` or `wss`, or it has no host. Or \
                `net.connect` is set and does not list the host. Or the host has a loopback, \
                private, link-local or unspecified address that `net.internal` does not allow. Or \
                a `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or \
                `ping` is not a positive duration. Or a `protocols` entry is not one word. Or a \
                header value contains a control character, such as a line break. Or a header name \
-               is not valid, or it is a header that the runtime controls. The \
-               same error is thrown later, when the server did not open a socket. The server \
+               is not valid, or it is a header that the runtime controls. Later, the same \
+               error means that the server did not open a socket. The server \
                sent a redirect, which is never followed, and the message names its `Location`. \
                Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` \
                did not offer.",

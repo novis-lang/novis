@@ -593,14 +593,16 @@ tree are each an error beside it.
 
 With `[debug] store = true` in `nvs.toml`, Novis records every request. It also records every job
 of a `[[schedule]]` block, every job that a worker takes from the queue, and every `nvs run` and
-`nvs test`. The records are written to files in `debug/spool` in the data folder. `nvs debug` reads
+`nvs test`. The records are written to files in `debug/spool` in the data folder. The default data
+folder is `.nvsdata`, next to the `nvs` program. `nvs debug` reads
 those files into one database, `debug/index.sqlite`. This database is the index. It is a SQLite
 database, which is one file. `nvs debug` deletes each record file after it has read it. Then it
 waits for new files.
 
-You usually do not start it yourself. In development mode, `nvs serve` starts `nvs debug` when
-`store` is on. It stops `nvs debug` when the server stops. On a production host, you start `nvs debug`
-yourself. A production server starts it only when `nvs.toml` has the block `[debug.remote]`.
+In development mode, you do not start it yourself. `nvs serve` starts `nvs debug` when `store` is on,
+and stops it when the server stops. A production server starts it only when `nvs.toml` has the block
+`[debug.remote]`, which lets developers read the records from their own computers. Without that block,
+you start `nvs debug` yourself on a production host.
 
 | Option | What it does |
 |---|---|
@@ -618,8 +620,8 @@ Only one `nvs debug` runs for a data folder. A second one prints an error and ex
 not start another one.
 
 The index deletes records once they are older than `[debug] index_age` (`7d`). When the index grows
-past `[debug] index_max` (`1G`), the oldest records are deleted first. This also applies to a command
-that is still running: its old records are deleted before it ends.
+past `[debug] index_max` (`1G`), the oldest records are deleted first. So an `nvs run` that takes a long
+time can lose its first records while it still runs.
 
 When `nvs debug` cannot read one line of a file, it saves that line as an error record. Then it reads
 the next lines as usual. When it cannot read a file, it tries again later. It reads the other files in
@@ -637,15 +639,16 @@ those values in the body. Then the body is not stored. A form that uploads files
 is an example. In a JSON or form body, the value of a field named `password`, `passwd`, `secret`,
 `token`, `api_key` or `apikey` is also replaced with `[redacted]`. Upper and lower case do not
 matter, and the record lists the fields it replaced. In the query string, the value of each parameter
-with one of these names is replaced too. So is each `secret` property that
-`Core\Request::queryParametersAs<X>()` reads. A header whose name ends in one of these names, such
+with one of these names is replaced too. When a program reads the query string with
+`Core\Request::queryParametersAs<X>()`, the value of each `secret` property of `X` is also replaced. A header whose name ends in one of these names, such
 as `X-Api-Key` or `X-Auth-Token`, is replaced too. In the headers `Referer` and `Location`, the
 parameters with these names are replaced. A body of any other type is stored as it was
 sent, and the record says that it was not checked. The record files are in a folder that only your
 account can open.
 
-In production mode, a record has no headers and no body. A dump has its file and line, and the type
-and size of each value, but no value.
+In production mode, a record has no headers and no body. A dump is the record of a call to
+`Core\Debug::dump`. In production mode, it has the file and line, and the type and size of each value,
+but no value.
 
 The server's own log lines are recorded too. Examples are its start, a reload, a compile error or
 warning, and a sign-in to the viewer. These lines belong to no request. You do not need `--tail` to see
@@ -835,21 +838,21 @@ The Novis extension for VS Code runs `nvs debug list --json` to find the viewer 
 this once in each browser. The browser keeps a cookie, so it stays signed in for every `nvs debug`
 you run on this computer.
 
-The command opens the `nvs debug` of the current folder. Its project folder is the current folder,
-or a folder that contains it. When only one `nvs debug` runs, the command opens that one. When
-several run and none is for this folder, the command prints their project folders. It then exits
-with status `1`. The command first sends a request to the address, and it opens the address only
-when `nvs debug` answers.
+Each running `nvs debug` belongs to one project folder. The command opens the one whose project folder
+is the current folder, or a folder that contains the current folder. When only one `nvs debug` runs,
+the command opens that one. When several run and none is for this folder, the command prints their
+project folders. It then exits with status `1`. The command first sends a request to the viewer's
+address. It opens the viewer only when `nvs debug` answers.
 
 When no browser can be started, for example over SSH, the command prints the link. The link
-contains the token, so do not share it.
+contains the token, a long random text that signs a browser in. So do not share the link.
 
 | Option | What it does |
 |---|---|
 | `--new-token` | create a new token, so every browser is signed out; then restart each `nvs debug` |
 
 Use `--new-token` when somebody else may have seen your link. A running `nvs debug` reads the token
-when it starts, so the command lists each running service that you must restart.
+when it starts, so the command lists each one that you must restart.
 
 # Profiling
 
@@ -1097,8 +1100,9 @@ for the steps around your compiler. It has six commands: `new`, `build`, `inspec
 `verify` and `pin`.
 
 `nvs ext new` creates a project in `<dir>`. The folder must not exist, or must be empty. The project
-has an `nvsx.toml`, the WIT files of the `nvs:ext` world under `wit/deps/`, the code of one
-function, a test for it, and a README that says how to build it. `--lang rust` builds with `cargo`
+has an `nvsx.toml`, the code of one function, a test for it, and a README that says how to build it.
+It also has WIT files under `wit/deps/`. WIT is the language that describes the functions and types of
+a WebAssembly component. These files describe what Novis gives to an extension. `--lang rust` builds with `cargo`
 for the target `wasm32-wasip2`. `--lang c` builds with wasi-sdk and `wit-bindgen`, which you
 install yourself.
 
@@ -1558,8 +1562,8 @@ and does not use the old one. So you do not need to clear the cache after a chan
 compiled again.
 
 `[opcache] file_cache_dir` names the directory, and `[opcache] file_cache = false` turns the cache
-off. With no directory named, the cache is the `cache` folder in the data folder. `[cache] dir` is
-not a key: it stops the run with `E0601`.
+off. With no directory named, the cache is the `cache` folder in the data folder. The default data
+folder is `.nvsdata`, next to the `nvs` program.
 
 ```toml
 [opcache]
@@ -1567,9 +1571,9 @@ file_cache_dir = "/var/cache/novis"   # where compiled programs are stored
 # file_cache = false                  # compile on every start instead
 ```
 
-The directory must be owned by the account running `nvs` and writable by no other ordinary account,
-and so must the directory containing it. A named directory that fails prints one `warning:` line
-and the program is compiled again on every start; [Installing on a host](#tools-install) has the
+The directory and its parent directory must belong to the account that runs `nvs`. No other ordinary
+account may write to them. If a directory that you set fails this check, `nvs` prints one `warning:`
+line and compiles the program at every start. [Installing on a host](#tools-install) lists the
 permissions that pass.
 
 # nvs cache

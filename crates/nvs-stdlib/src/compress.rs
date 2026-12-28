@@ -534,10 +534,12 @@ const COMPRESSOR_ADD_DOC: MethodDoc = MethodDoc {
 /// `$compressor->finish`'s reference card — `rule:core-api/reference-card`.
 const COMPRESSOR_FINISH_DOC: MethodDoc = MethodDoc {
     short: "Closes the stream and returns the compressed form of all the data that `add` \
-            received. `Core\\Compress::compress` returns the same bytes for all the parts joined.",
+            received. The bytes are the same as when you join all the parts and pass them to \
+            `Core\\Compress::compress`.",
     params: &[],
     ret: "The compressed data, as `bytes`. After the call, the stream is finished and its parts \
-          are freed. The result is not `tainted`, because `add` does not take a `tainted` value.",
+          are freed. The result is not `tainted` (data from outside your program), because `add` \
+          does not accept a `tainted` value.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "The stream is already finished. A second `finish` throws this error and returns \

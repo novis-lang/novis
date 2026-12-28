@@ -91,11 +91,11 @@ returns the bytes of the `.msg` file.
 Some messages contain their parts in another form. `parse` reads these too:
 
 - Outlook sometimes packs the files of a mail into one attachment, `winmail.dat`. `attachments()`
-  lists the files inside it in its place.
+  lists the files inside `winmail.dat`, and not `winmail.dat` itself.
 - Some signed messages have their content inside a `smime.p7m` file. `parse` opens that file. The
   text, HTML and files inside it are the message's own. The signature is not checked.
-- uuencode is an old way to write a file as text, from a `begin` line to an `end` line. Such a block
-  is removed from `text()` and is an attachment.
+- uuencode is an old way to write a file as text, from a `begin` line to an `end` line. `text()`
+  does not contain such a block. `attachments()` lists the file.
 
 ## What kind of message it is
 
@@ -169,12 +169,12 @@ A `Core\Imap\Folder` changes messages on the server:
   message, such as `\Seen` or `\Flagged`.
 - `delete($uid)` deletes this one message. Other messages stay.
 
-`delete` and `move` need an IMAP extension on the server, which most mail servers have. `delete`
-needs `UIDPLUS`. `move` needs `MOVE` or `UIDPLUS`. Without it, the method throws an `IOError` and
-changes nothing.
+`delete` and `move` need an IMAP extension, an extra function of the mail server that most servers
+have. `delete` needs the extension `UIDPLUS`. `move` needs `MOVE` or `UIDPLUS`. When the server does
+not have the extension, the method throws an `IOError` and changes nothing.
 
 `flag` does not accept `\Deleted`. Call `delete` to delete a message. This program sorts the new
-messages of a folder by their kind:
+messages of a folder by their kind. It also has a test, `SorterTest`:
 
 <Snippet src="guides/how-to-use/receiving-mail/sort.nvs" />
 
@@ -201,8 +201,8 @@ flags of a message are in a `<uid>.flags` file beside it, one flag on each line.
 
 The program needs `fs.read` for the folder. It also needs `fs.write` to move, mark or delete a
 message. Both go in the `[capabilities.fs]` block, as above. Each change is made to the files on
-disk, and it stays after the program ends. The test in the snippet above undoes its changes when
-it ends.
+disk, and it stays after the program ends. So the last lines of `SorterTest` move the
+message back and remove the flags.
 
 The examples on this page read the `.eml` files in this folder. Their output comes from those files.
 

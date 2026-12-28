@@ -103,8 +103,8 @@ is running, a request always starts. A request that cannot start gets the status
 The memory limit is the most memory one request may use. Most requests use much less. A request
 that waits for a slow query uses a few kilobytes, so many such requests can wait at the same time.
 
-The running requests can together need more than the request memory. The server then stops a request
-that is using more memory. Its error says that the server's memory is full. The other requests keep
+The running requests can together need more than the request memory. The server then stops
+the request that needs more memory at that moment. Its error says that the server's memory is full. The other requests keep
 running.
 
 `[server] max_in_flight` is a second limit. It is the most requests that may run at the same time.
@@ -119,8 +119,9 @@ The request stops at once. This is not an exception, so no `catch` block runs. T
 - Do set `wall_time` for every server. It has no default, so a request that waits for a slow service has no time limit.
 - Do set a maximum in `[limits.hard]` when a request needs to raise its own limit.
 - Do raise a limit in the one request that needs it, with `Core\Config::set`.
-- Don't raise the starting value for every request because one page needs more. Each request then
-  uses more memory, and fewer requests run at the same time.
+- Don't raise the starting value for every request because one page needs more. A mistake
+  in any page can then use that much memory. Without `[limits.hard] memory`, the server also starts
+  fewer requests at the same time.
 - Don't write a `catch` block for a limit. It does not run. Make the work smaller, or raise the limit
   before you start it.
 

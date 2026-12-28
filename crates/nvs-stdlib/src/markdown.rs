@@ -426,8 +426,8 @@ const GROUPS_CARD: ClassDoc = ClassDoc {
 /// `Core\Markdown::toHtmlEach`'s reference card — `rule:core-api/reference-card`.
 const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
     short: "Converts the Markdown document `$markdown` to HTML one part at a time. Each part \
-            has one or more whole blocks, such as a paragraph or a list. Use it for a \
-            document that is too large to keep in memory.",
+            has one or more whole blocks, such as a paragraph or a list. Use it for a large \
+            document. If the source is an open file, only one part is in memory at a time.",
     params: &[
         ParamDoc {
             name: "markdown",
@@ -439,7 +439,7 @@ const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "link",
-            desc: "The same `link:` function as in `Core\\Markdown::toHtml`. It runs before the \
+            desc: "The same `link` function as in `Core\\Markdown::toHtml`. It runs before the \
                    loop receives the part with the link.",
             shape: &[],
         },
@@ -471,8 +471,8 @@ const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "The source or one of the four functions calls `advance()` on the same \
-                   `Core\\Markdown\\Groups` that is reading it.",
+            desc: "The code that produces `$markdown`, or one of the four functions, reads the \
+                   next part of this same `Core\\Markdown\\Groups`.",
         },
     ],
 };

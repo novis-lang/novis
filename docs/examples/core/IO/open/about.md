@@ -10,9 +10,9 @@ Opens a file and returns a handle that reads or writes it a part at a time.
 The result is a `Core\IO\File`. Call `close` when you are done. Handles that are still open at the
 end of the program are closed for you.
 
-On a server, one request can have at most 4,096 files, connections and pipes open. The limit is lower
-where the operating system allows the server fewer than 16,384. It is then a quarter of that number.
-Opening one more file throws an `IOError`.
+On a server, one request can have at most 4,096 files, connections and pipes open. The operating
+system also has a limit for the whole server. If that limit is below 16,384, one request can have a
+quarter of it. Opening one more file throws an `IOError`.
 
 A program you start from the command line may open any file in every mode. On a server, these files
 need no capability (a permission in `nvs.toml`):

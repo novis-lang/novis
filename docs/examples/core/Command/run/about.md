@@ -9,10 +9,9 @@ types the parameters were declared at. When an option is written twice, the last
 A parameter for text has the type `tainted string`, because the text comes from outside your program.
 A list of the remaining words is an `array<tainted string>`. A plain `string` there does not compile.
 
-The result is the number the handler returned, or `0` for a handler declared `void`. A command line
-this program cannot act on is a usage error: the usage page goes to standard error and the result is
-`2`. Your program gives that number to `exit`.
+The result is the number the command's method returned, or `0` for a method declared `void`. If the
+command does not exist, or a word cannot be converted, the usage page is written to standard error.
+The result is then `2`. Your program gives the result to `exit`.
 
-**Good to know:** a command whose handler the program does not declare, or a parameter of a type no
-word can be converted into, throws a `LogicError`. Those are mistakes in the program, not in what the
-user typed.
+**Good to know:** some mistakes are found before the program runs. For example, a parameter does not
+compile if text cannot be converted to its type.

@@ -12,13 +12,13 @@ cannot write. `nvs ext inspect` prints what an extension asks for.
 The program that calls the extension sets the last limit. An extension never reaches more than that
 program may reach.
 
-A package that calls such an extension needs a line in `[grants]`, in the `package.toml` of your
+When the call is in a package, that package needs a line in `[grants]`, in the `package.toml` of your
 application. The line lists `fs.read` for an extension that reads, and `net.connect` for one that
-connects. An extension that writes also needs `fs.write`. Novis code inside an extension is a package
-too, and it needs its own line.
+connects. An extension that writes also needs `fs.write`. An extension can also contain Novis code.
+That code is a package too, so it needs its own line in `[grants]`.
 
 **Good to know:**
 
 - An extension cannot use `..` or a symbolic link to open a file outside a granted folder.
-- On a server, the files that an extension has open count with the files, connections and pipes of the
-  request. One request can have at most 4,096 open. If an extension opens one more, it gets an error.
+- On a server, one request can have at most 4,096 files, connections and pipes open. The files that an
+  extension has open are part of this number. If an extension opens one more, it gets an error.

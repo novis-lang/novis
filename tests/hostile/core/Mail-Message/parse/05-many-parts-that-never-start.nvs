@@ -1,6 +1,7 @@
 <?nvs
-// Attack: a sender writes a message with 980 parts, and each part names a separator that never appears.
-// `parse` should not search the whole message for each part, so the program ends before its CPU time limit.
+// Attack: a message has 980 parts. The header of each part sets a separator (a line that divides the
+// part into smaller parts), and that separator never appears. `parse` should not search the whole message
+// again for each part. The program should end before its CPU time limit.
 // hostile: timeout-ms 60000
 
 use Core\Mail\Message;
@@ -25,7 +26,7 @@ for (uint $round = 0; $round < 2; $round++) {
     echo '2 ', $message->subject(), "\n";
 }
 
-// 4. Read a message whose header names a very long separator with 100000 line breaks in it.
+// 4. Read a message whose header sets a very long separator. It has 100000 line breaks in it.
 //    The message then has 300000 lines that look like the start of that separator.
 string $long = "Content-Type: multipart/mixed; boundary*=us-ascii''" . Core\Str::repeat('%0A--', 100000)
     . "z\r\nSubject: long separator\r\n\r\n" . Core\Str::repeat("\n--", 300000);

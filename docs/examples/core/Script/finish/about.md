@@ -5,7 +5,8 @@ Before the script ends, every `finally` block between the call and the top of th
 connections are closed. `finish()` is not an error, so no `catch` block runs, not even a `catch` for
 `Throwable`. If a `finally` block throws an error on the way, the script
 still ends, and the error is written to the log. After the `finally` blocks, the functions added with
-`Core\Script::onExit()` run, and their report has the reason `Finish`.
+`Core\Script::onExit()` run. Each one receives a `Core\Script\ExitReport`, which says how the script
+ended. Here its reason is `Finish`.
 
 On a server, the response that the handler already set is sent. Work added with
 `Core\Task::runAfterResponse` still runs.

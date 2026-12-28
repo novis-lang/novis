@@ -14,7 +14,7 @@ while ($written < 24) {
     $written = $written + 1;
 }
 
-// 2. The program may use two seconds of processor time from here on.
+// 2. Set the CPU time limit to two seconds, then read the file. The loop should return one line.
 echo 'cpu_time: ', Core\Config::set('cpu_time', '2s') ? 'changed' : 'refused', "\n";
 foreach (Core\IO::lines($path) as string $line) {
     echo Core\Str::length($line), "\n";

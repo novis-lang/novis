@@ -1,10 +1,10 @@
 <?nvs
-// Attack: a page has a long text and then many parts that are filled later.
-// A page of twice the length should take about twice the time. So this page should finish quickly.
+// Attack: a page has a long text and then 100 placeholders from `Core\Html::later`.
+// Replacing the placeholders should be quick. A page of twice the length should take about twice the time.
 use Core\Http\Method;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // This code runs for each request. It writes the long text and then the 100 parts.
+    // This code runs for each request. It writes the long text and then the 100 placeholders.
     echo Core\Str::repeat('a <b ', 400000);
     uint $i = 0;
     while ($i < 100) {
@@ -12,7 +12,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
         $i = $i + 1;
     }
 } else {
-    // 1. Each of the 100 parts has 8 characters. The escaped text before them has 3.2 million characters.
+    // 1. Request the page. The escaped text has 3.2 million characters. Each placeholder is replaced by 8 characters.
     var $page = Core\Test::request(Method::Get, '/');
     echo 'status ', $page->status(), ', ', Core\Str::length($page->body()), " characters\n";
 }

@@ -853,8 +853,8 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
     params: &[ParamDoc {
         name: "name",
         desc: "The constant's name, as the declaration writes it, with no class name and no \
-               `::`. The text cannot be `tainted`. Check text from a request with \
-               `Core\\Taint::assertTrusted` first.",
+               `::`. The text cannot be `tainted`, which means text from outside the program, such \
+               as from a request. Check such text with `Core\\Taint::assertTrusted` first.",
         shape: &[],
     }],
     ret: "The same value as a normal read such as `Foo::LIMIT`. An array, an enum case and a \
@@ -865,7 +865,8 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
             desc: "Code at this call site may not read the constant `$name`. Reflection has the \
                    same visibility rules as ordinary code. This error is also thrown everywhere \
                    for a constant with `secret` in its type, such as `secret string`, \
-                   `array<secret string>` or an alias of one. The `mixed` result cannot be \
+                   `array<secret string>` or an alias of one. A `secret` value is a value the \
+                   program must keep hidden, such as a password. The `mixed` result cannot be \
                    `secret`, so the value would lose that protection.",
         },
         ErrorDoc {

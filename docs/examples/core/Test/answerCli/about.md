@@ -1,4 +1,4 @@
-`Core\Test::answerCli()` gives the answers for the next questions your program asks with
+`Core\Test::answerCli()` sets the answers to the next questions your program asks with
 `Core\Cli`. It lets you test a command-line program that asks questions, with no person at the
 keyboard. You pass an array of strings, one answer per question, in the order the program asks.
 

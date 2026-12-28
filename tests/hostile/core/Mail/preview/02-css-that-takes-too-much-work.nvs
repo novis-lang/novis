@@ -13,8 +13,8 @@ try {
     echo "the long selector throws an error\n";
 }
 
-// 2. Lower the CPU time limit to 300ms, then use 2000 rules on 20000 elements.
-//    The program stops with a fatal error.
+// 2. Lower the CPU time limit to 300ms, then preview the second mail. It has 2000 rules, and each
+//    rule matches 20000 elements. The program stops with a fatal error.
 echo "step 2\n";
 Core\Config::set('limits.cpu_time', '300ms');
 string $rules = Core\Str::repeat('<style>p{color:red;margin:0}</style>', 2000);

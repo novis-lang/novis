@@ -58,9 +58,11 @@ has the details.
 
 `nvs test <folder>` loads all files of the folder together. So `nvs check` of a test file also reads
 the other files of its folder. A class that another file of the folder declares is not an error. A
-class from a file that another test file loads with `require` is not an error either. This is also
-true when the checked test file uses `require` itself. A bootstrap file, and a file that requires
-one, are checked without the other files of the folder.
+class from a file that another test file loads with `require` is not an error either.
+
+A bootstrap file, such as `tests/bootstrap.nvs`, loads the application for the tests. `nvs check` of a
+bootstrap file does not read the other files of the folder. The same is true for a test file that loads
+a bootstrap file with `require`.
 
 ### Diagnostics as JSON
 
@@ -85,7 +87,7 @@ These commands only read:
 |---|---|
 | `nvs code show <name>` | where a name is declared, its signature and its doc comment |
 | `nvs code refs <name>` | the declaration and every use of a name |
-| `nvs code impls <name>` | the classes and methods above and below a type or a method |
+| `nvs code impls <name>` | for a type, its parents and the types that extend or implement it; for a method, the methods it replaces and the methods that replace it |
 | `nvs code outline <file>` | what a file declares |
 | `nvs code types <file>` | the type of each variable declared with `var` |
 | `nvs code find <text>` | each declaration whose name contains the text |
@@ -105,10 +107,10 @@ These commands change files:
 | `nvs code inline` | replaces a variable or a method call with its value |
 | `nvs code signature` | changes the parameters of a method and of every call |
 | `nvs code order` | puts the members of each class in one fixed order |
-| `nvs code fill-paths` | writes a `path` into each `#[Core\Route]` that has none, from the `routePath` pattern of its folder |
+| `nvs code fill-paths` | writes a `path` into each `#[Core\Route]` that has none. The `routePath` option of the folder's `autoload` line is the pattern for the path |
 
-A command that changes code writes each file whole. If one file cannot be written, no file changes,
-and the error names that file. A command never changes a file of a package that
+A command that changes code changes all the files or none of them. If one file cannot be written, no
+file changes, and the error names that file. A command never changes a file of a package that
 `nvs pkg` downloaded into `vendor/`.
 
 A name has the full namespace, such as `Shop\Cart::addItem`. Put each name in single quotes, so the
@@ -159,8 +161,8 @@ For example, `nvs check` saves its results. If you then start `nvs run`, it chec
 changed after that. The editor saves its result for a file when you save the file.
 
 When no file of a program changed, `nvs run`, `nvs test`, `nvs build --compile` and `nvs serve`
-check and compile nothing. They read each file once to see that it did not change. Then they print
-the same warnings as the first start and run the stored code.
+do not check or compile it again. They read each file once to see that it did not change. Then they
+print the same warnings as the first time and use the stored code.
 
 The cache is the `cache` folder in the data folder. The default data folder is `.nvsdata`, next to
 the `nvs` program. You can set another folder in the `[opcache]` section of `nvs.toml`. That
@@ -178,7 +180,7 @@ compiles the program at every start. After you repair the folder, run `nvs cache
 another account may have changed files in it.
 
 An edit gives a new entry, and the old entry stays in the cache. `nvs cache gc` and `nvs cache
-clear` free the disk space. `nvs cache gc` first removes the entries that no compiled program uses.
+clear` free the disk space. `nvs cache gc` first removes the entries that no program in the cache uses.
 Then it removes more entries when the cache is larger than `[opcache] file_cache_max_size`. It
 removes the least recently used entries first.
 
@@ -218,7 +220,7 @@ release could not be read, and is `null` when it was read.
 The environment variable `NVS_UPDATE_URL` replaces the GitHub address. The request has no data about
 your computer or about how you use Novis.
 
-The command also deletes the folder `telemetry` in the data folder, if it exists. Version 0.0.6
-saved counts of the commands you ran there. No later version reads these counts.
+The command also deletes the folder `telemetry` in the data folder, if it exists. In that
+folder, version 0.0.6 saved how often you ran each command. No later version reads these counts.
 
 Read more in [Reference: the nvs command](/reference/cli/), with every command and its options.

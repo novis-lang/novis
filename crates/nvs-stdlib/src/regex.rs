@@ -396,9 +396,10 @@ const REPLACE_WITH_DOC: MethodDoc = MethodDoc {
     params: &[
         ParamDoc {
             name: "subject",
-            desc: "The text to search. A `tainted` string does not compile here. Your function \
-                   would get the matched text as a normal `string`, and could use it without a \
-                   check. To search a `tainted` string, use `Core\\Regex::replace`.",
+            desc: "The text to search. A `tainted` string (text from outside the program, such as \
+                   from a request) does not compile here. Your function would get the matched text \
+                   as a normal `string`, and could use it without a check. To search a \
+                   `tainted` string, use `Core\\Regex::replace`.",
             shape: &[],
         },
         ParamDoc {
@@ -411,7 +412,8 @@ const REPLACE_WITH_DOC: MethodDoc = MethodDoc {
             name: "fn",
             desc: "A function that gets one `Core\\Regex\\Match` and returns a `string`. It is \
                    called once for each match, from left to right. The text it returns is \
-                   inserted as it is, so `$1` in it is two characters.",
+                   inserted unchanged. If it contains `$1`, the new text contains `$1` too, and \
+                   not the text of group 1.",
             shape: &[],
         },
         ParamDoc {
@@ -428,7 +430,7 @@ const REPLACE_WITH_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression. It is also thrown when the search \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 

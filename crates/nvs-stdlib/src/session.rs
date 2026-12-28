@@ -354,7 +354,8 @@ pub(crate) const NO_STORE: ErrorDoc = ErrorDoc {
            only at the first call in the request that uses the session. With the default store, \
            the cause is that the server has no data folder. With `[session] backend = \"shared\"`, \
            there are two possible causes. Either `[cache.shared] url` is not set, or the program \
-           does not have the `cache.shared` capability.",
+           does not have the `cache.shared` capability. A capability is a permission that the \
+           server configuration gives your program.",
 };
 
 /// The error every method lists for a store that does not answer.
@@ -368,8 +369,9 @@ pub(crate) const STORE_DOWN: ErrorDoc = ErrorDoc {
 const HEAD_CLOSED: ErrorDoc = ErrorDoc {
     error: "LogicError",
     desc: "The call is inside `Core\\Html::later` or `Core\\Task::runAfterResponse`. The response \
-           headers are already sent there, so the session cannot change. Most of these calls do \
-           not compile.",
+           headers are already sent there, so the session cannot change. A call written \
+           directly in the callable does not compile. If the callable uses another function that \
+           makes the call, this error is thrown.",
 };
 
 /// `Core\Session::get`'s reference card — `rule:core-api/reference-card`.
@@ -606,8 +608,9 @@ const SET_LONG_LIVED_SECRET_DOC: MethodDoc = MethodDoc {
         SECRET_KEYS,
     ],
     ret: "Nothing. The secret is saved to the store when the request ends, and it is kept for \
-          `[session] long_lived`. Anybody with the session cookie can use it, also after the \
-          browser closes. Save a secret that belongs to a login with `setShortLivedSecret()`.",
+          `[session] long_lived`. The session cookie stays in the browser after the browser \
+          closes. Anybody who has that cookie can use the secret. Save a secret that belongs \
+          to a login with `setShortLivedSecret()`.",
     errors: SECRET_ERRORS,
 };
 
@@ -631,8 +634,9 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The secret saved under `$key`, or `null`. It is `tainted`, because the setters accept \
-          a `tainted` secret. The result is `null` when nothing is saved \
+    ret: "The secret saved under `$key`, or `null`. It is `tainted`, which means that it can be \
+          text from outside your program. The reason is that the setters accept a `tainted` \
+          secret. The result is `null` when nothing is saved \
           under `$key`, when no key in `$keys` decrypts it, and when the saved bytes were \
           changed.",
     errors: &[
@@ -665,8 +669,8 @@ const OPEN_WITH_IDENTIFIER_DOC: MethodDoc = MethodDoc {
                made it up.",
         shape: &[],
     }],
-    ret: "Nothing. No cookie is read for this session. Short-lived values need only the \
-          identifier, because there is no browser that could close.",
+    ret: "Nothing. No cookie is read for this session. The identifier alone is enough to read \
+          its short-lived values. They are not deleted when a browser closes.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -3113,7 +3117,7 @@ mod tests {
 
     /// A session with the most keys the store takes can still be loaded: `HGETALL` gives a field
     /// and a value for each key and for the four fields the store keeps for itself.
-    // covers: Core\Session::open
+    // covers: Core\Session::open, Core\Session::setLongLived, Core\Session::setShortLived
     #[test]
     fn the_largest_session_fits_the_reply_that_loads_it() {
         let elements = 2 * (super::KEY_CEILING + ["m", "x", "y", "t"].len());

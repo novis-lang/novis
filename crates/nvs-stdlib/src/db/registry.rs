@@ -2101,9 +2101,10 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "timeout",
             desc: "How long opening the connection may take, including the DNS lookup and TLS. \
-                   The default is 30 seconds. If you set `timeout`, it also includes the wait \
-                   for a free connection of the pool (the connections the server keeps open). \
-                   The setting `[db.<name>.pool] acquire` always limits that wait.",
+                   The default is 30 seconds. The server keeps a pool of open connections. When \
+                   all of them are busy, the call first waits for a free one. The setting \
+                   `[db.<name>.pool] acquire` limits that wait. A `timeout` that you set includes \
+                   the wait, and the default of 30 seconds does not.",
             shape: &[],
         },
     ],
@@ -2120,12 +2121,11 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The host name does not resolve, or the connection, the TLS handshake or the \
-                   login failed. It is also thrown when too many connections are in use. \
-                   `[db.<name>.pool] max` is the limit for each CPU core. When the limit is \
-                   reached, the call waits as long as `[db.<name>.pool] acquire` allows, and \
-                   then throws. On a server, it is also thrown when the request already has too \
-                   many files, connections and pipes open. When the server sends its own error \
-                   message, the error includes it.",
+                   login failed. It is also thrown when all connections stay busy for as long as \
+                   `[db.<name>.pool] acquire` allows. `[db.<name>.pool] max` sets how many \
+                   connections each CPU core may have open. On a server, it is also thrown when \
+                   the request already has too many files, connections and pipes open. When the \
+                   server sends its own error message, the error includes it.",
         },
     ],
 };
@@ -2268,8 +2268,7 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "`db.open` does not grant the host, or the host's address is in a private range \
                    that `net.internal` does not allow. It is also thrown when `user`, `database` \
-                   or `password` has more than 16 KiB, or when `path` starts with `file:`. The \
-                   last case is a build that cannot open a connection with these settings.",
+                   or `password` has more than 16 KiB, or when `path` starts with `file:`.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -2350,23 +2349,23 @@ pub(super) const STATEMENT_COUNT_DOC: MethodDoc = MethodDoc {
 /// `Core\Db\Connection::query`'s reference card — `rule:core-api/reference-card`.
 pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
     short: "Runs one statement with its values bound, and reads every row it returns into memory. \
-            Every statement is prepared, so there is no separate prepare step. The next \
-            statement can run while you still read these rows. For a result too large to keep \
-            in memory, use `queryEach`, which reads one row at a time.",
+            Every statement is prepared, so there is no separate prepare step. All rows are in \
+            memory, so you can run another statement inside a loop over them. For a result too \
+            large to keep in memory, use `queryEach`, which reads one row at a time.",
     params: &[
         ParamDoc {
             name: "sql",
             desc: "The statement, with a `?` or a `:name` for each value. Never write a value \
-                   into the text. A `tainted` string does not compile here, and no escape \
-                   function can make one allowed.",
+                   into the text. A `tainted` string (text from outside your program) does not \
+                   compile here, and there is no escape function for it.",
             shape: &[],
         },
         ParamDoc {
             name: "params",
             desc: "The values to bind. Use list keys for `?` and string keys for `:name`, and \
-                   never both in one array. A `Core\\Db::inList` value is a list of values for \
-                   one `IN ?`, and it fills one placeholder for each of its values. Every other \
-                   value fills exactly one placeholder. A `Core\\Time\\Instant` is sent as UTC, \
+                   never both in one array. Each value belongs to one placeholder. For a list of \
+                   values, write `IN ?` and pass one `Core\\Db::inList` value. The `?` then \
+                   becomes a list, such as `(?, ?, ?)`. A `Core\\Time\\Instant` is sent as UTC, \
                    with microseconds.",
             shape: &[],
         },
@@ -2378,12 +2377,12 @@ pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "The call is wrong, not the database. The placeholders and the array use \
+            desc: "The mistake is in the call. The placeholders and the array use \
                    different styles or different counts, or a `:name` has no element. It is also \
                    thrown for an element that cannot be bound, such as an array or an object \
-                   that is not an `inList`. A statement already streaming on this connection \
-                   throws it too. A `Core\\Time\\Instant` throws it when the connection's \
-                   `time_zone` is not `UTC`.",
+                   that is not an `inList`. It is also thrown inside a `queryEach` loop on the same \
+                   connection, because that loop still reads its rows. A `Core\\Time\\Instant` \
+                   throws it when the connection's `time_zone` is not `UTC`.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -2766,22 +2765,20 @@ pub(super) const TRANSACTION_DOC: MethodDoc = MethodDoc {
 /// `Core\Db\Transaction::rollBack`'s reference card — `rule:core-api/reference-card`.
 pub(super) const ROLL_BACK_DOC: MethodDoc = MethodDoc {
     short: "Rolls back this transaction. It records `$reason` and throws `Core\\Db\\RolledBack` \
-            with it. Code after the call does not run, and the transaction cannot continue. \
-            So no other code has to check whether the transaction was given up.",
+            with it. Code after the call does not run, and the transaction cannot continue.",
     params: &[ParamDoc {
         name: "reason",
         desc: "Why the work is stopped. It becomes the `reason` property and the message of the \
-               thrown `RolledBack`, so write it for the person who reads the error. Both are a \
-               `tainted string`.",
+               thrown `RolledBack`, so write it for the person who reads the error. The type of \
+               both is `tainted string`, because the text can come from outside your program.",
         shape: &[],
     }],
     ret: "Nothing. This method always throws.",
     errors: &[
         ErrorDoc {
             error: "Core\\Db\\RolledBack",
-            desc: "Always. The `runTransaction()` call throws it even if code between here and \
-                   there catches it, because that call checks the recorded reason, not the \
-                   thrown error.",
+            desc: "Always. If code inside the transaction function catches this error, the \
+                   `runTransaction()` call still throws it again at the end.",
         },
         ErrorDoc {
             error: "LogicError",

@@ -1,18 +1,21 @@
 Reads a secret out of a cache store, and can fetch it when it is not there.
 
-`getSecret` opens the entry that `Core\Cache\Store::putSecret` sealed. Every key of `$keys` is
-tried, so an entry an older key sealed still opens after you put a new key at the front of the list.
+`Core\Cache\Store::putSecret` encrypts a secret and stores it under a name. `getSecret` reads that
+entry and decrypts it. You pass the name and a list of encryption keys, and every key in the list is
+tried. So you can add a new key at the front of the list and still read entries that an older key
+encrypted.
 
-The result is `null` when nothing opens: no entry under that name, an entry whose lifetime is over,
-or an entry none of your keys opens. Each of these is a miss and not an error, so a program that
-replaced its keys simply fetches the value again.
+The result is `null` in three cases: there is no entry with that name, its lifetime is over, or none
+of your keys can decrypt it. None of these is an error. After you replace your keys, your program
+fetches the value again.
 
 On a shared store, only the application that wrote a secret can read it. In another application the
 result is `null`, even with the same key.
 
-The `fill` option is a function that fetches the value. It runs on a miss, and only one caller in
-this process runs it while the others wait. It returns a `Core\Cache\SecretEntry`, which carries the
-secret and how long that secret stays good. The `wait` option is how long this caller waits.
+The `fill` option is a function that fetches the value when the result would be `null`. It returns a
+`Core\Cache\SecretEntry`, which has the secret and how long it is valid. If several requests need the
+value at the same time, one of them runs `fill` and the others wait for it. The `wait` option limits
+how long a request waits. After that time, the call throws a `TimeoutError`.
 
-**The examples below** show a read and a miss, then a `fill` that fetches on a miss, then an access
+**The examples below** show a read with and without an entry, then a `fill` function, then an access
 token that every request needs.

@@ -13,8 +13,9 @@ A name or an id with a line break or a NUL byte throws a `LogicError`, and so do
 is sent in that case.
 
 Inside `Core\Out::capture`, and in a script that `spawn script` started, the event is not sent to the
-client. It becomes text that your program can put in a page. So HTML characters in it are escaped:
-`<` becomes `&lt;`.
+client. The text of the event is added to the captured output, or to the output of the script. Your
+program can put that output in a page, so HTML characters in the event are escaped: `<` becomes
+`&lt;`.
 
 **The examples below** send a text, send an array as JSON under a name, and send a shop's new orders
 with ids.

@@ -678,9 +678,10 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "key",
-            desc: "The shared secret that was given to `sign`, or the issuer's secret. This \
-                   method always uses the algorithm `HS256`. A token whose `alg` is anything \
-                   else throws an error.",
+            desc: "The secret key that signed the token. It is the key you gave to `sign`, or the \
+                   key you share with the program that made the token. This method always uses \
+                   the algorithm `HS256`. A token whose header names another algorithm throws an \
+                   error.",
             shape: &[],
         },
     ],

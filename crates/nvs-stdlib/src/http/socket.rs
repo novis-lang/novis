@@ -411,12 +411,13 @@ const CLOSE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Http\Socket::protocol`'s reference card — `rule:core-api/reference-card`.
 const PROTOCOL_DOC: MethodDoc = MethodDoc {
-    short: "Returns the subprotocol that the opening handshake chose, from the ones in \
-            `protocols`.",
+    short: "Returns the subprotocol (the name of a message format) that the server chose when \
+            the socket was opened. The server chooses from the names in the `protocols` option \
+            of `Core\\Http\\Client::openSocket`.",
     params: &[],
-    ret: "The name the peer chose, as a `tainted string`. It is `null` if the call offered no \
-          protocol or the peer chose none. If the peer chooses a name that was not offered, the \
-          handshake fails and no socket is returned.",
+    ret: "The name the server chose, as a `tainted string`. It is `null` if the call offered no \
+          names or the server chose none. If the server chooses a name that was not offered, \
+          `openSocket` throws an error and returns no socket.",
     errors: &[],
 };
 

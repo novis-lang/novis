@@ -1,10 +1,10 @@
 `T` can be an interface or a class. When `T` is a class that is not `abstract`, `T` itself is in the
 list. A class that implements an interface which extends `T` is in the list too. The test for each
-class is the same as `$object is T`. Without `T`, the list has every class, and each row's `T` is
-`object`.
+class is the same as `$object is T`. `classes()` with no type in angle brackets
+returns every class, and `create()` then returns an `object`.
 
-`T` must be an interface or a class that your program declares. An enum, a shape, a scalar, `mixed`
-and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
+`T` must be an interface or a class that your program declares. An enum, an object type
+such as `{ name: string }`, a simple type such as `int`, `mixed` and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
 too. A name that nothing declares is `E0303`.
 
 The filters are:

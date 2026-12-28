@@ -5,7 +5,7 @@ Use it for work the visitor does not need to see: a receipt email, a webhook, an
 only adds the callable to a list. The callables run when the request is finished, one at a time, in
 the order you added them. In a command-line program, they run when the script ends.
 
-The callables cannot change the response, so their `echo` output goes somewhere else. Under
+The callables cannot change the response, so their `echo` output is not part of it. Under
 `nvs run`, it prints after the script's own output. On a server and in `Core\Test::request`, all
 output of one callable goes to the log as one record. The record's `output` field has at most
 64 KiB of the output. Its `output_bytes` field is the length of the whole output.

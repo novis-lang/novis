@@ -43,9 +43,9 @@ days. A browser with this cookie is signed in: it opens the viewer of every `nvs
 run on this computer. So you run `nvs debug open` once in each browser, and again after 400 days.
 
 On Linux, other user accounts can see the link that a browser is started with. So `nvs debug open`
-gives your browser a code in place of the token. The code works once, within one minute. When
-`[debug] url` is set or `nvs debug` runs in a container, no browser starts on Linux. The command
-prints the link, and you open it yourself.
+gives your browser a code in place of the token. The code works once, within one minute. In two
+cases, the command starts no browser on Linux: `[debug] url` is set, or `nvs debug` runs in a
+container. The command then prints the link, and you open it yourself.
 
 When `nvs debug` listens on `127.0.0.1`, it prints the address of the viewer. This address does not
 contain the token. Open it in a signed-in browser, or run `nvs debug open`.
@@ -78,8 +78,9 @@ With `--json`, it prints one JSON object with four fields:
 The default address is `127.0.0.1:8137`. `[debug] listen` or the `--listen` option sets another
 address.
 
-A production server never starts `nvs debug`. On a production host, you run `nvs debug` yourself.
-Then it shows the requests that the production server recorded.
+A production server starts `nvs debug` only when `nvs.toml` has the block `[debug.remote]`, which
+[Debug a server](#debug-a-server) describes. Without that block, you run `nvs debug` yourself on the
+production host. Then it shows the requests that the production server recorded.
 
 A production server records less, because a request can contain a customer's data:
 
@@ -89,6 +90,9 @@ A production server records less, because a request can contain a customer's dat
 - For a dump, it records the file and line, and the type and size of each value. It does not record
   the value. The viewer shows **Not recorded in production mode.** To see a value in production,
   write it with `Core\Log`.
+
+To record headers, bodies and dumped values for a short time, start a
+[capture](#record-requests-for-a-short-time).
 
 ## The viewer's window
 
@@ -102,8 +106,9 @@ The **Stream** page lists every record of every kind in one list, newest first. 
 the file and line of the dump. Click the row to see the whole value below the list.
 
 The bar at the top has the search box, the live state and the theme button. The live state shows
-the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when `nvs debug` runs
-without a server. The theme button changes between the system's theme, dark and light.
+the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when no
+`nvs serve` started it, for example when you started `nvs debug` yourself. A server that runs at that
+time still records its requests. The theme button changes between the system's theme, dark and light.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a list of every page and action. Type a few letters to
 find one. Press `?` to see every key.
@@ -141,7 +146,7 @@ with one cause.
 | CSRF check | a form was sent without a valid CSRF token. This token is a secret value that shows the form came from your own site |
 | CORS origin | a script on another website tried to call your server, and your CORS settings do not allow that website |
 | body too large | the request body was larger than its limit |
-| no mount | no app answers this path |
+| no mount | no `[[server.mount]]` block in `nvs.toml` sets a program for this path |
 | unknown host | the `Host` header names a host that the server does not serve |
 | server busy | the server had too many requests or connections open |
 | unknown method | the method is not one of the eight HTTP methods |
@@ -162,8 +167,8 @@ events. Press `Enter` to open the request.
 
 When you open a request, you see its method, path, status, duration and route. You also see its
 trace id and span id. Novis gives each request a trace id. If the caller sends one in the header
-`traceparent`, Novis uses that one, so several requests can have the same trace id. The span id is
-different for each request.
+`traceparent`, Novis uses that one, so several requests can have the same trace id. The span id
+identifies this one request, so it is different for each request.
 
 You also see the handler: the method in your code that
 the route called. Boxes show the duration and the number of queries, dumps and log lines. Below
@@ -201,7 +206,8 @@ Each event on the timeline shows its result after its name:
 - Sent mail shows the number of recipients. The timeline shows no address and no text.
 - A job pushed to the queue shows its script, its queue and its delay.
 - A call to LDAP, IMAP, a file transfer server or Redis shows the server it reached.
-- A database transaction and a schema apply show the `[db.<name>]` block they used.
+- A database transaction shows the `[db.<name>]` block it used. So does a schema change, which is a call
+  to a method such as `Core\Db\Schema::applySafe`.
 - A call that failed shows the class of the error it threw.
 - A **fault** is an error inside Novis (a panic), a limit that stopped the request, or a TLS
   connection that failed. The limits are `[limits] memory`, `cpu_time`, `wall_time` and `max_output`.
@@ -270,7 +276,7 @@ and each one shows only when the run has something for it:
 
 `nvs debug` deletes old records after some time, or when its database is too large. So a run that
 takes a long time can lose the records of its start, and its newer records stay. The page of the run
-then shows a time. The records before that time were deleted.
+then shows the time up to which its records were deleted.
 
 <Shot src="tools/debug-viewer/run.shot" alt="The page of the failed job send-receipts at its Exception tab. The RuntimeError says The mail server did not answer, and the stack lists three functions with their file and line." />
 
@@ -343,14 +349,14 @@ the message and a link to the request or run. You can show one cause only, such 
 The **Logs** page lists the log lines, newest first. Filter them by level, by route and by
 request. The **Server** filter shows the lines that the server wrote about itself. These are, for
 example, its start, a reload, a compile error, a scheduled job that did not start, or a sign-in to
-the viewer. Each such line names the part of the server that wrote it. You do not need
-`nvs debug --tail` to see these lines.
+the viewer. Each such line names the part of the server that wrote it. You see these
+lines without the option `--tail` of `nvs debug`, which reads a log file.
 
 ## Outbound
 
 The **Outbound** page lists the calls that your code made to other servers. It has one row for each
 kind of call and each server it reached. The kinds are HTTP, mail, the cache, the queue, LDAP,
-IMAP, file transfer, Redis, database transactions and schema applies. The server is a host and
+IMAP, file transfer, Redis, database transactions and schema changes. The server is a host and
 port, or the name of a block in `nvs.toml`, such as `[mail.<name>]`.
 
 Each row shows the number of calls, the failed calls, the total and the longest time, and the
@@ -379,7 +385,8 @@ its next run, and how its last run ended: **Ran**, **Failed** or **Did not start
 not start or failed, the row shows the message. The server does not schedule a job that has an
 error in its block, and the row shows that error.
 
-The second table lists each queue with its pending, due, failed and dead-letter jobs. A dead-letter
+The second table lists each queue with its pending, due, failed and dead-letter jobs. A pending job
+waits to run. A due job is a pending job whose start time has come. A dead-letter
 job failed too many times, and the queue does not run it again. Below a queue with dead-letter
 jobs, the page lists the newest 20, each with the first line of its error. The server updates
 these counts at most once a minute.
@@ -528,8 +535,8 @@ stream {
 }
 ```
 
-In this example, your application's TLS server listens on port `8443`. The debug service listens
-on port `7443`.
+In this example, your application's TLS server listens on port `8443`. The `nvs debug`
+on the server listens on port `7443`.
 
 Some load balancers decrypt every connection. A debug connection does not work with such a load
 balancer. The key check needs one encrypted connection from your computer to the server. In that
@@ -563,7 +570,8 @@ dumps and queries. The server's `[debug.remote] allow` lists the ones that are a
 `allow = ["requests", "queries"]`. `max_window` is the longest time that a capture may run. The
 capture ends on its own at the time you chose.
 
-The credentials in headers and bodies are replaced with `[redacted]`. While a capture runs, every
+Passwords and tokens in headers and in JSON and form bodies are replaced with `[redacted]`, as
+[A request's page](#a-requests-page) describes. Any other body is saved as it was sent. While a capture runs, every
 developer connected to that server sees a banner. It shows who started the capture, and when it ends.
 
 A named point is a call to `Core\Debug::recordIfArmed` in your code:
@@ -598,8 +606,9 @@ the container. Then `nvs debug` in the container and `nvs debug list` on your co
 `nvs debug list` on your computer lists the `nvs debug` in the container.
 
 `nvs debug list` sends the token to an `https` address only when the certificate is valid. Your
-computer must trust the certificate, or `[debug] tls_cert_file` must name it in the project folder.
-Otherwise `nvs debug list` prints the address as not tested. The VS Code extension then opens this
+computer must trust the certificate. If it does not, set `[debug] tls_cert_file` in the project's
+`nvs.toml` to the path of the certificate file. Without one of these,
+`nvs debug list` prints the address as not tested. The VS Code extension then opens this
 address in your browser, where you can accept the certificate.
 
 The **Sign-ins** list shows the newest 50 sign-ins to the viewer. A sign-in is each time a browser

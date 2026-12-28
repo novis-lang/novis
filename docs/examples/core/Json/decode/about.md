@@ -1,7 +1,7 @@
 Reads a JSON text and returns the value it contains.
 
 A JSON object becomes an array with string keys, and a JSON array becomes a list. A JSON number
-becomes an `int`, or a `float` when it has a fraction or an exponent. JSON text becomes a `string`.
+becomes an `int`, or a `float` when it has a fraction or an exponent. A JSON string becomes a `string`.
 `true` and `false` become a `bool`, and `null` becomes `null`. The result has the type `mixed`, so you convert each
 part with `as` before you use it, for example `$person["name"] as string`.
 
@@ -11,7 +11,7 @@ option limits how deep the document may be nested. The default is 512 levels, an
 throws a `ParseError`. `decode` never returns `null` to report an error.
 
 **Good to know:** when you know the structure of the document in advance, `Core\Json::decodeAs`
-reads it straight into a class or a shape.
+reads it straight into a class or an object type such as `{name: string}`.
 
 **The examples below** read the fields of one object, show three texts that throw a `ParseError`,
 and add up the total of a shopping cart.

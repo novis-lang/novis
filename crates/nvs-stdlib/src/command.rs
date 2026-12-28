@@ -191,8 +191,8 @@ const HELP_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Command::run`'s reference card — `rule:core-api/reference-card`.
 const RUN_DOC: MethodDoc = MethodDoc {
-    short: "Reads the command line of this process and finds the `#[Command]` method that its \
-            first word names. It calls that method and returns the exit status for the process. \
+    short: "Reads the command line of this process and finds the `#[Core\\Command]` method that \
+            its first word names. It calls that method and returns the exit status for the process. \
             When an option is written twice, the last value is used. A parameter for text must be \
             a `tainted string`, or an `array<tainted string>` for the remaining words. A plain \
             `string` does not compile.",
@@ -202,9 +202,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
           standard error, and the status is `2`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The method of the command is not a method of this program. It is also thrown when \
-               a parameter has a type that a command-line argument cannot be converted to yet. \
-               Both are mistakes in the program.",
+        desc: "The program does not contain the method of the command. Nothing the user types can \
+               cause this error.",
     }],
 };
 

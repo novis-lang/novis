@@ -11,13 +11,14 @@ do not make the program slower.
 The keys of an array can come from outside too. `array<tainted string, int>` is an array of numbers
 with such keys, and a loop over it gives each key as a `tainted string`.
 
-A tainted string cannot be a regular expression, a format template or a plain `string`. The error
+You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
+`string` variable. The error
 names the method that makes the value safe there, such as `Core\IO::within` for a path. You cannot use a
 secret value in `echo`, an error message, a debug dump or `Core\Json::encode`. Such code does not
 compile.
 
-`secret` can also go before `mixed`. `Core\Secret::reveal($value, "reason")` is the only method that
-gives a plain value from a secret one.
+`secret` can also go before `mixed`. To get a plain string from a secret one, call
+`Core\Secret::reveal($value, "reason")`. For `bytes`, call `Core\Secret::revealBytes`.
 
 Examples 04 to 07 show each kind of mistake, and none of them compiles. Example 09 shows an array
 with keys from outside.

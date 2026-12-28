@@ -1,11 +1,15 @@
-The two methods are `public static function parse(tainted string $s): static` and
+The interface `Parses` has two methods: `public static function parse(tainted string $s): static` and
 `public function format(): tainted string`. `tainted` text comes from outside your program, such as
 a web request or a command line.
 
-Novis needs this interface wherever it builds an object of your class from text that came from
-outside. This happens for a route capture, a `#[Core\Query]` parameter, a command argument and a
-command option. If the parameter's class does not implement `Parses`, the program does not compile.
-The error says so.
+Your class must implement `Parses` when Novis builds an object of it from such text. This happens for
+these parameters:
+
+- a route capture, which is a part of the path such as `{id}` in `/users/{id}`,
+- a `#[Core\Query]` parameter, which is a value from the query string,
+- an argument or an option of a command.
+
+If the parameter's class does not implement `Parses`, the program does not compile. The error says so.
 
 In a route, `parse` runs before `Core\Router\Gate::allows`. So `allows` can check the object with
 `$route->parameter('name')`, and this works the same for a path capture and a query value. If

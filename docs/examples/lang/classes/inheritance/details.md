@@ -10,10 +10,11 @@ subclass with no constructor uses the parent's constructor.
 
 A subclass can use the parent's `public` and `protected` methods and properties. A `private` one
 is the error `E0471` in the subclass. `parent::` in a class with no parent is `E0303`.
-`parent::f()` runs the nearest version above the class. When the parent does not declare `f`, it
-calls the grandparent's method.
-When a call leaves out an argument, the type of the variable sets which default value is used. For
-example, `B` extends `A`. `A` has `f(int $x = 1)`, and `B` replaces it with `f(int $x = 2)`. A call
+`parent::f()` runs the parent's method `f`. When the parent does not declare `f`, the grandparent's
+method runs.
+
+When a call leaves out an argument, the default value comes from the type of the variable before `->`.
+For example, `B` extends `A`. `A` has `f(int $x = 1)`, and `B` replaces it with `f(int $x = 2)`. A call
 `$a->f()` on a variable of type `A` uses `1`, even when the object in it is a `B`.
 
 A method that replaces a parent's method must have the same type for each `inout` parameter. A wider
@@ -21,14 +22,15 @@ type is the error `E0404`, because the method can assign a new value to the vari
 
 A class that does not write every `abstract` method of its parent is the error `E0449`. An
 `abstract` class that extends another one does not need to write them. `new` on an `abstract` class
-or on an interface is the error `E0785`. `new static()` inside an `abstract` class compiles, because
-it makes an object of the class the call names. `Dog::make()` makes a `Dog`. The same call on the
-`abstract` class itself, such as `Animal::make()`, throws a `LogicError`. A method without a body in a class that is
+or on an interface is the error `E0785`. `new static()` inside an `abstract` class compiles. For
+example, the static method `make` of `Animal` contains `new static()`. Then `Dog::make()` makes a
+`Dog`. `Animal::make()` throws a `LogicError`, because `Animal` is `abstract`. A method without a body in a class that is
 not `abstract` is the error `E0786`, and so is an `abstract` method there. A method cannot be both
 `abstract` and `final`: that is the error `E0106`.
 
-An `abstract static` method has no body, so a call to it must reach a subclass. `self::title()` and
-`static::title()` in a static method call the class the method was called on. `Page::title()` on the
+An `abstract static` method has no body, so a call to it must reach a subclass. In a static
+method, `self::title()` and `static::title()` both run the `title` of the class that the method was
+called on. `Page::title()` on the
 `abstract` class is the error `E0835`. Inside an anonymous function, `self` is always the class that
 contains the function. So `self::title()` there is `E0835` too, when that class has no body for `title`.
 

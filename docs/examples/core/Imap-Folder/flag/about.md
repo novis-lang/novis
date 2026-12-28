@@ -10,6 +10,6 @@ A keyword has at least one character and at most 255 bytes. It has only ASCII ch
 have a space, a control character or any of the characters `(){%*"\]`. A keyword that breaks one of
 these rules throws a `RuntimeError`.
 
-**Good to know:** `\Deleted` is not allowed, and `flag` throws a `RuntimeError` for it. To delete
-a message, call `delete`. `delete` deletes only the message you name. Any other flag that starts with
-`\` also throws a `RuntimeError`.
+**Good to know:** only the four standard flags may start with `\`. Any other flag that starts with
+`\`, such as `\Deleted`, throws a `RuntimeError`. To delete a message, call `delete`. It deletes only
+the message you name.

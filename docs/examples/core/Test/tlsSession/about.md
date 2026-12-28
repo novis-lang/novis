@@ -34,5 +34,5 @@ exception: a request that a test sends with `Core\Test::request` may call it.
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
 the `[grants]` block of `nvs.toml`. That line says what the package may do.
 
-**The examples below** show the default session, and a fake reply that reports a session. The last
+**The examples below** show the default session, and a fake HTTP reply from `Core\Test::answerHttp` that has a session. The last
 one tests a client that accepts only TLS 1.3.

@@ -7,7 +7,7 @@ With `workers = 0`, this server adds jobs to the queue and runs none. Another se
 queue runs them. This way a web server can give its slow work to other machines. To turn the queue
 off, leave out the `[queue]` block.
 
-`nvs serve` spreads the queue workers over its CPU cores in turn. `nvs run` runs all of them on
+`nvs serve` spreads the queue workers evenly over its CPU cores. `nvs run` runs all of them on
 one core.
 
 A worker with no job checks the queue once every second. A job that this server adds starts at
@@ -17,7 +17,7 @@ If the database is not available, each worker tries a new connection every five 
 with the waiting jobs when the database is back.
 
 A program cannot change this setting. The server applies a new value while it runs, and starts or
-stops workers. A worker that stops first puts its current job back in the queue.
+stops workers. Before a worker stops, it puts its current job back in the queue.
 
 The example prints how many workers this server runs. Then it tries to change the count, and
 `Core\Config::set` returns `false`.

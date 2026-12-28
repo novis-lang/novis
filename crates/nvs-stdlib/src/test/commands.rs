@@ -95,9 +95,9 @@ pub(crate) const ANSWER_PROCESS: &[CoreOption] = &[
 
 /// `Core\Test::answerProcess`' reference card — `rule:core-api/reference-card`.
 pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
-    short: "Sets a fake result for one program. After the first call, `Core\\Process::run` and \
-            `Core\\Process::spawn` start no program in this test. They return the result you gave \
-            for the path. A path with no result throws a `LogicError`.",
+    short: "Sets a fake result for one program. After the first call to `answerProcess`, \
+            `Core\\Process::run` and `Core\\Process::spawn` start no program in this test. They \
+            return the result you gave for the path. A path with no result throws a `LogicError`.",
     params: &[
         ParamDoc {
             name: "path",
@@ -109,17 +109,17 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "stdout",
-            desc: "What the command writes to its standard output. The default is empty.",
+            desc: "What the fake program writes to its standard output. The default is empty.",
             shape: &[],
         },
         ParamDoc {
             name: "stderr",
-            desc: "What the command writes to its standard error. The default is empty.",
+            desc: "What the fake program writes to its standard error. The default is empty.",
             shape: &[],
         },
         ParamDoc {
             name: "exitCode",
-            desc: "The exit code the command returns. The default is `0`.",
+            desc: "The exit code of the fake program. The default is `0`.",
             shape: &[],
         },
     ],
@@ -130,18 +130,19 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
                package calls it outside `nvs test`, and when the call runs in a server. A server \
                call is one in a request, a connection, a scheduled task or a queued job. There is \
                one exception for server code: a request that a test sends with \
-               `Core\\Test::request` may call it.",
+               `Core\\Test::request` may call it. A package here is code that has its own line in \
+               the `[grants]` block of `nvs.toml`.",
     }],
 };
 
 /// `Core\Test::sentCli`' reference card — `rule:core-api/reference-card`.
 pub(crate) const SENT_CLI_DOC: MethodDoc = MethodDoc {
     short: "Returns every command the program ran after the first `Core\\Test::answerProcess` \
-            call. A command that has no fake result throws a `LogicError`, and it is in the list \
-            too.",
+            call. `answerProcess` sets a fake result for a command. Running a command with no \
+            fake result throws a `LogicError`, but that command is in the list too.",
     params: &[],
     ret: "One `Core\\Test\\SentCommand` for each command, in the order the program ran them. The \
-          list is empty when the program ran nothing.",
+          list is empty when the program ran nothing after that call.",
     errors: &[super::PACKAGE_CALL],
 };
 

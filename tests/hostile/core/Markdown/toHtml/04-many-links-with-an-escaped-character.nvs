@@ -1,5 +1,5 @@
 <?nvs
-// Attack: a paragraph with no spaces has many web addresses, and each one has an escaped character.
+// Attack: a paragraph with no spaces has many web addresses, with an escaped character in or after each one.
 // A text that is twice as long should take about twice as long to convert. So this should finish quickly.
 
 // 1. The escaped character is inside the name of the host, so no address is a link.

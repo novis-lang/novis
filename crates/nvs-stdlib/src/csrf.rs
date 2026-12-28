@@ -203,9 +203,10 @@ const TOKEN_DOC: MethodDoc = MethodDoc {
     short: "Returns a token that protects a form against CSRF (cross-site request forgery: \
             another site sends a form in the visitor's name). Put it in a form field named \
             `_csrf`, in the `x-csrf-token` header or in a `_csrf` query parameter. The server \
-            checks it on the next request, and a request without a valid token gets the status \
-            `403`. For a new visitor, the response sends a session cookie with the token. The \
-            server saves session data only when your program writes a value.",
+            checks it when a `#[Route]` matches a `POST`, `PUT`, `PATCH` or `DELETE` request. \
+            Without a valid token, the response has the status `403`. A new visitor also gets a \
+            session cookie, and the token is valid only together with that cookie. This method \
+            saves nothing on the server.",
     params: &[],
     ret: "The token. Every call returns a different string, and each one is valid for the \
           whole session. It uses only `A-Za-z0-9-_`, so you can put it in a form field, a \
@@ -267,9 +268,10 @@ const ISSUE_DOC: MethodDoc = MethodDoc {
 /// `Core\Csrf::verify`'s reference card — `rule:core-api/reference-card`.
 const VERIFY_DOC: MethodDoc = MethodDoc {
     short: "Checks a token that protects a form against CSRF (cross-site request forgery: \
-            another site sends a form in the visitor's name). The token must come from `issue`, \
-            with the same `$session` and `$key`. This is the only way to check a token. No \
-            method returns the expected token, so you cannot compare tokens with `==`.",
+            another site sends a form in the visitor's name). Use it for a token that you made \
+            with `Core\\Csrf::issue`, and pass the same `$session` and `$key`. The server checks a \
+            token from `Core\\Csrf::token` itself. You cannot compare two tokens with `==`, \
+            because each token is a different string.",
     params: &[
         ParamDoc {
             name: "token",

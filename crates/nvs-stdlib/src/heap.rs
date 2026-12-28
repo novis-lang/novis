@@ -219,8 +219,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
 /// `Core\Heap::peek`'s reference card — `rule:core-api/reference-card`.
 const PEEK_DOC: MethodDoc = MethodDoc {
     short: "Returns the element that `pop` would return, which is the smallest in the heap's \
-            order. The element stays in the heap. A revoked object leaves the heap and is never \
-            returned.",
+            order. The element stays in the heap. An object leaves the heap when your program \
+            calls its `revoke()` method, so `peek` never returns it.",
     params: &[],
     ret: "The first element. The heap does not change.",
     errors: &[ErrorDoc {
@@ -231,20 +231,22 @@ const PEEK_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Heap::pop`'s reference card — `rule:core-api/reference-card`.
 const POP_DOC: MethodDoc = MethodDoc {
-    short: "Removes the smallest element in the heap's order and returns it, in O(log n). A \
-            revoked object leaves the heap and is never returned.",
+    short: "Removes the smallest element in the heap's order and returns it, in O(log n). An \
+            object leaves the heap when your program calls its `revoke()` method, so `pop` never \
+            returns it.",
     params: &[],
     ret: "The smallest element. If the comparator throws an error, `pop` throws the same error.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "`pop` compares the elements that stay, to find the new smallest one. Two of \
-                   them are objects of different classes, and the heap has no comparator.",
+            desc: "The heap has no comparator, and two of the other elements are objects of \
+                   different classes. `pop` compares the other elements to find the next smallest \
+                   one.",
         },
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The heap is empty. The error is also thrown when two elements that stay cannot \
-                   be compared, or when the comparator returns `NaN`.",
+            desc: "The heap is empty. The error is also thrown when two of the other elements have \
+                   no order for another reason, or when the comparator returns `NaN`.",
         },
     ],
 };

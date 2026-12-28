@@ -537,7 +537,9 @@ const ROWS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "The source calls `advance()` on the result that it feeds.",
+            desc: "`$source` is a loop of your program that gives `bytes` pieces, and it calls \
+                   `advance()` on the result of `rows`. `advance()` reads the next record, and \
+                   that needs the next piece of the same loop.",
         },
         ErrorDoc {
             error: "ParseError",

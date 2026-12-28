@@ -21,7 +21,8 @@ foreach ($stock as string $name) {
     echo $name, ' ', $stock->get($name), "\n";
 }
 
-// `as Iterable<mixed>` converts an `object` to a type that a loop can use.
+// A variable of the type `object` can contain any object, so `foreach` does not accept it.
+// `as Iterable<mixed>` converts it to a type that `foreach` accepts.
 object $anything = $tags;
 var $items = $anything as Iterable<mixed>;
 foreach ($items as mixed $item) {

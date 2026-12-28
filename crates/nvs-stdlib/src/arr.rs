@@ -1596,8 +1596,8 @@ const COLUMN_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "column",
-            desc: "The key of the cell to take; `0` and `\"0\"` name one cell, as `$row[0]` \
-                   and `$row[\"0\"]` do.",
+            desc: "The key of the cell to take. `0` and `\"0\"` are the same key, as in `$row[0]` \
+                   and `$row[\"0\"]`.",
             shape: &[],
         },
         ParamDoc {
