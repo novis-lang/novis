@@ -671,6 +671,28 @@ pub(super) fn settings_text<'a>(args: &'a [Value], at: usize, key: &str) -> Resu
     })
 }
 
+/// The most bytes of a `user`, a `database` or a `password` in a settings object. A login token
+/// of a cloud provider is the longest one in practice.
+const CREDENTIAL_BYTES: usize = 16 << 10;
+
+/// [`settings_text`] for a `user`, a `database` or a `password`, with at most
+/// [`CREDENTIAL_BYTES`]. The block, the target and each driver's login packet copy the text, and
+/// none of them asks the memory limit.
+///
+/// # Errors
+///
+/// [`settings_text`]'s, and a thrown `RuntimeError` for a longer text, which it does not quote.
+fn credential<'a>(args: &'a [Value], at: usize, key: &str) -> Result<&'a str, Fault> {
+    let text = settings_text(args, at, key)?;
+    if text.len() > CREDENTIAL_BYTES {
+        return Err(Fault::thrown(format!(
+            "{OPEN}: the `{key}` has {} bytes, and it may have at most {CREDENTIAL_BYTES}",
+            text.len()
+        )));
+    }
+    Ok(text)
+}
+
 /// The memo key one settings object opens under — `rule:core-classes/db-connection-is-named`'s "a hash of
 /// every settings field", where `connect`'s key is the name an operator wrote.
 ///
@@ -835,9 +857,9 @@ nvs_runtime::nvs_helper! {
         }
 
         let host = settings_text(args, HOST_ARG, "host")?;
-        let user = settings_text(args, USER_ARG, "user")?;
-        let database = settings_text(args, DATABASE_ARG, "database")?;
-        let password = settings_text(args, PASSWORD_ARG, "password")?;
+        let user = credential(args, USER_ARG, "user")?;
+        let database = credential(args, DATABASE_ARG, "database")?;
+        let password = credential(args, PASSWORD_ARG, "password")?;
         let port = settings_uint(&args[PORT_ARG], "port")?;
         let statement_cache = settings_uint(&args[STATEMENT_CACHE_ARG], "statementCache")?;
         let shared = args[OPEN_SHARED_ARG].as_bool().ok_or_else(|| {
@@ -1530,6 +1552,65 @@ mod tests {
             &args,
         );
         assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
+    /// `rule:core-classes/db-connection-is-named`: a `user`, a `database` and a `password` of a
+    /// settings object are refused by their length before the block, the target and the wire's
+    /// packet copy them.
+    // covers: Core\Db::open
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_credential_of_any_length_stops_at_the_memory_limit() {
+        // Each connection is closed at once, so a handshake fails with no wait.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let port = listener
+            .local_addr()
+            .expect("a bound listener has an address")
+            .port();
+        std::thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                drop(stream);
+            }
+        });
+        let config = crate::tests::granting(
+            "[capabilities.db]\nopen = [\"127.0.0.1\"]\n\
+             [capabilities.net]\ninternal = [\"127.0.0.0/8\"]\n",
+        );
+        let host = OwnedValue::text("127.0.0.1");
+        let short = OwnedValue::text("shop");
+        let long = OwnedValue::text(&"a".repeat(3 << 20));
+        for (at, key) in [
+            (USER_ARG, "user"),
+            (DATABASE_ARG, "database"),
+            (PASSWORD_ARG, "password"),
+        ] {
+            let mut args = [Value::null(); 17];
+            args[1 + DRIVER_ARG] = driver_value(nvs_db::Driver::Postgres);
+            args[1 + HOST_ARG] = host.get();
+            args[1 + PORT_ARG] = Value::uint(u64::from(port));
+            for field in [USER_ARG, DATABASE_ARG, PASSWORD_ARG] {
+                args[1 + field] = short.get();
+            }
+            args[1 + at] = long.get();
+            args[1 + OPEN_SHARED_ARG] = Value::bool(true);
+
+            let past = crate::tests::limit::most_past_the_limit_under(
+                &config,
+                nvs_core_db_open::HELPER,
+                &args,
+            );
+            assert!(past < 64 << 10, "`{key}`: {past} bytes past the limit");
+
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(std::sync::Arc::clone(&config));
+            nvs_runtime::call(nvs_core_db_open::HELPER, &mut ctx, &args)
+                .expect_err("no credential is this long");
+            let refused = ctx.take_pending().unwrap_or_default().into_owned();
+            assert!(
+                refused.contains(&format!("`{key}` has 3145728 bytes")),
+                "{refused:.200}"
+            );
+        }
     }
 
     /// `rule:security/db-pool-reset-is-a-boundary`'s key for `open` is the memo key of

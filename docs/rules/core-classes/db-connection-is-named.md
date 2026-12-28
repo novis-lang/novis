@@ -22,6 +22,10 @@ its core's pool (`rule:security/db-pool-reset-is-a-boundary`).
 a `path` and has no `host`, so a `host` on a SQLite settings object is a compile error rather than a
 silently ignored field.
 
+The `user`, the `database` and the `password` of `Db\Settings` have at most 16 KiB each
+(`CREDENTIAL_BYTES`, `crates/nvs-stdlib/src/db/open.rs`). A longer one throws before the name is looked
+up, because the target and the login packet of each driver copy the text with no ask of the memory limit.
+
 A connection is released by the runtime at request teardown — the job a destructor would have done,
 done by the arena instead. `close()` releases one early, and the name is then free for the next
 `connect`.

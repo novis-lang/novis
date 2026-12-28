@@ -14715,6 +14715,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/open.rs",
+      "path": "a user, a database or a password longer than a bound is refused before the target or the login packet copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/open.rs::a_credential_of_any_length_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/open.rs",
       "path": "connections of a block with no pool, which no `max` bounds, stop at the request's share of the process's descriptors",
       "state": "guarded",
       "guards": [
