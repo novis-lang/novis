@@ -3,6 +3,13 @@
     {
       "kind": "fixed",
       "features": [
+        "Novis\\Spreadsheet\\Reader::rows"
+      ],
+      "text": "The option `text` of `Novis\\Spreadsheet\\Reader::rows` can now read a cell whose format has a very long part, such as `[h]` with 70,000 letters. Before, reading that cell failed."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Core\\Str::format"
       ],
       "text": "A precision above 65,535, such as `%.70000f`, now writes that many digits. Before, it ended the request with a `FATAL`."

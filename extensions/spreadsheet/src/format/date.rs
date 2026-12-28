@@ -56,7 +56,13 @@ pub(crate) fn minutes(tokens: &[Token], at: usize) -> bool {
     before == Some('h') || after == Some('s')
 }
 
+/// The most digits a part is padded to. No serial has more than 18 of its own.
+const WIDEST: usize = 255;
+
+/// `value` with zeros in front up to `width` digits, and to at most [`WIDEST`]. The code of a file
+/// gives the width of an elapsed part, and Rust's formatter panics for one past `u16::MAX`.
 fn padded(value: i64, width: usize) -> String {
+    let width = width.min(WIDEST);
     format!("{value:0width$}")
 }
 

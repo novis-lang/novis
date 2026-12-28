@@ -293,6 +293,15 @@ fn a_fraction_code_with_a_zero_denominator_renders_without_a_panic() {
     assert_eq!(render("# ?/0", 1.5), "1 1/2");
 }
 
+/// Rust's formatter panics for a width past 65,535, and the code of a file may ask for more.
+#[test]
+fn an_elapsed_part_of_any_length_shows_at_most_255_digits() {
+    let hours = |letters: usize| render(&format!("[{}]", "h".repeat(letters)), 1.5);
+    assert_eq!(hours(4), "0036");
+    assert_eq!(hours(255), format!("{}36", "0".repeat(253)));
+    assert_eq!(hours(70_000), hours(255));
+}
+
 #[test]
 fn a_system_long_date_code_renders_as_a_long_date() {
     // `[$-F800]` names no locale, so the names come from the read's locale.
