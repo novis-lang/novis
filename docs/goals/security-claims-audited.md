@@ -2229,17 +2229,23 @@ Two older fixes, moved here from the handoff:
   - Left so: `form_pairs` (`uri.rs`) copies each name of a client's form with no ask, and `secret_form_spans` (`json.rs`) keeps a list. By reading, both run only while the debug viewer records the request.
   - Not run: the other tests of `uri.rs` and `markdown/`, except four of `uri.rs` that are about recomposing and resolving, and the attacks, the examples and the conformance cases of both classes. None is known to be red.
 
+- **An earlier session fixed two holes, each a copy with no ask of the memory limit.** Both new tests were red first and are green, and clippy is green.
+  - `Core\Xml\Writer` (a212d5ec8c): `endElement` and the error of `endDocument` copied the name of the open element. It passed the limit by about 656 KB. `with_innermost` (`crates/nvs-stdlib/src/xml.rs`) lends the name now.
+  - A date, time or datetime column of SQLite (836290e34b): `jiff` copies the text after a valid date into its error. A cell of 4 MiB passed a limit of 1 MiB by 3 MiB. `read_within_the_limit` (`crates/nvs-stdlib/src/time.rs`) asks first, for all four readers. The test calls the four functions and no database.
+  - 836290e34b has its register row out of order, so `bun nv security-claims --check` is red on that commit alone. 3eaa914fbb put the row in order, and the check is green.
+  - Not run: the other tests of `xml.rs` and `time.rs`, the tests of `db/`, and the attacks, the examples and the conformance cases of these classes. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed two holes, each a copy with no ask of the memory limit.** Both new tests were red first and are green, and clippy is green.
-  - `Core\Xml\Writer` (a212d5ec8c): `endElement` and the error of `endDocument` copied the name of the open element. It passed the limit by about 656 KB. `with_innermost` (`crates/nvs-stdlib/src/xml.rs`) lends the name now.
-  - A date, time or datetime column of SQLite (836290e34b): `jiff` copies the text after a valid date into its error. A cell of 4 MiB passed a limit of 1 MiB by 3 MiB. `read_within_the_limit` (`crates/nvs-stdlib/src/time.rs`) asks first, for all four readers. The test calls the four functions and no database.
-  - 836290e34b has its register row out of order, so `bun nv security-claims --check` is red on that commit alone. 3eaa914fbb put the row in order, and the check is green.
-  - Not run: the other tests of `xml.rs` and `time.rs`, the tests of `db/`, and the attacks, the examples and the conformance cases of these classes. None is known to be red.
+- **The last session fixed one cause in ten places: an error that writes a long name whole** (6aa419443d). Each new test was red first and is green, and clippy is green.
+  - `Core\Db\Row` (`wrong_column_type` and `column_out_of_range`, `crates/nvs-stdlib/src/db/row.rs`), a date with no value in Novis (`unrepresentable_column`, `db/bind.rs`), the readers of `Core\Ldap\Entry` (`ldap/search.rs` and `ldap/value.rs`) and `Core\Jwt::verify`. A name of 4 MiB passed a limit of 1 MiB by 11.5 MB. `one_value` of LDAP copied the name too, and borrows it now.
+  - `query_as_calls_a_hand_written_from_row` (`db/row.rs`) was red before the session's change. Its stub was older than two checks of the runtime. The test is corrected and green.
+  - Green: all tests of `db/row.rs`, `db/bind.rs`, `jwt.rs` and `ldap/`. `db/row.rs` ran alone on the last build. The others ran on the build before it, and only tests of `db/row.rs` changed after that.
+  - Not run: the attacks, the examples and the conformance cases of these classes, and `bun nv site --check changes` for the new entry. None is known to be red.
 - **No confirmed hole is open,** and no suspect of this cause waits for a test.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
@@ -2267,8 +2273,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/bind.rs:741`.
-  - **Take first:** the places where `String::from_utf8_lossy` copies a key or a name of the program. The last session listed them by a text search and opened none: `db/bind.rs:741`, `db/schema.rs:221`, `metrics.rs:464`, `process.rs:979`, `router.rs:2390`, `script.rs:1023`, `regex.rs:2408`, `db/row.rs:701` to `:782`, and `json.rs:2892`. For valid UTF-8 only `into_owned` copies, so start with the first four. Some may ask in a line above.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/cache.rs:3000`.
+  - **Take first:** the functions with `format!` that no search opened: `cache.rs`, `session.rs`, `log.rs`, `config.rs`, `request.rs` and `response.rs`. One `Explore` searched `nvs-stdlib` for an error that writes a text whole, and it read few function bodies.
+  - The places where `String::from_utf8_lossy` copies a key or a name are done. The session read each one outside the tests that a text search named, except those of `file_transfer/`, `mail/`, `imap/` and `http/transport.rs`. Two were holes, in `db/row.rs`. The others ask first, borrow, cut the name or have a bound. Nobody doubted them.
+  - Of the hits of that `Explore`, the session settled these by reading: `is_niladic_name` is a fixed list, and `MAX_TEXT_BYTES` bounds a folder of IMAP. Left so, by reading: `command.rs` writes one word of the command line. Taken as bounded by the length of a path, with no look at each caller: `db/open.rs:1085` and `:1234`, `byte_source.rs:919`, `debug.rs:780` and the `origin` of `csv.rs`. Not opened: `imap/session.rs:577`.
   - The two suspects of this item were holes and are fixed, as `### State` says.
   - Searched by the last session, with no second reader: a library whose error repeats its input. The search was by text for `parse` and for an error in a message, in `nvs-stdlib` alone, and most hits were seen as one line. Read and safe: `path/pattern.rs` and `regex.rs` ask for a multiple of the pattern first, `json/reader.rs` asks in `extend`, `fluent-uri` has an index in its error, and `http/transport.rs` asks in `parts` and `resolved`.
   - `time.rs` is done, by a text search for growth and then the functions. `read_field` of `cldr.rs` is read and safe. Nobody doubted them.
