@@ -197,7 +197,9 @@ pub(crate) struct Trusted {
 }
 
 impl Trusted {
-    /// The token that stands where `html` is written.
+    /// The token that stands where `html` is written. The list of fragments
+    /// asks the memory limit before it grows, because a document chooses how
+    /// many blocks it has.
     pub(crate) fn token(&mut self, html: String) -> String {
         if self.prefix.is_empty() {
             let mut bytes = [0_u8; 16];
@@ -210,7 +212,7 @@ impl Trusted {
                 self.prefix.push_str(&format!("{byte:02x}"));
             }
         }
-        self.fragments.push(html);
+        crate::html::pushed(&mut self.fragments, html);
         format!("{}{}{CLOSE}", self.prefix, self.fragments.len() - 1)
     }
 

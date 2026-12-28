@@ -14480,6 +14480,7 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/arr.rs::a_set_member_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/arr.rs::a_long_answer_beside_a_full_list_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::a_table_beside_the_result_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/arr.rs::the_levels_of_a_deep_walk_stop_at_the_memory_limit",
         "test:crates/nvs-runtime/src/array.rs::a_list_the_memory_limit_stops_from_becoming_a_map_frees_its_values",
@@ -15350,7 +15351,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown/callbacks.rs",
-      "path": "each answer of a Markdown callback, and the output they are written into, is counted against the memory limit before it is copied",
+      "path": "each answer of a Markdown callback, the list of them and the output they are written into are counted against the memory limit before they are made",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/markdown/tests.rs::the_answers_of_a_code_callback_stop_at_the_memory_limit"

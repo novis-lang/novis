@@ -2932,7 +2932,7 @@ nvs_runtime::nvs_helper! {
                 if let Some(&position) = index_of.get(&*bucket) {
                     return Ok(position);
                 }
-                room_in(&buckets, "groupBy")?;
+                room_in(&mut buckets,"groupBy")?;
                 let grow = nvs_runtime::budget::table_growth(
                     index_of.len(),
                     index_of.capacity(),
@@ -3007,14 +3007,18 @@ fn ask(bytes: usize, member: &str) -> Result<(), Fault> {
     nvs_runtime::affordable(Some(bytes), &format!("Core\\Arr::{member}")).map(|_| ())
 }
 
-/// [`ask`] for the next push onto `items`: nothing while there is room, and
-/// the whole new block where it is full.
-fn room_in<T>(items: &Vec<T>, member: &str) -> Result<(), Fault> {
+/// Room for the next push onto `items`: nothing while there is some, and
+/// otherwise [`ask`] for the whole new block, which is then made at once. A
+/// callback that runs before the push may return a long text, and that text
+/// would use the room that was only asked for.
+fn room_in<T>(items: &mut Vec<T>, member: &str) -> Result<(), Fault> {
     if items.len() < items.capacity() {
         return Ok(());
     }
     let slots = items.capacity().saturating_mul(2).max(4);
-    ask(slots.saturating_mul(size_of::<T>()), member)
+    ask(slots.saturating_mul(size_of::<T>()), member)?;
+    items.reserve_exact(slots - items.len());
+    Ok(())
 }
 
 /// [`ask`] for the next insert into `set`, for the table alone.
@@ -3680,7 +3684,7 @@ impl Retained {
     fn trailing(tail: &Value, member: &str) -> Result<Self, Fault> {
         let mut values = Vec::new();
         for_each_trailing(tail, member, |value| {
-            room_in(&values, member)?;
+            room_in(&mut values, member)?;
             values.push(value);
             Ok(())
         })?;
@@ -6162,7 +6166,7 @@ nvs_runtime::nvs_helper! {
             let compared = match by {
                 None => value,
                 Some(by) => {
-                    room_in(&extracted.0, "unique")?;
+                    room_in(&mut extracted.0,"unique")?;
                     let named = call_with_key(ctx, by, by_wants_key, Unknown, value, || {
                         subject
                             .slot_key(slot)
@@ -6598,13 +6602,13 @@ fn comparison_subject(
         if on != On::Keys {
             return Ok(value);
         }
-        room_in(&extracted.0, member)?;
+        room_in(&mut extracted.0, member)?;
         let held = KeyArg::Text.build(&key()).into_raw();
         extracted.0.push(held);
         return Ok(held);
     };
 
-    room_in(&extracted.0, member)?;
+    room_in(&mut extracted.0, member)?;
     let answer = call_with_key(ctx, by, by_wants_key, Unknown, value, key)?.into_raw();
     extracted.0.push(answer);
     Ok(answer)
@@ -6696,7 +6700,7 @@ fn set_member(
             member,
         )?;
         if comparator.is_some() {
-            room_in(&theirs, member)?;
+            room_in(&mut theirs, member)?;
             theirs.push((key, compared));
         } else if on == On::Both {
             let bytes = slot_key_bytes(&key);
@@ -11784,6 +11788,58 @@ mod tests {
             ("values by", difference, &[list, list, values, by, none]),
             ("keys", difference, &[list, list, keys, none, none]),
             ("both", intersection, &[list, list, both, none, none]),
+        ]);
+    }
+
+    /// A one-parameter callback that names its integer entry itself, and gives
+    /// 1.5 MiB of text for an entry at which a list of answers is full.
+    #[expect(
+        unsafe_code,
+        reason = "`call_callable` passes the receiver and one argument, each \
+                  retained for this callee to release, and `abi::call` passes \
+                  the address of a live `Value` for the result"
+    )]
+    unsafe extern "C" fn names_a_long_text(
+        _ctx: *mut Ctx,
+        args: *const Value,
+        out: *mut Value,
+    ) -> i32 {
+        let entry = unsafe { *args.add(1) };
+        for index in 0..2 {
+            dropped(unsafe { *args.add(index) });
+        }
+        // The text asks for its one copy, so the callback itself stays under
+        // the limit.
+        static LONG: [u8; 3 << 19] = [b'x'; 3 << 19];
+        let entry = entry.as_int().expect("this test's entries are ints");
+        let full = entry >= 1 << 15 && entry & (entry - 1) == 0;
+        unsafe {
+            *out = if full {
+                let long = std::str::from_utf8(&LONG).expect("the text is ASCII");
+                OwnedValue::text(long).into_raw()
+            } else {
+                Value::int(entry)
+            };
+        }
+        nvs_runtime::OK
+    }
+
+    /// The room that a list of answers asks for is not used up by the text of
+    /// a callback, or by the copy of a long key, before the list grows.
+    // covers: Core\Arr::unique, Core\Arr::difference, Core\Arr::groupBy
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_answer_beside_a_full_list_stops_at_the_memory_limit() {
+        let (numbers, _) = numbers_and_a_namer();
+        #[expect(unsafe_code, reason = "the caller owns the one reference")]
+        let namer = unsafe { OwnedValue::from_raw(callable_of(1, names_a_long_text)) };
+        let (list, by, none) = (numbers.get(), namer.get(), Value::null());
+        let values = Value::int(0);
+        let difference = super::nvs_core_arr_difference::HELPER;
+        each_stops_at_the_limit(&[
+            ("unique", super::nvs_core_arr_unique::HELPER, &[list, by]),
+            ("difference", difference, &[list, list, values, by, none]),
+            ("groupBy", super::nvs_core_arr_group_by::HELPER, &[list, by]),
         ]);
     }
 

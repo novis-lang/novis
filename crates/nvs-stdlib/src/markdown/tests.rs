@@ -1173,7 +1173,7 @@ impl callbacks::Callbacks for SameCode {
 #[test]
 #[cfg_attr(miri, ignore = "it copies many megabytes")]
 fn the_answers_of_a_code_callback_stop_at_the_memory_limit() {
-    let past = [(12 << 20, 1), (3 << 20, 4)].map(|(size, blocks)| {
+    let past = [(12 << 20, 1), (3 << 20, 4), (1, 1 << 16)].map(|(size, blocks)| {
         let html = OwnedValue::text(&"x".repeat(size));
         // A block with no language is never given to the callback.
         let markdown = "```php\ncode\n```\n\n".repeat(blocks);

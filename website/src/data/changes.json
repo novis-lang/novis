@@ -2,6 +2,26 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Arr::unique",
+        "Core\\Arr::difference",
+        "Core\\Arr::intersection"
+      ],
+      "text": "The list of the values that `by` returns is now fully counted against the `memory` limit. Before, a `by` function that returned a long text for a large array could use about 1 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Markdown::toHtml"
+      ],
+      "text": "The list of the results of `code` is now counted against the `memory` limit. Before, a document with 65,000 code blocks could use about 1 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Test::request"
       ],
