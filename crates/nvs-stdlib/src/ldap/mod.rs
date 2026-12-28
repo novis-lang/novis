@@ -441,6 +441,38 @@ fn cleartext_granted(ctx: &Ctx, tls: nvs_config::ldap::Tls, host: &str) -> bool 
         && nvs_runtime::capability::granted(ctx, Cap::LdapCleartext, Scope::Host(host))
 }
 
+/// The name of an `[ldap.<name>]` block's pool for this request: `memo`, a hash of `policy`, and
+/// for a block with `tls = "none"` whether `ldap.cleartext` grants the host of each URL.
+///
+/// The policy is in it, so a connection opened under a relaxation never serves one that verifies
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
+///
+/// The grants are in it because two requests of one configuration can have different ones:
+/// `grants:` narrows a spawned isolate, and an `[[app]]` block has its own. A kept connection
+/// without TLS therefore serves only a request that may open it itself
+/// (`rule:security/ldap-cleartext-bind-is-granted-per-host`).
+///
+/// **What it spends:** for a block without TLS alone, one question per URL per `connect`, and a
+/// pool per core for each different set of answers.
+fn pool_name(
+    ctx: &Ctx,
+    memo: &str,
+    block: &nvs_config::tree::LdapDirectory,
+    policy: &CallPolicy,
+) -> String {
+    let mut named = format!("{memo}:{:016x}", policy.fingerprint());
+    let tls = nvs_config::ldap::tls_of(block);
+    if tls == nvs_config::ldap::Tls::None {
+        named.push(':');
+        for written in nvs_config::ldap::urls_of(block) {
+            let granted = nvs_ldap::Url::parse(written)
+                .is_some_and(|url| cleartext_granted(ctx, tls, &url.host));
+            named.push(if granted { '1' } else { '0' });
+        }
+    }
+    named
+}
+
 /// The TLS policy an `[ldap.<name>]` block's keys describe: its `tls_ca_file`
 /// as the bundle, and the relaxations boot already checked against their grants.
 fn block_policy(block: &nvs_config::tree::LdapDirectory) -> CallPolicy {
@@ -543,10 +575,7 @@ pub fn connect(ctx: &mut Ctx, name: &str) -> Result<u64, Fault> {
     };
     let policy = block_policy(block);
 
-    // The policy joins the pool's key, so a connection opened under a
-    // relaxation never serves one that verifies
-    // (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`).
-    let pool_name = format!("{memo}:{:016x}", policy.fingerprint());
+    let pool_name = pool_name(ctx, &memo, block, &policy);
     let ticket = nvs_runtime::pool::Ticket::for_block(&snapshot, &pool_name, bounds);
     let pool = (name.to_owned(), Arc::downgrade(&snapshot));
     let max = bounds.max;
@@ -1369,6 +1398,62 @@ mod tests {
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// `rule:security/ldap-cleartext-bind-is-granted-per-host`: a request without the
+    /// `ldap.cleartext` grant gets no connection without TLS, also where a request of the same
+    /// configuration that has the grant left one in the pool. A second request that has the
+    /// grant does get it.
+    // covers: Core\Ldap::connect
+    #[cfg_attr(miri, ignore = "opens a TCP socket, which Miri does not emulate")]
+    #[test]
+    fn a_pooled_connection_without_tls_serves_only_a_request_with_the_grant() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("the OS refused a port");
+        let port = listener
+            .local_addr()
+            .expect("a bound listener has an address")
+            .port();
+        let config = crate::tests::granting(&format!(
+            "[capabilities.ldap]\nconnect = [\"corp\"]\ncleartext = [\"127.0.0.1\"]\n\n\
+             [ldap.corp]\nurl = \"ldap://127.0.0.1:{port}\"\ntls = \"none\"\n"
+        ));
+        let request = || {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(Arc::clone(&config));
+            ctx
+        };
+
+        let mut first = request();
+        connect(&mut first, "corp").expect("the host is granted");
+        let kept = listener.accept().expect("the first request connected");
+        drop(first);
+        listener
+            .set_nonblocking(true)
+            .expect("a listener can be made non-blocking");
+
+        let mut narrowed = request();
+        request().narrow(
+            &mut narrowed,
+            &nvs_runtime::host::Narrowing {
+                limits: Vec::new(),
+                grants: Some(vec!["ldap.connect".to_owned()]),
+            },
+        );
+        let refused = connect(&mut narrowed, "corp")
+            .map(|_| ())
+            .map_err(|fault| crate::tests::silent::refusal::<()>(Err(fault)));
+        assert!(
+            refused.as_ref().is_err_and(|why| why.contains("cleartext")),
+            "a request without the grant: {refused:?}"
+        );
+        drop(narrowed);
+
+        connect(&mut request(), "corp").expect("the host is granted");
+        assert!(
+            listener.accept().is_err(),
+            "the request with the grant did not reuse the kept connection"
+        );
+        drop(kept);
     }
 
     /// A server that sends nothing ends a `connect` at the block's written `timeout`.

@@ -8,6 +8,12 @@ is that the password and every answer cross the network readable and changeable.
 refuses one answers `strongerAuthRequired`, which is the kind `EncryptionRequired`. Nothing relaxes
 certificate checks beyond what `[capabilities.tls]` already allows per host.
 
+A reused connection needs the grant too. Two requests of one configuration can have different grants,
+because `grants:` narrows a spawned isolate and an `[[app]]` block has its own. So the pool's key of a
+block with `tls = "none"` has the grant's answer for each URL, and a request without the grant dials
+for itself and gets the error. It costs one question per URL per `connect` of such a block, and a pool
+per core for each different set of answers.
+
 **A simple bind is the only bind**, because every directory this client is for accepts one over TLS.
 A deployment whose directory accepts only Kerberos or NTLM cannot use `Core\Ldap`.
 

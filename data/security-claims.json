@@ -17084,7 +17084,16 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-host/src/tls.rs",
       "path": "versions, names and every setting that relaxes a TLS check",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/tls.rs::a_self_signed_certificate_is_refused_by_the_compiled_in_anchors",
+        "test:crates/nvs-host/src/tls.rs::min_version_1_3_refuses_an_origin_that_speaks_only_1_2",
+        "test:crates/nvs-host/src/tls.rs::pin_policy_refuses_a_peer_whose_key_does_not_match",
+        "test:crates/nvs-host/src/tls.rs::any_name_policy_still_refuses_an_untrusted_chain",
+        "test:crates/nvs-host/src/tls.rs::a_bundle_policy_verifies_against_the_bundle_alone_and_relaxed",
+        "test:crates/nvs-host/src/tls.rs::two_policies_that_differ_in_one_field_have_two_fingerprints",
+        "test:crates/nvs-cli/tests/client_relax.rs::a_client_relaxation_without_its_grant_fails_at_boot"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17229,6 +17238,15 @@
       "at": "crates/nvs-stdlib/src/jwt.rs",
       "path": "the algorithm comes from the key, and a signature is compared in constant time",
       "state": "unexamined"
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/ldap/mod.rs",
+      "path": "a kept connection without TLS serves only a request with the `ldap.cleartext` grant",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/mod.rs::a_pooled_connection_without_tls_serves_only_a_request_with_the_grant"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

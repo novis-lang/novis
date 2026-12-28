@@ -1,7 +1,8 @@
 A pooled `Ldap\Connection` is bound as its block's identity for its whole life, and `authenticate` binds on a connection of its own and closes it. No member rebinds a pooled connection, so no request can change whose rights the next request borrows.
 
 The pool follows `rule:security/db-pool-reset-is-a-boundary`: per core, keyed by every URL, the user,
-a digest of the password, the TLS mode and CA file, and the configuration generation. An LDAP session
+a digest of the password, the TLS mode and CA file, the configuration generation, and for a block
+without TLS the answers of `rule:security/ldap-cleartext-bind-is-granted-per-host`. An LDAP session
 keeps no other state a program can set — a control lives for one operation — so the reset is the
 property that the last operation finished: a connection released with a search still paging, or an
 operation outstanding, is closed rather than returned.

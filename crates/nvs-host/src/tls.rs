@@ -3201,6 +3201,44 @@ mod tests {
         }
     }
 
+    /// The pools of LDAP and mail are split by [`CallPolicy::fingerprint`], so two policies that
+    /// differ in one field have two fingerprints. The policy is written with no `..`, so a new
+    /// field does not compile here until it has its row.
+    #[test]
+    fn two_policies_that_differ_in_one_field_have_two_fingerprints() {
+        type Change = fn(&mut CallPolicy);
+        let plain = || CallPolicy {
+            anchors: None,
+            pins: Vec::new(),
+            any_name: false,
+            insecure: false,
+            min_version: None,
+            bundle: None,
+        };
+        let changed: [(&str, Change); 8] = [
+            ("nothing", |_| {}),
+            ("anchors", |policy| policy.anchors = Some("a".to_owned())),
+            ("one pin", |policy| policy.pins = vec!["a".to_owned()]),
+            ("two pins", |policy| {
+                policy.pins = vec!["a".to_owned(), "b".to_owned()];
+            }),
+            ("any_name", |policy| policy.any_name = true),
+            ("insecure", |policy| policy.insecure = true),
+            ("min_version", |policy| {
+                policy.min_version = Some("a".to_owned());
+            }),
+            ("bundle", |policy| policy.bundle = Some(PathBuf::from("a"))),
+        ];
+        let mut seen = HashMap::new();
+        for (field, change) in changed {
+            let mut policy = plain();
+            change(&mut policy);
+            assert_eq!(policy.fingerprint(), policy.clone().fingerprint());
+            let same = seen.insert(policy.fingerprint(), field);
+            assert_eq!(same, None, "{field} has the fingerprint of another policy");
+        }
+    }
+
     /// A description with every field a test may leave out left out, at a
     /// fixed clock and expiry.
     fn describing(

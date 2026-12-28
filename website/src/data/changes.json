@@ -2,6 +2,15 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Ldap::connect"
+      ],
+      "text": "`Core\\Ldap::connect` now checks the `ldap.cleartext` capability also when it reuses an open connection. Before, code without this capability could get a connection without TLS that other code of the same server had opened. Its searches and their results then crossed the network without encryption."
+    },
+    {
+      "kind": "fixed",
       "breaking": true,
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",

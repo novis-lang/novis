@@ -518,6 +518,9 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the pool of LDAP.** These ran by name and are green: `a_pooled_connection_without_tls_serves_only_a_request_with_the_grant` and
+  `two_policies_that_differ_in_one_field_have_two_fingerprints`.
+  - Not run: the other tests of `ldap/mod.rs`, `crates/nvs-stdlib/tests/ldap.rs` and the older guards that the row of `tls.rs` names. None is known to be red.
 - **From stage 8, the session cookie, the defaults and SSH.** These ran and are green: `a_session_planted_by_a_sibling_host_is_not_opened_over_https`,
   `the_defaults_that_a_deployment_relies_on_are_the_safe_ones`, all of `crates/nvs-ssh/tests/ssh_transport.rs`, and the two cases
   `csrf-token-over-https-rides-with-the-host-cookie` and `csrf-token-binds-to-the-session-the-response-sends`.
@@ -2549,8 +2552,12 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 62 `unexamined` rows of stage 8 and 25 of stage 9.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 61 `unexamined` rows of stage 8 and 25 of stage 9.
 
+- **Done:** the row of `tls.rs`, and one hole in LDAP. `connect` gave a kept connection without TLS to a request without the `ldap.cleartext` grant.
+  The test was red on the old code. `pool_name` (`crates/nvs-stdlib/src/ldap/mod.rs`) puts the grant's answers in the pool's key now, and the entry has a vector.
+  One `Explore` and the session's own list of the pools found no second place with this cause. Nobody doubted that. The `Explore` did not open the lookup functions of
+  `crates/nvs-runtime/src/capability.rs`, the cache of compiled units, `mail/shared.rs` and the idle connections of `cache.rs`.
 - **Done:** the session cookie. Over HTTPS its default name is `__Host-nvsid`, and `cookie_in` (`crates/nvs-stdlib/src/session.rs`) chooses it. The test was red on the
   old code, and the entry has a vector.
 - **Done:** six rows of the table `defaults` have a test of their literals.
@@ -2576,17 +2583,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 8, the defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
 a CVSS 4.0 vector.
 
-**Take first:** the row of `crates/nvs-host/src/tls.rs`, because both readers have read it.
+**Take first:** the ten `tls_verify` and `tls_verify_host` rows of the client blocks, because their tests are read and one new test is left.
 
-- [ ] **TLS.** Start at `crates/nvs-host/src/tls.rs:1348`. Both readers agree on each point. The points below were not run.
-  - The pools of LDAP and mail are split by a fingerprint of the trust settings (`crates/nvs-host/src/tls.rs:1348`), with no test. The key of LDAP has no `ldap.cleartext`
-    grant (`ldap/mod.rs:439`, `:549`). Whether grants can differ between two requests of one configuration was not checked.
-  - Guards by the second reader, for the rows: `min_version_1_3_refuses_an_origin_that_speaks_only_1_2`, `a_self_signed_certificate_is_refused_by_the_compiled_in_anchors` and
-    `pin_policy_refuses_a_peer_whose_key_does_not_match` (`crates/nvs-host/src/tls.rs`), `a_certificate_for_another_name_lists_its_names`
-    (`crates/nvs-cli/tests/client_roots.rs`), `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` (`crates/nvs-db/src/pg.rs`),
-    `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and
-    `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`). Open each before use.
-  - Not opened by it: the TLS path of the HTTP client, and the certificate check of each database driver.
+- [ ] **The `tls_verify` rows of the client blocks.** Start at `crates/nvs-cli/tests/client_relax.rs:682`. The session read this file and changed nothing in it.
+  - `tls_verify` of `db.<name>` has the guard `db_a_verifying_block_refuses_a_self_signed_peer`. The one of `ldap`, `mail`, `imap` and `cache.shared` has
+    `a_verifying_client_refuses_a_self_signed_peer`. Both were read and not run. The rows are not written yet.
+  - `tls_verify_host` needs a new test beside them: each of `CLIENTS` and `DRIVERS`, with `ca.pem` as a root and a peer from `Ca::leaf(&["mail.example.com"])`, and no
+    relaxation. Each handshake must fail, and each call must throw. `a_certificate_for_another_name_lists_its_names` (`client_roots.rs`) shows it for LDAP alone.
+  - Both keys of `file_transfer.<name>`: add a block with `protocol = "ftps"` and `tls = "implicit"` to `CLIENTS`, with a call of `Core\FileTransfer::open`.
+    Whether `open` itself dials was not checked.
+  - Read, for the rows of a driver's plaintext: `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` (`crates/nvs-db/src/pg.rs`),
+    `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`).
 - [ ] **Names of static files on Windows.** Start at `crates/nvs-server/src/statics.rs:1`. No test asks for a file with a trailing dot or by its short name.
 - [ ] **The rows of `csrf.rs` and `signed_cookie.rs`.** Start at `crates/nvs-server/src/route.rs:282`. Tests of both exist, and no session opened them for the rows.
 - [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
