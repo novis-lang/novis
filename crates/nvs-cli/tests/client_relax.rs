@@ -10,8 +10,8 @@
 //! completes PostgreSQL's startup too. A database case is named `db_*`, so the database stage's
 //! check runs those alone. SQL Server is proven beside its handshake, in
 //! `crates/nvs-db/src/tds/prelogin.rs`, and MariaDB shares MySQL's cases. Every other case runs
-//! each of [`CLIENTS`] — an `[ldap.<name>]`, a `[mail.<name>]`, an `[imap.<name>]` and a
-//! `[cache.shared]` block — against a peer that speaks TLS from its first byte, and a block key
+//! each of [`CLIENTS`] — an `[ldap.<name>]`, a `[mail.<name>]`, an `[imap.<name>]`, an `ftps`
+//! `[file_transfer.<name>]` and a `[cache.shared]` block — against a peer that speaks TLS from its first byte, and a block key
 //! with no grant fails the boot before any of them connects.
 
 use std::fs;
@@ -110,8 +110,8 @@ enum Opening {
     PostgresStartup,
     /// MySQL's greeting offering `CLIENT_SSL`, and then the client's `SSLRequest` packet.
     MySql,
-    /// Nothing: TLS from the first byte, as `ldaps://`, mail's and IMAP's `tls = "implicit"` and
-    /// `rediss://` speak it.
+    /// Nothing: TLS from the first byte, as `ldaps://`, `rediss://` and the `tls = "implicit"` of
+    /// mail, IMAP and FTPS speak it.
     Tls,
 }
 
@@ -395,6 +395,24 @@ fn completed(peer: &Peer, what: &str, ran: &Ran) {
     }
 }
 
+/// Asserts that a client connected to `peer`, that no handshake completed, and that the call threw.
+fn refused(peer: &Peer, what: &str, ran: &Ran) {
+    let outcome = peer
+        .outcome
+        .recv_timeout(BOUND)
+        .unwrap_or_else(|_| panic!("{what} never connected: {}", ran.out));
+    assert!(
+        outcome.is_err(),
+        "{what} completed a handshake with a peer it must refuse: {}",
+        ran.out
+    );
+    assert!(
+        ran.out.contains("failed: ") && !ran.out.contains("done"),
+        "the call of {what} did not throw: {}",
+        ran.out
+    );
+}
+
 /// Runs a `[db.main]` block for each of `drivers` against a fresh peer from `peer`, with the
 /// `relax` line `relax` writes for that peer, and asserts each handshake completed.
 fn block_reaches(
@@ -445,16 +463,25 @@ fn db_a_verifying_block_refuses_a_self_signed_peer() {
             &program(DB_CONNECT),
             &[],
         );
-        assert!(
-            peer.next().is_err(),
-            "a {driver} block trusted a self-signed peer: {}",
-            ran.out
+        refused(&peer, &format!("a {driver} block"), &ran);
+    }
+}
+
+/// Without a relaxation, a database block refuses a certificate that a trusted CA issued for
+/// another name.
+#[test]
+fn db_a_verifying_block_refuses_a_peer_named_otherwise() {
+    for (driver, opening) in DRIVERS {
+        let dir = scratch(&format!("other-name-{driver}"));
+        let ca = Ca::new("Example Roots CA");
+        let peer = Peer::start(ca.leaf(&["db.example.com"]), *opening);
+        let ran = run(
+            &dir,
+            &settings(&dir, true, &db_block(driver, &peer, "")),
+            &program(DB_CONNECT),
+            &[("ca.pem", &ca.pem)],
         );
-        assert!(
-            ran.out.contains("failed: "),
-            "the call did not throw: {}",
-            ran.out
-        );
+        refused(&peer, &format!("a {driver} block"), &ran);
     }
 }
 
@@ -583,7 +610,7 @@ struct Client {
     call: &'static str,
 }
 
-/// LDAP over `ldaps://`, SMTP and IMAP with `tls = "implicit"`, and the shared cache over
+/// LDAP over `ldaps://`, SMTP, IMAP and FTPS with `tls = "implicit"`, and the shared cache over
 /// `rediss://`.
 const CLIENTS: &[Client] = &[
     Client {
@@ -600,6 +627,11 @@ const CLIENTS: &[Client] = &[
         prefix: "imap.inbox",
         block: imap_block,
         call: "Core\\Imap::open('inbox');",
+    },
+    Client {
+        prefix: "file_transfer.partner",
+        block: file_transfer_block,
+        call: "Core\\FileTransfer::open('partner');",
     },
     Client {
         prefix: "cache.shared",
@@ -634,6 +666,17 @@ fn imap_block(peer: &Peer, relax: &str) -> String {
         "[imap.inbox]\nhost = \"127.0.0.1\"\nport = {}\ntls = \"implicit\"\n\
          user = \"anna@example.com\"\npassword = \"Example-Pw1\"\ntimeout = \"5s\"\n{relax}\n\
          [capabilities.imap]\nconnect = [\"inbox\"]\n",
+        peer.port()
+    )
+}
+
+/// A `[file_transfer.partner]` server at `peer` over implicit FTPS with the `relax` lines, and its
+/// grant.
+fn file_transfer_block(peer: &Peer, relax: &str) -> String {
+    format!(
+        "[file_transfer.partner]\nprotocol = \"ftps\"\nhost = \"127.0.0.1\"\nport = {}\n\
+         tls = \"implicit\"\ntimeout = \"5s\"\n{relax}\n\
+         [capabilities.file_transfer]\nconnect = [\"partner\"]\n",
         peer.port()
     )
 }
@@ -689,18 +732,25 @@ fn a_verifying_client_refuses_a_self_signed_peer() {
             &program(client.call),
             &[],
         );
-        assert!(
-            peer.next().is_err(),
-            "`[{}]` trusted a self-signed peer: {}",
-            client.prefix,
-            ran.out
+        refused(&peer, &format!("`[{}]`", client.prefix), &ran);
+    }
+}
+
+/// Without a relaxation, every client refuses a certificate that a trusted CA issued for another
+/// name.
+#[test]
+fn a_verifying_client_refuses_a_peer_named_otherwise() {
+    for client in CLIENTS {
+        let dir = scratch(&format!("other-name-{}", client.prefix));
+        let ca = Ca::new("Example Roots CA");
+        let peer = Peer::start(ca.leaf(&["mail.example.com"]), Opening::Tls);
+        let ran = run(
+            &dir,
+            &settings(&dir, true, &(client.block)(&peer, "")),
+            &program(client.call),
+            &[("ca.pem", &ca.pem)],
         );
-        assert!(
-            ran.out.contains("failed: "),
-            "the call to `[{}]` did not throw: {}",
-            client.prefix,
-            ran.out
-        );
+        refused(&peer, &format!("`[{}]`", client.prefix), &ran);
     }
 }
 

@@ -17319,13 +17319,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "cache.shared.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "cache.shared.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17343,13 +17349,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "db.<name>.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::db_a_verifying_block_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "db.<name>.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::db_a_verifying_block_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17400,13 +17412,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "file_transfer.<name>.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "file_transfer.<name>.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17533,13 +17551,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "imap.<name>.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "imap.<name>.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17563,13 +17587,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "ldap.<name>.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "ldap.<name>.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17608,13 +17638,19 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "mail.<name>.tls_verify",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_self_signed_peer"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "mail.<name>.tls_verify_host",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/client_relax.rs::a_verifying_client_refuses_a_peer_named_otherwise"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
