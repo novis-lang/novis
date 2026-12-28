@@ -14415,6 +14415,12 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ast.rs",
+      "path": "the lines, the nodes and the positions of a parsed source are counted against the memory limit before they are listed",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/bigint.rs",
       "path": "a calculation with a wide number asks the memory limit for its working memory and its answer",
       "state": "guarded",
