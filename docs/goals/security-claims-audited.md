@@ -2625,18 +2625,21 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, is in its second half. No decision is open. **The full gate ran whole for the first time and is red at its step `test`.** Each red test is read,
-and `### Next` has the fix of each one. The last session changed no code, so nothing is half done.
+Stages 1 to 9 are done, and stage 10, the gate stage, waits for its second full gate. No decision is open. The first full gate was red at its step `test`, with 27 red tests and nine complaints of the impact lists.
+**Every one of them has its fix in the tree now, and no `verify` ran on these fixes.**
 
-**What the last session ran, on 686046e656:**
+**What the last session ran on the fixes, on Windows:**
 
-- **Green:** `bun nv ci --check`, `bun nv close --goal security-claims-audited`, `bun nv verify --doc` and `bun nv security-claims --check --complete` (1,878 rows, 0 unexamined).
-- **Red:** `looper verify`, after 40 minutes. The steps up to `build` are green. The step `test` names eight red binaries with 27 red tests, and nine complaints of the impact lists. Its log is
-  `.agent-tmp/verify-test.log`. A later `verify` overwrites it.
-- **Not reached:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`.
-- The first call of `looper verify` was no verdict: it joined the job of the session before, which the full drive had killed. That job is recorded as ended now. The drive `E:` had 316 GB free after it.
+- **Green:** clippy over all targets, and each red test by name: the FTPS refusal and its neighbour `a_transfer_cut_without_close_notify_is_an_error`, the two tests of a watched save, the two SQLite tests that use `Inserts`,
+  the queue's limit, the card text, and the whole of `conformance_coverage`, `load`, `pdf_read`, `pdf_standards`, `qualifiers_hold`, the `coverage` test of `nvs-lsp` and `agent`. `bun nv site --check changes` is green too.
+- **The impact lists:** a script over the sources of seven crates found no way out that the list does not cover. `verify`'s own check, which reads each binary's sources, did not run.
+- **Red:** `bun nv site --check stale` names six pages. The first item below has them.
+- **Not run:** `crates/nvs-runtime/src/descriptors.rs` and the `id` test of `elevate.rs` changed for Unix alone, so nothing compiled them. The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
+- **Not reached by any gate so far:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`.
+- That load caused the red SQLite test is a guess. Its wait for the write lock is 60 seconds now.
+- An upload whose data connection the server refuses may still show the socket's error and not the reply (`FtpUpload::write`, `crates/nvs-stdlib/src/file_transfer/ftp.rs`). Read in the code, not run.
 
-**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it is about 80 commits ahead of `origin/main`.
+**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it is more than 80 commits ahead of `origin/main`.
 Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
 
 - **No Miri run confirms the Miri fixes.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends
@@ -2646,43 +2649,14 @@ Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item a
 
 ### Next
 
-Stage 10, the gate stage. Fix the first nine items in one pass, run each changed test once by name, and then run the gate once more. All causes but the one of SQLite are read in the code or shown by a run.
+Stage 10, the gate stage. The first two items are small, and the gate follows them.
 
-- [ ] **An FTPS server's refusal is hidden by the `close_notify` error.** Start at `crates/nvs-stdlib/src/file_transfer/ftp.rs:1376`. It is a real fault of the product, from the stage 8 fix, and it is red
-  on each run. `a_data_connection_that_does_not_resume_is_refused` wants the server's `425`.
-  - Where the data connection ends with `UnexpectedEof`, `ConnectionReset` or `ConnectionAborted`, read the next reply of the control connection within the same deadline. A code of 400 or more is the error
-    then (`refused("transfer", ...)`, as in `finished`). A `226` changes nothing, because only `close_notify` says that the data is whole.
-  - Do it in `FtpDownload::next` before `control.end(self.id, false)`, and in `Session::listed` (`:738`). Leave `self.data` set, because a later `next` would report a clean end without it.
-  - `a_transfer_cut_without_close_notify_is_an_error` must stay green.
-- [ ] **The reload test misses a round that compiles nothing.** Start at `crates/nvs-cli/tests/incremental_reload.rs:822`. In the log a compile stopped as `outdated`, and the next round took its finished
-  code over with `compiled` 0 and a new `program`. `first_compile_after` skips that record and waits 60 seconds. The likely cause is a second event of one save. `write_file` renames already, so a half-written file is not it.
-  - In `watched_edit_stats`, save another value when a record has a new `program` and `compiled` 0. Measure only a round that compiled. The exact count stays asserted.
-- [ ] **The SQLite test shares a wait of 5 seconds.** Start at `crates/nvs-stdlib/src/db/transaction.rs:1641`. It was red in the gate, beside the others and alone, and green in three runs on a quieter machine
-  (under 2.1 seconds each). That the load caused it is a guess. Give `Inserts` a `pragma busy_timeout = 60000` as its first statement. A writer that never gets a thread still fails then.
-- [ ] **The queue's limit test meets the new bound of a path.** Start at `crates/nvs-stdlib/src/queue.rs:10816`. The call `a script` ends with "cannot use a path with". Allow that text for that call alone.
-- [ ] **A card names a PHP function.** Start at `crates/nvs-stdlib/src/markdown.rs:442`. The text of `link` in `toHtmlEach` has `link` in backticks, which is a PHP function too. Write it with no such word in backticks.
-  Then render `core.json` (`bun nv render`) and look at `bun nv site --check stale`.
-- [ ] **Six error paths have no declaration** (`crates/nvs-stdlib/tests/conformance_coverage.rs:229`). The comment stands within the 8 lines above the `Fault::`, with the phrase on one line:
-  - "unreachable from source": `test.rs:6958` (the checker refuses it, `E0828`), `test.rs:7424` and `xml.rs:2683`, whose comment has the phrase split over two lines.
-  - "no case can reach this" and the name of its test: `regex.rs:1948` (`a_replacement_and_a_quoted_text_stop_at_the_memory_limit`) and `test.rs:3304`
-    (`the_members_that_replace_the_outside_world_throw_in_a_served_request`).
-  - `ast.rs:622`, the refused stack, has no test that was found. See how `json/each.rs:666` and `markdown/from_html.rs:170` declare theirs.
-- [ ] **Two PDF test files send no `maxPixels`** (18 red tests). Add `("maxPixels", Value::Null)` after `bound` at `crates/nvs-ext/tests/pdf_read.rs:115` and `crates/nvs-ext/tests/pdf_standards.rs:121`,
-  as `pdf.rs:90` has it.
-- [ ] **Three frozen texts are old.** Start at `crates/nvs-types/tests/qualifiers_hold.rs:781`.
-  - `crates/nvs-types/tests/qualifiers_hold.rs:781`: the keys of that `map` are tainted by `rule:security/taint-propagation`, so `$plain` is an `array<tainted string, string>`. If `groupCounts` refuses that, use `Core\Arr::values`.
-  - `tests/lsp/hover/a-core-members-options-and-errors-are-in-its-card.lspt`: the card of `Core\Json::encode` names `toJson` now. Its new text is in the log at line 15925.
-  - `docs/reference/tools/50-agents.md:422`: `nvs agent find autoload` prints one more line, `editor#the-settings-it-contributes  section: The settings it contributes`. Where it stands in the order was not looked at.
-    A changed chapter may make its perf proofs stale, so run `bun nv proofs --gate --goal security-claims-audited --limit 0` after it.
-- [ ] **The impact lists.** Start at `tools/nv/keys/escape.ts:1`. `tools/data/impact-wide.txt` is empty and stays so.
-  - Use `nvs_repo::spawn(program, &[])` for `Command::new` in the tests of `crates/nvs-runtime/src/abi.rs:2180`, `descriptors.rs:146` and `:170` (Unix alone), `crates/nvs-cli/src/elevate.rs:650`, `:667` and `:727`,
-    and `service.rs:4588`. A `use` of `Command` may be left over.
-  - `crates/nvs-ext/tests/load.rs:139` and `:213` call `nvs_repo::root`. They read `crates` and `Cargo.lock` alone, so use `nvs_repo::path` for each.
-  - `crates/nvs-config/tests/capability.rs:1800` reads the working directory. Move that walk into a small function of `crates/nvs-repo/src/lib.rs`, which gives a path from the working directory.
-  - Add a line to `tools/data/impact-data-literals.txt` for each of these, with its reason. The session read their lines and not each whole test, so look at each before you call it data: `nvs-stdlib/src/io.rs` `"../{outside}/../base/a.txt"`, `path.rs` `"../x/./y"` and `"../a"`,
-    `file_transfer/ftp/tests.rs` `"../a"`, `nvs-runtime/src/capability.rs` `"../secret.txt"` and `"../granted/../SECRET.txt"`, `nvs-ext/src/wasi/files.rs` `"../"`, `nvs-config/src/capability.rs` `".."`,
-    `nvs-cli/src/package/fetch.rs` `"../out.nvs"`, `"src/../../out.nvs"` and `"..\\out.nvs"`, `nvs-cli/tests/warm_start.rs` `"../app.nvs"`, and `nvs-config/tests/capability.rs` `"../../x"`, `"a/../../x"`, `"../x"` and `".."`.
-  - Delete the line of `crates/nvs-stdlib/src/path.rs` with `".."`.
+- [ ] **Six texts are stale since the fixes.** Start at `docs/examples/core/Markdown/toHtmlEach/about.md:1`. Reread each one, correct it where the change made it wrong, and stamp it with `bun nv site --stamp KEY...`.
+  - `about.md` of `Core\Markdown::toHtmlEach`, `Core\Queue::push`, `tools:config/capabilities` and `tools:agents/a-worked-session`, and the help of `Core\Queue::push` and `tools:config/capabilities`.
+  - The changes behind them: one word of the card of `toHtmlEach` (`link:`), one line in `docs/reference/tools/50-agents.md`, and tests alone for the queue and the capabilities, as far as the session knows.
+  - `bun nv render` wrote nothing after the card changed. Look whether `core.json` has the new text.
+- [ ] **Run the checks that a changed chapter and changed code need.** Start at `docs/reference/tools/50-agents.md:422`. Run `bun nv proofs --gate --goal security-claims-audited --limit 0`, because the chapter may make perf proofs stale.
+  Then run `bun nv linux-test` for `descriptors.rs` and `elevate.rs`, which only Unix compiles in part.
 - [ ] **Run the full gate again.** Start at `docs/goals/security-claims-audited.md:443`. Run `bun tools/looper/main.ts verify` in the background. If its first line says `joined verify job` and nobody else runs one, read that job's
   `supervisor.log` under `.looper/verify/`. Repeat `ci --check`, `close` and `verify --doc` too, because these fixes change code and texts after their green run.
 - [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. Compare its red jobs with `### State`.
