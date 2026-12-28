@@ -2625,15 +2625,23 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Every stage is done. The last `DONE` was refused by the floor check `floor-debt` alone: 24 attacks of `tests/hostile/` were red. No decision is open.
+Every stage is done, and the last `DONE` was refused by the floor check `ci-check` alone. Its one red is the example `docs/reference/novis/Image-Image.md:13`, and the cause is a bug of `nvs`, not fixed yet.
+No decision is open, and no code changed in the last session.
 
+- **A program that uses a built-in component may fail with `E0901` at each start, until its cache is cleared.** It happens where the store lost the program list (`NVSL`) and the manifest (`NVSM`) and still has the
+  lowered parts. The compile starts from stubs, needs their code, and lowers every file again (`Lowering::emit`, `crates/nvs-cli/src/back_end.rs:738`). In that second lowering the methods of the component are missing.
+  - Shown by a trace: the recovery (`take_pending_facts`, `crates/nvs-lsp/src/graph.rs:1444`) found the encoded facts of `main.nvs` alone. The four `Novis\Image\Codec:*.nvs` files had no pending facts and no kept output.
+    So `lower_part` (`crates/nvs-ir/src/lower/mod.rs:1702`) skipped each of their methods with no error, because `shared_method_label` gave `None`. A program with a `require` recovers.
+  - Not known: why the four files have neither. They may have been checked again and freed by `forget_kept_records`, or never seeded. The table may then lack their facts because nobody wanted them.
+  - The five entries of the example that the real cache lacked fit an eviction, since the cache had 232 MB of its 256 MB. That is a guess.
+  - The reproduction is `bun .agent-tmp/img/one.ts`, about 5 seconds: `plain` ends with 0 and `image` with `E0901`. `repro.ts` beside it deletes other kinds of entries. Both use `target/debug/nvs.exe`.
+  - A rebuilt `nvs` has another cache environment, so `ci-check` may be green now with the bug still there.
+- **The nightly's jobs were not looked at again.** The run 52278288750 is 96 commits behind `main`, and no later run exists.
 - **The 24 attacks are green in the proof runner, and `floor-debt` has not run since.** `Core/Process/run/01` was still red there, because `start_size` counts 512 bytes per argument. It passes
   20,000 arguments of 200 bytes now. The fourth full gate is green, with `verify --doc`, `ci --check` and `close`. Its texts are reviewed and stamped.
 - **Two reds were the runtime's.** `key_point` (`crates/nvs-stdlib/src/passkey.rs`) refuses a key past `MAX_RESPONSE`, and `Core\BigInt::parse` checks the digits before it asks the memory limit. The
   tests of `passkey` and `bigint` are green, and so are the build, clippy and `site --check changes`.
 - **The other reds were attacks that this goal's own fixes had overtaken.** They follow the runtime now. The step with a million arguments moved to `Process/run/02-a-million-arguments.nvs`, which ends with its `FATAL`.
-- `Core/Zip/entries/01` took 2 seconds on the `proof` build. Its header allows 30.
-- The card and the page of `Core\Passkey\Credential::of` name the bound of 65,536 bytes now.
 - **Not shown by any run: the fixes of the nightly 52278288750 for other platforms.** The run is on `fe0556b4b9`, and `main` is not pushed since. It had no Miri run, no macOS run and no ASAN run of `nvs-stdlib`.
   The job `asan` stopped before that crate, so it may show new reds. The logs are in `.agent-tmp/ci/<job id>.log`.
 - The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
@@ -2641,6 +2649,13 @@ Every stage is done. The last `DONE` was refused by the floor check `floor-debt`
 
 ### Next
 
+- [ ] **Fix the lost facts of a component's files, then claim `DONE` again.** Start at `crates/nvs-lsp/src/graph.rs:807`, `Graph::check_wanting`, and `crates/nvs-types/src/partial.rs:428`, `keep_walked`. Find whether the four
+  files are checked again in the second start, and whether the caller drops the facts that `keep_walked` returns. Until the fix, only the example `Image-Image` is expected to be red.
+  - The cause is found, with `one.ts` as the check.
+  - The second lowering has the facts of every file. Judge also whether `lower_part` should fail where a method has no label, so a lost fact is never a missing method.
+  - A test in `crates/nvs-cli/tests/warm_start.rs`, beside `a_program_that_uses_a_component_written_in_novis_takes_its_manifest` (line 523), deletes `NVSL` and `NVSM` and expects the same output. The kind is at byte 78 of an entry (`magic`, `tests/compile_cache.rs:90`).
+  - The same cause is searched for in `nvs test`, `nvs check` and a server start, and with an `[[extension]]` that has Novis source.
+  - `bun nv reference --only Image-Image` and `bun nv ci --check` are green, and `.agent-tmp/img` is deleted.
 - [ ] **If `floor-debt` refuses this `DONE` too, fix what it names.** Start at `docs/goals/README.md:10`. Run each red feature with `bun nv proofs --run --id '<feature>' --show`. No atom is expected to be red.
 - [ ] **Read the first nightly after the push.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`. Expect no red of 52278288750 to come back. If one does, look first at the Miri inputs of
   `callable.rs`, `floor.rs`, `helpers.rs`, `json.rs` and `uri.rs`, and at the job `asan`. Then delete `.agent-tmp/ci`.
