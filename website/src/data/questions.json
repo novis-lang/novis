@@ -1207,7 +1207,7 @@
   },
   "/reference/cli/a-worked-session/": {
     "feature": "tools:agents/a-worked-session",
-    "hash": "9f4b2f83a8a5275e",
+    "hash": "c5390724235799b3",
     "questions": [
       "How does an AI coding assistant find the right Novis method?",
       "Example of an AI agent looking up a function step by step",
@@ -9447,7 +9447,7 @@
   },
   "/reference/core/markdown/live/": {
     "feature": "Core\\Markdown::live",
-    "hash": "2fc15a7f5deccab5",
+    "hash": "58c0885883721452",
     "questions": [
       "Render Markdown from an LLM while it streams in",
       "Show an AI reply as HTML while it is still being written",
@@ -9470,7 +9470,7 @@
   },
   "/reference/core/markdown/tohtmleach/": {
     "feature": "Core\\Markdown::toHtmlEach",
-    "hash": "e1c0516cc844cac2",
+    "hash": "0d1e1afae18c4aae",
     "questions": [
       "Convert a very large Markdown file to HTML",
       "Render a Markdown file bigger than memory",
@@ -12990,7 +12990,7 @@
   },
   "/reference/core/queue/push/": {
     "feature": "Core\\Queue::push",
-    "hash": "ec820584ebf88a85",
+    "hash": "d5db1ec2ae027c5a",
     "questions": [
       "How do I add a job to a background queue?",
       "Send an email after the order is saved",
