@@ -2302,12 +2302,12 @@ From the session of the LDAP copies:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session read code and changed none.** It found one suspect, the first item of `### Next`. No test was written, and nothing was built or run. It read the files that the items of the host name and of `Core\BigInt` name as read by it, and nobody doubted that reading.
-- **Three texts are read with no copy since the session before** (f5cc02b05f). Each test was red without the fix, by the bytes past the limit:
-  - `Core\Db::connect` borrows its name, and a name of 3 MiB was 2.1 MB past. The run stopped at a grant for every name, so the grant for one other name was not seen red.
-  - `refusals` (`mail/smtp.rs`) borrows each refused address, and its list asks before it grows. 1,500 refused recipients were 185 KB past a limit of 256 KB.
-  - `Core\Str::format` keeps the converted value of a `%s` and copies no text of it. A `Core\Html\Markup` of 3 MiB was 2.1 MB past for `%s`. The case `%.2s` was not seen red. A program that passes a markup to `format` compiles, by a run of the release binary.
-- Green by name on Windows: `a_name_of_any_length_stops_at_the_memory_limit`, `a_long_list_of_refusals_stops_at_the_memory_limit` and `a_long_markup_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `db/open.rs`, `mail/smtp.rs`, `mail/send_error.rs` and `format.rs`. None is known to be red.
+- **Two holes are fixed by the last session.** Each test was red without its fix:
+  - A captured message (4c3d314b70). `spool` of `mail/capture.rs` left out the sender's name and the attachments' names. The larger cause was the spool: it built each line as one growing text. A text of 1 MiB of line ends was 4 MB past. `write_line` (`crates/nvs-runtime/src/spool.rs`) writes into the file's buffer now, and `length` counts with no text.
+  - So the asks of `spool_log` and `spool_dump` (`ctx/output.rs`) and `withheld_len` no longer count three copies of the line. The guard `a_spool_line_of_values_stops_at_the_memory_limit` has a long message now, and it is green.
+  - The name of an environment variable (9faeb98ef8). `Core\Env::get` and `secret` gave it to `std` with no ask, and 1 MiB was 1 MB past on Windows. `env_var` asks now. Its factor for Unix is by reading, and no Unix run was made.
+- Green by name on Windows: the two new tests, the guard above, `a_captured_message_reaches_the_spool`, and the two tests of `spool.rs` that call `length`. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `spool.rs`, `log.rs`, `debug.rs` and `spooled.rs`, which write through the changed spool. None is known to be red.
+- A long spool line is now many writes of 8 KiB and not one. By reading, a failed write could leave a part of a line before too.
 - `bun nv site --check changes` is red with 190 problems, and no line names one of the three new entries by its feature.
 - `bun nv site --check changes` names stale hashes in `unseen` for `Core\Ldap::open` and `Core\Ldap\Connection::authenticate`. Whether they were stale before this session was not looked at. The goal's end settles them.
 
@@ -2329,16 +2329,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the suspect in `crates/nvs-stdlib/src/mail/capture.rs:40`, the first item below. Write its test before any other read. Then go on with the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/capability.rs:1`.
+**Take first:** the two suspects of the first item, at `crates/nvs-stdlib/src/json.rs:5245`. Write each test before any other read. Then go on with the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/ctx/inbound.rs:1732`.
 
-- [ ] **A captured message copies the sender's name with no ask.** Start at `crates/nvs-stdlib/src/mail/capture.rs:40`. Read in the code and not run, so it is no hole yet.
-  - `spool` asks for twice the size of the texts, the addresses, the references and the attachments. `line` also copies `from_name`, and the written line has it once more. The option `fromName` of `Core\Mail::send` has no length limit in the code that was read. `send` (`mail/mod.rs:1399`) asks for one copy of it.
-  - It needs a block with `capture = true` and `[debug] store = true`. `reply_to`, `in_reply_to`, `unsubscribe` and `bounce_tag` are copied with no ask too, and each has a length limit.
-  - `html_written` has no ask of its own either. By reading, the parse and the inlining before it need more memory than that copy, so it should not show.
-  - The test: `send` with a `fromName` of 1 MiB and a short body, through `most_past_each_limit` with the configuration of `granted_site(…, true)` (`mail/mod.rs:2534`) and `spool_into` a scratch folder. `mail/tests/mail_limit.rs` has the shape of the arguments. Print `is_ok()` once.
-  - The fix: add the length of `from_name` to `size` in `spool`. Then search for the cause, an ask that leaves out one of the texts it is for.
+- [ ] **An ask that leaves out one of the texts it is for.** Start at `crates/nvs-stdlib/src/json.rs:5245`. This is the search for the cause of the captured message, by one `Explore`. Read in the code and not run, so none is a hole yet.
+  - `gather` asks for an issue's message and its segments, and `render` then copies the text of each key into a path. A key of a document may be long, and up to `MAX_ISSUES` issues may share it. The callers of `render` (`:5060` is one) were not read.
+  - `credential_ids` of `crates/nvs-stdlib/src/passkey.rs:1287` encodes an id and asks for it one step later. A credential with an id of 1 MiB is the test. Whether `Credential::of` bounds the id was not looked at.
+  - Weaker, and not opened by the session: `test.rs:3933`, `later.rs:676`, `floor.rs:335` and `process.rs:938`. The report calls each one low.
+  - Read by the session and no hole: `write_body_chunks` and `take_buffered_output` (`ctx/output.rs`) ask for the joined copy, and the chunks are counted already. The program path in `start` (`capability.rs`) has the length bound of a path.
+  - The report did not open `imap/`, `ldap/`, `file_transfer/`, `db/`, `html/` and most of `mail/`, `json/`, `arr.rs`, `str.rs` and `uri.rs` of `nvs-stdlib`. In `nvs-runtime` it did not open `array.rs`, `object.rs`, `revoke.rs`, `sequence.rs`, `terminal.rs`, `throwable.rs`, `csrf.rs`, `ctx/limits.rs` and `ctx/inbound.rs`.
+- [x] **A captured message copies the sender's name with no ask.** Fixed in 4c3d314b70, as `### State` says.
 
-- [x] **Three copies with no ask.** Fixed in f5cc02b05f, as `### State` says.
+- [x] **Three copies with no ask.** Fixed in f5cc02b05f: the name of `Core\Db::connect`, the refused recipients of `mail/smtp.rs`, and a markup in `Core\Str::format`.
+  - Not run since: the other tests of `db/open.rs`, `mail/smtp.rs`, `mail/send_error.rs` and `format.rs`. None is known to be red.
+  - Two cases were not seen red without the fix: a grant for one other database name, and `%.2s`.
 
 - [x] **The lists of `secret` ranges of a recorded request grow with no ask.** Fixed, as `### State` says. What is left:
   - `credentials::find` (`crates/nvs-runtime/src/spool/credentials.rs`) decodes each name of a form after the request, where no limit counts. By reading, one copy has at most the size of the body, and it is freed at once. It was left so.
@@ -2367,16 +2370,16 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-runtime/src/capability.rs:1`.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-runtime/src/ctx/inbound.rs:1732`.
   - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
     - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
     - By reading, `sent_headers` of the viewer (`crates/nvs-cli/src/debug/to_test.rs:457`) compares each header with each one before, and a head has at most 100 lines.
-  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/capability.rs:1`, at the sites that the last point below names.
+  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** `capability.rs` is done, as the last point below says. Left: whether the callers of the builder in `ctx/inbound.rs` ask, and the sites that the points below call seen as a list alone.
     - Read by the last session at the growth sites, and nobody doubted it: `spool.rs` from 1000 on is bounded, except for the lists of the first item. `withheld_len` is the ask for `withheld_tree`, and its caller was not checked. In `metrics.rs`, `max_series`, `KEY_BYTES` and `REFUSED_NAMES` bound the registry. `source.rs` reads what the compiler wrote.
     - `ctx/trace.rs` is done, and nobody doubted it. Its list has one entry per call of a member, with a fixed or a cut label, so the next poll bounds it. `blocks.rs` is for diagnostics: only a build with the feature `blocks` records there, and no default build has it.
     - Read by the last session at the sites that a text search named, and nobody doubted it: `dispatch.rs` from 879 on asks or is bounded by the arguments. In `routes.rs`, `fill`, `fill_raw`, `write_raw` and `location` copy parts of the request's path, which the head bounds. The other sites of `routes.rs` were seen as a list alone.
-    - `capability.rs` was read from 160 to 360 and from 440 to 815, and its suspect is the item above. Its other sites were seen as a list or in part. The value of an environment variable is asked for in `start`, by its doc alone.
+    - `capability.rs` is read at each copy site outside its tests, and nobody doubted it. The length of a path, `SCOPE_BYTES` or the environment bounds each one, except the variable name that `### State` names.
   - Read by the last session, and nobody doubted it: `queue.rs` 4085 to 4860 has an ask (`afford_names`) or a bound (`ID_TEXT_MAX`), and `last_error` runs for `nvs` commands and the debug snapshot alone. `parameter` of `mail/parts.rs` gets at most `LONGEST_NAME` bytes, and `compose` asks for them.
   - Also read in `nvs-runtime`: the property paths and the errors of `helpers.rs` 3530 to 3990 borrow or cut a text, `reclaim` of `object.rs` counts its lists against `room`, `paint` of `terminal.rs` asks, and `prompt` copies its question once, at a terminal alone. The other growth sites of these files were seen as a list alone.
   - Read by the last session: `callable.rs` 290 to 430 copies the declared parameters, and `throwable.rs` 840 to 1175 cuts, bounds or asks, except `frames` and `trace_as_string`. `trace_as_string` is called by `log.rs:531`, and that caller was not read. The growth sites of `deferred.rs`, `script.rs`, `sse.rs`, `csrf.rs` and `record.rs` were seen as one line each.
