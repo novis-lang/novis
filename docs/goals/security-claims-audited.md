@@ -2366,6 +2366,7 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **The last session read code alone.** It changed no code, wrote no test and ran nothing. It found four suspects for the cause of the TLS floor, which are the first items of `### Next`. None is confirmed, and no second reader doubted them.
 - **The operator's TLS floor and roots hold for every session now.** `config_for` (`crates/nvs-host/src/tls.rs`) built each session that had an option, a pin, a `tls_ca_file` or a client identity with TLS 1.2 allowed, also under `[tls.client] min_version = "1.3"`. An identity call trusted the compiled-in roots and not `[tls.client] roots`. `crates/nvs-host/tests/tls_floor.rs` was red for 12 pairs and is green.
 - **A `tlsMinimumVersion` with spaces around it** passed the check and then allowed TLS 1.2. It is fixed in `trusted_policy` (`crates/nvs-stdlib/src/http.rs`). One `Explore` searched for its cause, a trimmed check and a raw use, and named no other site. Its search of `nvs-stdlib` stopped at 200 lines, so the files after `request.rs` were not seen.
 - **The suspect `policy_key` was a hole and is fixed.** 65,536 pins went 4.4 MB past the limit. The decoded pins had no ask either.
@@ -2390,8 +2391,21 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the search for the cause of the TLS floor, which was not made: an operator's setting for every connection that one of several ways to build a session leaves out. Start at `config_for` (`crates/nvs-host/src/tls.rs`). By reading, `[tls.client] keylog` is also left out for such a session, which only means that less is logged. Look at the settings of `[http.client]`, `[mail]`, `[ldap]` and the pools in the same way.
-By reading, a reload between the handshake and `pool_key` (`crates/nvs-stdlib/src/http/transport.rs`, `one`) may file a connection of the old client under the new generation. Not run. The key could take the generation that was read before the dial.
+**Take first:** the four suspects of the search for the cause of the TLS floor. The cause is an operator's setting for every connection that one way to get a session leaves out. Here the way is a reload that changes `[tls.client]`: `nvs_host::tls::generation()` is read by the HTTP pool alone, and `rule:config/reloadability-is-its-own-field` says that no socket the old anchors accepted serves a later call. Each was read and not run, so write its test first.
+
+- [ ] **`Core\Db::open` may draw a connection that the old roots or floor accepted.** Start at `crates/nvs-stdlib/src/db/open.rs:930`.
+  - The pool key is `settings_key` with the approved address, and `Ticket::for_settings` (`crates/nvs-runtime/src/pool.rs:214`) says that it is not scoped to a generation on purpose. The connection then lives up to its `lifetime`.
+  - Fix idea: add the generation, read before the dial, to the ticket's key and not to `settings_key`, because `settings_bounds` compares that one with a block's key. Then correct the docs of `for_settings` and `rule:security/db-pool-reset-is-a-boundary`, which says that a reload does not split this pool.
+- [ ] **The shared cache over `rediss://` may do the same.** Start at `Written` (`crates/nvs-stdlib/src/cache.rs:2654`). A kept connection is found by the settings of `[cache.shared]` alone (`draw`), and `IDLE_TIMEOUT` starts again at each use. Fix idea: a field with the generation in `Written`, set in `Written::of`.
+- [ ] **A `tls_ca_file` that is replaced in place may stay trusted after a reload.** Start at `anchors_from` (`crates/nvs-host/src/tls.rs:1666`).
+  - It keeps each bundle per path until the long idle, and no reload empties it. A reload reads the files of `[tls.client] roots` again.
+  - Where the resolved tree is equal, `reread` (`crates/nvs-cli/src/reload.rs`) publishes nothing. So by reading, `nvs reload` does not read a `roots` file again either when only its content changed.
+  - Fix idea: `nvs reload` empties the bundles and builds the client again, also for an equal tree. A handshake that runs then must not put the old bundle back.
+- [ ] **A reload during an HTTP dial may file a connection of the old client under the new generation.** Start at `one` (`crates/nvs-stdlib/src/http/transport.rs:1824`), which builds the key after the dial. Fix idea: read the generation once, before the first `pool_key`, and pass it in.
+- For the tests: `crates/nvs-cli/tests/client_relax.rs` has a TLS peer that answers PostgreSQL's startup (`Opening::PostgresStartup`), and it does not answer the pool's reset. `changed_anchors_judge_the_next_outbound_connection` (`crates/nvs-cli/tests/live_config.rs:2412`) changes the roots of a running server. A test that calls `nvs_host::tls::install` needs a test binary of its own, as `tls_floor.rs` has.
+- Settled by reading, with no second reader: the pools of `[db]`, `[ldap]`, `[mail]` and `[file_transfer]` blocks are keyed by the configuration snapshot, and by the docs of its module a connection of `Core\Ldap::open` is not pooled. `[http.client.proxy]` is for `Core\Http\Client` alone by its rule. `[tls.client] keylog` is left out for a session with a policy of its own, so less is logged.
+- Not looked at: the other settings of `[http.client]`, `[mail]` and `[ldap]`, and whether the token call of `mail/oauth.rs` leaves one out.
+
 Then take the sites of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left, from `crates/nvs-stdlib/src/db/stream.rs:350` on. By reading, its `labels` has one entry per column.
 
 - [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
