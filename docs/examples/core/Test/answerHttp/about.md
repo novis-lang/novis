@@ -16,5 +16,5 @@ sends with `Core\Test::request` may call it.
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
 the `[grants]` block of `nvs.toml`. That line says what the package may do.
 
-**The examples below** show a reply with JSON, then which reply is used when a URL matches two of
-them, then a client that handles error statuses.
+**The examples below** show a reply with JSON, and which reply is used when a URL matches two of
+them. The last one tests a client that handles error statuses.

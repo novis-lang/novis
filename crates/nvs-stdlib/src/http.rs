@@ -2843,6 +2843,11 @@ macro_rules! verb_check {
 /// What every member with a fixed verb throws — see [`request_errors`].
 const REQUEST_ERRORS: &[ErrorDoc] = request_errors!([][request_size!()][request_timeout!()]);
 
+/// What `head` throws: its reply has no body, so only the headers have a size limit.
+const HEAD_ERRORS: &[ErrorDoc] = request_errors!(
+    [][" Or the headers of the reply are larger than 64 KiB."][request_timeout!()]
+);
+
 /// What `request` throws: [`REQUEST_ERRORS`] and the run-time verb check.
 const DYNAMIC_ERRORS: &[ErrorDoc] =
     request_errors!([verb_check!()][request_size!()][request_timeout!()]);
@@ -2908,7 +2913,7 @@ const HEAD_DOC: MethodDoc = MethodDoc {
             `form`, `body`, `contentType` and `multipart` are not allowed.",
     params: REQUEST_PARAMS,
     ret: HEAD_RET,
-    errors: REQUEST_ERRORS,
+    errors: HEAD_ERRORS,
 };
 
 /// `Core\Http\Client::request`'s reference card — `rule:core-api/reference-card`.

@@ -19,5 +19,5 @@ exception: a request that a test sends with `Core\Test::request` may call it.
 Code of a package can call it only under `nvs test`. A package here is code that has its own line in
 the `[grants]` block of `nvs.toml`. That line says what the package may do.
 
-**The examples below** show a fake result for `run`, a fake result for `spawn`, and a test of a
-method for a tool that can fail.
+**The examples below** show a fake result for `run` and a fake result for `spawn`. The last one tests
+a method that runs a tool that can fail.

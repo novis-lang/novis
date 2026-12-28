@@ -10,8 +10,8 @@ the same key twice, or when a whole number is too large or too small for `int`. 
 option limits how deep the document may be nested. The default is 512 levels, and a deeper document
 throws a `ParseError`. `decode` never returns `null` to report an error.
 
-**Good to know:** when you know the structure of the document in advance, `Core\Json::decodeAs`
-reads it straight into a class or an object type such as `{name: string}`.
+**Good to know:** if you know the structure of the document in advance, use `Core\Json::decodeAs`.
+It reads the document into a class or an object type such as `{name: string}`.
 
 **The examples below** read the fields of one object, show three texts that throw a `ParseError`,
 and add up the total of a shopping cart.

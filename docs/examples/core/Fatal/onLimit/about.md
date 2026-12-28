@@ -13,5 +13,5 @@ message. Keep the function short. It is stopped if it throws an error or needs m
 
 **Good to know:** only one function is registered. A second call replaces the first one.
 
-**The examples below** show the name of the limit, a function that ignores the array, and a short
-message for the person who started a big job.
+**The examples below** show the name of the limit and a function that ignores the array. The last one
+prints a short message for the person who started a big job.

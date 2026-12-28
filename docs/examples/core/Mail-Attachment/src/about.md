@@ -15,5 +15,5 @@ image of a received mail, the URL contains the id that the sender wrote.
 attachment of the same mail. For a URL from another mail, or one you typed, `send` throws a
 `RuntimeError`, and nothing is sent.
 
-**The examples below** show what a URL looks like, the error for a file to download, and a test
-that checks the HTML uses each image.
+**The examples below** show what a URL looks like and the error for a file to download. The last one
+tests that the HTML uses each image.

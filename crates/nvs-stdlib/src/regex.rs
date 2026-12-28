@@ -316,7 +316,7 @@ const MATCHES_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression, or matching it against `$subject` \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 
@@ -343,7 +343,7 @@ const MATCH_ALL_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression, or matching it against `$subject` \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 
@@ -384,7 +384,7 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression, or matching it against `$subject` \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 
@@ -469,7 +469,7 @@ const SPLIT_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression, or matching it against `$subject` \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 
@@ -787,7 +787,7 @@ const MATCH_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression, or matching it against `$subject` \
-               needs more steps than the limit allows.",
+               needs more steps than the setting `[limits] max_regex_steps` allows.",
     }],
 };
 

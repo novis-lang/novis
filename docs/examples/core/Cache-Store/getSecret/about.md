@@ -5,8 +5,8 @@ entry and decrypts it. You pass the name and a list of encryption keys, and ever
 tried. So you can add a new key at the front of the list and still read entries that an older key
 encrypted.
 
-The result is `null` in three cases: there is no entry with that name, its lifetime is over, or none
-of your keys can decrypt it. None of these is an error. After you replace your keys, your program
+The result is `null` if there is no entry with that name or its lifetime is over. It is also `null`
+if none of your keys can decrypt the entry. None of these is an error. After you replace your keys, your program
 fetches the value again.
 
 On a shared store, only the application that wrote a secret can read it. In another application the

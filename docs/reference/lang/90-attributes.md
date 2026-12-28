@@ -1546,8 +1546,8 @@ classes, and when their captures only have different names, such as `/users/{id}
 must all have the same path. Two different paths on one method are `E0891`.
 
 A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, one of the time types above, or a class that implements `Parses`,
-such as `Core\Uuid`. The text comes from the
+allowed values such as `"en"|"de"`, or one of the time types above. A class that implements `Parses`,
+such as `Core\Uuid`, works too. The text comes from the
 visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a

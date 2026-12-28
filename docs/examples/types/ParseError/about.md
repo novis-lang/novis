@@ -1,5 +1,5 @@
-The error a program throws when input does not match the format it should have: text that is not
-valid JSON, a field with the wrong type, or a document that is nested too deeply.
+The error a program throws when input does not match the format it should have. Examples are text that
+is not valid JSON, a field with the wrong type, or a document that is nested too deeply.
 
 `ParseError` is a kind of `RuntimeError`, because bad input comes from outside the program.
 

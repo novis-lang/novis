@@ -13,4 +13,4 @@ checks this file too. If another account can write to it, `Core\Session` throws 
 no session.
 
 **Good to know:** in this version, `nvs run` and `nvs config check` do not make this check. The chapter "Installing on a host" lists the permissions that pass on Windows and
-on Linux, the commands that set them, and the meaning of each error message.
+on Linux, and the commands that set them. It also explains each error message.

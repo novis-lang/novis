@@ -1,5 +1,5 @@
-Runs a command-line program: it reads the words the program was started with, calls the command they
-name, and gives you the status to end with.
+Runs a command-line program. It reads the words the program was started with and calls the command
+they name. The result is the exit status for your program.
 
 You mark each command's method with `#[Core\Command]`. Novis builds a table of them while it
 compiles your program, and `Core\Command::run` matches the command line against that table. The

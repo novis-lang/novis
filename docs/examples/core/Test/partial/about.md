@@ -13,5 +13,5 @@ replaced method, your callable runs.
 
 The double keeps a list of its calls. `Core\Test::assertCalled` checks this list.
 
-**The examples below** show how to replace one method, how the real object keeps its own state, and
-a test of a disk that is full.
+**The examples below** show how to replace one method and how the real object keeps its own state.
+The last one tests a disk that is full.

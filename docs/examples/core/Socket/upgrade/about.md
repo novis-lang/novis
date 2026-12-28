@@ -18,5 +18,5 @@ WebSocket request from another website gets the status `403`, and your program d
 allow other websites, call `upgrade` in a method with a `#[Core\Route]` attribute. Write
 `csrf: false` in the `#[Core\Access]` attribute of the same method.
 
-**The examples below** open a connection that runs a file, show the error for a normal page
-request, and open a chat connection only for a signed-in user.
+**The examples below** open a connection that runs a file and show the error for a normal page
+request. The last one opens a chat connection only for a signed-in user.

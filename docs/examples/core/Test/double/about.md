@@ -17,5 +17,5 @@ methods have a different number of parameters, a double of that interface does n
 The double also keeps a list of its calls. `Core\Test::assertCalled` and
 `Core\Test::assertNeverCalled` check this list.
 
-**The examples below** show a fixed clock, two doubles that test an accepted and a declined payment, and a
-report tested with a fake order store.
+**The examples below** show a fixed clock, and two doubles that test an accepted and a declined
+payment. The last one tests a report with a fake order store.

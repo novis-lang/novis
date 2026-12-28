@@ -13,5 +13,5 @@ the next free whole number as its key.
 already uses it, a later row without the `indexBy` value has no free number. The method then throws a
 `LogicError`.
 
-**The examples below** show one value from every row, a list where some rows do not have the key,
-and a lookup table built with `indexBy`.
+**The examples below** show one value from every row and a list where some rows do not have the key.
+The last one builds a lookup table with `indexBy`.

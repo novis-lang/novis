@@ -15,5 +15,5 @@ series. One call can have at most 64 labels. With more labels, it throws a `Logi
 of one server share the metric names. Start each name with the name of your application, such as
 `shop_waiting_jobs`.
 
-**The examples below** show a count of waiting jobs, then the error for a name that is already a
-counter, then one gauge per connection pool.
+**The examples below** show a count of waiting jobs and the error for a name that is already a
+counter. The last one has one gauge per connection pool.

@@ -3,7 +3,7 @@ Gives the value of one setting for this request.
 The name is the dotted name a configuration file uses, such as `log.level`. Six settings of the
 `[limits]` group also have a short name: `memory`, `cpu_time`, `wall_time`, `max_tasks`, `max_output`
 and `max_regex_steps`. For example, `memory` is the same setting as `limits.memory`. The value is always text, written the way the configuration file
-writes it, so a number comes back as `"64"` and a yes-or-no setting as `"true"`. A setting your
+writes it. A number comes back as `"64"`, and a yes-or-no setting as `"true"`. A setting your
 program changed with `Core\Config::set` comes back with the new value.
 
 A setting the configuration file does not write gives its built-in default. `memory` gives `"128M"`,
