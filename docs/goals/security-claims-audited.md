@@ -2319,14 +2319,20 @@ From the session of the lists of what a callback returned:
 - **The list of the results of `code` asks now.** `Trusted::token` (`crates/nvs-stdlib/src/markdown/callbacks.rs`) pushed with no ask, and a document of 65,536 blocks was 1,135,445 bytes past.
 - Green by name on Windows, on the last code: `a_long_answer_beside_a_full_list_stops_at_the_memory_limit`, `the_answers_of_a_code_callback_stop_at_the_memory_limit`, `a_set_member_stops_at_the_memory_limit` and `a_table_beside_the_result_stops_at_the_memory_limit`. The first two were red without the fix. `groupBy` in the first one was not. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `arr.rs` and `markdown`. None is known to be red.
 
+- **The attribute names of a repeated `<body>` or `<html>` tag ask now.** `add_attrs_if_missing` (`crates/nvs-stdlib/src/html.rs`) copied each name of the element into a table with no ask, and the table grew with no ask. A tag with 24,576 attributes was 599,736 bytes past the limit when it came first, and 463,223 when it came second.
+- Green by name on Windows, on the last code: `the_names_of_a_body_opened_twice_stop_at_the_memory_limit`, which was red without the fix. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `html.rs`. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The attribute names of a repeated `<body>` or `<html>` tag ask now.** `add_attrs_if_missing` (`crates/nvs-stdlib/src/html.rs`) copied each name of the element into a table with no ask, and the table grew with no ask. A tag with 24,576 attributes was 599,736 bytes past the limit when it came first, and 463,223 when it came second.
-- Green by name on Windows, on the last code: `the_names_of_a_body_opened_twice_stop_at_the_memory_limit`, which was red without the fix. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `html.rs`. None is known to be red.
+- **Three copies in `nvs-stdlib` ask now.** Each was red in its test without the fix.
+  - The plain text of an HTML mail (`mail/parts.rs`): a tab after a table cell and the brackets of a link doubled a full line with no ask, up to 5.2 MB past the limit. The indent of a nested list asks too, which no test shows.
+  - `write_item` of `Core\Json::encodeEach` (`json/pieces.rs`): the copy of an item's text into the pending buffer, up to 4 MB past the limit.
+  - The `data` of a server-sent event (`EventScan::line`, `http/stream.rs`), 1.9 MB past the limit. The name and the id of an event are copied with no ask, and a line has at most 64 KiB.
+- Green by name on Windows, on the last code: `a_character_after_a_full_line_stops_at_the_memory_limit`, `an_item_larger_than_a_piece_stops_at_the_memory_limit` and `the_data_of_one_event_stops_at_the_memory_limit`. Clippy and `bun nv security-claims --check` are green. Not run on the last code: the other tests of `mail/parts.rs`, `mail/css.rs`, `json/pieces.rs` and `http/stream.rs`. None is known to be red.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2346,9 +2352,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the search for the causes of `room_in` and `Trusted::token`, at `crates/nvs-stdlib/src/mail/parts.rs:900`. Look there for a hash table or a `VecDeque` with no ask too, which is the cause of the fix of `html.rs`. Then go on with the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
+**Take first:** the copy with no ask at `crates/nvs-stdlib/src/byte_source.rs:655`, the first suspect of the next item. Then go on with that item, and with the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
 
-- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-stdlib/src/mail/parts.rs:900`. An `Explore` was started for it and stopped before it reported, so nothing of it counts.
+- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-stdlib/src/byte_source.rs:655`.
+  - **Not run, and the first suspect:** `Reader::read` there copies each chunk into `pending` with no ask. By reading, a chunk of the program's own `Iterable<bytes>` may be a whole document, as the comment in `json/each.rs:510` says of its own copy. `Core\Compress` reads through it. Test it with one chunk of 3 MiB. A fix is `crate::regex::grow_bytes`, and a refusal goes into `self.fault`.
+  - Then read `Kind::Chunks` and the growth sites of `ast.rs` and `mail/css.rs`. `mail/parts.rs` is read to its tests at each growth site.
+  - The hash tables of `nvs-stdlib` were listed by a text search. Read and safe: those of `xml.rs` (`start_tag`), `html/attributes.rs`, `imap/directory.rs`, `zip.rs` and `check_cids` of `mail/parts.rs`. The others were seen as one line each. `markdown/segments.rs` has the one `VecDeque` of a document's parts, and the point on `ready` below has it.
+  - A third cause was found: one more character after a text whose room was asked for exactly. The block doubles then. Each `push` of a character outside tests was listed by a text search, and most were read with their ask. The others have a small bound, or were not opened: `cldr.rs`, `command.rs`, `topic.rs`, `uuid.rs`, `path/joined.rs`, `xml.rs` and `json.rs`. Nobody doubted it, and no other crate was searched.
+  - Read for a copy of a chunk, and each asks first: `csv.rs`, `multipart.rs`, `xml.rs` (`take`, `decode`), `zip.rs` (`read_from`), `compress.rs`, `imap/session.rs` (`fill`), `json/each.rs`, `socket.rs` and `http/socket.rs`.
   - `html.rs` is read outside its tests at each growth site. One was a hole and is fixed, as `### State` says. The others ask first or have a bound. Nobody doubted it. No search for the cause of that fix, a table of names beside a list that asks, was made in other files.
   - `ready` of `markdown/segments.rs:456` gets one entry per group with no ask. A test with 65,544 and 32,776 headings was green, because `parse_cost` asks for 512 bytes per line first. By reading, a `code` or `heading` callback that takes memory in between may still pass the limit. Not run.
   - `Segments::push` copies a piece with no ask after a cut character. Each piece has at most 64 KiB there, so it is no hole.
