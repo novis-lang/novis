@@ -5,6 +5,36 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "directive:debug.store"
+      ],
+      "text": "With `[debug] store = true`, the record of a request now has only the start of a very long error message, and at most 512 KiB of response headers. Before, the server copied them whole after the request, where no `memory` limit counts."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\FileTransfer::open",
+        "Core\\Ldap::connect",
+        "Core\\Mail::send",
+        "Core\\Queue::push"
+      ],
+      "text": "The recorded event of these calls now has only the start of a very long name. Before, such a name could use more memory than the `memory` limit allows while events were recorded."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http\\Client::get"
+      ],
+      "text": "The recorded event of an HTTP call now has only the start of a very long URL. Before, such a URL could use more memory than the `memory` limit allows while events were recorded."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Debug::dump",
         "Core\\Log::write"
       ],

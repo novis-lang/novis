@@ -143,13 +143,15 @@ impl HttpSpan {
     /// `target` arrives as the request line writes it, query and all, and what
     /// is kept is the part before the first `?`. That cut is the module docs'
     /// second half, and it is here so that no caller can hand a query string in
-    /// by forgetting to.
+    /// by forgetting to. Of a long host or path the start is kept, as
+    /// [`nvs_runtime::server_text`] cuts it, because the label and the spool
+    /// line each copy it with no ask of the memory limit.
     pub(crate) fn at(&mut self, tls: bool, host: &str, port: u16, target: &str) {
         self.tls = tls;
-        self.host = host.to_owned();
+        self.host = nvs_runtime::server_text(host).to_string();
         self.port = port;
         let path = target.split('?').next().unwrap_or("/");
-        self.path = path.to_owned();
+        self.path = nvs_runtime::server_text(path).to_string();
     }
 
     /// Counts one attempt, which is the first one too, and drops whatever the
@@ -272,24 +274,21 @@ impl fmt::Display for HttpSpan {
 /// The host and path of `url`, as a trace event names its target: the scheme,
 /// any userinfo, the query string and the fragment are left out, so a
 /// credential or a token in the URL never reaches a trace. A port stays with
-/// its host. It lives here, beside the span, because it is the second half of
+/// its host. Of a long one the start is kept ([`nvs_runtime::server_text`]).
+/// It lives here, beside the span, because it is the second half of
 /// what this module keeps out of a trace.
 pub(super) fn trace_target(url: &str) -> String {
     let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
     let end = rest.find(['?', '#']).unwrap_or(rest.len());
     let rest = &rest[..end];
-    let (authority, path) = match rest.find('/') {
-        Some(slash) => rest.split_at(slash),
-        None => (rest, ""),
-    };
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    format!("{host}{path}")
+    let authority = &rest[..rest.find('/').unwrap_or(rest.len())];
+    let host = authority.rfind('@').map_or(0, |at| at + 1);
+    nvs_runtime::server_text(&rest[host..]).to_string()
 }
 
 /// A trace event's peer: the URL's host and port, with the scheme's own port where the URL names
-/// none, and never its userinfo, path or query. The Outbound page groups calls by it.
+/// none, and never its userinfo, path or query. Of a long host it has the start. The Outbound page
+/// groups calls by it.
 pub(super) fn trace_peer(url: &str) -> String {
     let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
     let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
@@ -302,13 +301,14 @@ pub(super) fn trace_peer(url: &str) -> String {
             && port.bytes().all(|b| b.is_ascii_digit())
             && (!before.starts_with('[') || before.ends_with(']'))
     });
+    let host = nvs_runtime::server_text(host);
     if has_port {
-        return host.to_owned();
+        return host.to_string();
     }
     match scheme.to_ascii_lowercase().as_str() {
         "https" | "wss" => format!("{host}:443"),
         "http" | "ws" => format!("{host}:80"),
-        _ => host.to_owned(),
+        _ => host.to_string(),
     }
 }
 

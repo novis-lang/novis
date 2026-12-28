@@ -1255,7 +1255,8 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
     let Some(block) = block else {
         return Err(Fault::thrown(format!(
             "{OPEN}: no `[file_transfer.{endpoint}]` block sets `protocol` or `directory`, so \
-             there is no connection of that name to open"
+             there is no connection of that name to open",
+            endpoint = nvs_runtime::quoted(endpoint)
         )));
     };
     // The pool's `max` bounds no `directory` block and none with `pool = false`.
@@ -1264,7 +1265,8 @@ fn open(ctx: &mut Ctx, endpoint: &str) -> Result<u64, Fault> {
         None => {
             return Err(Fault::thrown(format!(
                 "{OPEN}: `[file_transfer.{endpoint}]` sets no `protocol` and no `directory`, so \
-                 there is no server to connect to"
+                 there is no server to connect to",
+                endpoint = nvs_runtime::quoted(endpoint)
             )));
         }
         Some(Protocol::Directory) => {
@@ -1726,15 +1728,15 @@ fn entry_is(args: &[Value], kind: Kind, member: &str) -> Result<Value, Fault> {
 nvs_runtime::nvs_helper! {
     /// `Core\FileTransfer::open(string $endpoint): Core\FileTransfer\Connection`.
     fn nvs_core_file_transfer_open(ctx, args: [1]) {
-        let endpoint = text_arg(args, 0, "endpoint", OPEN)?.to_owned();
+        let endpoint = text_arg(args, 0, "endpoint", OPEN)?;
         let key = crate::site::outbound(
             ctx,
             nvs_runtime::TraceKind::FileTransfer,
             OPEN,
-            |ctx| open(ctx, &endpoint),
-            |_, _| Some(endpoint.clone()),
+            |ctx| open(ctx, endpoint),
+            |_, _| Some(nvs_runtime::server_text(endpoint).to_string()),
         )?;
-        Ok(crate::instance::build(&CONNECTION, [Value::uint(key), Value::text(&endpoint)]))
+        Ok(crate::instance::build(&CONNECTION, [Value::uint(key), Value::text(endpoint)]))
     }
 }
 

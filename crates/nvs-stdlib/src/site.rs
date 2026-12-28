@@ -177,6 +177,8 @@ pub(crate) fn length_of(value: &Value) -> Option<u64> {
 
 #[cfg(test)]
 mod tests {
+    use nvs_runtime::OwnedValue;
+
     use super::*;
 
     /// A site word's low 32 bits are its id, and a word that is not an `int` names no site.
@@ -232,6 +234,87 @@ mod tests {
             assert!(read.is_ok());
         });
         assert!(past < 256 << 10, "{past} bytes past the limit");
+    }
+
+    /// The event of a mail, a job or a connection has the start of a long name, and an error
+    /// quotes the start of it. So neither passes the memory limit.
+    // covers: Core\FileTransfer::open, Core\Ldap::connect, Core\Mail::send, Core\Queue::push
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_name_of_an_outbound_call_stops_at_the_memory_limit() {
+        let dir = nvs_repo::scratch("site-name-limit");
+        nvs_runtime::spool::install(nvs_runtime::spool::Writer::new(
+            dir.to_path_buf(),
+            "1-2-0".to_owned(),
+            u64::MAX,
+        ));
+        let config = crate::tests::granting(
+            "[debug]\nstore = true\n\n[capabilities.script]\nspawn = true\n\n\
+             [capabilities.file_transfer]\nconnect = true\n\n\
+             [capabilities.ldap]\nconnect = true\n",
+        );
+        let name = OwnedValue::text(&"\u{1}".repeat(1 << 20));
+        let root = if cfg!(windows) { "C:/" } else { "/" };
+        let script = OwnedValue::text(&format!("{root}{}.nvs", "a".repeat(4 << 20)));
+        let short = OwnedValue::text(&format!("{root}job.nvs"));
+        let empty = OwnedValue::from(nvs_runtime::NvsArray::new());
+        // Each call ends with an error after the name is read, and its event is filed.
+        let mut mail = [Value::null(); 15];
+        mail[0] = name.get();
+        mail[1] = empty.get();
+        let mut job = [Value::null(); 13];
+        job[0] = script.get();
+        job[2] = short.get();
+        let mut queue = [Value::null(); 13];
+        queue[0] = short.get();
+        queue[2] = name.get();
+        let calls: [(&str, TraceKind, nvs_runtime::Helper, &[Value]); 5] = [
+            (
+                "open",
+                TraceKind::FileTransfer,
+                crate::file_transfer::nvs_core_file_transfer_open::HELPER,
+                &[name.get()],
+            ),
+            (
+                "connect",
+                TraceKind::Ldap,
+                crate::ldap::nvs_core_ldap_connect::HELPER,
+                &[name.get()],
+            ),
+            (
+                "send",
+                TraceKind::Mail,
+                crate::mail::nvs_core_mail_send::HELPER,
+                &mail,
+            ),
+            (
+                "push, script",
+                TraceKind::Queue,
+                crate::queue::nvs_core_queue_push::HELPER,
+                &job,
+            ),
+            (
+                "push, queue",
+                TraceKind::Queue,
+                crate::queue::nvs_core_queue_push::HELPER,
+                &queue,
+            ),
+        ];
+        let mut found = Vec::new();
+        for (label, kind, helper, args) in calls {
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(std::sync::Arc::clone(&config));
+            assert!(nvs_runtime::call(helper, &mut ctx, args).is_err());
+            assert_eq!(filed(&ctx, kind).len(), 1, "{label} files its event");
+            let why = ctx.take_pending().unwrap_or_default();
+            assert!(!why.contains("capability"), "{label} is granted");
+            drop(ctx);
+            let past = crate::tests::limit::most_past_the_limit_under(&config, helper, args);
+            if past > 256 << 10 {
+                found.push(format!("{label}: {past}"));
+            }
+        }
+        assert!(found.is_empty(), "bytes past the memory limit: {found:#?}");
     }
 
     /// `outbound` files one event per call and reads the peer after the call, with the result.

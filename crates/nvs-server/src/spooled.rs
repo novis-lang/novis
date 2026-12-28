@@ -252,6 +252,35 @@ pub fn read_into(input: Option<&mut Held>, recorded: Option<Recorder>) {
     }
 }
 
+/// The most bytes of a response's header names and values that a `request` line has.
+///
+/// No memory limit counts the line, and a program may write headers as long as its own limit
+/// allows. This is more than the head of a request may have (`crate::serve::MAX_HEAD_BYTES`).
+const RESPONSE_HEADERS_MAX: usize = 512 << 10;
+
+/// `headers` as a `request` line records them, at most [`RESPONSE_HEADERS_MAX`] bytes. A value
+/// that does not fit is written as its size, and a header whose name does not fit is left out.
+fn recorded_headers(headers: &HeaderMap) -> Vec<(String, String)> {
+    let mut room = RESPONSE_HEADERS_MAX;
+    let mut recorded = Vec::new();
+    for (name, value) in headers {
+        let whole = name.as_str().len().saturating_add(value.len());
+        let line = if whole <= room {
+            spool::header(name.as_str(), value.as_bytes())
+        } else {
+            let elided = format!("[elided: {} bytes]", value.len());
+            if name.as_str().len().saturating_add(elided.len()) > room {
+                continue;
+            }
+            (name.as_str().to_owned(), elided)
+        };
+        // A redacted value or one with replaced bytes may be longer than what arrived.
+        room = room.saturating_sub(line.0.len().saturating_add(line.1.len()));
+        recorded.push(line);
+    }
+    recorded
+}
+
 /// The response `headers` and `body` as a `request` line records them, under `store` in `trace`.
 /// A body longer than `spool::BODY_INLINE` is written as `body` lines here. A file is recorded as
 /// not read, and a streamed body is filled in by its [`Tail`].
@@ -276,10 +305,7 @@ pub fn response(
         Answer::File { .. } | Answer::Streaming { .. } => spool::Body::default(),
     };
     spool::Response {
-        headers: headers
-            .iter()
-            .map(|(name, value)| spool::header(name.as_str(), value.as_bytes()))
-            .collect(),
+        headers: recorded_headers(headers),
         body,
     }
 }
@@ -576,4 +602,55 @@ impl Drop for Tail {
 
 fn micros(span: Duration) -> u64 {
     u64::try_from(span.as_micros()).unwrap_or(u64::MAX)
+}
+
+#[cfg(test)]
+mod tests {
+    use hyper::HeaderMap;
+    use hyper::header::{HeaderName, HeaderValue};
+    use nvs_runtime::spool::Store;
+
+    use super::response;
+    use crate::serve::Answer;
+
+    /// The line of a response has at most a bounded number of header bytes, because no memory
+    /// limit counts them. A value that does not fit says its size, and a short one after it is
+    /// whole.
+    #[test]
+    fn a_recorded_response_has_a_bounded_number_of_header_bytes() {
+        let mut headers = HeaderMap::new();
+        let long = HeaderValue::from_str(&"v".repeat(4 << 20)).expect("a header value");
+        headers.insert("x-long", long);
+        headers.insert("x-short", HeaderValue::from_static("short"));
+        for at in 0..200 {
+            let name = format!("{}{at}", "n".repeat(8 << 10));
+            let name = HeaderName::from_bytes(name.as_bytes()).expect("a header name");
+            headers.insert(name, HeaderValue::from_static("1"));
+        }
+        let store = Store {
+            spool_max: u64::MAX,
+            development: true,
+            body_max: 1024,
+            capture: None,
+        };
+        let body = Answer::Whole {
+            head: None,
+            rest: std::collections::VecDeque::new(),
+        };
+        let trace = nvs_runtime::TraceContext::started();
+        let recorded = response(&headers, &body, store, trace).headers;
+        let bytes: usize = recorded
+            .iter()
+            .map(|(name, value)| name.len() + value.len())
+            .sum();
+        assert!(bytes <= 512 << 10, "{bytes} bytes of headers are recorded");
+        let of = |name: &str| {
+            recorded
+                .iter()
+                .find(|(one, _)| one == name)
+                .map(|(_, value)| value.as_str())
+        };
+        assert_eq!(of("x-long"), Some("[elided: 4194304 bytes]"));
+        assert_eq!(of("x-short"), Some("short"));
+    }
 }

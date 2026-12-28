@@ -4984,21 +4984,18 @@ fn push(
     afford_names(&names, PUSH)?;
     // Unreachable from source: the row types this parameter `string`, so a non-text argument is
     // refused at `E0401` first — `Core\Db::connect`'s guard states the same judgement.
-    let script = args[SCRIPT_ARG]
-        .as_text()
-        .ok_or_else(|| {
-            Fault::fatal(format!(
-                "{PUSH}: expected a `string` script, got tag {}",
-                args[SCRIPT_ARG].tag_byte()
-            ))
-        })?
-        .to_owned();
+    let script = args[SCRIPT_ARG].as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{PUSH}: expected a `string` script, got tag {}",
+            args[SCRIPT_ARG].tag_byte()
+        ))
+    })?;
     // `rule:programs/relative-paths-resolve-from-their-file`: a relative string literal arrives
     // joined to its file's folder, so a relative script here was built while the program ran.
     // It throws before any other argument is read, and the row only ever stores an absolute
     // path.
     if let Some(message) =
-        nvs_runtime::capability::relative(std::path::Path::new(&script), &format!("`{PUSH}`"))
+        nvs_runtime::capability::relative(std::path::Path::new(script), &format!("`{PUSH}`"))
     {
         return Err(Fault::thrown_as(ThrownClass::Runtime, message));
     }
@@ -5008,23 +5005,22 @@ fn push(
     nvs_runtime::capability::require(
         ctx,
         nvs_config::Cap::ScriptSpawn,
-        nvs_config::capability::Scope::Path(std::path::Path::new(&script)),
+        nvs_config::capability::Scope::Path(std::path::Path::new(script)),
         PUSH,
     )?;
-    let queue = args[QUEUE_ARG]
-        .as_text()
-        .ok_or_else(|| {
-            Fault::fatal(format!(
-                "{PUSH}: expected a `string` for `queue`, got tag {}",
-                args[QUEUE_ARG].tag_byte()
-            ))
-        })?
-        .to_owned();
+    let queue = args[QUEUE_ARG].as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{PUSH}: expected a `string` for `queue`, got tag {}",
+            args[QUEUE_ARG].tag_byte()
+        ))
+    })?;
     if ctx.records_spans() {
+        // The event has the start of a long name, because its spool line copies each one again.
+        let named = nvs_runtime::server_text(queue).to_string();
         pushed.set(Outcome {
-            peer: Some(queue.clone()),
-            queue: Some(queue.clone()),
-            job: Some(script.clone()),
+            peer: Some(named.clone()),
+            queue: Some(named),
+            job: Some(nvs_runtime::server_text(script).to_string()),
             ..Outcome::default()
         });
     }
@@ -5056,8 +5052,8 @@ fn push(
         let (id, token) = records.push_job(nvs_runtime::test_records::KeptJob {
             id: 0,
             token,
-            queue: queue.clone(),
-            script,
+            queue: queue.to_owned(),
+            script: script.to_owned(),
             payload,
             key,
             tag,
@@ -5065,7 +5061,7 @@ fn push(
         });
         return Ok(crate::instance::build(
             &ID,
-            [Value::uint(id), Value::text(&queue), Value::text(&token)],
+            [Value::uint(id), Value::text(queue), Value::text(&token)],
         ));
     }
 
@@ -5100,7 +5096,7 @@ fn push(
     // integers a second time. A text parameter's octets are the string's own on both dialects, so the four
     // strings are borrowed and only the numbers are rendered; SQLite takes neither form, and
     // [`Sent`] is where its own values are built.
-    let slot = key.as_deref().map(|key| dedupe_slot(&queue, key));
+    let slot = key.as_deref().map(|key| dedupe_slot(queue, key));
     let dedupe = slot.as_deref().map(str::as_bytes);
     let tagged = tag.as_deref().map(str::as_bytes);
     let queued = queue.as_bytes();
@@ -5167,8 +5163,8 @@ fn push(
             nvs_runtime::affordable(Some(payload.as_deref().map_or(0, str::len)), PUSH)?;
             let keyed = sqlite_text(slot.as_deref());
             let values = vec![
-                sqlite_text(Some(&queue)),
-                sqlite_text(Some(&script)),
+                sqlite_text(Some(queue)),
+                sqlite_text(Some(script)),
                 sqlite_text(payload.as_deref()),
                 nvs_db::SqliteValue::Int(i64::from(PENDING)),
                 nvs_db::SqliteValue::Int(i64::from(max_attempts)),
@@ -5197,7 +5193,7 @@ fn push(
     let token = pending_token.unwrap_or(token);
     Ok(crate::instance::build(
         &ID,
-        [Value::uint(id), Value::text(&queue), Value::text(&token)],
+        [Value::uint(id), Value::text(queue), Value::text(&token)],
     ))
 }
 

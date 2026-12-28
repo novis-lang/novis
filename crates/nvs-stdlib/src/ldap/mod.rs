@@ -1168,14 +1168,13 @@ nvs_runtime::nvs_helper! {
                     "{CONNECT} expected a `string` name, got tag {}",
                     args[0].tag_byte()
                 ))
-            })?
-            .to_owned();
+            })?;
         let key = crate::site::outbound(
             ctx,
             nvs_runtime::TraceKind::Ldap,
             CONNECT,
-            |ctx| connect(ctx, &name),
-            |_, _| Some(name.clone()),
+            |ctx| connect(ctx, name),
+            |_, _| Some(nvs_runtime::server_text(name).to_string()),
         )?;
         Ok(connection(key))
     }

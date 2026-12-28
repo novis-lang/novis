@@ -4981,11 +4981,6 @@ fn traced_with(
         span.finished();
         (span.to_string(), span.duration(), span.status())
     };
-    // The target and the peer, each once here and once in the event. A refusal ends the request
-    // where the member returns, so its event is not needed.
-    if !nvs_runtime::budget::affords(call.url.len().saturating_mul(4)) {
-        return;
-    }
     let target = span::trace_target(&call.url);
     let outcome = nvs_runtime::spool::Outcome {
         http_status: status,
@@ -8592,6 +8587,57 @@ mod tests {
         served.join().expect("the origin thread");
         past.retain(|(_, _, most)| *most >= 512 << 10);
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// The event of a call has the start of a long host and path, also where the call failed. So
+    /// the event and its spool line do not pass the memory limit.
+    // covers: Core\Http\Client::get
+    #[test]
+    #[cfg_attr(miri, ignore = "it opens a socket and reads many megabytes")]
+    fn the_event_of_a_call_with_a_long_url_stops_at_the_memory_limit() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = nvs_repo::scratch("http-event-limit");
+        nvs_runtime::spool::install(nvs_runtime::spool::Writer::new(
+            dir.to_path_buf(),
+            "1-2-0".to_owned(),
+            u64::MAX,
+        ));
+        // Each connection is closed at once, so no call waits for a reply.
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a loopback port");
+        let at = listener.local_addr().expect("its own address");
+        let over = std::sync::Arc::new(AtomicBool::new(false));
+        let ending = std::sync::Arc::clone(&over);
+        let served = std::thread::spawn(move || {
+            while let Ok((stream, _)) = listener.accept() {
+                drop(stream);
+                if ending.load(Ordering::SeqCst) {
+                    return;
+                }
+            }
+        });
+
+        let config = granting(&format!("[debug]\nstore = true\n\n{REACHABLE}"));
+        let url = OwnedValue::text(&format!("http://{at}/{}", "a".repeat(1 << 20)));
+        let (_none, asked) = asking(url.get());
+        let mut args = [Value::null(); REQUEST_ARITY + 1];
+        args[..REQUEST_ARITY].copy_from_slice(&asked);
+        let get = super::nvs_core_http_client_get::HELPER;
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(std::sync::Arc::clone(&config));
+        assert!(nvs_runtime::call(get, &mut ctx, &args).is_err());
+        let longest = ctx.trace().iter().map(|event| event.callee.len()).max();
+        drop(ctx);
+        let past = crate::tests::limit::most_past_the_limit_under(&config, get, &args);
+
+        over.store(true, Ordering::SeqCst);
+        drop(std::net::TcpStream::connect(at));
+        served.join().expect("the origin thread");
+        assert!(
+            past < 256 << 10 && longest.is_some_and(|longest| longest < 4 << 10),
+            "{past} bytes past the limit, and the event's label has {longest:?} bytes"
+        );
     }
 
     /// Many fields of a body may share one text or one part, and the body has

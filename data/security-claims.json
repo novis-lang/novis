@@ -14224,6 +14224,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/spool.rs",
+      "path": "the recorded line of a failed request has only the start of a long message",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/spool.rs::a_recorded_exception_has_the_start_of_a_long_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-server/src/admit.rs",
       "path": "WebSockets and event streams that a client opens one after another leave memory for requests",
       "state": "guarded",
@@ -14333,6 +14342,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-server/src/socket.rs::a_received_message_stops_at_the_memory_limit_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-server/src/spooled.rs",
+      "path": "the recorded line of a response has a bounded number of header bytes",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/spooled.rs::a_recorded_response_has_a_bounded_number_of_header_bytes"
       ]
     },
     {
@@ -14872,6 +14890,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/http.rs::a_field_of_a_reply_is_read_within_the_memory_limit",
         "test:crates/nvs-stdlib/src/test.rs::a_long_header_name_of_a_recorded_call_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "the recorded event of an HTTP call has only the start of a long host and path",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::the_event_of_a_call_with_a_long_url_stops_at_the_memory_limit"
       ]
     },
     {
@@ -15493,6 +15520,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/site.rs::a_long_key_of_a_recorded_call_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/site.rs",
+      "path": "the recorded event of a mail, a job or a connection has only the start of a long name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/site.rs::a_long_name_of_an_outbound_call_stops_at_the_memory_limit"
       ]
     },
     {

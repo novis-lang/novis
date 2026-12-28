@@ -300,6 +300,11 @@ pub fn bounded(message: &[u8]) -> Cow<'_, str> {
     ))
 }
 
+/// Whether `message` is the start of a longer one, as [`bounded`] writes it.
+pub(crate) fn is_cut(message: &str) -> bool {
+    message.len() > MESSAGE_MAX && message.ends_with(" bytes]")
+}
+
 /// The most frames a report keeps where the memory limit has no room for all of
 /// them, the innermost ones.
 const FRAMES_KEPT: usize = 64;

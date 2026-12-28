@@ -440,11 +440,13 @@ const SCOPE_BYTES: usize = 32 << 10;
 /// Whether `message` is a denial this module wrote: [`denial`]'s capability that is not granted, or
 /// the address table's `net.internal` refusal. A recorded request names its cause with it
 /// ([`crate::spool::Refused::thrown`]). Both sentences are written in this module alone, so the two
-/// cannot drift apart unnoticed: `a_refusal_cause_is_read_off_every_denial` writes each.
+/// cannot drift apart unnoticed: `a_refusal_cause_is_read_off_every_denial` writes each. A record's
+/// message may be cut inside a long path ([`crate::floor::bounded`]), and such a one counts too.
 #[must_use]
 pub fn is_denial(message: &str) -> bool {
     let first = message.lines().next().unwrap_or_default();
-    (first.contains(" needs the capability `") && first.ends_with("which is not granted"))
+    let ends = first.ends_with("which is not granted") || crate::floor::is_cut(first);
+    (first.contains(" needs the capability `") && ends)
         || (first.contains(" cannot connect to ")
             && first.contains("`net.internal` does not except"))
 }

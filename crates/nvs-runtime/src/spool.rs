@@ -736,12 +736,14 @@ pub struct Exception {
 impl Exception {
     /// The uncaught exception `failure` names, with the frames and the chain the isolate copied
     /// under the gate. A failure that names no site is recorded with an empty file and line `0`.
+    /// The message is cut as [`crate::floor::bounded`] cuts it, because this runs after the
+    /// request, where no memory limit counts the copy.
     #[must_use]
     pub fn of(failure: &crate::host::Failure) -> Self {
         let (file, line) = failure.site().unwrap_or(("", 0));
         Self {
             class: failure.class.clone(),
-            message: failure.message.clone(),
+            message: crate::floor::bounded(failure.message.as_bytes()).into_owned(),
             file: file.to_owned(),
             line,
             stack: failure.stack.as_deref().cloned().unwrap_or_default(),
@@ -2731,6 +2733,40 @@ mod tests {
         assert_eq!(
             super::Refused::thrown("RuntimeError", "item 7 is out of stock"),
             None
+        );
+    }
+
+    /// The line of a failed request has the start of a long message, because no memory limit
+    /// counts it. A denial that was cut in its first line still names the cause `capability`.
+    #[test]
+    fn a_recorded_exception_has_the_start_of_a_long_message() {
+        let of = |message: String| {
+            Exception::of(&crate::host::Failure {
+                class: "RuntimeError".to_owned(),
+                message,
+                limit: None,
+                location: "app.nvs:3".to_owned(),
+                stack: None,
+                retry: None,
+            })
+        };
+        let long = of("m".repeat(4 << 20));
+        assert!(
+            long.message.len() < crate::floor::MESSAGE_MAX + 64,
+            "{} bytes of the message are recorded",
+            long.message.len()
+        );
+        assert!(long.message.ends_with(" bytes]"));
+        assert_eq!(of("short".to_owned()).message, "short");
+
+        let path = "p".repeat(20 << 10);
+        let denied = of(format!(
+            "Core\\IO::read needs the capability `fs.read` for {path}, which is not granted\n\
+             help: add it"
+        ));
+        assert_eq!(
+            super::Refused::thrown(&denied.class, &denied.message),
+            Some(super::Refused::Capability)
         );
     }
 
