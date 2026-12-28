@@ -2888,12 +2888,16 @@ fn pkcs8_der(octets: &[u8]) -> Option<Vec<u8>> {
         return Some(octets.to_vec());
     };
 
-    let body: String = text
+    let armoured = text
         .strip_prefix(PEM_PRIVATE_KEY_HEADER)?
-        .strip_suffix(PEM_PRIVATE_KEY_FOOTER)?
-        .chars()
-        .filter(|character| !character.is_ascii_whitespace())
-        .collect();
+        .strip_suffix(PEM_PRIVATE_KEY_FOOTER)?;
+    // Made once at its largest size, so the copy never grows.
+    let mut body = String::with_capacity(armoured.len());
+    body.extend(
+        armoured
+            .chars()
+            .filter(|character| !character.is_ascii_whitespace()),
+    );
     STANDARD.decode(body).ok()
 }
 
@@ -4016,14 +4020,25 @@ fn der_element(octets: &[u8]) -> Option<(u8, &[u8], &[u8])> {
     Some((tag, contents, rest))
 }
 
+/// The most elements [`der_sequence`] lists. The longest format it is asked
+/// about is PKCS#1's `RSAPrivateKey`, with nine and an optional tenth.
+const DER_OUTLINE: usize = 10;
+
 /// The elements of the one DER `SEQUENCE` that is the whole of `octets`, each
-/// as its tag and contents, or `None` when `octets` is not exactly that.
+/// as its tag and contents, or `None` when `octets` is not exactly that or has
+/// more than [`DER_OUTLINE`] elements.
+///
+/// An element may be two octets long and its entry here takes more, so the
+/// bound is what keeps the list from outgrowing the file.
 fn der_sequence(octets: &[u8]) -> Option<Vec<(u8, &[u8])>> {
     let (DER_SEQUENCE, mut contents, []) = der_element(octets)? else {
         return None;
     };
     let mut elements = Vec::new();
     while !contents.is_empty() {
+        if elements.len() == DER_OUTLINE {
+            return None;
+        }
         let (tag, inner, after) = der_element(contents)?;
         elements.push((tag, inner));
         contents = after;
@@ -4142,8 +4157,8 @@ nvs_runtime::nvs_helper! {
         let stored = key_octets(args, 0, KEY_PAIR_NAME, "read")?;
         let kind = key_kind_of(args, 1, KEY_PAIR_NAME, "read")?;
         let refused = || pair_refused(stored, kind);
-        // [`pkcs8_der`] copies the body of a PEM block into a text that doubles,
-        // and then decodes it.
+        // [`pkcs8_der`] copies the body of a PEM block and decodes the copy. A
+        // refusal does both once more while the first result is still here.
         nvs_runtime::affordable(
             Some(stored.len().saturating_mul(3)),
             "Core\\Crypto\\KeyPair::read",
@@ -5192,6 +5207,40 @@ mod tests {
             ("pem", pair(pem)),
         ];
         released_all([numbers, objects, der, pem]);
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// The error of a refused private key names the format of the file, and
+    /// finding the format takes no memory that grows with the number of parts.
+    // covers: Core\Crypto\KeyPair::read
+    #[cfg_attr(miri, ignore = "it reads megabytes under many limits")]
+    #[test]
+    fn a_refused_private_key_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let bytes = |octets: &[u8]| Value::bytes(NvsStr::new(octets));
+        // A `SEQUENCE` of 1 MiB in which each element is an empty `NULL`.
+        let mut sequence = vec![DER_SEQUENCE, 0x83, 0x10, 0x00, 0x00];
+        sequence.extend([0x05, 0x00].repeat(1 << 19));
+        let labels = PEM_BEGIN.repeat((1 << 17) + 2);
+        let body = format!(
+            "{PEM_PRIVATE_KEY_HEADER}\n{}\n{PEM_PRIVATE_KEY_FOOTER}",
+            "A".repeat((2 << 20) + 4)
+        );
+        let kind = Value::int(KeyKind::Ed25519.tag());
+        let past = [
+            ("elements", bytes(&sequence)),
+            ("labels", bytes(labels.as_bytes())),
+            ("body", bytes(body.as_bytes())),
+        ]
+        .map(|(name, encoded)| {
+            let most = most_past_the_limit(nvs_core_crypto_key_pair_read::HELPER, &[encoded, kind]);
+            released(encoded);
+            (name, most)
+        });
         assert!(
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"

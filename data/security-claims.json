@@ -14564,6 +14564,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/crypto.rs",
+      "path": "the error of a refused private key finds the file's format with no list that outgrows the file",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/crypto.rs::a_refused_private_key_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/crypto.rs",
       "path": "the tree of a parsed JWK and the copies of a private key's file are counted against the memory limit before they are made",
       "state": "guarded",
       "guards": [
