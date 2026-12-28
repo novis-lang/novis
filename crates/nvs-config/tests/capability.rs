@@ -1781,6 +1781,48 @@ fn a_bare_exec_entry_is_looked_up_on_path_when_the_configuration_loads() {
     );
 }
 
+/// A folder of `PATH` that does not start at a root is skipped, also the empty one that means the
+/// working directory. The program is found in the same folder where it is written from its root.
+// covers: tools:config/capabilities
+#[test]
+fn a_folder_of_path_with_no_root_gives_no_program() {
+    let dir = nvs_repo::scratch("relative-path-folder");
+    let program = dir.join("tool.exe");
+    std::fs::write(&program, b"").expect("the scratch folder is writable");
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755))
+            .expect("the file is this test's own");
+    }
+
+    // The same folder from the working directory: up to the root, and down again.
+    let here = std::env::current_dir().expect("a test has a working directory");
+    let mut relative = PathBuf::new();
+    for part in here.components() {
+        if matches!(part, Component::Normal(_)) {
+            relative.push("..");
+        }
+    }
+    for part in dir.components() {
+        if let Component::Normal(name) = part {
+            relative.push(name);
+        }
+    }
+    assert!(
+        relative.join("tool.exe").is_file(),
+        "{} does not name the folder, so the test proves nothing",
+        relative.display()
+    );
+
+    let found = |folders: &[&Path]| {
+        let path = std::env::join_paths(folders).expect("no folder has a separator of `PATH`");
+        nvs_config::capability::program_on(&path, "tool.exe")
+    };
+    assert_eq!(found(&[&relative, Path::new(""), Path::new(".")]), None);
+    assert_eq!(found(&[&relative, &dir]), Some(program));
+}
+
 /// `rule:security/denial-is-a-runtime-error`: the line a refusal prints loads, and once it is written
 /// under its table the refused question is granted — for a file, a host, an endpoint, an unscoped
 /// grant and an address the table refuses.

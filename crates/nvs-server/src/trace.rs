@@ -1174,6 +1174,43 @@ mod tests {
         .expect("a JSON Lines line is text")
     }
 
+    /// A path with a line ending in it is one access line, and a reader of
+    /// that line gets the path back as it was.
+    #[test]
+    fn a_hostile_path_is_one_access_line() {
+        let path = "/a\r\n{\"level\":\"error\",\"msg\":\"forged\"}";
+        let mut ctx = Ctx::buffered();
+        ctx.set_diagnostic_sink(OutputSink::Buffer(Vec::new()));
+        super::access(
+            &mut ctx,
+            true,
+            &super::Access {
+                probe: false,
+                method: "GET",
+                path,
+                status: 404,
+                took: std::time::Duration::from_millis(1),
+                bytes: Some(0),
+                client_ip: None,
+                client_ip_logged: false,
+                route: None,
+                trace: None,
+                misdirected: None,
+            },
+        );
+        let line = String::from_utf8(
+            ctx.take_buffered_diagnostic()
+                .expect("a buffered channel hands its bytes back"),
+        )
+        .expect("a JSON Lines line is text");
+        assert_eq!(line.lines().count(), 1, "{line:?}");
+        assert!(!line.contains('\r'), "{line:?}");
+        assert!(
+            line.contains(r#"{\"level\":\"error\",\"msg\":\"forged\"}"#),
+            "the path is in the line, escaped: {line:?}"
+        );
+    }
+
     /// `rule:http-server/a-development-server-answers-the-hosts-it-knows`: a
     /// request the host guard turned away is a `Warn` line with the host and
     /// the key that allows it, written with `[log] access` off too.

@@ -5377,12 +5377,33 @@ pub(crate) mod tests {
             "Transfer-Encoding ",
             "X Note",
             "X-N\u{f6}te",
+            "X-Note\r\nX-Added",
+            "X-Note\rX-Added",
+            "X-Note\nX-Added",
         ] {
             assert!(composed(name).is_err(), "a request took {name:?}");
             assert!(opening(name).is_err(), "a handshake took {name:?}");
         }
         for name in ["X-Note", "Content-Type", "Expect", "x!#$%&'*+-.^_`|~9"] {
             assert!(composed(name).is_ok(), "a request refused {name:?}");
+        }
+    }
+
+    /// A URL with a line ending, a space or a NUL is no URL, wherever it is
+    /// written, so none reaches the request line or the `Host` header.
+    // covers: Core\Http\Client::get
+    #[test]
+    fn a_url_that_would_split_the_request_line_is_refused() {
+        assert!(super::parts("http://example.com/a?b=c", "test").is_ok());
+        for hostile in ["\r", "\n", "\r\nX-Added: 1", " ", " HTTP/1.1", "\0", "\t"] {
+            for url in [
+                format!("http://example.com{hostile}/a"),
+                format!("http://example.com/a{hostile}b"),
+                format!("http://example.com/a?b={hostile}c"),
+                format!("http://example.com/a?b=c{hostile}"),
+            ] {
+                assert!(super::parts(&url, "test").is_err(), "{url:?} was taken");
+            }
         }
     }
 

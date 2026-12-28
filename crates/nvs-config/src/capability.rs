@@ -1396,8 +1396,13 @@ pub fn bare_program(path: &Path) -> Option<&str> {
 /// call, and the configuration once per bare-name entry when it loads.
 #[must_use]
 pub fn on_path(name: &str) -> Option<PathBuf> {
-    let path = std::env::var_os("PATH")?;
-    std::env::split_paths(&path)
+    program_on(&std::env::var_os("PATH")?, name)
+}
+
+/// [`on_path`], with `path` as the text of the `PATH` variable.
+#[must_use]
+pub fn program_on(path: &std::ffi::OsStr, name: &str) -> Option<PathBuf> {
+    std::env::split_paths(path)
         .filter(|folder| folder.has_root())
         .find_map(|folder| program_in(&folder, name))
 }

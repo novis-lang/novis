@@ -2895,6 +2895,45 @@ mod tests {
         }
     }
 
+    /// A `path` or a `domain` that is empty or could end its attribute or its
+    /// line throws, and the response gets no cookie line from that call.
+    // covers: Core\Response::addCookie
+    #[test]
+    fn a_path_or_a_domain_that_ends_its_attribute_writes_no_cookie() {
+        use nvs_runtime::OwnedValue;
+
+        let (name, value) = (OwnedValue::text("sid"), OwnedValue::text("r4nd0m"));
+        for hostile in [
+            "",
+            "/a; Domain=evil.example",
+            "/a\rb",
+            "/a\nb",
+            "/a\r\nX-Added: 1",
+        ] {
+            let hostile_text = OwnedValue::text(hostile);
+            for (at, option) in [(super::PATH_ARG, "Path"), (super::DOMAIN_ARG, "Domain")] {
+                let mut ctx = Ctx::new(OutputSink::Sink);
+                let mut args = [Value::null(); 8];
+                args[0] = name.get();
+                args[1] = value.get();
+                args[at] = hostile_text.get();
+                assert!(
+                    call(super::nvs_core_response_add_cookie::HELPER, &mut ctx, &args).is_err(),
+                    "{option} took {hostile:?}"
+                );
+                assert!(
+                    ctx.take_pending()
+                        .is_some_and(|message| message.contains(&format!("is not a `{option}`"))),
+                    "{option} {hostile:?} was refused for another reason"
+                );
+                assert!(
+                    ctx.take_headers().is_empty(),
+                    "{option} {hostile:?} left a line"
+                );
+            }
+        }
+    }
+
     /// The cell a connection offers, at both of its bounds: a send timeout no
     /// case below can reach, and room for every chunk one of them writes.
     /// `nvs_server::bounds` is where either number is the claim.
@@ -3534,6 +3573,12 @@ mod tests {
                 "a\"b\\c 日本.zip",
                 "attachment; filename=\"a_b_c __.zip\"; \
                  filename*=UTF-8''a%22b%5Cc%20%E6%97%A5%E6%9C%AC.zip",
+            ),
+            // A name that would end the header line adds none.
+            (
+                "a\r\nX-Added: 1\0.zip",
+                "attachment; filename=\"a__X-Added: 1_.zip\"; \
+                 filename*=UTF-8''a%0D%0AX-Added%3A%201%00.zip",
             ),
         ] {
             let value = super::content_disposition(name).expect("there is no memory limit");

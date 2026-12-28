@@ -1240,6 +1240,54 @@ mod tests {
         );
     }
 
+    /// A line ending in the message, in a field's key or in its value starts
+    /// no line of the log, in either format. In the text format each field has
+    /// one indented line, and only the record's own line starts with `[`.
+    // covers: Core\Log::write
+    #[test]
+    fn a_line_ending_in_a_record_starts_no_line_in_either_format() {
+        for (format, lines) in [("json", 1), ("text", 2)] {
+            let (_dir, path) = scratch("hostile-fields.log");
+            let mut ctx = Ctx::buffered();
+            ctx.set_config(crate::tests::granting(&format!(
+                "[log]\ntarget = \"file:{}\"\nformat = \"{format}\"\n",
+                path.display().to_string().replace('\\', "\\\\")
+            )));
+            let mut fields = NvsArray::new();
+            fields.set(
+                nvs_runtime::NvsStr::new(b"key\r\n[error] forged"),
+                Value::text("value\r\n[error] forged"),
+            );
+            write_released(
+                &mut ctx,
+                [
+                    no_source(),
+                    Value::int(error_severity()),
+                    // Its own message per format: a record like the last one is a repeat, and
+                    // a repeat writes no line.
+                    Value::text(&format!("{format}\r\n[error] forged")),
+                    Value::array(fields),
+                ],
+                "a configured target is where the record goes",
+            );
+            drop(ctx);
+
+            let written = std::fs::read_to_string(&path)
+                .expect("the target the configuration named is the file on disk");
+            assert_eq!(written.lines().count(), lines, "{format}: {written:?}");
+            assert!(!written.contains('\r'), "{format}: {written:?}");
+            assert!(
+                written.lines().skip(1).all(|line| line.starts_with("  ")),
+                "{format}: {written:?}"
+            );
+            assert_eq!(
+                written.matches("forged").count(),
+                3,
+                "the message, the key and the value are all in the record: {written:?}"
+            );
+        }
+    }
+
     /// Each copy of a record asks the memory limit first: the message, a key
     /// and a value of `fields`, and the line of each format. A control
     /// character is written three times as long as it is, and a quote twice.

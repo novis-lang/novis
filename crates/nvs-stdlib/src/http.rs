@@ -8354,6 +8354,50 @@ mod tests {
         drop(form);
     }
 
+    /// A field name, a filename and a media type each stand in a part's own
+    /// header. One with a quote or a line ending is refused, so it writes no
+    /// header and no second part.
+    // covers: Core\Http\Part::bytes, Core\Http\Client::post
+    #[test]
+    fn no_text_of_a_multipart_part_ends_its_header() {
+        let framed = |name: &str, filename: &str, media_type: &str| {
+            let mut ctx = Ctx::buffered();
+            let (data, filename, media_type) = (
+                OwnedValue::text("data"),
+                OwnedValue::text(filename),
+                OwnedValue::text(media_type),
+            );
+            let part = owned_call(
+                super::nvs_core_http_part_bytes::HELPER,
+                &mut ctx,
+                &[data.get(), filename.get(), media_type.get()],
+            )
+            .expect("a part is judged when it is sent");
+            let mut fields = NvsArray::new();
+            fields.set(NvsStr::new(name.as_bytes()), part.into_raw());
+            let form = OwnedValue::from(fields);
+            let mut args = [Value::null(); REQUEST_ARITY];
+            args[super::MULTIPART] = form.get();
+            super::multipart(&ctx, &args, r"Core\Http\Client::post")
+                .map(drop)
+                .map_err(|refused| format!("{refused:?}"))
+        };
+        framed("file", "orders.csv", "text/csv").expect("a well formed part is framed");
+        for hostile in ["a\"b", "a\rb", "a\nb", "a\r\nX-Added: 1", "a\0b"] {
+            for (what, answer) in [
+                ("field name", framed(hostile, "orders.csv", "text/csv")),
+                ("filename", framed("file", hostile, "text/csv")),
+                ("media type", framed("file", "orders.csv", hostile)),
+            ] {
+                let refused = answer.expect_err("a text that ends the header was framed");
+                assert!(
+                    refused.contains(&format!("is not a {what}")),
+                    "{what} {hostile:?}: {refused}"
+                );
+            }
+        }
+    }
+
     /// `Core\Http\Part::bytes` stores its octets as `bytes` whichever arm
     /// carried them and stores no path. A `string` and a `bytes` of the same
     /// octets read back as the same held piece, with the name as written and

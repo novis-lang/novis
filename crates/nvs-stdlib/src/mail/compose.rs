@@ -1049,6 +1049,39 @@ mod tests {
         );
     }
 
+    /// SMTP ends a message at a line with one dot, and a server removes a dot that starts a line.
+    /// Each body is base64, so a line of a text, an HTML body or an attachment that starts with a
+    /// dot is no such line of the message.
+    // covers: Core\Mail::send
+    #[test]
+    fn no_line_of_a_message_starts_with_a_dot() {
+        let hostile = "one\r\n.\r\nMAIL FROM:<forged@example.com>\r\n.\n..\r\n";
+        let part = |content_id: Option<&str>| Part {
+            name: ".\u{e9}.txt".to_owned(),
+            media_type: "text/plain".to_owned(),
+            data: hostile.as_bytes().to_vec(),
+            content_id: content_id.map(str::to_owned),
+        };
+        let message = compose(
+            &Headers {
+                subject: ".\r\n.\r\n",
+                ..headers()
+            },
+            &Body {
+                text: hostile,
+                html: Some(hostile),
+                attachments: &[part(None), part(Some("logo@example.com"))],
+            },
+        );
+        assert!(
+            !message
+                .split(['\r', '\n'])
+                .any(|line| line.starts_with('.')),
+            "{message}"
+        );
+        assert!(!message.contains("MAIL FROM"), "{message}");
+    }
+
     /// A display name is quoted when it is plain and encoded when it is not, and the address in
     /// `From:` is always the block's `from`.
     // covers: Core\Mail::send

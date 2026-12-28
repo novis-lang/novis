@@ -1502,9 +1502,7 @@ fn kept_receiving(
         let Err(panic) = ran else {
             break;
         };
-        let line = format!(
-            "the task that starts placed work had an internal error and starts again: {panic}"
-        );
+        let line = receiver_failed(&panic);
         // Through the handle, because `eprintln!` panics where nobody reads
         // standard error any more. A line that cannot be written is lost.
         let _ = writeln!(std::io::stderr(), "error: {line}");
@@ -1514,6 +1512,16 @@ fn kept_receiving(
         }
     }
     inbox.close();
+}
+
+/// The log line for a receptionist that panicked. The panic's text goes to
+/// standard error as it is here, so it is cut and escaped: a line ending in it
+/// starts no line of the log.
+fn receiver_failed(panic: &nvs_runtime::TaskPanic) -> String {
+    format!(
+        "the task that starts placed work had an internal error and starts again: {:?}",
+        nvs_runtime::server_text(panic.message())
+    )
 }
 
 /// The receptionist: drain the inbox, start what is in it, sweep for
@@ -2023,6 +2031,22 @@ mod tests {
         );
         cores.lock().deregister(&inbox);
         registered.join().expect("the registered core panicked");
+    }
+
+    /// The text of a panic is one line of the log, and a long one is cut.
+    #[test]
+    fn a_panics_text_starts_no_line_of_the_log() {
+        let text = format!("one\r\nerror: forged{}", "a".repeat(1 << 16));
+        let panic = nvs_runtime::run_task(TaskRoot::Worker, || panic!("{text}"))
+            .expect_err("the task panicked");
+        let line = super::receiver_failed(&panic);
+        assert!(line.contains(r"one\r\nerror: forged"), "{line}");
+        assert!(!line.contains(['\r', '\n']), "{line}");
+        assert!(
+            line.len() < 2 * nvs_runtime::SERVER_TEXT_BYTES,
+            "{} bytes",
+            line.len()
+        );
     }
 
     /// A receptionist that panics at every start ends once its core is closed,

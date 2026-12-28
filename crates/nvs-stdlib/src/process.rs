@@ -3183,6 +3183,103 @@ mod tests {
         "--nocapture",
     ];
 
+    /// The child [`run_passes_each_argument_as_it_was_written`] starts: it writes each argument
+    /// after the `--` to standard error, one per line, as a Rust string literal. The test runner
+    /// reads those arguments as more names to run, and no test has one of them.
+    #[test]
+    #[ignore = "started by name as the child the arguments case needs, never run alone"]
+    fn a_child_that_reports_its_arguments() {
+        let report: String = std::env::args()
+            .skip_while(|one| one != "--")
+            .skip(1)
+            .map(|one| format!("argument={one:?}\n"))
+            .collect();
+        std::io::Write::write_all(&mut std::io::stderr().lock(), report.as_bytes())
+            .expect("the parent's pipe is writable");
+    }
+
+    /// An argument reaches the child as the program wrote it. On Windows a child gets one text
+    /// and splits it itself, so a quote, or a backslash before one, could end an argument early
+    /// and start another one. No shell reads the text, so `%PATH%` stays as it is.
+    // covers: Core\Process::run
+    #[cfg_attr(miri, ignore = "starts a process, which Miri cannot do")]
+    #[test]
+    fn run_passes_each_argument_as_it_was_written() {
+        let hostile = [
+            "a\"b",
+            "a\\\"b",
+            "a\\\\\" --added",
+            "ends in a backslash\\",
+            "ends\\",
+            "two words",
+            "%PATH%",
+            "$HOME",
+            "& calc | more > out ^",
+            "a\nb",
+            "",
+            "last",
+        ];
+        let mut argv = vec![
+            "--exact",
+            "process::tests::a_child_that_reports_its_arguments",
+            "--ignored",
+            "--nocapture",
+            "--",
+        ];
+        argv.extend(hostile);
+        let reported = run_with(&argv, [Value::null(), Value::null(), Value::null()])
+            .expect("a child with these arguments starts");
+        let arguments: Vec<&str> = reported
+            .lines()
+            .filter_map(|line| line.strip_prefix("argument="))
+            .collect();
+        assert_eq!(
+            arguments,
+            hostile.map(|one| format!("{one:?}")),
+            "{reported}"
+        );
+    }
+
+    /// A NUL ends a text for the operating system, so the child would get only its start. A NUL in
+    /// an argument, in `workingDirectory`, and in the name or the value of a variable throws, and
+    /// no child starts. The folder is the one of this crate, so a text cut at the NUL would start.
+    // covers: Core\Process::run
+    #[cfg_attr(miri, ignore = "starts a process where a check is missing")]
+    #[test]
+    fn a_nul_in_a_text_for_a_child_starts_nothing() {
+        let none = || [Value::null(), Value::null(), Value::null()];
+        let folder = format!("{}\0/elsewhere", env!("CARGO_MANIFEST_DIR"));
+        let mut argv = REPORTER.to_vec();
+        argv.extend(["--", "a\0b"]);
+        for (what, outcome) in [
+            ("an argument", run_with(&argv, none())),
+            (
+                "the folder",
+                run_with(
+                    REPORTER,
+                    [Value::text(&folder), Value::null(), Value::null()],
+                ),
+            ),
+            (
+                "a name",
+                run_with(
+                    REPORTER,
+                    [Value::null(), env_value(&[("A\0B", "x")]), Value::null()],
+                ),
+            ),
+            (
+                "a value",
+                run_with(
+                    REPORTER,
+                    [Value::null(), env_value(&[("A", "x\0y")]), Value::null()],
+                ),
+            ),
+        ] {
+            let refused = outcome.expect_err(what);
+            assert!(refused.contains(RUN_MEMBER), "{what}: {refused}");
+        }
+    }
+
     /// `Core\Process::run(<this test binary>, <argv>, <options>)` under `exec = true`, answering
     /// the child's standard error as text, or the class and message of what the member threw.
     fn run_with(argv: &[&str], options: [Value; 3]) -> Result<String, String> {

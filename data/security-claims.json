@@ -17109,7 +17109,17 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-runtime/src/logfile.rs",
       "path": "a value adds no line to a log",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/log.rs::a_line_ending_in_a_record_starts_no_line_in_either_format",
+        "test:crates/nvs-server/src/trace.rs::a_hostile_path_is_one_access_line",
+        "test:crates/nvs-host/src/worker.rs::a_panics_text_starts_no_line_of_the_log",
+        "test:crates/nvs-render/src/plain.rs::a_line_feed_in_a_record_never_starts_a_line",
+        "test:crates/nvs-render/src/json.rs::a_messages_control_bytes_arrive_substituted",
+        "test:crates/nvs-render/src/text.rs::every_control_byte_takes_its_row",
+        "case:tests/conformance/core/log-write-keeps-a-tainted-message-in-its-own-record.nvst",
+        "case:tests/conformance/core/log-write-keeps-a-tainted-message-on-one-line-of-the-text-format.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17234,7 +17244,13 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "a value adds no line and no header to a request",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_programs_header_never_frames_the_request",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_header_value_carrying_a_line_ending_is_refused",
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_url_that_would_split_the_request_line_is_refused",
+        "test:crates/nvs-stdlib/src/http.rs::no_text_of_a_multipart_part_ends_its_header"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17280,7 +17296,15 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/mail",
       "path": "a value adds no line and no header to a message",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/compose.rs::a_header_value_cannot_carry_a_line_break_through",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::an_address_is_refused_rather_than_repaired",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::a_recipient_name_is_encoded_and_cannot_add_a_header",
+        "test:crates/nvs-stdlib/src/mail/compose.rs::no_line_of_a_message_starts_with_a_dot",
+        "case:tests/conformance/core/mail-a-line-break-in-any-address-field-throws.nvst",
+        "case:tests/conformance/core/mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17322,7 +17346,17 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/process.rs",
       "path": "arguments on Windows, inherited handles and the environment of a child",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/process.rs::run_passes_each_argument_as_it_was_written",
+        "test:crates/nvs-stdlib/src/process.rs::a_nul_in_a_text_for_a_child_starts_nothing",
+        "test:crates/nvs-stdlib/src/process.rs::run_starts_its_child_in_cwd_with_only_the_env_it_was_given",
+        "test:crates/nvs-stdlib/src/process.rs::a_relative_cwd_a_bad_env_name_and_a_zero_timeout_throw",
+        "test:crates/nvs-runtime/src/capability.rs::a_loader_variable_needs_a_grant_for_every_program",
+        "test:crates/nvs-runtime/src/capability.rs::a_shell_target_is_refused_however_its_name_is_spelled",
+        "test:crates/nvs-config/tests/capability.rs::a_folder_of_path_with_no_root_gives_no_program",
+        "test:crates/nvs-cli/tests/run_command.rs::a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17337,7 +17371,15 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/response.rs",
       "path": "a redirect or a header takes no client's text unchecked",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::set_header_replaces_in_place_and_refuses_what_would_split_the_line",
+        "test:crates/nvs-stdlib/src/response.rs::redirect_declares_status_and_location_together_or_neither",
+        "test:crates/nvs-stdlib/src/response.rs::a_relative_destination_that_names_another_host_is_refused",
+        "test:crates/nvs-stdlib/src/response.rs::a_path_or_a_domain_that_ends_its_attribute_writes_no_cookie",
+        "test:crates/nvs-stdlib/src/response.rs::content_disposition_matches_the_workbook_s",
+        "case:tests/conformance/core/a-response-add-cookie-names-both-sides-of-what-a-cookie-carries.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
