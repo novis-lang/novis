@@ -2294,6 +2294,7 @@ From the session before the LDAP copies:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- The last session changed no code. It read the files of the host name's item and named three suspects, which are the first item of `### Next`. It ran no build and no test.
 - **The copies of `Core\Ldap` ask the memory limit first.** With texts of 1.5 MiB, each case was red without the fix, by the bytes past the limit:
   - `Core\Ldap::open`: the URL (529 KB), the `base` with its copy for a search (2.1 MB), and `tlsCa`, which `authenticate` copied again (1.1 MB). A login shares the `Redial` now.
   - `Filter::present`, `Ad::bitAnd` and `Ad::bitOr` (524 KB each), and a nested `Ad::memberOf` (1 MB).
@@ -2319,7 +2320,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the files of the host name's item that no session opened, from `crates/nvs-stdlib/src/tls_fix.rs:1` on. Then `Core\Db::connect`, which copies the block's name before the grant, at `crates/nvs-stdlib/src/db/open.rs:265`. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/ctx/answers.rs:1`.
+**Take first:** the three suspects below, each with its test first. The last session read them and changed no code. None was run, so none is a hole yet. Write the three tests, run them red, fix them, and commit them with their register rows and entries. Read no other file before that.
+
+- [ ] **Three copies with no ask.** Start at `crates/nvs-stdlib/src/db/open.rs:265`.
+  - `Core\Db::connect` copies `$name` with `.to_owned()` before the grant. The fix by reading: borrow it from `args[0]`, as `connect` of `ldap/mod.rs:504` does. The messages of `open_named` cut the name with `quoted`, and `denial` cuts it too. After the block is found, its name is the operator's.
+    - The test goes beside `a_host_of_any_length_stops_at_the_memory_limit` (`db/open.rs:1525`): `most_past_the_limit_under` with `[capabilities.db]` and `connect = true`, a name of 1.5 MiB, `args: [3]`, and `Value::bool(true)` at `SHARED_ARG`. Try it with no grant too.
+  - `refusals` (`crates/nvs-stdlib/src/mail/smtp.rs`, about line 975) clones each address that the server refuses into `Refused::addresses`. The ask of `send` (`mail/mod.rs:1478`) covers the envelope's copy alone. An address has at most 254 bytes, so the list is as large as the envelope.
+    - The fix by reading: make `addresses` a `Vec<&str>` that borrows from `recipients`, fill it with `super::push`, which asks, and make `SendError::rejected` a `&[&str]` (`mail/send_error.rs:146`). `NvsArray` and `Value::text` ask for the array of the error.
+    - The test: about 8,000 recipients of 250 bytes and a `Fake` whose `answers` has `("RCPT TO", "550 5.1.1 No such user")`, with `Many` or one `serve` per limit, under `most_past_the_limit_in`. The recipients are the test's own, so only the copies count.
+  - `rendered` (`crates/nvs-stdlib/src/format.rs:757`) copies the text that `value_to_string` returns. A `string` argument is borrowed before it, so only a carrier's text can be long (`is_carrier`, the object arm of `value_to_string`, `crates/nvs-runtime/src/helpers.rs:2316`). Whether the checker lets a carrier into `Core\Str::format` was not checked. The fix by reading: `Body` keeps the `OwnedValue` and no copy is made.
+
+After them: the parts of the host name's item that are left, from `crates/nvs-stdlib/src/tls_fix.rs:100` on. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/ctx/answers.rs:1`.
 
 - [x] **The lists of `secret` ranges of a recorded request grow with no ask.** Fixed, as `### State` says. What is left:
   - `credentials::find` (`crates/nvs-runtime/src/spool/credentials.rs`) decodes each name of a form after the request, where no limit counts. By reading, one copy has at most the size of the body, and it is freed at once. It was left so.
@@ -2328,8 +2339,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - **The search for its cause.** The cause is a text that is short in practice and has no bound. `Core\Db::open` had it and is fixed, as `### State` says. One `Explore` named the sites below. Each was read at most in part, and those left were not run, so none is a hole yet. Start at `crates/nvs-stdlib/src/tls_fix.rs:1`.
     - `Core\Ldap` is done. Its holes are fixed, as `### State` says. Read by the session and safe, with no second reader: the `Writer` of `ber.rs` asks at each growth, so every request of `proto.rs` does, and `request` sends nothing after a refusal. `Dn::parse` and `Filter::parse` ask per part, and `stored_password` asks.
     - No search was made for the cause of the `tlsCa` hole, a library that decodes a program's text with no ask. `NvsIdentity` (`crates/nvs-host/src/tls.rs:876`) reads a chain in the same way, and its caller was not read.
-    - `Core\Db::connect` copies the block's name before the grant (`db/open.rs:265`), and `Value::text` asks for the later copy itself. The path of SQLite was read: `resolve_for` bounds its length by the doc of an earlier item alone, and `:1222` copies it once.
-    - Not opened, or by text search alone: `tls_fix.rs`, `net.rs`, `mail/account.rs`, `mail/smtp.rs`, `cache.rs` 2700 to 3050, `db/pool.rs`, and `session.rs` 1100 to 1260 and 2140 to 2230.
+    - `Core\Db::connect` is the first suspect of `### Next`. The path of SQLite was read: `resolve_for` bounds its length by the doc of an earlier item alone, and `:1222` copies it once.
+    - Read by the last session and safe, with no second reader: `session.rs` 1100 to 1260 and 2140 to 2230 (the key's copies are asked for, and the cookie's name is a setting), `net.rs` 1225 to 1425, 1630 to 1720 and 1780 to 1960, and `mail/smtp.rs` 335 to 412 and 745 to 1010, except `refusals`.
+    - Read in part: `tls_fix.rs`, `mail/account.rs` 60 to 330 and `db/pool.rs` 130 to 200 and 285 to 388. Nothing there copies a program's long text. The rest of these three, and `cache.rs` 2700 to 3050, were seen as a list of copy sites alone.
+    - A text search of `nvs-stdlib` for an argument that is copied within 11 lines of its read named about 100 sites. The session opened about 25 of them. Each asks first or has a bound, except the three suspects of `### Next`. Seen as one line alone: the sites in `test.rs`, `script.rs:1023`, `signature.rs:1067`, `mail/capture.rs` and `reflect.rs`.
 - [x] **A served request is never stopped at `[limits] max_output`.** Fixed, as `### State` says. What is left:
   - The cause is a limit that a child leaves to polls of a root that runs no program. By reading, `memory` is armed on the child and the watchdog reads `cpu_time` and `wall_time`. No `Explore` searched for it.
   - A served request keeps the memory ceiling of its spawn record (`clamp_to_spawn`, `crates/nvs-runtime/src/ctx/isolate.rs`), so `Core\Config::set("memory", …)` may not raise it up to `[limits.hard]`, as the reference says. By reading, not run. It fails closed.
