@@ -5,6 +5,25 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Zip\\Writer::add"
+      ],
+      "text": "A large chunk is now compressed in small pieces. Before, a chunk of 3 MB could use about 5 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Compress::compress",
+        "Core\\Compress::decompress"
+      ],
+      "text": "The copy of each chunk is now counted against the `memory` limit. Before, a chunk of 3.5 MB could use about 2.5 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Http\\Stream::events"
       ],
       "text": "The `data` of an event is now counted against the `memory` limit while it is read. Before, an event with 1 MB of `data` could use about 2 MB more than the limit."

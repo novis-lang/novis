@@ -14552,6 +14552,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/byte_source.rs",
+      "path": "the copy of a chunk that a codec reads is counted against the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/byte_source.rs::the_copy_of_a_large_chunk_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/bytes.rs",
       "path": "a packed buffer and the list of its arguments are counted against the memory limit before they grow",
       "state": "guarded",
@@ -15957,7 +15966,7 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/zip/write.rs",
-      "path": "a stored entry of a zip writer is not copied, and its names and its central directory ask the memory limit first",
+      "path": "a stored entry of a zip writer is not copied, a large chunk is compressed in pieces, and its names and its central directory ask the memory limit first",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/zip/write.rs::a_writer_stops_at_the_memory_limit"

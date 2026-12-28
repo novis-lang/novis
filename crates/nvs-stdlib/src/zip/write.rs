@@ -472,11 +472,15 @@ impl Writing {
                 .begin(name, level, size)
                 .map_err(|err| frame_error(&err, name, ADD))?;
             while let Some(chunk) = source.next_chunk(ctx, holder.get())? {
-                self.frame
-                    .write(chunk.bytes())
-                    .map_err(|err| frame_error(&err, name, ADD))?;
-                self.flush(ctx, ADD)?;
-                nvs_runtime::poll_deadline(ctx, ADD)?;
+                // A chunk of the program's own may be a whole document. In pieces, the
+                // compressed bytes never pile up in the framing's buffer.
+                for piece in chunk.bytes().chunks(READ_CHUNK) {
+                    self.frame
+                        .write(piece)
+                        .map_err(|err| frame_error(&err, name, ADD))?;
+                    self.flush(ctx, ADD)?;
+                    nvs_runtime::poll_deadline(ctx, ADD)?;
+                }
             }
             self.frame
                 .end()
@@ -1232,8 +1236,8 @@ mod tests {
         ));
     }
 
-    /// An entry stored at level 0 is not copied, and the names and the central directory are asked
-    /// of the memory limit.
+    /// An entry stored at level 0 is not copied, a large chunk is compressed in pieces, and the
+    /// names and the central directory are asked of the memory limit.
     #[test]
     #[cfg_attr(miri, ignore = "writes files")]
     fn a_writer_stops_at_the_memory_limit() {
@@ -1249,6 +1253,19 @@ mod tests {
         let path = root.join("limit.zip");
         let large = OwnedValue::bytes(NvsStr::new(&vec![7; 24 << 20]));
         let small = OwnedValue::bytes(NvsStr::new(b"1"));
+        // Bytes that deflate makes no shorter, from a xorshift generator, as one chunk of a walk.
+        let mut state = 0x9E37_79B9_7F4A_7C15_u64;
+        let noise: Vec<u8> = (0..(3 << 20) / 8)
+            .flat_map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                state.to_le_bytes()
+            })
+            .collect();
+        let mut chunks = nvs_runtime::NvsArray::new();
+        chunks.append(Value::bytes(NvsStr::new(&noise)));
+        let chunks = owned(Value::array(chunks));
         let names: Vec<String> = (0..160)
             .map(|at| format!("{at:03}{}", "n".repeat(60_000)))
             .collect();
@@ -1258,6 +1275,14 @@ mod tests {
                 most_past_each_limit(Some(&config), |ctx| {
                     if let Ok(writer) = create(ctx, &path, 0, Limits::ZIP) {
                         drop(add_to(ctx, &writer, "large.bin", large.get(), None));
+                    }
+                }),
+            ),
+            (
+                "one large chunk",
+                most_past_each_limit(Some(&config), |ctx| {
+                    if let Ok(writer) = create(ctx, &path, 6, Limits::ZIP) {
+                        drop(add_to(ctx, &writer, "large.bin", chunks.get(), None));
                     }
                 }),
             ),

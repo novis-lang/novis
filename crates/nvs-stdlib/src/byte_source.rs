@@ -572,7 +572,7 @@ pub(crate) fn for_each_chunk(
 /// the same way, and the caller polls it once the codec returns.
 ///
 /// **What it spends:** what [`ByteSource`] holds, and one copy of the chunk
-/// being read.
+/// being read, which the memory limit is asked for first.
 pub(crate) struct Reader<'c> {
     /// The value every read is handed. It is the first field, so a drop
     /// releases it before the source puts a file's position back.
@@ -581,6 +581,8 @@ pub(crate) struct Reader<'c> {
     source: ByteSource,
     /// The request, asked before each chunk.
     ctx: &'c mut Ctx,
+    /// The member a refused copy names.
+    member: &'static str,
     /// The chunk being read, and how much of it the codec has taken.
     pending: Vec<u8>,
     /// How much of [`Reader::pending`] is read.
@@ -613,6 +615,7 @@ impl<'c> Reader<'c> {
             holder,
             source,
             ctx,
+            member,
             pending: Vec::new(),
             at: 0,
             consumed: std::rc::Rc::default(),
@@ -651,9 +654,18 @@ impl Read for Reader<'_> {
             }
             match self.source.next_chunk(self.ctx, self.holder.get()) {
                 Ok(Some(chunk)) => {
+                    // A chunk of the program's own may be a whole document, so
+                    // the copy is asked from the request's budget first.
                     self.pending.clear();
-                    self.pending.extend_from_slice(chunk.bytes());
                     self.at = 0;
+                    let bytes = chunk.bytes();
+                    if let Err(fault) =
+                        crate::regex::grow_bytes(&mut self.pending, bytes.len(), self.member)
+                    {
+                        self.fault = Some(fault);
+                        return Ok(0);
+                    }
+                    self.pending.extend_from_slice(bytes);
                 }
                 Ok(None) => return Ok(0),
                 Err(fault) => {
@@ -1460,6 +1472,50 @@ mod tests {
         assert!(
             seekable < 1 << 20 && piped < 1 << 20,
             "a file that can seek went {seekable} bytes past its limit, and a pipe {piped}"
+        );
+    }
+
+    /// A codec reads its input from a copy of each chunk, and a chunk of a
+    /// program's own walk may be a whole document. The copy asks the memory
+    /// limit before it is made.
+    // covers: Core\Compress::compress
+    #[test]
+    #[cfg_attr(miri, ignore = "it copies megabytes")]
+    fn the_copy_of_a_large_chunk_stops_at_the_memory_limit() {
+        use std::io::Read;
+
+        use crate::tests::limit::most_past_the_limit_in;
+
+        /// What a reader allocates beside the copy, such as its error.
+        const SLACK: usize = 64 << 10;
+
+        let content = vec![b'x'; (3 << 20) + (1 << 19)];
+        let mut chunks = NvsArray::new();
+        chunks.append(Value::bytes(NvsStr::new(&content)));
+        let chunks = Value::array(chunks);
+        let ended = std::cell::Cell::new((0, 0));
+        let most = most_past_the_limit_in(|ctx| {
+            let mut reader =
+                super::Reader::open(ctx, chunks, "Test::read").expect("an array is a source");
+            let (mut piece, mut all) = ([0_u8; 4 << 10], 0);
+            while let Ok(read @ 1..) = reader.read(&mut piece) {
+                all += read;
+            }
+            let (whole, refused) = ended.get();
+            ended.set(match reader.close() {
+                Ok(()) => {
+                    assert_eq!(all, content.len(), "a read that ends well is whole");
+                    (whole + 1, refused)
+                }
+                Err(_) => (whole, refused + 1),
+            });
+        });
+        released(chunks);
+        assert!(most <= SLACK, "{most} bytes past the limit");
+        let (whole, refused) = ended.get();
+        assert!(
+            whole > 0 && refused > 0,
+            "{whole} reads were whole and {refused} were refused"
         );
     }
 }
