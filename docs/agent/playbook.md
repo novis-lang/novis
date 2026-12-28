@@ -26,6 +26,10 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A gate that ends with no `verify-test.log` may have met a full drive.** In `security-claims-audited`'s
+  stage 10, `looper verify` failed with `ENOSPC` alone, because other projects build on `E:` too. Read the
+  free space first. `bun nv disk --clean` keeps the newest two caches and the last two hours, so
+  `--keep-incremental 1 --grace-hours 0` frees far more. See `docs/agent/commands.md` § *Disk*.
 - **Miri does not run `nvs-runtime` or `nvs-stdlib` on Windows.** In `security-claims-audited`'s stage 10,
   three runs ended before the first test: an argument file `cargo-miri` does not take, a write of the test
   harness that the borrow model refuses, and the missing call `RtlDllShutdownInProgress`. Run it on Linux, or

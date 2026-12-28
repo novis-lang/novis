@@ -2625,43 +2625,43 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run. The register has no `unexamined` row.
+Stages 1 to 9 are done, and stage 10, the gate stage, is in its second half. No decision is open. **The full gate is not green yet, because the drive `E:` was full.** The register has no `unexamined` row.
 
-**Both counts of allocations are under their bounds.** `code refs` at one worker makes 155,185 allocations, 3.87 per token, with the bound at 4.1. `check app.nvs` makes 4.95 per token, with the bound at 5.1. The cause was `PathBuf::push` on a verbatim Windows path, which builds the path again for each component. `candidate_at` and `entry_path` (`crates/nvs-hir/src/autoload.rs`) build it in one allocation now. What ran on that code, all green: clippy over the whole tree, every unit test of `nvs-hir`, the tests of `trust.rs`, and three count tests of `start_cost.rs`. Every unit test of `nvs-types` ran too. One had an old expectation (`rejected` of a send error is tainted now), and it is green by name.
+**What the last session did for the gate:**
+
+- **The perf proofs are measured** (20c2ef9255), and `bun nv proofs --gate --goal security-claims-audited --limit 0` names nothing. The bench of `lang:iteration/core-collections-are-iterable` declares 6 allocations and not 7, because the walk of a heap makes its list at its full size (0d40a266f6).
+- **The goal-end checks were red and their causes are fixed** (bdb616f108): five doc links, the row of `FIXED` (`crates/nvs-config/src/trust.rs`) in `data/shared-state.json` and in the register, and three snippets of the website.
+- **The first run of `looper verify` was red at `nv`**, and the cause is fixed (ee7372411e). The attack `flattenDeep/02` prints `step 3` now. A case written by hand is in `tests/conformance/lang/` and no longer in the generated folder `soundness/`.
+- **Green outside the gate, on the debug build:** clippy over the whole tree, the conformance corpus (4,688 passed, 54 skipped, most of them for a missing LDAP server), `bun nv reference`, `bun nv soundness --check` and the 440 headless tests of the extension.
+- **Not run: the Rust tests of the whole tree.** The second run of `looper verify` met the full drive, and it wrote no `verify-test.log`.
+- **The drive:** the sweep made this project's `target/` about 22 GB smaller, and `E:` had 5.5 GB free after it. The build folder of `hawidere` had about 90 GB, and `axle-breaker-trials` 55 GB. Their loops were building. Which of them took the space was not shown.
 
 **The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it was 60 commits ahead of `origin/main` at the start of the last session. Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
 
-- **The checker (0dff7e8476).** All tests of `nvs-ir` ran and are green, and so are `helper_effects`, `classes` and `intrinsics`.
 - **Miri and ASAN.** 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
   - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
   - The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there. `miri (hir)` and `miri (syntax)` hit their limit of 45 minutes, because of three new tests with deep input. These are ignored under Miri now.
 - **The host and the library.** Eight tests with old expectations are green by name, and so are the three changed conformance cases. The soak on Windows, `the_release_allocator_serves_the_corpus_while_cores_rest`, did not run. The case about a `finally` that a release runs is two cases now. That the runner of CI is slow enough to fail the old one is a guess. The macOS count of `json-api`, 152, was not run.
 - Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
 
-**The website's texts:**
-
-- **Every review and stamp is done.** `bun nv site --check stale`, `review`, `changes` and `questions` are green. So are clippy over the whole tree and `cargo fmt`. No test ran.
-  - Five readers read the last 101 texts, and corrections went into 24 files. The session checked these claims in the code: the header names that a record redacts, the keys that `Core\Router::url` refuses, `W1007`, and what `nvs debug list` prints for an address with no test. The other corrections remove a contradiction between two sentences of the same text, or an unclear word.
-  - Six readers compared the questions of 234 pages with the page. Seven questions had no answer on their page any more and are replaced. About ten more were found in an example or a card by a text search, and were kept. Six were kept with no answer found: two on `E0810`, one on `E0658`, and the ones on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
-  - 554 stale texts and pages are stamped on the reading of the last session, and nobody doubted those readers.
-  - These may be red: `crates/nvs-cli/tests/agent.rs`, and any test that quotes a card. The cards of `Core\FileTransfer\Connection::metadata` and `Core\Test\Response::jsonAs` changed, and so did three chapters of `docs/reference/tools/`.
-  - `bun nv prose` over the chapters of `docs/reference/` names many old sentences over 25 words. They were there before, and this session left them. Whether the gate reads those files was not checked.
+- These may be red: `crates/nvs-cli/tests/agent.rs`, and any test that quotes a card. The cards of `Core\FileTransfer\Connection::metadata` and `Core\Test\Response::jsonAs` changed, and so did three chapters of `docs/reference/tools/`.
 - **A second `Core\Test::answerHttp` or `answerSocket` with the same full URL replaces the first one now** (`selected`, `crates/nvs-runtime/src/ctx/answers.rs`). Before, the first reply stayed, against the comment of the function. The new test `a_later_row_for_one_exact_url_replaces_the_earlier_one` is green by name. It was not shown red, and no other test ran. A test that answers one URL twice and expects the first reply may be red. The changelog has an entry for it. `bun nv site --check changes` is green after the last edit of an entry. Give `bun nv prose` no `.json` file: a run with `changes.json` and `core.json` did not end within minutes and was stopped.
-- **All 294 stale features and all 38 pages were reread by nine readers** of the session before, and their stamps rest on that.
-  - The markers of `Core\IO::readText`, `Core\Storage::put`, `Core\Db\Schema::applySafe`, `applyIncludingRisky`, `Core\Ldap\Connection::searchChanges`, `Core\Session::setLongLived`, `setShortLived` and `Core\Random\Seeded::*` are on tests of the shared function below them, and not of a call of the member. That was judged by reading.
 - All tests of `crates/nvs-cli/tests/agent.rs` were green before the last cards changed, and did not run again. Not run: the other tests that compare the text of a card, and any changed example or attack. Only comments changed in those, and some gained a line, so an `.out` file with a line number may be red. Not compiled after its change: `extensions/spreadsheet/tests/format.rs`. The TypeScript tests of the editor extension did not run. `extensions/pdf/nvs/Document.nvs` has new doc comments, so a built copy of the PDF extension may be stale.
 
 ### Next
 
-Stage 10, the gate stage. Change no text before the perf run, because a render of a chapter makes its perf proofs stale again.
+Stage 10, the gate stage. Change no chapter of `docs/reference/` before the gate, because that makes its perf proofs stale again.
 
-- [ ] **Measure the stale perf proofs.** Start at `docs/agent/commands.md:642`. `bun nv proofs --gate --goal security-claims-audited --limit 0` named 100 of them, 97 of the chapters `docs/reference/lang/` and three of `packages/rest/src/`.
-  They should be all that the gate names now. It did not run again after the stamps.
-  - Run `bun nv proofs --record-perf --goal security-claims-audited` in the background, with nothing else running, because it measures time. It builds the release binary first, which is of December 27.
-- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit after `e7dc92dcea`, so it needs a push. `main` was 73 commits ahead of `origin/main` before this session. The newest run is still 52278288750 on `fe0556b4b9`. Compare its red jobs with `### State`. If none exists, go on, and the gate names the item as open.
-- [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. The record for the full gate is read up to the first session of stage 8, and names nothing that must be fixed before the run. Only if verify is red, fix every failure in one pass and run it once more. A build of all test binaries needs `-j 8` with about 9 GB free. `E:` had 44 GB free at the end of the last session. Other projects build on that drive too, so run `bun nv disk` first.
+- [ ] **Run the full gate with enough disk.** Start at `docs/goals/security-claims-audited.md:443`. Look at the free space of `E:` first. Start below about 30 GB only if no other project builds. That number is a guess from one run, which began with 20.8 GB and ended at 0.
+  - If space is short, preview `bun nv disk --clean -n --keep-incremental 1 --grace-hours 0`, and run it without `-n` while nothing builds in this repository. Delete nothing in another project's folder.
+  - Run `bun tools/looper/main.ts verify` alone, in the background. The two runs of the last session are no verdict on the Rust tests: the first stopped at `nv`, the second had no disk.
+  - `verify` stops at its first red step, and `test` names every red binary at once. Fix them all in one pass, and then run it once more.
+- [ ] **Repeat the goal-end checks.** Start at `tools/nv/cmd/ci.ts:353`. `bun nv ci --check`, `bun nv close --goal security-claims-audited` and `bun nv verify --doc` were red. Each red part is fixed and green alone, and the three commands did not run again.
+- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. The newest one is 52278288750 on `fe0556b4b9`. Compare the red jobs of the next one with `### State`.
 
 ### Backlog
+From the comparison of the pages with their questions: six questions have no answer that a reader found. Two are on `E0810`, one is on `E0658`, and the others are on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
+
 From the writers of the newcomer review, read in the code and not run:
 
 - Scheduled runs and queued jobs seem to get no `[[app]] origin`, so `Core\Router::urlAbsolute` would throw there. `set_origin` is called at `crates/nvs-cli/src/main.rs:3346`, `shared.rs:183` and
