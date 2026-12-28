@@ -77,7 +77,7 @@
 //! [`nvs_runtime::dispatch::call_method`] retains before it calls.
 
 use nvs_runtime::sequence::{ADVANCE, CURRENT};
-use nvs_runtime::{Fault, NvsArray, ObjHeader, OwnedValue, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::CoreClass;
@@ -228,9 +228,21 @@ fn state(
     Ok((receiver, items, index))
 }
 
+/// What the `FATAL` of a loop that the deadline stops names. A program wrote a
+/// `foreach` and never this class.
+const LOOP: &str = "a loop over a collection";
+
 /// [`ADVANCE`]'s body: moves to the next occupied slot, answering whether
 /// there was one.
-fn stepped(value: Value) -> Result<Value, Fault> {
+///
+/// It reads the deadline once per entry it skips, because the revoked entries
+/// may be many and no program code runs between them. Cost: one relaxed load
+/// per skipped entry, and nothing for an entry it stops at.
+///
+/// # Errors
+///
+/// [`state`]'s, unchanged, and the `FATAL` of the deadline.
+fn stepped(ctx: &Ctx, value: Value) -> Result<Value, Fault> {
     let (receiver, items, index) = state(value, ADVANCE)?;
     let mut from = usize::try_from(index + 1).unwrap_or(0);
     let slot = loop {
@@ -244,6 +256,7 @@ fn stepped(value: Value) -> Result<Value, Fault> {
         if !revoked_since(receiver, EPOCH) || !holds_revoked(receiver, &items, slot) {
             break slot;
         }
+        nvs_runtime::poll_deadline(ctx, LOOP)?;
     };
     let slot = i64::try_from(slot)
         .map_err(|_| Fault::fatal(format!("{NAME}::{ADVANCE} walked past slot {slot}")))?;
@@ -305,8 +318,8 @@ fn read(value: Value) -> Result<Value, Fault> {
 
 nvs_runtime::nvs_helper! {
     /// `Iterator<T>::advance(): bool` for a `Core` collection's cursor.
-    unsafe fn nvs_core_cursor_advance(_ctx, args: [1]), releases receiver {
-        stepped(args[0])
+    unsafe fn nvs_core_cursor_advance(ctx, args: [1]), releases receiver {
+        stepped(ctx, args[0])
     }
 }
 
@@ -423,8 +436,9 @@ fn keyed_slot(receiver: *mut ObjHeader, index: usize, member: &str) -> Result<us
 
 /// The keyed cursor's [`ADVANCE`]: moves to the next entry whose key and value
 /// are not revoked objects. An entry is checked only once an object was
-/// revoked during the loop.
-fn keyed_stepped(value: Value) -> Result<Value, Fault> {
+/// revoked during the loop, and each skipped one reads the deadline, as in
+/// [`stepped`].
+fn keyed_stepped(ctx: &Ctx, value: Value) -> Result<Value, Fault> {
     use nvs_runtime::revoke::is_revoked_value;
     let receiver = crate::instance::receiver(value, &KEYED_CLASS, ADVANCE)?;
     loop {
@@ -445,6 +459,7 @@ fn keyed_stepped(value: Value) -> Result<Value, Fault> {
         if !revoked {
             return Ok(Value::bool(true));
         }
+        nvs_runtime::poll_deadline(ctx, LOOP)?;
     }
 }
 
@@ -531,8 +546,8 @@ fn keyed_value(value: Value) -> Result<Value, Fault> {
 
 nvs_runtime::nvs_helper! {
     /// `KeyedIterator<K, V>::advance(): bool` for a `Core\ObjectMap`'s keyed cursor.
-    unsafe fn nvs_core_keyed_cursor_advance(_ctx, args: [1]), releases receiver {
-        keyed_stepped(args[0])
+    unsafe fn nvs_core_keyed_cursor_advance(ctx, args: [1]), releases receiver {
+        keyed_stepped(ctx, args[0])
     }
 }
 
@@ -573,7 +588,7 @@ pub(crate) fn step(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nvs_runtime::{Ctx, call};
+    use nvs_runtime::call;
 
     /// One cursor over a two-element snapshot, driven exactly as a `foreach`
     /// drives it — a retain before each call, because the callee consumes.
@@ -899,5 +914,48 @@ mod tests {
 
         // This frame owns the constructor's reference.
         release_all(&[heap]);
+    }
+
+    /// A loop skips each entry that was revoked since it began. That runs no
+    /// program code, so `advance` reads the deadline itself, in both cursors.
+    // covers: Core\ObjectMap::set, Core\ObjectSet::add, lang:classes/revocable-objects
+    #[test]
+    fn a_loop_past_revoked_entries_ends_at_the_deadline() {
+        let mut table = nvs_runtime::ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        #[expect(unsafe_code, reason = "the table outlives the object")]
+        let object = adopt(Value::object(unsafe {
+            nvs_runtime::NvsObj::new(table.desc(post))
+        }));
+        let entries = || {
+            let mut entries = NvsArray::new();
+            for _ in 0..64 {
+                entries.append(object.clone().into_raw());
+            }
+            entries
+        };
+        let plain = adopt(over(entries()));
+        let with_keys = adopt(keyed(NvsArray::new(), entries(), Yield::IntKey));
+        #[expect(unsafe_code, reason = "the test has a reference to the object")]
+        unsafe {
+            nvs_runtime::revoke::revoke(
+                object.get().obj_ptr().expect("a post is an object"),
+                std::ptr::null(),
+            );
+        }
+
+        let mut ctx = Ctx::buffered();
+        ctx.expire_deadline();
+        let walked = step(nvs_core_cursor_advance, &mut ctx, plain.clone());
+        assert_eq!(walked.err(), Some(nvs_runtime::FATAL), "the loop went on");
+        let mut ctx = Ctx::buffered();
+        ctx.expire_deadline();
+        let walked = step(nvs_core_keyed_cursor_advance, &mut ctx, with_keys.clone());
+        assert_eq!(
+            walked.err(),
+            Some(nvs_runtime::FATAL),
+            "the keyed loop went on"
+        );
     }
 }

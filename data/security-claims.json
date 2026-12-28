@@ -14541,6 +14541,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/cursor.rs",
+      "path": "a loop over a map or a set reads the deadline once per revoked entry that it skips",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/cursor.rs::a_loop_past_revoked_entries_ends_at_the_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/bind.rs",
       "path": "a list that a statement names many times and a table of many names ask the memory limit, and each set of a batch reads the deadline",
       "state": "guarded",

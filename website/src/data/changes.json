@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "lang:classes/revocable-objects"
+      ],
+      "text": "The `cpu_time` limit now stops a `foreach` over a `Core\\ObjectMap` or a `Core\\ObjectSet` while it skips revoked objects. Before, a loop that revoked very many objects could run for some time after the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Script::onExit",
         "Core\\Task::runAfterResponse"
       ],
