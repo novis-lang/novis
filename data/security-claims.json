@@ -15126,6 +15126,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/json.rs",
+      "path": "the paths of the issues of a typed JSON decode are counted against the memory limit before they are written as text",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/json.rs::the_paths_of_deep_issues_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/json.rs",
       "path": "the pointer of a JSON walk, its copy of a chunk, and the sets of keys and lists that a JSON read keeps are counted against the memory limit before they grow",
       "state": "guarded",
       "guards": [

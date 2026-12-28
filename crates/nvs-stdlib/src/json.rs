@@ -5049,16 +5049,26 @@ unsafe fn decode_object<'a>(
                 issues.len().to_string()
             };
             // Each path is rendered once, here, with the list position this
-            // object came from as its outermost segment.
+            // object came from as its outermost segment. The document chooses
+            // how deep a path is, so the texts are asked for first: each path
+            // as it is rendered, and the error's own copy of it and of the
+            // message.
+            let issues: Vec<Issue<'_>> = match at {
+                Some(index) => issues
+                    .into_iter()
+                    .map(|issue| issue.under(Segment::At(index)))
+                    .collect(),
+                None => issues,
+            };
+            let texts = issues.iter().fold(0_usize, |sum, issue| {
+                sum.saturating_add(issue.rendered_len().saturating_mul(2))
+                    .saturating_add(issue.message.len())
+                    .saturating_add(size_of::<(String, String)>())
+            });
+            nvs_runtime::affordable(Some(texts), member)?;
             let rendered: Vec<(String, String)> = issues
                 .into_iter()
-                .map(|issue| {
-                    let issue = match at {
-                        Some(index) => issue.under(Segment::At(index)),
-                        None => issue,
-                    };
-                    (issue.render(), issue.message)
-                })
+                .map(|issue| (issue.render(), issue.message))
                 .collect();
             Err(crate::issue::parse_errors(
                 format!(
@@ -5241,13 +5251,24 @@ impl<'a> Issue<'a> {
         self
     }
 
+    /// The bytes of [`Self::render`]'s path: each segment, and a dot between two.
+    fn rendered_len(&self) -> usize {
+        let segments = self.path.iter().fold(0_usize, |sum, segment| {
+            sum.saturating_add(match segment {
+                Segment::Key(key) => key.len(),
+                Segment::At(index) => index.checked_ilog10().map_or(1, |tens| tens as usize + 1),
+            })
+        });
+        segments.saturating_add(self.path.len().saturating_sub(1))
+    }
+
     /// The dotted path `rule:core-classes/derive-reports-every-field` names:
     /// `name` at the top, `2.name` inside a list's third element and
     /// `2.address.city` inside that element's nested `address`. An issue about
     /// the root itself renders as `""`.
     fn render(&self) -> String {
         use std::fmt::Write as _;
-        let mut path = String::new();
+        let mut path = String::with_capacity(self.rendered_len());
         for (step, segment) in self.path.iter().rev().enumerate() {
             if step > 0 {
                 path.push('.');
@@ -7134,6 +7155,7 @@ pub(crate) mod tests {
             .under(Segment::Key("address"))
             .under(Segment::At(2));
         assert_eq!(issue.render(), "2.address.city");
+        assert_eq!(issue.rendered_len(), "2.address.city".len());
         assert_eq!(issue.message, "expected int, found string");
         let grid = Issue::here(String::new())
             .under(Segment::At(0))
@@ -7141,6 +7163,10 @@ pub(crate) mod tests {
             .under(Segment::Key("grid"));
         assert_eq!(grid.render(), "grid.2.0");
         assert_eq!(Issue::here(String::new()).render(), "");
+        for index in [0, 9, 10, 99, 100, usize::MAX] {
+            let issue = Issue::here(String::new()).under(Segment::At(index));
+            assert_eq!(issue.rendered_len(), issue.render().len());
+        }
     }
 
     /// `levels` arrays in JSON text, the innermost holding `1`.
@@ -7186,8 +7212,13 @@ pub(crate) mod tests {
     /// Kept for [`holder_class`]'s reason. The parse builds each `Node` at
     /// its closing brace, so its constructor is [`drops_its_argument`].
     fn self_nesting_class(through_a_list: bool) -> *const ClassDesc {
+        self_nesting_class_under("", through_a_list)
+    }
+
+    /// [`self_nesting_class`] with its field keyed `key`.
+    fn self_nesting_class_under(key: &str, through_a_list: bool) -> *const ClassDesc {
         let field = CodecField {
-            key: String::new(),
+            key: key.to_owned(),
             slot: 0,
             param: Some(0),
             ty: if through_a_list {
@@ -10430,6 +10461,40 @@ pub(crate) mod tests {
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// Each issue of a class that nests itself has a path as long as the document is deep, and the
+    /// document chooses the depth. The paths of a full list of issues stop at the memory limit.
+    // covers: Core\Json::decodeAs
+    #[cfg_attr(miri, ignore = "it reads a deep document under many limits")]
+    #[test]
+    fn the_paths_of_deep_issues_stop_at_the_memory_limit() {
+        let key = "a_property_with_a_long_name_that_names_the_children_of_this_node";
+        let class = self_nesting_class_under(key, true);
+        let units = 500;
+        let text = format!(
+            r#"{}{{"{key}":[{}0]}}{}"#,
+            format!(r#"{{"{key}":["#).repeat(units),
+            "0,".repeat(MAX_ISSUES - 1),
+            "]}".repeat(units)
+        );
+        let max = u32::try_from(DEPTH_CEILING).expect("the ceiling fits a u32");
+        let threw = std::cell::Cell::new(0);
+        let past = crate::tests::limit::most_past_the_limit_in(|ctx| {
+            #[expect(
+                unsafe_code,
+                reason = "`self_nesting_class_under` keeps its table, so the descriptor outlives \
+                          the decode"
+            )]
+            let read =
+                unsafe { decode_as(ctx, class, None, &text, max, false, r"Core\Json::decodeAs") };
+            let fault = read.expect_err("a number is no node");
+            if format!("{fault:?}").contains("did not match") {
+                threw.set(threw.get() + 1);
+            }
+        });
+        assert!(threw.get() > 0, "no limit had room for the issues");
+        assert!(past < 256 << 10, "{past} bytes past the limit");
     }
 
     /// A field of `secret_classes`, keyed `key` in slot `slot`.
