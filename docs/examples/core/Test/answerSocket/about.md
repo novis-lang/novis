@@ -8,9 +8,10 @@ the subprotocol: a name for the message format that both sides use, such as `pri
 program offers a list of names to `openSocket`, and `protocol` is the one the fake service chooses. `Core\Test::sentSocket` returns the
 messages your program sent.
 
-After the first call, `Core\Http\Client` makes no network connections, also not for HTTP requests. A URL that ends in `*` matches
-every URL that starts with the text before it. An exact URL wins, and then the longest prefix wins.
-A second call with the same URL replaces the first service.
+After the first call of `answerSocket`, `Core\Http\Client` makes no network connections, also not
+for HTTP requests. A URL that ends in `*` matches every URL that starts with the text before it. An
+exact URL wins, and then the longest prefix wins. A second call with the same URL replaces the first
+service.
 
 A test and a command-line program can call `answerSocket`. In server code, it throws a
 `LogicError`. Server code is a request, a connection, a scheduled task or a queued job. There is one

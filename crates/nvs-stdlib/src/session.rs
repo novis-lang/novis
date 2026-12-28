@@ -401,8 +401,9 @@ const GET_DOC: MethodDoc = MethodDoc {
 /// The `$key` parameter of the two plain setters.
 const SET_KEY: ParamDoc = ParamDoc {
     name: "key",
-    desc: "The key to save the value under. If the key already has a value of either lifetime, \
-           it is replaced, and the key gets the lifetime of this call. A key that starts with a \
+    desc: "The key to save the value under. If the key already has a short-lived or a \
+                   long-lived value, this call replaces it. The key then has the lifetime of \
+                   this call. A key that starts with a \
            NUL byte throws a `LogicError`.",
     shape: &[],
 };
@@ -442,8 +443,8 @@ const SET_SHORT_LIVED_DOC: MethodDoc = MethodDoc {
                    delete its values.",
     params: &[SET_KEY, SET_VALUE],
     ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
-          save fails, the visitor gets your error page with status `500`. The first \
-          short-lived value in a session also sends a second cookie. Its name is `[session] \
+          save fails, the visitor gets your error page with status `500`. In a session with \
+                   a cookie, the first short-lived value also sends a second cookie. Its name is `[session] \
           cookie` with `-short` added. Two requests that change different keys at the same time \
           keep both changes. If they change the same key, the value of the request that ends last is kept.",
     errors: SET_ERRORS,
@@ -671,9 +672,10 @@ const OPEN_WITH_IDENTIFIER_DOC: MethodDoc = MethodDoc {
                made it up.",
         shape: &[],
     }],
-    ret: "Nothing. This session has no cookie, so the identifier alone is enough to read \
-                   its short-lived values. A closed browser does not delete them. They are deleted \
-                   when nobody uses the session for the time in `[session] short_lived`.",
+    ret: "Nothing. This session has no cookie. A program needs only the identifier to read \
+                   its short-lived values, which `setShortLived` saved. A closed browser \
+                   does not delete them. They are deleted when nobody uses the session for \
+                   the time in `[session] short_lived`.",
     errors: &[
         ErrorDoc {
             error: "LogicError",

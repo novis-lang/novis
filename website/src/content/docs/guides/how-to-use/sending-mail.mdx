@@ -36,15 +36,15 @@ TLS encrypts the connection to the mail server. The key `tls` sets how the conne
 - `implicit`: the connection is encrypted from the first byte. This is the default on port 465.
 - `starttls`: the connection starts without encryption and is encrypted before the sign-in. On other
   ports, this is the default when the block has a password or uses `auth = "xoauth2"`.
-- `none`: the connection is not encrypted. On other ports, this is the default when the block has no
+- `none`: the connection is not encrypted. On every port except 465, this is the default when the block has no
   password and no token.
 
 A block with a password or a token cannot use `none`. This is an error at startup, so Novis never
 sends a password without TLS.
 
-When a block has no `tls` key and no password or token, the default can be `none`. If the mail server is
-another machine, Novis then prints the warning `W1042` at each start. Write `tls = "starttls"` to encrypt the connection. In a private
-network, you can write `tls = "none"`.
+So a block with no `tls` key, no password and no token sends mail without encryption, except on port
+465. If the mail server is another machine, Novis prints the warning `W1042` at each start. Write
+`tls = "starttls"` to encrypt the connection. In a private network, you can write `tls = "none"`.
 
 These keys also change how Novis connects:
 
@@ -203,8 +203,8 @@ To try again when the mail server is down, use `Core\Queue`. Write the `send` ca
 [`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database. A worker, the part
 of the server that runs queued jobs, runs it later. If the job throws, the worker runs it again.
 
-Do not catch the `Core\Mail\SendError` in the job. The worker then gets the error and reads its
-`kind`:
+Do not catch the `Core\Mail\SendError` in the job, or throw it again. The worker then gets the error
+and reads its `kind`:
 
 - After `TryLater`, the worker waits at least the time in `retryAfter`. For a `451` reply, this is five
   minutes. Each new failure doubles the wait, up to one hour.
@@ -227,10 +227,10 @@ data, such as the order number, and build the HTML in the job. The fourth exampl
 
 Some HTML is stored as text, such as a newsletter that an editor wrote. Give the job that text.
 
-The arguments of a job are `tainted`. A `tainted` value is a value your program has not checked yet. So
-the job calls `Core\Taint::assertTrusted` first. Then
+The arguments of a job are `tainted`. A `tainted` value is a value your program has not checked yet.
+So the job calls `Core\Taint::assertTrusted` first. Then
 [`Core\Html::fromSource`](/reference/core/html/fromsource/) returns the text as a `Markup` value.
-Each of the two calls takes a written reason.
+Both calls need a string that says why the text is safe, such as `'written by our editors'`.
 
 ## Provider limits
 
@@ -334,8 +334,9 @@ to test the code that handles a `Core\Mail\SendError`:
 
 <Snippet src="guides/how-to-use/sending-mail/try-later.nvs" />
 
-`answerMail('', { lost: true })` gives the `Unknown` case. Each call adds one reply, and each `send`
-uses the oldest reply that is left.
+`answerMail('', { lost: true })` gives the `Unknown` case. The first argument is the server's reply,
+and here there is none. Each call adds one reply, and each `send` uses the oldest reply that is
+left.
 
 To keep mail outside of tests too, such as on your development computer, write `capture = true` in
 the block. The block then needs only `from`:

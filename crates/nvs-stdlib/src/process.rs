@@ -280,8 +280,9 @@ const ENV_DOC: ParamDoc = ParamDoc {
                    `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value \
            (text from outside the program, such as from a request) is not allowed in this array, so \
            the call does not compile. A `secret` value (a value the program must keep hidden, such \
-           as a password) is not allowed either. Call `Core\\Secret::reveal` on it first. A name \
-           that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program.",
+           as a password) is not allowed either. Call `Core\\Secret::reveal` on it first. A \
+                   variable whose name starts with `LD_` or `DYLD_` throws a `RuntimeError`, \
+                   unless `process.exec` allows every program.",
     shape: &[],
 };
 
@@ -321,8 +322,9 @@ const RUN_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "path",
             desc: "The program to start. A name with no folder in it, such as `git`, is looked \
-                   up in the folders of `PATH`. Any other relative path must be a string written \
-                   directly in the code. It is joined to the folder of the file that contains it.",
+                   up in the folders of `PATH`. Any other relative path is joined to the \
+                   folder of the source file with this call. Such a path must be a string \
+                   written directly in the code.",
             shape: &[],
         },
         ParamDoc {
@@ -348,7 +350,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
                    stopped and nothing is returned. It is also thrown when `workingDirectory` is a \
                    relative path that is not written directly in the code. A `timeout` that is zero \
                    or negative throws the same error. In `env`, a variable name that is empty or \
-                   contains a `=` throws it too. A null byte in a name or a value also throws it.",
+                   contains a `=` throws it too. So does a null byte in the name or the \
+                   value of a variable.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -376,8 +379,9 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "path",
             desc: "The program to start. A name with no folder in it, such as `git`, is looked \
-                   up in the folders of `PATH`. Any other relative path must be a string written \
-                   directly in the code. It is joined to the folder of the file that contains it.",
+                   up in the folders of `PATH`. Any other relative path is joined to the \
+                   folder of the source file with this call. Such a path must be a string \
+                   written directly in the code.",
             shape: &[],
         },
         ParamDoc {
@@ -402,7 +406,8 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
                    through a shell. It is also thrown when `workingDirectory` is a relative path \
                    that is not written directly in the code. A `timeout` that is zero or negative \
                    throws the same error. In `env`, a variable name that is empty or contains a `=` \
-                   throws it too. A null byte in a name or a value also throws it.",
+                   throws it too. So does a null byte in the name or the value of a \
+                   variable.",
         },
         ErrorDoc {
             error: "IOError",

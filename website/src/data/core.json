@@ -2899,7 +2899,7 @@
                 "descHtml": "The name of a parameter of the method <code>$target</code>. When <code>$target</code> is a constructor, such as <code>User::constructor</code>, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
               }
             ],
-            "returnHtml": "An object with the fields of the attribute, such as <code>seconds</code>. The result is <code>null</code> when there is no attribute <code>T</code>. When there is more than one, the code does not compile. Use <code>all&lt;T&gt;</code> to get all of them. Another attribute with the same fields does not match."
+            "returnHtml": "An object with the fields of the attribute, such as <code>seconds</code>. The result is <code>null</code> when there is no attribute <code>T</code>. When there is more than one, the code does not compile. Use <code>all&lt;T&gt;</code> to get all of them. An attribute of another class is not in the result, also when it has the same fields."
           },
           "slug": "get",
           "url": "/reference/core/attributes/get/",
@@ -2944,7 +2944,7 @@
                 "descHtml": "The name of a parameter of the method <code>$target</code>. When <code>$target</code> is a constructor, such as <code>User::constructor</code>, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
               }
             ],
-            "returnHtml": "An array with one object for each attribute, in the order they are written. Each object has the fields of the attribute, such as <code>name</code>. The array is empty when there is no attribute <code>T</code>. Another attribute with the same fields does not match."
+            "returnHtml": "An array with one object for each attribute, in the order they are written. Each object has the fields of the attribute, such as <code>name</code>. The array is empty when there is no attribute <code>T</code>. An attribute of another class is not in the result, also when it has the same fields."
           },
           "slug": "all",
           "url": "/reference/core/attributes/all/",
@@ -5222,7 +5222,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. On the command line, a <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with <code>echo</code>.",
+            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. On the command line, a <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. There, both kinds of value are escaped as HTML, the same as with <code>echo</code>.",
             "params": [
               {
                 "name": "value",
@@ -5234,7 +5234,7 @@
               },
               {
                 "name": "newline",
-                "descHtml": "Whether to add one <code>LF</code> after the value. The default is <code>false</code>, so the method writes exactly the value it was given."
+                "descHtml": "Whether to add one <code>LF</code> after the value. The default is <code>false</code>, so nothing is added."
               }
             ],
             "returnHtml": "Nothing. The bytes are written to the stream. If the write fails, the request ends.",
@@ -6376,7 +6376,7 @@
           "options": [],
           "returnType": "uint",
           "doc": {
-            "shortHtml": "Reads the command line of this process and finds the <code>#[Core\\Command]</code> method that its first word names. It calls that method and returns the exit status for the process. When an option is written twice, the last value is used. A parameter for text must be a <code>tainted string</code>, or an <code>array&lt;tainted string&gt;</code> for the remaining words. A plain <code>string</code> does not compile.",
+            "shortHtml": "Reads the command line of this process and finds the <code>#[Core\\Command]</code> method that its first word names. It calls that method and returns the exit status for the process. When an option is written twice, the last value is used. In that method, a parameter for text must have the type <code>tainted string</code>. A parameter for all remaining words has the type <code>array&lt;tainted string&gt;</code>. A plain <code>string</code> does not compile.",
             "returnHtml": "The <code>uint</code> that the method returns, or <code>0</code> when the method returns <code>void</code>. A command line that matches no command is a <strong>usage error</strong>. Then the help page is printed to standard error, and the status is <code>2</code>.",
             "errors": [
               {
@@ -8181,7 +8181,7 @@
                 "descHtml": "When <code>true</code>, the first record is read as column names, and every returned row uses them as keys. By default, each field has its column number as the key."
               }
             ],
-            "returnHtml": "One array per record, and every field is a <code>string</code>. The keys are the column numbers. With <code>header</code>, the keys are the names from the header. A field after the last header name keeps its column number. The header row is not in the result. The document never fails to parse, and an empty document gives an empty array.",
+            "returnHtml": "One array per record, and every field is a <code>string</code>. The keys are the column numbers. With <code>header</code>, the keys are the names from the header. When a record has more fields than the header, each extra field has its column number as the key. The header row is not in the result. The document never fails to parse, and an empty document gives an empty array.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -8341,11 +8341,11 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The operating system could not read the file during the loop. It is also thrown by the call when the request already has too many files, connections and pipes open."
+                "descHtml": "The operating system could not read the file during the loop. The call to <code>rows</code> itself throws it when the request already has too many files, connections and pipes open."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>$source</code> is a loop of your program that gives <code>bytes</code> pieces, and it calls <code>advance()</code> on the result of <code>rows</code>. <code>advance()</code> reads the next record, and that needs the next piece of the same loop."
+                "descHtml": "A function of your program gives the <code>bytes</code> pieces, and it calls <code>advance()</code> on the result of <code>rows</code>. <code>advance()</code> reads the next record, and that needs the next piece from the same function."
               },
               {
                 "error": "ParseError",
@@ -12779,7 +12779,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The server cannot be reached or does not accept the sign-in, or the <code>directory</code> of the block does not exist. Or the server does not answer within the <code>timeout</code> of the block. <code>[file_transfer.&lt;endpoint&gt;.pool] max</code> limits the open connections for each CPU core. The error is thrown when all of them stay busy for as long as <code>[file_transfer.&lt;endpoint&gt;.pool] acquire</code> allows. On a server, the error is also thrown when the request already has too many files, connections and pipes open."
+                "descHtml": "The server cannot be reached or does not accept the sign-in, or the <code>directory</code> of the block does not exist. Or the server does not answer within the <code>timeout</code> of the block. The setting <code>[file_transfer.&lt;endpoint&gt;.pool] max</code> is the highest number of open connections for each CPU core. When all of them are busy, <code>open</code> waits for the time in the setting <code>acquire</code> of the same block. Then it throws this error. On a server, the error is also thrown when the request already has too many files, connections and pipes open."
               }
             ]
           },
@@ -12947,7 +12947,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "<code>true</code> when something exists at the path, else <code>false</code>.",
@@ -12994,10 +12994,10 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               }
             ],
-            "returnHtml": "The entry. Its <code>relativePath()</code> is the same as its <code>path()</code>.",
+            "returnHtml": "A <code>Core\\FileTransfer\\Entry</code> with these values. Its methods <code>path()</code> and <code>relativePath()</code> return the same text.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -13041,7 +13041,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "The content. The server sent it, so it is <code>tainted</code> (data from outside your program).",
@@ -13096,7 +13096,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "offset",
@@ -13163,7 +13163,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "content",
@@ -13222,11 +13222,11 @@
           "options": [],
           "returnType": "uint",
           "doc": {
-            "shortHtml": "Writes <code>$content</code> at the end of the file <code>$path</code>. A file that is not there yet is created. To continue an upload that stopped, read the size of the file with <code>metadata($path)-&gt;size()</code>. Then append the bytes after that position.",
+            "shortHtml": "Writes <code>$content</code> at the end of the file <code>$path</code>. A file that is not there yet is created. To continue an upload that stopped, read the size of the file with <code>metadata($path)-&gt;size()</code>. Then call <code>append</code> with the rest of your content, from that position on.",
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "content",
@@ -13336,7 +13336,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "Nothing.",
@@ -13485,7 +13485,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "mode",
@@ -13544,7 +13544,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
+                "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. When the block has a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "at",
@@ -15035,7 +15035,7 @@
           ],
           "returnType": "Core\\Http\\Response",
           "doc": {
-            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. A <code>GET</code> sends no body, so the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> are not allowed.",
+            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. A <code>GET</code> sends no body. So a call with one of the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> does not compile.",
             "params": [
               {
                 "name": "url",
@@ -15051,7 +15051,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -15099,7 +15099,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -15115,18 +15115,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -15263,7 +15263,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -15311,7 +15311,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -15327,18 +15327,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -15475,7 +15475,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -15523,7 +15523,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -15539,18 +15539,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -15687,7 +15687,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -15735,7 +15735,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -15751,18 +15751,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -15899,7 +15899,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -15947,7 +15947,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -15963,18 +15963,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -16095,7 +16095,7 @@
           ],
           "returnType": "Core\\Http\\Response",
           "doc": {
-            "shortHtml": "Sends a <code>HEAD</code> request to <code>$url</code>, with a time limit. The reply has the status and the headers, and no body. A <code>HEAD</code> sends no body either, so the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> are not allowed.",
+            "shortHtml": "Sends a <code>HEAD</code> request to <code>$url</code>, with a time limit. The reply has the status and the headers, and no body. A <code>HEAD</code> sends no body either. So a call with one of the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> does not compile.",
             "params": [
               {
                 "name": "url",
@@ -16111,7 +16111,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -16159,7 +16159,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -16175,18 +16175,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB."
               },
               {
                 "error": "LogicError",
@@ -16319,7 +16319,7 @@
             "params": [
               {
                 "name": "method",
-                "descHtml": "The HTTP method to send, as a <code>Core\\Http\\Method</code> case. A <code>Post</code> or a <code>Patch</code> with retries but without <code>retryIdempotencyKey</code> throws an error before the first attempt. The same mistake in a call to <code>post</code> or <code>patch</code> does not compile."
+                "descHtml": "The HTTP method to send, as a <code>Core\\Http\\Method</code> case. A <code>Post</code> or a <code>Patch</code> that has <code>retryAttempts</code> but no <code>retryIdempotencyKey</code> throws an error before the first attempt. The same mistake in a call to <code>post</code> or <code>patch</code> does not compile."
               },
               {
                 "name": "url",
@@ -16335,7 +16335,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -16383,7 +16383,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -16399,18 +16399,18 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A redirect past the number in <code>followRedirects</code> is returned as a <code>Response</code> too. The method throws an error when the server sends no reply, or when it follows a redirect to a URL that is not allowed. For an <code>https</code> URL, the server's certificate must be signed by an authority in <code>[tls.client] roots</code>. The options <code>tlsCa</code>, <code>tlsPin</code> and <code>tlsVerify</code> change this check.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "LogicError",
@@ -16551,7 +16551,7 @@
             "params": [
               {
                 "name": "method",
-                "descHtml": "The HTTP method to send, as a <code>Core\\Http\\Method</code> case. A <code>Post</code> or a <code>Patch</code> with retries but without <code>retryIdempotencyKey</code> throws an error before the first attempt. The same mistake in a call to <code>post</code> or <code>patch</code> does not compile."
+                "descHtml": "The HTTP method to send, as a <code>Core\\Http\\Method</code> case. A <code>Post</code> or a <code>Patch</code> that has <code>retryAttempts</code> but no <code>retryIdempotencyKey</code> throws an error before the first attempt. The same mistake in a call to <code>post</code> or <code>patch</code> does not compile."
               },
               {
                 "name": "url",
@@ -16567,7 +16567,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "followRedirects",
@@ -16615,7 +16615,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -16631,7 +16631,7 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "redirectToHttp",
@@ -16650,7 +16650,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Or an <code>idle</code> or <code>maximumDuration</code> is not a positive duration. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. Later, the same error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Or an <code>idle</code> or <code>maximumDuration</code> is not a positive duration. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. After the connection starts, this error means that the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB."
               },
               {
                 "error": "LogicError",
@@ -16771,7 +16771,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> is allowed only in a call to <code>openSocket</code>."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. A name that is not a valid header name throws a <code>RuntimeError</code>. So does a header that the runtime controls: <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code>, <code>Keep-Alive</code>, <code>Proxy-Connection</code>, <code>TE</code>, <code>Trailer</code> or <code>Upgrade</code>. <code>Accept-Encoding</code> throws it too, except in a call to <code>Core\\Http\\Client::openSocket</code>."
               },
               {
                 "name": "identity",
@@ -16783,7 +16783,7 @@
               },
               {
                 "name": "tlsPin",
-                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the server's public key, as its certificate stores it. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
+                "descHtml": "One public-key pin, or several, each written as <code>sha256//&lt;base64&gt;</code>. A pin is the SHA-256 hash of the public key in the server's certificate. The server is accepted if its key matches one of the pins. No certificate chain is checked. Use this to reach a server with a self-signed certificate. The host must be in the <code>tls.pin</code> grant. This grant lists the hosts for which a call may use a pin."
               },
               {
                 "name": "tlsVerifyHost",
@@ -16799,7 +16799,7 @@
               },
               {
                 "name": "connectTo",
-                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in <code>net.internal</code>, as for a looked-up address. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
+                "descHtml": "The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the <code>net.connect_to</code> grant. This grant lists the hosts whose address a call may choose. The rules of <code>net.internal</code> for private and loopback addresses are the same as for an address from DNS. With a <code>Core\\Http\\Target</code> as the URL, this option throws an error. The target already has its approved addresses."
               },
               {
                 "name": "protocols",
@@ -16830,7 +16830,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maximumDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server did not open a socket. The server sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
+                "descHtml": "Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maximumDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. After the connection starts, this error means that the server did not open a socket. The server sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
               },
               {
                 "error": "LogicError",
@@ -21779,7 +21779,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is not a string. A token whose <code>nbf</code> is more than 60 seconds in the future throws too."
+                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is <code>null</code>, an array or an object. A token whose <code>nbf</code> is more than 60 seconds in the future throws too."
               }
             ]
           },
@@ -25955,7 +25955,7 @@
           "options": [],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Writes one log record. Novis writes its own records about a stopped program in the same format, so every record in the log has the same shape. When <code>[log] target</code> is not set, the record goes to standard error. There is one exception. A server that runs as a service writes it only to <code>logs/nvs.log</code> in its data folder. A record never appears in the program's output or in a web response. <code>[log] format</code> sets the format. <code>&quot;json&quot;</code> writes one JSON object per line, and <code>&quot;text&quot;</code> writes plain text. The default is <code>&quot;json&quot;</code> in production and <code>&quot;text&quot;</code> in development.",
+            "shortHtml": "Writes one log record. Novis writes its own records in the same format, such as the record of an error that nothing caught. The setting <code>[log] target</code> in <code>nvs.toml</code> says where records go. When it is not set, the record goes to standard error. For a server that runs as a service, it then goes to <code>logs/nvs.log</code> in the data folder instead. A record never appears in the program's output or in a web response. <code>[log] format</code> sets the format. <code>&quot;json&quot;</code> writes one JSON object per line, and <code>&quot;text&quot;</code> writes plain text. The default is <code>&quot;json&quot;</code> in production and <code>&quot;text&quot;</code> in development.",
             "params": [
               {
                 "name": "level",
@@ -39133,7 +39133,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
+                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path is joined to the folder of the source file with this call. Such a path must be a string written directly in the code."
               },
               {
                 "name": "argv",
@@ -39145,7 +39145,7 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A variable whose name starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39156,7 +39156,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. The error is also thrown when the program writes more than the setting <code>[limits] max_output</code> in <code>nvs.toml</code> allows. Then the program is stopped and nothing is returned. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. In <code>env</code>, a variable name that is empty or contains a <code>=</code> throws it too. A null byte in a name or a value also throws it."
+                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. The error is also thrown when the program writes more than the setting <code>[limits] max_output</code> in <code>nvs.toml</code> allows. Then the program is stopped and nothing is returned. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. In <code>env</code>, a variable name that is empty or contains a <code>=</code> throws it too. So does a null byte in the name or the value of a variable."
               },
               {
                 "error": "TimeoutError",
@@ -39217,7 +39217,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it."
+                "descHtml": "The program to start. A name with no folder in it, such as <code>git</code>, is looked up in the folders of <code>PATH</code>. Any other relative path is joined to the folder of the source file with this call. Such a path must be a string written directly in the code."
               },
               {
                 "name": "argv",
@@ -39229,7 +39229,7 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A variable whose name starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39240,7 +39240,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. In <code>env</code>, a variable name that is empty or contains a <code>=</code> throws it too. A null byte in a name or a value also throws it."
+                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. In <code>env</code>, a variable name that is empty or contains a <code>=</code> throws it too. So does a null byte in the name or the value of a variable."
               },
               {
                 "error": "IOError",
@@ -43260,7 +43260,7 @@
               },
               {
                 "name": "replacement",
-                "descHtml": "The text that replaces each match. <code>$1</code> to <code>$99</code> insert a numbered group, and <code>${name}</code> inserts a named group. Write <code>${1}0</code> when a digit follows the group. <code>$$</code> is one <code>$</code>. A group the pattern does not have inserts nothing. <code>\\1</code> is not a group. A <code>tainted</code> string does not compile here. To insert text from outside, return it from the function of <code>replaceWith</code>."
+                "descHtml": "The text that replaces each match. <code>$1</code> to <code>$99</code> insert a numbered group, and <code>${name}</code> inserts a named group. Write <code>${1}0</code> when a digit follows the group. <code>$$</code> is one <code>$</code>. A group the pattern does not have inserts nothing. <code>\\1</code> is not a group. A <code>tainted</code> string does not compile here. To insert text from outside, use <code>Core\\Regex::replaceWith</code>. There, a function returns the text to insert."
               },
               {
                 "name": "limit",
@@ -45854,7 +45854,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "For every case where <code>url</code> throws an error. When no <code>origin</code> is set for the program in <code>nvs.toml</code>."
+                "descHtml": "The method <code>url</code> would throw an error for the same arguments. Or no <code>origin</code> is set for the program in <code>nvs.toml</code>."
               }
             ]
           },
@@ -46878,14 +46878,14 @@
             "params": [
               {
                 "name": "key",
-                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
+                "descHtml": "The key to save the value under. If the key already has a short-lived or a long-lived value, this call replaces it. The key then has the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
               },
               {
                 "name": "value",
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. The first short-lived value in a session also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. In a session with a cookie, the first short-lived value also sends a second cookie. Its name is <code>[session] cookie</code> with <code>-short</code> added. Two requests that change different keys at the same time keep both changes. If they change the same key, the value of the request that ends last is kept.",
             "errors": [
               {
                 "error": "LogicError",
@@ -46949,7 +46949,7 @@
             "params": [
               {
                 "name": "key",
-                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
+                "descHtml": "The key to save the value under. If the key already has a short-lived or a long-lived value, this call replaces it. The key then has the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
               },
               {
                 "name": "value",
@@ -47486,7 +47486,7 @@
                 "descHtml": "The session identifier. If the store has no session under it, a new, empty session is opened. This happens when the identifier expired, and when somebody made it up."
               }
             ],
-            "returnHtml": "Nothing. This session has no cookie, so the identifier alone is enough to read its short-lived values. A closed browser does not delete them. They are deleted when nobody uses the session for the time in <code>[session] short_lived</code>.",
+            "returnHtml": "Nothing. This session has no cookie. A program needs only the identifier to read its short-lived values, which <code>setShortLived</code> saved. A closed browser does not delete them. They are deleted when nobody uses the session for the time in <code>[session] short_lived</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -53363,10 +53363,10 @@
               },
               {
                 "name": "tls",
-                "descHtml": "The TLS session the reply reports. A TLS session is the details of an encrypted <code>https://</code> connection. Build one with <code>Core\\Test::tlsSession</code>. <code>Core\\Http\\Response::tls</code> returns it for every call this answer serves. Without it, <code>tls()</code> returns <code>null</code>."
+                "descHtml": "The TLS session the reply reports. A TLS session is the details of an encrypted <code>https://</code> connection. Build one with <code>Core\\Test::tlsSession</code>. <code>Core\\Http\\Response::tls</code> returns it for each request that gets this reply. Without it, <code>tls()</code> returns <code>null</code>."
               }
             ],
-            "returnHtml": "Nothing. Each call adds a reply for its URL, and every request to that URL gets this reply. A second call with the same URL replaces the first reply. When a request matches an exact URL and a prefix, it gets the reply of the exact URL. When it matches several prefixes, it gets the reply of the longest one.",
+            "returnHtml": "Nothing. Each call of <code>answerHttp</code> adds a reply for its URL, and every request to that URL gets this reply. A second call with the same URL replaces the first reply. When a request matches an exact URL and a prefix, it gets the reply of the exact URL. When it matches several prefixes, it gets the reply of the longest one.",
             "errors": [
               {
                 "error": "LogicError",
@@ -53510,7 +53510,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Sets a fake WebSocket server for one URL. After the first call, no <code>Core\\Http\\Client</code> call in this test connects to the network. The fake server is called the peer. A socket your program opens to a matching URL connects to it. The socket receives the peer's messages in order, and then the peer closes it.",
+            "shortHtml": "Sets a fake WebSocket server for one URL, or for every URL that starts with the same text. After the first call, no <code>Core\\Http\\Client</code> call in this test connects to the network. The fake server is called the peer. A socket your program opens to a matching URL connects to it. The socket receives the peer's messages in order, and then the peer closes it.",
             "params": [
               {
                 "name": "url",

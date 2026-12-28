@@ -125,7 +125,8 @@ const GET_DOC: MethodDoc = MethodDoc {
     params: &[TARGET_DOC, MEMBER_DOC],
     ret: "An object with the fields of the attribute, such as `seconds`. The result is `null` when \
           there is no attribute `T`. When there is more than one, the code does not compile. Use \
-          `all<T>` to get all of them. Another attribute with the same fields does not match.",
+          `all<T>` to get all of them. An attribute of another class is not in the result, \
+                   also when it has the same fields.",
     errors: &[],
 };
 
@@ -137,7 +138,8 @@ const ALL_DOC: MethodDoc = MethodDoc {
     params: &[TARGET_DOC, MEMBER_DOC],
     ret: "An array with one object for each attribute, in the order they are written. Each object \
           has the fields of the attribute, such as `name`. The array is empty when there is no \
-          attribute `T`. Another attribute with the same fields does not match.",
+          attribute `T`. An attribute of another class is not in the result, also when it \
+                   has the same fields.",
     errors: &[],
 };
 

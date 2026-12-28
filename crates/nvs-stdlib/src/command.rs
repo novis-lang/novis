@@ -193,9 +193,10 @@ const HELP_DOC: MethodDoc = MethodDoc {
 const RUN_DOC: MethodDoc = MethodDoc {
     short: "Reads the command line of this process and finds the `#[Core\\Command]` method that \
             its first word names. It calls that method and returns the exit status for the process. \
-            When an option is written twice, the last value is used. A parameter for text must be \
-            a `tainted string`, or an `array<tainted string>` for the remaining words. A plain \
-            `string` does not compile.",
+            When an option is written twice, the last value is used. In that method, a \
+                   parameter for text must have the type `tainted string`. A parameter for \
+                   all remaining words has the type `array<tainted string>`. A plain \
+                   `string` does not compile.",
     params: &[],
     ret: "The `uint` that the method returns, or `0` when the method returns `void`. A command \
           line that matches no command is a **usage error**. Then the help page is printed to \

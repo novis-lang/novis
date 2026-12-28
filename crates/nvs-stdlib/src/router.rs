@@ -497,8 +497,8 @@ const URL_ABSOLUTE_DOC: MethodDoc = MethodDoc {
           one `/` between the origin and the path.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
-        desc: "For every case where `url` throws an error. When no `origin` is set for the \
-               program in `nvs.toml`.",
+        desc: "The method `url` would throw an error for the same arguments. Or no `origin` \
+                   is set for the program in `nvs.toml`.",
     }],
 };
 

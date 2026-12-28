@@ -6,7 +6,7 @@
         "Core\\Test::answerHttp",
         "Core\\Test::answerSocket"
       ],
-      "text": "A second call of `Core\\Test::answerHttp` or `Core\\Test::answerSocket` with the same full URL now replaces the first reply. Before, the second call had no effect. It already worked for a URL that ends in `*`."
+      "text": "A second call of `Core\\Test::answerHttp` or `Core\\Test::answerSocket` with the same full URL now replaces the first reply. Before, the second call had no effect. For a URL that ends in `*`, the second call already replaced the first reply."
     },
     {
       "kind": "fixed",
@@ -63,7 +63,7 @@
       "features": [
         "Core\\Jwt::verify"
       ],
-      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token throws too when its header has the field `crit`, which names extensions of the token format."
+      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. `verify` also throws when the token's header has the field `crit`, which names extensions of the token format."
     },
     {
       "kind": "changed",
@@ -533,7 +533,7 @@
       "features": [
         "Core\\Mail::send"
       ],
-      "text": "A mail sent through a `[mail.<name>]` block with `capture = true` is now fully counted against the `memory` limit when `[debug] store` is on. Before, a text of 1 MB could use about 4 MB more than the limit."
+      "text": "A mail sent through a `[mail.<name>]` block with `capture = true` is now fully counted against the `memory` limit when `[debug] store` is on. Before, a mail with 1 MB of text could use about 4 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1429,7 +1429,7 @@
       "features": [
         "Core\\IO::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open, and one more throws an `IOError`. The limit is lower if a quarter of the operating system's limit is less than 4,096. Before, one request could stop the server from accepting connections for all others."
+      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open together, and one more throws an `IOError`. When the operating system allows the server fewer than 16,384 open files, the limit is a quarter of that number. Before, one request could stop the server from accepting connections for all others."
     },
     {
       "kind": "fixed",
@@ -1587,7 +1587,7 @@
       "features": [
         "Core\\Response::startStream"
       ],
-      "text": "After a streamed response, the next request on the same connection now starts only when your program for that response has ended. Before, it could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
+      "text": "After a streamed response, the next request on the same connection now starts only when the program that sent the response has ended. Before, it could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
     },
     {
       "kind": "fixed",
@@ -1659,7 +1659,7 @@
       "features": [
         "Core\\Mail\\Message::parse"
       ],
-      "text": "The parser no longer reads a very long line once for each part of a mail. Before, such a mail could keep a CPU core busy for much longer than its size needs."
+      "text": "A received mail with many parts and a very long line is now read faster. The mail parser no longer reads that line once for each part. Before, such a mail could keep a CPU core busy for much longer than its size needs."
     },
     {
       "kind": "fixed",
@@ -1818,7 +1818,7 @@
         "Core\\Cap::has",
         "lang:types/array-t"
       ],
-      "text": "Every `Core` method that takes the path of a file now throws an error for a path with more than 98,301 bytes. The error of a missing array key shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
+      "text": "Every `Core` method that takes the path of a file now throws an error for a path with more than 98,301 bytes. The error for an array key that does not exist now shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -2773,7 +2773,7 @@
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. You can use one part in the page and also in the `placeholder` text of another part. The part is now shown in that case too."
+      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. A part that is in the page and also in the `placeholder` text of another part is now shown. Before, it was missing."
     },
     {
       "kind": "fixed",
@@ -2976,7 +2976,7 @@
         "Core\\Queue::push",
         "Core\\Queue\\Stats::deadAttempts"
       ],
-      "text": "A background job that ends the server process now stops after its last attempt and moves to the dead-letter table. For such a job, `Core\\Queue\\Stats::deadAttempts` never counts more attempts than the job was allowed to have. Before, a worker started it again each time the `[queue] visibility` time had passed, without end."
+      "text": "A background job that crashes the server process now gets no more attempts than allowed, and then moves to the table of failed jobs. For such a job, `Core\\Queue\\Stats::deadAttempts` never counts more attempts than the job was allowed to have. Before, a worker started it again each time the `[queue] visibility` time had passed, without end."
     },
     {
       "kind": "fixed",
@@ -3204,7 +3204,7 @@
       "features": [
         "Core\\Router::dispatch"
       ],
-      "text": "`Core\\Router::dispatch` no longer calls a `static` route method that returns a `secret` value. It passes a `LogicError` to the method `failed` of your `Core\\Router\\Gate` class. Before, your `respond` function got the value as plain text and could send it to the client."
+      "text": "`Core\\Router::dispatch` no longer calls a `static` route method that returns a `secret` value. It passes a `LogicError` to the method `failed` of your `Core\\Router\\Gate` class. Before, the method `respond` of your gate got the value as plain text and could send it to the client."
     },
     {
       "kind": "fixed",
@@ -3299,7 +3299,7 @@
       "features": [
         "lang:errors/throw"
       ],
-      "text": "A `throw` of an `object` now checks the class of the value. If the class does not extend `Throwable`, the result is a `LogicError`. Before, Novis wrote the text of the error into a property of that object, also when the property had another type."
+      "text": "A `throw` of an `object` now checks the class of the value. If the class does not extend `Throwable`, the result is a `LogicError`. Before, Novis wrote the error's message into a property of that object, also when the property was not a string."
     },
     {
       "kind": "fixed",
@@ -3389,7 +3389,7 @@
       "features": [
         "lang:classes/interfaces"
       ],
-      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. Such a call through `mixed` now checks its arguments, also a `covariant` one. Before, the program could read an object as another class, or text as a number."
+      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. When the caller's variable is `mixed`, such a call now checks its arguments, and this includes a `covariant` parameter. Before, the program could read an object as another class, or text as a number."
     },
     {
       "kind": "fixed",

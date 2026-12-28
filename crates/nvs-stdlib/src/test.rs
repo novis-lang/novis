@@ -1994,13 +1994,14 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
             name: "tls",
             desc: "The TLS session the reply reports. A TLS session is the details of an \
                    encrypted `https://` connection. Build one with `Core\\Test::tlsSession`. \
-                   `Core\\Http\\Response::tls` returns it for every call this answer serves. \
+                   `Core\\Http\\Response::tls` returns it for each request that gets this \
+                   reply. \
                    Without it, `tls()` returns `null`.",
             shape: &[],
         },
     ],
-    ret: "Nothing. Each call adds a reply for its URL, and every request to that URL gets \
-                   this reply. A second call with the same URL replaces the first reply. When a \
+    ret: "Nothing. Each call of `answerHttp` adds a reply for its URL, and every request to \
+                   that URL gets this reply. A second call with the same URL replaces the first reply. When a \
                    request matches an exact URL and a prefix, it gets the reply of the exact URL. \
                    When it matches several prefixes, it gets the reply of the longest one.",
     errors: &[ErrorDoc {
@@ -2104,7 +2105,8 @@ const SENT_HTTP_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::answerSocket`'s reference card — `rule:core-api/reference-card`.
 const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
-    short: "Sets a fake WebSocket server for one URL. After the first call, no \
+    short: "Sets a fake WebSocket server for one URL, or for every URL that starts with the \
+                   same text. After the first call, no \
             `Core\\Http\\Client` call in this test connects to the network. \
             The fake server is called the peer. A socket your program opens to a matching URL \
             connects to it. The socket receives the peer's messages in order, and then the peer \

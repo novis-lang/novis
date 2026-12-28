@@ -1,11 +1,12 @@
-`T` can be an interface or a class. When `T` is a class that is not `abstract`, `T` itself is in the
-list. A class that implements an interface which extends `T` is in the list too. The test for each
-class is the same as `$object is T`. `classes()` with no type in angle brackets
-returns every class, and `create()` then returns an `object`.
+In `Core\Program::classes<T>()`, `T` can be an interface or a class. When `T` is a class that is not
+`abstract`, `T` itself is in the list. A class that implements an interface which extends `T` is in
+the list too. The test for each class is the same as `$object is T`. `classes()` with no type in
+angle brackets returns every class, and `create()` then returns an `object`.
 
-`T` must be an interface or a class that your program declares. An enum, an object type
-such as `{ name: string }`, a simple type such as `int`, `mixed` and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
-too. A name that nothing declares is `E0303`.
+`T` must be an interface or a class that your program declares. For any other type, the call is the
+error `E0743`. Examples are an enum, `{ name: string }`, `int`, `mixed` and `object`. An interface
+with a type in angle brackets, such as `Iterator<int>`, is `E0743` too. A name that nothing declares
+is `E0303`.
 
 The filters are:
 
@@ -42,8 +43,9 @@ class.
 
 Each call to `create()` runs the constructor again, so two calls give two different objects.
 
-The full class name includes the namespace, so `Alpha\Zebra` comes before `Middle`, and `Middle`
-before `Zed\Apple`. The list has the classes of the entry file and of every file it requires. It also
-has the classes under each `autoload` folder with `discoverable: true`, even when no code names those
-classes or their files. A class under a folder without `discoverable` is not in the list. A
-`#[TestOnly]` class is never in the list, not even under `nvs test`.
+The list is sorted by the full class name, which includes the namespace. So `Alpha\Zebra` comes
+before `Middle`, and `Middle` before `Zed\Apple`. The list has the classes of the entry file and of
+every file it requires. It also has the classes under each `autoload` folder with `discoverable:
+true`, even when no code names those classes or their files. A class under a folder without
+`discoverable` is not in the list. A `#[TestOnly]` class is never in the list, not even under `nvs
+test`.

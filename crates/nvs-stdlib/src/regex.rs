@@ -373,7 +373,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
                    `${name}` inserts a named group. Write `${1}0` when a digit follows the \
                    group. `$$` is one `$`. A group the pattern does not have inserts nothing. \
                    `\\1` is not a group. A `tainted` string does not compile here. To insert \
-                   text from outside, return it from the function of `replaceWith`.",
+                   text from outside, use `Core\\Regex::replaceWith`. There, a function \
+                   returns the text to insert.",
             shape: &[],
         },
         ParamDoc {

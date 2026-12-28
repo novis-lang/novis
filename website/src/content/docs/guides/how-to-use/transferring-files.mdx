@@ -49,9 +49,9 @@ not start. To find the fingerprints of a server, run this command:
 nvs config host-key sftp.example.com
 ```
 
-It prints the fingerprint of each host key of the server, and the `host_key` line for the block.
-Ask your partner for the fingerprint of their server, and compare it with the output. Use the key
-only when the fingerprints are the same.
+It prints the fingerprint of each host key of the server, and the `host_key` line for the block. Ask
+your partner for the fingerprint of their server, and compare it with the output. Write the
+`host_key` line into the block only when the fingerprints are the same.
 
 - `key_file` is the private key the program signs in with. An encrypted key also needs
   `key_passphrase_file`.
@@ -111,9 +111,9 @@ Then `write` writes the file directly.
 result of `readStream`, which gives a file in parts. All of these except `bytes` are sent in parts, so
 the whole file is never in memory.
 
-`append` adds content at the end of a file. You can use it to finish an upload that stopped.
-`metadata($path)->size()` returns the number of bytes the server already has. Send the content after
-those bytes with `append`.
+`append` adds content at the end of a file. You can use it to finish an upload that stopped, when
+`$atomic` was `false`. `metadata($path)->size()` returns the number of bytes the server already has.
+Send the content after those bytes with `append`.
 
 ## Downloading new files
 

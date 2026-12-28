@@ -7,8 +7,9 @@ many tasks may run at the same time. `max_output` is the size of the response. `
 exception: a program you start from the command line may raise its `memory` limit to any value, unless
 `[limits.hard]` sets `memory`.
 
-By default, `memory` is `128M` and a request has `30s` of `cpu_time`. `nvs run` and `nvs test`
-have no `cpu_time` limit unless you set one. `false` removes one of these limits.
+By default, `memory` is `128M` and a request has `30s` of `cpu_time`. `nvs run` and `nvs test` have
+no `cpu_time` limit unless you set one. In `nvs.toml`, the value `false` removes a limit, such as
+`cpu_time = false`.
 
 In `nvs.toml`, the value `0` is an error for `memory`, `max_output`, `cpu_time` and `wall_time`. It is
 also an error for `request_body` and `upload_total`, the largest request body and the largest upload.

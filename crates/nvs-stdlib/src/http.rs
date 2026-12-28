@@ -2388,7 +2388,8 @@ macro_rules! connection_params {
                valid header name throws a `RuntimeError`. So does a header that the runtime \
                controls: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, \
                `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. \
-               `Accept-Encoding` is allowed only in a call to `openSocket`.",
+               `Accept-Encoding` throws it too, except in a call to \
+                   `Core\\Http\\Client::openSocket`.",
         shape: &[],
     },
     $($exchange,)*
@@ -2412,8 +2413,8 @@ macro_rules! connection_params {
     },
     ParamDoc {
         name: "tlsPin",
-        desc: "One public-key pin, or several, each written as `sha256//<base64>`. A pin is the \
-               SHA-256 hash of the server's public key, as its certificate stores it. The server \
+        desc: "One public-key pin, or several, each written as `sha256//<base64>`. A pin is \
+                   the SHA-256 hash of the public key in the server's certificate. The server \
                is accepted if its key matches one of the pins. No certificate chain is checked. \
                Use this to reach a server with a self-signed certificate. The host must be in the \
                `tls.pin` grant. This grant lists the hosts for which a call may use a pin.",
@@ -2446,8 +2447,8 @@ macro_rules! connection_params {
         desc: "The IP address to connect to. The URL's host is not looked up in DNS. The \
                certificate is still checked against the URL's host. The host must be in the \
                `net.connect_to` grant. This grant lists the hosts whose address a call may \
-               choose. A private or loopback address must also be listed in `net.internal`, as \
-               for a looked-up address. With a `Core\\Http\\Target` as the URL, this option \
+               choose. The rules of `net.internal` for private and loopback addresses are \
+                   the same as for an address from DNS. With a `Core\\Http\\Target` as the URL, this option \
                throws an error. The target already has its approved addresses.",
         shape: &[],
     },
@@ -2726,8 +2727,9 @@ const MAX_DURATION_PARAM: ParamDoc = ParamDoc {
 /// The verb `request` carries — see [`DYNAMIC_PARAMS`].
 const METHOD_PARAM: ParamDoc = ParamDoc {
     name: "method",
-    desc: "The HTTP method to send, as a `Core\\Http\\Method` case. A `Post` or a `Patch` with \
-           retries but without `retryIdempotencyKey` throws an error before the first attempt. \
+    desc: "The HTTP method to send, as a `Core\\Http\\Method` case. A `Post` or a `Patch` \
+                   that has `retryAttempts` but no `retryIdempotencyKey` throws an error \
+                   before the first attempt. \
            The same mistake in a call to `post` or `patch` does not compile.",
     shape: &[],
 };
@@ -2736,9 +2738,13 @@ const METHOD_PARAM: ParamDoc = ParamDoc {
 /// [`REQUEST_RET`] and [`HEAD_RET`]. A macro, so `concat!` can join it.
 macro_rules! request_ret_tail {
     () => {
-        " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does \
-                   a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is \
-         checked against the certificate authorities in `[tls.client] roots`."
+        " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No \
+                   status code throws an error. A redirect past the number in \
+                   `followRedirects` is returned as a `Response` too. The method throws an \
+                   error when the server sends no reply, or when it follows a redirect to a \
+                   URL that is not allowed. For an `https` URL, the server's certificate \
+                   must be signed by an authority in `[tls.client] roots`. The options \
+                   `tlsCa`, `tlsPin` and `tlsVerify` change this check."
     };
 }
 
@@ -2770,7 +2776,8 @@ macro_rules! request_errors {
              line break. Or a header name is not valid, or it is a header that the runtime \
              controls.",
             $($runtime)*),
-            " Later, the same error means that the server or its reply is not accepted. An \
+            " After the connection starts, this error means that the server or its reply is \
+                   not accepted. An \
              `https` server sent a certificate that does not verify against `[tls.client] \
              roots`, or against `tlsCa` when it is given. Or the certificate is not valid for \
              the host name. For these two certificate errors, the message names the setting that \
@@ -2861,8 +2868,9 @@ const STREAM_ERRORS: &[ErrorDoc] = request_errors!(
 
 /// `Core\Http\Client::get`'s reference card — `rule:core-api/reference-card`.
 const GET_DOC: MethodDoc = MethodDoc {
-    short: "Sends a `GET` request to `$url`, with a time limit. A `GET` sends no body, so the \
-            options `json`, `form`, `body`, `contentType` and `multipart` are not allowed.",
+    short: "Sends a `GET` request to `$url`, with a time limit. A `GET` sends no body. So a \
+                   call with one of the options `json`, `form`, `body`, `contentType` and \
+                   `multipart` does not compile.",
     params: REQUEST_PARAMS,
     ret: REQUEST_RET,
     errors: REQUEST_ERRORS,
@@ -2907,8 +2915,9 @@ const DELETE_DOC: MethodDoc = MethodDoc {
 /// `Core\Http\Client::head`'s reference card — `rule:core-api/reference-card`.
 const HEAD_DOC: MethodDoc = MethodDoc {
     short: "Sends a `HEAD` request to `$url`, with a time limit. The reply has the status and \
-            the headers, and no body. A `HEAD` sends no body either, so the options `json`, \
-            `form`, `body`, `contentType` and `multipart` are not allowed.",
+            the headers, and no body. A `HEAD` sends no body either. So a call with one of \
+                   the options `json`, `form`, `body`, `contentType` and `multipart` does \
+                   not compile.",
     params: REQUEST_PARAMS,
     ret: HEAD_RET,
     errors: HEAD_ERRORS,
@@ -2961,8 +2970,9 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
                a `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or \
                `ping` is not a positive duration. Or a `protocols` entry is not one word. Or a \
                header value contains a control character, such as a line break. Or a header name \
-               is not valid, or it is a header that the runtime controls. Later, the same \
-               error means that the server did not open a socket. The server \
+               is not valid, or it is a header that the runtime controls. After the \
+                   connection starts, this error means that the server did not open a \
+                   socket. The server \
                sent a redirect, which is never followed, and the message names its `Location`. \
                Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` \
                did not offer.",

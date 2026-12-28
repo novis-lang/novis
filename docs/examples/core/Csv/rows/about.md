@@ -9,11 +9,10 @@ A file is read from its first byte. You can loop over the result only once. Set 
 and the first record gives the column names. Every record after it uses those names as keys.
 
 The `separator`, `quote` and `escape` options are the same as for `Core\Csv::parse`. Set `charset`
-for a file that is not UTF-8, such as `Core\Charset::Windows1252`. Some files start
-with a byte order mark, which is a few bytes that name the charset. It sets the charset for you.
+for a file that is not UTF-8, such as `Core\Charset::Windows1252`. Some files start with a byte
+order mark, a few bytes that name the charset. Such a file does not need the option.
 
 **Good to know:** `Core\Csv::rows` does not close the file. Close it yourself when the loop is done.
-One request may have only a limited number of files open, and the loop counts as one more open file.
-At the limit, the call throws an `IOError`. The function that gives the
-`bytes` pieces must not read records from the result of the same `Core\Csv::rows` call. That throws a
-`LogicError`.
+One request may have only a limited number of files open. Your file counts as one, and the loop as
+one more. At the limit, the call throws an `IOError`. A function of your program can give the
+`bytes` pieces. If that function reads records from the same result, it throws a `LogicError`.

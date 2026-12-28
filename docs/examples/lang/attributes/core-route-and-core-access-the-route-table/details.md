@@ -48,10 +48,10 @@ classes, and when their captures only have different names, such as `/users/{id}
 `/users/{key}`. One method may have several `#[Core\Route]` lines, one for each HTTP method. They
 must all have the same path. Two different paths on one method are `E0891`.
 
-A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a set of
-allowed values such as `"en"|"de"`, or one of the time types above. A class that implements `Parses`,
-such as `Core\Uuid`, works too. The text comes from the
-visitor, so a plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
+A capture parameter may be a `tainted string`, `int`, `uint`, `decimal` or an enum. It may also be a
+set of allowed values such as `"en"|"de"`, or a `Core\Time\Date`, `TimeOfDay` or `Instant`. A class
+that implements `Parses`, such as `Core\Uuid`, works too. The text comes from the visitor, so a
+plain `string` is `E0752`. `nvs check --fix` adds the word `tainted` for you.
 
 A capture with no parameter of the same name is `E0751`. A `float` parameter is `E0752`, and so is a
 `{name...}` parameter that is not a `tainted string`. A `{name?}` parameter with no default value is `E0753`.
@@ -60,9 +60,9 @@ any of those types `T`. A `?T` with no default, or with a default that is not `n
 A `bool` path capture does not compile, but a `bool` query value does. `#[Core\Query]` on a method
 with no route is `E0765`.
 
-`Core\Router::dispatch` reads the query string key with the same name as the parameter. A parameter
-with a default value makes its key optional, and a missing key gives the default. These requests
-are a `400`, and the route method does not run:
+For a `#[Core\Query]` parameter, `Core\Router::dispatch` reads the query string key with the same
+name. A parameter with a default value makes its key optional, and a missing key gives the default.
+These requests are a `400`, and the route method does not run:
 
 - a value that does not convert to the parameter's type, also for a `?T $x = null` parameter,
 - a `bool` value that is not `1` or `0`, such as `true`, `on`, an empty value or a key with no `=`,
@@ -89,8 +89,8 @@ The server checks the `Origin` header before it looks for a route. A `POST`, `PU
 when no route has its path, so such a request never gets `NotFound`.
 
 The option `csrf: false` of `#[Core\Access]` turns this check off for one route. On a method whose
-routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket upgrade
-arrives as a `Get`.
+routes are all `Head` or `Options`, it is `E0764`. It is allowed on `Get`, because a WebSocket
+upgrade arrives as a `Get`, and the server checks its origin too.
 
 A fixed segment is tried before a capture, so `/users/new` matches the route `/users/new` and not
 `/users/{id}`. The order of the two routes in the code does not matter.
@@ -101,13 +101,13 @@ does not match a number too large for an `int`. A `uint` capture does not match 
 A `decimal` capture matches `1.50` and not `x`. A `{name...}` capture needs at least one segment, so
 `/files` does not match `/files/{path...}`.
 
-An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every case
-of the enum has a written value, the capture matches that value instead. For `enum Lang { En = 3,
-De = 7 }`, `/7` matches and `/De` does not.
+An enum capture matches the name of a case exactly, such as `De`, and not `de` or `1`. When every
+case of the enum has a written value, the capture matches that value instead of the name. For `enum
+Lang { En = 3, De = 7 }`, `/7` matches and `/De` does not.
 
 A capture of a class that implements `Parses` matches any segment. The class's `parse` method runs
 inside `Core\Router::match`, before it returns. If `parse` throws an error, `Core\Router::match`
-throws the same error.
+throws the same error. `Core\Router::dispatch` turns it into the status `400`.
 
 `$match->parameter("id")` returns the value with the type of the parameter `$id`. The compiler does not
 know this type here, so convert the value with `as`. A text capture gives a `tainted string`. A time

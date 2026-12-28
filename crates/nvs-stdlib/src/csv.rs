@@ -415,8 +415,9 @@ const PARSE_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "One array per record, and every field is a `string`. The keys are the column numbers. \
-          With `header`, the keys are the names from the header. A field after the last header \
-          name keeps its column number. The header row is not in the result. The document never \
+          With `header`, the keys are the names from the header. When a record has more \
+                   fields than the header, each extra field has its column number as the \
+                   key. The header row is not in the result. The document never \
           fails to parse, and an empty document gives an empty array.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
@@ -531,15 +532,15 @@ const ROWS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "IOError",
-            desc: "The operating system could not read the file during the loop. It is also thrown \
-                   by the call when the request already has too many files, connections and pipes \
-                   open.",
+            desc: "The operating system could not read the file during the loop. The call to \
+                   `rows` itself throws it when the request already has too many files, \
+                   connections and pipes open.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`$source` is a loop of your program that gives `bytes` pieces, and it calls \
-                   `advance()` on the result of `rows`. `advance()` reads the next record, and \
-                   that needs the next piece of the same loop.",
+            desc: "A function of your program gives the `bytes` pieces, and it calls \
+                   `advance()` on the result of `rows`. `advance()` reads the next record, \
+                   and that needs the next piece from the same function.",
         },
         ErrorDoc {
             error: "ParseError",

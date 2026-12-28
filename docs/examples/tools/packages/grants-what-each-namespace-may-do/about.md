@@ -16,9 +16,10 @@ has every capability of the application.
 Some options need one more capability. For example, `tlsVerify: false` needs `tls.insecure`, and
 `connectTo` needs `net.connect_to`. The page of each method says which options these are.
 
-A package lists the capabilities it needs in its own `package.toml`. The block `[capabilities]` there
-has two keys, `required` and `optional`. Your application's `[grants]` line for the package must list
-each capability that is in `required`. Without it, the program does not compile.
+A package lists the capabilities it needs in its own `package.toml`. The block `[capabilities]`
+there has two keys, `required` and `optional`. In your application, the `[grants]` table needs a
+line for the namespace of the package. This line must list each capability that is in `required`.
+Without it, the program does not compile.
 
 Your line does not need to list a capability that is in `optional`. The program then compiles, also
 when the package has a call that needs it. That call throws a `RuntimeError`. The package can test this

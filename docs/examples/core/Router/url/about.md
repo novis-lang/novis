@@ -4,10 +4,11 @@ part of the route's path in braces, such as `{id}` in `/articles/{id}`. Each val
 with the same name. The other values become the query string. The result is a string such as
 `/articles/42?page=2`.
 
-Every value is percent-encoded, so a visitor's text cannot change where the link goes. A method
-written in the call must have a `#[Route]`, or the program does not compile. The method can also belong
-to another module, which is another program on the same server. Then the `autoload` line for the folder
-of that module needs the option `links: true`.
+Every value is percent-encoded, so a visitor's text cannot change where the link goes. When you
+write the method directly in the call, the compiler checks that it has a `#[Route]`. It also checks
+the type of each value. The method can also belong to another module, which is another program on
+the same server. Then the `autoload` line for the folder of that module needs the option `links:
+true`.
 
 The method can also be a variable, such as an item of an `array<callable>` menu. For an instance
 method, write `$shop->order(...)`. With a variable, `url` checks the call when it runs. It throws a
@@ -17,9 +18,9 @@ method, write `$shop->order(...)`. With a variable, `url` checks the call when i
 - A key in the array is not a capture or a `#[Query]` parameter of the route.
 - The route does not match the value of a capture, such as `abc` for a `uint` capture.
 
-A `bool` is written `1` or `0`, and a date as its ISO text. An object of a class
-that implements the interface `Parses` is written as the text its `format` method returns. A `null`
-query value is left out. A value of the wrong type does not compile.
+A `bool` is written `1` or `0`, and a date as its ISO text. An object of a class that implements the
+interface `Parses` is written as the text its `format` method returns. A `null` query value is left
+out.
 
 When a path changes, you change only the `#[Route]`, and every link follows it.
 

@@ -516,9 +516,10 @@ const OPEN_DOC: MethodDoc = MethodDoc {
             desc: "The server cannot be reached or does not accept the sign-in, or the \
                    `directory` of the block does not exist. Or the server does not answer within \
                    the `timeout` of the block. \
-                   `[file_transfer.<endpoint>.pool] max` limits the open connections for each \
-                   CPU core. The error is thrown when all of them stay busy for as long as \
-                   `[file_transfer.<endpoint>.pool] acquire` allows. On a server, the error is also thrown when the request already has too many files, connections and pipes open.",
+                   The setting `[file_transfer.<endpoint>.pool] max` is the highest number \
+                   of open connections for each CPU core. When all of them are busy, `open` \
+                   waits for the time in the setting `acquire` of the same block. Then it \
+                   throws this error. On a server, the error is also thrown when the request already has too many files, connections and pipes open.",
         },
     ],
 };
@@ -531,8 +532,9 @@ const CONNECTION_CARD: ClassDoc = ClassDoc {
 /// The `path` parameter of every member that takes one.
 const PATH_PARAM: ParamDoc = ParamDoc {
     name: "path",
-    desc: "The path, relative to the block's `root`, such as `in/orders.csv`. In a block \
-                   with a `directory`, the path is relative to that folder.",
+    desc: "The path, such as `in/orders.csv`. It is relative to the folder `root` of the \
+                   `[file_transfer.<name>]` block in `nvs.toml`. When the block has a \
+                   `directory`, the path is relative to that folder.",
     shape: &[],
 };
 
@@ -608,7 +610,8 @@ const EXISTS_DOC: MethodDoc = MethodDoc {
 const METADATA_DOC: MethodDoc = MethodDoc {
     short: "Reads the size, the modified time, the permissions and the kind of `$path`.",
     params: &[PATH_PARAM],
-    ret: "The entry. Its `relativePath()` is the same as its `path()`.",
+    ret: "A `Core\\FileTransfer\\Entry` with these values. Its methods `path()` and \
+                   `relativePath()` return the same text.",
     errors: &[
         PATH_ERROR,
         ErrorDoc {
@@ -699,7 +702,8 @@ const WRITE_DOC: MethodDoc = MethodDoc {
 const APPEND_DOC: MethodDoc = MethodDoc {
     short: "Writes `$content` at the end of the file `$path`. A file that is not there yet is \
             created. To continue an upload that stopped, read the size of the file with \
-            `metadata($path)->size()`. Then append the bytes after that position.",
+            `metadata($path)->size()`. Then call `append` with the rest of your content, \
+                   from that position on.",
     params: &[PATH_PARAM, CONTENT_PARAM],
     ret: "The number of bytes written.",
     errors: &[

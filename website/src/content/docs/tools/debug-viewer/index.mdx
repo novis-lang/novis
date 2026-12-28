@@ -105,10 +105,11 @@ recorded after you opened the viewer. In a narrow window, the list shows only it
 The **Stream** page lists every record of every kind in one list, newest first. A dump's row shows its value on one line after
 the file and line of the dump. Click the row to see the whole value below the list.
 
-The bar at the top has the search box, the live state and the theme button. The live state shows
-the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when you started
-`nvs debug` yourself. A server that runs at that time still records its requests. When you look at
-another server, the live state shows the name of that server. The theme button changes between the system's theme, dark and light.
+The bar at the top has the search box, the live state and the theme button. The live state shows the
+text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when you started
+`nvs debug` yourself. This text is not about your server. A server that runs at that time still
+records its requests. When you look at another server, the live state shows the name of that server.
+The theme button changes between the system's theme, dark and light.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a list of every page and action. Type a few letters to
 find one. Press `?` to see every key.
@@ -346,11 +347,11 @@ the message and a link to the request or run. You can show one cause only, such 
 
 ## Logs
 
-The **Logs** page lists the log lines, newest first. Filter them by level, by route and by
-request. The **Server** filter shows the lines that the server wrote about itself. These are, for
-example, its start, a reload, a compile error, a scheduled job that did not start, or a sign-in to
-the viewer. Each such line names the part of the server that wrote it. The viewer always
-shows these lines. The option `--tail` of `nvs debug` is only for reading a log file.
+The **Logs** page lists the log lines, newest first. Filter them by level, by route and by request.
+The **Server** filter shows the lines that the server wrote about itself. These are, for example,
+its start, a reload, a compile error, a scheduled job that did not start, or a sign-in to the
+viewer. Each such line names the part of the server that wrote it. The viewer always shows these
+lines. To read a log file in the viewer too, start `nvs debug` with the option `--tail`.
 
 ## Outbound
 
