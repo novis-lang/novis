@@ -2111,19 +2111,27 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 
 **The key path of a property guard** (090c11d61b). On the old code one key of 3 MiB held 2,097,312 bytes past the limit. `the_key_path_of_a_guard_does_not_copy_the_keys` (`helpers.rs`) is green, and so are the build and Clippy. The conformance cases of `PropertyGuard` did not run on the new code.
 
+**A name that is read in any case** (e1a7febda6). It has two entries, each with a vector.
+
+- On the old code, one attribute name of 3 MiB held 2,097,298 bytes past the limit. A header name of 20 MiB held 19.9 MB past it in `header` and `headers` of a reply and in `header` of a recorded call. 16 lines of 256 KiB that `header` joined held 11.5 MB past it.
+- A real reply has at most 64 KiB of headers (`HEAD_CEILING`), so only the reply of a test has such lines.
+- Red on the old code and green now: `a_long_attribute_name_is_copied_only_into_the_answer` (`html/attributes.rs`), `a_field_of_a_reply_is_read_within_the_memory_limit` (`http.rs`) and `a_long_header_name_of_a_recorded_call_stops_at_the_memory_limit` (`test.rs`).
+- Also green: `a_typ_is_compared_in_any_case_and_without_its_prefix` (`jwt.rs`, new) and `response_header_joins_repeats_answers_null_and_refuses_set_cookie`. Clippy is green.
+- Not run: the other tests of these four files, and the conformance cases of `Core\Html::attributes`, `Core\Http`, `Core\Jwt` and `Core\Test`. The error of a wrong `typ` quotes the start of a long one now. None is expected to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **An attribute name is compared with no copy, and the header readers ask before they copy a name or join lines** (e1a7febda6).
+  The three new tests were red on the old code and are green, as Clippy is. No conformance case ran.
 - **The key path of a property guard shares its text keys and copies none** (090c11d61b).
-  Its test was red with 2 MB past the limit and is green, as Clippy is. The conformance cases of `PropertyGuard` did not run.
 - **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
 - **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
-  The three new tests were red on the old code and are green. Clippy is green on all three fixes.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
 - **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
@@ -2134,7 +2142,8 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
+`bun nv site --check changes` is red with 183 problems now. Three lines name `body`, `method` and `url` of `Core\Test\SentRequest`, whose tests moved. Whether the new test of `header` moved them was not checked. No line names the two new entries.
+It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -2146,13 +2155,17 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the name of an attribute, from `crates/nvs-stdlib/src/html/attributes.rs:407`. Nothing is written for it yet.
+**Take first:** the path that a program passes to a file or a process, from `crates/nvs-runtime/src/capability.rs:2258`. Nothing is written for it yet.
 
-- [ ] **`Core\Html::attributes` copies each name with no ask.** Start at `crates/nvs-stdlib/src/html/attributes.rs:407`. Read, not run.
-  - [ ] Show it red at `crates/nvs-stdlib/src/html/attributes.rs:591` with one name of 3 MB and `most_past_the_limit`. `checked_name` makes a lowercase copy, and `attribute` (`:407`) makes a second one before the first ask.
-  - [ ] At `crates/nvs-stdlib/src/html/attributes.rs:407`, compare with no copy (`eq_ignore_ascii_case`), so that both copies go away. `literal_checked` (`:126`) runs in the compiler alone.
-  - [ ] Read the other lowercase copies, from `crates/nvs-stdlib/src/http.rs:584` on. A text search named them, and no function was read: `http.rs:5077`, `jwt.rs:2004`, `mail/parts.rs:515`, `webpush.rs:672`, `request.rs:3099` and `imap/directory.rs:464`.
-  - The rest of `html/attributes.rs` is read and safe: each text and list asks before it grows, and each loop over values polls. Nobody doubted it.
+- [ ] **A long path may be copied with no ask.** Start at `crates/nvs-runtime/src/capability.rs:2258`. Read in part, not run.
+  - [ ] Show whether it is red: a program or a file name of 20 MB, with a grant that covers it. `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs:16`) takes the configuration.
+  - [ ] `shell_target` (`crates/nvs-runtime/src/capability.rs:2258`) copies the extension to compare it with three words. Compare it with no copy, and return the word.
+  - [ ] The refusal at `crates/nvs-runtime/src/capability.rs:2150` writes the whole path with `display()`. `crate::quoted` is the fix for a message.
+  - [ ] `compared` (`crates/nvs-runtime/src/reserved.rs:185`) copies the path twice on Windows and macOS. `holding` and `on_the_way` call it. Read whether `resolved` refuses a long path before that.
+  - [ ] `walk` of `Core\IO` copies a path before the check of its length, as an item below says. Read from `crates/nvs-stdlib/src/io.rs:4677`.
+- [x] **`Core\Html::attributes` copied each name with no ask.** Fixed in e1a7febda6, with the same cause in the header readers of `Core\Http` and `Core\Test`.
+  - The other lowercase copies of `nvs-stdlib` are read by the session, and nobody doubted them. Bounded or asked for: `mail/parts.rs`, `webpush.rs`, `imap/directory.rs`, `encoding.rs`, `mail/dkim.rs`, the scheme in `http.rs`, and the host of `request.rs`, which is a part of the head.
+  - In the other crates, a text search named the copies. `conn.rs` and `proto.rs` of `nvs-ldap` ask first. `DeclaredHeaders` is settled below. Not read: `spool/credentials.rs` of `nvs-runtime`, `ranged.rs` of `nvs-ldap`, `sqlite.rs:562` of `nvs-db`, `schedule.rs` and `value.rs` of `nvs-config`. `csp.rs` of `nvs-server` copies a header that the program wrote, one word at a time.
 - [x] **A property guard copied each key of a write with no ask.** Fixed in 090c11d61b.
 - [x] **The names and defaults of a database's columns were copied twice with no ask.** Fixed in 904bbb3d86. The session read `diff_on` of `crates/nvs-db/src/plan.rs` too, and it asks before each step.
   - Bounded by SQLite itself: it refuses 100,000 pairs of parentheses. So only the server of another driver can send them.
