@@ -2167,23 +2167,25 @@ Two older fixes, moved here from the handoff:
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
 - **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
 
+- **A listing of a folder stops at the time limits**, for a program, an extension and a `directory` block of `Core\FileTransfer`.
+- **A path of an extension's file call has the bound of a door and stops at `cpu_time`** (547180d57a). `PATH_BYTES` is in `crates/nvs-config/src/capability.rs` now.
+- **A resource that an extension returns asks the memory limit, and passing it back is a binary search** (4292254b21).
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The header lists, the texts and the body of a request of `wasi:http` ask the memory limit for what they take** (`block`, `copied` and `copied_text`, `crates/nvs-ext/src/wasi/http.rs`). No hole is known to be open.
+- **The header lists, the texts and the body of a request of `wasi:http` ask the memory limit for what they take** (`block`, `copied` and `copied_text`, `crates/nvs-ext/src/wasi/http.rs`).
+- **The files that an extension opens count in its request's share of the descriptors** (`Budget::claim_file`, `WeakSafepointView::claim_handle`). The test of the guest was red without the claim, with 64 files open. All tests of `crates/nvs-ext/tests/files.rs`, the test of the share in `extensions.rs` and clippy are green. No other test ran. `bun nv site --check changes` is still red for older entries, and no line names the new one.
+- **One hole is open, with the same cause:** a walk over an open file has a second descriptor that nobody counts. It is the first item of `### Next`.
 - **The usage page of a command and the stop of a debugger copy only the start of a long message.** `parse_each` (`crates/nvs-stdlib/src/command.rs`) and `throw_stops` (`crates/nvs-host/src/debug.rs`) use `Ctx::pending_report`. It is no hole: only the program's own class writes such a message there. The tests of `command.rs` and clippy are green. No test covers the debugger's part, and no test of `nvs-host` ran.
 - **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
-- **A listing of a folder stops at the time limits**, for a program, an extension and a `directory` block of `Core\FileTransfer`.
-- **A path of an extension's file call has the bound of a door and stops at `cpu_time`** (547180d57a). `PATH_BYTES` is in `crates/nvs-config/src/capability.rs` now.
-- **A resource that an extension returns asks the memory limit, and passing it back is a binary search** (4292254b21).
 - **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
-- **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
-  `crates/nvs-ext/src/section.rs`).
+- **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2203,7 +2205,12 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the item *What is left of what the readers reported and nobody ran*, `crates/nvs-runtime/src/ctx/held.rs:546`.
+**Take first:** the open hole, `crates/nvs-stdlib/src/byte_source.rs:220`. Then the item *What is left of what the readers reported and nobody ran*.
+
+- [ ] **A walk over an open file has a descriptor that nobody counts.** Start at `crates/nvs-stdlib/src/byte_source.rs:220`. `ByteSource::from_arg` calls `try_clone`, and `Core\Csv::rows`, `Core\Json::decodeEach`, `Core\Markdown::toHtmlEach`, `Core\Xml\Reader` and `Core\Zip::stream` keep the copy until the walk ends. So a request that starts many walks over one file and ends none passes its share. By reading, not run.
+  - The plan: `Ctx::claim_handle(member)` beside `room_for_handle` (`crates/nvs-runtime/src/ctx/limits.rs`) checks the share and returns a `HandleSlot`, which becomes public. `FileSource` keeps the slot, so all five members are fixed in one place.
+  - `.agent-tmp/share_f.py` has the test, the fix, the rule, the register's row and the entry as exact replacements, if it is still there. `python -I .agent-tmp/share_f.py red` writes the test alone, and `green` writes the rest. It was never run. Its entry names `Core\Zip::read`, which reads at once, so write `Core\Zip::stream` and `Core\Xml\Reader` there. Check that `crate::tests::granting("")` compiles. Render the rules after it, and delete the script.
+  - The search for the cause is done, by one `Explore`. It found no more in the other readers. Its report says that an upload has no file. The session did not check that. The pool of `[ldap]` counts after it opens, and its `max` bounds it. It did not open the pools, `cache/redis.rs`, `mail/smtp.rs` or `nvs-host`. An SQLite connection counts as one, and may have up to three files open.
 
 - [x] **A header list of an extension asked for less than it takes.** Fixed, with the copies of a request's texts and the block of its body.
   - One `Explore` searched for the cause, an ask that counts the texts of a list and not its entries. It named `read_rows` of `crates/nvs-stdlib/src/db/schema.rs:476`. The session read it, and it is no hole: a row has a fixed set of columns, and `size_of` per row counts them.
@@ -2290,11 +2297,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - Settled by reading, for Markdown: `autolink::spans`, `Balance::feed` and `Trusted::spliced` are linear. Nobody doubted it.
 - [ ] **What is left of what the readers reported and nobody ran.** Start at `crates/nvs-runtime/src/ctx/held.rs:546`.
   - `clean` (`crates/nvs-db/src/sqlite.rs:1963`) adds one `DROP` per temporary object to a text with no ask. By reading, the text is about as large as the names that the database has already. It was left so.
-  - What is left of the descriptors, not counted and not searched: the files an extension opens in the sandbox, and the parts of an upload.
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
-  - `Core\Time\Date::range` has no poll in its loop by reading. A test with an expired deadline was green on the old code, so something else reads it. The session did not look what.
-  - A sweep of the session file that fails, for example at a busy file, makes the write before it fail too, although that write is stored (`swept`, `session/sqlite.rs`). Read in the code, not run.
+  - `Core\Time\Date::range` has no poll in its loop. By reading, its length is known and asked for before the loop, so the memory limit bounds it.
+  - A sweep of the session file that fails, for example at a busy file, makes the write before it fail too, although that write is stored (`swept`, `session/sqlite.rs:378`, with callers at `:509` and `:595`). The session read it again and agrees. Not run.
 - [ ] **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. The `Set-Cookie` lines of `Core\Session` ask the limit now (534db1d216). The `Allow` header of the router is bounded by the methods. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
   - In the files that they read, they found no panic outside a helper, no unbounded recursion and no count that is not given back. Nobody doubted that.
   - Settled by the session, by reading: `rustls` 0.23.48 keeps at most 64 KiB of a handshake, 16 KiB of received text and 64 KiB to send, and `Resuming` keeps sessions for two names. `read_rows` makes one entry per row that the request has already paid for. The assertions of `test.rs` copy values of the test's author. `limits_of` quotes the value.
