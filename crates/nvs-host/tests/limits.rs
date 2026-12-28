@@ -1289,6 +1289,39 @@ fn a_childs_memory_breach_arrives_as_ok_false_and_the_parent_keeps_running() {
     );
 }
 
+/// `rule:errors/on-limit`: a child whose last act is an `echo` that its memory limit refuses fails
+/// with the breach. No poll follows that `echo`.
+#[test]
+fn a_childs_last_echo_that_the_memory_limit_refuses_is_a_failure() {
+    let mut parent = parent_of_isolates();
+
+    let completion = nvs_host::Isolate::new(
+        program(|child: &mut Ctx, _args: Value| {
+            child.set_memory_limit(1 << 20);
+            child
+                .write_output(&vec![b'x'; 700 << 10])
+                .expect("a buffer takes every write");
+            // The buffer has to grow past the limit for this one.
+            child
+                .write_output(&vec![b'x'; 200 << 10])
+                .expect("a refused write is no error");
+            Value::null()
+        }),
+        Value::null(),
+        nvs_host::Output::Capture,
+    )
+    .run(&mut parent)
+    .expect("a null argument has a meaning on the other side");
+
+    assert!(!completion.ok, "the answer is without a part of its text");
+    let failure = completion.error.expect("a failed completion names why");
+    assert!(
+        failure.message.contains("memory limit"),
+        "it names the breach: {failure:?}",
+    );
+    assert!(failure.limit.is_some(), "and the limit: {failure:?}");
+}
+
 /// `rule:security/isolate-failure-is-a-value` on the other half of the pair the depth case above
 /// separates itself from: a child stopped by the CPU-time flag also crosses as `ok = false`, and
 /// also leaves the parent running the statement after the await.

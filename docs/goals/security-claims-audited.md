@@ -2247,16 +2247,23 @@ Two older fixes, moved here from the handoff:
 - **An earlier session fixed five holes in the writers of the debug spool.** With `[debug] store` on, a long name passed the memory limit in `Core\FileTransfer::open` (15.7 MB), `Core\Ldap::connect` (13.6 MB), `Core\Mail::send` (12.6 MB) and the queue of `Core\Queue::push` (19.9 MB), and a long URL in `Core\Http\Client::get` (1 MB). The events have the first 1,024 bytes now.
   - After the request, where no limit counts, the line had the whole message of a failure and every header of a response. The message has 16 KiB now (`Exception::of`), and the headers 512 KiB (`recorded_headers`, `crates/nvs-server/src/spooled.rs`).
 
+Of the fix of `Core\Html::later` (ee445a689d):
+
+- On the old code the new tests were up to 2 MB past the limit, and many refusals gave a page with missing text. The slotted test was red on the old code for such a short page, and it stopped there. So the size that a slotted page went past the limit is not known.
+- `take_buffered_output` asks before it joins the chunks of a body, and a refusal gives an empty body. `send_all` (`crates/nvs-runtime/src/stream.rs`) copies a text past the message bound in pieces of 64 KiB now, and not of 4 MiB. A slotted page sends its shell in more pieces for that.
+- Green by name on Windows: all of `tests/html_later.rs`, the `slotted` tests of `nvs-server`, the tests of `later.rs` and `the_fragments_of_a_later_slot_stop_at_the_memory_limit`. Clippy is green. Not run: the other tests of `stream.rs`, `output.rs`, `group.rs`, `deferred.rs` and `serve.rs`. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **A limit met by the last statement or by an exit hook ends the request.** No poll runs after either. `Ctx::stopped_at_its_end` (`crates/nvs-runtime/src/ctx/limits.rs`) asks the memory and the output limit there. `finish` of `isolate.rs` and `nvs run` (`crates/nvs-cli/src/main.rs`) call it after the program and again after the hooks.
+  - On the old code a client got a `200` with missing text for a last `echo` past `memory`, and a `200` for a hook past `cpu_time`. Both are a `500` now. A served `max_output` is still not checked, which is the first item of `### Next`.
+  - A run that failed already keeps its error, and a limit its hook met is logged. No test covers that.
+  - Green by name on Windows: all of `gate.rs`, `html_later.rs` and `tests/limits.rs` of `nvs-host`, and `a_limit_met_at_the_end_of_a_program_fails_the_run`. Clippy is green. Not run: the unit tests of `script.rs`, `hooks.rs` and `isolate.rs`, the other tests of `run_command.rs`, and `bun nv site --check changes` for the new entry. None is known to be red.
 - **`Core\Html::later` stops at the memory limit.** Its pass runs after the program's last poll, so a refusal there ended nothing. `over_limit` (`crates/nvs-runtime/src/later.rs`) reads each refusal now and leaves the `FATAL` pending. The page, each part's output, the list of parts, the fills and the end of a slotted page ask first.
-  - On the old code the new tests were up to 2 MB past the limit, and many refusals gave a page with missing text. The slotted test was red on the old code for such a short page, and it stopped there. So the size that a slotted page went past the limit is not known.
-  - `take_buffered_output` asks before it joins the chunks of a body, and a refusal gives an empty body. `send_all` (`crates/nvs-runtime/src/stream.rs`) copies a text past the message bound in pieces of 64 KiB now, and not of 4 MiB. A slotted page sends its shell in more pieces for that.
-  - Green by name on Windows: all of `tests/html_later.rs`, the `slotted` tests of `nvs-server`, the tests of `later.rs` and `the_fragments_of_a_later_slot_stop_at_the_memory_limit`. Clippy is green. Not run: the other tests of `stream.rs`, `output.rs`, `group.rs`, `deferred.rs` and `serve.rs`. None is known to be red.
 - **`Core\Ast::parse` stops at the limit and takes a source that fits.** The session before ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
   - The tests of `ast.rs` and all 432 unit tests of `nvs-syntax` are green. Not run: the tests of `source.rs`, the fuzz target of the member, and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` under Miri. None is known to be red.
 - Not run since the fixes of the spool, which the record has: the other tests of `http.rs`, `http/span.rs`, `queue.rs`, `mail/mod.rs`, `ldap/`, `file_transfer/`, `capability.rs`, `floor.rs` and `spooled.rs`, and the tests of the debug viewer. A test that expects a whole long name in an error of `Core\FileTransfer::open`, or a whole message in a `request` line, may be red. None is known to be.
@@ -2282,19 +2289,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the test of a refused last `echo`, the first open item.
+**Take first:** `max_output` of a served request, the first open item.
 
-- [ ] **A refusal after a program's last poll ends nothing.** Start at `crates/nvs-host/src/isolate.rs:1612` (`finish`). It has the cause of the hole of `Core\Html::later`. The last session read it, ran nothing and changed no code. So each point is a suspect until a test is red.
-  - **The first suspect is a last `echo` that the memory limit refuses.** `append_asked` and `write_text` (`crates/nvs-runtime/src/ctx/output.rs:1667`, `:302`) then write nothing and wait for the next poll. The echo helpers still return `Ok`, and `run_member` (`crates/nvs-runtime/src/abi.rs:1033`) asks after a failed body alone. Neither `finish` nor `run_later` with no slot reads the breach. So a visitor may get a `200` with missing text.
-    - `[limits] max_output` has the same shape: `charge_output` raises a flag that only a poll reads. So a last write past it may be sent.
-    - Not checked: whether compiled code or the `Program` that `crates/nvs-cli/src/script.rs:5949` builds asks once more at the end.
-  - **Write the test first.** In `crates/nvs-host/tests/limits.rs`, copy `a_childs_memory_breach_arrives_as_ok_false_and_the_parent_keeps_running` (`:1230`). Its child echoes as its last act and never polls. A program is a second proof: `[limits] memory = "8M"`, and as last statement an `echo` of 3,000,000 ESC characters, which grow three times.
-  - **A plan for the fix.** After `run_later`, at `isolate.rs:1324` and `:1544`, a context with nothing pending, no cancellation and no recorded `FATAL` asks `collect_if_asked` and `memory_breach`, then `output_breach`. A breach runs `run_limit_handler`, `set_pending_fatal` and `set_ending(FATAL)`, as the poll does (`crates/nvs-runtime/src/ctx/safepoint.rs:1682`). It does not ask the time limits, because the program is over. `nvs run` ends its main script elsewhere (`crates/nvs-cli/src/main.rs:3732`) and needs a look.
-  - **The second suspect is a limit met in an exit hook.** `run_exit_hooks` (`crates/nvs-runtime/src/ctx/hooks.rs:271`) leaves the `FATAL` pending, and `finish` read `thrown` before the hooks ran. By reading, nothing reports it, and the answer is still `ok`. `rule:observability/a-hook-observes-and-never-steers` says that the ladder takes over.
-  - Read, and no hole seen, with no second reader: the inline debug blocks ask through `append_asked`, the escalation of `ladder.rs` runs in the reserve, the body chunks move with no copy, and `answer` of `serve.rs` copies one header value at a time while it frees the old ones. `log_output` (`deferred.rs:296`) copies at most `OUTPUT_CAP`.
-  - `hand_over` (`isolate.rs:1221`) joins the chunks of a child with no ask. By reading, a `spawn script` child never has chunks, because `write_body_chunks` keeps them only outside `RunKind::Isolate`. The run kind of a `[log] handler` was not checked.
-  - A refused join in `group.rs:496` or in the deferred work gives an empty output. The parent of a group reads the refusal at its next poll. After the deferred work nobody reads it, so its log record may be missing with no word about it. By reading.
-  - Not read: `end_session`'s `write_back` in this session, and `placed.rs:309`, where a completion crosses to another core.
+- [ ] **A served request is never stopped at `[limits] max_output`.** Start at `crates/nvs-runtime/src/ctx/isolate.rs:1007` (`hold_to_tree`).
+  - Run once on the debug build: `nvs serve` with `max_output = "1K"` and a loop of 50 `echo` calls of 5,000 bytes. The client got a `200` with 250,000 bytes, and the log had no error. `nvs run` stops at the same limit.
+  - The cause is not known. In the same server, `memory` and `cpu_time` of `[limits]` work. So look at `output_limit`, `output_base` and `written` of the request's context first (`output_used`, `crates/nvs-runtime/src/ctx/limits.rs`), and at the ways a body is written with no `charge_output`.
+  - Then add these cases to `a_limit_met_at_the_end_of_a_program_is_a_500` (`crates/nvs-cli/tests/gate.rs`), each with `max_output = "1K"`: `echo("x", 5_000, "")`, the same with `exit(0);` and with `Core\Script::finish();`, and `hook("echo Core\\Str::repeat('x', 5000);")`. All four gave a `200` with the whole body. Add a loop too.
+  - `docs/reference/tools/20-config.md:244` says that `nvs run` does not stop at `max_output`. It does, so the text is wrong. Whether it is right for `wall_time` and `max_tasks` was not checked.
+- [x] **A refusal after a program's last poll ends nothing.** Fixed, as `### State` says. What is left:
+  - `over_limit` (`crates/nvs-runtime/src/later.rs:299`) does not run the handler of `Core\Fatal::onLimit`. `stopped_at_its_end` does. By reading, not run.
+  - `finish` runs the program's handler for uncaught errors for a `FATAL` too (`run_uncaught_handler`, `crates/nvs-host/src/isolate.rs`), and `nvs run` does not. By reading, not run.
+  - After the deferred work nobody reads a refusal, so its log record may be missing with no word about it. By reading.
+  - One `Explore` searched for the cause and named no other end of a program. It named the answers of a group (`crates/nvs-host/src/group.rs:490`) and of callbacks. By reading, the program goes on after each, and its next poll or its end reads the limit. Not opened by it: the comparators of `arr.rs`, `db/transaction.rs` past line 494, `stream`, `sse` and `response`.
+  - Not read: `write_back` of `end_session`, and `placed.rs:309`, where a completion crosses to another core.
 - [x] **`Core\Html::later` copies whole texts with no ask.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.

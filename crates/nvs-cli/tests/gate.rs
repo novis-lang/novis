@@ -337,6 +337,41 @@ fn a_failed_page_over_the_limit_leaves_the_empty_500() {
     assert_eq!(server.send("GET", ""), (500, String::new()));
 }
 
+/// `rule:errors/on-limit`: a limit that the last statement of a program or an exit hook meets ends
+/// the request, as one that an earlier statement meets does. No poll runs after either.
+#[test]
+fn a_limit_met_at_the_end_of_a_program_is_a_500() {
+    let echo = |text: &str, times: usize, end: &str| {
+        format!(
+            "<?nvs\nstring $text = Core\\Str::repeat('{text}', {times});\n\
+             echo 'start ';\necho $text;\n{end}"
+        )
+    };
+    let hook = |body: &str| {
+        format!(
+            "<?nvs\nCore\\Script::onExit(fn(Core\\Script\\ExitReport $report): void => {{\n\
+             {body}\n}});\necho 'page';\n"
+        )
+    };
+    let memory = "memory = \"8M\"";
+
+    let mut red = Vec::new();
+    // Escaped, each `"` is six bytes, so the text is past the memory limit.
+    for (case, program, limit) in [
+        ("last-memory", echo("\"", 2_000_000, ""), memory),
+        ("exit-memory", echo("\"", 2_000_000, "exit(0);\n"), memory),
+        ("hook-time", hook(SPINS), "cpu_time = \"200ms\""),
+    ] {
+        let server = Server::start_with(case, &program, &format!("\n[limits]\n{limit}\n"));
+        let (status, body) = server.send("GET", "");
+
+        if status != 500 || !body.is_empty() {
+            red.push(case);
+        }
+    }
+    assert!(red.is_empty(), "answered in spite of the limit: {red:?}");
+}
+
 #[test]
 fn a_program_that_does_not_dispatch_keeps_the_empty_answer() {
     let server = Server::start("by-hand", &by_hand());

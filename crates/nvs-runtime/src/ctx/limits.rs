@@ -873,6 +873,55 @@ impl Ctx {
         )))
     }
 
+    /// Whether a limit stops the program that has just ended, or the exit hooks
+    /// that have just run, with the limit's `FATAL` left pending.
+    ///
+    /// No poll runs after the last statement, and a refused `echo` or one past
+    /// `max_output` only records what a poll reads. So whoever ran the program
+    /// asks here before it uses the output. The time limits are not asked,
+    /// because the program is over.
+    ///
+    /// `false` where the request was cancelled, and where an error is pending
+    /// that is no `FATAL`, because the request fails with that one. The marker
+    /// of `Core\Script::finish()` is no failure, so a breach replaces it.
+    ///
+    /// Cost for a request inside its limits: the loads and compares of one poll.
+    pub fn stopped_at_its_end(&mut self) -> bool {
+        if self.cancelled {
+            return false;
+        }
+        if self.has_pending() {
+            if self.pending_fatal {
+                return true;
+            }
+            if !self
+                .pending_class()
+                .as_deref()
+                .is_some_and(crate::is_finish)
+            {
+                return false;
+            }
+        }
+        // The collection comes first, as it does at a poll.
+        if self.over_memory_limit() {
+            self.collect_if_asked();
+        }
+        let (limit, fault) = if let Some(fault) = self.memory_breach() {
+            (Limit::Memory, fault)
+        } else if let Some(fault) = self.output_breach() {
+            (Limit::Output, fault)
+        } else {
+            return false;
+        };
+        self.run_limit_handler(limit);
+        let message = match fault {
+            crate::Fault::Fatal(message) => message.into_cow(),
+            _ => "the request exceeded one of its limits".into(),
+        };
+        self.set_pending_fatal(message);
+        true
+    }
+
     /// The `FATAL` a `spawn script` from this context owes, or `None` where the
     /// child it is about to build is still under the ceiling.
     ///

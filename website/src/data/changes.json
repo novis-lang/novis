@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Script::onExit"
+      ],
+      "text": "A request now ends with an error when its last `echo` does not fit in the `memory` limit. Before, the visitor could get a page with missing text. A limit that a `Core\\Script::onExit` function passes now ends the request too. Before, the error was not reported."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::later"
       ],
       "text": "A page with `Core\\Html::later` parts no longer passes the `memory` limit while it is put together. Before, a page with 3 MB of text could use about 2 MB more than the limit. A page that does not fit now ends with an error. Before, a visitor could get a page with missing text."

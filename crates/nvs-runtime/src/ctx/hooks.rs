@@ -326,10 +326,14 @@ impl Ctx {
     /// - **A `FATAL`** is the one that stops the drain. The rule's last sentence: a
     ///   limit breach inside a hook is a `FATAL` like any other, the ladder
     ///   takes over and the rest of the queue never runs — so the pending state
-    ///   is left exactly as the breach recorded it.
+    ///   is left as the breach recorded it and marked as a `FATAL`, which
+    ///   [`Self::stopped_at_its_end`] reads after the drain.
     fn abandon_exit_hook(&mut self, fault: &crate::Fault) -> bool {
         match fault {
-            crate::Fault::Pending(status) if *status == crate::FATAL => return false,
+            crate::Fault::Pending(status) if *status == crate::FATAL => {
+                self.mark_pending_fatal();
+                return false;
+            }
             crate::Fault::Pending(status) if *status == crate::EXITED => self.set_pending(
                 "`exit` inside a `Core\\Script::onExit` hook: a hook observes the ending it was \
                  given and cannot choose another",

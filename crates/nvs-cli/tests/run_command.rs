@@ -97,6 +97,38 @@ fn a_log_handler_that_never_ends_does_not_keep_nvs_run() {
     assert!(said.contains("the order fails"), "{said}");
 }
 
+/// `rule:errors/on-limit`: a limit that the last statement or an exit hook meets ends the run with
+/// its message and a failing status.
+#[test]
+fn a_limit_met_at_the_end_of_a_program_fails_the_run() {
+    let long = "echo Core\\Str::repeat('x', 5000);\n";
+    let hook = format!(
+        "Core\\Script::onExit(fn(Core\\Script\\ExitReport $report): void => {{\n{long}}});\n"
+    );
+    for (case, program) in [
+        ("end-echo", format!("<?nvs\n{long}")),
+        ("end-exit", format!("<?nvs\n{long}exit(0);\n")),
+        (
+            "end-finish",
+            format!("<?nvs\n{long}Core\\Script::finish();\n"),
+        ),
+        ("end-hook", format!("<?nvs\n{hook}echo 'page';\n")),
+        ("end-hook-exit", format!("<?nvs\n{hook}exit(0);\n")),
+        (
+            "end-hook-finish",
+            format!("<?nvs\n{hook}Core\\Script::finish();\n"),
+        ),
+    ] {
+        let dir = scratch(case);
+        fs::write(dir.join("main.nvs"), program).unwrap();
+        fs::write(dir.join("nvs.toml"), "[limits]\nmax_output = \"1K\"\n").unwrap();
+        let ran = run_in(&dir, &["main.nvs"]);
+        let said = String::from_utf8_lossy(&ran.stderr);
+        assert!(!ran.status.success(), "{case}: {said}");
+        assert_eq!(said.matches("output limit").count(), 1, "{case}: {said}");
+    }
+}
+
 /// `rule:errors/escalation-ladder`: a program that a limit stopped escalates to the
 /// `[log] handler`, as an uncaught throw does. The handler reports it alone, so the run does
 /// not print the `FATAL` too. Where the handler fails, the run prints it.

@@ -3629,13 +3629,29 @@ fn run_run(
             let mut uncaught = None;
             // The returned value is discarded: the script frame answers with
             // null.
-            let outcome = entry.call(ctx).map(|_| ());
+            let mut outcome = entry.call(ctx).map(|_| ());
+            // The last statement may have met a limit that no poll read.
+            if ctx.stopped_at_its_end() {
+                outcome = Err(nvs_runtime::FATAL);
+            }
+            // A `FATAL` climbs the ladder from tier 3 (`rule:errors/escalation-ladder`),
+            // because tier 1 ran where the limit was found and tier 2 is for a throw alone.
+            // It happens inside the task, because the handler is an isolate. The message is
+            // printed after the run, once the program's output is flushed.
+            let report_fatal = |ctx: &mut nvs_runtime::Ctx| {
+                let cancelled = ctx.cancelled();
+                let thrown = ctx.take_thrown();
+                let record = nvs_runtime::floor::uncaught(&thrown);
+                if cancelled || !nvs_host::ladder::escalate(ctx, &record) {
+                    unreported.set(Some(thrown.report_message()));
+                }
+            };
             // `Core\Script::finish()` reaches this root as a `THROWN`, because
             // the throw path is the one every `finally` lives on, and it is an
             // ordinary end all the same. Asked before anything is taken, so the
             // arm below still has the real exception to climb the ladder with;
             // `nvs_stdlib::script::is_finish` is the one home of the question.
-            let finished = outcome == Err(nvs_runtime::THROWN)
+            let mut finished = outcome == Err(nvs_runtime::THROWN)
                 && ctx
                     .pending_class()
                     .as_deref()
@@ -3653,7 +3669,12 @@ fn run_run(
                 // `rule:concurrency/after-response-outlives-the-connection`'s `afterResponse` is what runs after the
                 // response and this queue is what delays the end of one.
                 nvs_stdlib::script::run_exit_hooks(ctx, outcome, None);
-                nvs_runtime::deferred::run_deferred(ctx);
+                if ctx.stopped_at_its_end() {
+                    outcome = Err(nvs_runtime::FATAL);
+                    report_fatal(ctx);
+                } else {
+                    nvs_runtime::deferred::run_deferred(ctx);
+                }
             } else if finished {
                 // The fourth ending, and every tier the arm below climbs is
                 // skipped by it: a script that finished has not failed, so
@@ -3663,7 +3684,13 @@ fn run_run(
                 // `Finish` rather than `Normal`.
                 let thrown = ctx.take_thrown();
                 nvs_stdlib::script::run_exit_hooks(ctx, outcome, Some(&thrown));
-                nvs_runtime::deferred::run_deferred(ctx);
+                if ctx.stopped_at_its_end() {
+                    outcome = Err(nvs_runtime::FATAL);
+                    finished = false;
+                    report_fatal(ctx);
+                } else {
+                    nvs_runtime::deferred::run_deferred(ctx);
+                }
             } else if outcome == Err(nvs_runtime::THROWN) {
                 // `rule:errors/handler-script` and `rule:errors/log-write`: nothing below caught this, so the ladder
                 // is climbed from tier 3 — the operator's own `.nvs`, run as an
@@ -3702,24 +3729,25 @@ fn run_run(
                 // tier 2, and still before native teardown. It is handed the
                 // same live `Throwable` tier 2 was.
                 nvs_stdlib::script::run_exit_hooks(ctx, outcome, Some(&thrown));
+                // The run failed already, so a limit a hook met is only logged.
+                if let Some(message) = ctx.take_fatal() {
+                    let record = nvs_runtime::floor::note(nvs_render::Level::Error, &message);
+                    nvs_runtime::floor::report(ctx, &record);
+                }
             } else {
-                // `rule:errors/escalation-ladder`: a `FATAL` climbs the ladder from tier 3,
-                // because tier 1 ran where the limit was found and tier 2 is for a throw
-                // alone. It happens inside the task for the reason the arm above gives. The
-                // message is printed after the run, once the program's output is flushed.
-                if outcome == Err(nvs_runtime::FATAL) {
-                    let cancelled = ctx.cancelled();
-                    let thrown = ctx.take_thrown();
-                    let record = nvs_runtime::floor::uncaught(&thrown);
-                    if cancelled || !nvs_host::ladder::escalate(ctx, &record) {
-                        unreported.set(Some(thrown.report_message()));
-                    }
+                let stopped = outcome == Err(nvs_runtime::FATAL);
+                if stopped {
+                    report_fatal(ctx);
                 }
                 // `exit` drains the queue and a `FATAL` runs none of it —
                 // `nvs_stdlib::script::run_exit_hooks` is the one place that
                 // decides which, per `rule:observability/three-endings-fire-the-exit-queue` and `rule:observability/a-fatal-and-a-cancellation-run-no-exit-hook`, so this arm asks
                 // nothing about the status it is passing on.
                 nvs_stdlib::script::run_exit_hooks(ctx, outcome, None);
+                if !stopped && ctx.stopped_at_its_end() {
+                    outcome = Err(nvs_runtime::FATAL);
+                    report_fatal(ctx);
+                }
             }
             // `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`'s write-back, and the second of its two ends — the
             // other is `nvs-host`'s isolate teardown, which is where an HTTP

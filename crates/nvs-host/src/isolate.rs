@@ -1603,6 +1603,16 @@ fn record_the_connection(
     ));
 }
 
+/// Offers `thrown` to the `[log] handler`, and to the floor where none reported
+/// it and the isolate answers a served request.
+fn escalate_uncaught(isolate_ctx: &mut Ctx, thrown: &nvs_runtime::Thrown) {
+    let record = nvs_runtime::floor::uncaught(thrown);
+    let handled = crate::ladder::escalate(isolate_ctx, &record);
+    if !handled && isolate_ctx.inbound().is_some() && isolate_ctx.test_records().is_none() {
+        nvs_runtime::floor::report(isolate_ctx, &record);
+    }
+}
+
 /// Classifies how the isolate ended and copies its answer **out** of the arena
 /// it was built in.
 ///
@@ -1610,6 +1620,11 @@ fn record_the_connection(
 /// the ordering `rule:security/isolate-values-cross-by-copy` requires: the copy reads the child's graph, and the
 /// caller's root owns what comes back.
 fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) -> Completion {
+    // Asked before the ending is read, because it may change it: the last
+    // statement may have met a limit that no poll read.
+    if isolate_ctx.stopped_at_its_end() {
+        isolate_ctx.set_ending(nvs_runtime::FATAL);
+    }
     let cancelled = isolate_ctx.cancelled();
     note_connection_ending(isolate_ctx, cancelled);
     // `Core\Script::finish()` reaches this root as a `THROWN`, because the throw
@@ -1654,11 +1669,7 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         // (`Ctx::set_uncaught_handler`), and `rule:security/isolate-shares-nothing`'s failure-is-a-value is
         // how this throw reaches the parent at all.
         isolate_ctx.run_uncaught_handler(thrown);
-        let record = nvs_runtime::floor::uncaught(thrown);
-        let handled = crate::ladder::escalate(isolate_ctx, &record);
-        if !handled && isolate_ctx.inbound().is_some() && isolate_ctx.test_records().is_none() {
-            nvs_runtime::floor::report(isolate_ctx, &record);
-        }
+        escalate_uncaught(isolate_ctx, thrown);
     }
     // `rule:observability/exit-hooks-run-after-the-ladder-before-teardown`'s order, at the isolate root, which is
     // where a served request ends: every `finally` has run, tiers 2 and 3 have
@@ -1684,6 +1695,24 @@ fn finish(isolate_ctx: &mut Ctx, answer: Value, receiving: Option<&ErrorClass>) 
         };
         isolate_ctx.drain_exit_hooks(outcome, thrown.as_ref().or(marker.as_ref()));
     }
+    // A limit that a hook met is a `FATAL` like any other
+    // (`rule:observability/a-hook-observes-and-never-steers`), so an answer that
+    // was whole until now fails. A program that failed already keeps its own
+    // error, and the hook's is only logged.
+    let (thrown, failed) = if failed {
+        if let Some(message) = isolate_ctx.take_fatal() {
+            let record = nvs_runtime::floor::note(nvs_render::Level::Error, &message);
+            nvs_runtime::floor::report(isolate_ctx, &record);
+        }
+        (thrown, true)
+    } else if isolate_ctx.stopped_at_its_end() {
+        isolate_ctx.set_ending(nvs_runtime::FATAL);
+        let stopped = isolate_ctx.take_thrown();
+        escalate_uncaught(isolate_ctx, &stopped);
+        (Some(stopped), true)
+    } else {
+        (thrown, false)
+    };
     // `rule:http-server/a-session-is-loaded-once-and-written-back-per-key`'s write-back, at the end of the program that opened the
     // record: an HTTP request is a root isolate, so this is the line where a
     // request ends, and `Ctx::end_session` is the no-op an isolate that started
