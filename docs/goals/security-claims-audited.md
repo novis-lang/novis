@@ -2460,7 +2460,11 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **One client may keep a server core busy, and it is not fixed.** It is a suspect by reading and no test ran, so no register row changed. The first item of `### Next` has the cause and the fix.
+- **A client could keep a server core busy, and it is fixed.** `block_on` gives the core up after four polls in a row that ended with its own wake. `accept_or_woken` had the same cause, found while the fix was written: a backlog that never runs dry kept the core. It gives the core up after 16 accepts with no park. The scrape listener answers one request per connection.
+  - The four new tests were red on the old code and are green: `a_drive_that_always_wakes_itself_gives_the_core_to_a_waiting_task`, `a_backlog_that_never_runs_dry_gives_the_core_to_a_waiting_task`, `a_client_that_pipelines_preflights_gives_the_core_to_a_waiting_task` and `a_scrape_connection_answers_one_request_and_closes`. `a_drive_that_wakes_itself_on_its_own_core_writes_no_wake` is green too.
+  - Not run: the other tests of `nvs-host`, `nvs-server` and `nvs-cli`. None is known to be red. A test that counts wake pokes, or that sends two scrapes on one connection, may be.
+  - `bun nv site --check changes` names the new entry of `directive:metrics` too, because its behaviour "has not moved". The goal's end settles it with the others.
+  - The search of the tree for more places with this cause did not run. It is the first item of `### Next`.
 - **The depth of a JWT header is settled** (6426cd78fb). `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwt.rs`) covers `Core\Jwt::verify` and `verifyIssued`. It is a guard of the row "a panic, an index or a recursion on input of a request ends that request alone". No bug was found, and no shipped code changed.
   - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
 - One reader read the places outside `nvs-stdlib`. The session checked its two suspects in the code, and the rest is its report alone. The second item of `### Next` has both.
@@ -2483,17 +2487,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the core that a client may keep. Then the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
+**Take first:** the search for the cause of the kept core. Then the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
 
-- [ ] **A client that pipelines may keep a core for as long as it sends.** Start at `crates/nvs-host/src/block_on.rs:128`. By reading, not run. Write the tests first, and see each one red.
-  - The cause: `hyper` ends its poll after 16 rounds and wakes itself. `block_on` then finds its flag set and polls again at once, however many times in a row. `poll_read` and `poll_write` (`crates/nvs-host/src/net.rs`) read the deadline only where the socket would block, and the check after 16 busy calls (`before_a_busy_call`) is in `read` and `write` alone.
-  - Where a client reaches it: the server's connection (`crates/nvs-server/src/serve.rs:3171`), for answers given at the door with no isolate, such as a CORS preflight or a `503`. The scrape listener of `[metrics]` (`crates/nvs-server/src/prometheus.rs:156`) has it for each `GET`. The push of `crates/nvs-server/src/otlp.rs:620` has the same drive, with the operator's collector at the other end.
-  - A text search for `block_on(` found no other drive on a core. `block_on_yielding` gives the core back at each such wake. The debug viewer (`crates/nvs-cli/src/debug/listen.rs:541`) uses a blocking stream, and whether it runs on a thread of its own was not checked.
-  - The fix that the session chose: count the polls in a row that ended with the drive's own wake and no suspension, and call `yield_turn` at the fourth. Three stay free, because `a_drive_that_wakes_itself_on_its_own_core_writes_no_wake` pins them. `rule:concurrency/one-future-per-connection` and `rule:concurrency/one-permission-per-drive` need the sentence.
-  - The scrape listener also needs `keep_alive(false)` on its `http1::Builder`. Its loop never leaves the phase `Head`, so a connection that never runs dry has no deadline, and the loop reads the drain only between connections. An idle collector also keeps the others out for 10 seconds. It costs a collector one connection per scrape.
-  - Not settled: whether the scrape loop gives the core back between two connections that are both ready. `arrived_or_woken` is at `crates/nvs-server/src/serve.rs:4012`, and the main loop yields at `:4299`.
-  - The tests: in `block_on.rs`, a future that wakes itself until a task beside it ran. In `serve.rs`, one `GET`, many preflights and one more `GET` that all wait in the socket, with a task beside it that must run between the two. In `prometheus.rs`, two pipelined scrapes that get one answer with `Connection: close`. `serve_answers_a_scrape_at_the_metrics_listen_address` (`crates/nvs-cli/src/serve.rs:8350`) has the shape of the last one.
-  - Then the register's row, and an entry with `security: true` and its vector.
+- [ ] **The search for the cause of the kept core.** Start at `crates/nvs-host/src/scheduler.rs:1310`.
+  - The cause: a loop of a task that goes on while a peer keeps work ready, with no turn for the reactor. `Scheduler::run` returns to the reactor only when the run queue is empty. So a loop that suspends as `Waiting::Yielded` for ever keeps every task that waits for a socket from its wake. By reading, not run.
+  - Look at each `Waiting::Yielded` in a loop outside tests. One is the check after 16 busy reads (`check_streak`, `crates/nvs-host/src/net.rs`). Another is a request that computes and yields at its safepoint, which may keep the reactor waiting until `cpu_time`. Judge first whether the slice clock or `Reactor::turn` covers these.
+  - `yield_behind_readiness` (`crates/nvs-host/src/block_on.rs`) is the turn that lets the reactor run.
+  - Look also at loops over `poll_read`, `poll_accept` and a channel's `try_recv` in `nvs-server`, `nvs-host`, `nvs-stdlib` and `nvs-cli`. One `Explore` can list them.
+  - Left so: a client that connects to the scrape listener and sends nothing keeps the other collectors out until `header_timeout` or `keepalive_timeout`.
+  - Not checked: whether the debug viewer (`crates/nvs-cli/src/debug/listen.rs:541`) runs on a thread of its own.
 - [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-runtime/src/iso.rs:365`.
   - Read by the session: on Linux and macOS `jiff` 1.1.0 reads the system's zone files, and not a bundled database as the module doc of `iso.rs` says. Correct that sentence. Known names are cached once each. An unknown name is not cached, and it lists the folder again at most once per TTL, which the reader gives as 5 minutes.
   - Read by the session: a name of a file there that is no zone, such as `tzdata.zi`, is opened and read at each lookup, under the lock of all zones and on the core. The size of the file bounds each read. No test or measurement was made, so judge whether it is a hole.
