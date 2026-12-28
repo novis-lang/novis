@@ -2625,18 +2625,24 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Every stage is done, and the third full gate is green (`aa7021a0fe`). No decision is open.
+Every stage is done. The last `DONE` was refused by the floor check `floor-debt` alone: 24 attacks of `tests/hostile/` were red. No decision is open.
 
-- **The gate:** `bun tools/looper/main.ts verify` was green in 657 seconds over everything since the last full gate. `ci --check`, `close`, `verify --doc` and `security-claims --complete` are green on the same commit.
-- **Earlier reds:** `zero_growth`, `agent` and five conformance cases that the store had as red are green. `load` is no longer called wide. The bench of `Novis\Pdf\Reader::invoiceXml` ends with exit 0, and the store
-  still has it as red, because the benches wait for a release.
-- **Not shown by any run: the fixes of the nightly 52278288750 for other platforms.** No newer nightly has run, because `main` was not pushed. It had no Miri run, no macOS run and no ASAN run of `nvs-stdlib`.
+- **The 24 attacks are fixed, and `floor-debt` has not run since.** Each one ran directly with `nvs run` and ended as its header says. The proof runner did not run them. The third full gate was
+  green on `aa7021a0fe`, before this change of `nvs-stdlib`.
+- **Two reds were the runtime's.** `key_point` (`crates/nvs-stdlib/src/passkey.rs`) refuses a key past `MAX_RESPONSE`, and `Core\BigInt::parse` checks the digits before it asks the memory limit. The
+  tests of `passkey` and `bigint` are green, and so are the build, clippy and `site --check changes`.
+- **The other reds were attacks that this goal's own fixes had overtaken.** They follow the runtime now. The step with a million arguments moved to `Process/run/02-a-million-arguments.nvs`, which ends with its `FATAL`.
+- **Watch the time of `Core/Zip/entries/01`.** Its header allows 30 seconds. It took 2 seconds on the release build, and 63 on the debug build beside 21 other attacks. It never reached its last step before.
+- The reference card of `Core\Passkey\Credential::of` does not name the bound of 65,536 bytes. The changelog entry does.
+- **Not shown by any run: the fixes of the nightly 52278288750 for other platforms.** The run is on `fe0556b4b9`, and `main` is not pushed since. It had no Miri run, no macOS run and no ASAN run of `nvs-stdlib`.
   The job `asan` stopped before that crate, so it may show new reds. The logs are in `.agent-tmp/ci/<job id>.log`.
 - The listing half of the FTPS fix (`Session::listed`) has no test with a refusal of its own.
 - An upload whose data connection the server refuses may still show the socket's error and not the reply (`FtpUpload::write`, `crates/nvs-stdlib/src/file_transfer/ftp.rs`). Read in the code, not run.
 
 ### Next
 
+- [ ] **Claim `DONE` again.** Start at `tests/hostile/core/Zip/entries/01-an-archive-that-lies-about-its-size.nvs:1`. Run `looper verify` over the change of `nvs-stdlib`, then
+  `bun nv verify --doc`, `bun nv ci --check` and `bun nv close --goal security-claims-audited`. The driver then runs `floor-debt`, which took 43 minutes. No test is expected to be red.
 - [ ] **Read the first nightly after the push.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`. Expect no red of 52278288750 to come back. If one does, look first at the Miri inputs of
   `callable.rs`, `floor.rs`, `helpers.rs`, `json.rs` and `uri.rs`, and at the job `asan`. Then delete `.agent-tmp/ci`.
 
