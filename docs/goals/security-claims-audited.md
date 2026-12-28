@@ -2248,13 +2248,11 @@ Two older fixes, moved here from the handoff:
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
 - **The last session fixed two holes in the scan of a recorded request body** (11a6e6e6d2, `crates/nvs-runtime/src/spool/credentials.rs`). It runs after the request, where no limit counts, and only where `[debug] store` keeps the body.
-  - The scan compared a multipart boundary of any length at each byte of the body. A boundary past 70 characters is not scanned for now, and the body is marked `unchecked`. By reading, the old cost is the boundary times the body. The time was not measured.
-  - A form of short `token` fields took about 18 times its size (2.9 MB for 160 KB). It takes one copy of the exact size now.
+  - The scan compared a multipart boundary of any length at each byte of the body. A boundary past 70 characters is not scanned for now, and the body is marked `unchecked`. By reading, the old cost is the boundary times the body. The time was not measured. A form of short `token` fields took about 18 times its size (2.9 MB for 160 KB). It takes one copy of the exact size now.
   - Both new tests were red before and are green, and so are the four older tests of the scan and the recorder that ran by name. Clippy, `security-claims --check` and `rules --check` are green.
   - Not run since: the other tests of `spool.rs`, and the tests of `serve.rs` that record a body. None is known to be red. `bun nv site --check changes` is red as before, and no line names the new entry.
 - **An earlier session fixed five holes in the writers of the debug spool.** With `[debug] store` on, a long name passed the memory limit in `Core\FileTransfer::open` (15.7 MB), `Core\Ldap::connect` (13.6 MB), `Core\Mail::send` (12.6 MB) and the queue of `Core\Queue::push` (19.9 MB), and a long URL in `Core\Http\Client::get` (1 MB). The events have the first 1,024 bytes now.
   - After the request, where no limit counts, the line had the whole message of a failure and every header of a response. The message has 16 KiB now (`Exception::of`), and the headers 512 KiB (`recorded_headers`, `crates/nvs-server/src/spooled.rs`).
-  - The four new tests were red before and are green. Clippy is green.
 - **No confirmed hole is open.**
 - Not run since these changes: the other tests of `http.rs`, `http/span.rs`, `queue.rs`, `mail/mod.rs`, `ldap/`, `file_transfer/`, `capability.rs`, `floor.rs` and `spooled.rs`, and the tests of the debug viewer. A test that expects a whole long name in an error of `Core\FileTransfer::open`, or a whole message in a `request` line, may be red. None is known to be.
 - Not run since 2fa221ac5a: the other tests of `debug.rs`, `log.rs`, `site.rs`, `cache.rs`, `spool.rs` and `output.rs`, and `bun nv site --check changes` for its two entries and the three new ones. None is known to be red.
