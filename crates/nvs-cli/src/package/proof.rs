@@ -494,3 +494,106 @@ fn keep_checkpoint(path: &Path, note: &[u8]) -> Result<(), Fault> {
     fs::write(&partial, note).map_err(failed)?;
     fs::rename(&partial, path).map_err(failed)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::fixture::Fixture;
+    use super::super::index::State;
+    use super::*;
+
+    /// The fixture's registry, opened with its key.
+    fn open(fixture: &Fixture) -> Registry {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("the clock is past 1970")
+            .as_secs();
+        Registry::open(
+            &fixture.url(),
+            Path::new("."),
+            None,
+            &fixture.verifier(),
+            now,
+        )
+        .expect("the registry opens")
+    }
+
+    /// One more publish record in the fixture's log, and the release the first one publishes.
+    fn published(fixture: &Fixture) -> (Name, Release) {
+        let digest = blake3::hash(b"archive");
+        let release = Release {
+            version: "1.0.0".parse().expect("a version"),
+            digest,
+            state: State::Released,
+            dependencies: Vec::new(),
+            capabilities: Default::default(),
+            repository: "https://git.example.com/acme/http".to_owned(),
+            commit: "0".repeat(40),
+            log: Some(0),
+        };
+        fixture.append(&Entry::Publish {
+            package: "acme/http".to_owned(),
+            version: "1.0.0".to_owned(),
+            digest: digest.to_hex().to_string(),
+            repository: release.repository.clone(),
+            commit: release.commit.clone(),
+        });
+        (Name::checked("Acme\\Http").expect("a valid name"), release)
+    }
+
+    /// A host that serves the right record beside a signed checkpoint of another log is refused
+    /// by the inclusion proof. The record alone says nothing about the log.
+    #[test]
+    fn a_record_the_checkpoint_does_not_contain_is_refused() {
+        let fixture = Fixture::new("proof-inclusion");
+        let (name, release) = published(&fixture);
+        let registry = open(&fixture);
+        let seen = Seen::open(&registry, &fixture.verifier(), None).expect("the log opens");
+        seen.include(&registry, &name, &release)
+            .expect("the log has the record");
+
+        let other = Checkpoint::new(fixture.verifier().name(), 1, log::record_hash(b"another"))
+            .expect("the checkpoint is valid");
+        let note = other.sign(fixture.signer()).expect("the checkpoint signs");
+        fs::write(fixture.files().join("log/checkpoint"), note).expect("the test writes it");
+        let seen = Seen::open(&registry, &fixture.verifier(), None).expect("the log opens");
+        let fault = seen
+            .include(&registry, &name, &release)
+            .expect_err("it is refused");
+        assert!(
+            fault
+                .0
+                .contains("the proof of record 0 does not match the checkpoint"),
+            "{fault}"
+        );
+    }
+
+    /// A host whose log is shorter than the one this computer saw is not used, and the kept
+    /// checkpoint stays.
+    #[test]
+    fn a_log_shorter_than_the_one_seen_is_refused() {
+        let fixture = Fixture::new("proof-shorter");
+        published(&fixture);
+        let served = fixture.files().join("log/checkpoint");
+        let short = fs::read(&served).expect("the checkpoint reads");
+        published(&fixture);
+        let registry = open(&fixture);
+        let keep = nvs_repo::scratch_private("proof-shorter-keep");
+        Seen::open(&registry, &fixture.verifier(), Some(&keep)).expect("the log opens");
+
+        fs::write(&served, short).expect("the test writes it");
+        let fault = Seen::open(&registry, &fixture.verifier(), Some(&keep))
+            .map(|_| ())
+            .expect_err("it is refused");
+        assert!(
+            fault
+                .0
+                .contains("its log has 1 records, and this computer saw 2"),
+            "{fault}"
+        );
+        let kept = keep.join(format!("{}.checkpoint", registry.kept));
+        let kept = read_kept(&kept, &registry.url, &fixture.verifier())
+            .expect("the kept file reads")
+            .expect("it is kept");
+        assert_eq!(kept.size(), 2);
+    }
+}

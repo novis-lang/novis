@@ -102,6 +102,16 @@ describe("a verified download", () => {
     assert.deepEqual(release.asked, [RELEASE_LIST]);
   });
 
+  it("skips a draft and a prerelease, also when it is the newest", async () => {
+    const list = JSON.stringify([
+      { tag_name: "v0.4.12", draft: true, prerelease: false },
+      { tag_name: "v0.4.11", draft: false, prerelease: true },
+      { tag_name: "v0.4.10", draft: false, prerelease: false },
+    ]);
+    const release = serving({ releases: list });
+    assert.equal(await releaseFor("0.4.0", release.transport), "0.4.10");
+  });
+
   it("says so when the release list has nothing in the client's series", async () => {
     const release = serving({ releases: JSON.stringify([{ tag_name: "v0.5.0" }]) });
     const why = await refused(releaseFor("0.4.0", release.transport));

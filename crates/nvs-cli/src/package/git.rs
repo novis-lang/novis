@@ -33,6 +33,7 @@
 //! are removed on every way out. Nothing here runs on the request path.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, BufRead, BufReader, Cursor, Read, Write};
 use std::net::IpAddr;
@@ -164,6 +165,7 @@ pub(crate) fn clone_within(
         limits,
         started,
         read: 0,
+        written: HashMap::new(),
     };
     let manifest = walk.write(id, &within, &folder.0)?;
     let entries = pack::file_set(&folder.0, &manifest)
@@ -628,6 +630,9 @@ struct Walk<'a> {
     limits: Limits,
     started: Instant,
     read: u64,
+    /// Each path written so far, by its lowercase form. A file system that ignores case would put
+    /// two of them into one file with no error, and the pack would then see one.
+    written: HashMap<String, String>,
 }
 
 impl Walk<'_> {
@@ -745,6 +750,7 @@ impl Walk<'_> {
                 return Ok(());
             }
             check(&path, self.url)?;
+            self.alone(&path)?;
             fs::create_dir_all(dir.join(&path))
                 .map_err(|err| fault(format!("cannot write `{path}`: {err}")))?;
             for entry in self.entries(*id)? {
@@ -768,9 +774,32 @@ impl Walk<'_> {
             )));
         }
         check(&path, self.url)?;
+        // A root file that the archive leaves out is not written, so it replaces no file that
+        // differs from it only in case.
+        if at_root && !listed && path != nvs_config::grants::FILE && pack::root_file(name).is_none()
+        {
+            return Ok(());
+        }
+        self.alone(&path)?;
         let bytes = self.blob(&(name.clone(), *mode, *id), &path)?;
         fs::write(dir.join(&path), bytes)
             .map_err(|err| fault(format!("cannot write `{path}`: {err}")))
+    }
+
+    /// Records that `path` is written.
+    ///
+    /// # Errors
+    ///
+    /// A path written before that is `path` when case is ignored.
+    fn alone(&mut self, path: &str) -> Result<(), Fault> {
+        match self.written.insert(path.to_lowercase(), path.to_owned()) {
+            None => Ok(()),
+            Some(twin) => Err(fault(format!(
+                "`{}` contains `{twin}` and `{path}`, which differ only in case. Some file \
+                 systems cannot store both.",
+                self.url
+            ))),
+        }
     }
 
     /// The contents of the blob `entry`, at `path`.
@@ -838,7 +867,12 @@ pub(crate) mod tests {
                 .upsert(*path, gix::object::tree::EntryKind::Blob, blob)
                 .expect("the test adds a file");
         }
-        let tree = editor.write().expect("the test writes the tree");
+        let tree = editor.write().expect("the test writes the tree").detach();
+        committed(&repo, tree)
+    }
+
+    /// A commit of `tree` with no parent. Its hash.
+    fn committed(repo: &gix::Repository, tree: gix::ObjectId) -> String {
         let person = gix::actor::Signature {
             name: "Test".into(),
             email: "test@example.com".into(),
@@ -856,6 +890,23 @@ pub(crate) mod tests {
             )
             .expect("the test commits");
         commit.id.to_hex().to_string()
+    }
+
+    /// [`package`], with one more entry at `path` of the kind `kind`, which is no regular file.
+    fn package_with(dir: &Path, path: &str, kind: gix::object::tree::EntryKind) -> String {
+        let rev = package(dir, &[]);
+        let repo = gix::open(dir).expect("the test opens its repository");
+        let id = gix::ObjectId::from_hex(rev.as_bytes()).expect("a commit hash");
+        let commit = repo.find_commit(id).expect("the commit is there");
+        let target = repo.write_blob(b"LICENSE").expect("the test writes a blob");
+        let mut editor = repo
+            .edit_tree(commit.tree_id().expect("it has a tree"))
+            .expect("the test edits the tree");
+        editor
+            .upsert(path, kind, target)
+            .expect("the test adds the entry");
+        let tree = editor.write().expect("the test writes the tree").detach();
+        committed(&repo, tree)
     }
 
     /// A package `Acme\Git` with a class, a license and one file the archive does not carry.
@@ -964,6 +1015,68 @@ pub(crate) mod tests {
                 "{name:?} wrote an `escaped.txt` under {}",
                 scratch.display()
             );
+        }
+    }
+
+    /// The fault of a clone of the repository `scratch/repo` at `rev`.
+    fn refused(scratch: &Path, rev: &str) -> String {
+        let url = format!("file:{}", scratch.join("repo").display());
+        clone(&url, rev, scratch, scratch, LIMITS, &Outbound::default())
+            .map(|_| ())
+            .expect_err("it is refused")
+            .0
+    }
+
+    /// Two files, and two folders, whose names differ only in case are refused on every
+    /// platform. A file system that ignores case would keep one of the two files.
+    #[test]
+    fn two_paths_that_differ_only_in_case_are_refused() {
+        for (name, one, two) in [
+            ("file", "src/A.nvs", "src/a.nvs"),
+            ("folder", "src/B/One.nvs", "src/b/Two.nvs"),
+            ("root", "README.md", "readme.md"),
+        ] {
+            let scratch = nvs_repo::scratch(&format!("git-case-{name}"));
+            let rev = package(&scratch.join("repo"), &[(one, b"one"), (two, b"two")]);
+            let fault = refused(&scratch, &rev);
+            assert!(fault.contains("differ only in case"), "{name}: {fault}");
+        }
+    }
+
+    /// A root file the archive leaves out does not replace `package.toml`, also where the file
+    /// system ignores case, and two such files that differ only in case are no fault.
+    #[test]
+    fn a_root_file_outside_the_archive_replaces_nothing() {
+        let scratch = nvs_repo::scratch("git-case-manifest");
+        let rev = package(
+            &scratch.join("repo"),
+            &[
+                ("pACKAGE.toml", b"[package]\nname = 'Acme\\Other'\n"),
+                ("Makefile", b"one"),
+                ("makefile", b"two"),
+            ],
+        );
+        let url = format!("file:{}", scratch.join("repo").display());
+        let cloned =
+            clone(&url, &rev, &scratch, &scratch, LIMITS, &Outbound::default()).expect("it clones");
+        let text = String::from_utf8_lossy(&cloned.archive);
+        assert!(text.contains("name = 'Acme\\Git'"), "{text}");
+        assert!(!text.contains("Acme\\Other"), "{text}");
+    }
+
+    /// A symlink and a submodule where the archive reads are each refused by name.
+    #[test]
+    fn a_symlink_and_a_submodule_are_refused() {
+        use gix::object::tree::EntryKind;
+        for (name, kind, said) in [
+            ("link", EntryKind::Link, "is a symlink"),
+            ("submodule", EntryKind::Commit, "is a submodule"),
+        ] {
+            let scratch = nvs_repo::scratch(&format!("git-{name}"));
+            let rev = package_with(&scratch.join("repo"), "src/Extra.nvs", kind);
+            let fault = refused(&scratch, &rev);
+            assert!(fault.contains(said), "{name}: {fault}");
+            assert!(fault.contains("`src/Extra.nvs`"), "{name}: {fault}");
         }
     }
 

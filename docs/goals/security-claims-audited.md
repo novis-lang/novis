@@ -423,7 +423,7 @@ each HTTPS visitor one new session at the update. `rule:security/a-session-id-th
 
 - [ ] `.github/workflows/release.yml:1`, `build.yml`, `image.yml` and `release-promote.yml`: permissions, pinned
   actions, secrets a pull request can read, and caches a pull request can write.
-- [ ] The registry client: signatures, the log's proofs, an older index, and a name that looks like another one.
+- [x] The registry client: signatures, the log's proofs, an older index, and a name that looks like another one.
 - [ ] `nvs` updates, install scripts, the container image and the editor extension.
 - [ ] `vendor/:1`: each patched crate differs from its release by the named patch only.
 - [ ] `bun nv security-claims --check --complete` is green.
@@ -2584,14 +2584,20 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 8 are done, and stage 9 has started. No decision is open. The register has 13 `unexamined` rows, all of stage 9.
+Stages 1 to 8 are done, and stage 9 has started. No decision is open. The register has 10 `unexamined` rows, all of stage 9.
 No new test is expected to be red.
 
 - **Done:** the mail warning `W1042` and the card of `followRedirects`, which close stage 8. `bun nv vendored --check` compares each crate under `vendor/` with its release, and it guards the 12
   rows of `vendor`. A stray file there made it red, and it is green again. Its 6 tests are green.
 - **Not done for `vendor/`:** nobody read whether each hunk of a patch fits its stated reason. The check proves only that the tree is the release and the recorded files, and `--write` recorded the files
   as they were. A reader was started on it and stopped with no result.
-- Two readers listed the paths of the other 13 rows. Their findings are in `### Next`. No second reader doubted them, and nothing of them was run.
+- **Done, the registry client, the update check and `install.ts` of the editor extension.** Their three rows are `guarded`. Each new test ran by name and is green, and so are clippy and the
+  extension's `test:headless`. The older guards of `tests/package_client.rs`, `tests/package_fetch.rs` and `tests/update_check.rs` did not run. The fixes below were not shown red before.
+  - Fixed: a git package with two paths that differ only in case is refused, and a root file outside the archive is not written. The device names are `is_reserved_device`'s now. No CVSS vector: the
+    digest in the lock refuses the differing archive on another platform, and on this Windows 11 a full path to `CONOUT$`, `COM1` or `nul` made an ordinary file. Older versions were not tried.
+  - Left so: with no data folder the client keeps no checkpoint and says nothing. A signed file older than seven days is refused there too, which bounds an old log.
+  - Left so: `Acme` and `Acme_` are two packages. No rule promises more than case, so the row now names what is checked. The rule of the extension's install has the reason why it checks no attestation.
+- Two readers listed the paths of the 10 rows that are left. Their findings are in `### Next`. No second reader doubted them, and nothing of them was run.
 - CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
@@ -2609,27 +2615,10 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the registry client and the editor extension, because their suspects are named and small.
+**Take first:** the check of the workflows, because it closes 9 of the 10 rows.
 
-- [ ] **The registry client.** Start at `crates/nvs-cli/src/package/proof.rs:365`. The row is `crates/nvs-cli/src/registry.rs` in `data/security-claims.json`.
-  - The code has these checks, and by the reader's search no test goes red without them. Write one test each:
-    - the inclusion proof (`proof.rs:375`): `an_archive_absent_from_the_log_is_refused` fails earlier, at `:367`
-    - a log that is shorter than the one seen (`proof.rs:409`)
-    - an index file of another package, and a version listed twice (`index.rs:790`, `:832`)
-    - a cloned package with another name (`resolve.rs:463`), and a link or a submodule in a repository (`git.rs:758`, `:764`)
-  - Suspects, by reading:
-    - a git dependency with `src/A.nvs` and `src/a.nvs` may lose one file on Windows and macOS with no error, because `git.rs:770` writes before `pack::file_set` runs
-    - the device names of `pack.rs:67` leave out `CONIN$`, `CONOUT$` and `COM` with a superscript digit, and `con .txt` passes at `:567`
-    - with no data folder, the client keeps no checkpoint and says nothing (`Seen::open`)
-  - Judge: names such as `Acme` and `Acme_` are both accepted (`apps/registry/src/Publish.nvs:112`), and only case is compared. The row promises a check of "a name like another one".
-  - Name the guards that exist: `an_unsigned_index_file_is_refused`, `a_forked_log_is_refused`, `an_old_index_file_is_refused_for_every_command_but_a_locked_fetch` (`tests/package_client.rs`),
-    `a_digest_mismatch_reads_the_next_host` (`index.rs`), `an_archive_entry_outside_its_folder_is_refused` (`fetch.rs`), `a_locked_run_refuses_a_missing_entry_and_an_edited_digest` (`tests/package_fetch.rs`).
-- [ ] **The editor extension and the update check.** Start at `editors/vscode/src/install.ts:216`.
-  - `releaseFor` reads `tag_name` alone, so it may install a pre-release such as `0.1.0-rc.1`. The row says "only a released `nvs`". Skip an entry with `prerelease` or `draft`, and test it in
-    `editors/vscode/test/install/`. First decide whether Pre-Alpha releases have that flag on GitHub, because the extension would then find none.
-  - Its `SHA256SUMS` comes from the same release as the archive, and the attestation is not checked. Judge it and write the reason down.
-  - The update check installs nothing. Its row needs a test that pins the address `/releases/latest` (`crates/nvs-cli/src/endpoints.rs:15`).
-  - The row `editors/vscode`: `.vscodeignore` is a list of what is left out, and nothing checks the packed files.
+- [ ] **The row `editors/vscode`.** Start at `editors/vscode/.vscodeignore:1`. It is a list of what is left out, and nothing checks the packed files. So a new file ships until somebody names it.
+  Compare the packed files with a written list, in `editors/vscode/scripts/` or in the new `bun nv` check. CI packs the extension at `.github/workflows/ci.yml:1123`.
 - [ ] **The six workflows, `Cargo.lock`, `bun.lock` and `docker/Dockerfile`.** Start at `.github/workflows/release.yml:107`. By the reader, all of this holds today and no check in CI has it. So write one `bun nv` check, run by CI's
   `lint` job, with the shape of `tools/nv/cmd/vendored.ts`:
   - each `uses:` is a full commit id, and there is no `pull_request_target` and no `workflow_run`

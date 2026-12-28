@@ -26,3 +26,18 @@ fn set(name: &str) -> Option<String> {
     let value = value.trim();
     (!value.is_empty()).then(|| value.to_owned())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// GitHub's `releases/latest` leaves out drafts and prereleases, so `nvs update-check` names
+    /// only a published full release.
+    #[test]
+    fn the_update_address_serves_only_a_full_release_of_this_project() {
+        assert_eq!(
+            RELEASES,
+            "https://api.github.com/repos/novis-lang/novis/releases/latest"
+        );
+    }
+}

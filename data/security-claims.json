@@ -18036,14 +18036,33 @@
     {
       "claim": "Supply chain",
       "at": "crates/nvs-cli/src/registry.rs",
-      "path": "a package's signature, the log's proof, an older index and a name like another one are checked",
-      "state": "unexamined"
+      "path": "a package's signature, the log's proof, an older index and an index file of another package are checked",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/package/fetch.rs::an_archive_entry_outside_its_folder_is_refused",
+        "test:crates/nvs-cli/src/package/git.rs::a_symlink_and_a_submodule_are_refused",
+        "test:crates/nvs-cli/src/package/git.rs::two_paths_that_differ_only_in_case_are_refused",
+        "test:crates/nvs-cli/src/package/index.rs::a_digest_mismatch_reads_the_next_host",
+        "test:crates/nvs-cli/src/package/index.rs::an_index_file_of_another_package_or_with_a_version_twice_is_refused",
+        "test:crates/nvs-cli/src/package/pack.rs::each_path_rule_refuses",
+        "test:crates/nvs-cli/src/package/proof.rs::a_log_shorter_than_the_one_seen_is_refused",
+        "test:crates/nvs-cli/src/package/proof.rs::a_record_the_checkpoint_does_not_contain_is_refused",
+        "test:crates/nvs-cli/src/package/resolve.rs::a_cloned_package_with_another_name_is_refused",
+        "test:crates/nvs-cli/tests/package_client.rs::a_forked_log_is_refused",
+        "test:crates/nvs-cli/tests/package_client.rs::an_old_index_file_is_refused_for_every_command_but_a_locked_fetch",
+        "test:crates/nvs-cli/tests/package_client.rs::an_unsigned_index_file_is_refused",
+        "test:crates/nvs-cli/tests/package_fetch.rs::a_locked_run_refuses_a_missing_entry_and_an_edited_digest"
+      ]
     },
     {
       "claim": "Supply chain",
       "at": "crates/nvs-cli/src/update_check.rs",
       "path": "an update of `nvs` is only a released one",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/endpoints.rs::the_update_address_serves_only_a_full_release_of_this_project",
+        "test:crates/nvs-cli/tests/update_check.rs::a_newer_release_is_an_update_and_the_request_names_only_the_tool"
+      ]
     },
     {
       "claim": "Supply chain",
@@ -18061,7 +18080,11 @@
       "claim": "Supply chain",
       "at": "editors/vscode/src/install.ts",
       "path": "the editor extension installs only a released `nvs`",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:editors/vscode/test/install/download.test.ts::keeps nothing when the archive does not match, and names the file that failed",
+        "test:editors/vscode/test/install/download.test.ts::skips a draft and a prerelease, also when it is the newest"
+      ]
     },
     {
       "claim": "Supply chain",

@@ -962,6 +962,38 @@ mod tests {
         assert_eq!(second.capabilities.optional, ["fs.read"]);
     }
 
+    /// A signed index file of another package, and one that lists a version twice, are refused.
+    #[test]
+    fn an_index_file_of_another_package_or_with_a_version_twice_is_refused() {
+        let fixture = Fixture::new("index-other");
+        fixture.publish("Acme\\Http", "1.0.0", &[], "\"released\"");
+        let path = fixture.files().join("index/acme/http.json");
+        let line = serde_json::json!({
+            "version": "1.0.0",
+            "digest": "a".repeat(64),
+            "state": "released",
+            "dependencies": {},
+            "capabilities": { "required": [], "optional": [] },
+            "repository": "https://git.example.com/acme/http",
+            "commit": "0".repeat(40),
+            "log": 0,
+        });
+        for (name, versions, said) in [
+            ("Acme\\Log", vec![&line], "it names the package `Acme\\Log`"),
+            ("Acme\\Http", vec![&line, &line], "it lists 1.0.0 twice"),
+        ] {
+            let json = serde_json::json!({
+                "schema": SCHEMA,
+                "name": name,
+                "owners": ["owner"],
+                "versions": versions,
+            });
+            fixture.write_signed(&path, &json);
+            let fault = read(&fixture).map(|_| ()).expect_err(said);
+            assert!(fault.0.contains(said), "{fault}");
+        }
+    }
+
     /// An index file's text, a `package.lock` and a `package.toml` with changed bytes are read or
     /// refused, and never panic. What is read keeps what the reader promises. The signature is
     /// left out, because it refuses every changed index file before this text is read.

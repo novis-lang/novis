@@ -210,8 +210,9 @@ export const RELEASE_LIST = "https://api.github.com/repos/novis-lang/novis/relea
  * The release `nvs.downloadBinary` installs for a client of version `client`: the newest one in its
  * own series, or a throw that says why there is none.
  *
- * One request, and it reads only each release's `tag_name`. Which of them is newest is
- * `newestInSeries`'s to decide, so the list may arrive in any order.
+ * One request, and it reads each release's `tag_name` and skips an entry flagged `draft` or
+ * `prerelease`. A Pre-Alpha release of Novis is a full release on GitHub, so it is not skipped.
+ * Which of them is newest is `newestInSeries`'s to decide, so the list may arrive in any order.
  */
 export async function releaseFor(client: string, transport: Transport): Promise<string> {
   const text = new TextDecoder().decode(await body(transport, RELEASE_LIST, "The release list"));
@@ -222,8 +223,11 @@ export async function releaseFor(client: string, transport: Transport): Promise<
     throw new Error(`The release list at ${RELEASE_LIST} is not JSON.`);
   }
   const tags = Array.isArray(listed)
-    ? listed.flatMap((release: { tag_name?: unknown }) =>
-      typeof release?.tag_name === "string" ? [release.tag_name] : [])
+    ? listed
+      .filter((release: { draft?: unknown; prerelease?: unknown } | null) =>
+        release?.draft !== true && release?.prerelease !== true)
+      .flatMap((release: { tag_name?: unknown }) =>
+        typeof release?.tag_name === "string" ? [release.tag_name] : [])
     : [];
   const newest = newestInSeries(client, tags);
   if (newest === undefined) {

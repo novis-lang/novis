@@ -63,12 +63,6 @@ const SERVER_CONFIG: &str = "nvs.toml";
 /// The manifest's file name, which a package carries once, at its root.
 const MANIFEST: &str = nvs_config::grants::FILE;
 
-/// Names Windows reserves for devices, with any extension.
-const RESERVED_NAMES: [&str; 22] = [
-    "con", "prn", "aux", "nul", "com1", "com2", "com3", "com4", "com5", "com6", "com7", "com8",
-    "com9", "lpt1", "lpt2", "lpt3", "lpt4", "lpt5", "lpt6", "lpt7", "lpt8", "lpt9",
-];
-
 /// The characters no path component may contain, beside the control characters.
 const RESERVED_CHARS: &[char] = &['<', '>', ':', '"', '\\', '|', '?', '*'];
 
@@ -439,7 +433,7 @@ fn in_package(writer: &str, written: &str) -> Option<String> {
 }
 
 /// Whether the root file `name` is packed, and if it is, whether it is a license file.
-fn root_file(name: &str) -> Option<bool> {
+pub(super) fn root_file(name: &str) -> Option<bool> {
     let lower = name.to_ascii_lowercase();
     let stem = |word: &str| lower == word || lower.starts_with(&format!("{word}."));
     if lower.starts_with("license") || lower.starts_with("copying") {
@@ -564,8 +558,7 @@ pub(crate) fn check_path(path: &str) -> Result<(), Refusal> {
                  `templates/error.html`."
             )));
         }
-        let stem = part.split('.').next().unwrap_or(part).to_ascii_lowercase();
-        if RESERVED_NAMES.contains(&stem.as_str()) {
+        if nvs_config::capability::is_reserved_device(part) {
             return Err(refuse(format!(
                 "the path `{path}` uses `{part}`, a name Windows reserves for a device."
             )));
@@ -807,6 +800,11 @@ mod tests {
             "assets/CON",
             "assets/nul.txt",
             "Com1/a.txt",
+            "assets/con .txt",
+            "assets/CONIN$",
+            "assets/conout$.txt",
+            "assets/COM\u{b9}",
+            "assets/lpt\u{b3}.txt",
             "assets/a:b.txt",
             "assets/a?.txt",
             "assets/a*.txt",

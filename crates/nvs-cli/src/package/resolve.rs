@@ -669,6 +669,23 @@ pub(crate) mod tests {
         assert_eq!(blake3::hash(archive), selected.release.digest);
     }
 
+    /// A repository whose package has another name than the application's line is refused.
+    #[test]
+    fn a_cloned_package_with_another_name_is_refused() {
+        let fixture = Fixture::new("resolve-git-name");
+        let repo = fixture.root().join("repo");
+        let toml = b"[package]\nname = 'Acme\\Other'\nversion = \"1.0.0\"\n";
+        let rev = super::super::git::tests::package(&repo, &[("package.toml", toml)]);
+        let app = with_git(&fixture, &format!("file:{}", repo.display()), &rev);
+        let mut registries = Registries::new(&app, None).clones_in(fixture.root(), git::LIMITS);
+        let fault = resolve(&app, &mut registries, None).expect_err("it is refused");
+        assert!(
+            fault.0.contains("is the package `Acme\\Other`")
+                && fault.0.contains("names it `Acme\\Git`"),
+            "{fault}"
+        );
+    }
+
     /// A git dependency of a git dependency is refused, naming the package that declared it.
     #[test]
     fn a_git_dependency_below_the_root_is_refused() {

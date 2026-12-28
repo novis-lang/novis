@@ -16,8 +16,8 @@ at the package root, and exactly the files `package.toml`'s `files` list names, 
   (`rule:packaging/an-external-file-is-pinned-by-url-sha256-and-size`).
 - **Every path works on every platform.** It is UTF-8 in NFC, at most 160 bytes, and no two paths are
   equal ignoring case. No component is empty, `.` or `..`, so the empty path, a leading `/`, `//` and a
-  trailing `/` are refused too. No component is a name Windows reserves (`CON`, `PRN`, `AUX`, `NUL`, `COM1` to
-  `COM9`, `LPT1` to `LPT9`, with any extension), contains a control character or one of `<>:"\|?*`, or
+  trailing `/` are refused too. No component is a name Windows reserves
+  (`rule:errors/path-component-refusals` has the list), contains a control character or one of `<>:"\|?*`, or
   ends in a dot or a space. 160 bytes leaves room under the Windows path limit for the folder a package
   is fetched into.
 - **A doc tag's file is in the set.** Every `@see` file target and every `@example` path a packed
@@ -95,6 +95,11 @@ of its own adds them around the shared refusal. The git walk also refuses a tree
 empty or holds `/`, for every entry of every tree it reads: a name in a git folder is one file or
 folder name, and a repository `git` made never holds another
 (`crates/nvs-cli/src/package/git.rs`'s `Walk::entries`).
+
+**The git walk refuses two paths that differ only in case before it writes the second one**
+(`Walk::alone`), files and folders alike. The pack reads what is on disk, and a file system that
+ignores case would have kept one file of the two with no error. The walk writes a root file only
+where the archive carries it, so a `Package.toml` cannot replace the `package.toml` that was read.
 
 `nvs pkg fetch` writes each package's set to `vendor/package-files.toml`
 (`crates/nvs-cli/src/package/fetch.rs`), `nvs_config::package` reads it onto each vendored package,

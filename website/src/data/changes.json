@@ -5124,6 +5124,27 @@
         "Core\\Sse::send"
       ],
       "text": "An event of `Core\\Sse::send` is now escaped inside `Core\\Out::capture` and in a script that `spawn script` started, as `echo` does. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor"
+      ],
+      "text": "A package from git with two files or folders whose names differ only in case now stops with an error. Before, Windows and macOS kept only one of two such files and showed no error."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor"
+      ],
+      "text": "A package can no longer contain a file named `CONIN$`, `CONOUT$`, `COM¹` or `con .txt`. Some versions of Windows open a device in place of such a file."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:editor/the-vs-code-extension"
+      ],
+      "text": "The command that downloads `nvs` now skips drafts and pre-releases. It installs the newest full release of the extension's own series."
     }
   ],
   "unseen": {
