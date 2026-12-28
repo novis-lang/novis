@@ -2396,12 +2396,6 @@ From the session of the three copies of `nvs-stdlib`:
     Not opened by the session: `nvs_trace_push` (`crates/nvs-runtime/src/throwable.rs:1685`), and the `Host` header that `crates/nvs-server/src/serve.rs:948` escapes, which the size of the head bounds.
 - **The lexer and `string_lit.rs` of `nvs-syntax` are read outside their tests, except most of `lex_operator`.** One place was quadratic, the label of a heredoc, and it is fixed. The rest is linear by reading, and nobody doubted it.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
 - **The statement parser of `nvs-syntax` parses each nested `[...]` statement once.** A trial parsed the whole text of an array statement and was undone, so each level of nesting doubled the work. On the
   release binary of December 27, 20,000 statements took 0.11 s with no nesting and 0.65 s at 6 levels. By reading, `cpu_time` ends it in `Core\Ast::parse`, so it is a bug and no hole.
   - The trial (`skip_destructure_target`, `crates/nvs-syntax/src/parser/stmt.rs`) reads a key by its tokens alone now. At most 16 searches for a key may run to the end of a broken file.
@@ -2410,6 +2404,21 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
 - What ran: `nested_array_statements_parse_each_body_once`, `an_array_statement_past_the_nesting_limit_says_so`, `a_destructuring_key_is_any_expression` and `a_heredoc_label_after_a_hole_is_text` by name, and
   about 19 older tests of heredocs and arrays before a last edit of one test. All are green, and so is clippy. The new tests were not run on the old code. The heredoc and nesting errors were seen on the release binary.
   Not run: the other tests of `nvs-syntax`, `nvs-fmt` and the conformance cases of destructuring. None is known to be red. The two entries in `changes.json` name no feature, and `bun nv site --check changes` did not run.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **A name in a parameter list is looked up in a table past 16 parameters.** Before, each one was compared with all before it. On the release binary of December 27, `nvs ast` took 0.5 s for 20,000 parameters,
+  2.1 s for 40,000 and 8.5 s for 80,000. An array of 80,000 variables took 0.08 s. By reading, `cpu_time` ends it in `Core\Ast::parse`, so it is a bug and no hole. No time was measured after the fix.
+- **A width or a precision past 65,535 makes Rust's formatter panic.** Two places were run and are fixed. Both are bugs and no holes.
+  - `Core\Str::format("%.70000f", 1.5)` ended its own request with a `FATAL`. `fixed`, `scientific` and `shortest` (`crates/nvs-stdlib/src/format.rs`) write at most 1,100 digits through the formatter, and zeros after them.
+  - `nvs check` crashed for an error past column 65,535 of a line (`crates/nvs-diagnostics/src/render.rs`). It has no entry in `changes.json`, because an entry must name a feature.
+- What ran: `a_repeated_parameter_is_found_in_a_list_of_any_length`, `a_precision_past_the_formatters_own_limit_writes_zeros`, `a_span_past_column_65535_is_underlined`, `caret_aligns_past_a_tab` and
+  `the_flags_width_and_precision_answer_what_php_answers`, by name. All are green, and so is clippy. The new tests were not run on the old code. The two panics were seen on the release binary.
+  Not run: the other tests of `nvs-syntax`, `nvs-diagnostics` and `format.rs`, and `bun nv site --check changes`. None is known to be red.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2428,12 +2437,21 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the loops of the parser that are not read, from `crates/nvs-syntax/src/parser/decl.rs:1545` on. Then the row of `nvs-server`, whose items are further down.
+**Take first:** the format code of a spreadsheet, below. Then the row of `nvs-server`, whose items are further down.
 
-- [ ] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Start at `crates/nvs-syntax/src/parser/decl.rs:1545`. The trials are done: the ones left read a type alone, and `ty.rs` parses no expression. `mod.rs` 350 to 1120 is read, and nobody doubted it.
-  - First suspect: `member.doc = Some(doc.clone())` (`crates/nvs-syntax/src/parser/decl.rs:1545`) copies the doc comment once per constant of a declaration, so many lines and many constants cost their product. Not run.
-  - Each may walk a list once per entry: `decl.rs` 266, 1272, 2027, 2055, 2398 and 2417, and the parameters in `expr.rs:2070` and `:2090`.
-  - `at_shape_typed_local` (`stmt.rs:92`) has a bound on its scan.
+- [ ] **A long elapsed-time format code may end the call of the spreadsheet extension.** Start at `extensions/spreadsheet/src/format/date.rs:149`.
+  - `[hhh…]` with more than 65,535 letters gives `padded` (`:59`) that width, and Rust's formatter panics past `u16::MAX`. The code comes from the file. By reading, not run. The sandbox contains the panic, so it is no hole.
+  - Plan: a bound on the width in `padded`, such as 255, and a case in `extensions/spreadsheet/tests/format.rs`. Its other callers pass at most 4.
+- [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
+  - The copy of a doc comment per constant (`decl.rs:1545`) asks `has_room` for all copies first. The copies of attributes and types ask before each one, and the caller keeps room for twice what the parse has.
+  - The modifiers, hooks and enum members are bounded or linear. `Core\Ast::parse` keeps one diagnostic, so many errors use no memory there.
+- [x] **The search for the cause of the panic, a format width or precision from the input.** A text search of `crates` and `extensions`. Nobody doubted it.
+  - Bounded: `math.rs` (100 decimals), `tds/value.rs` (a `u8`) and `fmt.rs`.
+  - Left so, each a table of an `nvs` command or of `Core\Command`'s help: `crates/nvs-config/src/audit.rs:191`, `crates/nvs-hir/src/autoload.rs:1579`, `crates/nvs-stdlib/src/command.rs:899` and `crates/nvs-cli/src/code.rs`. A text past 65,535 bytes in the operator's or the developer's own files panics there. By reading.
+- [ ] **What a probe of the compiler's work showed.** `nvs check` of the release binary, one function of N statements. Each is a compile cost and no hole. Start at `crates/nvs-ir/src/ownership.rs:1`, a guess, because no profile was made.
+  - N anonymous functions took 0.41 s for 1,000 and 5.6 s for 4,000. N `try`/`finally` took 0.26 s and 2.8 s. N `while` took 0.07 s and 0.5 s.
+  - 4,000 fields, arms, cases, methods, properties, constants, classes or locals each ended in under 0.4 s.
+  - One unresolved `use X\Y0;` took 12 s in this repository, for 1,000 and for 4,000 imports alike. Why was not looked at. A search of the whole folder is a guess.
 
 - [x] **The lines of one FTP reply have no bound.** Fixed, as § *The record for the full gate* says.
 
