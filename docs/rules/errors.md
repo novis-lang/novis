@@ -1267,6 +1267,8 @@ Refused on a request Novis receives **and on a response Novis's outbound client 
 | CTL, NUL, CR or LF in a header name or value | the framing itself becomes reader-dependent |
 | duplicate `Content-Length` | two answers to how long the body is |
 | `Content-Length` with `Transfer-Encoding` | the classic smuggling pair |
+| a `Content-Length` or `Transfer-Encoding` line over 64 bytes, on a request | the scanner that finds the next request cannot read it |
+| a `#` in the request line | the HTTP library drops it and what follows, and a proxy may keep it, so the two read different paths |
 | NUL anywhere in a hostname | the name resolved is not the name written |
 | a `Location`, hostname or URI over its configured maximum | truncating produces a *different, valid* value, which is worse than an error |
 | a request path with a dot-segment or an encoded separator | the path a mount is selected by and the path a reader sees come apart |

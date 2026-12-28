@@ -1,6 +1,22 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "A request with a `#` in its address now gets the status `400`. Before, the server ignored the `#` and the text after it. A proxy that blocks a path could read `/admin#x` as a different path, and the server then ran `/admin`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "tools:server/nvs-serve"
+      ],
+      "text": "A request with a `Content-Length` or `Transfer-Encoding` line over 64 bytes now gets the status `400`. Before, the server answered it, and the next request on the same connection got the `400`."
+    },
+    {
       "kind": "changed",
       "features": [
         "directive:cache.shared"

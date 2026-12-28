@@ -2,8 +2,9 @@
 //! a request: a `Content-Length` written twice with the same value, which it
 //! merges; a `Content-Length` beside `Transfer-Encoding`, which it frames by
 //! the encoding; and a bare LF ending a line of the head, which `httparse`
-//! reads as a line ending. Every other row of that table `hyper` already
-//! refuses.
+//! reads as a line ending. It also refuses a `#` in the request line, because
+//! `hyper` drops it with the rest of the target, and a framing line it cannot
+//! read ([`LINE`]).
 //!
 //! None is visible once `hyper` has framed the request, because the merged or
 //! ignored header is gone from the map and the line endings were never kept. So
@@ -50,7 +51,7 @@ use std::rc::Rc;
 
 /// The bytes of one header line the scanner keeps: enough for every
 /// `Content-Length` and `Transfer-Encoding` line a client sends. A longer line
-/// of either is one the scanner cannot read, and stops on, except that a comma
+/// of either is one the scanner cannot read, and its request is refused. A comma
 /// anywhere in a `Content-Length` line is seen whether it was kept or not.
 const LINE: usize = 64;
 
@@ -232,9 +233,12 @@ impl Scanner {
                     continue;
                 }
                 State::Head | State::Trailers { started: true } if self.skips_line() => {
+                    let target = self.state == State::Head && self.request_line;
                     let end = bytes
                         .iter()
-                        .position(|&byte| byte == b'\r' || byte == b'\n')
+                        .position(|&byte| {
+                            byte == b'\r' || byte == b'\n' || (target && byte == b'#')
+                        })
                         .unwrap_or(bytes.len());
                     if end > 0 {
                         if self.state == State::Head {
@@ -335,6 +339,9 @@ impl Scanner {
                 self.keep(byte);
             }
             State::Head if ends_line => self.end_line(),
+            // `hyper` drops a fragment and every byte after it from the
+            // target, so a proxy that keeps it reads another path.
+            State::Head if self.request_line && byte == b'#' => self.defect(),
             State::Head => self.keep(byte),
             State::ChunkSize {
                 size,
@@ -466,15 +473,20 @@ impl Scanner {
         if framing.lengths > 1 || (framing.lengths > 0 && framing.chunked.is_some()) {
             return self.defect();
         }
+        // A framing line the scanner cannot read, which is one that `hyper`
+        // refuses or one longer than [`LINE`]. The second would be served and
+        // only the request after it refused, and a proxy that shares the
+        // connection may send another client's request there.
+        if framing.chunked == Some(false) || framing.length_unreadable {
+            return self.defect();
+        }
         self.heads.clean.set(self.heads.clean.get() + 1);
         self.state = match (framing.chunked, framing.length) {
-            (Some(true), _) => State::ChunkSize {
+            (Some(_), _) => State::ChunkSize {
                 size: 0,
                 digits: false,
                 extension: false,
             },
-            (Some(false), _) => return self.lose(),
-            (None, _) if framing.length_unreadable => return self.lose(),
             (None, Some(length)) if length > 0 => State::Sized(length),
             (None, _) => self.next_head(),
         };
@@ -502,7 +514,7 @@ impl Scanner {
 
 #[cfg(test)]
 mod tests {
-    use super::{Scanner, State};
+    use super::{LINE, Scanner, State};
 
     /// The scanner's verdict on each request `bytes` carry, in order, for as
     /// many requests as `count` names.
@@ -603,7 +615,7 @@ mod tests {
     /// connection, and never the one whose head it did read.
     #[test]
     fn a_body_the_scanner_cannot_follow_refuses_what_comes_after_it() {
-        let rows: [(&str, &[u8]); 4] = [
+        let rows: [(&str, &[u8]); 2] = [
             (
                 "a chunk size that is not hexadecimal",
                 b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nGET /b HTTP/1.1\r\n\r\n",
@@ -612,18 +624,45 @@ mod tests {
                 "a chunked terminator with a bare LF",
                 b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\n\nGET /b HTTP/1.1\r\n\r\n",
             ),
-            (
-                "a final coding that is not chunked",
-                b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked, gzip\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
-            ),
-            (
-                "a length that is not a number",
-                b"POST /a HTTP/1.1\r\nContent-Length: +5\r\n\r\nhelloGET /b HTTP/1.1\r\n\r\n",
-            ),
         ];
         for (row, bytes) in rows {
             assert_eq!(verdicts(bytes, 2), vec![false, true], "{row}");
         }
+    }
+
+    /// A framing line the scanner cannot read, and a `#` in the request line,
+    /// refuse the request they are in. A `#` anywhere else in a head or in a
+    /// body refuses nothing.
+    #[test]
+    fn an_unreadable_framing_line_and_a_fragment_are_refused_in_their_own_request() {
+        let padded = format!(
+            "POST /a HTTP/1.1\r\nContent-Length:{}5\r\n\r\nhelloGET /b HTTP/1.1\r\n\r\n",
+            " ".repeat(LINE)
+        );
+        let zeros = format!(
+            "POST /a HTTP/1.1\r\nContent-Length: {}5\r\n\r\nhelloGET /b HTTP/1.1\r\n\r\n",
+            "0".repeat(LINE)
+        );
+        let codings = format!(
+            "POST /a HTTP/1.1\r\nTransfer-Encoding: {}chunked\r\n\r\n0\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
+            "gzip, ".repeat(LINE / 6)
+        );
+        let refused: [&[u8]; 7] = [
+            padded.as_bytes(),
+            zeros.as_bytes(),
+            codings.as_bytes(),
+            b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked, gzip\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
+            b"POST /a HTTP/1.1\r\nContent-Length: +5\r\n\r\nhelloGET /b HTTP/1.1\r\n\r\n",
+            b"GET /admin#x HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
+            b"GET /page?q=1#.png HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
+        ];
+        for bytes in refused {
+            let shown = String::from_utf8_lossy(bytes);
+            assert_eq!(verdicts(bytes, 2), vec![true, true], "{shown:?}");
+            assert_eq!(verdicts_bytewise(bytes, 2), vec![true, true], "{shown:?}");
+        }
+        let elsewhere = b"POST /a HTTP/1.1\r\nX-Color: #fff\r\nContent-Length: 2\r\n\r\n##GET /b HTTP/1.1\r\n\r\n";
+        assert_eq!(verdicts(elsewhere, 2), vec![false, false]);
     }
 
     /// A request whose head has not ended yet has no verdict, so the service
@@ -658,6 +697,7 @@ mod tests {
         b"POST /a HTTP/1.1\r\ntransfer-ENCODING: chunked\r\n\r\n0\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
         b"POST /a HTTP/1.1\r\nContent-Type: text/plain\r\nTransfer-Encodings: x\r\nContent-Length: 2\r\n\r\nokGET /b HTTP/1.1\r\n\r\n",
         b"POST /a HTTP/1.1\r\nContent-Length : 2\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
+        b"GET /a#b HTTP/1.1\r\nHost: a\r\n\r\nGET /b HTTP/1.1\r\n\r\n",
         b"GET / HTTP/1.1\r\nHost: a\rb\r\n\r\n",
         b"GET /a\r HTTP/1.1\r\n\r\n",
         b"POST /a HTTP/1.1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\nT: 1\nGET /b HTTP/1.1\r\n\r\n",
