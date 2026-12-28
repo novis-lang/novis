@@ -1983,13 +1983,13 @@
     "Core\\Markdown::fromHtml": "0c8d52efe66d2659"
   },
   "docs/examples/core/Markdown/live/about.md": {
-    "Core\\Markdown::live": "78bcbcd9809715c8"
+    "Core\\Markdown::live": "dddabd2d7962b988"
   },
   "docs/examples/core/Markdown/toHtml/about.md": {
     "Core\\Markdown::toHtml": "a6eb7197f868ce56"
   },
   "docs/examples/core/Markdown/toHtmlEach/about.md": {
-    "Core\\Markdown::toHtmlEach": "0756da078c06eff9"
+    "Core\\Markdown::toHtmlEach": "7742dcada0839024"
   },
   "docs/examples/core/Markdown-Live/finish/about.md": {
     "Core\\Markdown\\Live::finish": "2eba9619eba4f2e7"
@@ -2400,7 +2400,7 @@
     "Core\\Queue::purge": "c8cb16d621c32271"
   },
   "docs/examples/core/Queue/push/about.md": {
-    "Core\\Queue::push": "db8c045c51519ee5"
+    "Core\\Queue::push": "5f1aebbd4db6d5d2"
   },
   "docs/examples/core/Queue/retry/about.md": {
     "Core\\Queue::retry": "b0bfd9704582f57d"
@@ -4968,7 +4968,7 @@
     "Novis\\Rest\\Token": "3fe0f66ee3fb720d"
   },
   "docs/examples/tools/agents/a-worked-session/about.md": {
-    "tools:agents/a-worked-session": "b74f021c11b75b1d"
+    "tools:agents/a-worked-session": "9d6167ad974b872d"
   },
   "docs/examples/tools/agents/nvs-agent/about.md": {
     "tools:agents/nvs-agent": "864c4f175ccfec76"
@@ -5076,7 +5076,7 @@
     "tools:config/auditing-a-tree": "95ddaac3736f3ed7"
   },
   "docs/examples/tools/config/capabilities/about.md": {
-    "tools:config/capabilities": "6254ef3e2c2d7171"
+    "tools:config/capabilities": "f7b91d7daf48c63c"
   },
   "docs/examples/tools/config/extension-grants-what-a-component-may-reach/about.md": {
     "tools:config/extension-grants-what-a-component-may-reach": "81a12e0007be182b"
@@ -7956,7 +7956,7 @@
     "Core\\Queue::purge": "fae4ca7d71727d4d"
   },
   "help:Core\\Queue::push": {
-    "Core\\Queue::push": "714b09e1e4817dbb"
+    "Core\\Queue::push": "fe11665e509815c6"
   },
   "help:Core\\Queue::retry": {
     "Core\\Queue::retry": "c82a5b0618e469ce"
@@ -10512,7 +10512,7 @@
     "TimeoutError": "96cf6d41999eda99"
   },
   "help:tools:agents/a-worked-session": {
-    "tools:agents/a-worked-session": "e31695857b7a7a35"
+    "tools:agents/a-worked-session": "c0f3fd619de035b8"
   },
   "help:tools:agents/nvs-agent": {
     "tools:agents/nvs-agent": "d245d48244157857"
@@ -10620,7 +10620,7 @@
     "tools:config/auditing-a-tree": "a3b76a0e8602c9f5"
   },
   "help:tools:config/capabilities": {
-    "tools:config/capabilities": "5d252013edb9355d"
+    "tools:config/capabilities": "eae037b9129bb162"
   },
   "help:tools:config/extension-grants-what-a-component-may-reach": {
     "tools:config/extension-grants-what-a-component-may-reach": "92b1a916ba8776b2"

@@ -27518,27 +27518,27 @@
           "options": [],
           "returnType": "Core\\Markdown\\Groups",
           "doc": {
-            "shortHtml": "Converts the Markdown document <code>$markdown</code> to HTML one part at a time. Each part has one or more whole blocks, such as a paragraph or a list. Use it for a large document. If the source is an open file, only one part is in memory at a time.",
+            "shortHtml": "Converts the Markdown document <code>$markdown</code> to HTML one part at a time. Each part has one or more whole blocks, such as a paragraph or a list. Use it for a large file: only one part of an open file is in memory at a time.",
             "params": [
               {
                 "name": "markdown",
-                "descHtml": "The Markdown document: a <code>bytes</code> value, an open file, an upload part, a request body stream, or a list of <code>bytes</code> chunks. The bytes must be UTF-8. A file is read twice, and only one part is in memory at a time. Every other source is kept in memory until the loop ends."
+                "descHtml": "The Markdown document: a <code>bytes</code> value, an open file, an upload part, a request body stream, or a list of <code>bytes</code> chunks. The bytes must be UTF-8. An open file is read twice: first to find the link definitions, then to convert each part. Every other source is kept in memory until the loop ends."
               },
               {
                 "name": "link",
-                "descHtml": "The same <code>link</code> function as in <code>Core\\Markdown::toHtml</code>. It runs before the loop receives the part with the link."
+                "descHtml": "The same <code>link:</code> function as in <code>Core\\Markdown::toHtml</code>. It runs before the loop receives the part with the link."
               },
               {
                 "name": "image",
-                "descHtml": "The same <code>image</code> function as in <code>Core\\Markdown::toHtml</code>."
+                "descHtml": "The same <code>image:</code> function as in <code>Core\\Markdown::toHtml</code>."
               },
               {
                 "name": "heading",
-                "descHtml": "The same <code>heading</code> function as in <code>Core\\Markdown::toHtml</code>."
+                "descHtml": "The same <code>heading:</code> function as in <code>Core\\Markdown::toHtml</code>."
               },
               {
                 "name": "code",
-                "descHtml": "The same <code>code</code> function as in <code>Core\\Markdown::toHtml</code>."
+                "descHtml": "The same <code>code:</code> function as in <code>Core\\Markdown::toHtml</code>."
               }
             ],
             "returnHtml": "A <code>Core\\Markdown\\Groups</code> that a <code>foreach</code> loop reads. Each part is a <code>Core\\Html\\Markup</code>. The parts joined together are the same HTML that <code>Core\\Markdown::toHtml</code> returns for the whole document. Nothing is read until the loop starts.",
@@ -27549,7 +27549,7 @@
               },
               {
                 "error": "LogicError",
-                "descHtml": "The code that produces <code>$markdown</code>, or one of the four functions, reads the next part of this same <code>Core\\Markdown\\Groups</code>."
+                "descHtml": "One of the four functions, or the code that gives the pieces of <code>$markdown</code>, reads from the same <code>Core\\Markdown\\Groups</code> that called it."
               }
             ]
           },
@@ -27601,7 +27601,7 @@
           "options": [],
           "returnType": "Core\\Markdown\\Live",
           "doc": {
-            "shortHtml": "Creates a <code>Core\\Markdown\\Live</code> for a Markdown document that arrives in pieces. Call <code>push</code> with each piece and <code>finish</code> at the end.",
+            "shortHtml": "Creates a <code>Core\\Markdown\\Live</code>, which converts Markdown to HTML while the text still arrives in pieces. Call <code>push</code> with each piece and <code>finish</code> at the end.",
             "params": [
               {
                 "name": "link",
@@ -27609,15 +27609,15 @@
               },
               {
                 "name": "image",
-                "descHtml": "The same <code>image</code> function as in <code>Core\\Markdown::toHtml</code>."
+                "descHtml": "The same <code>image:</code> function as in <code>Core\\Markdown::toHtml</code>."
               },
               {
                 "name": "heading",
-                "descHtml": "The same <code>heading</code> function as in <code>Core\\Markdown::toHtml</code>."
+                "descHtml": "The same <code>heading:</code> function as in <code>Core\\Markdown::toHtml</code>."
               },
               {
                 "name": "code",
-                "descHtml": "The same <code>code</code> function as in <code>Core\\Markdown::toHtml</code>. A block that is not finished is converted again at each <code>push</code>, so a function can run more than once for the same block."
+                "descHtml": "The same <code>code:</code> function as in <code>Core\\Markdown::toHtml</code>. A block that is not finished is converted again at each <code>push</code>, so a function can run more than once for the same block."
               }
             ],
             "returnHtml": "A <code>Core\\Markdown\\Live</code> with no text yet."

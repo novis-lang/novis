@@ -296,8 +296,8 @@ const LIVE_CARD: ClassDoc = ClassDoc {
 
 /// `Core\Markdown::live`'s reference card — `rule:core-api/reference-card`.
 const LIVE_DOC: MethodDoc = MethodDoc {
-    short: "Creates a `Core\\Markdown\\Live` for a Markdown document that arrives in pieces. \
-            Call `push` with each piece and `finish` at the end.",
+    short: "Creates a `Core\\Markdown\\Live`, which converts Markdown to HTML while the text still \
+            arrives in pieces. Call `push` with each piece and `finish` at the end.",
     params: &[
         ParamDoc {
             name: "link",
@@ -306,17 +306,17 @@ const LIVE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "image",
-            desc: "The same `image` function as in `Core\\Markdown::toHtml`.",
+            desc: "The same `image:` function as in `Core\\Markdown::toHtml`.",
             shape: &[],
         },
         ParamDoc {
             name: "heading",
-            desc: "The same `heading` function as in `Core\\Markdown::toHtml`.",
+            desc: "The same `heading:` function as in `Core\\Markdown::toHtml`.",
             shape: &[],
         },
         ParamDoc {
             name: "code",
-            desc: "The same `code` function as in `Core\\Markdown::toHtml`. A block that is \
+            desc: "The same `code:` function as in `Core\\Markdown::toHtml`. A block that is \
                    not finished is converted again at each `push`, so a function can run \
                    more than once for the same block.",
             shape: &[],
@@ -427,35 +427,35 @@ const GROUPS_CARD: ClassDoc = ClassDoc {
 const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
     short: "Converts the Markdown document `$markdown` to HTML one part at a time. Each part \
             has one or more whole blocks, such as a paragraph or a list. Use it for a large \
-            document. If the source is an open file, only one part is in memory at a time.",
+            file: only one part of an open file is in memory at a time.",
     params: &[
         ParamDoc {
             name: "markdown",
             desc: "The Markdown document: a `bytes` value, an open file, an upload part, a \
                    request body stream, or a list of `bytes` chunks. The bytes must be UTF-8. \
-                   A file is read twice, and only one part is in memory at a time. Every \
-                   other source is kept in memory until the loop ends.",
+                   An open file is read twice: first to find the link definitions, then to \
+                   convert each part. Every other source is kept in memory until the loop ends.",
             shape: &[],
         },
         ParamDoc {
             name: "link",
-            desc: "The same `link:` function as in `Core\\Markdown::toHtml`. It runs before the \
-                   loop receives the part with the link.",
+            desc: "The same `link:` function as in `Core\\Markdown::toHtml`. It runs before \
+                   the loop receives the part with the link.",
             shape: &[],
         },
         ParamDoc {
             name: "image",
-            desc: "The same `image` function as in `Core\\Markdown::toHtml`.",
+            desc: "The same `image:` function as in `Core\\Markdown::toHtml`.",
             shape: &[],
         },
         ParamDoc {
             name: "heading",
-            desc: "The same `heading` function as in `Core\\Markdown::toHtml`.",
+            desc: "The same `heading:` function as in `Core\\Markdown::toHtml`.",
             shape: &[],
         },
         ParamDoc {
             name: "code",
-            desc: "The same `code` function as in `Core\\Markdown::toHtml`.",
+            desc: "The same `code:` function as in `Core\\Markdown::toHtml`.",
             shape: &[],
         },
     ],
@@ -471,8 +471,8 @@ const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "The code that produces `$markdown`, or one of the four functions, reads the \
-                   next part of this same `Core\\Markdown\\Groups`.",
+            desc: "One of the four functions, or the code that gives the pieces of `$markdown`, \
+                   reads from the same `Core\\Markdown\\Groups` that called it.",
         },
     ],
 };

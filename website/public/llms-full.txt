@@ -54426,19 +54426,19 @@ Converts the Markdown document `$markdown` to HTML. The result is safe to write 
 Core\Markdown::toHtmlEach(Core\Bytes::Source|Core\Bytes::Chunks $markdown, ?callable(string): ?string $link = null, ?callable(string): ?string $image = null, ?callable(int, string): ?string $heading = null, ?callable(string, string): ?Core\Html\Markup $code = null): Core\Markdown\Groups
 ```
 
-Converts the Markdown document `$markdown` to HTML one part at a time. Each part has one or more whole blocks, such as a paragraph or a list. Use it for a large document. If the source is an open file, only one part is in memory at a time.
+Converts the Markdown document `$markdown` to HTML one part at a time. Each part has one or more whole blocks, such as a paragraph or a list. Use it for a large file: only one part of an open file is in memory at a time.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$markdown` | `Core\Bytes::Source\|Core\Bytes::Chunks` | The Markdown document: a `bytes` value, an open file, an upload part, a request body stream, or a list of `bytes` chunks. The bytes must be UTF-8. A file is read twice, and only one part is in memory at a time. Every other source is kept in memory until the loop ends. |
-| `$link` | `?callable(string): ?string` (default `null`) | The same `link` function as in `Core\Markdown::toHtml`. It runs before the loop receives the part with the link. |
-| `$image` | `?callable(string): ?string` (default `null`) | The same `image` function as in `Core\Markdown::toHtml`. |
-| `$heading` | `?callable(int, string): ?string` (default `null`) | The same `heading` function as in `Core\Markdown::toHtml`. |
-| `$code` | `?callable(string, string): ?Core\Html\Markup` (default `null`) | The same `code` function as in `Core\Markdown::toHtml`. |
+| `$markdown` | `Core\Bytes::Source\|Core\Bytes::Chunks` | The Markdown document: a `bytes` value, an open file, an upload part, a request body stream, or a list of `bytes` chunks. The bytes must be UTF-8. An open file is read twice: first to find the link definitions, then to convert each part. Every other source is kept in memory until the loop ends. |
+| `$link` | `?callable(string): ?string` (default `null`) | The same `link:` function as in `Core\Markdown::toHtml`. It runs before the loop receives the part with the link. |
+| `$image` | `?callable(string): ?string` (default `null`) | The same `image:` function as in `Core\Markdown::toHtml`. |
+| `$heading` | `?callable(int, string): ?string` (default `null`) | The same `heading:` function as in `Core\Markdown::toHtml`. |
+| `$code` | `?callable(string, string): ?Core\Html\Markup` (default `null`) | The same `code:` function as in `Core\Markdown::toHtml`. |
 
 **Returns** `Core\Markdown\Groups` — A `Core\Markdown\Groups` that a `foreach` loop reads. Each part is a `Core\Html\Markup`. The parts joined together are the same HTML that `Core\Markdown::toHtml` returns for the whole document. Nothing is read until the loop starts.
 
-**Throws** `ParseError` — The document is not valid UTF-8. The message gives the position of the first wrong byte. The loop throws it when it reaches that byte.; `LogicError` — The code that produces `$markdown`, or one of the four functions, reads the next part of this same `Core\Markdown\Groups`.
+**Throws** `ParseError` — The document is not valid UTF-8. The message gives the position of the first wrong byte. The loop throws it when it reaches that byte.; `LogicError` — One of the four functions, or the code that gives the pieces of `$markdown`, reads from the same `Core\Markdown\Groups` that called it.
 
 <a id="core-core-markdown-live"></a>
 #### `Core\Markdown::live`
@@ -54447,14 +54447,14 @@ Converts the Markdown document `$markdown` to HTML one part at a time. Each part
 Core\Markdown::live(?callable(string): ?string $link = null, ?callable(string): ?string $image = null, ?callable(int, string): ?string $heading = null, ?callable(string, string): ?Core\Html\Markup $code = null): Core\Markdown\Live
 ```
 
-Creates a `Core\Markdown\Live` for a Markdown document that arrives in pieces. Call `push` with each piece and `finish` at the end.
+Creates a `Core\Markdown\Live`, which converts Markdown to HTML while the text still arrives in pieces. Call `push` with each piece and `finish` at the end.
 
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$link` | `?callable(string): ?string` (default `null`) | The same `link:` function as in `Core\Markdown::toHtml`. |
-| `$image` | `?callable(string): ?string` (default `null`) | The same `image` function as in `Core\Markdown::toHtml`. |
-| `$heading` | `?callable(int, string): ?string` (default `null`) | The same `heading` function as in `Core\Markdown::toHtml`. |
-| `$code` | `?callable(string, string): ?Core\Html\Markup` (default `null`) | The same `code` function as in `Core\Markdown::toHtml`. A block that is not finished is converted again at each `push`, so a function can run more than once for the same block. |
+| `$image` | `?callable(string): ?string` (default `null`) | The same `image:` function as in `Core\Markdown::toHtml`. |
+| `$heading` | `?callable(int, string): ?string` (default `null`) | The same `heading:` function as in `Core\Markdown::toHtml`. |
+| `$code` | `?callable(string, string): ?Core\Html\Markup` (default `null`) | The same `code:` function as in `Core\Markdown::toHtml`. A block that is not finished is converted again at each `push`, so a function can run more than once for the same block. |
 
 **Returns** `Core\Markdown\Live` — A `Core\Markdown\Live` with no text yet.
 
@@ -72974,18 +72974,18 @@ added hook to .cursor/hooks.json
 This example follows a coding agent, which is an AI assistant that writes code. The agent has no
 documentation except the `nvs` program. The `nvs agent` commands let it look up the language in that
 program. Its task is to print the length of a name. First it runs `nvs agent primer` once. This
-command prints a short guide to the language. Then the agent searches for the name of the PHP
-function that returns the length of a string:
+command prints a short guide to the language. The agent knows the PHP function `strlen`,
+which returns the length of a string, so it searches for that name:
 
 ```text
 $ nvs agent find strlen
 $
 ```
 
-The command prints nothing, and the exit status is `0`. `nvs agent find` searches the index. The
-index is a list of everything built in, such as each `Core` method and enum, each command and
-setting, and each heading of this reference. Nothing in the index has that name. So the agent
-searches for the word "length" instead:
+The command prints no result, and the exit status is `0`. It also writes a message to standard error,
+which is not shown here. `nvs agent find` searches the index, a list of everything built in. The
+index has each `Core` method and enum, each command and setting, and each heading of the Novis
+reference. Nothing in the index has that name. So the agent searches for the word "length" instead:
 
 ```text
 $ nvs agent find length
@@ -73016,7 +73016,8 @@ stored as its own code point after its letter. The two dots on `ë` can be store
 is two code points, but it is still one grapheme.
 
 If the agent had written the program first, `nvs check` would have reported an error at the call.
-Novis has no function with that name. The error message says where the built-in functions are:
+Novis has no function with that name. The error message suggests `Core\Str::length`. This is a part
+of the message:
 
 ```nvs error
 <?nvs
@@ -73025,7 +73026,7 @@ string $name = 'Zoë';
 echo strlen($name), "\n";
 ```
 ```output
-The built-in functions are in the `Core` namespace
+The built-in functions are in the `Core` namespace. Write `Core\Str::length($s)`
 ```
 
 The agent may search first or write the program first. Either way, it ends with the same program,
@@ -73045,9 +73046,9 @@ Next, the agent needs to know whether Novis can load class files automatically. 
 word it knows for this, "autoload". In Novis, this word is the name of a statement, not of a
 method. So the result has no method. It lists headings and a flag instead, in two groups:
 
-- First come the lines whose own name contains the word. The first line is a heading of this
-  reference. The second line is the flag `--autoload-map` of `nvs check`.
-- After them come the sections of this reference that contain the word as code in their text.
+- The first two lines have the word in their name. The first line is a heading of the reference.
+  The second line is the flag `--autoload-map` of `nvs check`.
+- The other lines are sections of the reference. The word is in their text, written as code.
 
 The agent wants the section on the first line. A result line that names a section starts with the
 section's id, such as `programs#autoload-find-a-class-by-its-namespace`. The agent passes that id to `nvs agent show`,
@@ -73071,6 +73072,7 @@ server#links-between-modules  section: Links between modules
 packages#the-rules-for-a-package-s-files  section: The rules for a package's files
 packages#nvs-pkg-fetch-and-nvs-pkg-vendor  section: nvs pkg fetch and nvs pkg vendor
 editor#what-it-answers  section: What it answers
+editor#the-settings-it-contributes  section: The settings it contributes
 agents#nvs-agent  section: nvs agent
 $ nvs agent show 'programs#autoload-find-a-class-by-its-namespace'
 programs#autoload-find-a-class-by-its-namespace  section: `autoload`: find a class by its namespace

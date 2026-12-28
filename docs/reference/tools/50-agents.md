@@ -323,18 +323,18 @@ added hook to .cursor/hooks.json
 This example follows a coding agent, which is an AI assistant that writes code. The agent has no
 documentation except the `nvs` program. The `nvs agent` commands let it look up the language in that
 program. Its task is to print the length of a name. First it runs `nvs agent primer` once. This
-command prints a short guide to the language. Then the agent searches for the name of the PHP
-function that returns the length of a string:
+command prints a short guide to the language. The agent knows the PHP function `strlen`,
+which returns the length of a string, so it searches for that name:
 
 ```text
 $ nvs agent find strlen
 $
 ```
 
-The command prints nothing, and the exit status is `0`. `nvs agent find` searches the index. The
-index is a list of everything built in, such as each `Core` method and enum, each command and
-setting, and each heading of this reference. Nothing in the index has that name. So the agent
-searches for the word "length" instead:
+The command prints no result, and the exit status is `0`. It also writes a message to standard error,
+which is not shown here. `nvs agent find` searches the index, a list of everything built in. The
+index has each `Core` method and enum, each command and setting, and each heading of the Novis
+reference. Nothing in the index has that name. So the agent searches for the word "length" instead:
 
 ```text
 $ nvs agent find length
@@ -365,7 +365,8 @@ stored as its own code point after its letter. The two dots on `ë` can be store
 is two code points, but it is still one grapheme.
 
 If the agent had written the program first, `nvs check` would have reported an error at the call.
-Novis has no function with that name. The error message says where the built-in functions are:
+Novis has no function with that name. The error message suggests `Core\Str::length`. This is a part
+of the message:
 
 ```nvs error
 <?nvs
@@ -374,7 +375,7 @@ string $name = 'Zoë';
 echo strlen($name), "\n";
 ```
 ```output
-The built-in functions are in the `Core` namespace
+The built-in functions are in the `Core` namespace. Write `Core\Str::length($s)`
 ```
 
 The agent may search first or write the program first. Either way, it ends with the same program,
@@ -394,9 +395,9 @@ Next, the agent needs to know whether Novis can load class files automatically. 
 word it knows for this, "autoload". In Novis, this word is the name of a statement, not of a
 method. So the result has no method. It lists headings and a flag instead, in two groups:
 
-- First come the lines whose own name contains the word. The first line is a heading of this
-  reference. The second line is the flag `--autoload-map` of `nvs check`.
-- After them come the sections of this reference that contain the word as code in their text.
+- The first two lines have the word in their name. The first line is a heading of the reference.
+  The second line is the flag `--autoload-map` of `nvs check`.
+- The other lines are sections of the reference. The word is in their text, written as code.
 
 The agent wants the section on the first line. A result line that names a section starts with the
 section's id, such as `programs#autoload-find-a-class-by-its-namespace`. The agent passes that id to `nvs agent show`,
