@@ -914,6 +914,24 @@ fn get_gives_the_built_in_default_where_nothing_is_written() {
     assert_eq!(request.get("limits.hard.memory").as_deref(), Some("128M"));
 }
 
+/// `rule:http-server/an-unsafe-or-unbounded-default-is-a-defect`: the values a deployment that
+/// writes nothing relies on for its safety, each as a literal, so a change of one is red here.
+#[test]
+fn the_defaults_that_a_deployment_relies_on_are_the_safe_ones() {
+    let mut request = Request::new(snapshot_of(""));
+    request.serve();
+    for (key, value, why) in [
+        ("debug.listen", "127.0.0.1:8137", "this machine alone"),
+        ("log.format", "json", "one record is one line"),
+        ("session.short_lived", "2h", "a stolen login ends"),
+        ("session.long_lived", "180d", "a record is not kept forever"),
+        ("tls.client.min_version", "1.2", "no broken version"),
+        ("trace.sample", "0.0", "no trace leaves with nothing written"),
+    ] {
+        assert_eq!(request.get(key).as_deref(), Some(value), "{key}: {why}");
+    }
+}
+
 /// A written value beats the default, a request's own value beats both, and `restore` brings
 /// back the default where the file writes none.
 #[test]

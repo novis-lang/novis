@@ -17342,7 +17342,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "debug.listen",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17559,7 +17562,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "log.format",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17689,19 +17695,28 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "session.long_lived",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "session.short_lived",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "tls.client.min_version",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17731,7 +17746,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "trace.sample",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/tests/request.rs::the_defaults_that_a_deployment_relies_on_are_the_safe_ones"
+      ]
     },
     {
       "claim": "Supply chain",
