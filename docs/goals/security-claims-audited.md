@@ -2621,161 +2621,58 @@ From the session of the three copies of `nvs-stdlib`:
   - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
 - The zone files are settled as no hole, and the module doc of `iso.rs` is corrected. The largest file there that is no zone is `tzdata.zi` with 111,579 bytes on Ubuntu in WSL, so one lookup reads that much at most. No time was measured.
 
-## The open findings of the website's texts
-
-Readers reported these, and no session has checked them all. Check each against the code or its test before the text changes, and skip one that is untrue.
-An item is deleted here once its text is fixed.
-
-### The reread of the stale texts
-
-Paths: tests under crates/nvs-stdlib/src/ or tests/conformance/. "about" = about.md, "help" = the card.
-
-#### Batch 2
-- Db::open, help: SQLite opens read-only without `fs.write`; the default 30 s timeout.
-- Db\RolledBack, about+help: `reason` and the message are `tainted string`. The card of the method that throws it says so already.
-#### Batch 3
-- Http\Client::get, head, delete, post, put, patch, request, openStream, openSocket, help (shared text), and get about: `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` and `Upgrade` throw too, and a name that is no valid header name (http/transport.rs:2995). Help throws: a `tlsMinimumVersion` other than "1.2" or "1.3" is a LogicError (http.rs:3121-3132).
-- Http\Socket::protocol, about+help: the result is `tainted`.
-- Http\Part::file (about+help) and ::bytes (help): a `filename` or `contentType` with a quote or control character throws RuntimeError before anything is sent.
-- IO\File::read, about: RuntimeError when `$max` is smaller than the next character.
-- Imap::open, help: IOError when the request has too many files, connections and pipes open.
-- Imap\Folder::move, about+help: a `directory` block throws RuntimeError for a name not allowed there (imap/directory.rs:255-262). ::flag (about+help) and ::unflag (help): an empty flag and a control character throw too.
-- IO::within, help: RuntimeError for a `$path` over 98,301 bytes.
-#### Batch 4
-- Json::encode, help+about: a class with its own `toJson(): mixed` and no attribute encodes as what `toJson` returns.
-- Json::isValid, help+about: `false` also for an object with the same key twice. Json::decode and ::decodeAs, about: the repeated key throws too (help has it).
-- Json::decodeEach, help: with `mixed`, each string in an element is `tainted`; LogicError for a source that reads the walk it feeds. Json::encodeEach, help: the same LogicError.
-- Ldap::connect, about+help: "The connection is closed when the request ends." is untrue with the pool, which is on by default. `tls = "none"` also needs `ldap.cleartext` for the host; find the error class.
-- Imap\Mailbox::folder, about: an empty name and a control character throw too.
-- Log::write, about+help: how line breaks and control characters show in text and in JSON (tests core/log-write-keeps-a-tainted-message-*).
-#### Batch 5
-- Mail\Attachment::src: the result is `tainted`. Passkey\Credential::id and ::publicKey: `tainted bytes`. About+help each.
-- Mail::send, about+help: an HTML body with a `<style>` element that is nested too deep throws RuntimeError (mail/css.rs:79-83).
-- Process::run and ::spawn, help: a NUL in an argument, in `workingDirectory` or in an `env` name or value throws; find the class.
-- Markdown::toHtmlEach, help: LogicError for a source or callback that calls `advance()` on its own walk.
-#### Batch 6
-- Request::formField, ::formFields, ::formFieldsAs, help: only `bodyStream` blocks them, `body` does not (nvs-runtime ctx/inbound.rs:1252, request.rs:1993).
-- Request::body, about: "`post` and `json` still work after it": there is no `post`; name the form methods.
-- Request::formFieldsAs and ::queryParametersAs, about+help: a `name` that is not in the form or query throws ParseError, even when every field is optional.
-- Response::addCookie, help: an empty `path` or `domain` throws LogicError.
-- Router::url, help+about: with a variable route, a key that is no capture or `#[Query]` parameter throws RuntimeError, and so does a value the capture does not match (router.rs:2392-2416).
-- Router::urlSigned, help: "If you leave out `$params`, it is `[]`": it is required.
-- Reflect\ClassInfo::constant, about+help: `array<secret string>` and an alias of it are refused too.
-- Regex::replaceWith and SignedCookie::seal, help: passing the memory limit is a fatal stop that no `catch` sees, not a RuntimeError (regex.rs:2707, crypto.rs:1539, nvs-runtime abi.rs:698).
-#### Batch 7
-- Task::all, help: "Write them directly in the call." `$tasks` may also come from a typed property or variable.
-- Test::answerProcess, help+about: a connection is refused too; a request that `Core\Test::request` sends may call it (test.rs:3300).
-- Test::request, help: RuntimeError for a file name with a quote or control byte; `content-length` is added unless you give one, whatever the content type (inbound.rs:1893).
-- Test::double, about+help: a callable may take fewer parameters than the method; an interface with one method in two parameter counts is E0828.
-- Task::runAfterResponse, about: RuntimeError inside a task of `all`, `map` or `runAfterResponse`.
-- Test\Response::body and ::json, about: RuntimeError for a body that is not UTF-8. ::jsonAs, about: `maximumDepth` is 1 to 1024, else LogicError.
-- Str::format, about: a precision on `%s` cuts the text.
-#### Batch 8
-- Uuid::toBytes, about: `tainted bytes`. ParseError, about: an issue's `message` is `tainted string`.
-- Novis\Pdf\Document::render, help: ParseError for an image over `[image] max_pixels`.
-- Novis\Pdf\Reader::attachments, about+help: an attachment behind an image filter, or one that does not decode, is not in the list (commit 375b0b9917).
-- Zip::createForDownload, about: control characters, `"` and `\` in the name become `_` too (response.rs:2382).
-- directive debug.spool_max, about+help: `false` removes the limit.
-- directive opcache.file_cache_dir, help: "takes effect when the server starts again, not when it reloads" is wrong, it is `Apply::Reload` (nvs-config/src/directive.rs:268); no program or extension can use a file there.
-- directive session, about: "Every cookie this server writes is already secure" is wrong: `[http.cookies] secure = false` is allowed.
-- lang core-command, about: `array<tainted string>` takes every remaining word.
-- lang core-program-classes, about: an interface with type arguments is E0743.
-#### Batch 9 (about.md, details.md and pages under website/src/content/docs/)
-- tools server/the-server-block about: drain_timeout is backwards. It bounds work in progress, and idle connections close at once (nvs-config/src/server.rs:26-28).
-- tools config/limits-and-limits-hard about: 0 is an error for memory, max_output, request_body, upload_total, cpu_time and wall_time, and Core Config::set returns false for it.
-- lang types/qualifiers-tainted-and-secret details.md: a method call on a mixed value and a property write through mixed or object are E0895 too, and mixed counts as tainted (nvs-diagnostics/src/code/types_e08.rs:1223).
-- tools config/capabilities about: no program or extension can use cache/ and run/ of the data folder, or file_cache_dir, whatever its grants (nvs-runtime/src/reserved.rs).
-- syntax/values/tainted-and-secret.mdx: as int, float, bool and an enum remove tainted, and on a secret they are E0894. The page says as keeps both words.
-- tools/debug-viewer/index.mdx: on Linux the browser gets a one-time code. With [debug] url or in a container no browser starts and the link is printed.
-- tools/cli/index.mdx: after repairing the cache folder, run nvs cache clear. The cache is also trimmed by itself, 1 store in 100 by default.
-- lang classes/inheritance details.md: new static() called on the abstract class itself throws LogicError.
-
-### The newcomer review: tests, settings, language and PDF
-
-docs/examples/core/Test/: sentCli, sentHttp, sentSocket ("A command that threw a `LogicError` because it had no result"; "A package is code that a line of `[grants]` limits."; "it is the other way round"; over-long "**The examples below**" sentences) and their help cards ("A command with no result is in the list too."; "Only the code of the application may call it there."; "To check them apart, a test uses one peer at a time."; frame/peer). tlsSession: explain `CN=`, `O`, `OU`, `C`, `ST`, `L`, cipher; "this build". Test-PushedJob/key: "If an earlier job of the test..."; "A key that is too short joins jobs that should be separate."
-tests/hostile/core/Uri/buildQuery/02: "more than a billion paths through them"; steps 1, 2 ("too large for the memory cache"), 3 ("The output is cut short").
-docs/examples/config/: cache-memory ("the same missing secret"; "`fill_wait` is for a value that is missing"); cache-shared (the three TLS keys: say what is written where; "If one of the two is missing there"); debug-store ("So is the value of each..."; "so is a header such as `X-Api-Key`"); http ("With nothing written, every value is the safest choice."; "Any website can send the origin `null`."; "because the error page is sent before the program starts"; preflight); image-max_pixels ("because the PDF file gets it without decoding it") and its help ("in this file"); opcache-file_cache_dir ("whatever its grants say"); queue-workers (`0` before the count is introduced, name the default); session (REWRITE the whole about.md plainly: what the block sets, the keys for the store, the lifetime and the cookie name, what a program may not change; read the code and the block's examples).
-docs/examples/lang/:
-- attributes/core-command-...: the over-long parameter sentence; `inout`, `Parses`; "`--help` is not an option of its own".
-- attributes/core-json-derive.../details.md: "is an issue, such as `tags.1`"; "So is one that is `inout`"; "somebody reads the keys"; "They keep the instance properties"; inline shape.
-- attributes/core-route.../07 example (`refused` not introduced) and details.md: define capture; "A time capture is read as it arrived"; the `+` sentence; "`Shop::show` without brackets"; name the owner of `allows`/`refused`; "method reference written in the call".
-- classes/inheritance/details.md: "comes from the declared type of the variable"; "also writes the variable of the caller"; "calls the class the function is written in"; "Every subclass needs a constructor with the same number of parameters" (contradiction? check); `Strict` never introduced.
-- classes/interfaces/details.md: define forward and `by`. classes/parses/details.md: "declare the parameter as `string`" - a plain `string` capture is `E0752` now, so it must be `tainted string`: check and correct, also elsewhere in that file; "the time can show this".
-- concurrency/isolates...: "arrives as the receiver's own class with that name"; "It may not return"; introduce `arguments`.
-- errors/an-uncaught-throw/details.md ("Where the program is near"); errors/inspecting-a-value/details.md ("another value is `[elided...`").
-- iteration/core-collections-are-iterable/01 ("walk"); iteration/generators/details.md ("When a `mixed` variable `$m` has an `Iterator<int>` generator"; `iterate()`).
-- types/callable-classes-object-shapes/details.md ("Another function throws"; define shape; the "`T` is a class or an interface, and..." sentence) and tests/hostile/lang/types/callable-classes-object-shapes/04 ("writes one over another through a wider type"; "Every entry of the new list is one."; step 4).
-- types/qualifiers-tainted-and-secret/about.md: "is tainted, unless the method's documentation says where the text comes from" (check the real rule); "does not compile with `echo`".
-docs/examples/novis/Pdf-Document/render/about.md: the 27-word sentence; slot, margin box.
-help of `nvs debug`: "are deleted too"; "A line in a file can be impossible to read."; two sentences over 25 words.
-
-### The newcomer review: tools and guides
-
-about.md files / help sections under docs/examples/tools/ (Grep the quoted sentence for its home):
-- nvs-debug-open: "This is a service that `nvs debug list` tested, whose project folder is..." (tangled, tested how?); "When the service cannot check the account" (which check?).
-- nvs-ext-new-and-nvs-ext-build: "A method that returns text from outside is a source, and it cannot return a `Core\Uri`." (outside what?); WASI preview 1, tables, core instances need a few words or should go.
-- the-compile-cache: "The name of an entry is made from the code of the file's functions and the `nvs` program."; "`nvs run` after `nvs check` checks no file that did not change."; "The editor saves them when you save a file."
-- extension-grants...: "A path with `..` or a symbolic link never leaves a granted folder."; "A package that calls such an extension needs a line in `[grants]`." (which file?); explain manifest.
-- limits-and-limits-hard: "Server work never goes past `[limits.hard]`."; "A request cannot compute for longer than it runs. So `cpu_time` stops a request only when it is set below `wall_time`." seems to clash with all tasks sharing one `cpu_time`: check the code; explain heap and backtracking briefly or avoid them.
-- trust: "The server also checks the file with the sessions, ..."; capabilities undefined.
-- grants-what-each-namespace-may-do: "A capability in `required` must be on its line." (whose?); "Then the call throws a `RuntimeError`" (which call? against "A call compiles only if..."); "only what both `package.toml` and `nvs.toml` allow" (whose package.toml?).
-- nvs-serve: "On macOS, it sets at most 10,240." (what?).
-- nvs-service: "`install` and `status` check the owner of each `--config` file for the service's account."; "For a server on one, `install` on Linux also writes..."; explain unit.
-Pages under website/src/content/docs/:
-- guides/example-apps/chat.mdx: "It runs `Connection::run`" (It?); "so each connection only forwards it"; "... bound each connection"; "`limit_conn`, which counts each open room page as one connection"; "The proxy ends HTTPS"; define topic and `tainted` at first use.
-- guides/how-to-use/limits.mdx: "keeps `128M` for itself"/"fits in the rest"/"grow past the rest of the memory" (name the rest); "Don't catch a limit as an error." (no `catch` runs); "the most a request may raise itself to".
-- tools/api-document/index.mdx: "do not allow that text" (no text shown); "Its schema is the return type when that is a simple type" (and otherwise?).
-- tools/debug-viewer/index.mdx: "A request keeps no header and no body, of the request or of the response."; "The address is `127.0.0.1:8137`." (the default); "deletes the oldest records of a long run first."; "counts of all recorded requests and runs added up"; "cannot send a debug connection on"; "The container uses the project folder of your computer"; "A capture can keep `requests`..."; "this request's own part of the work" for span id.
-
 ## Handoff
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
-The register has no `unexamined` row.
+Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run. The register has no `unexamined` row.
 
-**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show, except one count.** No newer nightly has run. Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the first item of `### Next` is done.
+**Both counts of allocations are under their bounds.** `code refs` at one worker makes 155,185 allocations, 3.87 per token, with the bound at 4.1. `check app.nvs` makes 4.95 per token, with the bound at 5.1. The cause was `PathBuf::push` on a verbatim Windows path, which builds the path again for each component. `candidate_at` and `entry_path` (`crates/nvs-hir/src/autoload.rs`) build it in one allocation now.
+What ran on that code, all green: clippy over the whole tree, every unit test of `nvs-hir`, the tests of `trust.rs`, and three count tests of `start_cost.rs`. Every unit test of `nvs-types` ran too. One had an old expectation (`rejected` of a send error is tainted now), and it is green by name.
 
-- **The count of `check app.nvs` is under its bound**: 5.04 allocations per token, over 40,069 tokens, with the bound at 5.1. A SID is a fixed value of 68 bytes and no `Vec` now, and the trusted ones are built once per process (`Sid` and `fixed`, `crates/nvs-config/src/trust.rs`). A SID longer than Windows allows is `Unreadable`, so the check fails closed. Three walks over ancestors in `nvs-types` use `nvs_hir::Seen` and copy no name. What ran: a debug build, `rustfmt --check` and the two count tests. **Not run:** clippy, the tests of `trust.rs`, and every test of `nvs-types`.
-- **The checker (0dff7e8476).** An effect summary has the `[log] handler` of a replaced error apart (`Summary::reports`, `crates/nvs-ir/src/effects.rs`). Every reader gets "any slot" for it, and `finallys_of` alone leaves it out. All tests of `nvs-ir` ran and are green, with the two snapshots read whole and accepted. So are `helper_effects`, `classes` and `intrinsics`. The regex record read the subject of `replaceWith` as a pattern, and now it reads the pattern.
-- **Miri and ASAN.** `Ctx::statics_store` is a `Vec`, and its pointer is taken after the store. 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
-  - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows it: whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
-  - The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there. Its one red was a count of open handles beside a test that opens 4,096 files, and no report of ASAN.
+**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it was 52 commits ahead of `origin/main` at the start of this session. Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
+
+- **The checker (0dff7e8476).** All tests of `nvs-ir` ran and are green, and so are `helper_effects`, `classes` and `intrinsics`.
+- **Miri and ASAN.** 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
+  - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
+  - The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there.
   - `miri (hir)` and `miri (syntax)` hit their limit of 45 minutes, because of three new tests with deep input. These are ignored under Miri now.
 - **The host and the library.** Eight tests with old expectations are green by name, and so are the three changed conformance cases. The soak on Windows, `the_release_allocator_serves_the_corpus_while_cores_rest`, did not run.
-  - The case about a `finally` that a release runs is two cases now. By a local run with a lower limit, the old one failed where `cpu_time` ended before the handler was there. That the runner of CI is that slow is a guess. The macOS count of `json-api`, 152, was not run.
+  - The case about a `finally` that a release runs is two cases now. That the runner of CI is slow enough to fail the old one is a guess. The macOS count of `json-api`, 152, was not run.
 - Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
 
-**Expected red:** `a_cold_code_call_on_a_large_program_stays_within_its_counted_work` (`crates/nvs-cli/tests/start_cost.rs`), on Windows. The first item has the numbers.
+**The website's texts:**
 
-**The website's texts are not settled, and that comes before the gate too:**
-
-- Batch 1 and most of batch 2 of the open findings are fixed, and so are the findings of `receiving-mail.mdx`, `sending-mail.mdx`, `transferring-files.mdx` and `limits-and-logs.mdx`.
-  What is left is listed under § *The open findings of the website's texts*. The changed texts owe their second review.
-- `changes.json` is untouched. `bun nv site --check changes` had 207 findings before this session, and each test that changed since moves a hash.
-- `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
-
-Five writing subagents on the texts were stopped before one of them changed a file of the tree. `--check` of `render`, `shared-state` and `security-claims` were green before this session's two code commits, and did not run again. A test that compares the text of a changed card may be red. A build of all test binaries needs `-j 8` with about 9 GB free.
+- **Every open finding of the texts is fixed or was already fixed**, by five writing subagents. The session read each change of a help card and of `docs/reference/tools/`, and it did not read most of the changed `about.md`, `details.md` and pages. Their second review is the check of that.
+- What ran on the texts: `bun nv proofs --comments` per writer, `bun nv site --check prose`, and a debug build of `nvs`. No test ran on the new help cards. A test that compares the text of a changed card may be red.
+- Run by nobody: the changed examples and the two changed attacks (`tests/hostile/core/Uri/buildQuery/02-one-array-in-many-places.nvs` and `tests/hostile/lang/types/callable-classes-object-shapes/04-two-long-lists-written-over-each-other.nvs`), where only comments changed. In `docs/examples/config/session/01-where-a-session-is-kept.nvs` one printed text and its `.out` changed together.
+- The doc comments of `extensions/pdf/nvs/Document.nvs` and `Reader.nvs` changed, so a built copy of the PDF extension may be stale.
+- `docs/reference/lang/*.md` is generated from `docs/examples/lang` and is stale. `bun nv render` writes it.
+- `changes.json`: `bun nv site --check changes` had 209 findings and has 30. All 30 say that an entry names a feature whose tests did not move. A writing subagent decided the 94 new `unseen` records, and the session did not read them. The 8 records of `Core\Test\SentMail` hash `crates/nvs-stdlib/src/test/records.rs`, whose help changed beside it, so they may be stale. A new `// covers:` line for `Core\Html::later` is in `tests/conformance/core/html-later-a-part-that-calls-exit-shows-its-error.nvst`, and that case did not run after it.
 
 ### Next
 
-Stage 10, the gate stage. The first item is code alone. The items about the texts come after it, and their writers can run side by side.
-A writer that starts beside a build edits nothing under `crates/`. It lists its changes of help cards in a patch for `bun nv splice`.
+Stage 10, the gate stage. The order matters: render first, because the stamps cover what it writes.
 
-- [ ] **The count of `code refs` at one worker.** Start at `crates/nvs-cli/tests/start_cost.rs:505`. It made 165,567 allocations, 4.13 per token, over 4.1. So about 1,300 must go. The bound is never raised.
-  - The cause is not known. The three commits of `nvs-types` that were suspects are read, and what they added per lookup is removed. That and the SIDs took it from 4.15 to 4.13.
-  - Measure, and do not guess. `bun .agent-tmp/sampler.ts on` adds a sampler to `process::add` (`crates/nvs-runtime/src/budget.rs:2683`), and `off` takes it out again. It has never been built to the end or run.
-    Build `nvs`, write `large::write`'s program, and run `code refs 'Shop3\Book'` with `NOVIS_COUNT_WORK=1`, `NOVIS_INDEX_WORKERS=1` and `NVS_ALLOC_SAMPLE=<file>`. `bun .agent-tmp/fold.ts <file>` then counts the samples per function.
-    Delete both scripts at the end.
-  - Not measured, by reading alone: `lower_param` and `copied_keys` (`crates/nvs-types/src/core_lib.rs:650`) walk the type of each `Core` parameter, and `Link::crossed` (`crates/nvs-diagnostics/src/source.rs:762`) builds an absolute path.
-  - Then run clippy over the whole tree and the tests of `trust.rs` by name.
-- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit after this session's. Compare its red jobs with `### State`.
-- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list. A feature whose
-  tests moved gets an entry where a user sees a change, and an `unseen` record where nobody does.
-- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds. The help cards are in `crates/nvs-stdlib/src`, so no code slice runs beside them.
-- [ ] **Render, review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. `bun nv site --check stale`, `changes`, `review` and `prose` must be green. The three `proofs` jobs are red with these texts alone, as far as their logs show.
+- [ ] **Render, and settle what is left of the changelog.** Start at `website/src/data/changes.json:3`. Run `bun nv render`, then `bun nv site --check changes` and fix each line it prints.
+  Each entry left describes a real change, and its test exists without a marker. Put `// covers: <feature>` above the test named here, after reading that it tests the change. One marker per feature is enough. The subagent found the tests, and nobody checked them:
+  - `tools:cli/the-debug-viewer`: `a_connection_answers_one_request` (`nvs-cli/tests/debug_viewer.rs`). `Core\Config::set`: `a_wildcard_or_null_origin_is_never_allowed_credentials` (`nvs-server/src/cors.rs`).
+  - `tools:server/nvs-serve`: `a_connection_refused_for_its_stack_is_closed_and_warned_about` (`nvs-server/src/serve.rs`). `directive:cache.shared`: `a_remote_store_with_no_tls_or_no_password_is_a_boot_warning` (`nvs-config/src/store.rs`).
+  - `directive:metrics`: `a_scrape_connection_answers_one_request_and_closes` (`nvs-server/src/prometheus.rs`). `directive:log.handler`: `a_log_handler_reports_a_program_that_a_limit_stopped` (`nvs-cli/tests/run_command.rs`).
+  - `Novis\Spreadsheet\Reader::rows`: `an_elapsed_part_of_any_length_shows_at_most_255_digits` (`extensions/spreadsheet/tests/format.rs`). Whether the scan of markers reads `extensions/` was not checked.
+  - `lang:types/values-written-in-the-code`: `a_heredoc_label_after_a_hole_is_text` (`nvs-syntax/src/lexer.rs`). `lang:expressions/arrays-in-expressions`: `nested_array_statements_parse_each_body_once` (`nvs-syntax/src/parser/tests/stmt.rs`).
+  - `lang:types/type-aliases`: `an_alias_that_doubles_per_line_is_refused_before_it_is_built` (`nvs-hir/src/aliases.rs`). `lang:types/properties-and-constants`: `an_inherited_constant_in_a_type_is_found_at_any_distance_and_once_per_class` (`nvs-types/tests/classes.rs`).
+  - `Core\Session::setLongLived` and `setShortLived`: `the_largest_session_fits_the_reply_that_loads_it` (`nvs-stdlib/src/session.rs`). `Core\Db\Schema::applySafe` and `applyIncludingRisky`: `a_plan_of_many_steps_stops_at_the_limits` (`nvs-stdlib/src/db/schema.rs`).
+  - `Core\Ldap\Connection::searchChanges`: `the_names_of_a_filter_stop_at_the_memory_limit` (`nvs-ldap/src/proto.rs`). `Core\Random\Seeded::sample` and `shuffle`: `a_draw_from_a_large_list_stops_at_the_memory_limit` (`nvs-stdlib/src/random.rs`).
+  - `Core\IO::readText`: `every_encoding_stops_at_the_memory_limit` (`nvs-stdlib/src/encoding.rs`). `Core\Storage::put`: `a_forward_read_stops_at_an_expired_deadline` (`nvs-stdlib/src/byte_source.rs`).
+  - `Core\Debug::render`: check whether `a_record_stops_at_the_memory_limit` (`nvs-stdlib/src/log.rs`) reaches `render`. `tools:cli/nvs-test`: `a_time_limit_stops_a_class_hook_and_a_fixture` (`nvs-cli/tests/test_command.rs`).
+  - `tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor`: `two_paths_that_differ_only_in_case_are_refused` (`nvs-cli/src/package/git.rs`). `tools:editor/the-vs-code-extension` has a TypeScript test alone, `editors/vscode/test/install/download.test.ts`.
+  - Entry 276 also names `Core\Html::later`. Its finding is gone through a case that does not test it.
+- [ ] **Review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. About 200 texts are changed with no review, and 441 stamps are stale. `bun nv site --review --brief <key>...` makes a brief for a `reader`, at most 20 texts each, several side by side.
+  `bun nv site --check stale`, `changes`, `review` and `prose` must be green. The three `proofs` jobs are red with these texts alone, as far as their logs show. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
+- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit of this session or later, so it needs a push. Compare its red jobs with `### State`. If none exists, go on, and the gate names the item as open.
 - [ ] **Read the record for the full gate.** Start at `docs/goals/security-claims-audited.md:450`. It names what may be red and what did not run.
-- [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. Only if it is red, fix every failure in one pass and run it once more.
+- [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. Only if it is red, fix every failure in one pass and run it once more. A build of all test binaries needs `-j 8` with about 9 GB free.
 
 ### Backlog
 
