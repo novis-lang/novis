@@ -264,6 +264,10 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 store is a container on a private network, and Novis cannot see whether a network is private. It costs such an operator a warning at each
 start. `rule:config/cache-shared-is-the-grant-over-the-configured-store` has the declined way.
 
+**A mail block that sends in plaintext to another machine warns at start, unless `tls` is written.** A block with no credential and no `tls` key sends in
+plaintext on every port but 465, and nobody wrote that. A refusal would stop each deployment with a relay on a private network, and Novis cannot see whether a
+network is private. `tls = "none"` says that the operator chose it, so it ends the warning. It costs such an operator that one line.
+
 **The session cookie is `__Host-nvsid` over HTTPS and `nvsid` elsewhere.** The prefix on every request would end each session over plain HTTP, because
 the runtime hides such a name there. A tree with `secure = false` or another `path` keeps `nvsid`, and a written name is used as it is. It costs
 each HTTPS visitor one new session at the update. `rule:security/a-session-id-the-store-did-not-issue-is-rejected` has the declined ways.
@@ -405,15 +409,15 @@ each HTTPS visitor one new session at the update. `rule:security/a-session-id-th
 
 - [x] Request heads and bodies: a proxy in front and this server never disagree on where a request ends
   (`crates/nvs-server/src/heads.rs:1`).
-- [ ] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
+- [x] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
 - [ ] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
 - [x] A `[cache.shared]` store on another machine with no TLS or no password starts with no warning
   (`advise`, `crates/nvs-config/src/store.rs:192`). Its writer is trusted with every session and cache value, so decide
   whether the start warns or refuses.
 - [x] `Core\Jwt`, passkeys, passwords, signatures and random values: the algorithm, the comparison's time and the
   source of randomness.
-- [ ] `Core\Process`: arguments on Windows, inherited handles and the environment.
-- [ ] Mail and HTTP headers, and log lines: no value adds a line or a header.
+- [x] `Core\Process`: arguments on Windows, inherited handles and the environment.
+- [x] Mail and HTTP headers, and log lines: no value adds a line or a header.
 
 ### 9. a build, a release and a package contain only their sources
 
@@ -2574,21 +2578,16 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 5 `unexamined` rows of stage 8 and 25 of stage 9. The five are `logfile.rs`,
-`http.rs`, `mail`, `process.rs` and `response.rs`. The last session read the code behind these five and changed no code. The first item of `### Next` has what it found and the plan of each test. No new test is expected to be red.
+Stages 1 to 7 are done, and stage 8 has one item left, TLS and SSH. No decision is open. The register has no `unexamined` row of stage 8 and 25 of stage 9.
+No new test is expected to be red.
 
-- **Done:** the cryptography. The rows of `csrf.rs`, `jwe.rs`, `passkey.rs`, `password.rs`, `random.rs`, `signature.rs` and `signed_cookie.rs` are `guarded`, and the
-  session read each guard or its case's head. `Core\Jwe::encrypt` stretches a password with 600,000 rounds and not 100,000. It is a stronger default and no
-  broken claim, so its entry has no vector. The passkey's `crossOrigin` and its five minutes have tests now.
-- Judged: `key_ops` in a key set stays ignored. The issuer writes that document, and no client can. A signed cookie seals no expiry, which `rule:security/protocol-roster`
-  declines already.
-- **Done:** the framing headers of the HTTP client. A program names none of the nine headers that frame a request, and no name that is no token (`program_field`,
-  `transport.rs`). It is no confirmed hole, because `tainted` text does not compile there, so its entry in `changes.json` has no vector.
-- **Done:** the Content-ID of a mail attachment. A received one was safe already (`bare_id`), and only a changed store reached the header line. No vector.
-- **Done, a hole:** `Core\Jwt::verify` ignored `nbf`, and it accepted a header with `crit`. `verifyIssued` checked both. A text search found no other reader of such
-  claims. The entry has its vector.
-- **Done:** the last five rows of `defaults`, and the row of `jwt.rs`.
+- **Done:** the last five rows of stage 8, `logfile.rs`, `http.rs`, `mail`, `process.rs` and `response.rs` (2fd2a5c9ee). No hole was found. Each new test ran once by name on Windows and is
+  green: seven new and two extended ones in `nvs-stdlib`, and one each in `nvs-config`, `nvs-host` and `nvs-server`. The older guards of these rows were not run, and neither was anything on Linux.
+- **Changed code:** the error line of a receptionist that panicked escapes and cuts the panic's text (`receiver_failed`, `crates/nvs-host/src/worker.rs`). `on_path` calls the new `program_on`,
+  which takes the text of `PATH` (`crates/nvs-config/src/capability.rs`).
 - Judged: `redirect` keeps every scheme. Browsers run no `javascript:` from a `Location`, a native app's sign-in needs its own scheme, and `tainted` text does not compile there.
+- Judged, by reading: the sampled flag of a client's `traceparent` with `trace.sample = 0.0`. `rule:observability/sampling-is-head-based` settles it: the flag is read only with an exporter.
+- Judged, by reading: the three database tests of a server with no TLS (`pg.rs`, `mysql.rs`, `tds/prelogin.rs`) assert the refusal that they name. They were not run.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
@@ -2603,44 +2602,26 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 ### Next
 
-Stage 8, the headers and the last defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
-a CVSS 4.0 vector. Everything a reader reported here was read in the code and not run.
+Stage 8, the rest of TLS. Then stage 9 starts, with its 25 rows. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the five rows that are left, because they close the stage's items of processes, headers and log lines.
+**Take first:** the mail warning, because it closes stage 8 together with the cards.
 
-- [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:3155`.
-  The last session read the code of all five and found no hole. It wrote no test and ran nothing, and nobody doubted the reading. So write each test below, run it once by name, and then set its row to
-  `guarded` in `data/security-claims.json` with the new test and the guards named here. One commit per row.
-  - **`response.rs`:** extend `content_disposition_matches_the_workbook_s` (`:3518`) with a name that has CR, LF and NUL, each `_` in `filename` and percent-encoded in `filename*`. Add a test beside
-    `every_written_option_is_one_attribute_and_each_call_is_one_line` (`:2808`): `addCookie` throws and writes no line for a `path` and a `domain` with `;`, CR, LF or nothing in it (`attributable`, `:1842`).
-    Guards that exist: `set_header_replaces_in_place_and_refuses_what_would_split_the_line`, `redirect_declares_status_and_location_together_or_neither`,
-    `a_relative_destination_that_names_another_host_is_refused` and the case `a-response-add-cookie-names-both-sides-of-what-a-cookie-carries`, which covers the name and the value.
-  - **`http.rs`:** add CR and LF to the names of `a_programs_header_never_frames_the_request` (`http/transport.rs:5352`), and a URL with CR, LF or a space, which `parts` (`:3052`) must refuse. Beside
-    `a_multipart_form_checks_every_name_before_it_opens_a_file` (`http.rs:8315`), refuse a quote, CR and LF in a field name, a `filename` and a `contentType` of a part (`quotable`, `:4101`).
-    `part_bytes_holds_either_arm_as_the_same_octets_and_no_path` (`:8363`) shows how to build a part. Guard that exists: `a_header_value_carrying_a_line_ending_is_refused`.
-  - **`mail`:** no code in `transaction` (`mail/smtp.rs:840`) doubles a dot, because each body is base64. So the test is on `compose` (`mail/compose.rs`): a text, an HTML body and an attachment with a line
-    of one dot give a message where no line starts with a dot. The fake server `converse` (`mail/smtp.rs:1328`) ends its body at such a line and could show it on the wire. Guards that exist:
-    `a_header_value_cannot_carry_a_line_break_through`, `an_address_is_refused_rather_than_repaired`, `a_recipient_name_is_encoded_and_cannot_add_a_header` and the cases `mail-a-line-break-in-any-address-field-throws` and
-    `mail-send-refuses-a-hostile-tainted-option-and-keeps-hostile-text-as-text`.
-  - **`process.rs`:** the child must be a test of this binary (`a_child_that_reports_its_folder_and_environment`, `:3159`). A new one can write its arguments after a `--` to its standard error, because the test
-    runner reads those as filters. Send it a quote, a backslash before a quote, a backslash at the end, a space, `%PATH%` and an empty text, and compare them. Then a NUL in an argument, in `workingDirectory`, and in the name and
-    the value of a variable starts nothing. `launch_refusal` (`crates/nvs-runtime/src/capability.rs`) refuses the last two, and `std` the first two, by memory of it.
-    For `PATH`, `on_path` (`crates/nvs-config/src/capability.rs:1398`) skips a folder with no root. A test cannot set `PATH`, so split off a function that takes the text of `PATH`.
-    Guards that exist: `run_starts_its_child_in_cwd_with_only_the_env_it_was_given`, `a_relative_cwd_a_bad_env_name_and_a_zero_timeout_throw`, `a_loader_variable_needs_a_grant_for_every_program`,
-    `a_shell_target_is_refused_however_its_name_is_spelled` and, for the handles, `a_spawned_process_holds_none_of_nvs_s_handles_and_only_it_ends_when_nvs_is_killed` (`crates/nvs-cli/tests/run_command.rs:751`).
-    Settled: `GIT_SSH_COMMAND` and `PATH` under a grant for one program are that program's options, as `rule:core-classes/process-options` says. An inheritable handle beyond the standard three, which `nvs` got from
-    its own parent, still reaches a child on Windows. The module doc of `child_start.rs` states that limit.
-  - **`logfile.rs`:** three tests. A field's key with a line feed and CR through `nvs_core_log_write`, in both formats, is one line for its key (`write_released`, `crates/nvs-stdlib/src/log.rs:602`). An access line with a hostile path
-    is one line in JSON (`logged_naming`, `crates/nvs-server/src/trace.rs:1144`, has a fixed path today). A panic text of `kept_receiving` (`crates/nvs-host/src/worker.rs:1506`) goes raw to standard error. Write it with
-    `{:?}` of `nvs_runtime::server_text(panic.message())`, which escapes and cuts it. Guards that exist: `a_line_feed_in_a_record_never_starts_a_line` (`crates/nvs-render/src/plain.rs`),
-    `a_messages_control_bytes_arrive_substituted` (`json.rs` there), `every_control_byte_takes_its_row` (`text.rs` there) and the two cases `log-write-keeps-a-tainted-message-*`.
-    Judged by reading: U+2028 stays as it is, because a log is split at LF. A text record to syslog has several lines in one datagram, and each line after the first is indented and written by the renderer, so no value starts one.
-- [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
-  `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
-- [ ] **What is left of TLS.** Start at `crates/nvs-db/src/pg.rs:1`. Read `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` there,
-  `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`).
-  Judge `[mail.<name>] tls`, which is plaintext on a port other than 465 with no credential (`crates/nvs-config/src/mail.rs:549`). `trace.sample = 0.0` still records where a client
-  sends a sampled `traceparent`. Then tick the stage's item of TLS and SSH.
+- [ ] **A mail block that sends in plaintext to another machine with no `tls` key starts with the warning `W1042`.** Start at `crates/nvs-config/src/mail.rs:549`. It is decided and not started, and § *Standing
+  decisions* has the reason. Commit 1936bfd8f8 did the same for the shared store (`W1041`), so follow its files.
+  - Add `advise_exposed` to `mail.rs`: a `Vec` with one warning per block that has a `host`, no `capture`, no `tls` key, and for which `tls_from` gives `Tls::None`. `this_machine`
+    (`crates/nvs-config/src/store.rs:271`) must be silent, so make it `pub(crate)`. Call it in `crates/nvs-config/src/resolve.rs:764`, beside the store's. `W1042` is free (`crates/nvs-diagnostics/src/code/warnings.rs`).
+  - Test it beside `a_mail_block_s_tls_defaults_and_refusals` (`mail.rs:924`), and copy the shape of `a_remote_store_with_no_tls_or_no_password_is_a_boot_warning` (`store.rs`).
+  - Two examples would print it, so give each a `tls = "starttls"`: `docs/examples/config/mail-limits/nvs.toml` and `docs/examples/tools/config/the-blocks-the-binary-accepts/nvs.toml`. All other blocks in the
+    tree's `nvs.toml` files name `127.0.0.1` or have a credential.
+  - Texts: `crates/nvs-config/src/default.toml:997`, `docs/rules/core-classes/mail-transport.md` with `bun nv rules --render`,
+    `website/src/content/docs/guides/how-to-use/sending-mail.mdx:34`, and an entry in `changes.json` with no vector.
+- [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2458`. Say it once, on the card of `followRedirects`: for another host, `tlsCa`, `tlsPin`, `tlsVerifyHost` and `tlsVerify` need a grant for that
+  host too, and the certificate of `identity` is not sent to another origin. The five cards themselves are shared with `openSocket` (`connection_params!`), so they stay. The entry in `changes.json` (line 99)
+  names `Client::get` alone. Add `delete`, `head`, `openStream`, `patch`, `post`, `put` and `request`.
+- [ ] **Close stage 8.** Name the three database tests as guards of the row "versions, names and every setting that relaxes a TLS check" (`data/security-claims.json:17087`), and the test of `W1042` too. Tick the item of TLS and SSH,
+  and set the stage to done.
+- [ ] **Stage 9, the first rows.** Start at `crates/nvs-cli/src/registry.rs:1`. List the open rows with a search for `unexamined` in `data/security-claims.json`: `Cargo.lock`, `bun.lock`, `registry.rs`, `update_check.rs`, the
+  container image, the editor extension with `install.ts`, and the folders of `vendor/`. Use the split of the standing decisions.
 
 ### Backlog
 
