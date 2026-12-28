@@ -1,4 +1,4 @@
-`mixed` is the one type Novis does not check. A `mixed` variable can contain a value of any type.
+A `mixed` variable can contain a value of any type.
 
 Input whose type is not known has the type `mixed`, such as the result of `Core\Json::decode`. Convert
 each value to the type you need with `as`. If that is not possible, `as` throws an error. `is` tests

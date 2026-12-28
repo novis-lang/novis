@@ -170,7 +170,7 @@
   },
   "/guides/example-apps/chat/": {
     "feature": "guides/example-apps/chat.mdx",
-    "hash": "1e1ae90b8f32e200",
+    "hash": "453bf698268481f7",
     "questions": [
       "Example chat app with rooms over WebSockets",
       "How do I send messages from the server to every browser in a room?",
@@ -288,7 +288,7 @@
   },
   "/guides/how-to-use/limits/": {
     "feature": "guides/how-to-use/limits.mdx",
-    "hash": "00e745b8172cb5a4",
+    "hash": "673a560b54d428c1",
     "questions": [
       "How do I give one large report more memory than other pages?",
       "Difference between processor time and total request time",
@@ -335,7 +335,7 @@
   },
   "/guides/how-to-use/receiving-mail/": {
     "feature": "guides/how-to-use/receiving-mail.mdx",
-    "hash": "c8b6100d33f04833",
+    "hash": "eb20ddf24e397e3f",
     "questions": [
       "Read new emails from a mailbox over IMAP in my app",
       "Find out which of my sent emails bounced and why",
@@ -358,7 +358,7 @@
   },
   "/guides/how-to-use/sending-mail/": {
     "feature": "guides/how-to-use/sending-mail.mdx",
-    "hash": "a445776e1026ed42",
+    "hash": "4de2c37876f956f8",
     "questions": [
       "Step by step guide to sending email from my app",
       "Set up an SMTP server and its password in nvs.toml",
@@ -392,7 +392,7 @@
   },
   "/guides/how-to-use/transferring-files/": {
     "feature": "guides/how-to-use/transferring-files.mdx",
-    "hash": "a24a0628b333afdc",
+    "hash": "a7d2269304eb79f9",
     "questions": [
       "How do I exchange files with a partner over SFTP?",
       "Set up an SFTP server with a private key and host key in nvs.toml",
@@ -451,7 +451,7 @@
   },
   "/guides/production/limits-and-logs/": {
     "feature": "guides/production/limits-and-logs.mdx",
-    "hash": "c208d67a11190606",
+    "hash": "b5746dd8735f8a7b",
     "questions": [
       "Is CPU time counted for the whole life of an event stream?",
       "How do I stop log files from growing too large?",
@@ -1174,7 +1174,7 @@
   },
   "/install/server/": {
     "feature": "install/server.mdx",
-    "hash": "b7d11b5b52e47cfd",
+    "hash": "64b4d749932a0277",
     "questions": [
       "How do I install Novis on a production server?",
       "Where does Novis keep its cache, logs and config files?",
@@ -1277,7 +1277,7 @@
   },
   "/reference/cli/nvs-api-diff/": {
     "feature": "tools:cli/nvs-api-diff",
-    "hash": "776eaa9ca908be4a",
+    "hash": "94faf5ce6f3e45a6",
     "questions": [
       "How do I find breaking changes between two versions of my API?",
       "Compare two OpenAPI documents",
@@ -1371,7 +1371,7 @@
   },
   "/reference/cli/nvs-dap/": {
     "feature": "tools:editor/nvs-dap",
-    "hash": "894cd41ad9f221e8",
+    "hash": "8b6e8972fd52fc6b",
     "questions": [
       "How do I debug a Novis program in VS Code?",
       "Set a breakpoint that stops only when a condition is true",
@@ -1383,14 +1383,14 @@
   },
   "/reference/cli/nvs-debug/": {
     "feature": "tools:cli/nvs-debug",
-    "hash": "6203072c90db5811",
+    "hash": "685813c0bac8018d",
     "questions": [
       "Read the saved request records into a database I can search",
       "Read the waiting request records once and exit, for a cron job",
       "Why does a second nvs debug exit with status 1?",
       "Is a password from a login form saved in the request record?",
       "Do I need --tail to see the server's own log lines?",
-      "Why does the debug viewer address that nvs debug prints have no token?"
+      "How do I open the debug viewer and sign my browser in?"
     ]
   },
   "/reference/cli/nvs-debug-link/": {
@@ -1417,7 +1417,7 @@
   },
   "/reference/cli/nvs-debug-open/": {
     "feature": "tools:cli/nvs-debug-open",
-    "hash": "d38f5641d3590426",
+    "hash": "4506da5eca1fdea3",
     "questions": [
       "Open the debug viewer in my browser without copying the token",
       "Sign my browser in once for every debug viewer on my computer",
@@ -1450,7 +1450,7 @@
   },
   "/reference/cli/nvs-ext-new-and-nvs-ext-build/": {
     "feature": "tools:cli/nvs-ext-new-and-nvs-ext-build",
-    "hash": "9d955e3b53326e1f",
+    "hash": "9c877ed565eeab0c",
     "questions": [
       "How do I write an extension in C or another compiled language?",
       "Create a new WebAssembly extension project",
@@ -1493,7 +1493,7 @@
   },
   "/reference/cli/nvs-lsp/": {
     "feature": "tools:editor/nvs-lsp",
-    "hash": "e6e931ec1807464d",
+    "hash": "fa6653514d9a6644",
     "questions": [
       "How do I get error highlighting and autocomplete in my editor?",
       "Why does the editor command hang with no output in my terminal?",
@@ -1564,7 +1564,7 @@
   },
   "/reference/cli/nvs-serve/": {
     "feature": "tools:server/nvs-serve",
-    "hash": "9a2a226863a08632",
+    "hash": "718c73a5263a31f7",
     "questions": [
       "Start a local web server for my program",
       "What happens when one of my apps does not compile at start?",
@@ -1576,7 +1576,7 @@
   },
   "/reference/cli/nvs-service/": {
     "feature": "tools:server/nvs-service",
-    "hash": "01f51ce2e110199c",
+    "hash": "7c1f3324b1d44ff8",
     "questions": [
       "Start my web server automatically when the machine boots",
       "Install my app as a systemd unit on Linux",
@@ -1648,7 +1648,7 @@
   },
   "/reference/cli/the-compile-cache/": {
     "feature": "tools:cli/the-compile-cache",
-    "hash": "0c7134a1cc53f3db",
+    "hash": "687e0bfea0c87283",
     "questions": [
       "Why does my program start faster the second time?",
       "Does an edit to one function compile the whole program again?",
@@ -1672,7 +1672,7 @@
   },
   "/reference/cli/the-vs-code-extension/": {
     "feature": "tools:editor/the-vs-code-extension",
-    "hash": "660548e7b32c3c28",
+    "hash": "d76f5f959a5dce72",
     "questions": [
       "How do I install Novis support in Visual Studio Code?",
       "Syntax colours and autocomplete for .nvs files in VS Code",
@@ -1708,19 +1708,19 @@
   },
   "/reference/config/cache/": {
     "feature": "directive:cache.shared",
-    "hash": "b29f7c502f2cd8df",
+    "hash": "2921936294af3c2b",
     "questions": [
       "How do I connect the cache to a Redis server?",
       "Share cached data across every server in a deployment",
       "Limit how much memory the memory cache can use",
       "Read the cache password from a file in a container",
-      "Stop many requests fetching the same missing cache entry at once",
+      "Stop many requests fetching the same missing secret at once",
       "What happens when the cache is full?"
     ]
   },
   "/reference/config/capabilities/": {
     "feature": "tools:config/capabilities",
-    "hash": "d566f49cc7b8a7f5",
+    "hash": "a98d9230421ddbac",
     "questions": [
       "How do I allow a program to read files from a folder?",
       "Why does writing a file throw a RuntimeError about a capability?",
@@ -1732,7 +1732,7 @@
   },
   "/reference/config/debug/": {
     "feature": "directive:debug.keep_temporary",
-    "hash": "16cca78a8a6183f7",
+    "hash": "2f5d6bd3c0197513",
     "questions": [
       "Keep temporary files after a script fails so I can inspect them",
       "Show my debug dumps at the bottom of the HTML page",
@@ -1788,7 +1788,7 @@
   },
   "/reference/config/extension-grants-what-a-component-may-reach/": {
     "feature": "tools:config/extension-grants-what-a-component-may-reach",
-    "hash": "e549d6c59df0415e",
+    "hash": "fb1fd2ca647974bf",
     "questions": [
       "How do I let an extension read files in a folder?",
       "Allow an extension to send HTTP requests to one host",
@@ -1800,7 +1800,7 @@
   },
   "/reference/config/http/": {
     "feature": "directive:http",
-    "hash": "5af23e5afa200fa9",
+    "hash": "9b75a834755d73e5",
     "questions": [
       "How do I set security headers on every response?",
       "Allow cross-origin requests from another website",
@@ -1811,7 +1811,7 @@
   },
   "/reference/config/image/": {
     "feature": "directive:image.max_pixels",
-    "hash": "03ea725a9b87155c",
+    "hash": "3faffb30ed2ae2c5",
     "questions": [
       "How do I stop huge images from crashing the server?",
       "Protect against decompression bomb image uploads",
@@ -1843,7 +1843,7 @@
   },
   "/reference/config/limits/": {
     "feature": "tools:config/limits-and-limits-hard",
-    "hash": "84afdd6190533853",
+    "hash": "d8cc8c1b7503cf1f",
     "questions": [
       "How do I limit how much memory a request can use?",
       "Stop a slow request after a few seconds",
@@ -1855,7 +1855,7 @@
   },
   "/reference/config/log/": {
     "feature": "directive:log",
-    "hash": "5d03f0df301f7c11",
+    "hash": "a20d184e30252bb1",
     "questions": [
       "How do I write log records as JSON or plain text?",
       "Turn on debug logging for one request",
@@ -1901,7 +1901,7 @@
   },
   "/reference/config/opcache/": {
     "feature": "directive:opcache",
-    "hash": "820acb781039b207",
+    "hash": "acc741445d0f2ac3",
     "questions": [
       "Why does my code change not show up without a restart?",
       "How often does the server check for changed source files?",
@@ -1913,7 +1913,7 @@
   },
   "/reference/config/queue/": {
     "feature": "directive:queue.connection",
-    "hash": "b26ad35431e0a805",
+    "hash": "927c15f6151d2ae0",
     "questions": [
       "How do I run background jobs?",
       "Which database stores my queued jobs?",
@@ -1961,7 +1961,7 @@
   },
   "/reference/config/secrets-from-files/": {
     "feature": "tools:config/secrets-from-files",
-    "hash": "ebe967ac382acfbc",
+    "hash": "43040187db5411ba",
     "questions": [
       "How do I keep the database password out of the config file?",
       "Read a password from a Docker or Kubernetes secret",
@@ -1973,7 +1973,7 @@
   },
   "/reference/config/server/": {
     "feature": "tools:server/the-server-block",
-    "hash": "437d850a5be9f8bd",
+    "hash": "3cff7ee9ec6b4924",
     "questions": [
       "Change the port the web server listens on",
       "Listen on a Unix socket behind nginx",
@@ -1985,7 +1985,7 @@
   },
   "/reference/config/session/": {
     "feature": "directive:session",
-    "hash": "df5db4ddb0314b86",
+    "hash": "710304d87e1f1078",
     "questions": [
       "Where are user sessions stored?",
       "Keep users logged in across several servers",
@@ -1997,7 +1997,7 @@
   },
   "/reference/config/the-blocks-the-binary-accepts/": {
     "feature": "tools:config/the-blocks-the-binary-accepts",
-    "hash": "2efff93637433a7c",
+    "hash": "23ddb1b213260c42",
     "questions": [
       "Which sections can I write in the configuration file?",
       "Which keys does a mail server section accept?",
@@ -2041,7 +2041,7 @@
   },
   "/reference/config/trust/": {
     "feature": "tools:config/trust",
-    "hash": "d27577ca66520da2",
+    "hash": "007d400fe2eb9552",
     "questions": [
       "Why does the server not start after I changed file permissions?",
       "Which file permissions should the config folder have?",
@@ -2138,7 +2138,7 @@
   },
   "/reference/core/arr/column/": {
     "feature": "Core\\Arr::column",
-    "hash": "2dc01438e91e7647",
+    "hash": "563dce56ff32e7c1",
     "questions": [
       "How do I get one field from every row in an array?",
       "Extract a single column from a list of records",
@@ -2566,7 +2566,7 @@
   },
   "/reference/core/arr/shapeas/": {
     "feature": "Core\\Arr::shapeAs",
-    "hash": "89097c01654fe7d7",
+    "hash": "20e95ef9d942a38b",
     "questions": [
       "How do I convert an array into a typed object or shape?",
       "Read form data into a class with typed fields",
@@ -2792,7 +2792,7 @@
   },
   "/reference/core/attributes/all/": {
     "feature": "Core\\Attributes::all",
-    "hash": "166e0752b05cb03c",
+    "hash": "8ac0519d9d4397c7",
     "questions": [
       "How do I get every attribute of one kind on a class?",
       "Read several attributes of the same declaration from one method",
@@ -2803,7 +2803,7 @@
   },
   "/reference/core/attributes/get/": {
     "feature": "Core\\Attributes::get",
-    "hash": "d218a429c215eaa2",
+    "hash": "1a7ce4166074cd7c",
     "questions": [
       "How do I read one attribute from a parameter?",
       "Get a single annotation value, or null if it is missing",
@@ -3263,7 +3263,7 @@
   },
   "/reference/core/cache/memory/": {
     "feature": "Core\\Cache::memory",
-    "hash": "640aefdf15bf070a",
+    "hash": "befd2826472e0e38",
     "questions": [
       "How do I cache data for the whole server?",
       "In-memory cache that every request on this server sees",
@@ -3275,7 +3275,7 @@
   },
   "/reference/core/cache/shared/": {
     "feature": "Core\\Cache::shared",
-    "hash": "f05ef7bde8282a9b",
+    "hash": "29d7a45c4892dff6",
     "questions": [
       "How do I use a cache on the network?",
       "Share a cache between several server machines",
@@ -3336,7 +3336,7 @@
   },
   "/reference/core/cache-store/getsecret/": {
     "feature": "Core\\Cache\\Store::getSecret",
-    "hash": "754203b105047b9b",
+    "hash": "2be7c524a24e0e98",
     "questions": [
       "How do I read an encrypted secret from the cache?",
       "Cache an access token and fetch it when missing",
@@ -3346,7 +3346,7 @@
   },
   "/reference/core/cache-store/put/": {
     "feature": "Core\\Cache\\Store::put",
-    "hash": "669cf31e06eee35a",
+    "hash": "1b6d91cf832e109f",
     "questions": [
       "How do I store a value in the cache?",
       "Cache a value with an expiry time",
@@ -3583,7 +3583,7 @@
   },
   "/reference/core/cli/write/": {
     "feature": "Core\\Cli::write",
-    "hash": "122145403d62b614",
+    "hash": "8d878e4350c45682",
     "questions": [
       "How do I print to standard error?",
       "Write text without a newline",
@@ -3740,7 +3740,7 @@
   },
   "/reference/core/command/completions/": {
     "feature": "Core\\Command::completions",
-    "hash": "5c7a13b205eea419",
+    "hash": "08878c8b3e5761ca",
     "questions": [
       "How do I add tab completion for my CLI?",
       "Generate a bash or zsh completion script",
@@ -3751,7 +3751,7 @@
   },
   "/reference/core/command/help/": {
     "feature": "Core\\Command::help",
-    "hash": "45a8f731ce46742f",
+    "hash": "2f19cf2c55a9ad54",
     "questions": [
       "How do I print a usage page for my CLI?",
       "Generate help text for a command automatically",
@@ -3762,7 +3762,7 @@
   },
   "/reference/core/command/run/": {
     "feature": "Core\\Command::run",
-    "hash": "2d9b84dac89bb941",
+    "hash": "9cace3d9c3a7744c",
     "questions": [
       "How do I run the command the user typed?",
       "Dispatch command-line arguments to a handler method",
@@ -3849,7 +3849,7 @@
   },
   "/reference/core/compress-compressor/finish/": {
     "feature": "Core\\Compress\\Compressor::finish",
-    "hash": "c969c7c53e2bed36",
+    "hash": "5e58c95231b632cb",
     "questions": [
       "How do I get the result of a streaming compression?",
       "Finish a compression stream and get the bytes",
@@ -3902,7 +3902,7 @@
   },
   "/reference/core/config/all/": {
     "feature": "Core\\Config::all",
-    "hash": "f39ded20cb16f341",
+    "hash": "7d20f9fb448ab388",
     "questions": [
       "How do I list every configuration setting in force?",
       "Get all settings as one array",
@@ -3913,7 +3913,7 @@
   },
   "/reference/core/config/get/": {
     "feature": "Core\\Config::get",
-    "hash": "7f7d94988c8e50ba",
+    "hash": "98a6f6671a1cf88f",
     "questions": [
       "How do I read one configuration setting by name?",
       "Get the current memory limit value",
@@ -3925,7 +3925,7 @@
   },
   "/reference/core/config/restore/": {
     "feature": "Core\\Config::restore",
-    "hash": "22aba3d266228a80",
+    "hash": "f92949f9ef89f981",
     "questions": [
       "How do I undo a setting change I made?",
       "Reset a setting back to the config file value",
@@ -3948,13 +3948,13 @@
   },
   "/reference/core/config/set/": {
     "feature": "Core\\Config::set",
-    "hash": "7d3ea8c444db20fe",
+    "hash": "315572111b7920cb",
     "questions": [
       "How do I change a configuration setting at runtime?",
       "Raise the memory limit for one request",
       "Increase the time limit for a slow job",
       "Why did changing a setting return false?",
-      "Can a command-line script raise its own memory limit?",
+      "How far can a request raise its own memory limit?",
       "Can a package change my application's settings?"
     ]
   },
@@ -3982,7 +3982,7 @@
   },
   "/reference/core/crypto/agree/": {
     "feature": "Core\\Crypto::agree",
-    "hash": "5d81e4771dfe2338",
+    "hash": "b517f0f049830520",
     "questions": [
       "How do I create a shared secret with another server?",
       "Key exchange using my key pair and their public key",
@@ -3993,7 +3993,7 @@
   },
   "/reference/core/crypto/derivekey/": {
     "feature": "Core\\Crypto::deriveKey",
-    "hash": "8efc46fe244757f0",
+    "hash": "fd6bc8c4440455b9",
     "questions": [
       "How do I turn a password into an encryption key?",
       "Derive a key from a user password with a salt",
@@ -4026,7 +4026,7 @@
   },
   "/reference/core/crypto/generatekeypair/": {
     "feature": "Core\\Crypto::generateKeyPair",
-    "hash": "16582ee08664571b",
+    "hash": "852cd681db3fd961",
     "questions": [
       "How do I generate a public and private key pair?",
       "Create a new Ed25519 signing key",
@@ -4059,7 +4059,7 @@
   },
   "/reference/core/crypto/sign/": {
     "feature": "Core\\Crypto::sign",
-    "hash": "c401f016a301ba4c",
+    "hash": "80d1c0d98b16e61b",
     "questions": [
       "How do I digitally sign a message?",
       "Create a signature with my private key",
@@ -4070,7 +4070,7 @@
   },
   "/reference/core/crypto/verify/": {
     "feature": "Core\\Crypto::verify",
-    "hash": "433e23d9d8da6217",
+    "hash": "2df2131b085b4616",
     "questions": [
       "How do I check a digital signature?",
       "Verify a signed message with a public key",
@@ -4091,7 +4091,7 @@
   },
   "/reference/core/crypto-keypair/publickey/": {
     "feature": "Core\\Crypto\\KeyPair::publicKey",
-    "hash": "d0d79aa3f13c75b6",
+    "hash": "749213a94226ffef",
     "questions": [
       "How do I get the public key from a private key?",
       "Extract the public half of a key pair",
@@ -4101,7 +4101,7 @@
   },
   "/reference/core/crypto-keypair/read/": {
     "feature": "Core\\Crypto\\KeyPair::read",
-    "hash": "b6c2187911d8ff1c",
+    "hash": "3003904245aa7695",
     "questions": [
       "How do I load a private key from a PEM file?",
       "Read a PKCS#8 private key",
@@ -4113,7 +4113,7 @@
   },
   "/reference/core/crypto-keypair/write/": {
     "feature": "Core\\Crypto\\KeyPair::write",
-    "hash": "b6ea451212626d96",
+    "hash": "d25fade37666f444",
     "questions": [
       "How do I save a private key to a file?",
       "Export a private key as bytes",
@@ -4154,7 +4154,7 @@
   },
   "/reference/core/crypto-publickey/write/": {
     "feature": "Core\\Crypto\\PublicKey::write",
-    "hash": "ff8a7780cd96f9dc",
+    "hash": "f659f12fd18ad601",
     "questions": [
       "How do I export a public key as JSON Web Key?",
       "Send my public key to a browser",
@@ -4187,7 +4187,7 @@
   },
   "/reference/core/csrf/token/": {
     "feature": "Core\\Csrf::token",
-    "hash": "4b15150cf2502ca7",
+    "hash": "3b25735f20885b5e",
     "questions": [
       "Get the CSRF token for the current visitor session",
       "Which form field name should the CSRF token use?",
@@ -4199,7 +4199,7 @@
   },
   "/reference/core/csrf/verify/": {
     "feature": "Core\\Csrf::verify",
-    "hash": "90bd62716755295c",
+    "hash": "6d4e2f72e9186232",
     "questions": [
       "How do I check a CSRF token from a form?",
       "Validate the anti-forgery token on submit",
@@ -4232,7 +4232,7 @@
   },
   "/reference/core/csv/parse/": {
     "feature": "Core\\Csv::parse",
-    "hash": "bfcdd5b59465b8bf",
+    "hash": "d7aafd2044331734",
     "questions": [
       "How do I parse a CSV string into an array?",
       "Read rows from CSV text",
@@ -4243,7 +4243,7 @@
   },
   "/reference/core/csv/rows/": {
     "feature": "Core\\Csv::rows",
-    "hash": "af4a401f8df93131",
+    "hash": "153dbd9991dd44f8",
     "questions": [
       "How do I read a large CSV file line by line?",
       "Loop over CSV records without loading the whole file",
@@ -4276,7 +4276,7 @@
   },
   "/reference/core/db/connect/": {
     "feature": "Core\\Db::connect",
-    "hash": "25218870cb36892e",
+    "hash": "1fad2b4d718a6f38",
     "questions": [
       "How do I connect to the database named in my config?",
       "Open a database connection without a password in code",
@@ -4298,7 +4298,7 @@
   },
   "/reference/core/db/open/": {
     "feature": "Core\\Db::open",
-    "hash": "d362e8cab509c6e0",
+    "hash": "ea17e27d2d9788dd",
     "questions": [
       "How do I connect to a database with host and password?",
       "Open a SQLite database file",
@@ -4439,7 +4439,7 @@
   },
   "/reference/core/db-connection/query/": {
     "feature": "Core\\Db\\Connection::query",
-    "hash": "f7ec7f6f94bbbdd0",
+    "hash": "47a56da4ff88ab0d",
     "questions": [
       "How do I run a select query and get the rows?",
       "Read rows from a database table",
@@ -4924,7 +4924,7 @@
   },
   "/reference/core/db-transaction/query/": {
     "feature": "Core\\Db\\Transaction::query",
-    "hash": "abe0bcc1d5aceaae",
+    "hash": "f24415de371453f2",
     "questions": [
       "How do I select rows inside a transaction?",
       "Read the rows I just wrote before the transaction ends",
@@ -4967,7 +4967,7 @@
   },
   "/reference/core/db-transaction/rollback/": {
     "feature": "Core\\Db\\Transaction::rollBack",
-    "hash": "6e13f6ca82d7b635",
+    "hash": "81c354219581b44f",
     "questions": [
       "How do I cancel a transaction and give a reason?",
       "Undo all database changes when a check fails",
@@ -5440,7 +5440,7 @@
   },
   "/reference/core/fatal/onlimit/": {
     "feature": "Core\\Fatal::onLimit",
-    "hash": "aa065b6925c84bcc",
+    "hash": "d41a3903dfdd0305",
     "questions": [
       "Run code when a request runs out of memory",
       "How do I log when the time limit is reached?",
@@ -5473,7 +5473,7 @@
   },
   "/reference/core/filetransfer/open/": {
     "feature": "Core\\FileTransfer::open",
-    "hash": "cd8956c859256b01",
+    "hash": "932670222fc96173",
     "questions": [
       "How do I open an SFTP connection by its block name?",
       "Why does FileTransfer::open throw a RuntimeError?",
@@ -5494,7 +5494,7 @@
   },
   "/reference/core/filetransfer-connection/": {
     "feature": "Core\\FileTransfer\\Connection",
-    "hash": "742c49f51b95dbe4",
+    "hash": "5dcce89ab241e785",
     "questions": [
       "What can I do with an open SFTP connection?",
       "List, upload and delete files on a remote server",
@@ -5505,7 +5505,7 @@
   },
   "/reference/core/filetransfer-connection/append/": {
     "feature": "Core\\FileTransfer\\Connection::append",
-    "hash": "eeadad253174a21e",
+    "hash": "7eecfd21e6ed6f8f",
     "questions": [
       "Add data to the end of a file on a remote server",
       "Resume an upload that stopped halfway",
@@ -5525,7 +5525,7 @@
   },
   "/reference/core/filetransfer-connection/exists/": {
     "feature": "Core\\FileTransfer\\Connection::exists",
-    "hash": "0864d0bde0bc26df",
+    "hash": "4aeec523c94a3f90",
     "questions": [
       "Check if a file exists on an SFTP server",
       "Does exists return true for a broken symbolic link?",
@@ -5535,7 +5535,7 @@
   },
   "/reference/core/filetransfer-connection/list/": {
     "feature": "Core\\FileTransfer\\Connection::list",
-    "hash": "a2b7d3ca0fbe247f",
+    "hash": "3c65632fa4828bb6",
     "questions": [
       "List the files in a folder on an SFTP server",
       "Why are the files from list not sorted?",
@@ -5556,7 +5556,7 @@
   },
   "/reference/core/filetransfer-connection/metadata/": {
     "feature": "Core\\FileTransfer\\Connection::metadata",
-    "hash": "6b9e0dd19194b0e1",
+    "hash": "4d4b5fa68697623f",
     "questions": [
       "Get the size of a remote file before downloading it",
       "Read the modified time of a file on an FTP server",
@@ -5577,7 +5577,7 @@
   },
   "/reference/core/filetransfer-connection/readbytes/": {
     "feature": "Core\\FileTransfer\\Connection::readBytes",
-    "hash": "a077829ce041931f",
+    "hash": "cc7a665e15a4b0a7",
     "questions": [
       "Download a whole file from an SFTP server into memory",
       "Read a small remote file as text",
@@ -5588,7 +5588,7 @@
   },
   "/reference/core/filetransfer-connection/readstream/": {
     "feature": "Core\\FileTransfer\\Connection::readStream",
-    "hash": "97fa03b170ec0a41",
+    "hash": "fa813b55c582548b",
     "questions": [
       "Download a large file from a server without loading it into memory",
       "Resume a download that stopped from a byte offset",
@@ -5599,7 +5599,7 @@
   },
   "/reference/core/filetransfer-connection/remove/": {
     "feature": "Core\\FileTransfer\\Connection::remove",
-    "hash": "7c940af38c9796cf",
+    "hash": "b73d53b641e7664d",
     "questions": [
       "Delete a file on an FTP server",
       "How do I delete a remote file over SFTP?",
@@ -5619,7 +5619,7 @@
   },
   "/reference/core/filetransfer-connection/setmodifiedat/": {
     "feature": "Core\\FileTransfer\\Connection::setModifiedAt",
-    "hash": "85441bfa5aa5a434",
+    "hash": "4c15f8ef4428927d",
     "questions": [
       "Set the modified time of an uploaded file",
       "Keep the original file date when uploading over SFTP",
@@ -5629,7 +5629,7 @@
   },
   "/reference/core/filetransfer-connection/setpermissions/": {
     "feature": "Core\\FileTransfer\\Connection::setPermissions",
-    "hash": "43fd8b4abae3633a",
+    "hash": "25d25b7da8b9c510",
     "questions": [
       "Change the permissions of a file on an SFTP server",
       "Change file permissions on an FTP server",
@@ -5640,7 +5640,7 @@
   },
   "/reference/core/filetransfer-connection/walk/": {
     "feature": "Core\\FileTransfer\\Connection::walk",
-    "hash": "5b6b32d072383bbf",
+    "hash": "50db24c916c2a08e",
     "questions": [
       "Go through every file in all subfolders on a remote server",
       "Recursively list a directory over SFTP",
@@ -5651,7 +5651,7 @@
   },
   "/reference/core/filetransfer-connection/write/": {
     "feature": "Core\\FileTransfer\\Connection::write",
-    "hash": "d6b672c9ee8526d1",
+    "hash": "0836be954c355a5b",
     "questions": [
       "Upload a file to an SFTP server",
       "How do I make sure a partner never reads half an uploaded file?",
@@ -5900,7 +5900,7 @@
   },
   "/reference/core/heap/peek/": {
     "feature": "Core\\Heap::peek",
-    "hash": "09bf255b351058ba",
+    "hash": "49a901446525bac5",
     "questions": [
       "Look at the next item without removing it",
       "How do I see the smallest value in a heap?",
@@ -5910,7 +5910,7 @@
   },
   "/reference/core/heap/pop/": {
     "feature": "Core\\Heap::pop",
-    "hash": "0c14f5792518d65b",
+    "hash": "1615e6751653a305",
     "questions": [
       "Remove and return the smallest item from a queue",
       "How do I take the most urgent task from a priority queue?",
@@ -5941,7 +5941,7 @@
   },
   "/reference/core/html/attributes/": {
     "feature": "Core\\Html::attributes",
-    "hash": "1c4c19c8c62ddce1",
+    "hash": "e769e1a2566d1326",
     "questions": [
       "Write HTML attributes from an array",
       "Add a CSS class to a tag only when a condition is true",
@@ -5986,7 +5986,7 @@
   },
   "/reference/core/html/later/": {
     "feature": "Core\\Html::later",
-    "hash": "770e8ac38c63c528",
+    "hash": "c1c70b18b39e24f1",
     "questions": [
       "Load slow parts of a page at the same time",
       "How do I render page sections in parallel?",
@@ -6064,7 +6064,7 @@
   },
   "/reference/core/http/allowurl/": {
     "feature": "Core\\Http::allowUrl",
-    "hash": "d2647cf0cff30605",
+    "hash": "10e9bfee297b8dc2",
     "questions": [
       "Send a request to a URL the user gave",
       "How do I protect against server-side request forgery?",
@@ -6107,7 +6107,7 @@
   },
   "/reference/core/http-client/delete/": {
     "feature": "Core\\Http\\Client::delete",
-    "hash": "6ab545f559fc7d23",
+    "hash": "78fde4ddfe945ff1",
     "questions": [
       "How do I send a DELETE request?",
       "Remove a record through a REST API",
@@ -6117,19 +6117,19 @@
   },
   "/reference/core/http-client/get/": {
     "feature": "Core\\Http\\Client::get",
-    "hash": "b92c081821994e47",
+    "hash": "02849fefa99c391c",
     "questions": [
       "How do I fetch a URL?",
       "Download data from an API",
       "Send a GET request with headers",
       "Read the body of a web page as a string",
       "Set a timeout for an HTTP request",
-      "Use a cached value when an API cannot be reached"
+      "Send a GET request again when the other server is busy"
     ]
   },
   "/reference/core/http-client/head/": {
     "feature": "Core\\Http\\Client::head",
-    "hash": "8401a58ae931230c",
+    "hash": "5a9a59959d149eba",
     "questions": [
       "Check if a URL exists without downloading it",
       "How do I get the size of a remote file?",
@@ -6140,7 +6140,7 @@
   },
   "/reference/core/http-client/opensocket/": {
     "feature": "Core\\Http\\Client::openSocket",
-    "hash": "1091423c3b3e916c",
+    "hash": "972a5deeee8d3512",
     "questions": [
       "How do I connect to a WebSocket server?",
       "Receive live messages from another server",
@@ -6151,7 +6151,7 @@
   },
   "/reference/core/http-client/openstream/": {
     "feature": "Core\\Http\\Client::openStream",
-    "hash": "8db5863661ec28f9",
+    "hash": "18c501bf56f2991b",
     "questions": [
       "Read a large response while it is still downloading",
       "How do I receive server-sent events?",
@@ -6162,7 +6162,7 @@
   },
   "/reference/core/http-client/patch/": {
     "feature": "Core\\Http\\Client::patch",
-    "hash": "2a8ecab3e16f04a5",
+    "hash": "7eae67347231c34f",
     "questions": [
       "How do I update only some fields of a record?",
       "Send a PATCH request with JSON",
@@ -6172,7 +6172,7 @@
   },
   "/reference/core/http-client/post/": {
     "feature": "Core\\Http\\Client::post",
-    "hash": "38315942c86fde4e",
+    "hash": "e9608ae21bbe433d",
     "questions": [
       "How do I send JSON to an API?",
       "Submit form data to another server",
@@ -6184,7 +6184,7 @@
   },
   "/reference/core/http-client/put/": {
     "feature": "Core\\Http\\Client::put",
-    "hash": "f5e409e830296785",
+    "hash": "cedf05e7628cd8d7",
     "questions": [
       "How do I replace a whole record with an API call?",
       "Send a PUT request",
@@ -6194,7 +6194,7 @@
   },
   "/reference/core/http-client/request/": {
     "feature": "Core\\Http\\Client::request",
-    "hash": "f21071c78844442a",
+    "hash": "fae2774b5f7a5421",
     "questions": [
       "Send a request with a method chosen at runtime",
       "How do I send an OPTIONS request?",
@@ -6302,7 +6302,7 @@
   },
   "/reference/core/http-part/bytes/": {
     "feature": "Core\\Http\\Part::bytes",
-    "hash": "192607378832b297",
+    "hash": "850be23d9be77ca4",
     "questions": [
       "How do I upload data I already have in memory?",
       "Send a string as a file in a form upload",
@@ -6313,7 +6313,7 @@
   },
   "/reference/core/http-part/file/": {
     "feature": "Core\\Http\\Part::file",
-    "hash": "e69622b330222661",
+    "hash": "2d82457eb67071e6",
     "questions": [
       "How do I upload a file from disk?",
       "Send a large file as the request body",
@@ -6391,7 +6391,7 @@
   },
   "/reference/core/http-response/status/": {
     "feature": "Core\\Http\\Response::status",
-    "hash": "6533525927a768f2",
+    "hash": "a90914bd93776947",
     "questions": [
       "How do I get the HTTP status code of a reply?",
       "Check if a request returned 404",
@@ -6446,7 +6446,7 @@
   },
   "/reference/core/http-socket/protocol/": {
     "feature": "Core\\Http\\Socket::protocol",
-    "hash": "0739a7068214cb56",
+    "hash": "a24b10f3d858efdd",
     "questions": [
       "Which WebSocket subprotocol did the server choose?",
       "How do I agree on a message format with a WebSocket server?",
@@ -6688,7 +6688,7 @@
   },
   "/reference/core/imap/open/": {
     "feature": "Core\\Imap::open",
-    "hash": "caf021e5c8882f15",
+    "hash": "34092fcad747e4a5",
     "questions": [
       "How do I open a mailbox and sign in over IMAP?",
       "Configure an imap block with host, user and password in nvs.toml",
@@ -6732,7 +6732,7 @@
   },
   "/reference/core/imap-folder/flag/": {
     "feature": "Core\\Imap\\Folder::flag",
-    "hash": "32ff3ca1fad0fe5c",
+    "hash": "4abe17ad1c300e06",
     "questions": [
       "How do I add a flag or a star to an email?",
       "Set a custom keyword such as $Paid on a message",
@@ -6765,7 +6765,7 @@
   },
   "/reference/core/imap-folder/move/": {
     "feature": "Core\\Imap\\Folder::move",
-    "hash": "963055441f5f0346",
+    "hash": "09851d9b4ebfd507",
     "questions": [
       "How do I move an email to another folder?",
       "Archive a message from the inbox over IMAP",
@@ -6776,7 +6776,7 @@
   },
   "/reference/core/imap-folder/search/": {
     "feature": "Core\\Imap\\Folder::search",
-    "hash": "b5026313c64de7ee",
+    "hash": "1ec87790846145ce",
     "questions": [
       "How do I find unread emails in a folder?",
       "Search a mailbox for messages from one sender",
@@ -6798,7 +6798,7 @@
   },
   "/reference/core/imap-folder/unflag/": {
     "feature": "Core\\Imap\\Folder::unflag",
-    "hash": "684591cf998976a6",
+    "hash": "074d2b8ef3295080",
     "questions": [
       "How do I remove a flag from an email?",
       "Remove the star from a message over IMAP",
@@ -6820,7 +6820,7 @@
   },
   "/reference/core/imap-mailbox/folder/": {
     "feature": "Core\\Imap\\Mailbox::folder",
-    "hash": "831473891ede5ab4",
+    "hash": "37736623b70ec834",
     "questions": [
       "How do I open the INBOX folder?",
       "Open a mail folder by its name",
@@ -7019,7 +7019,7 @@
   },
   "/reference/core/io/open/": {
     "feature": "Core\\IO::open",
-    "hash": "787179f53ce7056f",
+    "hash": "4ae717b3613961ae",
     "questions": [
       "How do I open a file for reading and writing?",
       "Get a file handle to read part of a file",
@@ -7129,7 +7129,7 @@
   },
   "/reference/core/io/within/": {
     "feature": "Core\\IO::within",
-    "hash": "59e6e888d668ca8c",
+    "hash": "596596ff56131f6a",
     "questions": [
       "How do I stop path traversal attacks?",
       "Make sure a user file name stays inside a folder",
@@ -7276,7 +7276,7 @@
   },
   "/reference/core/io-file/read/": {
     "feature": "Core\\IO\\File::read",
-    "hash": "39bcefdb6a24ee05",
+    "hash": "cc8d978496d46e35",
     "questions": [
       "How do I read a fixed number of bytes from a file?",
       "Read a file in small parts",
@@ -7443,7 +7443,7 @@
   },
   "/reference/core/json/decode/": {
     "feature": "Core\\Json::decode",
-    "hash": "ba1510828a720c61",
+    "hash": "2a19add341e06695",
     "questions": [
       "How do I parse a JSON string into an array?",
       "Read the fields of a JSON object",
@@ -7455,7 +7455,7 @@
   },
   "/reference/core/json/decodeas/": {
     "feature": "Core\\Json::decodeAs",
-    "hash": "911600bab9b1d4cc",
+    "hash": "cea030fa77a537f8",
     "questions": [
       "How do I read JSON straight into my own class?",
       "Fill an object from a JSON document",
@@ -7467,7 +7467,7 @@
   },
   "/reference/core/json/decodeeach/": {
     "feature": "Core\\Json::decodeEach",
-    "hash": "ae0e7e28d81a42e1",
+    "hash": "879f169803d317b1",
     "questions": [
       "How do I read a JSON file larger than memory?",
       "Read one element of a JSON array at a time",
@@ -7479,7 +7479,7 @@
   },
   "/reference/core/json/encode/": {
     "feature": "Core\\Json::encode",
-    "hash": "419a95cdcb9f00df",
+    "hash": "ee7db6e7c8a5145f",
     "questions": [
       "How do I convert an array to a JSON string?",
       "Write an object with dates and UUIDs as JSON text",
@@ -7491,7 +7491,7 @@
   },
   "/reference/core/json/encodeeach/": {
     "feature": "Core\\Json::encodeEach",
-    "hash": "b7073999a2ab60f8",
+    "hash": "7fd322dd6be19363",
     "questions": [
       "How do I write a very long list as JSON?",
       "Export database rows to a JSON file without much memory",
@@ -7503,7 +7503,7 @@
   },
   "/reference/core/json/isvalid/": {
     "feature": "Core\\Json::isValid",
-    "hash": "938ca352e6fada9b",
+    "hash": "df2ba3bce1d072ef",
     "questions": [
       "How do I check if a string is valid JSON?",
       "Test JSON text without catching an error",
@@ -7587,7 +7587,7 @@
   },
   "/reference/core/jwe-key/password/": {
     "feature": "Core\\Jwe\\Key::password",
-    "hash": "7e49465bb25852df",
+    "hash": "5ab69fcc3ec4ff53",
     "questions": [
       "How do I encrypt a token with a password?",
       "Protect an exported file with a password",
@@ -7597,7 +7597,7 @@
   },
   "/reference/core/jwe-key/recipient/": {
     "feature": "Core\\Jwe\\Key::recipient",
-    "hash": "5b87e0e563be966d",
+    "hash": "15fcfefd6e65cd7e",
     "questions": [
       "How do I encrypt a message for somebody else's public key?",
       "Send data only a partner service can decrypt",
@@ -7649,7 +7649,7 @@
   },
   "/reference/core/jwt/verify/": {
     "feature": "Core\\Jwt::verify",
-    "hash": "2943d97bfee95972",
+    "hash": "d4621e840e215096",
     "questions": [
       "How do I check a JWT my program created?",
       "Validate a token and read its claims",
@@ -7660,7 +7660,7 @@
   },
   "/reference/core/jwt/verifyissued/": {
     "feature": "Core\\Jwt::verifyIssued",
-    "hash": "4d95a1f1f88e154e",
+    "hash": "927afcb5c5fe43f5",
     "questions": [
       "How do I check a token from a login provider?",
       "Validate an access token from another service",
@@ -7681,7 +7681,7 @@
   },
   "/reference/core/jwt-keyset/read/": {
     "feature": "Core\\Jwt\\KeySet::read",
-    "hash": "35c01178c0320e35",
+    "hash": "b6a5586c67daa62f",
     "questions": [
       "How do I load a JWKS document?",
       "Read the published keys of a login provider",
@@ -7703,7 +7703,7 @@
   },
   "/reference/core/ldap/connect/": {
     "feature": "Core\\Ldap::connect",
-    "hash": "8c8554f9f9e30ffa",
+    "hash": "7cb73e0cbdf36674",
     "questions": [
       "How do I open the LDAP server from the configuration?",
       "Connect to a directory without a password in the code",
@@ -8848,7 +8848,7 @@
   },
   "/reference/core/log/write/": {
     "feature": "Core\\Log::write",
-    "hash": "31d1d538d4609a36",
+    "hash": "e3e171e590e41023",
     "questions": [
       "How do I write a log message with extra fields?",
       "Log an error with an order number",
@@ -8882,7 +8882,7 @@
   },
   "/reference/core/mail/send/": {
     "feature": "Core\\Mail::send",
-    "hash": "77e45ae3fa39cc57",
+    "hash": "398c2ca49ff388fc",
     "questions": [
       "How do I send an email with an HTML body?",
       "Send one message to several recipients",
@@ -9025,7 +9025,7 @@
   },
   "/reference/core/mail-attachment/src/": {
     "feature": "Core\\Mail\\Attachment::src",
-    "hash": "a30dbf5cb03c8fb8",
+    "hash": "1c2b514ee9b4b74c",
     "questions": [
       "What URL do I put in img src for an embedded email image?",
       "What is a cid: URL in an email?",
@@ -9470,7 +9470,7 @@
   },
   "/reference/core/markdown/tohtmleach/": {
     "feature": "Core\\Markdown::toHtmlEach",
-    "hash": "d71130d0a1cd41ce",
+    "hash": "e1c0516cc844cac2",
     "questions": [
       "Convert a very large Markdown file to HTML",
       "Render a Markdown file bigger than memory",
@@ -9977,7 +9977,7 @@
   },
   "/reference/core/metrics/increment/": {
     "feature": "Core\\Metrics::increment",
-    "hash": "0e057e32bd89eda9",
+    "hash": "35f92ea13dcaffa0",
     "questions": [
       "How do I count events for monitoring?",
       "Count failed logins",
@@ -9988,7 +9988,7 @@
   },
   "/reference/core/metrics/observe/": {
     "feature": "Core\\Metrics::observe",
-    "hash": "6739d49cc6059157",
+    "hash": "42e90d35345ef1ef",
     "questions": [
       "How do I measure how long requests take?",
       "Record durations in a histogram",
@@ -9998,7 +9998,7 @@
   },
   "/reference/core/metrics/setgauge/": {
     "feature": "Core\\Metrics::setGauge",
-    "hash": "0d424ede35de2e73",
+    "hash": "945fe20f4ce76213",
     "questions": [
       "How do I report a value that goes up and down?",
       "Track how many jobs are waiting",
@@ -11064,7 +11064,7 @@
   },
   "/reference/core/novis-pdf-document/render/": {
     "feature": "Novis\\Pdf\\Document::render",
-    "hash": "956c551f0cdb75c6",
+    "hash": "d0cbe463aa4e08b3",
     "questions": [
       "How do I get the PDF bytes to send in a response?",
       "Count the pages of a generated PDF",
@@ -11283,7 +11283,7 @@
   },
   "/reference/core/novis-pdf-reader/attachments/": {
     "feature": "Novis\\Pdf\\Reader::attachments",
-    "hash": "1a2291c501ab4107",
+    "hash": "66c845a8e22d3e5b",
     "questions": [
       "List the files attached to a PDF",
       "Get embedded files from a PDF",
@@ -12446,7 +12446,7 @@
   },
   "/reference/core/passkey/credentialid/": {
     "feature": "Core\\Passkey::credentialId",
-    "hash": "abe5596e243d3c3f",
+    "hash": "f44c48563ee4df19",
     "questions": [
       "How do I find which account a passkey belongs to?",
       "Read the credential id from a WebAuthn sign-in response",
@@ -12456,7 +12456,7 @@
   },
   "/reference/core/passkey/registeroptions/": {
     "feature": "Core\\Passkey::registerOptions",
-    "hash": "da656c744c0ffc0a",
+    "hash": "c268371de71bcd56",
     "questions": [
       "How do I create the options for navigator.credentials.create()?",
       "Start adding a passkey to a user account",
@@ -12466,7 +12466,7 @@
   },
   "/reference/core/passkey/signinoptions/": {
     "feature": "Core\\Passkey::signInOptions",
-    "hash": "1b8e76ddf21310f7",
+    "hash": "43063f646e694297",
     "questions": [
       "How do I create the options for navigator.credentials.get()?",
       "Start a passkey sign-in on the server",
@@ -12476,7 +12476,7 @@
   },
   "/reference/core/passkey/verifyregistration/": {
     "feature": "Core\\Passkey::verifyRegistration",
-    "hash": "9d1bf9dd8fde8229",
+    "hash": "6d6ac1356b5abef2",
     "questions": [
       "How do I check a new passkey the browser created?",
       "Verify a WebAuthn registration response on the server",
@@ -12486,7 +12486,7 @@
   },
   "/reference/core/passkey/verifysignin/": {
     "feature": "Core\\Passkey::verifySignIn",
-    "hash": "69fa464ec1b02662",
+    "hash": "b95129a513bf093c",
     "questions": [
       "How do I verify a passkey sign-in?",
       "Check a WebAuthn assertion signature against a saved key",
@@ -12516,7 +12516,7 @@
   },
   "/reference/core/passkey-credential/id/": {
     "feature": "Core\\Passkey\\Credential::id",
-    "hash": "5c4fe3a1bfa8f0b2",
+    "hash": "3f33eddfcd79f917",
     "questions": [
       "How do I get the credential id of a passkey?",
       "Find the saved passkey that matches a sign-in",
@@ -12526,7 +12526,7 @@
   },
   "/reference/core/passkey-credential/of/": {
     "feature": "Core\\Passkey\\Credential::of",
-    "hash": "fa41fee621136988",
+    "hash": "71ba4cc466f4a41d",
     "questions": [
       "How do I load a saved passkey from my database?",
       "Rebuild a WebAuthn credential from its id, key and counter",
@@ -12536,7 +12536,7 @@
   },
   "/reference/core/passkey-credential/publickey/": {
     "feature": "Core\\Passkey\\Credential::publicKey",
-    "hash": "d1e9d6f54424d0d2",
+    "hash": "411e24ac8dbab6b6",
     "questions": [
       "How do I get the public key of a passkey?",
       "Save a COSE public key from WebAuthn",
@@ -12546,7 +12546,7 @@
   },
   "/reference/core/passkey-credential/signcount/": {
     "feature": "Core\\Passkey\\Credential::signCount",
-    "hash": "89294fcd86fa8b5b",
+    "hash": "3bf9b4605ba11d8b",
     "questions": [
       "What is the passkey sign counter for?",
       "Detect a copied passkey with the signature counter",
@@ -12751,7 +12751,7 @@
   },
   "/reference/core/process/run/": {
     "feature": "Core\\Process::run",
-    "hash": "ce54e8611c47e5e5",
+    "hash": "f39b3402e486c660",
     "questions": [
       "How do I run another program and read its output?",
       "Run a command and wait until it finishes",
@@ -12763,7 +12763,7 @@
   },
   "/reference/core/process/spawn/": {
     "feature": "Core\\Process::spawn",
-    "hash": "44430e45e0114959",
+    "hash": "afb49e04ea55eeac",
     "questions": [
       "How do I start a program in the background and keep going?",
       "Read a program's output while it is still running",
@@ -12945,7 +12945,7 @@
   },
   "/reference/core/queue/cancel/": {
     "feature": "Core\\Queue::cancel",
-    "hash": "64df4aaf7c0a8c69",
+    "hash": "cdd686c880d26aa4",
     "questions": [
       "How do I cancel a background job before it runs?",
       "Stop a scheduled job that has not started",
@@ -12956,7 +12956,7 @@
   },
   "/reference/core/queue/delete/": {
     "feature": "Core\\Queue::delete",
-    "hash": "bf7d252d01b116d7",
+    "hash": "81f33e94a1c3407d",
     "questions": [
       "How do I remove one job row from the database?",
       "Delete the jobs of a user who deleted their account",
@@ -12967,19 +12967,19 @@
   },
   "/reference/core/queue/jobs/": {
     "feature": "Core\\Queue::jobs",
-    "hash": "28c9609fc8b25f91",
+    "hash": "f699ad2c67a8399c",
     "questions": [
       "How do I list the failed jobs of a queue?",
       "Show the waiting background jobs on an admin page",
       "Get every job of one queue that is in one state",
       "See why each dead job in a queue failed",
-      "Read a long list of queued jobs in batches",
+      "How many queued jobs can one call list?",
       "Why does listing the jobs of a queue throw an IOError?"
     ]
   },
   "/reference/core/queue/purge/": {
     "feature": "Core\\Queue::purge",
-    "hash": "60f47b457a9df7df",
+    "hash": "8e43f2192d587000",
     "questions": [
       "How do I clean up old finished jobs?",
       "Delete many jobs from a queue at once",
@@ -12990,7 +12990,7 @@
   },
   "/reference/core/queue/push/": {
     "feature": "Core\\Queue::push",
-    "hash": "91a40b17bca71277",
+    "hash": "ec820584ebf88a85",
     "questions": [
       "How do I add a job to a background queue?",
       "Send an email after the order is saved",
@@ -13002,7 +13002,7 @@
   },
   "/reference/core/queue/retry/": {
     "feature": "Core\\Queue::retry",
-    "hash": "c7e0520e3983e9dc",
+    "hash": "0c9626dd25637e75",
     "questions": [
       "How do I run a failed background job again?",
       "Move a dead job back to the queue",
@@ -13013,7 +13013,7 @@
   },
   "/reference/core/queue/stats/": {
     "feature": "Core\\Queue::stats",
-    "hash": "5c5186de4fc48812",
+    "hash": "12babc40ed078b9d",
     "questions": [
       "How many jobs are in my queue?",
       "Check the health of a background queue",
@@ -13023,7 +13023,7 @@
   },
   "/reference/core/queue/status/": {
     "feature": "Core\\Queue::status",
-    "hash": "8e0fcd6ff962fd2d",
+    "hash": "6f864f7f7e97f16a",
     "questions": [
       "How do I check if a background job has finished?",
       "Is my job still waiting or running?",
@@ -13160,7 +13160,7 @@
   },
   "/reference/core/queue-jobstatus/failedat/": {
     "feature": "Core\\Queue\\JobStatus::failedAt",
-    "hash": "a00fae65d769ad90",
+    "hash": "86369e86fa4a6b59",
     "questions": [
       "When did a job fail for the last time?",
       "Find the time a job moved to the dead-letter table",
@@ -13181,7 +13181,7 @@
   },
   "/reference/core/queue-jobstatus/lasterror/": {
     "feature": "Core\\Queue\\JobStatus::lastError",
-    "hash": "0e9d39cddd741d41",
+    "hash": "116406896c4d2d02",
     "questions": [
       "Why did my background job fail?",
       "Read the error a job threw in its last try",
@@ -13211,7 +13211,7 @@
   },
   "/reference/core/queue-jobstatus/state/": {
     "feature": "Core\\Queue\\JobStatus::state",
-    "hash": "0b58abdfd2adeb20",
+    "hash": "4c050e59d266f48a",
     "questions": [
       "Is a queued job pending, running, done or dead?",
       "Check if a job finished with one comparison",
@@ -13221,7 +13221,7 @@
   },
   "/reference/core/queue-stats/": {
     "feature": "Core\\Queue\\Stats",
-    "hash": "3dc5a49cd8950831",
+    "hash": "7bcd28a526f54bc8",
     "questions": [
       "What numbers does a queue report?",
       "List of counters in a queue stats object",
@@ -13262,7 +13262,7 @@
   },
   "/reference/core/queue-stats/deadlettered/": {
     "feature": "Core\\Queue\\Stats::deadLettered",
-    "hash": "4af72ead316c9996",
+    "hash": "e312a56a7d8acb31",
     "questions": [
       "How many jobs failed for good?",
       "Alert when background jobs fail",
@@ -13465,7 +13465,7 @@
   },
   "/reference/core/ratelimit/consume/": {
     "feature": "Core\\RateLimit::consume",
-    "hash": "5b76003b0c0325c2",
+    "hash": "274b81aafb3211f8",
     "questions": [
       "How do I limit login attempts to 5 per 15 minutes?",
       "Enforce an API quota across all servers",
@@ -13699,7 +13699,7 @@
   },
   "/reference/core/reflect-classinfo/constant/": {
     "feature": "Core\\Reflect\\ClassInfo::constant",
-    "hash": "2d107932ccfb63a0",
+    "hash": "08a6acff483b2499",
     "questions": [
       "How do I read a class constant by its name?",
       "Read an array constant or a class reference by name",
@@ -14123,7 +14123,7 @@
   },
   "/reference/core/regex/match/": {
     "feature": "Core\\Regex::match",
-    "hash": "8706721ea0be3b0d",
+    "hash": "4d44f65f2a811564",
     "questions": [
       "How do I find the first place a pattern appears in a string?",
       "Extract a value from text with a regular expression",
@@ -14134,7 +14134,7 @@
   },
   "/reference/core/regex/matchall/": {
     "feature": "Core\\Regex::matchAll",
-    "hash": "ed27a81c3a9fc445",
+    "hash": "f44705c747bf2c3a",
     "questions": [
       "How do I find every occurrence of a pattern in a text?",
       "Get a list of all regex results in a string",
@@ -14145,7 +14145,7 @@
   },
   "/reference/core/regex/matches/": {
     "feature": "Core\\Regex::matches",
-    "hash": "840362bf416e00eb",
+    "hash": "ef5491efe32fd114",
     "questions": [
       "How do I check if a string fits a pattern?",
       "Test whether text contains a regex pattern",
@@ -14167,7 +14167,7 @@
   },
   "/reference/core/regex/replace/": {
     "feature": "Core\\Regex::replace",
-    "hash": "d12d10ca49f975b3",
+    "hash": "aa51ae6ae7373e30",
     "questions": [
       "How do I replace text that fits a pattern?",
       "Search and replace with a regular expression",
@@ -14178,7 +14178,7 @@
   },
   "/reference/core/regex/replacewith/": {
     "feature": "Core\\Regex::replaceWith",
-    "hash": "e75c8f009628500e",
+    "hash": "bff772f593055e73",
     "questions": [
       "How do I replace each regex hit with the result of a function?",
       "Build a different replacement for every occurrence",
@@ -14189,7 +14189,7 @@
   },
   "/reference/core/regex/split/": {
     "feature": "Core\\Regex::split",
-    "hash": "4e323c12c25fce15",
+    "hash": "756986fa639faf81",
     "questions": [
       "How do I split a string by a regular expression?",
       "Break text into words at any whitespace",
@@ -14273,7 +14273,7 @@
   },
   "/reference/core/request/body/": {
     "feature": "Core\\Request::body",
-    "hash": "e3d216b65559c9f7",
+    "hash": "18d39efce0fc128a",
     "questions": [
       "How do I get the raw request body as a string?",
       "Read the full text a client sent in a POST",
@@ -14336,7 +14336,7 @@
   },
   "/reference/core/request/formfield/": {
     "feature": "Core\\Request::formField",
-    "hash": "13c842c38731c157",
+    "hash": "3a6a68403491bbaf",
     "questions": [
       "How do I read a form field sent by POST?",
       "Get a value from a submitted HTML form",
@@ -14347,7 +14347,7 @@
   },
   "/reference/core/request/formfields/": {
     "feature": "Core\\Request::formFields",
-    "hash": "15c7c111994b4665",
+    "hash": "b8bb9a233018431b",
     "questions": [
       "Read form fields with square brackets in the name",
       "Read a list of values posted from one form field",
@@ -14357,7 +14357,7 @@
   },
   "/reference/core/request/formfieldsas/": {
     "feature": "Core\\Request::formFieldsAs",
-    "hash": "619c52dd149c8458",
+    "hash": "3a5a2b333b2e8bf2",
     "questions": [
       "How do I read a whole form into a class?",
       "Validate a sign-up form and list every wrong field",
@@ -14409,7 +14409,7 @@
   },
   "/reference/core/request/json/": {
     "feature": "Core\\Request::json",
-    "hash": "9293525e7a032f16",
+    "hash": "e6c1ad966313a2c4",
     "questions": [
       "How do I read JSON sent in a POST request?",
       "Decode the request body as JSON",
@@ -14420,7 +14420,7 @@
   },
   "/reference/core/request/jsonas/": {
     "feature": "Core\\Request::jsonAs",
-    "hash": "5bd7ecee98174033",
+    "hash": "385f76a77c174879",
     "questions": [
       "How do I turn a JSON body into an object of my class?",
       "Validate incoming JSON fields and types",
@@ -14486,7 +14486,7 @@
   },
   "/reference/core/request/queryparametersas/": {
     "feature": "Core\\Request::queryParametersAs",
-    "hash": "d9e31a5e2a06d550",
+    "hash": "199cdf7c5a1ec6eb",
     "questions": [
       "How do I read all URL parameters into a class?",
       "Validate search filters from the address",
@@ -14717,7 +14717,7 @@
   },
   "/reference/core/response/addcookie/": {
     "feature": "Core\\Response::addCookie",
-    "hash": "485974ed0df0aa67",
+    "hash": "3c31a15acd551767",
     "questions": [
       "How do I set a cookie in the browser?",
       "Create a secure HttpOnly session cookie",
@@ -14740,7 +14740,7 @@
   },
   "/reference/core/response/sendbytes/": {
     "feature": "Core\\Response::sendBytes",
-    "hash": "d0f6ed6216d308ab",
+    "hash": "c6114832c009d3ba",
     "questions": [
       "How do I send an image from memory as the response?",
       "Return a CSV report with a custom content type",
@@ -14907,7 +14907,7 @@
   },
   "/reference/core/router/match/": {
     "feature": "Core\\Router::match",
-    "hash": "71d657715e194ad7",
+    "hash": "5cfe5af46902717c",
     "questions": [
       "How do I find which route handles a given path?",
       "Look up a route from a method and a URL path",
@@ -14938,7 +14938,7 @@
   },
   "/reference/core/router/url/": {
     "feature": "Core\\Router::url",
-    "hash": "6fa0cfdd181e411d",
+    "hash": "90f928291ff633af",
     "questions": [
       "How do I build a link to the method of a route?",
       "Generate a URL with path values and optional query values",
@@ -14950,19 +14950,19 @@
   },
   "/reference/core/router/urlabsolute/": {
     "feature": "Core\\Router::urlAbsolute",
-    "hash": "5ab0729fc806acb8",
+    "hash": "406abcffaafac8a5",
     "questions": [
       "How do I build a full URL with the domain?",
       "Make an absolute link for an email",
       "Generate links for a sitemap",
       "Where does the site origin for full URLs come from?",
-      "Build a full URL to a page that another host serves",
+      "Build a full URL with the domain of my site",
       "Build a full link to a page that takes a date in its path"
     ]
   },
   "/reference/core/router/urlsigned/": {
     "feature": "Core\\Router::urlSigned",
-    "hash": "3b8587ec6c84826e",
+    "hash": "d25572f6339e698a",
     "questions": [
       "How do I make a link that nobody can change?",
       "Create a download link that expires after one hour",
@@ -15037,7 +15037,7 @@
   },
   "/reference/core/router-match/parameter/": {
     "feature": "Core\\Router\\Match::parameter",
-    "hash": "5a990d9da4f20c8c",
+    "hash": "67f60ec8572400bf",
     "questions": [
       "How do I read one value from the URL path?",
       "Get the id from a path like /users/42",
@@ -15048,7 +15048,7 @@
   },
   "/reference/core/router-match/parameters/": {
     "feature": "Core\\Router\\Match::parameters",
-    "hash": "cf4dd6e3f2f2d8ee",
+    "hash": "2c942979b19956f8",
     "questions": [
       "How do I get all values captured from the path?",
       "List every path parameter of a request as an array",
@@ -15069,7 +15069,7 @@
   },
   "/reference/core/script/arguments/": {
     "feature": "Core\\Script::arguments",
-    "hash": "010dfa79f957f835",
+    "hash": "c90d88b0bf58a3be",
     "questions": [
       "How do I pass data to a script I start from another?",
       "Read the arguments a parent script gave this script",
@@ -15079,7 +15079,7 @@
   },
   "/reference/core/script/finish/": {
     "feature": "Core\\Script::finish",
-    "hash": "6f269f0e321d801e",
+    "hash": "953ee0b09851aa50",
     "questions": [
       "How do I stop a script early without an error?",
       "End a request handler once the response is complete",
@@ -15273,7 +15273,7 @@
   },
   "/reference/core/session/clearall/": {
     "feature": "Core\\Session::clearAll",
-    "hash": "1a907b7d67d1fd35",
+    "hash": "be68a7527ae73f3f",
     "questions": [
       "How do I delete a session completely?",
       "End the session and delete all of its data",
@@ -15284,7 +15284,7 @@
   },
   "/reference/core/session/clearlonglived/": {
     "feature": "Core\\Session::clearLongLived",
-    "hash": "e33ea9942c05bad6",
+    "hash": "0278b55e6af19e69",
     "questions": [
       "How do I forget the choices a visitor saved?",
       "Reset saved preferences and keep the user signed in",
@@ -15294,7 +15294,7 @@
   },
   "/reference/core/session/clearshortlived/": {
     "feature": "Core\\Session::clearShortLived",
-    "hash": "51663dce87d49230",
+    "hash": "7f97211331927e8f",
     "questions": [
       "How do I log a user out?",
       "Build a sign-out page",
@@ -15304,7 +15304,7 @@
   },
   "/reference/core/session/get/": {
     "feature": "Core\\Session::get",
-    "hash": "09ab731a9334bf81",
+    "hash": "36863d2bf59ed920",
     "questions": [
       "How do I read a value saved in the session?",
       "Get a value from the session with a default",
@@ -15315,7 +15315,7 @@
   },
   "/reference/core/session/getsecret/": {
     "feature": "Core\\Session::getSecret",
-    "hash": "ed89f33673e35871",
+    "hash": "281f1cfc3b7c0174",
     "questions": [
       "How do I read an encrypted value from the session?",
       "Load the user's access token for this request",
@@ -15325,7 +15325,7 @@
   },
   "/reference/core/session/openwithidentifier/": {
     "feature": "Core\\Session::openWithIdentifier",
-    "hash": "cecab94a81f43d73",
+    "hash": "bcace8f6b7c3f641",
     "questions": [
       "How do I read the session id from a header?",
       "Use sessions in an API without cookies",
@@ -15335,7 +15335,7 @@
   },
   "/reference/core/session/regenerate/": {
     "feature": "Core\\Session::regenerate",
-    "hash": "fa224d626c034609",
+    "hash": "1cf1ff4fcfe5a3e0",
     "questions": [
       "How do I change the session id after login?",
       "Prevent session fixation attacks",
@@ -15346,7 +15346,7 @@
   },
   "/reference/core/session/remove/": {
     "feature": "Core\\Session::remove",
-    "hash": "4c2503dfe7028036",
+    "hash": "3c6f9b1e634944f2",
     "questions": [
       "How do I delete one value from the session?",
       "Show a message only once and then forget it",
@@ -15356,7 +15356,7 @@
   },
   "/reference/core/session/setlonglived/": {
     "feature": "Core\\Session::setLongLived",
-    "hash": "f153e26739082ce3",
+    "hash": "763070e48c954386",
     "questions": [
       "How do I remember a choice after the browser closes?",
       "Keep the language a visitor chose for months",
@@ -15368,7 +15368,7 @@
   },
   "/reference/core/session/setlonglivedsecret/": {
     "feature": "Core\\Session::setLongLivedSecret",
-    "hash": "5b6bbf0888710177",
+    "hash": "0deade9e5a09747d",
     "questions": [
       "How do I keep an encrypted value after the browser closes?",
       "Store an API key for a visitor for months",
@@ -15378,7 +15378,7 @@
   },
   "/reference/core/session/setshortlived/": {
     "feature": "Core\\Session::setShortLived",
-    "hash": "9e26e9ed6c299077",
+    "hash": "9e6d6ad54d384a6a",
     "questions": [
       "How do I save a value in the session?",
       "Keep a user signed in until the browser closes",
@@ -15390,7 +15390,7 @@
   },
   "/reference/core/session/setshortlivedsecret/": {
     "feature": "Core\\Session::setShortLivedSecret",
-    "hash": "65286a5c3fa6de59",
+    "hash": "69bbb5cd263b0d50",
     "questions": [
       "How do I store an access token safely in the session?",
       "Encrypt a value before it goes into the session store",
@@ -15473,7 +15473,7 @@
   },
   "/reference/core/signedcookie/seal/": {
     "feature": "Core\\SignedCookie::seal",
-    "hash": "de01b4260343df5b",
+    "hash": "667f6a39196724a2",
     "questions": [
       "How do I encrypt a value before putting it in a cookie?",
       "Keep a shopping cart in a cookie",
@@ -15536,7 +15536,7 @@
   },
   "/reference/core/socket/upgrade/": {
     "feature": "Core\\Socket::upgrade",
-    "hash": "8083fb6b948a56c5",
+    "hash": "d7f968671ffff046",
     "questions": [
       "How do I accept a WebSocket connection in a request?",
       "Switch an HTTP request to a WebSocket",
@@ -15628,7 +15628,7 @@
   },
   "/reference/core/sse/send/": {
     "feature": "Core\\Sse::send",
-    "hash": "c4d5ec272426a1b8",
+    "hash": "d2f762aca8c4c004",
     "questions": [
       "How do I send an event to the browser?",
       "Push JSON data with a named event",
@@ -15908,7 +15908,7 @@
   },
   "/reference/core/str/format/": {
     "feature": "Core\\Str::format",
-    "hash": "717ba5fcb7baf2a6",
+    "hash": "ce74958d1ac2a2d5",
     "questions": [
       "How do I insert values into a string template?",
       "Format a number with two decimals",
@@ -16269,7 +16269,7 @@
   },
   "/reference/core/task/all/": {
     "feature": "Core\\Task::all",
-    "hash": "0405f0247bf9a65e",
+    "hash": "60592922ce9d5022",
     "questions": [
       "How do I call two web services at the same time?",
       "Load a database query and a cache lookup in parallel",
@@ -16292,7 +16292,7 @@
   },
   "/reference/core/task/runafterresponse/": {
     "feature": "Core\\Task::runAfterResponse",
-    "hash": "61a943aab51d5582",
+    "hash": "946d6befc847e283",
     "questions": [
       "How do I send an email after the response is sent?",
       "Call a webhook after the request is finished",
@@ -16357,7 +16357,7 @@
   },
   "/reference/core/test/answercli/": {
     "feature": "Core\\Test::answerCli",
-    "hash": "edac871d1f8f80e4",
+    "hash": "98fa2004677fcc42",
     "questions": [
       "How do I test a command-line program that prompts for input?",
       "Give typed replies to prompts in a test",
@@ -16367,7 +16367,7 @@
   },
   "/reference/core/test/answerhttp/": {
     "feature": "Core\\Test::answerHttp",
-    "hash": "583fdf912cb22133",
+    "hash": "79ae850ccd3abb68",
     "questions": [
       "How do I fake an HTTP API reply in a test?",
       "Mock an external web service response",
@@ -16389,7 +16389,7 @@
   },
   "/reference/core/test/answerprocess/": {
     "feature": "Core\\Test::answerProcess",
-    "hash": "61e251c8ca4569a3",
+    "hash": "ea6ddf05ad5b3fe5",
     "questions": [
       "How do I fake a command in a test?",
       "Test code that runs git without running git",
@@ -16400,7 +16400,7 @@
   },
   "/reference/core/test/answersocket/": {
     "feature": "Core\\Test::answerSocket",
-    "hash": "76e5a1667897ec00",
+    "hash": "1f9ad38feb90ba1e",
     "questions": [
       "How do I fake a WebSocket server in a test?",
       "Send scripted messages to my WebSocket client",
@@ -16661,7 +16661,7 @@
   },
   "/reference/core/test/double/": {
     "feature": "Core\\Test::double",
-    "hash": "35a26d0fac7aea1f",
+    "hash": "4f1bb3dbfdfac0f8",
     "questions": [
       "How do I create a mock object for an interface?",
       "Replace a real service with a fake in tests",
@@ -16693,7 +16693,7 @@
   },
   "/reference/core/test/partial/": {
     "feature": "Core\\Test::partial",
-    "hash": "053e115f9e0d25c9",
+    "hash": "a7bebefab7e64b36",
     "questions": [
       "How do I replace only one method of a real object?",
       "Partial mock: keep real behaviour, override one method",
@@ -16704,7 +16704,7 @@
   },
   "/reference/core/test/pushedjobs/": {
     "feature": "Core\\Test::pushedJobs",
-    "hash": "9aab47be06ab0784",
+    "hash": "c6418f5cfa24203a",
     "questions": [
       "How do I check which jobs my code pushed to the queue in a test?",
       "Does a test write jobs to the real queue table?",
@@ -16716,7 +16716,7 @@
   },
   "/reference/core/test/request/": {
     "feature": "Core\\Test::request",
-    "hash": "f243c0d79d8ca6d5",
+    "hash": "e5ff8de34e585b54",
     "questions": [
       "How do I test a route of my web app?",
       "Send a fake HTTP request to my own program",
@@ -16728,7 +16728,7 @@
   },
   "/reference/core/test/run/": {
     "feature": "Core\\Test::run",
-    "hash": "bd2e271fa95b3f1c",
+    "hash": "16cb4545ec987d1a",
     "questions": [
       "How do I test a command-line program in Novis?",
       "Run my CLI with arguments from a test",
@@ -16740,7 +16740,7 @@
   },
   "/reference/core/test/sentcli/": {
     "feature": "Core\\Test::sentCli",
-    "hash": "a837ac2c9d0efa34",
+    "hash": "71cf4ffc7dcb617a",
     "questions": [
       "How do I check which commands my program ran in a test?",
       "List the commands my code tried to run",
@@ -16750,7 +16750,7 @@
   },
   "/reference/core/test/senthttp/": {
     "feature": "Core\\Test::sentHttp",
-    "hash": "3485bdfd619cbfc1",
+    "hash": "a96b7c9fda3113e7",
     "questions": [
       "How do I see which HTTP requests my code sent in a test?",
       "Check that my API client sent an auth token",
@@ -16772,7 +16772,7 @@
   },
   "/reference/core/test/sentsocket/": {
     "feature": "Core\\Test::sentSocket",
-    "hash": "1d6de7934e1d9b0d",
+    "hash": "b4fa4a3aabf0f040",
     "questions": [
       "How do I see what my code sent over a WebSocket in a test?",
       "Check the messages a chat client sent",
@@ -16792,7 +16792,7 @@
   },
   "/reference/core/test/tlssession/": {
     "feature": "Core\\Test::tlsSession",
-    "hash": "77f5de9ed0a153a4",
+    "hash": "733c556af8cbdfd3",
     "questions": [
       "How do I fake an HTTPS certificate in a test?",
       "Test code that reads TLS version and cipher",
@@ -16922,7 +16922,7 @@
   },
   "/reference/core/test-pushedjob/id/": {
     "feature": "Core\\Test\\PushedJob::id",
-    "hash": "bd8a76e8a9bf111b",
+    "hash": "fd25166e0e7e106b",
     "questions": [
       "How do I get the id of a job my test pushed?",
       "Check that a request sends the job id to the client",
@@ -16932,7 +16932,7 @@
   },
   "/reference/core/test-pushedjob/key/": {
     "feature": "Core\\Test\\PushedJob::key",
-    "hash": "fce68f4e256a8cd5",
+    "hash": "18adad2ddf0a6877",
     "questions": [
       "How do I check the dedupe key of a job in a test?",
       "Test that a form sent twice adds one job",
@@ -16972,7 +16972,7 @@
   },
   "/reference/core/test-pushedjob/tag/": {
     "feature": "Core\\Test\\PushedJob::tag",
-    "hash": "2518f1a31c0f5aa5",
+    "hash": "9e5463b1e12f6909",
     "questions": [
       "How do I check the tag of a queued job in a test?",
       "Test that every job of an import has the same tag",
@@ -16994,7 +16994,7 @@
   },
   "/reference/core/test-response/body/": {
     "feature": "Core\\Test\\Response::body",
-    "hash": "822fb4bcb8ac3f08",
+    "hash": "9906b5917ddc873c",
     "questions": [
       "How do I read the page text my app returned in a test?",
       "Get the HTML output of a route in a test",
@@ -17066,7 +17066,7 @@
   },
   "/reference/core/test-response/json/": {
     "feature": "Core\\Test\\Response::json",
-    "hash": "0482e33adfbcedb5",
+    "hash": "b0dcab0c31090215",
     "questions": [
       "How do I decode the JSON my endpoint returned in a test?",
       "Check values in an API reply during a test",
@@ -17076,7 +17076,7 @@
   },
   "/reference/core/test-response/jsonas/": {
     "feature": "Core\\Test\\Response::jsonAs",
-    "hash": "0f9f78fff4c7dfaa",
+    "hash": "c4c9f5bd5bc9a833",
     "questions": [
       "How do I turn an API reply into a class in a test?",
       "Read a JSON list from my endpoint into objects",
@@ -17118,7 +17118,7 @@
   },
   "/reference/core/test-runresult/exitcode/": {
     "feature": "Core\\Test\\RunResult::exitCode",
-    "hash": "1a83a9dbbffa5f3f",
+    "hash": "e03277dec86fda51",
     "questions": [
       "How do I check the exit code of a command in a test?",
       "Test that my CLI exits with code 2 on a missing argument",
@@ -17138,7 +17138,7 @@
   },
   "/reference/core/test-runresult/stdout/": {
     "feature": "Core\\Test\\RunResult::stdout",
-    "hash": "a9a30cfb7fa8e599",
+    "hash": "0e7dcd422f8c4ca5",
     "questions": [
       "How do I read what a command printed in a test?",
       "Check the output of my CLI in a test",
@@ -19073,7 +19073,7 @@
   },
   "/reference/core/uuid/tobytes/": {
     "feature": "Core\\Uuid::toBytes",
-    "hash": "263bbfbd7f7f09df",
+    "hash": "563179e728126d61",
     "questions": [
       "How do I store a UUID as 16 bytes?",
       "Save a UUID in a binary database column",
@@ -19604,7 +19604,7 @@
   },
   "/reference/core/zip/createfordownload/": {
     "feature": "Core\\Zip::createForDownload",
-    "hash": "e854022d5d3d5b5a",
+    "hash": "5003f2f75c97189a",
     "questions": [
       "How do I let a user download several files as one zip?",
       "Send a zip to the browser without creating a file on disk",
@@ -19767,7 +19767,7 @@
   },
   "/reference/types/audience/": {
     "feature": "Core\\Audience",
-    "hash": "32ac7b2c64e7c5f5",
+    "hash": "c3836f173a95a8be",
     "questions": [
       "Make a route public for everyone",
       "Allow any visitor to call a route",
@@ -19827,7 +19827,7 @@
   },
   "/reference/types/command-shell/": {
     "feature": "Core\\Command::Shell",
-    "hash": "74b22317ceb72406",
+    "hash": "ad8c7ea62cfa6507",
     "questions": [
       "Generate tab completion for Bash or Zsh",
       "Create a PowerShell completion script for my CLI",
@@ -19879,7 +19879,7 @@
   },
   "/reference/types/crypto-publickey-format/": {
     "feature": "Core\\Crypto\\PublicKey::Format",
-    "hash": "70370e1c49d948eb",
+    "hash": "0033d3ea405555dd",
     "questions": [
       "Export a public key as JWK",
       "Read a public key in SPKI or DER format",
@@ -19956,7 +19956,7 @@
   },
   "/reference/types/db-rolledback/": {
     "feature": "Core\\Db\\RolledBack",
-    "hash": "4acacfbe937acccd",
+    "hash": "58dd5e214b33c0c4",
     "questions": [
       "How do I cancel a transaction from inside it and give a reason?",
       "What error is thrown when my code rolls back a transaction?",
@@ -20034,7 +20034,7 @@
   },
   "/reference/types/http-method/": {
     "feature": "Core\\Http\\Method",
-    "hash": "856865d55ef67523",
+    "hash": "9ce8dad19c01a853",
     "questions": [
       "Which HTTP methods can a route use?",
       "Which HTTP methods does the CSRF check cover?",
@@ -20613,7 +20613,7 @@
   },
   "/reference/types/parseerror/": {
     "feature": "ParseError",
-    "hash": "2017b6d34e419780",
+    "hash": "d85d27d7830f35f6",
     "questions": [
       "What error is thrown for invalid JSON?",
       "How do I show all bad form fields at once?",
@@ -20687,7 +20687,7 @@
   },
   "/reference/types/queue-state/": {
     "feature": "Core\\Queue\\State",
-    "hash": "72e9558212826a76",
+    "hash": "097e070ed2105d69",
     "questions": [
       "How do I check the status of a background job?",
       "Did my queued job run or is it still waiting?",
@@ -20975,7 +20975,7 @@
   },
   "/syntax/attributes/commands-and-discovery/": {
     "feature": "syntax/attributes/commands-and-discovery.mdx",
-    "hash": "9088127abddf6989",
+    "hash": "2a35457a2194386f",
     "questions": [
       "How do I declare a command-line command with options?",
       "Add a --verbose flag to a command in Novis",
@@ -21365,7 +21365,7 @@
   },
   "/syntax/errors/error-types/": {
     "feature": "syntax/errors/error-types.mdx",
-    "hash": "6c926c2fea39afb5",
+    "hash": "b881e5e4c7be784c",
     "questions": [
       "Which error classes exist and when is each one thrown?",
       "How do I write my own error class?",
@@ -21603,7 +21603,7 @@
   },
   "/syntax/values/as/": {
     "feature": "syntax/values/as.mdx",
-    "hash": "098b1bd7e944950e",
+    "hash": "fdb157b68bbdad84",
     "questions": [
       "How do I convert a string to a number?",
       "Why is there no type casting like (int) in Novis?",
@@ -21683,12 +21683,12 @@
   },
   "/syntax/values/tainted-and-secret/": {
     "feature": "syntax/values/tainted-and-secret.mdx",
-    "hash": "bebc093e0f02d326",
+    "hash": "4950c6a761f22e59",
     "questions": [
       "How does Novis track text that comes from users?",
       "Store a token in a type that cannot be printed",
       "Does a tainted string stay tainted after upper case?",
-      "Is there a speed cost for tainted and secret types?",
+      "Why does a tainted value not compile in a regular expression?",
       "How do I keep a secret in a mixed variable?",
       "Can a secret string be an array key?"
     ]
@@ -21718,7 +21718,7 @@
   },
   "/tools/api-document/": {
     "feature": "tools/api-document/index.mdx",
-    "hash": "5b1062011e925bb2",
+    "hash": "464d7c4c705b05fa",
     "questions": [
       "Does Novis write a Swagger document for my web API?",
       "Add tags, error responses and an auth scheme to my OpenAPI document",
@@ -21730,7 +21730,7 @@
   },
   "/tools/cli/": {
     "feature": "tools/cli/index.mdx",
-    "hash": "fcbbdb6152fb6191",
+    "hash": "23efe7a70428bcbe",
     "questions": [
       "How do I check my code for errors from the command line?",
       "Get compiler errors as JSON for a script or CI",
@@ -21742,7 +21742,7 @@
   },
   "/tools/debug-viewer/": {
     "feature": "tools/debug-viewer/index.mdx",
-    "hash": "81ef79bb57dbad60",
+    "hash": "e01f14b13deacb68",
     "questions": [
       "How do I see the requests my development server handled?",
       "Which queries did one request run, and how long did each take?",
@@ -21802,7 +21802,7 @@
   },
   "/tools/test-runner/": {
     "feature": "tools/test-runner/index.mdx",
-    "hash": "7db2ee0084c0c73a",
+    "hash": "c9bc81343c05ebf2",
     "questions": [
       "How do I write my first test and run it?",
       "Run only the tests whose name contains some text",

@@ -10,6 +10,6 @@ Each setting needs a capability (a permission) for the host, under `[capabilitie
 `nvs.toml`. `tlsCa` needs `anchors`, `tlsPin` needs `pin`, `tlsVerifyHost` needs `any_name`, and
 `tlsVerify` needs `insecure`. Without it, the call throws a `LogicError`, and nothing is sent.
 
-`tlsVerify: false` is still encrypted, but another machine on the network can pretend to be the
-server. It can then read every query and row. With SQL Server, it can also read the password. Give
+With `tlsVerify: false`, the connection is still encrypted, but another machine on the network can
+pretend to be the server. It can then read every query and row. With SQL Server, it can also read the password. Give
 the server a real certificate, and use `tlsCa` for a private one.

@@ -668,10 +668,10 @@ credential the server connects with. So the boot stops with an error when anothe
 continues. A Docker Compose secret is mounted `0444`, and a Kubernetes secret volume defaults to
 `0644`. Inside a container, a file that others can read is normal.
 
-A credential is used exactly as it was written, and no part of the runtime trims one. A password may
-begin or end with a space. Such a space is hard to see. Novis never prints the content of a secret file.
-In a TOML line, a space at the end of the value is only one character before the closing quote. So
-the boot warns `W1007`, names the directive, and continues with the value.
+Apart from that one newline, a credential is used exactly as it was written. A password may begin or
+end with a space. Such a space is hard to see, and it is often a mistake. So the boot warns with
+`W1007`, names the directive, and continues with the value. Novis never prints the content of a
+secret file.
 
 A URL in `nvs.toml` must not contain a user name or a password, such as
 `redis://:secret@cache.example.com`. The server does not start, and the error is `E0669`. Write the

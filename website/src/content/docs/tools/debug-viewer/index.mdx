@@ -56,7 +56,8 @@ trust in this browser.
 
 `nvs debug list` prints each `nvs debug` that runs for your user account. Each line has a link to
 the viewer and the project folder. The link is the address with the token in it, so do not share
-it. The command tests each link first, and it prints only the links that work.
+it. The command tests each link first, and it leaves out a link that does not work. If it cannot
+test an address, it prints it as not tested.
 
 If somebody else may have seen your token, run `nvs debug open --new-token`. This creates a new
 token, so every browser is signed out. Each running `nvs debug` still uses the old token. So restart
@@ -97,7 +98,8 @@ To record headers, bodies and dumped values for a short time, start a
 ## The viewer's window
 
 A list on the left names the pages: **Requests**, **Runs**, **Routes**, **Queries**, **Outbound**,
-**Code**, **Errors**, **Logs**, **Debug**, **Mail**, **Schedule** and **Stream**. **Settings** is at
+**Code**, **Errors**, **Logs**, **Debug**, **Mail**, **Schedule**, **Stream** and **Captures**.
+**Settings** is at
 the bottom of this list. **Errors** shows a number. It is the number of exceptions that were thrown
 after you opened the viewer. **Debug** shows the number of dumps, profiles and traces that were
 recorded after you opened the viewer. In a narrow window, the list shows only its icons.
@@ -107,8 +109,9 @@ the file and line of the dump. Click the row to see the whole value below the li
 
 The bar at the top has the search box, the live state and the theme button. The live state shows the
 text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when you started
-`nvs debug` yourself. This text is not about your server. A server that runs at that time still
-records its requests. When you look at another server, the live state shows the name of that server.
+`nvs debug` yourself. Then it means only that no server started this viewer. A server that runs at
+that time still records its requests. When you look at another server, the live state shows the name
+of that server.
 
 The theme button changes between the system's theme, dark and light.
 

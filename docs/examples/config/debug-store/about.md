@@ -10,7 +10,8 @@ place of these values:
 - the headers `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`,
 - a form field, a JSON field or a query parameter named `password`, `passwd`, `secret`, `token`,
   `api_key` or `apikey`,
-- a header whose name is one of these names or ends in one, such as `X-Api-Key`.
+- a header whose name is one of these names or ends in one, such as `X-Api-Key`. In a header name,
+  `-` counts as `_`.
 
 A body that is not a form and not JSON is saved as it was sent, also with a password in it.
 

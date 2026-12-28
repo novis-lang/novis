@@ -19,12 +19,12 @@ For a tainted string, `as int`, `as uint`, `as float` and `as bool` give a plain
 an enum does too. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
 as int` instead. `as string` and `as bytes` keep `tainted` and `secret`, so
 `string $s = $input as string;` is `E0401`. A type test keeps them too: after `$x is string`, a
-`?tainted string` is a `tainted string`. Two methods give a plain string that is safe for one use:
+`?tainted string` is a `tainted string`. Two methods give a plain string that is safe in one place:
 `Core\Regex::quote` for a pattern and `Core\Uri::encodeComponent` for a link.
 
 A secret string stays secret through `.` and interpolation, separately from `tainted`. These do not
 compile with a secret value. `echo` and `print` are `E0790`, also for `echo "Bearer {$token}"`.
-An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
+In an error message, it is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
 `Core\Json::encode` is `E0791`. A `Core` parameter of type `string` or `bytes` does not accept a secret
 value: that is `E0401`. A parameter of type `tainted string` does not accept one either, so
 `Core\Str::length($token)` does not compile.

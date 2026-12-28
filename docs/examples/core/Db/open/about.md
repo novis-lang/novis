@@ -11,7 +11,7 @@ a new one. If a TLS connection fails, the error names the cause and the fix
 ([TLS connections](/guides/how-to-use/tls-connections/)).
 
 **Good to know:** the person who runs the server gives the program capabilities (permissions) in
-`nvs.toml`. Without `db.open` or `fs.read`, the call throws a `RuntimeError`.
+`nvs.toml`. When a capability it needs is missing, the call throws a `RuntimeError`.
 
 - A database server needs `db.open` for its host.
 - A SQLite file needs `fs.read` for its path. On a server, most files in the application folder need

@@ -2,8 +2,8 @@ Returns the URL of an inline image, such as `cid:3f2a…@inline`. An inline imag
 inside the HTML of the mail. A `cid:` URL points at an image inside the same mail. Write it in the
 `src` of an `<img>` tag, and the mail program shows the image at that place.
 
-Only an attachment made with `inlineFile` or `inlineBytes` has a `src()`. On an attachment made
-with `fromFile` or `fromBytes`, the call throws a `RuntimeError`.
+An attachment you make has a `src()` only if you make it with `inlineFile` or `inlineBytes`. On one
+made with `fromFile` or `fromBytes`, the call throws a `RuntimeError`.
 
 For an image you attach, the URL is random. It is made once, when the attachment is made. Every call
 returns the same URL, and two images never have the same one. So you can build the HTML before you

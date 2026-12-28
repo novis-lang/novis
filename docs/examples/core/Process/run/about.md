@@ -8,9 +8,9 @@ a shell. So a space or a `;` in an argument is only text, and it cannot start a 
 
 On the command line, `run` can start any program by default. On a server, your Novis program needs the
 capability `process.exec`. A capability is a permission in `nvs.toml`. It must name the program or its
-folder. Otherwise `run` throws a `RuntimeError`. A `.bat`, `.cmd` or `.ps1` file always throws a
-`RuntimeError`. A program that cannot be started, for example because it is missing, throws an
-`IOError`.
+folder. Otherwise `run` throws a `RuntimeError`. For a `.bat`, `.cmd` or `.ps1` file, `run` always
+throws a `RuntimeError`. For a program that cannot be started, for example because it is missing, it
+throws an `IOError`.
 
 **The examples below** run a program and read its output, show a program that is not allowed, and
 check whether a tool succeeded.

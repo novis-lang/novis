@@ -12997,7 +12997,7 @@
                 "descHtml": "The path, such as <code>in/orders.csv</code>. It is relative to the folder <code>root</code> of the <code>[file_transfer.&lt;name&gt;]</code> block in <code>nvs.toml</code>. A block can also have a <code>directory</code> (a folder on disk that replaces the server). The path is then relative to the <code>directory</code>."
               }
             ],
-            "returnHtml": "A <code>Core\\FileTransfer\\Entry</code> with these values. Its methods <code>path()</code> and <code>relativePath()</code> return the same text.",
+            "returnHtml": "A <code>Core\\FileTransfer\\Entry</code> with these values. Here, its methods <code>path()</code> and <code>relativePath()</code> both return the same path.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -54533,7 +54533,7 @@
               },
               {
                 "error": "ParseError",
-                "descHtml": "The body is not one whole JSON object, or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's <code>issues</code> property is a list with one entry for each wrong field. Each entry has the <code>path</code> of the field and a <code>message</code>. The <code>Content-Type</code> header is not checked."
+                "descHtml": "The body is not one whole JSON object, or for an <code>array&lt;T&gt;</code>, one whole JSON array. Or it nests deeper than <code>maximumDepth</code>. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's <code>issues</code> property is a list with one entry for each wrong field. Each entry has the <code>path</code> of the field and a <code>message</code>. The <code>Content-Type</code> header is not checked."
               },
               {
                 "error": "RuntimeError",

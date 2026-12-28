@@ -13,4 +13,4 @@ empty or contain a `;`.
 
 A program may change most of these values with `Core\Config::set`. The change applies only to the
 response of the current request. The page of `Core\Config::set` lists the settings a program may
-change. It returns `false` for every other setting, such as `http.csrf_key` and `http.errors.detail`.
+change. For any other setting, such as `http.csrf_key`, `Core\Config::set` returns `false`.

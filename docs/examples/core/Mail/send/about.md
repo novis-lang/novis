@@ -12,7 +12,7 @@ address with a line break, a space or a second `@` throws a `RuntimeError`.
 
 If the server is down or does not accept the message, `send` throws a `Core\Mail\SendError`, which is
 an `IOError`. A queued job (work that runs later) tries again only when the error's `kind` is
-`TryLater`. A job cannot contain a `Markup` value, so build the HTML in the job.
+`TryLater`. You cannot pass a `Markup` value to a job, so build the HTML in the job.
 
 Save the `Message-ID` to match replies. A reply has it in its `In-Reply-To` header.
 

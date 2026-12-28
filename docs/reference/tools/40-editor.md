@@ -50,7 +50,7 @@ actions. They are also grouped under `source.fixAll.nvs`, so an editor can run t
 
 One action is not a fix: **Convert to html template**, of kind `refactor.rewrite.htmlTemplate`. Put
 the cursor on a string, or select it, and the action rewrites the string as an
-``html`…` `` template that prints the same text:
+``html`…` `` template with the same text:
 
 ```nvs
 var $name = 'Ada';
@@ -275,7 +275,7 @@ reads the records and changes nothing in them.
 ## What it does not answer
 
 The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. Novis has
-no separate declarations, so go to definition finds the one place where a name is written.
+no separate declarations, so go to definition finds the one place where a name is declared.
 
 # nvs lsp-test
 
@@ -477,7 +477,7 @@ You install the extension from the VS Code Marketplace, where its id is `novis-l
 Cursor and other VS Code builds install it from Open VSX, with the same id. Each release also has it
 as a `.vsix` file.
 
-Every error, completion, hover text and definition comes from the server. So the editor and
+For Novis code, every error, completion, hover text and definition comes from the server. So the editor and
 `nvs check` use the same type checker.
 
 ## What it claims
@@ -494,8 +494,8 @@ trusted, because a workspace can choose which `nvs` program runs.
 
 It adds breakpoints to `.nvs` files and a debugger of type `nvs`. A debug session starts `nvs dap`
 with the same `nvs` program that the language server uses. The launch configuration can name another
-one in `nvsCommand`. VS Code offers a configuration for each `mode` when you add one to
-`launch.json`.
+one in `nvsCommand`. Its `mode` is `run`, `test` or `serve`. VS Code offers a configuration for each
+`mode` when you add one to `launch.json`.
 
 In a file named `nvs.toml`, you get completion. After a `[`, the list has the names of the blocks. On
 an empty line in a block, it has the keys of that block, each with its default and a description. A
@@ -504,7 +504,7 @@ language. A TOML extension that you already have still colours and checks the fi
 completions of both.
 
 A `.nvst` file is a test case of the Novis language. A `.lspt` file is a test case of the language
-server. The extension only colours these files.
+server. In these files, the extension adds colours, and no errors or completion.
 
 In the file list of the Explorer, a letter beside a file shows what the file declares. `C` is one
 class, `I` an interface, `E` an enum and `T` a type alias. `R` is a file with routes.
@@ -629,11 +629,11 @@ buttons. They run these commands:
 - **Novis: Open Releases** opens the release page. Use it to download `nvs` yourself, for example
   to verify the archive with `gh attestation verify`.
 
-Nothing is downloaded unless you run one of these commands. There is no check for updates. The
+Nothing is downloaded until you choose it. There is no check for updates. The
 downloaded copy is always the last of the three places, and the extension never writes its path into
 `nvs.path`. An `nvs` you install yourself later is used before it.
 
-## Concealed values, on this side of the wire
+## Secret values are blurred
 
 The editor blurs each value in the code that is assigned to a `secret` variable. The server decides
 which values these are. The name of the variable does not matter. The blur changes only what you see.

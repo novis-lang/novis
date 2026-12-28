@@ -9,8 +9,8 @@ write the method directly in the call, the compiler checks its `#[Route]` and th
 value.
 
 The method can also be a variable, such as an item of an `array<callable>` menu. Then `url` checks
-the call when it runs. It throws a `RuntimeError` for a method without a `#[Route]`, an unknown key,
-or a value that does not fit its capture.
+the call when it runs. It throws a `RuntimeError` for a method without a `#[Route]`, or a value that
+does not fit its capture. So does a key that is no capture and no `#[Query]` parameter.
 
 The method can belong to another module, which is another program on the same server. Then the
 `autoload` line for the folder of that module needs the option `links: true`.

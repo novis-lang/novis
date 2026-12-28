@@ -12,4 +12,4 @@ string into a class reference. Where a `class<T>` is expected, `Foo::class` need
 
 **The examples below** read numbers out of text from outside the program, add up an order total, and
 skip a row that throws an error. Then they show which error each conversion throws and choose a class
-by its name. The last two do not compile.
+by its name. The last two examples do not compile.

@@ -25,7 +25,7 @@ child still runs.
 string`. A child with no `return` gives `null`. A child that calls `exit` also gives `null`, and `ok`
 is `true`.
 
-A child cannot return an object. When it does, `ok` is `false`, and the class in `error` is `Error`.
+A child cannot return an object. When it tries, `ok` is `false`, and the class in `error` is `Error`.
 This is true for an anonymous object too, and for a class the parent also declares.
 
 `arguments:` copies its value at the spawn. A change the parent makes later is not seen by the child.

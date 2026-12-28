@@ -3302,8 +3302,8 @@ An `int` key is the same key as its digits written as a string, so `$a[1]` and `
 entry.
 
 In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
-case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`, which
-is text your code must check before it uses it. This is so for an `array<tainted string, int>`, and
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. Your
+code must check such a text before it uses it. This is so for an `array<tainted string, int>`, and
 for every array with `tainted` or `mixed` values.
 
 These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
@@ -3801,7 +3801,7 @@ rows go to the table invoices
 
 ### `mixed`
 
-`mixed` is the one type Novis does not check. A `mixed` variable can contain a value of any type.
+A `mixed` variable can contain a value of any type.
 
 Input whose type is not known has the type `mixed`, such as the result of `Core\Json::decode`. Convert
 each value to the type you need with `as`. If that is not possible, `as` throws an error. `is` tests
@@ -5523,7 +5523,7 @@ string into a class reference. Where a `class<T>` is expected, `Foo::class` need
 
 **The examples below** read numbers out of text from outside the program, add up an order total, and
 skip a row that throws an error. Then they show which error each conversion throws and choose a class
-by its name. The last two do not compile.
+by its name. The last two examples do not compile.
 
 `as` can be written more than once: `$m as int as string` converts to `int` and then to `string`.
 
@@ -7912,7 +7912,7 @@ that reads from a request or a database also returns tainted text. The keys of a
 tainted too, as in `array<tainted string, int>`.
 
 You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
-`string` variable. The error names the method that makes the value safe there, such as
+`string` variable. The compiler's error names the method that makes the value safe there, such as
 `Core\IO::within` for a path. You cannot use a secret value in `echo`, an error message, a debug dump
 or `Core\Json::encode`. Such code does not compile.
 
@@ -7942,12 +7942,12 @@ For a tainted string, `as int`, `as uint`, `as float` and `as bool` give a plain
 an enum does too. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
 as int` instead. `as string` and `as bytes` keep `tainted` and `secret`, so
 `string $s = $input as string;` is `E0401`. A type test keeps them too: after `$x is string`, a
-`?tainted string` is a `tainted string`. Two methods give a plain string that is safe for one use:
+`?tainted string` is a `tainted string`. Two methods give a plain string that is safe in one place:
 `Core\Regex::quote` for a pattern and `Core\Uri::encodeComponent` for a link.
 
 A secret string stays secret through `.` and interpolation, separately from `tainted`. These do not
 compile with a secret value. `echo` and `print` are `E0790`, also for `echo "Bearer {$token}"`.
-An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
+In an error message, it is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
 `Core\Json::encode` is `E0791`. A `Core` parameter of type `string` or `bytes` does not accept a secret
 value: that is `E0401`. A parameter of type `tainted string` does not accept one either, so
 `Core\Str::length($token)` does not compile.
@@ -27422,7 +27422,7 @@ child still runs.
 string`. A child with no `return` gives `null`. A child that calls `exit` also gives `null`, and `ok`
 is `true`.
 
-A child cannot return an object. When it does, `ok` is `false`, and the class in `error` is `Error`.
+A child cannot return an object. When it tries, `ok` is `false`, and the class in `error` is `Error`.
 This is true for an anonymous object too, and for a class the parent also declares.
 
 `arguments:` copies its value at the spawn. A change the parent makes later is not seen by the child.
@@ -46970,7 +46970,7 @@ Reads the body of the response as one JSON object and returns a new instance of 
 
 **Returns** `T` — A new `T` with its properties read from the body, or one `T` for each element for an `array<T>`. Every call creates new objects.
 
-**Throws** `LogicError` — `T` has no `#[Core\Json\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's `issues` property is a list with one entry for each wrong field. Each entry has the `path` of the field and a `message`. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.; `RecursionError` — The call stack is full when a constructor runs. This happens when a constructor calls itself many times. It can also happen when `jsonAs` is called from code that is already deep in recursion. A deep body within `maximumDepth` does not throw this error.
+**Throws** `LogicError` — `T` has no `#[Core\Json\Derive]` attribute. Or `maximumDepth` is not from 1 to 1024.; `ParseError` — The body is not one whole JSON object, or for an `array<T>`, one whole JSON array. Or it nests deeper than `maximumDepth`. An empty body throws this error too. It is also thrown when a field is missing or has the wrong type. The error's `issues` property is a list with one entry for each wrong field. Each entry has the `path` of the field and a `message`. The `Content-Type` header is not checked.; `RuntimeError` — The body is not valid UTF-8, so it is not text.; `RecursionError` — The call stack is full when a constructor runs. This happens when a constructor calls itself many times. It can also happen when `jsonAs` is called from code that is already deep in recursion. A deep body within `maximumDepth` does not throw this error.
 
 <a id="core-core-test-response-html"></a>
 #### `Core\Test\Response->html`
@@ -52168,7 +52168,7 @@ Reads the size, the modified time, the permissions and the kind of `$path`.
 |---|---|---|
 | `$path` | `string` (sink) | The path, such as `in/orders.csv`. It is relative to the folder `root` of the `[file_transfer.<name>]` block in `nvs.toml`. A block can also have a `directory` (a folder on disk that replaces the server). The path is then relative to the `directory`. |
 
-**Returns** `Core\FileTransfer\Entry` — A `Core\FileTransfer\Entry` with these values. Its methods `path()` and `relativePath()` return the same text.
+**Returns** `Core\FileTransfer\Entry` — A `Core\FileTransfer\Entry` with these values. Here, its methods `path()` and `relativePath()` both return the same path.
 
 **Throws** `RuntimeError` — The path starts with `/`, has an empty part or a `..` part, or has a NUL, CR or LF character.; `IOError` — Nothing exists at the path, or the server does not answer.; `LogicError` — The connection is closed.
 
@@ -68857,8 +68857,8 @@ target = "file:D:/srv/novis/logs/nvs.log"
 
 ### What Novis checks
 
-Novis checks **who owns a folder and who can write to it**. It never checks who can read or run
-something. You decide that yourself.
+Novis checks **who owns a folder and who can write to it**. You decide yourself who can read or run
+something. Only a secret file that others can read gives a warning.
 
 A configuration file can allow a program to read files, open network connections and start other
 programs. An account that can change the file can allow itself all of that. The same is true for
@@ -68881,7 +68881,7 @@ This is what each command checks:
 |---|---|---|
 | `nvs serve`, at the start and at each reload | every configuration file, and the folder that contains it | the server does not start, or it keeps its configuration and logs `E0607` |
 | `nvs init` | the folder it writes into | it asks to restrict the folder. Without a terminal, or after the answer no, nothing is written and the exit status is `1` |
-| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, **also the folder that contains it** | one `warning:` line. The command runs without the data folder |
+| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, **also the folder that contains it** | one `warning:` line. The command runs without the data folder. `nvs test` then needs `[io] temp_root` |
 | every command that compiles a program | the cache folder, **and the folder that contains it** | a `warning:` line when `file_cache_dir` is set. The program runs, and it is compiled again on every start |
 
 `nvs run`, `nvs check` and `nvs test` do not check the configuration files. `nvs config check` checks
@@ -69684,10 +69684,10 @@ credential the server connects with. So the boot stops with an error when anothe
 continues. A Docker Compose secret is mounted `0444`, and a Kubernetes secret volume defaults to
 `0644`. Inside a container, a file that others can read is normal.
 
-A credential is used exactly as it was written, and no part of the runtime trims one. A password may
-begin or end with a space. Such a space is hard to see. Novis never prints the content of a secret file.
-In a TOML line, a space at the end of the value is only one character before the closing quote. So
-the boot warns `W1007`, names the directive, and continues with the value.
+Apart from that one newline, a credential is used exactly as it was written. A password may begin or
+end with a space. Such a space is hard to see, and it is often a mistake. So the boot warns with
+`W1007`, names the directive, and continues with the value. Novis never prints the content of a
+secret file.
 
 A URL in `nvs.toml` must not contain a user name or a password, such as
 `redis://:secret@cache.example.com`. The server does not start, and the error is `E0669`. Write the
@@ -71994,7 +71994,7 @@ actions. They are also grouped under `source.fixAll.nvs`, so an editor can run t
 
 One action is not a fix: **Convert to html template**, of kind `refactor.rewrite.htmlTemplate`. Put
 the cursor on a string, or select it, and the action rewrites the string as an
-``html`…` `` template that prints the same text:
+``html`…` `` template with the same text:
 
 ```nvs
 var $name = 'Ada';
@@ -72219,7 +72219,7 @@ reads the records and changes nothing in them.
 #### What it does not answer
 
 The server has no formatter. `nvs fmt` formats a file. It also has no go to declaration. Novis has
-no separate declarations, so go to definition finds the one place where a name is written.
+no separate declarations, so go to definition finds the one place where a name is declared.
 
 ### nvs lsp-test
 
@@ -72421,7 +72421,7 @@ You install the extension from the VS Code Marketplace, where its id is `novis-l
 Cursor and other VS Code builds install it from Open VSX, with the same id. Each release also has it
 as a `.vsix` file.
 
-Every error, completion, hover text and definition comes from the server. So the editor and
+For Novis code, every error, completion, hover text and definition comes from the server. So the editor and
 `nvs check` use the same type checker.
 
 #### What it claims
@@ -72438,8 +72438,8 @@ trusted, because a workspace can choose which `nvs` program runs.
 
 It adds breakpoints to `.nvs` files and a debugger of type `nvs`. A debug session starts `nvs dap`
 with the same `nvs` program that the language server uses. The launch configuration can name another
-one in `nvsCommand`. VS Code offers a configuration for each `mode` when you add one to
-`launch.json`.
+one in `nvsCommand`. Its `mode` is `run`, `test` or `serve`. VS Code offers a configuration for each
+`mode` when you add one to `launch.json`.
 
 In a file named `nvs.toml`, you get completion. After a `[`, the list has the names of the blocks. On
 an empty line in a block, it has the keys of that block, each with its default and a description. A
@@ -72448,7 +72448,7 @@ language. A TOML extension that you already have still colours and checks the fi
 completions of both.
 
 A `.nvst` file is a test case of the Novis language. A `.lspt` file is a test case of the language
-server. The extension only colours these files.
+server. In these files, the extension adds colours, and no errors or completion.
 
 In the file list of the Explorer, a letter beside a file shows what the file declares. `C` is one
 class, `I` an interface, `E` an enum and `T` a type alias. `R` is a file with routes.
@@ -72573,11 +72573,11 @@ buttons. They run these commands:
 - **Novis: Open Releases** opens the release page. Use it to download `nvs` yourself, for example
   to verify the archive with `gh attestation verify`.
 
-Nothing is downloaded unless you run one of these commands. There is no check for updates. The
+Nothing is downloaded until you choose it. There is no check for updates. The
 downloaded copy is always the last of the three places, and the extension never writes its path into
 `nvs.path`. An `nvs` you install yourself later is used before it.
 
-#### Concealed values, on this side of the wire
+#### Secret values are blurred
 
 The editor blurs each value in the code that is assigned to a `secret` variable. The server decides
 which values these are. The name of the variable does not matter. The blur changes only what you see.

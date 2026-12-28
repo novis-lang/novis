@@ -623,8 +623,8 @@ const EXISTS_DOC: MethodDoc = MethodDoc {
 const METADATA_DOC: MethodDoc = MethodDoc {
     short: "Reads the size, the modified time, the permissions and the kind of `$path`.",
     params: &[PATH_PARAM],
-    ret: "A `Core\\FileTransfer\\Entry` with these values. Its methods `path()` and \
-                   `relativePath()` return the same text.",
+    ret: "A `Core\\FileTransfer\\Entry` with these values. Here, its methods `path()` and \
+                   `relativePath()` both return the same path.",
     errors: &[
         PATH_ERROR,
         ErrorDoc {

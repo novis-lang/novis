@@ -7,8 +7,8 @@ An `int` key is the same key as its digits written as a string, so `$a[1]` and `
 entry.
 
 In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
-case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`, which
-is text your code must check before it uses it. This is so for an `array<tainted string, int>`, and
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. Your
+code must check such a text before it uses it. This is so for an `array<tainted string, int>`, and
 for every array with `tainted` or `mixed` values.
 
 These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a

@@ -1931,7 +1931,8 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The body is not one whole JSON object, or it nests deeper than `maximumDepth`. An \
+            desc: "The body is not one whole JSON object, or for an `array<T>`, one whole JSON \
+                   array. Or it nests deeper than `maximumDepth`. An \
                    empty body throws this error too. It is also thrown when a field is missing \
                    or has the wrong type. The error's `issues` property is a list with one entry \
                    for each wrong field. Each entry has the `path` of the field and a `message`. \

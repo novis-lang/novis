@@ -158,8 +158,8 @@ nvs --data /home/ana/.nvsdata run report.nvs
 ## Choose the folders yourself
 
 You can also choose each folder yourself. The folders can have any names and be anywhere.
-`nvs init` does not restrict these folders. You set their permissions as
-[Set the permissions](#set-the-permissions) shows.
+`nvs init` restricts only the folder it writes `nvs.toml` into. You set the permissions of the others
+as [Set the permissions](#set-the-permissions) shows.
 
 | Folder | Contains | Who writes to it | Who reads it |
 |---|---|---|---|
@@ -195,15 +195,16 @@ other programs. An account that can change this file can give itself all of thes
 same is true for the cache, because Novis runs the compiled programs it finds there.
 
 So Novis checks **who owns a folder and who can write to it**. It does not check who can read a
-file. A file or folder passes the check when both of these are true:
+file. Only a secret file that others can read gives a warning. A file or folder passes the check when
+both of these are true:
 
 | | Windows | Linux and macOS |
 |---|---|---|
 | The owner is | the account the server runs as, `Administrators`, a member of `Administrators`, or `SYSTEM` | the account the server runs as, or `root` |
 | Nobody else can write | no other account or group can write to it, such as `Everyone`, `Users` or one named account | the group and others have no write permission |
 
-On Windows, a permission to write for one named account fails the check, unless that account is a member
-of `Administrators`. A permission to read passes.
+On Windows, a permission to write for one named account fails the check. It passes only for the account
+the server runs as and for a member of `Administrators`. A permission to read passes.
 
 | Command | Checks | If the check fails |
 |---|---|---|
@@ -212,7 +213,7 @@ of `Administrators`. A permission to read passes.
 | `nvs service status` | every `--config` file, for the account the service runs as | the error is `E0607`, and the exit status is `1` |
 | `nvs config check --as <account>` | the configuration files, for the account you name | the error is `E0607` |
 | `nvs init` | the folder it writes into | it asks to restrict the folder. Without a terminal, or after the answer no, nothing is written, and the exit status is `1` |
-| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, also the folder above it | one warning. The command runs without the data folder |
+| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, also the folder above it | one warning. The command runs without the data folder. `nvs test` then needs `[io] temp_root` |
 | every command that compiles a program | the cache folder, and the folder above it | a warning. The program runs, but it is compiled again every time |
 
 `nvs run`, `nvs check` and `nvs test` do not check the configuration files. `nvs config check`
@@ -257,8 +258,8 @@ account.
 <Tabs syncKey="os">
 <TabItem label="Windows">
 On every drive except the system drive, Windows lets `Authenticated Users` change every new
-folder. So every account can replace `nvs.exe` and edit `nvs.toml`, and Novis does not accept the
-folder.
+folder. So every account can replace `nvs.exe` and edit `nvs.toml`. Novis does not accept such a
+folder for its configuration or its cache.
 
 Run these commands in a Command Prompt that you started with **Run as administrator**. Replace
 `svc-novis` with the account that runs `nvs`.
@@ -332,7 +333,7 @@ prints the command to run, with the path filled in.
 runs as. Then you see the failure before the start, and you can fix it first:
 
 ```sh
-nvs config check --as shop
+nvs config check --as svc-novis
 ```
 
 | Message | What to do |

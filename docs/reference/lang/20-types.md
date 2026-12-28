@@ -543,8 +543,8 @@ An `int` key is the same key as its digits written as a string, so `$a[1]` and `
 entry.
 
 In a `foreach` loop, the key of an `array<int>` is a `string`. The key of an `array<Suit, int>` is a
-case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`, which
-is text your code must check before it uses it. This is so for an `array<tainted string, int>`, and
+case of `Suit`. When the keys can come from outside the program, the key is a `tainted string`. Your
+code must check such a text before it uses it. This is so for an `array<tainted string, int>`, and
 for every array with `tainted` or `mixed` values.
 
 These types cannot be a key: `float`, `decimal`, `bool`, `null`, `bytes`, an array, an object, a
@@ -1042,7 +1042,7 @@ rows go to the table invoices
 
 # `mixed`
 
-`mixed` is the one type Novis does not check. A `mixed` variable can contain a value of any type.
+A `mixed` variable can contain a value of any type.
 
 Input whose type is not known has the type `mixed`, such as the result of `Core\Json::decode`. Convert
 each value to the type you need with `as`. If that is not possible, `as` throws an error. `is` tests
@@ -2764,7 +2764,7 @@ string into a class reference. Where a `class<T>` is expected, `Foo::class` need
 
 **The examples below** read numbers out of text from outside the program, add up an order total, and
 skip a row that throws an error. Then they show which error each conversion throws and choose a class
-by its name. The last two do not compile.
+by its name. The last two examples do not compile.
 
 `as` can be written more than once: `$m as int as string` converts to `int` and then to `string`.
 
@@ -5153,7 +5153,7 @@ that reads from a request or a database also returns tainted text. The keys of a
 tainted too, as in `array<tainted string, int>`.
 
 You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
-`string` variable. The error names the method that makes the value safe there, such as
+`string` variable. The compiler's error names the method that makes the value safe there, such as
 `Core\IO::within` for a path. You cannot use a secret value in `echo`, an error message, a debug dump
 or `Core\Json::encode`. Such code does not compile.
 
@@ -5183,12 +5183,12 @@ For a tainted string, `as int`, `as uint`, `as float` and `as bool` give a plain
 an enum does too. For a secret string, each of these is `E0894`. Write `Core\Secret::reveal($value, "reason")
 as int` instead. `as string` and `as bytes` keep `tainted` and `secret`, so
 `string $s = $input as string;` is `E0401`. A type test keeps them too: after `$x is string`, a
-`?tainted string` is a `tainted string`. Two methods give a plain string that is safe for one use:
+`?tainted string` is a `tainted string`. Two methods give a plain string that is safe in one place:
 `Core\Regex::quote` for a pattern and `Core\Uri::encodeComponent` for a link.
 
 A secret string stays secret through `.` and interpolation, separately from `tainted`. These do not
 compile with a secret value. `echo` and `print` are `E0790`, also for `echo "Bearer {$token}"`.
-An error message is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
+In an error message, it is `E0422`. `Core\Debug::dump` and `Core\Debug::render` are `E0724`, and
 `Core\Json::encode` is `E0791`. A `Core` parameter of type `string` or `bytes` does not accept a secret
 value: that is `E0401`. A parameter of type `tainted string` does not accept one either, so
 `Core\Str::length($token)` does not compile.

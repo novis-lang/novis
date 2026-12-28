@@ -8,7 +8,7 @@ that reads from a request or a database also returns tainted text. The keys of a
 tainted too, as in `array<tainted string, int>`.
 
 You cannot use a tainted string as a regular expression or a format template, or assign it to a plain
-`string` variable. The error names the method that makes the value safe there, such as
+`string` variable. The compiler's error names the method that makes the value safe there, such as
 `Core\IO::within` for a path. You cannot use a secret value in `echo`, an error message, a debug dump
 or `Core\Json::encode`. Such code does not compile.
 

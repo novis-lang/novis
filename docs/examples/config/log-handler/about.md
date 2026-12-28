@@ -12,6 +12,8 @@ A server does not wait for the script before it sends the response. Each CPU cor
 these scripts at the same time. If more requests fail, or if the script fails, Novis writes the
 failure to the log.
 
-A program cannot change these three keys. So it cannot turn off the reports of its own failures.
+A program cannot change `handler` or these two keys. So it cannot turn off the reports of its own
+failures.
 
-The example prints the keys and tries to change them. `Core\Config::set` returns `false` each time.
+The example prints the three keys and tries to change them. `Core\Config::set` returns `false` each
+time.

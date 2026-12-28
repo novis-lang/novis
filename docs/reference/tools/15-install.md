@@ -194,8 +194,8 @@ target = "file:D:/srv/novis/logs/nvs.log"
 
 # What Novis checks
 
-Novis checks **who owns a folder and who can write to it**. It never checks who can read or run
-something. You decide that yourself.
+Novis checks **who owns a folder and who can write to it**. You decide yourself who can read or run
+something. Only a secret file that others can read gives a warning.
 
 A configuration file can allow a program to read files, open network connections and start other
 programs. An account that can change the file can allow itself all of that. The same is true for
@@ -218,7 +218,7 @@ This is what each command checks:
 |---|---|---|
 | `nvs serve`, at the start and at each reload | every configuration file, and the folder that contains it | the server does not start, or it keeps its configuration and logs `E0607` |
 | `nvs init` | the folder it writes into | it asks to restrict the folder. Without a terminal, or after the answer no, nothing is written and the exit status is `1` |
-| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, **also the folder that contains it** | one `warning:` line. The command runs without the data folder |
+| `nvs run`, `nvs serve`, `nvs test`, `nvs build`, `nvs check`, `nvs lsp` | the data folder. For a folder that `--data` names, **also the folder that contains it** | one `warning:` line. The command runs without the data folder. `nvs test` then needs `[io] temp_root` |
 | every command that compiles a program | the cache folder, **and the folder that contains it** | a `warning:` line when `file_cache_dir` is set. The program runs, and it is compiled again on every start |
 
 `nvs run`, `nvs check` and `nvs test` do not check the configuration files. `nvs config check` checks
