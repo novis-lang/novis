@@ -2430,7 +2430,7 @@ impl NvsArray {
     }
 
     /// Makes this handle the sole owner where the request can afford the copy,
-    /// for [`nvs_array_sole`]. A refused copy changes nothing: the breach is
+    /// for [`nvs_array_sole`] and [`Self::unset`]. A refused copy changes nothing: the breach is
     /// recorded, so the next `Core` member the request calls stops it.
     pub fn sole(&mut self) {
         if self.refcount() == 1 {
@@ -2994,11 +2994,17 @@ impl NvsArray {
 
     /// Removes `key` if present, separating first if this handle is not the
     /// only owner — `unset($a[$k])`.
+    ///
+    /// The copy is asked of the request's memory ceiling first ([`Self::sole`]).
+    /// A refusal ends the request, and the entry then stays.
     pub fn unset(&mut self, key: &[u8]) {
         if !self.has_key(key) {
             return;
         }
-        self.make_unique();
+        self.sole();
+        if self.refcount() != 1 {
+            return;
+        }
         let removed = self.header().table_mut().remove(KeyRef::bare(key));
         if let Some(value) = removed {
             #[expect(
@@ -4603,7 +4609,8 @@ pub unsafe extern "C" fn nvs_array_spread_owned(
 ///
 /// Consumes one reference to `array` and returns the one reference to the
 /// array without the entry — see [`nvs_array_set`]. `key` is borrowed, not
-/// consumed: nothing is stored, so nothing needs to be owned.
+/// consumed: nothing is stored, so nothing needs to be owned. A removal whose
+/// copy the memory ceiling refuses returns `array` unchanged.
 ///
 /// # Safety
 ///

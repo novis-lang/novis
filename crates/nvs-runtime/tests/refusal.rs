@@ -20,8 +20,9 @@
 use nvs_runtime::{
     ArrayHeader, Ctx, FATAL, Fault, IMMORTAL_REFCOUNT, NvsArray, NvsStr, OutputSink,
     SafepointFlags, Value, affordable, budget, nvs_array_append, nvs_array_next_slot,
-    nvs_array_release, nvs_array_set, nvs_array_set_index, nvs_array_value_at, nvs_str_append,
-    nvs_str_concat, nvs_str_concat_n, nvs_str_release, nvs_str_retain, prime_empty_array,
+    nvs_array_release, nvs_array_set, nvs_array_set_index, nvs_array_unset, nvs_array_value_at,
+    nvs_str_append, nvs_str_concat, nvs_str_concat_n, nvs_str_release, nvs_str_retain,
+    prime_empty_array,
 };
 
 /// A request under `bytes` of ceiling, holding nothing of its own yet.
@@ -487,6 +488,48 @@ fn an_array_set_past_the_ceiling_neither_writes_nor_separates() {
         ctx.safepoint_flags().contains(SafepointFlags::MEMORY_LIMIT),
         "the write was served rather than refused, so nothing above is about a refusal",
     );
+}
+
+/// `unset($a[$key])` on a shared array copies it first, so the copy is asked of
+/// the ceiling as a write's is. A refused removal returns the array it was
+/// given, with the entry still in it.
+#[test]
+fn an_array_unset_past_the_ceiling_neither_removes_nor_separates() {
+    prime_empty_array();
+    drop(ctx_under(1 << 20));
+
+    let mut array = NvsArray::new();
+    for entry in 0..16 {
+        array.append(Value::int(entry));
+    }
+    let shared = array.clone();
+    let raw = array.into_raw();
+    let absent = NvsStr::new(b"k").into_raw();
+    let last = NvsStr::new(b"15").into_raw();
+
+    let ctx = ctx_under(64);
+    let held = budget::live_bytes();
+    #[expect(
+        unsafe_code,
+        reason = "`raw` is live for the whole case, holding the one reference each \
+                  call consumes and hands back, and this case owns both keys"
+    )]
+    unsafe {
+        let answered = nvs_array_unset(raw, absent);
+        assert_eq!(answered, raw, "an absent key copies nothing");
+        assert!(
+            !ctx.safepoint_flags().contains(SafepointFlags::MEMORY_LIMIT),
+            "an absent key asks for nothing",
+        );
+
+        let answered = nvs_array_unset(answered, last);
+        assert_eq!(answered, raw, "a refused removal made the copy");
+        assert_eq!(budget::live_bytes(), held, "a refused removal allocated");
+        drop(NvsArray::from_raw(answered));
+        drop((NvsStr::from_raw(absent), NvsStr::from_raw(last)));
+    }
+    assert_eq!(shared.count(), 16);
+    assert!(ctx.safepoint_flags().contains(SafepointFlags::MEMORY_LIMIT));
 }
 
 /// A primitive that carries a status says so instead of answering a degenerate
