@@ -2434,11 +2434,7 @@ From the session of the three copies of `nvs-stdlib`:
   Not run: the other tests of `nvs-stdlib` past `ast::`, `nvs-host`, `nvs-lsp` and `nvs-cli`, and `bun nv site --check changes`. None is known to be red.
 - `bun nv rules --render` also wrote older rule changes into six topic files. They are in the first commit.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+**The session of the nested types:**
 
 - **The type of a value has at most 10,000 parts and 128 levels** (`E1037`, `infer`, `crates/nvs-types/src/expr/mod.rs`). It is the bound of a written alias. Before, 26 lines
   that each used the object before them twice kept `nvs check` busy for more than 60 s, and an error that named the type had to write all of it. It is the developer's own source, so it is a bug and no hole.
@@ -2451,6 +2447,20 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   `tests/conformance/reject/` has `E1037`, and whether a check wants one was not looked at.
 - No second reader doubted this, and no `Explore` searched for other places where a comparison goes both ways.
 
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **The row of `crates/nvs-syntax/src` is `guarded`** (f7c8f887c6). By a text search of `nvs-stdlib`, `nvs-runtime` and `nvs-server`, `Core\Ast::parse` is the one caller of the parser outside tests. So the row names the parser and its walk alone. No bug was found, and no shipped code changed.
+  - `the_questions_grow_as_the_source_does` (`crates/nvs-syntax/src/walk.rs`) counts the questions of a parse for 35 productions, and compares a source with one twice as long. It counts tokens and statements. A loop that reads no token does not show in it.
+  - `a_stopped_parse_asks_nothing_more` is beside it. `a_parse_stops_at_an_expired_deadline` (`crates/nvs-stdlib/src/ast.rs`) covers the parse and the build of the nodes.
+  - What ran: these three tests by name, clippy over the whole tree, rustfmt and `bun nv security-claims --check`. All are green. No test was shown red with a poll removed.
+    Not run: the other tests of `nvs-syntax` and `nvs-stdlib`. None is known to be red.
+  - No second reader doubted it. The session read the places where the parser goes back, and each one is undone or kept once.
+- Two readers were started for the row of `crates/nvs-stdlib/src` and stopped at the hand-off. They gave no report, so nothing of it is settled. The first item of `### Next` has their questions.
+
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time. With about 7 GB free, `-j 8` and `-j 12` ended well and were faster, so look at the free memory first.
@@ -2458,7 +2468,7 @@ A build of all test binaries ended twice with "memory allocation failed" in `rus
 `bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 114 `unexamined` rows, and two of them are of stage 7: the loops and allocations of `crates/nvs-stdlib/src`, and the compiler's work and depth. Stages 1 to 6 are done, and stage 7 is open.
+The register has 113 `unexamined` rows, and one of them is of stage 7: the loops and allocations of `crates/nvs-stdlib/src`.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2468,7 +2478,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the row of `crates/nvs-syntax/src`, further down. A request reaches the parser and the walk of `Core\Ast::parse` alone, so judge whether that row can be `guarded` by their tests. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
+**Take first:** the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
+
+- [ ] **What nobody has read for that row.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader per point, and read each suspect before a test.
+  - The work of `vendor/mail-parser`: `src/parser`, `src/fields`, `src/view` and `src/decoders/html`, with `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`. Ask whether a scan of the rest runs once per part, header, line or token with no charge to `failed_scans`.
+  - Outside `nvs-stdlib`: the compile of a broken `.nvs` file at each request (`crates/nvs-cli/src/serve.rs`), a time zone in a `DateTime` capture and the cache of `jiff`, the scrape listener of `[metrics]`, and `reactor.rs`, `timer.rs` and `watchdog.rs` of `nvs-host`.
+- [ ] **The deepest JSON of `Core\Jwt::verify` on a small stack.** Start at `crates/nvs-stdlib/src/jwt.rs:1752`. The header is parsed before the signature is checked, so the sender chooses its depth.
+  - `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwe.rs:1420`) is the shape to copy, with `crate::tests::on_the_reserve`. Both call the same reader of `serde_json`, which stops at 128 levels.
+  - In `queue.rs`, `last_error`, `narrowing` and `last_attempt_error` read columns that Novis writes. A nested one needs somebody who writes to the program's database. By reading, not run.
 
 - [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
 - [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
@@ -2833,7 +2850,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     - Read by the last session, and nobody doubted it. No hole was found: `uri::build` (it polls, and asks before each pair), `match_request` and `methods_for` of `routes.rs` (the table's rows bound them), `simulate` and `run` of `path/pattern.rs` (each step is metered), `rewrite` and `skip_dollar` of `crates/nvs-db/src/sql.rs` (one pass), the merge in `crates/nvs-ldap/src/ranged.rs` (a table by name, and an ask per block), and the `feed` of `transport.rs` and `sftp.rs` in `nvs-ssh`.
     - `crate::debug::node` only calls `nvs_runtime::record::node`, which an earlier session read. Not read: `nvs-render`.
   - `pulldown-cmark` and `html5ever` were run and not read, as `### State` says. Not looked at: `test.rs`.
-- [ ] **The row of `crates/nvs-syntax/src` (`crates/nvs-syntax/src/parser/mod.rs:258`), the compiler's work and depth.** Each is a bug and no hole, as `### State` says.
+- [x] **The row of `crates/nvs-syntax/src`, the compiler's work and depth.** It is `guarded`, as `### State` says. Each point below is a bug and no hole.
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
   - The depth of a chain in parentheses is settled, as `### State` says. It has a row of its own, which is `guarded`.
   - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
