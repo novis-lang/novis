@@ -680,6 +680,7 @@ mod platform {
 mod platform {
     use std::os::windows::ffi::OsStrExt;
     use std::path::{Path, PathBuf};
+    use std::sync::OnceLock;
 
     use windows_sys::Win32::Foundation::{
         CloseHandle, ERROR_SUCCESS, GENERIC_ALL, GENERIC_READ, GENERIC_WRITE, HANDLE, LocalFree,
@@ -780,12 +781,29 @@ mod platform {
         std::fs::metadata(path).is_ok_and(|meta| meta.is_dir())
     }
 
-    /// A SID, held in a `u32` buffer: a `SID` is `DWORD`-aligned and a `Vec<u8>` promises nothing
-    /// about alignment, so every one of these is allocated as words and cast at the call.
+    /// A SID, held in `u32` words because a `SID` is `DWORD`-aligned.
     ///
-    /// Each one has exactly the SID's own length, which is a whole number of words. So `==` on two
+    /// The words past the SID's own length are zero, and a SID says its own length. So `==` on two
     /// of them says whether they name the same account.
-    type Sid = Vec<u32>;
+    ///
+    /// **Memory:** 68 bytes, the longest a SID can be, and no allocation. The compile cache checks
+    /// up to 256 folders in one command, and each check compares about ten of these.
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub(crate) struct Sid([u32; SID_WORDS]);
+
+    /// The words of the longest SID.
+    const SID_WORDS: usize = (SECURITY_MAX_SID_SIZE as usize).div_ceil(size_of::<u32>());
+
+    impl Sid {
+        /// A buffer with no SID in it yet, for a call that writes one.
+        const EMPTY: Self = Self([0; SID_WORDS]);
+
+        /// The buffer as the pointer a call that writes a SID takes. It has room for
+        /// `SECURITY_MAX_SID_SIZE` bytes.
+        fn as_mut_psid(&mut self) -> PSID {
+            self.0.as_mut_ptr().cast()
+        }
+    }
 
     /// Every right that lets a principal change the bytes, the name or the ACL. `WRITE_DAC` and
     /// `WRITE_OWNER` are in it because either one buys all the others in a second step.
@@ -809,18 +827,44 @@ mod platform {
     /// owner, and `CREATOR OWNER`, which matches no account when access is checked. Every other
     /// trustee is "another account", which is the Windows half of Unix's group and world bits.
     ///
-    /// Cost: two SIDs built and one SHA-1 of a short name, once per checked path.
-    fn trusted(owner: Option<Sid>, account: &Account) -> Result<Vec<Sid>, Untrusted> {
-        let mut sids = vec![
-            account.id.clone(),
-            well_known(WinLocalSystemSid)?,
+    /// Cost: a copy of seven SIDs per checked path, and no allocation.
+    fn trusted(owner: Option<Sid>, account: &Account) -> Result<[Sid; 7], Untrusted> {
+        let [
+            administrators,
+            system,
+            owner_rights,
+            creator_owner,
+            installer,
+        ] = *fixed()?;
+        Ok([
+            account.id,
+            owner.unwrap_or(account.id),
+            administrators,
+            system,
+            owner_rights,
+            creator_owner,
+            installer,
+        ])
+    }
+
+    /// The trusted SIDs that are the same on every machine: `Administrators`, `SYSTEM`,
+    /// `OWNER RIGHTS`, `CREATOR OWNER` and `NT SERVICE\TrustedInstaller`, in that order.
+    ///
+    /// They are built once per process. A failure is not kept, so the next check tries again.
+    /// **Memory:** 340 bytes per process.
+    fn fixed() -> Result<&'static [Sid; 5], Untrusted> {
+        static FIXED: OnceLock<[Sid; 5]> = OnceLock::new();
+        if let Some(sids) = FIXED.get() {
+            return Ok(sids);
+        }
+        let sids = [
             well_known(WinBuiltinAdministratorsSid)?,
+            well_known(WinLocalSystemSid)?,
             well_known(WinCreatorOwnerRightsSid)?,
             well_known(WinCreatorOwnerSid)?,
             service_sid("TrustedInstaller"),
         ];
-        sids.extend(owner);
-        Ok(sids)
+        Ok(FIXED.get_or_init(|| sids))
     }
 
     /// One trustee's entries in a DACL, folded in the order Windows evaluates them.
@@ -964,13 +1008,16 @@ mod platform {
             .collect();
         let digest = Sha1::digest(&name);
         // Revision 1, six sub-authorities, and the NT authority, 5, in the layout a `SID` has.
-        let mut sid: Sid = vec![
+        let mut sid = Sid::EMPTY;
+        sid.0[..3].copy_from_slice(&[
             u32::from_ne_bytes([1, 6, 0, 0]),
             u32::from_ne_bytes([0, 0, 0, 5]),
             80,
-        ];
+        ]);
         let (hash, _) = digest.as_chunks::<4>();
-        sid.extend(hash.iter().map(|word| u32::from_le_bytes(*word)));
+        for (word, bytes) in sid.0[3..].iter_mut().zip(hash) {
+            *word = u32::from_le_bytes(*bytes);
+        }
         sid
     }
 
@@ -978,8 +1025,8 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "the two-call size-then-read shape `LookupAccountNameW` requires, into buffers \
-                  this function owns and sized as the first call said. A successful second call \
-                  wrote a valid SID into `sid`, which `copy_sid` reads before it is dropped"
+                  this function owns. `sid` has the documented maximum, and `sid_len` says so. \
+                  `domain` has the size the first call said"
     )]
     fn lookup(name: &str) -> Result<Sid, String> {
         let wide: Vec<u16> = name.encode_utf16().chain(std::iter::once(0)).collect();
@@ -1002,14 +1049,15 @@ mod platform {
         if sid_len == 0 {
             return Err(missing());
         }
-        let mut sid: Sid = vec![0; words(sid_len as usize)];
+        let mut sid = Sid::EMPTY;
+        sid_len = SECURITY_MAX_SID_SIZE;
         let mut domain: Vec<u16> = vec![0; domain_len.max(1) as usize];
         domain_len = domain_len.max(1);
         let found = unsafe {
             LookupAccountNameW(
                 std::ptr::null(),
                 wide.as_ptr(),
-                sid.as_mut_ptr().cast(),
+                sid.as_mut_psid(),
                 &mut sid_len,
                 domain.as_mut_ptr(),
                 &mut domain_len,
@@ -1019,7 +1067,7 @@ mod platform {
         if found == 0 {
             return Err(missing());
         }
-        Ok(unsafe { copy_sid(sid.as_mut_ptr().cast()) })
+        Ok(sid)
     }
 
     /// The owner is trusted and no untrusted principal has an effective write right.
@@ -1113,10 +1161,12 @@ mod platform {
 
     /// The path as the null-terminated wide string every `advapi32` entry point takes.
     fn wide(path: &Path) -> Vec<u16> {
-        path.as_os_str()
-            .encode_wide()
-            .chain(std::iter::once(0))
-            .collect()
+        let path = path.as_os_str();
+        // The length in bytes is never less than the length in `u16`s, so this is one allocation.
+        let mut wide = Vec::with_capacity(path.len() + 1);
+        wide.extend(path.encode_wide());
+        wide.push(0);
+        wide
     }
 
     /// `rule:config/a-secret-file-is-checked-for-integrity-and-advised-on-exposure`'s advisory: the first untrusted principal with an effective *read* right, if any.
@@ -1184,7 +1234,11 @@ mod platform {
                  rights {rights:#010x}"
             ));
         }
-        let owner = (!owner.is_null()).then(|| unsafe { copy_sid(owner) });
+        let owner = if owner.is_null() {
+            None
+        } else {
+            Some(unsafe { copy_sid(owner) }.ok()?)
+        };
         let trusted = trusted(owner, me).ok()?;
         let (sid, rights) = walk.untrusted(&trusted, FILE_READ_DATA)?;
         let (label, _) = trustee(sid);
@@ -1221,12 +1275,12 @@ mod platform {
                 owner_help(path),
             ));
         }
-        let owner = unsafe { copy_sid(owner) };
-        let owners = [
-            well_known(WinBuiltinAdministratorsSid)?,
-            well_known(WinLocalSystemSid)?,
-        ];
-        if owner != account.id && !owners.contains(&owner) && !in_administrators(&owner) {
+        let owner = unsafe { copy_sid(owner) }?;
+        let [administrators, system, ..] = *fixed()?;
+        if owner != account.id
+            && ![administrators, system].contains(&owner)
+            && !in_administrators(&owner)
+        {
             return Err(Untrusted::breach(
                 format!(
                     "is owned by {}, which is neither {} nor an administrator",
@@ -1314,7 +1368,7 @@ mod platform {
     unsafe fn walk(dacl: *const ACL) -> Result<Walk, Untrusted> {
         let count = unsafe { (*dacl).AceCount };
         let mut walk = Walk {
-            grants: Vec::new(),
+            grants: Vec::with_capacity(usize::from(count)),
             unknown: None,
         };
         for index in 0..u32::from(count) {
@@ -1361,7 +1415,7 @@ mod platform {
             let sid = unsafe { std::ptr::addr_of!((*entry).SidStart) }
                 .cast::<core::ffi::c_void>()
                 .cast_mut();
-            let trustee = unsafe { copy_sid(sid) };
+            let trustee = unsafe { copy_sid(sid) }?;
             let at = match walk
                 .grants
                 .iter()
@@ -1441,37 +1495,34 @@ mod platform {
             ));
         }
         let user = unsafe { &*buffer.as_ptr().cast::<TOKEN_USER>() };
-        Ok(unsafe { copy_sid(user.User.Sid) })
+        unsafe { copy_sid(user.User.Sid) }
     }
 
     /// One of the SIDs every Windows installation defines, built rather than parsed so that a
     /// localized account name never enters the comparison.
     #[expect(
         unsafe_code,
-        reason = "`CreateWellKnownSid` writes into a buffer this function owns and sized at the \
-                  documented maximum. A successful call wrote a valid SID there, which `copy_sid` \
-                  reads before the buffer is dropped"
+        reason = "`CreateWellKnownSid` writes into a buffer this function owns, which has the \
+                  documented maximum, and `len` says so"
     )]
     fn well_known(kind: WELL_KNOWN_SID_TYPE) -> Result<Sid, Untrusted> {
-        let mut sid: Sid = vec![0; words(SECURITY_MAX_SID_SIZE as usize)];
+        let mut sid = Sid::EMPTY;
         let mut len = SECURITY_MAX_SID_SIZE;
-        let built = unsafe {
-            CreateWellKnownSid(
-                kind,
-                std::ptr::null_mut(),
-                sid.as_mut_ptr().cast(),
-                &mut len,
-            )
-        };
+        let built =
+            unsafe { CreateWellKnownSid(kind, std::ptr::null_mut(), sid.as_mut_psid(), &mut len) };
         if built == 0 {
             return Err(Untrusted::Unreadable(
                 "a well-known SID could not be built".to_string(),
             ));
         }
-        Ok(unsafe { copy_sid(sid.as_mut_ptr().cast()) })
+        Ok(sid)
     }
 
-    /// The SID at `sid`, in a buffer of exactly its length.
+    /// The SID at `sid`, copied.
+    ///
+    /// # Errors
+    ///
+    /// [`Untrusted::Unreadable`] for one longer than Windows allows.
     ///
     /// # Safety
     ///
@@ -1479,15 +1530,20 @@ mod platform {
     #[expect(
         unsafe_code,
         reason = "`GetLengthSid` gives the exact byte count of the valid SID the caller gives, and \
-                  the copy is that many bytes into a new buffer sized for them"
+                  the copy is that many bytes into a buffer tested to have room for them"
     )]
-    unsafe fn copy_sid(sid: PSID) -> Sid {
+    unsafe fn copy_sid(sid: PSID) -> Result<Sid, Untrusted> {
         let len = unsafe { GetLengthSid(sid) } as usize;
-        let mut out: Sid = vec![0; words(len)];
+        let mut out = Sid::EMPTY;
+        if len > size_of_val(&out.0) {
+            return Err(Untrusted::Unreadable(
+                "its security descriptor has a SID that is too long".to_string(),
+            ));
+        }
         unsafe {
-            std::ptr::copy_nonoverlapping(sid.cast::<u8>(), out.as_mut_ptr().cast::<u8>(), len)
+            std::ptr::copy_nonoverlapping(sid.cast::<u8>(), out.as_mut_psid().cast::<u8>(), len)
         };
-        out
+        Ok(out)
     }
 
     /// A SID as `S-1-5-…`, which is what a refusal names: the display name is localized and a
@@ -1657,12 +1713,7 @@ mod platform {
 
     /// A SID buffer as the pointer every one of these calls takes. The calls only read it.
     fn as_psid(sid: &Sid) -> PSID {
-        sid.as_ptr().cast::<core::ffi::c_void>().cast_mut()
-    }
-
-    /// The `u32`s it takes to hold `bytes` bytes.
-    fn words(bytes: usize) -> usize {
-        bytes.div_ceil(std::mem::size_of::<u32>())
+        sid.0.as_ptr().cast::<core::ffi::c_void>().cast_mut()
     }
 
     #[cfg(test)]
@@ -1714,7 +1765,7 @@ mod platform {
                 GetSecurityDescriptorDacl(descriptor, &mut present, &mut dacl, &mut defaulted);
             }
             let owners = Account {
-                id: unsafe { copy_sid(owner) },
+                id: unsafe { copy_sid(owner) }.expect("the descriptor's owner"),
                 name: Some("Blog".to_string()),
             };
             let path = Path::new(r"C:\ProgramData\novis\nvs.toml");
@@ -1761,7 +1812,7 @@ mod platform {
         }
 
         /// This process's own account, looked up by the name Windows gives its SID, is the same
-        /// SID word for word. A buffer longer than the SID would make the two differ.
+        /// SID word for word. A word past the SID's end that is not zero would make the two differ.
         #[test]
         fn an_account_looked_up_by_its_name_has_the_sid_of_the_token() {
             let me = token_user().expect("this process's own token");
