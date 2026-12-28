@@ -447,8 +447,8 @@ const PARAMS_DOC: ParamDoc = ParamDoc {
            the code must be a capture or a declared `#[Query]` parameter. Any other key is a \
            compile error. A value written directly in the code must have a type that its \
            capture or parameter accepts. For example, a `Core\\Time\\Date` value for a `uint` \
-           capture does not compile. A `string` value is always allowed. If you leave out \
-           `$params`, it is `[]`.",
+           capture does not compile. A `string` value is always allowed. In `url` and \
+           `urlAbsolute`, `$params` is `[]` if you leave it out. `urlSigned` always needs it.",
     shape: &[],
 };
 
@@ -472,7 +472,10 @@ const URL_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "When `$route` is a variable, and its value is not a method that has a \
-               `#[Route]`. When `$params` has no value for a capture that the path needs. When \
+               `#[Route]`. When `$route` is a variable, and a key in `$params` is not a capture \
+               or a `#[Query]` parameter of the route. When `$route` is a variable, and the route \
+               does not match the value of a capture, such as `abc` for a `uint` capture. When \
+               `$params` has no value for a capture that the path needs. When \
                a value cannot be written as text. When a value is `.` or `..`. When a \
                `{name...}` value has `.` or `..` between its `/` characters, because a browser \
                would change the path of such a link.",

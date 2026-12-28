@@ -10,9 +10,12 @@ throws a `RuntimeError`, unless `net.internal` in the same section lists it. If 
 not set, loopback (`127.0.0.1`, this computer) is allowed from the command line and in development
 mode.
 
-`headers` sets the request headers. A header with a line break throws a `RuntimeError`. The client
-sets `Host`, `Content-Length`, `Transfer-Encoding`, `Connection` and `Accept-Encoding` itself. A
-call that sets one of these headers throws a `RuntimeError`.
+`headers` sets the request headers. A header with a line break throws a `RuntimeError`. So does a
+header name with a space or another character that HTTP does not allow in a name.
+
+The client controls these headers itself: `Host`, `Content-Length`, `Transfer-Encoding`,
+`Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer`, `Upgrade` and `Accept-Encoding`. A
+call that sets one of them throws a `RuntimeError`.
 
 `deadline` is the time limit for the whole request. If you do not set it, the limit in `nvs.toml` is
 used.

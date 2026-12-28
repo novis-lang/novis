@@ -8,8 +8,10 @@ has two `#[Core\Command]` lines with the same name. Two lines with different nam
 one command two names, and `Core\Command::help(null)` lists both.
 
 A method that is not `static` is `E0789`. A return type other than `void` or `uint` is `E0789` too,
-and that includes `int`. A variadic parameter (`...`) is also `E0789`. `#[Core\Option]` on a parameter of a method with no `#[Core\Command]` is
-`E0766`.
+and that includes `int`. A variadic parameter (`...`) is also `E0789`. To take all words that are left,
+give the last parameter without `#[Core\Option]` the type `array<tainted string>`. An `inout` parameter, which changes the
+variable of the caller, is `E0789` as well. `#[Core\Option]` on a parameter of a method with no
+`#[Core\Command]` is `E0766`.
 
 Each option has a long form. It is `--` and the `long` value, or `--` and the parameter's name when
 there is no `long`. With `short: "v"`, the option can also be written `-v`. Two options of one command
@@ -26,7 +28,9 @@ before, between or after the positional words. An option with a value is written
 form `--retries=7` is not an option. A `bool` option is `true` when it is written and `false` when it
 is not, even with the default value `true`. An option with a default value may be left out. An enum
 parameter takes the name of a case, written exactly, so `Fast` works and `fast` does not.
-`--help` is not an option of its own, so `deploy --help` is a usage error.
+
+Novis does not add a `--help` option to your commands, so `deploy --help` is a usage error. Print the
+help page with `Core\Command::help`.
 
 A time value is a `Core\Time\Date`, `TimeOfDay`, `Instant` or `DateTime`. A `DateTime` needs its time
 zone, as in `2026-03-14T09:00:00+01:00[Europe/Vienna]`.

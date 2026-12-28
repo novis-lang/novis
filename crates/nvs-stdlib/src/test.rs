@@ -1758,7 +1758,9 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "There is no program to answer, because the call is not in `nvs test` or \
                    `nvs run`. The call is also an error inside a request that `request` sent, \
-                   because a request cannot send another request.",
+                   because a request cannot send another request. In `multipart`, a `\"` or a \
+                   control character, such as a line break, is not allowed in a field name, a \
+                   file name or a media type.",
         },
     ],
 };
@@ -2023,7 +2025,7 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "cipher",
             desc: "The cipher suite: the set of encryption methods the session uses. Write its \
-                   standard name, and use one this build supports for that version. The default \
+                   standard name. Novis must support it for that version. The default \
                    is `TLS_AES_128_GCM_SHA256` for TLS 1.3 and \
                    `TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256` for TLS 1.2.",
             shape: &[],
@@ -2038,8 +2040,10 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
             desc: "The subject of the server's own certificate, which is called the leaf \
                    certificate. The subject names who the certificate is for. Write it as \
                    `subject()` returns it: `KEY=value` pairs such as \
-                   `CN=api.example.com, O=Shop`, with the keys `CN`, `O`, `OU`, `C`, `ST` and \
-                   `L`. The default is `CN=example.com`.",
+                   `CN=api.example.com, O=Shop`. `CN` is the common name, usually the host name. \
+                   `O` is the organization, and `OU` is a unit of it, such as a department. `C` \
+                   is the country code, `ST` the state or province, and `L` the city. The \
+                   default is `CN=example.com`.",
             shape: &[],
         },
         ParamDoc {
@@ -2062,9 +2066,10 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
           `Core\\Test::answerHttp` as `tls`, and the fake reply reports this session.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The version is not `TLSv1.3` or `TLSv1.2`. Or the cipher is not one this build \
-               supports for that version. Or a subject or issuer is not written as `KEY=value` \
-               pairs with the keys above. Or the expiry is before 1950 or after 9999. Or the \
+        desc: "The version is not `TLSv1.3` or `TLSv1.2`. Or Novis does not support the cipher \
+               for that version. The message then lists the ones it supports. Or a subject or \
+               issuer is not written as `KEY=value` pairs with the keys above, or has a key \
+               twice. Or the expiry is before 1950 or after 9999. Or the \
                call runs in a server, such as in a request, a connection, a scheduled task or \
                a queued job. There is one exception: a request that a test sends with \
                `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
@@ -2074,8 +2079,8 @@ const TLS_SESSION_DOC: MethodDoc = MethodDoc {
 /// The error of a `sent*` member that a package calls ([`from_the_application`]).
 const PACKAGE_CALL: ErrorDoc = ErrorDoc {
     error: "LogicError",
-    desc: "A package calls it outside `nvs test`. Only the code of the application may call it \
-           there.",
+    desc: "A package calls it outside `nvs test`. A package here is code that has its own line in \
+           the `[grants]` block of `nvs.toml`.",
 };
 
 /// `Core\Test::sentHttp`'s reference card — `rule:core-api/reference-card`.
@@ -2140,13 +2145,15 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Test::sentSocket`'s reference card — `rule:core-api/reference-card`.
 const SENT_SOCKET_DOC: MethodDoc = MethodDoc {
-    short: "Returns every frame the program sent over a fake socket, oldest first. These are the \
-            frames the program sent, not the frames it received.",
+    short: "Returns every message the program sent over a fake WebSocket, oldest first. Create \
+            the fake WebSocket with `Core\\Test::answerSocket`. Messages the program received \
+            are not in the list.",
     params: &[],
-    ret: "One `Core\\Socket\\Message` for each frame, in the order the program sent them. `text` \
-          is set for a `send`, and `bytes` for a `sendBytes`. When two sockets are open at once, \
-          their frames are mixed in the order they were written. To check them apart, a test \
-          uses one peer at a time.",
+    ret: "One `Core\\Socket\\Message` for each message, in the order the program sent them. For \
+          a message from `send`, `text()` returns the text. For one from `sendBytes`, `bytes()` \
+          returns the bytes. The list has the messages of all sockets together, and a message \
+          does not say which socket sent it. To test one socket alone, open only that socket in \
+          the test.",
     errors: &[PACKAGE_CALL],
 };
 
@@ -2157,10 +2164,13 @@ const DOUBLE_DOC: MethodDoc = MethodDoc {
     params: &[ParamDoc {
         name: "answers",
         desc: "One field per method of `T`, with the same name as the method. Each field has the \
-               function that runs when that method is called. A field for a method that `T` \
-               does not declare does not compile. A method of `T` that has no field does not \
-               compile either. The exception is a method that has a body in the interface. \
-               Without a field, that body runs. With a field, the field's function runs.",
+               function that runs when that method is called. The function may have fewer \
+               parameters than the method. A field for a method that `T` does not declare does \
+               not compile. A method of `T` that has no field does not compile either. The \
+               exception is a method that has a body in the interface. Without a field, that \
+               body runs. With a field, the field's function runs. `T` can inherit one method \
+               from two interfaces with a different number of parameters. A double of such a `T` \
+               does not compile.",
         shape: &[],
     }],
     ret: "The double, typed as `T`. It records every call made to it, and \

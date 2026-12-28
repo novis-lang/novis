@@ -5,5 +5,9 @@ column, or to send it in a binary message. The text of the same UUID is 36 bytes
 `toBytes` always works, and it always returns exactly sixteen bytes. `Core\Uuid::fromBytes` does
 the opposite: it reads the bytes back as the same `Uuid`.
 
+The type of the result is `tainted bytes`. Tainted means that the data may come from outside your
+program, and your code must check it before use. A visitor can choose all the digits of a UUID, and
+the bytes can then be text such as `<script>`.
+
 **The examples below** print the bytes as hexadecimal, read them back to the same UUID, and write
 several UUIDs into one binary message.

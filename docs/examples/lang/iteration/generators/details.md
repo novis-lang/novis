@@ -7,8 +7,9 @@ must return a value, or it is the error `E0739`.
 an anonymous function, is the error `E0445`. This is also true for an anonymous function inside a
 generator.
 
-A static method, an instance method and `iterate()` may each be a generator. An `iterate()` that
-yields gives a new generator for each loop, so you can use the object in many loops.
+A static method and an instance method may each be a generator. The method `iterate()` of the interface
+`Iterable<T>` may be one too. `foreach` calls `iterate()` when you loop over an object of the class.
+Each loop gets a new generator, so you can loop over the same object many times.
 
 `yield` is a statement and has no value. These forms are the error `E0448`:
 
@@ -46,5 +47,8 @@ The values yielded before it have already been given to the loop. A `try` and `c
 can catch the error, and the body can then go on yielding.
 
 A generator can read another generator with `foreach`, and a generator can call itself in the same
-way. When a `mixed` variable `$m` has an `Iterator<int>` generator, `$m is Iterator<mixed>` is `true`. A
-`foreach` over the `mixed` variable is the error `E0443`.
+way.
+
+A `foreach` over a `mixed` variable is the error `E0443`, even when the value in it is a generator. Test
+the type first. Inside `if ($m is Iterator<mixed>)`, the loop over `$m` works. The test is `true` for
+every generator, such as an `Iterator<int>`.

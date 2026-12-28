@@ -599,8 +599,8 @@ database, which is one file. `nvs debug` deletes each record file after it has r
 waits for new files.
 
 You usually do not start it yourself. In development mode, `nvs serve` starts `nvs debug` when
-`store` is on. It stops `nvs debug` when the server stops. A production server never starts it. On a
-production host, you start `nvs debug` yourself.
+`store` is on. It stops `nvs debug` when the server stops. On a production host, you start `nvs debug`
+yourself. A production server starts it only when `nvs.toml` has the block `[debug.remote]`.
 
 | Option | What it does |
 |---|---|
@@ -618,10 +618,12 @@ Only one `nvs debug` runs for a data folder. A second one prints an error and ex
 not start another one.
 
 The index deletes records once they are older than `[debug] index_age` (`7d`). When the index grows
-past `[debug] index_max` (`1G`), the oldest records are deleted first. The records of a command that
-is still running are deleted too. A line in a file can be impossible to read. `nvs debug` saves that
-line as an error record. Then it reads the next lines as usual. A file that cannot be read is tried
-again later. The other files are read in the meantime.
+past `[debug] index_max` (`1G`), the oldest records are deleted first. This also applies to a command
+that is still running: its old records are deleted before it ends.
+
+When `nvs debug` cannot read one line of a file, it saves that line as an error record. Then it reads
+the next lines as usual. When it cannot read a file, it tries again later. It reads the other files in
+the meantime.
 
 **What a record contains.** In development mode, a record has the request's method, path, query,
 headers and body. It also has the response's status, headers and body. The values of
@@ -634,9 +636,9 @@ the stored body has `[redacted]` for each `secret` property of `X`. Sometimes No
 those values in the body. Then the body is not stored. A form that uploads files (a multipart form)
 is an example. In a JSON or form body, the value of a field named `password`, `passwd`, `secret`,
 `token`, `api_key` or `apikey` is also replaced with `[redacted]`. Upper and lower case do not
-matter, and the record lists the fields it replaced. The query string is treated the same way: the
-record has `[redacted]` for each parameter with one of these names, and for each `secret` property
-that `Core\Request::queryParametersAs<X>()` reads. A header whose name ends in one of these names, such
+matter, and the record lists the fields it replaced. In the query string, the value of each parameter
+with one of these names is replaced too. So is each `secret` property that
+`Core\Request::queryParametersAs<X>()` reads. A header whose name ends in one of these names, such
 as `X-Api-Key` or `X-Auth-Token`, is replaced too. In the headers `Referer` and `Location`, the
 parameters with these names are replaced. A body of any other type is stored as it was
 sent, and the record says that it was not checked. The record files are in a folder that only your
@@ -645,8 +647,9 @@ account can open.
 In production mode, a record has no headers and no body. A dump has its file and line, and the type
 and size of each value, but no value.
 
-The server's own log lines are recorded too, with no request: its start, a reload, a compile error
-or warning, and a sign-in to the viewer, for example. So you do not need `--tail` to see them.
+The server's own log lines are recorded too. Examples are its start, a reload, a compile error or
+warning, and a sign-in to the viewer. These lines belong to no request. You do not need `--tail` to see
+them.
 
 # The debug viewer
 
@@ -832,11 +835,11 @@ The Novis extension for VS Code runs `nvs debug list --json` to find the viewer 
 this once in each browser. The browser keeps a cookie, so it stays signed in for every `nvs debug`
 you run on this computer.
 
-The command opens the service of the current folder. That is a service listed by `nvs debug list`
-whose project folder is the current folder, or a folder that contains it. When several services
-run and none is for this folder, the command prints their project folders and exits with status
-`1`. When only one service runs, the command opens it. The command opens only a service that
-`nvs debug list` tested.
+The command opens the `nvs debug` of the current folder. Its project folder is the current folder,
+or a folder that contains it. When only one `nvs debug` runs, the command opens that one. When
+several run and none is for this folder, the command prints their project folders. It then exits
+with status `1`. The command first sends a request to the address, and it opens the address only
+when `nvs debug` answers.
 
 When no browser can be started, for example over SSH, the command prints the link. The link
 contains the token, so do not share it.
@@ -1115,8 +1118,8 @@ is the working directory unless you name one.
 - `nvsx.toml` describes the class: its name, the WIT interface it exports, the path of the wasm
   file, and each method's signature and help. A signature is written in Novis, such as
   `distanceKm(string $from, string $to): float`.
-- The wasm file may be a core module or a component. A WASI preview 1 module does not build. Build
-  for `wasm32-wasip2` instead.
+- The wasm file may be a core module or a component. Compile it for the target `wasm32-wasip2`. A
+  file for the older target `wasm32-wasip1` gives an error.
 - The `.nvs` files in the project's `source` folder go into the `.nvsx` file too. One `sha256`
   covers the code and the source.
 - The command checks that the result loads, and only then writes it. The file is written beside
@@ -1549,10 +1552,10 @@ the text and in the JSON. So the bytes of a file are never sent to the terminal 
 # The compile cache
 
 Compiled code is stored on disk with one entry for each source file. An entry has the code of each
-function in that file. Its name is a hash of the code of those functions and of the build
-environment. A changed function gives a new name, so an entry is never stale and never needs
-clearing. `nvs run` and `nvs serve` both read and write it.
-After an edit inside one function, only that function is compiled again.
+function in that file. When you change the code of a file or update `nvs`, Novis makes a new entry
+and does not use the old one. So you do not need to clear the cache after a change. `nvs run` and
+`nvs serve` both read and write the cache. After an edit inside one function, only that function is
+compiled again.
 
 `[opcache] file_cache_dir` names the directory, and `[opcache] file_cache = false` turns the cache
 off. With no directory named, the cache is the `cache` folder in the data folder. `[cache] dir` is

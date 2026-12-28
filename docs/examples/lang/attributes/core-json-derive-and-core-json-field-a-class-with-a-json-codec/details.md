@@ -11,12 +11,18 @@ its own properties. If one is missing, the error is reported at the subclass's a
 property that a subclass declares again is one key, at the parent's position. A parent from `Core`
 gives no keys.
 
-A property may be a number, a `string`, a `bool`, `mixed`, an enum or a set of allowed values. It
-may also be an inline shape, or a `?T`, an `array<T>` or an `array<?T>` of these. Another class
-with `#[Core\Json\Derive]` is allowed too. The elements of an `array<?T>` may be `null`. An encode
-writes `null` for such an element, and a decode keeps it. A `null` element in an `array<T>` is an
-issue, such as `tags.1`. A class without the attribute is `E0756`. An enum case is written in JSON as
-its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
+A property may have one of these types:
+
+- a number, a `string`, a `bool` or `mixed`,
+- an enum, or a set of allowed values such as `"draft"|"live"`,
+- a `Core\Uuid` or a `Core\Time` value, which is a string in the JSON,
+- an object type written in the property, such as `{ city: string }`,
+- another class with `#[Core\Json\Derive]`. A class without the attribute is `E0756`,
+- `?T`, `array<T>` or `array<?T>` of one of these types.
+
+The elements of an `array<?T>` may be `null`. An encode writes `null` for such an element, and a decode
+keeps it. In an `array<T>`, a `null` element makes the decode throw a `ParseError`. Its issue has the
+path of the element, such as `tags.1`. An enum case is written in JSON as its number. A `float` is written with a fraction, so `2` in a `float` property encodes as `2.0`.
 
 A `mixed` property takes any JSON value: an object, an array, a string, a number, a `bool` or `null`.
 An encode writes the value back as it is.
@@ -30,11 +36,18 @@ Any other type with `|` is `E0756`. Examples are `string|int`, a mix of string a
 and two classes. Use `mixed` for a value that can have more than one type.
 
 A `secret` property is decoded like any other property. Encoding its class does not compile, and is
-`E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out. A property with no constructor parameter of the same name is
-`E0460`. A parameter with the same name and another type is `E0461`. So is one that is `inout` or variadic (`...`). A class that writes its own
-`fromJson` method gets only the generated `toJson`. Its constructor is not checked, so `E0460` and
-`E0461` are never reported for it. The method must be `static`, and its one parameter must have the type `mixed`. It must return an object of the class. Any other form throws a `LogicError` at the decode. `#[Core\Json\Field]` has the options `name` and
-`skip` only, and any other option is `E0464`. `skip: false` is the same as no `skip`.
+`E0462`. A `lateinit` property is `E0463`. `#[Core\Json\Field(skip: true)]` leaves either one out.
+
+A property with no constructor parameter of the same name is `E0460`. A parameter with the same name and
+another type is `E0461`. A parameter that is `inout` or variadic (`...`) is `E0461` too.
+
+A class that writes its own `fromJson` method gets only the generated `toJson`. Its constructor is not
+checked, so `E0460` and `E0461` are never reported for it. The method must be `static`, and its one
+parameter must have the type `mixed`. It must return an object of the class. Any other form throws a
+`LogicError` at the decode.
+
+`#[Core\Json\Field]` has the options `name` and `skip` only, and any other option is `E0464`.
+`skip: false` is the same as no `skip`.
 
 A constructor parameter that matches no property of the class is `E0820` at the `Core\Json::decodeAs` call. This is
 true even when the parameter has a default value. `Core\Json::decodeAs` on a class without the
@@ -47,12 +60,12 @@ for any other property. Only its value may be `null`.
 
 A key in the document that the class does not have is ignored.
 
-`#[Core\Json\KeepKeyOrder(reason: '...')]` on the class says that somebody reads the keys in their
-order. An example is a client that reads the `type` key first. The encoder does not change: it
-always writes the keys in the order the properties are written. The attribute changes what
-`nvs code order` and the editor's *Order class members* action do. They keep the instance properties
-of this class in their written order. `reason` is required, and says who needs the order. The
-attribute on a class without `#[Core\Json\Derive]` is `E0892`. Without `reason`, it is `E0401`.
+An encode always writes the keys in the order in which the class declares the properties. Two tools can
+change that order in your code: the command `nvs code order` and the editor action
+*Order class members*. Write `#[Core\Json\KeepKeyOrder(reason: '...')]` on the class when the order is
+important. An example is a client that needs the `type` key first. Then the two tools do not move the
+properties of this class. `reason` is required, and says who needs the order. Without `reason`, the
+attribute is `E0401`. On a class without `#[Core\Json\Derive]`, it is `E0892`.
 
 The `ParseError` has every problem in its `issues`. Each issue has a `path` and a `message`.
 

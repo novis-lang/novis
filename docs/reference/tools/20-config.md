@@ -174,8 +174,8 @@ now 90
 request may raise a limit to with `Core\Config::set`. When `[limits.hard]` does not set a key, the
 highest value is the value the request started with. So a program can lower that limit, but it
 cannot raise it. There is one exception. A command-line run (`nvs run`, a command, `nvs test`) with
-no `[limits.hard] memory` may raise its own `memory` to any value. Server work never goes past
-`[limits.hard]`.
+no `[limits.hard] memory` may raise its own `memory` to any value. On a server, a request, a
+connection, a scheduled script and a queued job cannot raise a limit above its highest value.
 
 When `[limits] memory` is not set, every program may hold 128M. When `[limits] cpu_time` is not
 set, a request, a connection, a scheduled script and a queued job may use 30s of processor time.
@@ -183,12 +183,12 @@ set, a request, a connection, a scheduled script and a queued job may use 30s of
 
 | Key | Unit | Meaning |
 |---|---|---|
-| `memory` | size | the heap a request may hold |
+| `memory` | size | the memory a request may use |
 | `cpu_time` | duration | the processor time the request spends computing. Every script and task the request starts uses the same limit. Time spent waiting on a database, a socket or a sleep does not count |
 | `wall_time` | duration | the time from start to finish, waiting included |
 | `max_tasks` | count | how many tasks may run at the same time |
 | `max_output` | size | the bytes written to the response |
-| `max_regex_steps` | count | how many steps a backtracking regular expression may take on one string before it throws an error. A regular expression that Novis runs in linear time has no step limit |
+| `max_regex_steps` | count | how many steps a regular expression with lookaround, a backreference or a possessive quantifier may take on one string before it throws an error. Any other regular expression has no step limit |
 | `max_multipart_parts` | count | how many parts a multipart form body may have, text fields included (default 1000, ceiling 10000). A body with more parts makes the call that reads the form throw an error |
 | `fatal_reserve_memory` | size | the part of `memory` kept for the limit handler (`Core\Fatal::onLimit`). A request cannot raise it, and `[limits.hard]` does not take it |
 | `fatal_reserve_time` | duration | the part of `cpu_time` kept for the same handler |
@@ -227,9 +227,12 @@ before the cap
 
 **`cpu_time` and `wall_time` limit different things.** `wall_time` limits how long a client waits.
 `cpu_time` limits how much processor time one request uses. So a loop that never ends is stopped,
-and a request that waits on a slow query is not. A request cannot compute for longer than it runs.
-So `cpu_time` stops a request only when it is set below `wall_time`. When the two are equal, it
-never does.
+and a request that waits on a slow query is not.
+
+Set `cpu_time` lower than `wall_time`. Otherwise a loop that never ends reaches `wall_time` first.
+One kind of request is different: it starts scripts with `on: "worker"`, and they run on other
+processor cores at the same time. Novis adds up the processor time of all of them. So such a request
+can reach `cpu_time` before `wall_time`, also when `cpu_time` is the higher value.
 
 A request that needs more time, such as a large report, raises its own limit with
 `Core\Config::set("cpu_time", "40s")`, up to `[limits.hard]`. The starting value stays the same for
@@ -413,7 +416,8 @@ An extension can read files, write files and send HTTP requests only when it is 
 Three parties decide, and the extension gets only what all three allow:
 
 1. The `grants` key of the extension's `[[extension]]` entry in `nvs.toml`.
-2. The extension's manifest, which lists what the extension asks for.
+2. The extension's manifest: a description inside the `.nvsx` file. It lists the files and hosts that
+   the extension asks for.
 3. The capabilities of the program that calls the extension, at the moment of the call.
 
 ```toml
@@ -437,8 +441,8 @@ reads only there, even when `grants` names `data/geo/`. A `write` folder needs b
 `Core\Http\Client`, so the address rules of `net.connect`, TLS checks and the proxy apply to it.
 
 A file outside the granted folders, or a host that is not granted, is an error in the extension.
-How the extension reports it is up to the extension. A path with `..` or a symbolic link never
-leaves a granted folder.
+How the extension reports it is up to the extension. An extension cannot use `..` or a symbolic link
+to open a file outside a granted folder.
 
 # `[[app]]` — per-application blocks
 

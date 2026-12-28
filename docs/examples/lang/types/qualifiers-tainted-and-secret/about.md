@@ -2,16 +2,19 @@
 text from outside your program, such as a form field. `secret string` is a confidential value, such
 as a password or an API key.
 
-A string built from such a value with `.` or interpolation is tainted or secret too. Text that a
-`Core` method returns is tainted, unless the method's documentation says where the text comes from.
-The compiler checks both words, so they do not make the program slower.
+A string built from such a value with `.` or interpolation is tainted or secret too. When you pass
+tainted text to a `Core` method such as `Core\Str::upper`, the text it returns is tainted too. A method
+that reads from outside your program, such as from a request or a database, also returns tainted
+text. The return type in the method's documentation shows it. The compiler checks both words, so they
+do not make the program slower.
 
 The keys of an array can come from outside too. `array<tainted string, int>` is an array of numbers
 with such keys, and a loop over it gives each key as a `tainted string`.
 
 A tainted string cannot be a regular expression, a format template or a plain `string`. The error
-names the method that makes the value safe there, such as `Core\IO::within` for a path. A secret
-value does not compile with `echo`, in an error message, in a debug dump or in `Core\Json::encode`.
+names the method that makes the value safe there, such as `Core\IO::within` for a path. You cannot use a
+secret value in `echo`, an error message, a debug dump or `Core\Json::encode`. Such code does not
+compile.
 
 `secret` can also go before `mixed`. `Core\Secret::reveal($value, "reason")` is the only method that
 gives a plain value from a secret one.

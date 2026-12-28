@@ -33,6 +33,7 @@ final class Reader
     }
 
     /// `attachments` returns the files attached to the PDF file, each with its name and its bytes.
+    /// A file whose data is broken, or that the PDF file stores as compressed image data, is not in the list.
     public function attachments(): array<Attachment>
     {
         return $this->files;

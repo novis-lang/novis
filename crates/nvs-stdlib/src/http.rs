@@ -1347,14 +1347,18 @@ const PART_FILE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "filename",
-            desc: "The file name sent to the server. By default, it is the last part of the path.",
+            desc: "The file name sent to the server. By default, it is the last part of the path. \
+                   In a multipart body, a file name with a quote or a control character is not \
+                   allowed. The request then throws a `RuntimeError` before anything is sent.",
             shape: &[],
         },
         ParamDoc {
             name: "contentType",
             desc: "The media type of this part. If it is not given, a multipart field is sent \
                    as `application/octet-stream`. A whole body uses the call's own \
-                   `contentType`.",
+                   `contentType`. In a multipart body, a media type with a quote or a control \
+                   character is not allowed. The request then throws a `RuntimeError` before \
+                   anything is sent.",
             shape: &[],
         },
     ],
@@ -1384,12 +1388,15 @@ const PART_BYTES_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "filename",
             desc: "The file name sent to the server. It is required, because the data has no \
-                   name of its own.",
+                   name of its own. In a multipart body, a file name with a quote or a control \
+                   character is not allowed. The request then throws a `RuntimeError` before \
+                   anything is sent.",
             shape: &[],
         },
         ParamDoc {
             name: "contentType",
-            desc: "The media type of this part. The default is the same as for `file`.",
+            desc: "The media type of this part. The default is the same as for `file`. In a \
+                   multipart body, a quote or a control character is not allowed here either.",
             shape: &[],
         },
     ],
@@ -2374,10 +2381,11 @@ macro_rules! connection_params {
         name: "headers",
         desc: "Extra request headers, by name. A `secret` value is a value the program must \
                keep hidden, such as an API key. It is allowed here, because a credential must \
-               reach the API it is for. A `tainted` value is not allowed. The runtime adds its \
-               own headers as well. It sets `Host`, `Content-Length`, `Transfer-Encoding`, \
-               `Connection` and `Accept-Encoding` itself, and a call that has one of them \
-               throws a `RuntimeError`.",
+               reach the API it is for. A `tainted` value is not allowed. A name that is not a \
+               valid header name throws a `RuntimeError`. So does a header that the runtime \
+               controls: `Host`, `Content-Length`, `Transfer-Encoding`, `Connection`, \
+               `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` or `Upgrade`. Every method \
+               except `openSocket` also controls `Accept-Encoding`.",
         shape: &[],
     },
     $($exchange,)*
@@ -2428,8 +2436,8 @@ macro_rules! connection_params {
     ParamDoc {
         name: "tlsMinimumVersion",
         desc: "The lowest TLS version this call allows, `\"1.2\"` or `\"1.3\"`. It needs no \
-               grant, because it can only make the call stricter. A value below the runtime's \
-               `[tls.client] min_version` throws an error.",
+               grant, because it can only make the call stricter. Any other text throws a \
+               `LogicError`. So does a version below the runtime's `[tls.client] min_version`.",
         shape: &[],
     },
     ParamDoc {
@@ -2756,8 +2764,9 @@ macro_rules! request_errors {
              `net.connect` is set and does not list the host. Or the host has a loopback, \
              private, link-local or unspecified address that `net.internal` does not allow. Or a \
              `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or \
-             `retryAttempts` is zero. Or a header name or value contains a control character, \
-             such as a line break.",
+             `retryAttempts` is zero. Or a header value contains a control character, such as a \
+             line break. Or a header name is not valid, or it is a header that the runtime \
+             controls.",
             $($runtime)*),
             " The same error is thrown later, when the server or its reply is not accepted. An \
              `https` server sent a certificate that does not verify against `[tls.client] \
@@ -2768,6 +2777,7 @@ macro_rules! request_errors {
             $($size)*
         ),
     },
+    CALL_OPTION_ERROR,
     ErrorDoc {
         error: "TimeoutError",
         desc: $($timeout)*,
@@ -2780,6 +2790,16 @@ macro_rules! request_errors {
     },
     ] };
 }
+
+/// The `LogicError` of a connection option, which every member of [`CLIENT`] that sends shares.
+const CALL_OPTION_ERROR: ErrorDoc = ErrorDoc {
+    error: "LogicError",
+    desc: "`tlsMinimumVersion` is not `\"1.2\"` or `\"1.3\"`, or it is lower than `[tls.client] \
+           min_version`. Or a TLS option needs a grant that does not list the host. `tlsCa` \
+           needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs \
+           `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given \
+           together with a `Core\\Http\\Target`. Nothing is sent.",
+};
 
 /// The `TimeoutError` text of every request member but `openStream`.
 macro_rules! request_timeout {
@@ -2933,12 +2953,15 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
                `net.connect` is set and does not list the host. Or the host has a loopback, \
                private, link-local or unspecified address that `net.internal` does not allow. Or \
                a `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or \
-               `ping` is not a positive duration. Or a `protocols` entry is not one word. The \
+               `ping` is not a positive duration. Or a `protocols` entry is not one word. Or a \
+               header value contains a control character, such as a line break. Or a header name \
+               is not valid, or it is a header that the runtime controls. The \
                same error is thrown later, when the server did not open a socket. The server \
                sent a redirect, which is never followed, and the message names its `Location`. \
                Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` \
                did not offer.",
         },
+        CALL_OPTION_ERROR,
         ErrorDoc {
             error: "TimeoutError",
             desc: "The `deadline` passed before the server's `101` reply arrived.",

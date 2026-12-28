@@ -257,8 +257,9 @@ const CONNECT_DOC: MethodDoc = MethodDoc {
         desc: "The block to open: `\"corp\"` is `[ldap.corp]`.",
         shape: &[],
     }],
-    ret: "A `Core\\Ldap\\Connection`, logged in as the block's `user`. It is closed when the \
-          request ends.",
+    ret: "A `Core\\Ldap\\Connection`, logged in as the block's `user`. After the request, the \
+          server can keep it open and use it again for a later request. With `pool = false` in \
+          the block, it is closed when the request ends.",
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
@@ -273,7 +274,9 @@ const CONNECT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "Core\\Ldap\\LdapError",
             desc: "No URL in the block responded, or the server did not accept the block's user \
-                   and password. `$kind` says why.",
+                   and password. It is also thrown when the block has `tls = \"none\"` and \
+                   `ldap.cleartext` does not grant the host of an `ldap://` URL. `$kind` says \
+                   why, and for the last case it is `EncryptionRequired`.",
         },
     ],
 };

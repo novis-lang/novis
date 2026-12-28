@@ -6,8 +6,9 @@ the data cache that your application uses.
 
 A program cannot change this key, and it cannot turn the cache off. The server runs the compiled
 code that it finds in this directory. A program that could change the directory could choose which
-code runs. For the same reason, no program and no extension can use a file in this directory, whatever
-its grants say. Use a directory that contains only the cache.
+code runs. For the same reason, no program and no extension can read or write a file in this directory.
+An entry in `[capabilities.fs]` for this directory does not change that. Use a directory that contains
+only the cache.
 
 **Good to know:** a running server applies a new directory when you save the file, and the next
 compile writes there. Programs that are already compiled keep running. If other accounts can write

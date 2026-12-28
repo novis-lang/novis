@@ -16,9 +16,13 @@ has every capability of the application.
 Some options need one more capability. For example, `tlsVerify: false` needs `tls.insecure`, and
 `connectTo` needs `net.connect_to`. The page of each method says which options these are.
 
-A package lists what it needs in its own `package.toml`. A capability in `required` must be on its
-line. A capability in `optional` may be missing. Then the call throws a `RuntimeError`, and
-`Core\Cap::has` returns `false`.
+A package lists the capabilities it needs in its own `package.toml`. Your application's `[grants]`
+line for the package must list each capability in `required`. Without it, the program does not
+compile.
 
-**Good to know:** the table only takes capabilities away. A call can do only what both `package.toml`
-and `nvs.toml` allow.
+The line may leave out a capability in `optional`. The program then compiles, but a call that needs
+the capability throws a `RuntimeError`. The package can test this first: `Core\Cap::has` returns
+`false`.
+
+**Good to know:** the table only takes capabilities away. A call also needs the capability in
+`nvs.toml`.

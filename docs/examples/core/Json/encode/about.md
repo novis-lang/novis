@@ -1,7 +1,12 @@
 Writes a value as JSON text and returns it as a `string`.
 
 A list becomes a JSON array. An array with string keys or a shape becomes a JSON object.
-An instance of a class with `#[Core\Json\Derive]` becomes an object with one key for each public property.
+An instance of a class with `#[Core\Json\Derive]` becomes an object with one key for each public
+property.
+
+A class can also have its own method `toJson(): mixed`, and then it needs no attribute. `encode`
+calls the method and writes the value it returns. For example, a `Money` class whose `toJson`
+returns `150` is written as `150`.
 
 A time value or a `Core\Uuid` becomes a JSON string. A date or a time is its ISO text, such as
 `"2026-05-14"`. A `Duration` is text such as `"1h30m"`, and a `Zone` is its name.

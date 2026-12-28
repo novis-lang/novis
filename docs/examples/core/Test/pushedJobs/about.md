@@ -6,8 +6,9 @@ job.
 as in production. The list includes the jobs of the test, of its `Core\Test::request` requests and
 of its `Core\Test::run` runs, in the order pushed. Each test starts with an empty list.
 
-A push with a `key` works as it does with a database. If an earlier job of the test has the same
-key, `push` returns the id of that job, and the list has the job once.
+A push with a `key` works as it does with a database. The test may add two jobs with the same key to
+the same queue. Then the second `push` returns the id of the first job, and the list has only that
+job.
 
 Each item is a `Core\Test\PushedJob`, with methods such as `script()`, `arguments()` and `id()`. To
 test what a job does, run its script with `Core\Test::run`. Outside `nvs test`, the list is empty.

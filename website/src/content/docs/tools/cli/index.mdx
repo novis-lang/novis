@@ -149,16 +149,14 @@ compiled code, so the program starts faster. The output does not change:
 
 <Terminal src="tools/cli/cache.term" />
 
-`nvs run` and `nvs serve` both read and write the cache. It has one entry for each source file. The
-name of each entry is made from the code of its functions and from the `nvs` program that compiled
-it. A changed function
-gives a new name, so an entry is never out of date. After an edit inside one function, only that function is
-compiled again.
+`nvs run` and `nvs serve` both read and write the cache. It has one entry for each source file. When
+you change the code of a file or update `nvs`, Novis makes a new entry and does not use the old one.
+After an edit inside one function, only that function is compiled again.
 
-The cache also has what the compiler found for each file. `nvs check`, `nvs test`, `nvs run`,
-`nvs build`, `nvs serve` and the editor use it to skip checking the files that did not change. Each
-of them uses the errors and warnings that the others saved. For example, `nvs run` after `nvs check` checks no
-file that did not change. The editor saves its result for a file when you save the file.
+The cache also has the errors and warnings of each file. `nvs check`, `nvs test`, `nvs run`,
+`nvs build`, `nvs serve` and the editor share them, so a file that did not change is not checked again.
+For example, `nvs check` saves its results. If you then start `nvs run`, it checks only the files that
+changed after that. The editor saves its result for a file when you save the file.
 
 When no file of a program changed, `nvs run`, `nvs test`, `nvs build --compile` and `nvs serve`
 check and compile nothing. They read each file once to see that it did not change. Then they print
@@ -176,7 +174,8 @@ file_cache_dir = "/var/cache/novis"   # where compiled programs are stored
 
 The folder and its parent folder must belong to the account that runs `nvs`. No other ordinary account
 may write to them. If a folder that you set fails this check, `nvs` prints one warning. It then
-compiles the program at every start.
+compiles the program at every start. After you repair the folder, run `nvs cache clear`, because
+another account may have changed files in it.
 
 An edit gives a new entry, and the old entry stays in the cache. `nvs cache gc` and `nvs cache
 clear` free the disk space. `nvs cache gc` first removes the entries that no compiled program uses.
@@ -185,6 +184,9 @@ removes the least recently used entries first.
 
 The default limit is 256 MB. The cache in the example above is much smaller than
 256 MB, so `gc` removes no old entries there.
+
+Novis also does this cleanup by itself. By default, about 1 of every 100 new entries starts it. So
+you do not need to run `nvs cache gc` regularly.
 
 `nvs cache clear` removes every entry:
 

@@ -18,7 +18,8 @@ Save the `Message-ID` to match replies. A reply has it in its `In-Reply-To` head
 ## Styling a mail
 
 The CSS of a `<style>` element is copied into the `style` attribute of each element it matches.
-`Core\Mail::preview` shows the result.
+`Core\Mail::preview` shows the result. When the HTML has a `<style>` element, its elements can be
+nested at most 256 levels deep. Deeper HTML throws a `RuntimeError`, and nothing is sent.
 
 ## Sending from a queued job
 

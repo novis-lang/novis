@@ -646,8 +646,9 @@ const QUERY_AS_DOC: MethodDoc = MethodDoc {
             error: "ParseError",
             desc: "A field that `T` needs is missing, or `as` cannot convert its value to the \
                    declared type. It is also thrown when the value under `name` is not a set of \
-                   fields. The error has one issue for each wrong field, at its own dotted path, \
-                   so a form can show the whole list.",
+                   fields. It is also thrown when the query string has no parameter with that \
+                   `name`, even when every field of `T` is optional. The error has one issue for \
+                   each wrong field, at its own dotted path, so a form can show the whole list.",
         },
     ],
 };
@@ -939,8 +940,8 @@ const POST_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "This program is not handling a request, or `body` or `bodyStream` already \
-                   read the body of this request. Calling `formField` after `files()` is allowed.",
+            desc: "This program is not handling a request, or `bodyStream` already read the body \
+                   of this request. Calling `formField` after `body` or `files()` is allowed.",
         },
         ErrorDoc {
             error: "ParseError",
@@ -976,8 +977,8 @@ const POST_ARRAY_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "This program is not handling a request, or `body` or `bodyStream` already \
-                   read the body of this request.",
+            desc: "This program is not handling a request, or `bodyStream` already read the body \
+                   of this request. Calling `formFields` after `body` or `files()` is allowed.",
         },
         ErrorDoc {
             error: "ParseError",
@@ -1017,15 +1018,17 @@ const POST_AS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "This program is not handling a request. Or `body` or `bodyStream` already \
-                   read the body of this request. Or `T` is a class without `#[Json\\Derive]`.",
+            desc: "This program is not handling a request. Or `bodyStream` already read the body \
+                   of this request. Or `T` is a class without `#[Json\\Derive]`. Calling \
+                   `formFieldsAs` after `body` or `files()` is allowed.",
         },
         ErrorDoc {
             error: "ParseError",
             desc: "The body is not the form it says it is, for the same reasons as in `formField`. Or \
                    a field that `T` needs is missing, or `as` cannot convert its value to the \
-                   declared type. Or the value under `name` is not a set of fields. The error has \
-                   one issue for each wrong field, at its own dotted path.",
+                   declared type. Or the value under `name` is not a set of fields. Or the form \
+                   has no field with that `name`, even when every field of `T` is optional. The \
+                   error has one issue for each wrong field, at its own dotted path.",
         },
         ErrorDoc {
             error: "IOError",

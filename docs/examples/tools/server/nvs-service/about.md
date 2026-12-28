@@ -8,11 +8,14 @@ service.
 The service manager is systemd on Linux and the Service Control Manager on Windows. You install a
 service as root on Linux, and as an administrator on Windows.
 
-`install` and `status` check the owner of each `--config` file for the service's account. If that
-account would not accept a file, `install` stops with `E0607` and changes nothing.
+`install` checks who can change each `--config` file. If an ordinary account other than the service's
+account can change one, `install` stops with `E0607` and changes nothing. `status` makes the same
+check.
 
-A port from 1 to 1023 is a privileged port. For a server on one, `install` on Linux also writes a
-systemd socket unit. systemd listens for the server, so the service needs no extra permission.
+A port from 1 to 1023 is a privileged port. On Linux, an ordinary program may not listen on one. If
+your server uses such a port, `install` also creates a socket unit, a systemd file that names the
+port. systemd then opens the port and gives it to the server, so the service needs no extra
+permission.
 
 On Linux, the service has no memory limit of its own. To set one, run `systemctl edit` with the name of
 the service and add `MemoryMax=` under `[Service]`. The server uses that limit after a restart.

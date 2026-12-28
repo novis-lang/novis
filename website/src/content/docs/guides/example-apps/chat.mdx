@@ -21,7 +21,8 @@ The app shows how these parts work together:
 - `Core\Session` keeps the name of each visitor on the server.
 - `Core\Socket::upgrade` turns a request into a WebSocket connection.
 - Each connection runs its own small program, `Connection::run`, with its own memory limit.
-- `Core\Topic` sends each chat line to every connection in the room.
+- `Core\Topic` sends each chat line to every connection in the room. Each room has a topic, which is a
+  name such as `room:lobby`. A connection subscribes to a topic and gets each message sent to it.
 - The connection checks every message from the browser, and it limits how fast a visitor can write.
 - Novis checks the `Origin` header, so another website cannot open a connection with the cookies of
   your visitor.
@@ -148,9 +149,10 @@ the cookie is named `__Host-nvsid`.
 `App::socket` reads the name from the session, checks the room again, and calls
 `Core\Socket::upgrade`.
 
-The request ends, and the connection stays open. It runs `Connection::run`
-in its own isolate (a separate copy of the program that shares no memory with the request). The
-isolate gets the room and the name through `arguments:`, and nothing else from the request.
+The request ends, and the connection stays open. Novis runs the method `Connection::run` for this
+connection, in its own isolate (a separate copy of the program that shares no memory with the
+request). The isolate gets the room and the name through `arguments:`, and nothing else from the
+request.
 
 `src/Connection.nvs` is the program of one connection. It joins the topic of its room first. Then
 it sends the last 50 lines of the room.
@@ -160,9 +162,9 @@ or from the room. `topic()` is `null` for a message from the browser, and it is 
 topic for a message from the room. When the visitor closes the page, `receive()` returns `null`,
 and the connection tells the room that the visitor left.
 
-`src/Rooms.nvs` has the list of rooms. The name of a room in the address is `tainted`, because it
-comes from the request. `Rooms::find` returns the name from its own list, which is not `tainted`.
-Only that name is used for the topic.
+`src/Rooms.nvs` has the list of rooms. The name of a room in the address is `tainted`: it is text from
+outside the program, because it comes from the request. `Rooms::find` returns the name from its own
+list, which is not `tainted`. Only that name is used for the topic.
 
 `public/chat.js` opens the WebSocket and shows each message. It writes text with `textContent` and
 `append`, so no chat line can become HTML. When the connection breaks, the script waits and
@@ -217,7 +219,8 @@ These five steps send a chat line to the room:
 5. `chat.js` in each browser adds the line to the page.
 
 All five steps happen in one Novis process. `Topic::publish` returns at once and never waits for a
-slow browser. The connection publishes the JSON text, so each connection only forwards it.
+slow browser. The published message is already JSON text, so each connection sends it to its browser
+without a change.
 
 Each connection has a queue for the messages it has not sent yet. A browser that reads too slowly
 fills its queue. Novis then closes that one connection, and the other visitors are not affected.
@@ -257,8 +260,8 @@ your computer and on the server.
    place of `chat.example.com`.
 
 `production.toml` sets `wall_time` to 30 seconds. This limit ends a request that runs too long. It
-does not close a WebSocket connection, which stays open after its request ends. The memory limit,
-the size limit of a message and the 5 minutes without a message bound each connection.
+does not close a WebSocket connection, which stays open after its request ends. A connection has its
+own limits: a memory limit, a size limit for each message, and 5 minutes without a message.
 `[server.connection] max_lifetime` closes a connection after one day.
 
 ### The proxy
@@ -271,15 +274,16 @@ A WebSocket starts as a normal `GET` request with the headers `Upgrade: websocke
 - The `map` block, which sends `Connection: upgrade` only for a WebSocket request.
 - `proxy_read_timeout 6m`. By default, nginx closes a connection that sends nothing for 60
   seconds. 6 minutes is longer than the 5 minutes of Novis, so Novis closes a quiet connection first.
-- `limit_conn`, which counts each open room page as one connection.
+- `limit_conn`, which allows each client address at most 20 open connections. Each open room page uses
+  one.
 
 [Behind a reverse proxy](/guides/production/reverse-proxy/) explains the other settings.
 
 ### Why `trusted_proxies` matters
 
 The browser sends the header `Origin: https://chat.example.com` with each WebSocket request. Novis
-compares it with the scheme and the host of the request. The proxy ends HTTPS, so the request
-reaches Novis over plain HTTP.
+compares it with the scheme and the host of the request. The browser connects to the proxy with HTTPS,
+but the proxy connects to Novis with plain HTTP.
 
 Novis reads `X-Forwarded-Proto: https` only from an address in `trusted_proxies`. Without that
 line, Novis sees `http`. The two do not match, and every WebSocket gets the status `403`. The proxy

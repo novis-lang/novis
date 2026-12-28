@@ -24,6 +24,8 @@ class Shop
     }
 }
 
+// `Core\Router::dispatch` calls the methods of this class. `allows` says whether the visitor
+// may use the route. `refused` runs when the route method cannot run.
 class Gate implements Core\Router\Gate
 {
     public function allows(Core\Router\Match $route): bool
@@ -32,7 +34,7 @@ class Gate implements Core\Router\Gate
     }
 
     // When a query value does not convert to its type, the route method does not run.
-    // The server calls `refused` instead, with the reason `Refusal::BadCapture`.
+    // `dispatch` calls `refused` instead, with the reason `Refusal::BadCapture`.
     public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void
     {
         echo 'The address is not valid.';

@@ -93,6 +93,7 @@ final class Document
 
     /// `render` returns the PDF file and its pages.
     /// Two renders of the same document give the same bytes.
+    /// An image with more pixels than `max_pixels` in the block `[image]` of `nvs.toml` throws a `ParseError`.
     public function render(): Rendered
     {
         // The server sets the decompression limits of a placed PDF file from its configuration.

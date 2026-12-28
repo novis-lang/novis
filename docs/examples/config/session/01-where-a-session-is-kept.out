@@ -1,4 +1,4 @@
-records live in: (nothing written — a program that wants a session says so)
+records live in: (not set, so it is the SQLite file)
 short-lived for: 2h
 long-lived for:  180d
 cookie name:     nvsid

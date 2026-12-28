@@ -7,7 +7,8 @@ A request fails when the program throws an error that it does not catch. Then th
 an empty string, because the server sends no body for a failed request. A real visitor gets the
 same empty body. A `HEAD` request has no body either, so the result is also an empty string.
 
-You can call `body()` as often as you like. Each call returns the same text.
+If the body is not valid UTF-8 text, such as an image, `body()` throws a `RuntimeError`. Read such a
+body with `bytes()`. You can call `body()` as often as you like. Each call returns the same text.
 
 **The examples below** show how to read a written page, what a failed request returns, and how to
 test the JSON that an API sends.

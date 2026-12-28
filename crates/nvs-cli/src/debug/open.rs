@@ -43,8 +43,9 @@ use super::list::Service;
 /// so you do this once per browser. One sign-in works for every `nvs debug` you run on this
 /// computer.
 ///
-/// It opens only a viewer that `nvs debug list` tested. When several services run and none is for
-/// this folder, the command lists them. Run it again in the folder of the project you want.
+/// The command first sends a request to the viewer, and opens it only when it answers. When several
+/// `nvs debug` run and none is for this folder, the command lists them. Run it again in the folder
+/// of the project you want.
 #[derive(clap::Args)]
 pub(crate) struct Args {
     /// Write a new token and sign every browser out. Use this when somebody else may have seen the

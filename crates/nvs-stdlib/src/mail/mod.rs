@@ -664,8 +664,9 @@ const SEND_DOC: MethodDoc = MethodDoc {
                    The HTML uses a `cid:` URL that no inline attachment has. An inline \
                    attachment is not used in the HTML. The HTML has a \
                    `<link rel=\"stylesheet\">`. A mail cannot load a stylesheet, so put the CSS \
-                   in a `<style>` element. An attachment of a received message has no file \
-                   name.",
+                   in a `<style>` element. The HTML has a `<style>` element, and its elements are \
+                   nested more than 256 levels deep. An attachment of a received message has no \
+                   file name.",
         },
         ErrorDoc {
             error: "Core\\Mail\\SendError",

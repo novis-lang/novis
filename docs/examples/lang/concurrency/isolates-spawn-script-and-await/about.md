@@ -5,13 +5,17 @@ The result has four fields. `ok` is true when the file finished without an error
 file returned, and you convert it with `as`. `output` is what the file printed, when you wrote
 `output: "capture"`. `error` has the class name and the message when the file stopped with an error.
 
-A `class<T>` value in `arguments`, or in the file's result, arrives as the receiver's own class with
-that name. If the file has no such class, `spawn script` throws `LogicError`. If your program has no
+To give the file a value, write `with(arguments: ...)` after the path. The file reads the value with
+`Core\Script::arguments()`.
+
+The value may contain a `class<T>`, which is a class. The file then gets its own class with the same
+name. If the file has no class with that name, `spawn script` throws `LogicError`. The same is true for
+a class in the file's result: your program gets its own class with that name. If your program has no
 such class, `ok` is false.
 
 A path in quotes is relative to the folder of the file that contains it. A path you build at run
 time must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`.
-`spawn script` can also start a static method, written `Class::method`. It may not return a
+`spawn script` can also start a static method, written `Class::method`. The method cannot return a
 `secret` value.
 
 A static method and a file inside your application folder need no capability. Other files need the

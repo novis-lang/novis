@@ -42,6 +42,11 @@ it.
 days. A browser with this cookie is signed in: it opens the viewer of every `nvs debug` that you
 run on this computer. So you run `nvs debug open` once in each browser, and again after 400 days.
 
+On Linux, other user accounts can see the link that a browser is started with. So `nvs debug open`
+gives your browser a code in place of the token. The code works once, within one minute. When
+`[debug] url` is set or `nvs debug` runs in a container, no browser starts on Linux. The command
+prints the link, and you open it yourself.
+
 When `nvs debug` listens on `127.0.0.1`, it prints the address of the viewer. This address does not
 contain the token. Open it in a signed-in browser, or run `nvs debug open`.
 
@@ -70,19 +75,20 @@ With `--json`, it prints one JSON object with four fields:
 - `running`: `true` when `nvs debug` runs.
 - `recording`: `true` when `[debug] store` is on.
 
-The address is `127.0.0.1:8137`. `[debug] listen` or the `--listen` option sets another address.
+The default address is `127.0.0.1:8137`. `[debug] listen` or the `--listen` option sets another
+address.
 
 A production server never starts `nvs debug`. On a production host, you run `nvs debug` yourself.
 Then it shows the requests that the production server recorded.
 
 A production server records less, because a request can contain a customer's data:
 
-- A request keeps its status, its duration and its events, such as its queries.
-- A request keeps no header and no body, of the request or of the response. So its **Request** and
-  **Response** tabs show no header and no body.
-- A dump keeps its file and line, and the type and size of each value. It keeps no value. The
-  viewer shows **Not recorded in production mode.** To see a value in production, write it with
-  `Core\Log`.
+- The server records the status, the duration and the events of a request, such as its queries.
+- It does not record headers and bodies. So the **Request** tab and the **Response** tab show no
+  header and no body.
+- For a dump, it records the file and line, and the type and size of each value. It does not record
+  the value. The viewer shows **Not recorded in production mode.** To see a value in production,
+  write it with `Core\Log`.
 
 ## The viewer's window
 
@@ -155,8 +161,9 @@ events. Press `Enter` to open the request.
 ## A request's page
 
 When you open a request, you see its method, path, status, duration and route. You also see its
-trace id and span id. The trace id is a unique id that Novis gives each request. The span id is the
-id of this request's own part of the work.
+trace id and span id. Novis gives each request a trace id. If the caller sends one in the header
+`traceparent`, Novis uses that one, so several requests can have the same trace id. The span id is
+different for each request.
 
 You also see the handler: the method in your code that
 the route called. Boxes show the duration and the number of queries, dumps and log lines. Below
@@ -218,9 +225,10 @@ and any other body as text. An HTML body is shown as text too, so it never runs 
 
 A request body can contain a password. So in a JSON or form body, the value of a field named
 `password`, `passwd`, `secret`, `token`, `api_key` or `apikey` is replaced with `[redacted]`. Upper
-and lower case do not matter. A note under the body lists the fields that were replaced. Any other
-body is saved as it was sent. Its note says **Not checked for passwords**. In the query string, the
-value of a parameter with one of these names is replaced too.
+and lower case do not matter. A note under the body lists the fields that were replaced. In the query
+string, the value of a parameter with one of these names is replaced too.
+
+Any other body is saved as it was sent. Its note says **Not checked for passwords**.
 
 <Shot src="tools/debug-viewer/request-tabs.shot" alt="The Response tab of GET /api/notes with status 200. It lists the response headers, and the JSON body is a list of two notes." />
 
@@ -260,10 +268,9 @@ and each one shows only when the run has something for it:
 | **Output** | what `nvs run` or `nvs test` printed in the terminal, in development mode. The viewer keeps the last 64 KB |
 | **Coverage** | which lines of your code ran, when the run had `[debug] mode = ["coverage"]` |
 
-`nvs debug` deletes the oldest records of a long run first. When it has deleted records of a run,
-the page of the run says so. It gives a time, and says that the records before that time were
-deleted.
-
+`nvs debug` deletes old records after some time, or when its database is too large. So a run that
+takes a long time can lose the records of its start, and its newer records stay. The page of the run
+then shows a time. The records before that time were deleted.
 
 <Shot src="tools/debug-viewer/run.shot" alt="The page of the failed job send-receipts at its Exception tab. The RuntimeError says The mail server did not answer, and the stack lists three functions with their file and line." />
 
@@ -353,8 +360,8 @@ row.
 
 ## Code
 
-The **Code** page shows your code with the counts of all recorded requests and runs added up. It
-has two tabs.
+The **Code** page shows how often something happened at each line of your code. Each number is the
+total of all recorded requests and runs. The page has two tabs.
 
 The **Coverage** tab shows each file with the number of times each line ran. It needs
 `[debug] mode = ["coverage"]`.
@@ -524,8 +531,8 @@ stream {
 In this example, your application's TLS server listens on port `8443`. The debug service listens
 on port `7443`.
 
-Some load balancers decrypt every connection. Such a load balancer cannot send a debug connection
-on, because the key check needs one encrypted connection from your computer to the server. In that
+Some load balancers decrypt every connection. A debug connection does not work with such a load
+balancer. The key check needs one encrypted connection from your computer to the server. In that
 case, open an SSH tunnel to the server:
 
 ```sh skip="opens an SSH tunnel to a server"
@@ -551,9 +558,10 @@ Open **Captures**, and click **Record requests**. Choose which requests to recor
 record every request, or a share of the requests. It can also record the requests of a route, a
 session or a header value, or of a named point in your code.
 
-Choose what the capture keeps, and for how long. A capture can keep `requests`, `headers`,
-`bodies`, `dumps` and `queries`. The server's `[debug.remote] allow` lists which of these a
-capture may keep. `max_window` is the longest time. The capture ends on its own at that time.
+Choose what the capture records, and for how long. There are five choices: requests, headers, bodies,
+dumps and queries. The server's `[debug.remote] allow` lists the ones that are allowed, such as
+`allow = ["requests", "queries"]`. `max_window` is the longest time that a capture may run. The
+capture ends on its own at the time you chose.
 
 The credentials in headers and bodies are replaced with `[redacted]`. While a capture runs, every
 developer connected to that server sees a banner. It shows who started the capture, and when it ends.
@@ -584,9 +592,9 @@ url = "https://localhost:9137"
 token_file = "debug.token"
 ```
 
-`nvs debug` then prints its link with this address. The container uses the project folder of your
-computer, so `nvs debug` in the container and `nvs debug list` on your computer read the same
-`nvs.toml`. `token_file` names a file in the project folder, so both also read the same token. Then
+`nvs debug` then prints its link with this address. Share the project folder of your computer with
+the container. Then `nvs debug` in the container and `nvs debug list` on your computer read the same
+`nvs.toml`. `token_file` names a file in the project folder, so both also read the same token. So
 `nvs debug list` on your computer lists the `nvs debug` in the container.
 
 `nvs debug list` sends the token to an `https` address only when the certificate is valid. Your

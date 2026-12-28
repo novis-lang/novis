@@ -6,18 +6,23 @@ other keys say how the server connects. `password` is the password, or `password
 contains it. `database` is the database in the store that the values use. `timeout` limits the connect
 and each command, so a store that stops responding cannot block a request.
 
-A `rediss://` address uses TLS, and the store's certificate is checked. Three keys make that check less
-strict, and each needs the host in a list under `[capabilities.tls]`. `tls_pin` needs `pin`.
-`tls_verify_host` needs `any_name`. `tls_verify` needs `insecure`. Without that entry, the server does
-not start.
+A `rediss://` address uses TLS, and the store's certificate is checked. Three keys of `[cache.shared]`
+make that check less strict. Each one works only when you also write the store's host in a list in the
+block `[capabilities.tls]`. Without that entry, the server does not start.
+
+| Key in `[cache.shared]` | What it does | List in `[capabilities.tls]` |
+|---|---|---|
+| `tls_pin` | accepts only a server with this public key | `pin` |
+| `tls_verify_host = false` | does not check the host name in the certificate | `any_name` |
+| `tls_verify = false` | does not check the certificate | `insecure` |
 
 If a TLS connection fails, the error names the cause and the fix
 ([TLS connections](/guides/how-to-use/tls-connections/)).
 
 The server trusts the values in the store. Someone who can write to the store can change your cached
-values, and also your sessions if you keep them there. Allow only your own servers to connect to it. Set a
-password, and use a `rediss://` address if the store is on another machine. If one of the two is missing
-there, the server prints the warning `W1041` at each start.
+values, and also your sessions if you keep them there. Allow only your own servers to connect to it. If
+the store is on another machine, set a password and use a `rediss://` address. If the password or TLS is
+missing for such a store, the server prints the warning `W1041` at each start.
 
 A program also needs the capability `cache.shared` before it can use the store.
 

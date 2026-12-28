@@ -137,7 +137,8 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::sentCli`' reference card — `rule:core-api/reference-card`.
 pub(crate) const SENT_CLI_DOC: MethodDoc = MethodDoc {
     short: "Returns every command the program ran after the first `Core\\Test::answerProcess` \
-            call. A command with no result is in the list too.",
+            call. A command that has no fake result throws a `LogicError`, and it is in the list \
+            too.",
     params: &[],
     ret: "One `Core\\Test\\SentCommand` for each command, in the order the program ran them. The \
           list is empty when the program ran nothing.",

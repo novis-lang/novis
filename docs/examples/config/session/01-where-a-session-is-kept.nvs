@@ -9,7 +9,7 @@
 //     cookie      = "nvs_session"
 
 // This file does not write `[session]`. So the last three keys have their defaults.
-echo 'records live in: ', Core\Config::get('session.backend') ?? '(nothing written — a program that wants a session says so)', "\n";
+echo 'records live in: ', Core\Config::get('session.backend') ?? '(not set, so it is the SQLite file)', "\n";
 echo 'short-lived for: ', Core\Config::get('session.short_lived') ?? '(no value)', "\n";
 echo 'long-lived for:  ', Core\Config::get('session.long_lived') ?? '(no value)', "\n";
 echo 'cookie name:     ', Core\Config::get('session.cookie') ?? '(no value)', "\n";
@@ -27,7 +27,7 @@ echo 'keep mine in memory:        ', Core\Config::set($backend, 'memory') ? 'acc
 string $shortLived = 'session.short_lived';
 echo 'keep mine for a year:       ', Core\Config::set($shortLived, '8760h') ? 'accepted' : 'not allowed', "\n";
 
-// A program cannot rename the cookie either. Every cookie this server writes is
-// secure, HTTP-only and same-site, and no setting changes that.
+// A program cannot rename the cookie either. The other settings of the cookie,
+// such as `secure`, are in the block `[http.cookies]`.
 string $cookie = 'session.cookie';
 echo 'rename the cookie:          ', Core\Config::set($cookie, 'sid') ? 'accepted' : 'not allowed', "\n";

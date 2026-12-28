@@ -8,6 +8,9 @@ with `fromFile` or `fromBytes`, the call throws a `RuntimeError`.
 The URL is random, and it is made once, when the attachment is made. Every call returns the same
 URL, and two images never have the same one. So you can build the HTML before you send the mail.
 
+The result is a `tainted string`, which is text that can come from outside your program. For an
+image of a received mail, the URL contains the id that the sender wrote.
+
 `Core\Mail::send` checks each `cid:` URL in the HTML. The URL must be the `src()` of an inline
 attachment of the same mail. A URL from another mail, or one you typed, throws a `RuntimeError`,
 and nothing is sent.

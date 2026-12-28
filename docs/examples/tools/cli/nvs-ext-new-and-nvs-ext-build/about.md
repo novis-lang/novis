@@ -9,8 +9,10 @@ file, and checks that the file loads. It prints the path of the file and its `sh
 A program uses the class after `nvs.toml` lists the file in an `[[extension]]` entry with that
 `sha256`.
 
-**Good to know:** `nvs ext build` does not compile your code. Build for `wasm32-wasip2`, because a
-WASI preview 1 module does not build. The same project always gives the same bytes.
-A method that returns text from outside is a source, and it cannot return a `Core\Uri`. Return the
-address as a `string`. The wasm file can have one memory, two tables and four core instances. A file
-with more does not load.
+**Good to know:** `nvs ext build` does not compile your code. Compile it for the target
+`wasm32-wasip2`. A file for the older target `wasm32-wasip1` gives an error. The same project always
+gives the same `.nvsx` file.
+
+An extension can ask for files or hosts in `nvsx.toml`. Then each text that its methods return is
+`tainted`: it comes from outside the program. Such a method cannot return a `Core\Uri`. Return the
+address as a `string`.

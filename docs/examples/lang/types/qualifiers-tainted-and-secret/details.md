@@ -39,9 +39,15 @@ A secret value can be in a `mixed` variable only when you write `secret mixed`.
 `E0896`, because `Core\Arr::keys` and `foreach` return the keys as plain text. Store the secret as the
 value of the entry instead.
 
-You cannot pass a secret or tainted value to a `callable` with no parameter types. That is `E0895`.
-Write the parameter types, such as `callable(secret string): void`. The methods `set`, `call` and
-`construct` of `Core\Reflect\ClassInfo` do not take such a value either, with the same error.
+A secret or tainted value is not allowed where the compiler does not know the type that receives it.
+A `mixed` value counts as tainted there. Each of these is `E0895`:
+
+- An argument of a `callable` with no parameter types. Write the types, such as
+  `callable(secret string): void`.
+- An argument of a method call on a `mixed` value.
+- A value you assign to a property of a `mixed` or an `object` value. For this and for the method call,
+  test the class first with `$x is ClassName`.
+- A value you give to `set`, `call` or `construct` of `Core\Reflect\ClassInfo`.
 
 `Core\Secret::reveal($value, $reason)` gives a plain string, and `Core\Secret::revealBytes` gives
 plain `bytes`. It removes only `secret`. For a `secret tainted string`, the result is a

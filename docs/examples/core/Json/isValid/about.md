@@ -2,8 +2,9 @@ Checks whether a text is valid JSON and returns `true` or `false`.
 
 `isValid` returns `true` when the text is a valid JSON document at the default depth of 512. It
 returns `false` for text that is not JSON and for a document nested deeper than 512 levels. It also
-returns `false` for a whole number too large or too small for `int`. It never throws an error, so you do not need a
-`try` block.
+returns `false` for a whole number too large or too small for `int`. An object with the same key
+twice, such as `{"id": 1, "id": 2}`, gives `false` too. `isValid` never throws an error, so you do
+not need a `try` block.
 
 `isValid` reads the text and builds no values. It is faster than `decode` and uses less memory.
 Each request and each script has a memory limit. A valid document can be too large for `decode`

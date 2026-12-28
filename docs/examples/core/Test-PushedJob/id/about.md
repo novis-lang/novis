@@ -5,11 +5,11 @@ is the same id that `Core\Queue::push` returned to your program. `Core\Test::pus
 To compare two ids, call `toString()` on each id, and compare the two strings. Do not use `==` on
 the ids themselves. Two ids of the same job are two separate objects, so `==` gives `false`.
 
-When a push has a `key`, and an earlier job of the test has the same key, `push` returns the id of the
-earlier job. The list has that job once, so `id()` returns the id that both calls returned.
+A second push with the same `key` to the same queue adds no job. It returns the id of the first job.
+The list has that job once, so `id()` returns the id that both calls returned.
 
 Use `id()` to check that your program saves or sends the right id. A program often sends the id to
 the client or saves it, so it can ask for the status of the job later.
 
-**The examples below** show a request that sends the id of an export job to the client, an upload
-that saves one id for each photo, and an id that is saved as text and read back.
+**The examples below** show a request that sends the id of an export job to the client. Then an
+upload saves one id for each photo, and an id is saved as text and read back.

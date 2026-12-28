@@ -414,9 +414,9 @@ const PROTOCOL_DOC: MethodDoc = MethodDoc {
     short: "Returns the subprotocol that the opening handshake chose, from the ones in \
             `protocols`.",
     params: &[],
-    ret: "The name the peer chose. It is `null` if the call offered no protocol or the peer chose \
-          none. If the peer chooses a name that was not offered, the handshake fails and no \
-          socket is returned.",
+    ret: "The name the peer chose, as a `tainted string`. It is `null` if the call offered no \
+          protocol or the peer chose none. If the peer chooses a name that was not offered, the \
+          handshake fails and no socket is returned.",
     errors: &[],
 };
 

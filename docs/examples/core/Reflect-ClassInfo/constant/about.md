@@ -10,6 +10,9 @@ A constant can be read only where a normal read of it would be allowed: a privat
 be read from outside its class.
 
 `constant` throws a `LogicError` for a name the class has no constant for, and for a constant whose
-value is a calculation, such as `20 * 1024`. `ConstantInfo::hasValue` tells you whether a constant has a value to read. A constant you
-may not read throws a `RuntimeError`. A constant declared `secret` is never returned, not even inside
-its own class, because a `mixed` value cannot stay secret.
+value is a calculation, such as `20 * 1024`. `ConstantInfo::hasValue` tells you whether a constant
+has a value to read. A constant you may not read throws a `RuntimeError`.
+
+A constant with `secret` in its type also throws a `RuntimeError`, even inside its own class. A
+`mixed` value cannot stay secret. This includes `array<secret string>`, and an alias such as
+`type Token = secret string`.

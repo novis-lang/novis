@@ -463,11 +463,18 @@ const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
           `Core\\Html\\Markup`. The parts joined together are the same HTML that \
           `Core\\Markdown::toHtml` returns for the whole document. Nothing is read until \
           the loop starts.",
-    errors: &[ErrorDoc {
-        error: "ParseError",
-        desc: "The document is not valid UTF-8. The message gives the position of the first \
-               wrong byte. The loop throws it when it reaches that byte.",
-    }],
+    errors: &[
+        ErrorDoc {
+            error: "ParseError",
+            desc: "The document is not valid UTF-8. The message gives the position of the first \
+                   wrong byte. The loop throws it when it reaches that byte.",
+        },
+        ErrorDoc {
+            error: "LogicError",
+            desc: "The source or one of the four functions calls `advance()` on the same \
+                   `Core\\Markdown\\Groups` that is reading it.",
+        },
+    ],
 };
 
 const TO_HTML_DOC: MethodDoc = MethodDoc {

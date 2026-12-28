@@ -17,4 +17,6 @@ A call without its grant throws a `RuntimeError` that names the method, the capa
 argument.
 
 **Good to know:** paths compare whole folder names, so `data2` is not inside `data`. `fs.read` does
-not allow running a script.
+not allow running a script. Some folders are closed to every program and every extension, and no
+grant opens them. These are `cache` and `run` in the data folder, and the folder that
+`[opcache] file_cache_dir` names.

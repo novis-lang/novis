@@ -17,9 +17,9 @@ object of the subclass back. In a `final` class, `static` is that class. There, 
 object that already exists, such as a record it loads by its id.
 
 `parse` runs for every request that matches the route, before `allows`. It runs whether the visitor
-is signed in or not. A visitor can measure how long a response takes. A lookup may take longer when
-the record exists, so the time can show this. To prevent that, declare the parameter as `string`.
-Then load the record in the route method, after `allows` has run.
+is signed in or not. When `parse` loads a record, the response may take longer for a record that exists.
+A visitor who measures this time can find out which records exist. To prevent that, declare the
+parameter as `tainted string`. Then load the record in the route method, after `allows` has run.
 
 `Core\Router::url` puts the text that `format` returns into its own path segment and percent-encodes
 it. A `/`, `?` or `#` in that text cannot reach another route or start the query string.

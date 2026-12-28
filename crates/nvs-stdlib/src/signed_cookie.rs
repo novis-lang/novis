@@ -223,18 +223,13 @@ const SEAL_DOC: MethodDoc = MethodDoc {
     ret: "The cookie text. It contains only `A-Z`, `a-z`, `0-9`, `-` and `_`, so a \
           `Set-Cookie` header can carry it without escaping. It is about 4/3 × (length + 40) \
           characters long. Each call returns different text for the same value, because each \
-          call adds new random bytes.",
-    errors: &[
-        ErrorDoc {
-            error: "LogicError",
-            desc: "`$keys` is empty, or its first key is not 32 bytes long. \
-                   `Core\\Crypto::generateKey()` returns a key of the right length.",
-        },
-        ErrorDoc {
-            error: "RuntimeError",
-            desc: "The request does not have enough memory left for the cookie.",
-        },
-    ],
+          call adds new random bytes. If the cookie text does not fit in the memory limit, the \
+          request stops. A `catch` cannot catch that.",
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "`$keys` is empty, or its first key is not 32 bytes long. \
+               `Core\\Crypto::generateKey()` returns a key of the right length.",
+    }],
 };
 
 /// `Core\SignedCookie::open`'s reference card — `rule:core-api/reference-card`.

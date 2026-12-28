@@ -10,8 +10,11 @@ type.
 A program you start from the command line may send any file. On a server, a program may send the
 files in its application folder, except `nvs.toml` and names that start with `.`. Any other path
 needs the `fs.read` capability in `[capabilities.fs]` in `nvs.toml`. Without it, the call throws a
-`RuntimeError` on the line that names the file. If there is no file at
-the path, it throws an `IOError`.
+`RuntimeError` on the line that names the file. If there is no file at the path, it throws an
+`IOError`.
+
+In a form upload, a file name or a media type with a quote or a control character, such as a line
+break, is not allowed. The request then throws a `RuntimeError` before anything is sent.
 
 **Good to know:** the file is read when the request is sent. If the file changes before that, the
 new content is sent.

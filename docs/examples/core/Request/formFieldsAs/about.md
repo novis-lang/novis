@@ -9,7 +9,9 @@ way `as` does. Form fields that the type does not name are ignored. `formFieldsA
 of form: `application/x-www-form-urlencoded` and `multipart/form-data`.
 
 The option `name` reads only the fields inside one bracket name. For `address[city]=Paris`, you
-write `{ name: "address" }`, and the field `city` gets `Paris`.
+write `{ name: "address" }`, and the field `city` gets `Paris`. If the form has no field with that
+name, `formFieldsAs` throws a `ParseError`. This happens even when every field of your type is
+optional.
 
 If a field is missing or its value does not convert, `formFieldsAs` throws a `ParseError`. Its
 `issues` list has one entry for each wrong field.

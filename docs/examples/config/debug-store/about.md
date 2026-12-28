@@ -5,11 +5,16 @@ folder. A record has the result, the log lines, each `Core\Debug::dump` value an
 query. Jobs from `[[schedule]]` and the queue are recorded too, and so is each run of `nvs run` and
 `nvs test`.
 
-In development mode, a record also has the request and the response. The `Authorization` and
-`Cookie` headers are replaced with `[redacted]`. So is the value of each form or JSON field named
-`password`, `passwd`, `secret`, `token`, `api_key` or `apikey`. A parameter of the query string with
-one of these names is replaced too, and so is a header such as `X-Api-Key`. A body of another type is
-saved as it was sent. The viewer marks it as not checked for passwords.
+In development mode, a record also has the request and the response. Novis writes `[redacted]` in
+place of these values:
+
+- the headers `Authorization`, `Cookie`, `Set-Cookie` and `Proxy-Authorization`,
+- a form field, a JSON field or a query parameter named `password`, `passwd`, `secret`, `token`,
+  `api_key` or `apikey`,
+- a header whose name ends in one of these names, such as `X-Api-Key`.
+
+A body that is not a form and not JSON is saved as it was sent. The viewer shows the note *Not checked
+for passwords* for it.
 
 In production mode, a record has no headers and no body. A dump record has the type and size of
 each value, but not the value.

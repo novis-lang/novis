@@ -10,7 +10,7 @@ is `E0401`. A set, a heap and a channel have no keys, so a key variable over one
 A heap made with a compare function gives its elements in the order that function sets. A heap of
 `Comparable` objects gives them in the order of `compareTo`.
 
-A set, a map and a heap can be walked many times, and each loop gives every element again.
+You can loop over a set, a map and a heap many times. Each loop gives every element again.
 
 A loop over a channel takes each value out of it, so a second loop over the same closed channel gets no
 values. The first loop also gets the values that were sent before `close`.

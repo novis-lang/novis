@@ -347,8 +347,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
                    `[limits] max_output` in total. Then the program is stopped and nothing is \
                    returned. It is also thrown when `workingDirectory` is a relative path that is \
                    not written directly in the code. A `timeout` that is zero or negative throws \
-                   the same error. So does a variable name in `env` that is empty or contains a \
-                   `=`.",
+                   the same error. So does a variable name in `env` that is empty, or that contains \
+                   a `=` or a null byte. So does a variable value with a null byte.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -358,7 +358,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The program could not be started or waited for. For example, nothing is at \
-                   the path, the file is not a program, or the `workingDirectory` folder does not exist.",
+                   the path, the file is not a program, or the `workingDirectory` folder does not \
+                   exist. An argument or a `workingDirectory` with a null byte also throws it.",
         },
     ],
 };
@@ -400,13 +401,14 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
                    file. Those are not allowed on any platform, because Windows starts them \
                    through a shell. It is also thrown when `workingDirectory` is a relative path \
                    that is not written directly in the code. A `timeout` that is zero or negative \
-                   throws the same error. So does a variable name in `env` that is empty or \
-                   contains a `=`.",
+                   throws the same error. So does a variable name in `env` that is empty, or that \
+                   contains a `=` or a null byte. So does a variable value with a null byte.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The program could not be started. For example, nothing is at the path, the \
-                   file is not a program, or the `workingDirectory` folder does not exist.",
+                   file is not a program, or the `workingDirectory` folder does not exist. An \
+                   argument or a `workingDirectory` with a null byte also throws it.",
         },
     ],
 };

@@ -44,9 +44,12 @@ Some parameter types have their own schema:
 | `Core\Time\TimeOfDay`, `Core\Time\DateTime` | `{"type": "string"}` |
 | `Core\Uuid` | `{"type": "string", "format": "uuid"}` |
 
-A `bool` query value is written `1` or `0`, so its schema is an integer. A `TimeOfDay` has no offset,
-and a `DateTime` has a time zone name. The JSON Schema formats `time` and `date-time` do not allow
-that text, so these two have no `format`.
+A `bool` query value is written `1` or `0`, so its schema is an integer. A `TimeOfDay` and a
+`DateTime` have no `format`, because their text does not match the JSON Schema formats:
+
+- A `TimeOfDay` has no offset, such as `+02:00`. The format `time` needs one.
+- A `DateTime` ends with a time zone name, such as `2026-07-05T08:30:00+02:00[Europe/Vienna]`. The
+  format `date-time` does not allow the name.
 
 A property of a `#[Core\Json\Derive]` class uses the same schemas. A `Core\Time\Duration` or a
 `Core\Time\Zone` property is `{"type": "string"}`.

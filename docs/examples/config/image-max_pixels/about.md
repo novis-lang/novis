@@ -7,8 +7,8 @@ decoded. For an animation, the pixels of every frame count. This protects the se
 decompression bomb: a small file whose header claims a huge image.
 
 `Document::render` of `Novis\Pdf` checks the images of a document in the same way. An image over the
-limit throws a `ParseError`. A JPEG image in an `<img>` is not checked, because the PDF file gets it
-without decoding it.
+limit throws a `ParseError`. A JPEG image in an `<img>` is not checked. `render` copies the JPEG file
+into the PDF file and does not decode it.
 
 The value is a number of pixels. `K` means 1,024 and `M` means 1,048,576, so the default `"24M"` is
 25,165,824 pixels. That is enough for a photo from a phone camera. `false` and `0` are not allowed.

@@ -2,17 +2,20 @@ A string is never a `callable`. `callable $f = "strlen";` is the error `E0418`. 
 reference such as `Core\Str::length` instead.
 
 A plain `callable` does not say which parameters it takes, so each call of it is checked while the
-program runs. If a parameter has the type `callable(int): string`, the function you give it must fit
-that type. Another function throws a `LogicError`.
+program runs. If a parameter has the type `callable(int): string`, the function you give it must take an
+`int` and return a `string`. Another function there is the error `E0401`, and so is a variable of the
+type `callable`. Test the variable first with `$f is callable(int): string`. If the call itself goes
+to a plain `callable`, the wrong function throws a `LogicError`.
 
 Any class instance can be assigned to an `object` variable. You can read a property through it by
 name, and the result is `mixed`. A property the object does not have throws a `RuntimeError`.
 `$o is Cell` tests the class, and `$o as Cell` converts to it. If the object is another class, `as`
 throws a `RuntimeError`. `as ?Cell` is the error `E0473`, so use `is` to test first.
 
-A `class<T>` variable contains a class, not an instance. `T` is a class or an interface, and every
-class in the variable is `T` or extends or implements it. A `class<Dog>` can be assigned to a
-`class<Animal>`. Two class references are equal when they are the same class.
+A `class<T>` variable contains a class and no object of it. This value is a class reference. `T` is a
+class or an interface. A `class<Animal>` can contain `Animal` and every class that extends it. When `T`
+is an interface, the variable can contain every class that implements it. A `class<Dog>` can be
+assigned to a `class<Animal>`. Two class references are equal when they are the same class.
 
 There are two ways to get a class reference. Where a `class<T>` is expected, `Dog::class` is a class
 reference. That place can be a variable, a parameter, a return value or a default value.
@@ -38,8 +41,9 @@ JSON, a log line and a test failure message write the class name. A value that i
 back later cannot be a class reference. So `Core\Cache`, the session, `Core\Queue` and a database
 parameter throw a `LogicError` for it. Convert it with `as string` first.
 
-A shape cannot be written in front of a variable, because a `{` at the start of a statement opens a
-block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
+A shape is a type that lists the fields of an object and the type of each one, such as
+`{ x: int, y: int }`. A shape cannot be written in front of a variable, because a `{` at the start of a
+statement opens a block. `{ x: int } $p = …;` is the error `E0134`. Name the shape with `type` first.
 
 A value assigned to a shape needs every field the shape names, with the type it gives. A missing
 field or a field of another type is the error `E0401`. You can assign a new value to an existing

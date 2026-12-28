@@ -1218,8 +1218,9 @@ const WITHIN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "The resolved path is not inside `$base`. The message names the base and the \
                    argument, but never the place the argument led to. So the error shows nothing \
-                   about the target of a symbolic link. If the configuration does not grant \
-                   `fs.read` for either path, the same error class is thrown earlier.",
+                   about the target of a symbolic link. The same error class is thrown earlier \
+                   when the configuration does not grant `fs.read` for either path. It is also \
+                   thrown when `$path` has more than 98,301 bytes.",
         },
         ErrorDoc {
             error: "IOError",

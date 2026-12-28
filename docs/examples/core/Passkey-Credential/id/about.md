@@ -1,4 +1,5 @@
-Returns the id of the passkey, as bytes. The id is from 1 to 1023 bytes.
+Returns the id of the passkey, as `tainted bytes`. `tainted` means that the value comes from outside
+your program. The id is from 1 to 1023 bytes.
 
 The device creates the id when the user registers the passkey. When the user signs in, the browser
 sends the same id. `Core\Passkey::credentialId` reads it from the browser's answer. Compare that id

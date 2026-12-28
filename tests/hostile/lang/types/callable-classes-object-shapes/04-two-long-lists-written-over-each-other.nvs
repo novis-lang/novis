@@ -1,13 +1,14 @@
 <?nvs
-// Attack: a client sends long JSON lists, and the program writes one over another through a wider type.
-// The write compares the two lists. A plain list should be quick, a deep list should not
-// crash the program, and a slow comparison should stop at the CPU time limit.
+// Attack: a client sends long JSON lists, and the program replaces one list in a field with another.
+// Novis compares the types of the two lists before the write. A plain list should be quick, and a
+// deep list should not crash the program. A slow comparison should stop at the CPU time limit.
 // hostile: ends-early 4 FATAL
 // hostile: timeout-ms 40000
 
 class Box
 {
-    // The type `mixed` is wider than the type of the field, so the write compares the two values.
+    // Here the field has the type `mixed`, so the compiler does not know the real type of the field.
+    // The write compares the old and the new value while the program runs.
     public static function replace(object $target, mixed $value): string
     {
         if ($target is { f: mixed }) {
@@ -30,7 +31,7 @@ class Box
 
 Core\Config::set('limits.cpu_time', '5s');
 
-// 1. Only the last entry of the old list is a string. Every entry of the new list is one.
+// 1. The old list has 20,000 numbers and one string at the end. The new list has only strings.
 var $first = { f: Core\Json::decode(Box::text('1', '"a"')) };
 echo Box::replace($first, Core\Json::decode(Box::text('"b"', '"b"'))), "\n";
 
@@ -48,7 +49,8 @@ for (int $i = 0; $i < 100000; $i++) {
 var $third = { f: $deep };
 echo Box::replace($third, $other), "\n";
 
-// 4. Each new entry is a list that is compared with 20,000 old lists. Only the last one is like it.
+// 4. Each list has 20,001 small lists in it. Novis compares each new small list with all the
+//    old ones, and only the last one fits. The CPU time limit should stop the program.
 var $fourth = { f: Core\Json::decode(Box::text('[1]', '["a"]')) };
 mixed $lists = Core\Json::decode(Box::text('["b"]', '["b"]'));
 Core\Config::set('limits.cpu_time', '1s');

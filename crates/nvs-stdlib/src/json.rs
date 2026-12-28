@@ -667,7 +667,8 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
         },
     ],
     ret: "The elements, one at a time. Each element is a new `T`. When `T` is `mixed`, each \
-          element is read as `decode` reads a document. Nothing is read until the loop starts.",
+          element is read as `decode` reads a document, and each string in it is `tainted`. \
+          Nothing is read until the loop starts.",
     errors: &[
         ErrorDoc {
             error: "ParseError",
@@ -680,7 +681,9 @@ const DECODE_EACH_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "LogicError",
             desc: "`at` is not a valid JSON Pointer, or `maximumDepth` is `0` or above `1024`. It \
-                   is also thrown when `lines` is `true` and `at` is not `''`.",
+                   is also thrown when `lines` is `true` and `at` is not `''`. A `$source` that \
+                   reads the result of this same call, while the loop waits for its next piece, \
+                   throws it too.",
         },
         ErrorDoc {
             error: "RuntimeError",
@@ -718,7 +721,8 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
         desc: "An item contains something that JSON cannot represent, as for `encode`. The error \
                is thrown when the loop reaches that item. Your loop may already have received \
                some pieces. Only complete pieces reach the loop, so the text of earlier items \
-               that was not yet in a piece is lost.",
+               that was not yet in a piece is lost. It is also thrown when `$items` reads the \
+               result of this same call while the loop waits for the next item.",
     }],
 };
 
@@ -735,7 +739,8 @@ const ENCODE_EACH_DOC: MethodDoc = MethodDoc {
 /// [`nvs_core_json_encode`] and [`Encodable`] do, and nothing beyond them.
 const ENCODE_DOC: MethodDoc = MethodDoc {
     short: "Converts `$value` to JSON text. It can be a scalar, an array, an anonymous object \
-            or an instance of a class with `#[Json\\Derive]`. The text is on one line unless \
+            or an instance of a class with `#[Json\\Derive]` or with its own method \
+            `toJson(): mixed`. The text is on one line unless \
             `pretty` is set. In every string, `<`, `>`, `&`, `'`, U+2028 and U+2029 are written as `\\u` escapes, \
             so the text is safe inside an HTML page.",
     params: &[
@@ -743,7 +748,9 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
             name: "value",
             desc: "The value to encode: `null`, `bool`, `int`, `uint`, `float`, `decimal`, \
                    `string`, an array, a `{ name: value }` shape, or an instance of a class \
-                   with `#[Json\\Derive]`. A `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, \
+                   with `#[Json\\Derive]`. A class with its own method `toJson(): mixed` needs \
+                   no attribute. The value that the method returns is written in place of the \
+                   object. A `Core\\Time\\Date`, `TimeOfDay`, `DateTime`, \
                    `Instant`, `Duration`, `Zone` or `Core\\Uuid` is written as a JSON string. A \
                    date or a time is its ISO text, a `Zone` is its name, such as \
                    `\"Europe/Vienna\"`, and a `Duration` is text such as `\"1h30m\"`.",
@@ -769,8 +776,9 @@ const ENCODE_DOC: MethodDoc = MethodDoc {
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$value` contains something that JSON cannot represent. This is a `NaN` or \
-               infinite `float`, a value of a type with no JSON form, an instance of a class \
-               without `#[Json\\Derive]`, or more than 1024 levels of nesting.",
+               infinite `float`, a value of a type with no JSON form, or more than 1024 levels \
+               of nesting. It is also an instance of a class that has neither `#[Json\\Derive]` \
+               nor its own `toJson` method.",
     }],
 };
 
@@ -879,8 +887,8 @@ const IS_VALID_DOC: MethodDoc = MethodDoc {
     }],
     ret: "`true` when `$json` is a valid JSON document. `false` for text that is not valid \
           JSON, nesting deeper than `512`, or a whole number too large or too small for \
-          `int`. A valid document returns `true` even when `decode` would run out of memory \
-          for it.",
+          `int`. An object with the same key twice gives `false` too. A valid document returns \
+          `true` even when `decode` would run out of memory for it.",
     errors: &[],
 };
 

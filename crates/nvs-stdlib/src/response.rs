@@ -1111,8 +1111,9 @@ const ADD_COOKIE_DOC: MethodDoc = MethodDoc {
         error: "LogicError",
         desc: "`$name` is not a valid cookie name, or it breaks the rules of its `__Host-` or \
                `__Secure-` prefix. It is also thrown when `$value`, `path` or `domain` contains a \
-               character that would end the attribute and start another one. It is also thrown \
-               when `sameSite` is `None` without `secure`, and when `maximumAge` is negative.",
+               character that would end the attribute and start another one. An empty `path` or \
+               `domain` throws it too. It is also thrown when `sameSite` is `None` without \
+               `secure`, and when `maximumAge` is negative.",
     }],
 };
 

@@ -1,5 +1,5 @@
 <?nvs
-// Shows how to walk a `Core\ObjectSet` and a `Core\ObjectMap` with `foreach`.
+// Shows how to loop over a `Core\ObjectSet` and a `Core\ObjectMap` with `foreach`.
 
 var $tags = new Core\ObjectSet<string>();
 $tags->add('blue');

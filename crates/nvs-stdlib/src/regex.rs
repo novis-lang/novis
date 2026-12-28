@@ -422,12 +422,13 @@ const REPLACE_WITH_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "The text with the matches replaced. It is the same text if there is no match.",
+    ret: "The text with the matches replaced. It is the same text if there is no match. If the \
+          new text does not fit in the memory limit, the request stops. A `catch` cannot catch \
+          that.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "`$pattern` is not a valid regular expression. It is also thrown when the search \
-               needs more steps than the limit allows, or when the new text is larger than the \
-               memory limit.",
+               needs more steps than the limit allows.",
     }],
 };
 

@@ -9,5 +9,9 @@ If the server chooses a name your program did not offer, `openSocket()` throws a
 that `protocol()` returns is always one of the names you offered. The name stays readable after
 `close()`.
 
+The name has the type `tainted string`, because a name you offer can come from outside your program.
+You can compare it with `==`. Check it before you use it in a place that does not accept tainted
+text.
+
 **The examples below** read the chosen name, handle a server that chose none, and pick a message
 format from the name.

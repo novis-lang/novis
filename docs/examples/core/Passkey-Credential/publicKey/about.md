@@ -1,5 +1,5 @@
-Returns the public key of the passkey, as bytes. The bytes are in the COSE format, which is the
-key format that WebAuthn uses.
+Returns the public key of the passkey, as `tainted bytes`. `tainted` means that the value comes from
+outside your program. The bytes are in the COSE format, which is the key format that WebAuthn uses.
 
 The device sends this key when the user registers the passkey. At each sign-in,
 `Core\Passkey::verifySignIn` checks the signature with it. An `Ed25519` key is usually 42 bytes, and

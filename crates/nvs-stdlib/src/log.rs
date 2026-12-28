@@ -190,7 +190,10 @@ const WRITE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "message",
             desc: "What happened, as one plain sentence. A `tainted` value is allowed here, \
-                   because a log often records input from outside. A `secret` value does not \
+                   because a log often records input from outside. A line break is written as \
+                   `\\n` in JSON and as `␊` in text, so the message always stays on one line. \
+                   Every other control character except a tab is replaced by a visible \
+                   character, such as `␛`. A `secret` value does not \
                    compile, as in every message a person reads.",
             shape: &[],
         },

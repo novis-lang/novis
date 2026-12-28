@@ -10,7 +10,8 @@ function caught it.
 
 So the code that called `runTransaction` always learns two things: nothing was written, and why. The
 reason is a sentence your program wrote. You read it as the `reason` property or as the error's
-message, so a log line and an `if` see the same words.
+message, so a log line and an `if` see the same words. Both have the type `tainted string`,
+because the reason can contain text from outside your program.
 
 **Good to know:** this error is your program's own decision. When the database rejects a statement,
 the error is `Core\Db\DbError`. Neither class extends the other, so a `catch` for one never catches

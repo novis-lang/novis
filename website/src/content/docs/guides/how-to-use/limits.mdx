@@ -46,9 +46,9 @@ cpu_time = "60s"
 
 ## A starting value and a maximum
 
-`[limits]` is what each request starts with. `[limits.hard]` is the maximum: the most a request may
-raise itself to. When `[limits.hard]` does not set a key, the maximum is the value in `[limits]`. A
-request can then lower that limit, but it cannot raise it.
+`[limits]` sets the limits that each request starts with. `[limits.hard]` sets the maximum: the
+highest value that a request may set for its own limit. When `[limits.hard]` does not set a key, the
+maximum is the value in `[limits]`. A request can then lower that limit, but it cannot raise it.
 
 A command-line program is different. When `[limits.hard]` does not set `memory`, it may raise its
 own memory limit with `Core\Config::set('memory', ...)`. It starts at `128M`.
@@ -89,20 +89,23 @@ request that waits for a slow query.
 
 ## Memory and the number of requests
 
-The server starts a new request only when its memory has room for it. It takes the memory of the
-machine and keeps `128M` for itself. In a container, the server uses the memory limit of the
-container. As a systemd service, it uses the `MemoryMax` of the service, if you set one.
+The server starts a new request only when there is enough memory for it. It reads how much memory the
+machine has. In a container, it reads the memory limit of the container. As a systemd service, it
+reads the `MemoryMax` of the service, if you set one. The server keeps `128M` of this memory free, and
+all requests share the other part: the request memory. On a machine with 4 GB, the request memory is
+4 GB minus `128M`.
 
-Then it counts the memory that the running requests use now. A new request starts when that memory,
-plus the memory limit of one request, fits in the rest. When `[limits.hard] memory` is set, the
-server uses that value as the limit of one request. When no request is running, a request always
-starts. A request that cannot start gets the status `503`.
+Then the server adds two numbers: the memory that the running requests use now, and the memory limit
+of one request. A new request starts when the sum is not larger than the request memory. When
+`[limits.hard] memory` is set, the server uses that value as the limit of one request. When no request
+is running, a request always starts. A request that cannot start gets the status `503`.
 
 The memory limit is the most memory one request may use. Most requests use much less. A request
 that waits for a slow query uses a few kilobytes, so many such requests can wait at the same time.
 
-If the running requests together grow past the rest of the memory, the server stops the request that
-grew. Its error says that the server's memory is full. The other requests keep running.
+The running requests can together need more than the request memory. The server then stops a request
+that is using more memory. Its error says that the server's memory is full. The other requests keep
+running.
 
 `[server] max_in_flight` is a second limit. It is the most requests that may run at the same time.
 
@@ -118,7 +121,8 @@ The request stops at once. This is not an exception, so no `catch` block runs. T
 - Do raise a limit in the one request that needs it, with `Core\Config::set`.
 - Don't raise the starting value for every request because one page needs more. Each request then
   uses more memory, and fewer requests run at the same time.
-- Don't catch a limit as an error. Make the work smaller, or raise the limit before you start it.
+- Don't write a `catch` block for a limit. It does not run. Make the work smaller, or raise the limit
+  before you start it.
 
 Read more in [Syntax: limits](/syntax/errors/limits/) and
 [Reference: limits](/reference/config/limits/).

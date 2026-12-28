@@ -59,7 +59,7 @@ header_timeout     = "10s"                # the waits, each finite with nothing 
 body_idle_timeout  = "30s"
 write_idle_timeout = "30s"
 keepalive_timeout  = "75s"
-drain_timeout      = "30s"                # after a stop: the longest a connection with no request stays open
+drain_timeout      = "30s"                # after a stop: the time a running request has to finish
 ```
 
 A running server applies a change to any key here by itself, except `listen`, `socket_mode` and
@@ -512,15 +512,15 @@ with `on = "reload"` runs after a reload, and its arguments include `programs` a
 A stop makes the server drain. A stop is `Ctrl-C`, `nvs service stop` or a stop from the service
 manager. The server accepts no new connection, finishes the work it has, and then exits:
 
-- A request that is running is answered in full, and then its connection closes.
+- A request that is running has `drain_timeout` to finish, and then its connection closes.
 - A connection with no work closes at once. This is a kept-alive connection between two requests,
   a WebSocket whose program waits for a message, and an event stream with nothing to write.
 - A WebSocket or an event stream whose program keeps writing is closed a short time later.
 
 A WebSocket is closed with the code `1001` (`going away`), so its client can connect again.
 
-`drain_timeout` is the longest time that a connection with no request stays open after it sees
-the drain. You cannot set it to `false` or `0`:
+`drain_timeout` is the time that a running request has to finish after a stop. A request that needs
+longer is stopped. You cannot set it to `false` or `0`:
 
 ```toml
 [server]

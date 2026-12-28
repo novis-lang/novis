@@ -4,7 +4,8 @@ class is the same as `$object is T`. Without `T`, the list has every class, and 
 `object`.
 
 `T` must be an interface or a class that your program declares. An enum, a shape, a scalar, `mixed`
-and `object` are `E0743`. A name that nothing declares is `E0303`.
+and `object` are `E0743`. An interface with a type in angle brackets, such as `Iterator<int>`, is `E0743`
+too. A name that nothing declares is `E0303`.
 
 The filters are:
 

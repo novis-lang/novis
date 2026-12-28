@@ -864,7 +864,8 @@ const CONSTANT_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "Code at this call site may not read the constant `$name`. Reflection has the \
                    same visibility rules as ordinary code. This error is also thrown everywhere \
-                   for a constant whose declared type is `secret`. The `mixed` result cannot be \
+                   for a constant with `secret` in its type, such as `secret string`, \
+                   `array<secret string>` or an alias of one. The `mixed` result cannot be \
                    `secret`, so the value would lose that protection.",
         },
         ErrorDoc {

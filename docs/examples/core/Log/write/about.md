@@ -7,8 +7,12 @@ as a service writes them to `logs/nvs.log` in its data folder. A record is never
 program's output or of a web response. `[log] format` is `"json"` in production and `"text"` in
 development.
 
-In JSON, a line break in the message is written as `\n`, so a record is always one line. A `secret`
-value as the message does not compile.
+The message can contain text from outside, and that text cannot start a new record. In JSON, a line
+break in the message is written as `\n`, so a record is always one line. In the text format, it is
+written as the character `␊`. In both formats, other control characters are replaced by a visible
+character. For example, the escape character is written as `␛`. Only a tab is not replaced.
+
+A `secret` value as the message does not compile.
 
 **The examples below** write records with and without fields, show each kind of field value, and log
 the rows an import cannot read.

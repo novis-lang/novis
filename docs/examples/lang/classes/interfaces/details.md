@@ -23,15 +23,22 @@ parent's method is used.
 When two interfaces give a class default methods with the same name, the class must declare that
 method itself. Otherwise it is the error `E0859`. Its body can call `A::h()` and `B::h()`.
 
-`implements Greets by $voice` needs a property named `$voice`. A missing property is the error
-`E0720`. The property's type must be the interface, or a class that implements it. A `?Greets`
-property, an `int` property and a class that only has the same methods are all the error `E0720`.
-The forward covers the methods without a body. A default method of the interface still runs its own
-body, and calls the class's methods. The forward reads the property on every call, so assigning a
-new object to it changes where later calls go. A `lateinit` property that is not set yet throws
-`LogicError` on the first forwarded call. A `static` method, a method with a `...` parameter and a
-method with an `inout` parameter cannot be forwarded. `compareTo` of `Comparable` cannot be
-forwarded either, because it compares two objects of the same class. Each is the error `E0721`, and
-the class must write that method itself. One `implements` list may mix interfaces with `by` and without it.
+With `implements Greets by $voice`, the class does not write the methods of `Greets`. `$voice` is a
+property of the class, and a call of such a method calls the same method on the object in `$voice`.
+This is a forwarded call.
+
+A class with no property `$voice` is the error `E0720`. The property's type must be the interface, or a
+class that implements it. A `?Greets` property, an `int` property and a class that only has the same
+methods are all the error `E0720`.
+
+Only the methods without a body are forwarded. A default method of the interface still runs its own
+body, and calls the class's methods. Each call reads the property again. When you assign a new object to
+the property, later calls use the new object. A `lateinit` property that is not set yet throws
+`LogicError` on the first forwarded call.
+
+A `static` method, a method with a `...` parameter and a method with an `inout` parameter cannot be
+forwarded. `compareTo` of `Comparable` cannot be forwarded either, because it compares two objects of
+the same class. Each is the error `E0721`, and the class must write that method itself. One
+`implements` list may have interfaces with `by` and interfaces without it.
 
 `trait`, `use T;` in a class body and `insteadof` are all the error `E0227`.

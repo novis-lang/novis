@@ -242,8 +242,9 @@ const ALL_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "tasks",
             desc: "An object whose fields are anonymous functions with no parameters, such as \
-                   `{ a: fn (): int => 1 }`. Write them directly in the call. A variable of type \
-                   `callable` in a field does not compile.",
+                   `{ a: fn (): int => 1 }`. You can write the object in the call, or pass a \
+                   variable or a property that contains it. A field of type `callable` does not \
+                   say what its function returns, so its result has the type `mixed`.",
             shape: &[],
         },
         LIMIT_DOC,

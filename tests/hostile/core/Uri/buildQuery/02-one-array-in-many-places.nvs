@@ -1,10 +1,10 @@
 <?nvs
-// Attack: thirty small arrays have more than a billion paths through them.
-// Storing or showing them should be quick. A query string of them should stop
-// at the CPU time limit.
+// Attack: a program puts an array twice into a new array, and repeats this thirty times.
+// To read every part of the result takes more than a billion steps. The cache and the debug
+// output should still be quick. `buildQuery` should stop at the CPU time limit.
 // hostile: ends-early 4 FATAL
 
-// 1. Each step puts the same array into a new array twice.
+// 1. Build the array. Each loop puts the last array into a new array twice.
 array<mixed> $shared = [];
 for (int $i = 0; $i < 30; $i++) {
     $shared = [$shared, $shared];
@@ -12,18 +12,20 @@ for (int $i = 0; $i < 30; $i++) {
 Core\Config::set('limits.cpu_time', '5s');
 echo "step 1\n";
 
-// 2. The value is too large for the memory cache, so the cache does not keep it.
+// 2. Try to store the array in the memory cache. Written out in full, it is larger than
+// the whole cache, so `put` does not store it.
 Core\Cache::memory()->put('shared', $shared);
 echo "step 2\n";
 
-// 3. Eight levels with one hundred entries each. The output is cut short.
+// 3. Print a second array. It has eight levels, and each level has one hundred entries.
+// `render` returns text for only a part of it.
 array<mixed> $wide = [];
 for (int $level = 0; $level < 8; $level++) {
     $wide = Core\Arr::fill(100, $wide);
 }
 echo Core\Str::length(Core\Debug::render($wide)->text()) > 0 ? 'shown' : 'empty', "\n";
 
-// 4. Write a query string. The program stops with a fatal error.
+// 4. Build a query string from the first array. The program stops with a fatal error.
 Core\Config::set('limits.cpu_time', '200ms');
 echo "step 4\n";
 echo Core\Uri::buildQuery(['a' => $shared]), "\n";

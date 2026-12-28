@@ -288,9 +288,9 @@ pub(crate) const PUSHED_JOBS_DOC: MethodDoc = MethodDoc {
             the jobs of every request and run the test made. Under `nvs test`, `Core\\Queue::push` \
             writes nothing to the database, and no worker runs the job.",
     params: &[],
-    ret: "One `Core\\Test\\PushedJob` for each job, in the order pushed. A push with a `key` that \
-          an earlier job of the test has returns that job, and the list has it once. The list is \
-          empty when nothing was pushed.",
+    ret: "One `Core\\Test\\PushedJob` for each job, in the order pushed. A second push with the \
+          same `key` to the same queue adds no job, so the list has only the first one. The list \
+          is empty when nothing was pushed.",
     errors: &[],
 };
 

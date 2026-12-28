@@ -10,6 +10,10 @@ The callables cannot change the response, so their `echo` output goes somewhere 
 output of one callable goes to the log as one record. The record's `output` field has at most
 64 KiB of the output. Its `output_bytes` field is the length of the whole output.
 
+Only the main code of the request or script can call `runAfterResponse`. Inside a task of
+`Core\Task::all` or `Core\Task::map`, it throws a `RuntimeError`. It also throws one inside a
+callable that `runAfterResponse` runs.
+
 **Good to know:** the work is not saved anywhere. If the request ends with an uncaught error or
 `exit`, the callables do not run. If the process stops, the work is lost. For work that must not be
 lost, use a job queue.

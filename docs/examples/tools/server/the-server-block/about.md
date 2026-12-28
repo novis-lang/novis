@@ -7,8 +7,9 @@ socket. `max_in_flight` is the number of requests that may run at the same time.
 that number gets the response `503`. So does a request when the server's memory has no room for it.
 
 Four keys are timeouts for a connection that sends nothing or reads nothing. A slow upload that
-still sends data is not closed. `drain_timeout` is the longest time that a connection with no
-request stays open after a stop. You cannot turn a timeout off: `false` and `0` are errors.
+still sends data is not closed. `drain_timeout` is the time that a running request has to finish
+after a stop. A request that needs longer is stopped. A connection between two requests closes at
+once. You cannot turn a timeout off: `false` and `0` are errors.
 
 **Good to know:** a running server applies a change to this block without a restart. `listen`,
 `socket_mode` and `workers` are the exception and need a restart.

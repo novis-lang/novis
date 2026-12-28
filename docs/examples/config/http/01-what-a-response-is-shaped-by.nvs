@@ -15,7 +15,7 @@ echo 'CORS origins:    ', Core\Config::get('http.cors.origins') ?? '(nothing, so
 echo 'stricter:        ', Core\Config::set('http.cookies.same_site', 'Strict') ? 'yes' : 'no', "\n";
 echo 'now in force:    ', Core\Config::get('http.cookies.same_site') ?? '(nothing)', "\n";
 
-// The error page is shown before the program starts, so a program cannot change it.
+// Only `nvs.toml` sets how much an error page shows. A program cannot change it.
 // This prints `no`.
 string $detail = 'http.errors.detail';
 echo 'say more:        ', Core\Config::set($detail, 'full') ? 'yes' : 'no', "\n";

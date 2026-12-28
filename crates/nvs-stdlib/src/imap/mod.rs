@@ -328,7 +328,9 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The server cannot be reached, its certificate is not trusted, or it does \
-                   not accept the sign-in. Or the folder of a `directory` block does not exist.",
+                   not accept the sign-in. Or the folder of a `directory` block does not exist. \
+                   On a server, it is also thrown when the request already has too many files, \
+                   connections and pipes open.",
         },
     ],
 };
@@ -493,16 +495,18 @@ const CHANGE_ERROR: ErrorDoc = ErrorDoc {
 const FLAG_PARAM: ParamDoc = ParamDoc {
     name: "flag",
     desc: "`\\Answered`, `\\Flagged`, `\\Draft`, `\\Seen`, or a keyword such as `$Important`. \
-           A keyword cannot have a space or any of these characters: `(){%*\"\\]`.",
+           A keyword has only ASCII characters and cannot be empty. It cannot have a space, a \
+           control character or any of these characters: `(){%*\"\\]`.",
     shape: &[],
 };
 
 /// The `RuntimeError` of a flag that cannot be set.
 const FLAG_ERROR: ErrorDoc = ErrorDoc {
     error: "RuntimeError",
-    desc: "`$flag` starts with `\\` and is not one of the four standard flags, or it has a space \
-           or one of the characters `(){%*\"\\]`, or it is longer than 255 bytes. `\\Deleted` \
-           throws too. To delete a message, call `delete`.",
+    desc: "`$flag` is empty or longer than 255 bytes. Or it starts with `\\` and is not one of the \
+           four standard flags. Or it has a space, a control character, a character that is not \
+           ASCII, or one of the characters `(){%*\"\\]`. `\\Deleted` throws too. To delete a \
+           message, call `delete`.",
 };
 
 /// `move`'s card.
@@ -522,7 +526,10 @@ const MOVE_DOC: MethodDoc = MethodDoc {
         UID_ERROR,
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`$folder` is longer than 8 KiB.",
+            desc: "`$folder` is longer than 8 KiB. It is also thrown when the block in `nvs.toml` \
+                   has a `directory` setting and the name is not allowed there. A name is not \
+                   allowed when it is empty, `.` or `..`, or has a `/`, `\\`, `:` or control \
+                   character. A name that ends with a dot or a space is not allowed either.",
         },
         ErrorDoc {
             error: "IOError",

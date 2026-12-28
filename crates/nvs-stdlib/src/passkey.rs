@@ -611,7 +611,7 @@ const OF_DOC: MethodDoc = MethodDoc {
 const ID_DOC: MethodDoc = MethodDoc {
     short: "Returns the id of the passkey. The browser sends this id when the user signs in.",
     params: &[],
-    ret: "From 1 to 1023 bytes.",
+    ret: "From 1 to 1023 bytes, as `tainted bytes`. The browser sent them.",
     errors: &[],
 };
 
@@ -619,7 +619,7 @@ const ID_DOC: MethodDoc = MethodDoc {
 const PUBLIC_KEY_DOC: MethodDoc = MethodDoc {
     short: "Returns the public key of the passkey, in the COSE format that WebAuthn uses.",
     params: &[],
-    ret: "The key as bytes. Save them unchanged.",
+    ret: "The key as `tainted bytes`. The browser sent them. Save them unchanged.",
     errors: &[],
 };
 

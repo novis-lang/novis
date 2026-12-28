@@ -8,7 +8,8 @@ bytes.
 
 The name may come from a visitor, and it may contain any character. A name cannot change the
 other headers or add a new one. Some old browsers cannot read UTF-8 names. They get a name where `_`
-replaces each character that is not ASCII.
+replaces each character that is not ASCII. It also replaces each `"`, each `\` and each control
+character, such as a line break.
 
 **Good to know:** set any other response header before you call `createForDownload`. If the program
 stops before `finish`, the browser gets a file that is cut off and cannot be opened. The error log

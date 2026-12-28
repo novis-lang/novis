@@ -9,7 +9,8 @@ The server uses all CPU cores for requests, and for the background jobs of the `
 
 On Linux and macOS, the system limits how many files and connections a process may have open. This limit
 has two values. The soft limit is the one in use, and the hard limit is the highest value it may get.
-On Linux, the server sets its soft limit to the hard limit when it starts. On macOS, it sets at most 10,240.
+When the server starts, it raises its soft limit to the hard limit. On macOS, it raises the soft limit
+to 10,240 at most.
 
 Each request has its own memory. Variables do not keep their values between requests. Put data that
 must last into a session, a cache or a database.

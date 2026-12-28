@@ -324,7 +324,8 @@ const SRC_DOC: MethodDoc = MethodDoc {
     short: "Returns the URL to write in `<img src=\"…\">`, such as `cid:3f2a…@inline`. A `cid:` \
             URL points at an image inside the same mail. A mail program shows the image there.",
     params: &[],
-    ret: "The `cid:` URL of this inline attachment.",
+    ret: "The `cid:` URL of this inline attachment, as a `tainted string`. For an image of a \
+          received mail, it contains the id that the sender wrote.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
         desc: "The attachment is not inline. Only `inlineFile` and `inlineBytes` make an \
