@@ -214,11 +214,13 @@ pub(crate) struct Call<'a> {
     /// `None` where the call named no `identity`.
     ///
     /// Built once per call for [`Call::pool`]'s reason and released with it,
-    /// which is O(in-flight): every attempt and every hop of one call presents
-    /// the same identity, and no two calls share a built one.
+    /// which is O(in-flight): every attempt of one call presents the same
+    /// identity, and no two calls share a built one. A hop to another origin
+    /// presents none ([`one`]).
     pub(crate) identity: Option<Identity>,
     /// The relaxations this call asked for and a `[capabilities.tls]` grant
     /// already allows for its host, or the default, which asks for nothing.
+    /// `super::repinned` asks the grant again for the host of each hop.
     ///
     /// Judged and built in `super::policy_of` for [`Call::identity`]'s reason —
     /// the question belongs to the deployment and this module holds no `Ctx` to
@@ -1760,7 +1762,10 @@ fn one(
         .iter()
         .map(|&address| SocketAddr::new(address, parts.port))
         .collect();
-    let identity = call.identity.as_ref();
+    // A credential, so it stays inside the origin the call named, as the
+    // caller's headers do
+    // (`rule:http-server/a-cross-origin-redirect-drops-credentials`).
+    let identity = call.identity.as_ref().filter(|_| same_origin(call, &parts));
     let fingerprint = identity.map(|held| held.fingerprint.as_str());
     // Whether this destination leaves through the proxy at all, asked of the
     // URL's own host text before an address is chosen and before the pool is
@@ -1826,7 +1831,7 @@ fn one(
         }
     }
 
-    let (connection, socket) = match dialled(call, &parts, &approved, through)? {
+    let (connection, socket) = match dialled(call, &parts, &approved, through, identity)? {
         Dialled::Open { connection, at } => (connection, at),
         Dialled::Failed(why) => return Ok(Attempt::Failed(why)),
     };
@@ -1873,7 +1878,8 @@ enum Dialled {
 /// of this would be the one that comes to disagree about which address was
 /// approved — which is `rule:security/one-tls-client`'s argument at the layer
 /// under it. The pool is the caller's: a request files what it drew and what it
-/// opened, and a socket consumes its connection and files nothing.
+/// opened, and a socket consumes its connection and files nothing. `identity`
+/// is the caller's too, so the handshake and the pool's key read one value.
 ///
 /// # Errors
 ///
@@ -1886,6 +1892,7 @@ fn dialled(
     parts: &Parts,
     approved: &[SocketAddr],
     through: Option<&Proxy>,
+    identity: Option<&Identity>,
 ) -> Result<Dialled, Fault> {
     // An approved set with nothing in it says *ask for this one by name*, and
     // there is one network it can be asked in. `[http.client.proxy]` is
@@ -1975,7 +1982,7 @@ fn dialled(
             stream,
             &parts.host,
             &call.policy,
-            call.identity.as_ref().map(|held| &held.session),
+            identity.map(|held| &held.session),
         );
         match handshake {
             Ok(tls) => {
@@ -2076,7 +2083,7 @@ pub(crate) fn upgrade(
     }
 
     call.span.borrow_mut().attempted();
-    let connection = match dialled(call, &parts, &approved, through)? {
+    let connection = match dialled(call, &parts, &approved, through, call.identity.as_ref())? {
         Dialled::Open { connection, .. } => connection,
         Dialled::Failed(why) => {
             // The same reading [`attempts`] gives a last attempt that failed,
@@ -7080,6 +7087,69 @@ pub(crate) mod tests {
 
         let served = served.join().expect("the plaintext origin's thread");
         assert_eq!(served.asked.len(), 1, "one hop is one request in the clear");
+    }
+
+    /// A client certificate is a credential, so a hop to another origin is made
+    /// without it, as it is made without the caller's headers
+    /// (`rule:http-server/a-cross-origin-redirect-drops-credentials`).
+    ///
+    /// Asserted as the case below asserts it: a connection that presented the
+    /// certificate is in the pool, and the hop does not draw it. The handshake
+    /// is given the same value the pool's key is ([`one`](super::one)).
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn a_redirect_to_another_origin_presents_no_client_certificate() {
+        let (cert, key) = trusted();
+        let (onward, _) = tls_origin(
+            cert.clone(),
+            key.clone(),
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        );
+        let (first, _) = tls_origin(
+            cert.clone(),
+            key.clone(),
+            format!(
+                "HTTP/1.1 302 Found\r\nLocation: https://localhost:{onward}/next\r\n\
+                 Content-Length: 0\r\n\r\n"
+            ),
+        );
+        let at = |port| SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
+        let mut followed = call(at(first), "test");
+        followed.url = format!("https://localhost:{first}/ok");
+        followed.redirects = 1;
+        let identity = client_identity("redirected");
+        let fingerprint = identity.fingerprint.clone();
+        followed.identity = Some(identity);
+
+        let parts = super::parts(&format!("https://localhost:{onward}/"), "test")
+            .expect("the URL this case wrote");
+        let presented = super::pool_key(
+            &parts,
+            Some(at(onward)),
+            Some(&fingerprint),
+            &CallPolicy::default(),
+            None,
+            nvs_host::tls::generation(),
+        );
+        super::pool::release(
+            presented.clone(),
+            Box::new(Retired),
+            followed.pool,
+            Instant::now(),
+        );
+
+        let reply = send(&followed, &mut |_, _| {
+            Ok(vec![IpAddr::V4(Ipv4Addr::LOCALHOST)])
+        })
+        .expect("the hop's answer");
+        assert_eq!(reply.body, b"ok");
+        assert!(
+            super::pool::take(&presented, Instant::now()).is_some(),
+            "the hop drew the connection that had presented the certificate"
+        );
     }
 
     /// A call that names no identity never draws a connection that presented

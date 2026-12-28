@@ -3,11 +3,20 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Http\\Client::get"
+      ],
+      "text": "A redirect to another host now needs its own grant for `tlsVerify: false`, `tlsVerifyHost: false`, `tlsCa` and `tlsPin`. Before, only the first host was checked, and the connection to the next host was relaxed too. The client certificate of `identity` is no longer sent to another origin."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Socket::upgrade"
       ],
-      "text": "A WebSocket request from another website now gets the status `403`, also in a program without routes. Before, only a request that matched a route was checked. Another website could then open a WebSocket with the cookies of your visitor. To allow other websites, declare a route with `csrf: false`."
+      "text": "A WebSocket request from another website now gets the status `403`, also in a program without routes. Before, another website could open one there with the cookies of your visitor. To allow other websites, declare a route with `csrf: false`."
     },
     {
       "kind": "fixed",

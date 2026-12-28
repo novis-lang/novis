@@ -3512,8 +3512,14 @@ fn named_address(ctx: &Ctx, url: &str, named: &str, member: &str) -> Result<Vec<
 }
 
 /// One redirect hop's re-pin, in the shape [`transport::send`] asks for it: the
-/// downgrade question first, where the deployment can be asked about it, and
+/// downgrade question first, where the deployment can be asked about it, then
+/// the call's relaxing options against their grants for this hop's host, and
 /// then the same approval the first URL passed.
+///
+/// The options go along to every hop, so [`judge_trust`] is asked per host
+/// (`rule:security/tls-trust-is-relaxed-only-under-a-host-grant`). Its refusal
+/// is a `RuntimeError` here, for [`judge_downgrade`]'s reason: the origin chose
+/// this host and not the program.
 ///
 /// The transport reports whether this hop leaves TLS behind and decides
 /// nothing, because only there are both schemes known, while the `Ctx` and the
@@ -3524,7 +3530,8 @@ fn named_address(ctx: &Ctx, url: &str, named: &str, member: &str) -> Result<Vec<
 ///
 /// # Errors
 ///
-/// [`judge_downgrade`]'s two for a hop down into plaintext, and [`pin`]'s.
+/// [`judge_downgrade`]'s two for a hop down into plaintext, [`judge_trust`]'s, and
+/// [`pin`]'s.
 fn repinned(
     ctx: &mut Ctx,
     args: &[Value],
@@ -3536,6 +3543,10 @@ fn repinned(
     if downgrade {
         judge_downgrade(ctx, args, hop, member)?;
     }
+    judge_trust(ctx, args, hop, member, REQUEST_BAG).map_err(|refused| match refused {
+        Fault::Thrown(_, message) => Fault::Thrown(ThrownClass::Runtime, message),
+        other => other,
+    })?;
     pin(ctx, hop, member, Roster::Request, until)
 }
 
@@ -8885,6 +8896,57 @@ mod tests {
             Err(err) if err.kind() == ErrorKind::WouldBlock => {}
             Ok(_) => panic!("the grant was missing and a socket was opened to the host anyway"),
             Err(err) => panic!("the listener failed for a reason that is not the point: {err}"),
+        }
+    }
+
+    /// A redirect hop is a connection to a host the origin chose, so each
+    /// relaxing option is asked against its grant for that host too. The refusal
+    /// is a `RuntimeError`, as every other refused hop is, because the program
+    /// did not choose where the redirect goes.
+    #[test]
+    fn a_redirect_to_a_host_without_the_tls_grant_is_refused() {
+        const MEMBER: &str = "Core\\Http\\Client::get";
+
+        let anchors = OwnedValue::text("-----BEGIN CERTIFICATE-----");
+        let pins = OwnedValue::text("sha256//ZDk=");
+        for (slot, value, grant) in [
+            (REQUEST_BAG.relaxing.ca(), anchors.get(), "anchors"),
+            (REQUEST_BAG.relaxing.pin(), pins.get(), "pin"),
+            (
+                REQUEST_BAG.relaxing.verify_host(),
+                Value::bool(false),
+                "any_name",
+            ),
+            (
+                REQUEST_BAG.relaxing.verify(),
+                Value::bool(false),
+                "insecure",
+            ),
+        ] {
+            let mut args = [Value::null(); REQUEST_ARITY];
+            args[slot] = value;
+            let hop = |granted: &str| {
+                let mut ctx = Ctx::buffered();
+                ctx.set_config(granting(&format!(
+                    "{REACHABLE}[capabilities.tls]\n{grant} = [\"{granted}\"]\n"
+                )));
+                super::repinned(
+                    &mut ctx,
+                    &args,
+                    "https://127.0.0.1:8443/next",
+                    false,
+                    MEMBER,
+                    std::time::Instant::now() + std::time::Duration::from_secs(5),
+                )
+            };
+
+            let refused = hop("first.example").expect_err("a grant for the first host alone");
+            let Fault::Thrown(class, message) = refused else {
+                panic!("a refused hop is catchable")
+            };
+            assert_eq!(class, ThrownClass::Runtime, "{message}");
+            assert!(message.contains(&format!("tls.{grant}")), "{message}");
+            assert!(hop("127.0.0.1").is_ok(), "`tls.{grant}` names the hop");
         }
     }
 

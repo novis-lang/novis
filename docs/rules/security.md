@@ -3834,7 +3834,9 @@ deployment says *where* this may happen, the code or the block says *here*.
 
 **Each side is checked at the earliest point it can be.** A program option whose host the grant does
 not list throws a `LogicError` naming the grant, before a connection is made, asked of the request's own
-configuration snapshot per [`security/capability-question-is-grant-and-scope`](security.md#security-capability-question-is-grant-and-scope). A block key whose
+configuration snapshot per [`security/capability-question-is-grant-and-scope`](security.md#security-capability-question-is-grant-and-scope). A call that follows
+redirects carries its options to each hop, so each grant is asked again for the host of that hop, and one
+that does not list it throws a `RuntimeError` before the hop connects. A block key whose
 host the grant does not list fails the boot, and a reload, naming the key and the grant: the block and
 the grant are both static configuration, so nothing waits for the first connection to find it.
 

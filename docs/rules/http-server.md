@@ -2039,7 +2039,9 @@ reason: the deployment says where a downgrade may happen, and the call says it e
 
 A redirect hop to another origin — the scheme, the host or the port differing — carries none of the
 caller's own headers: `Authorization`, `Cookie` and `Proxy-Authorization` go, and with them every header
-whose value was `secret` and every other one the program wrote. A hop inside one origin keeps them all.
+whose value was `secret` and every other one the program wrote. Its handshake presents no client
+certificate either: the call's `identity` is for the origin the call named. A hop inside one origin keeps
+them all.
 This client's own headers are composed per hop either way, so the offer, the framing of a body and
 `traceparent` cross a hop the caller's headers do not.
 
