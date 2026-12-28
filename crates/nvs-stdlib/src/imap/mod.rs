@@ -77,6 +77,12 @@ const OPEN: &str = r"Core\Imap::open";
 /// bounded.
 pub(super) const MAX_KEYWORD_BYTES: usize = 255;
 
+/// The longest block name, folder name and search text a member takes, in bytes. A
+/// server may stop at a command line of 8,000 bytes (RFC 2683 § 3.2.1.5). A session copies each
+/// of these texts for its encoding, its command and its errors, so [`text_of`] checks the length
+/// before the first copy and no later one asks the memory limit.
+const MAX_TEXT_BYTES: usize = 8 * 1024;
+
 /// The slot of [`MAILBOX`] and [`FOLDER`] that holds the session's key.
 const HANDLE: usize = 0;
 
@@ -314,7 +320,7 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "The name is not listed in `[capabilities.imap] connect`, no block has that \
-                   name, or the block has no sign-in.",
+                   name, or the block has no sign-in. A name longer than 8 KiB throws too.",
         },
         ErrorDoc {
             error: "IOError",
@@ -357,7 +363,8 @@ const FOLDER_DOC: MethodDoc = MethodDoc {
             desc: "The block is a `directory` block, and the name is not allowed there. Such a \
                    block is a folder on disk that works like a mailbox. A name is not allowed \
                    when it is empty, `.` or `..`, or has a `/`, `\\`, `:` or control character. \
-                   A name that ends with a dot or a space is not allowed either.",
+                   A name that ends with a dot or a space is not allowed either. In every \
+                   block, a name longer than 8 KiB throws too.",
         },
         ErrorDoc {
             error: "IOError",
@@ -423,7 +430,7 @@ const SEARCH_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`limit` is less than 1.",
+            desc: "`limit` is less than 1, or `from` or `subject` is longer than 8 KiB.",
         },
         ErrorDoc {
             error: "IOError",
@@ -510,6 +517,10 @@ const MOVE_DOC: MethodDoc = MethodDoc {
     ret: "Nothing.",
     errors: &[
         UID_ERROR,
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "`$folder` is longer than 8 KiB.",
+        },
         ErrorDoc {
             error: "IOError",
             desc: "No message has that UID, the folder `$folder` does not exist, the server does \
@@ -1123,7 +1134,32 @@ pub(super) fn flag_of(text: &str, member: &str) -> Result<String, Fault> {
     }
 }
 
+/// The text in `value`, the argument the program knows as `what`, with no copy made of it.
+///
+/// # Errors
+///
+/// A catchable `RuntimeError` for a text over [`MAX_TEXT_BYTES`].
+fn text_of<'a>(value: &'a Value, what: &str, member: &str) -> Result<&'a str, Fault> {
+    let text = value.as_text().ok_or_else(|| {
+        Fault::fatal(format!(
+            "{member} expected a `string` for `{what}`, got tag {}",
+            value.tag_byte()
+        ))
+    })?;
+    if text.len() > MAX_TEXT_BYTES {
+        return Err(Fault::thrown(format!(
+            "{member}: `{what}` is at most {MAX_TEXT_BYTES} bytes, and this one is {} bytes.",
+            text.len()
+        )));
+    }
+    Ok(text)
+}
+
 /// The text at `args[at]`, or `None` for an option the call left out.
+///
+/// # Errors
+///
+/// [`text_of`]'s.
 fn optional_text(
     args: &[Value],
     at: usize,
@@ -1133,15 +1169,7 @@ fn optional_text(
     if matches!(args[at].tag(), Some(Tag::Null | Tag::Unset)) {
         return Ok(None);
     }
-    args[at]
-        .as_text()
-        .map(|text| Some(text.to_owned()))
-        .ok_or_else(|| {
-            Fault::fatal(format!(
-                "{member} expected a `string` for `{what}`, got tag {}",
-                args[at].tag_byte()
-            ))
-        })
+    text_of(&args[at], what, member).map(|text| Some(text.to_owned()))
 }
 
 /// The day of the `Core\Time\Date` at `args[at]`, or `None` for an option the call left out.
@@ -1210,9 +1238,7 @@ fn uid_of(value: Value, member: &str) -> Result<u32, Fault> {
 nvs_runtime::nvs_helper! {
     /// `Core\Imap::open(string $endpoint): Core\Imap\Mailbox`.
     fn nvs_core_imap_open(ctx, args: [1]) {
-        let endpoint = args[0].as_text().ok_or_else(|| {
-            Fault::fatal(format!("{OPEN} expected a `string` for `$endpoint`, got tag {}", args[0].tag_byte()))
-        })?.to_owned();
+        let endpoint = text_of(&args[0], "$endpoint", OPEN)?.to_owned();
         let key = crate::site::outbound(
             ctx,
             nvs_runtime::TraceKind::Imap,
@@ -1246,9 +1272,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_mailbox_folder(ctx, args: [2]) {
         let member = format!("{MAILBOX_NAME}::folder");
         let Receiver { key, block, .. } = receiver_of(args[0], &MAILBOX, &member)?;
-        let name = args[1].as_text().ok_or_else(|| {
-            Fault::fatal(format!("{member} expected a `string` for `$name`, got tag {}", args[1].tag_byte()))
-        })?.to_owned();
+        let name = text_of(&args[1], "$name", &member)?.to_owned();
         let validity = traced(ctx, args[0], &MAILBOX, &member, |ctx| {
             held(ctx, key, &member)?.start();
             select(ctx, key, &name, &member)
@@ -1314,12 +1338,7 @@ fn change_flag(
 
 /// The text of `$flag`, the second argument of `flag` and `unflag`.
 fn flag_text(args: &[Value], member: &str) -> Result<String, Fault> {
-    args[2].as_text().map(str::to_owned).ok_or_else(|| {
-        Fault::fatal(format!(
-            "{member} expected a `string` for `$flag`, got tag {}",
-            args[2].tag_byte()
-        ))
-    })
+    text_of(&args[2], "$flag", member).map(str::to_owned)
 }
 
 nvs_runtime::nvs_helper! {
@@ -1327,9 +1346,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_imap_folder_move(ctx, args: [3]) {
         let member = format!("{FOLDER_NAME}::move");
         let uid = uid_of(args[1], &member)?;
-        let target = args[2].as_text().ok_or_else(|| {
-            Fault::fatal(format!("{member} expected a `string` for `$folder`, got tag {}", args[2].tag_byte()))
-        })?.to_owned();
+        let target = text_of(&args[2], "$folder", &member)?.to_owned();
         traced(ctx, args[0], &FOLDER_CLASS, &member, |ctx| {
             let key = writing_folder(ctx, args[0], &member)?;
             move_to(ctx, key, uid, &target, &member)
@@ -1474,5 +1491,73 @@ mod tests {
         };
         assert_eq!(class, ThrownClass::Io);
         assert!(message.contains("one request may have"), "{message}");
+    }
+
+    /// A block name, a folder name, a flag and a search text of 8 MiB are refused before the
+    /// first copy.
+    // covers: Core\Imap::open, Core\Imap\Mailbox::folder, Core\Imap\Folder::move, Core\Imap\Folder::flag, Core\Imap\Folder::unflag, Core\Imap\Folder::search
+    #[cfg_attr(miri, ignore = "reads a directory, which Miri does not emulate")]
+    #[test]
+    fn a_long_text_is_refused_before_it_is_copied() {
+        use crate::tests::limit::most_past_each_limit;
+        use nvs_runtime::{Helper, OwnedValue, call};
+
+        /// What a call allocates beside the text, such as its error.
+        const SLACK: usize = 64 << 10;
+
+        #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+        fn owned(value: Value) -> OwnedValue {
+            unsafe { OwnedValue::from_raw(value) }
+        }
+
+        let root = nvs_repo::scratch("imap-long-text");
+        std::fs::create_dir_all(root.join("INBOX")).expect("the inbox");
+        let path = root.display();
+        let config = crate::tests::granting(&format!(
+            "[imap.inbox]\ndirectory = '{path}'\n\
+             [capabilities.imap]\nconnect = [\"inbox\"]\n\
+             [capabilities.fs]\nread = ['{path}']\nwrite = ['{path}']\n"
+        ));
+        let block = OwnedValue::text("inbox");
+        let inbox = OwnedValue::text("INBOX");
+        let long = OwnedValue::text(&"é".repeat(4 << 20));
+        let text = long.get();
+
+        let past = [
+            "open", "folder", "move", "flag", "unflag", "from", "subject",
+        ]
+        .map(|taker| {
+            let most = most_past_each_limit(Some(&config), |ctx| {
+                let mailbox = owned(
+                    call(nvs_core_imap_open::HELPER, ctx, &[block.get()]).expect("the mailbox"),
+                );
+                let folder = owned(
+                    call(
+                        nvs_core_imap_mailbox_folder::HELPER,
+                        ctx,
+                        &[mailbox.get(), inbox.get()],
+                    )
+                    .expect("the folder"),
+                );
+                let mut search = [Value::null(); 7];
+                search[0] = folder.get();
+                search[UNSEEN] = Value::bool(false);
+                let changed = [folder.get(), Value::int(1), text];
+                let (helper, args): (Helper, &[Value]) = match taker {
+                    "open" => (nvs_core_imap_open::HELPER, &[text]),
+                    "folder" => (nvs_core_imap_mailbox_folder::HELPER, &[mailbox.get(), text]),
+                    "move" => (nvs_core_imap_folder_move::HELPER, &changed),
+                    "flag" => (nvs_core_imap_folder_flag::HELPER, &changed),
+                    "unflag" => (nvs_core_imap_folder_unflag::HELPER, &changed),
+                    option => {
+                        search[if option == "from" { FROM } else { SUBJECT }] = text;
+                        (nvs_core_imap_folder_search::HELPER, &search)
+                    }
+                };
+                assert!(call(helper, ctx, args).is_err(), "`{taker}` took 8 MiB");
+            });
+            (taker, most)
+        });
+        assert!(past.iter().all(|(_, most)| *most <= SLACK), "{past:?}");
     }
 }

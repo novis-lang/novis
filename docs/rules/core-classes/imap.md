@@ -19,8 +19,9 @@ $uid, string $folder)`, `markSeen`, `markUnseen`, `flag(int $uid, string $flag)`
 
 **The protocol.** `imap-codec` 1.x (MIT OR Apache-2.0) encodes and decodes with no IO of its own, driven
 over the host's TCP and TLS as `Core\Mail` drives SMTP. A folder name and every search string are
-encoded as a quoted string or a literal, so no value ends a command. Folder names are decoded from
-modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
+encoded as a quoted string or a literal, so no value ends a command. A block name, a folder name and a
+search text are at most 8 KiB, and a longer one is a `RuntimeError` before its first copy. RFC 2683
+lets a server stop at a command line of 8,000 bytes. Folder names are decoded from modified UTF-7. One connection per `open`, closed when the request or run ends; there is no pool,
 because a script polls and a session holds a selected folder. `fetch` reads `RFC822.SIZE` first, and a
 message larger than the request's remaining memory is an `IOError` before its body is read. A response
 whose decoded form could pass the memory limit is the request's `FATAL` before it is decoded, because
@@ -58,3 +59,5 @@ when it ends. An app that never opens a block pays nothing.
 - **A plain `EXPUNGE` or a `\Deleted` flag through `flag`.** Either removes messages the program did
   not name.
 - **Plaintext IMAP.** A password is never sent without TLS.
+- **An ask of the memory limit in front of each copy of a name.** Every later command would have to
+  repeat it, and no server has a folder with such a name.

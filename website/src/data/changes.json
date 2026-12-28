@@ -5,6 +5,20 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Imap::open",
+        "Core\\Imap\\Folder::flag",
+        "Core\\Imap\\Folder::move",
+        "Core\\Imap\\Folder::search",
+        "Core\\Imap\\Folder::unflag",
+        "Core\\Imap\\Mailbox::folder"
+      ],
+      "text": "A folder name, a search text or a block name longer than 8 KiB now throws a `RuntimeError`. Before, one call with a very long text could use much more memory than the `memory` limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\BigInt::dividedBy",
         "Core\\BigInt::format",
         "Core\\BigInt::gcd",
@@ -4503,22 +4517,7 @@
       "hash": "fffb10c271302447",
       "why": "New tests cover how a server's responses are read. Deleting a message did not change."
     },
-    "Core\\Imap\\Folder::flag": {
-      "hash": "b237f971f78eb574",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Imap\\Folder::move": {
-      "hash": "ee451833e7c0eea6",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Imap\\Folder::unflag": {
-      "hash": "b237f971f78eb574",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Imap\\Mailbox::folder": {
-      "hash": "860b8e4f6a4e551b",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Jwe\\Key::password": {
       "hash": "db74c6ffa25447a9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."

@@ -7,7 +7,7 @@ UID no longer works in the old folder. If you need the message again, search for
 folder.
 
 Only the message you name is moved. If the target folder does not exist, `move` throws an
-`IOError`.
+`IOError`. If its name is longer than 8 KiB, `move` throws a `RuntimeError`.
 
 **Good to know:** the server must support moving one message by its UID. Every common mail server
 does. On a server that does not, `move` throws an `IOError`, and no message is moved.

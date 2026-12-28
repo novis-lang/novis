@@ -14887,6 +14887,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/imap/mod.rs",
+      "path": "a block name, a folder name, a flag and a search text have a length bound that is checked before the first copy",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/imap/mod.rs::a_long_text_is_refused_before_it_is_copied"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/imap/mod.rs",
       "path": "mailboxes of a `directory` block, which no server and no `max` bounds, stop at the request's share of open handles",
       "state": "guarded",
       "guards": [
