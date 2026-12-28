@@ -22,6 +22,13 @@ over the whole tree rather than the global block alone — a grant written under
 own `[app.capabilities]` answers it, because the store an operator configured is one an application
 may reach.
 
+**A store on another machine with no TLS or no password starts with a warning** (`W1041`). Whoever can
+write the store is trusted with every session and value in it
+(`rule:classes/serialize-is-a-closed-format`), so the network and the password are what guard it. The
+warning names what is missing. It does not depend on the grant, because the lease of a `fleet` schedule
+entry uses the store without one. A loopback address, `localhost` and a `unix:` path are this machine and stay
+silent. It costs an operator on a trusted private network a warning at each start.
+
 The grant is asked at the door and after the directive is read — a deployment that configured no
 store hears that first, because there is no tier for a grant to be about yet.
 
@@ -40,3 +47,5 @@ only over endpoints an operator wrote. Every program-supplied endpoint — `Core
   double grant, but the application still names a host only the deployment knows, and a socket path
   still has nothing to put in `connect`. Both problems have one cause, a grant that asks about an
   address, and one fix.
+- **A refusal to start for a store with no TLS or no password.** It would stop every deployment whose store
+  is a container beside the server on a private network, and Novis cannot see whether a network is private.

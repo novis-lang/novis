@@ -16,7 +16,8 @@ If a TLS connection fails, the error names the cause and the fix
 
 The server trusts the values in the store. Someone who can write to the store can change your cached
 values, and also your sessions if you keep them there. Allow only your own servers to connect to it. Set a
-password, and use a `rediss://` address if the store is on another machine.
+password, and use a `rediss://` address if the store is on another machine. If one of the two is missing
+there, the server prints the warning `W1041` at each start.
 
 A program also needs the capability `cache.shared` before it can use the store.
 

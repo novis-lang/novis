@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "directive:cache.shared"
+      ],
+      "text": "The server now prints the warning `W1041` at each start if the shared store is on another machine and has no TLS or no password. The server trusts the values in that store. Use a `rediss://` address, and set `password` or `password_file`."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",

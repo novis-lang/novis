@@ -437,4 +437,16 @@ codes! {
          `Core\\Str::contains(Core\\Str::lower($role), \"Admin\")` is always false. Search for \
          `\"admin\"`, or search `$role` itself with the option `ignoreCaseByLetter`.",
     );
+    /// `[cache.shared] url` names a store on another machine, and the
+    /// connection has no TLS or no password
+    /// (`rule:config/cache-shared-is-the-grant-over-the-configured-store`).
+    /// `nvs_config::store` raises it at each start. A warning and not a
+    /// refusal, because a private network between containers is a place where
+    /// an operator may choose this.
+    pub const W_SHARED_STORE_EXPOSED: Code = Code::new("W1041").card(
+        "`[cache.shared] url` names a store on another machine, and the connection has no TLS or \
+         no password. The server trusts the values in this store, also the sessions kept there. \
+         Somebody who can write to it can sign in as another user. Use a `rediss://` address, \
+         and set `password` or `password_file`.",
+    );
 }

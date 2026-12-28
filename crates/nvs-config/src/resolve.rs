@@ -757,6 +757,11 @@ pub fn resolve(
     resolved
         .warnings
         .extend(crate::store::advise(&resolved.config, &origins));
+    // The same rule's second advisory, over the same block: a store across a network with no TLS or
+    // no password starts, and each start says so (`W1041`).
+    resolved
+        .warnings
+        .extend(crate::store::advise_exposed(&resolved.config, &origins));
     // The outbound block's two announcements, for the same reason in the other direction:
     // `http::validate` above refused the trees that are wrong, so what is left is a development
     // host whose whole outbound traffic is decryptable (`W1009`) and a deployment that handed the

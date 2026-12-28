@@ -1212,6 +1212,7 @@
 # over TLS, or `unix:/path/to.sock` for a store on this machine. Without it, there is no shared
 # store, and `Core\Cache::shared()` throws an error that says so. The scheme `rediss://` turns TLS
 # on. This block has no `tls_ca_file`: a private certificate authority goes in `[tls.client] roots`.
+# A store on another machine with no TLS or no password starts with the warning `W1041`.
 #url = "redis://127.0.0.1:6379"       # example
 # The next three keys relax the certificate check of a `rediss://` store, as in `[db.<name>]`.
 # Each one needs a `[capabilities.tls]` grant that names the host in `url`.

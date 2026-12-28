@@ -357,7 +357,7 @@ fn is_pin(spelled: &str) -> bool {
 
 /// The host of `scheme://[user@]host[:port][/...]`, without the brackets of an IPv6 literal.
 /// `None` for a URL with no host.
-fn url_host(url: &str) -> Option<&str> {
+pub(crate) fn url_host(url: &str) -> Option<&str> {
     let (_, rest) = url.split_once("://")?;
     let authority = rest.split(['/', '?', '#']).next()?;
     let authority = authority

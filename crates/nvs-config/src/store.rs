@@ -21,6 +21,9 @@
 //! all is [`mod@crate::value`]'s `E0601`, which writes that sentence once for every key that takes a
 //! measurement, so this module only asks what the quantity *is*.
 //!
+//! The fourth is how the store is reached: one on another machine with no TLS or no password is
+//! [`W1041`](nvs_diagnostics::code::W_SHARED_STORE_EXPOSED), which [`advise_exposed`] raises.
+//!
 //! **Here rather than in [`mod@crate::capability`]**, which is the pure decision procedure: it
 //! answers a grant question and reports nothing, and a pass that builds diagnostics would be a
 //! second thing that module does. **Here rather than in [`mod@crate::cache`]**, which holds the
@@ -219,13 +222,67 @@ pub fn advise(config: &Config, origins: &BTreeMap<String, Origin>) -> Option<Dia
     )
 }
 
+/// The advisory a tree earns by a store on another machine that is reached with no TLS, or that has
+/// no password, and `None` where neither is missing
+/// (`rule:config/cache-shared-is-the-grant-over-the-configured-store`).
+///
+/// It does not ask for the `cache.shared` grant, because the lease of a `fleet` schedule entry
+/// uses the store with no such grant. The message names the host alone, so a URL written with a credential
+/// never puts it into the log.
+#[must_use]
+pub fn advise_exposed(config: &Config, origins: &BTreeMap<String, Origin>) -> Option<Diagnostic> {
+    let url = configured(config)?;
+    if url.starts_with(UNIX_SCHEME) {
+        return None;
+    }
+    let host = crate::tls_relax::url_host(url).filter(|host| !this_machine(host))?;
+    let shared = config.cache.as_ref()?.shared.as_ref()?;
+
+    let plain = !url.starts_with("rediss://");
+    let open = [&shared.password, &shared.password_file]
+        .into_iter()
+        .all(|written| written.as_deref().is_none_or(str::is_empty));
+    let (missing, help) = match (plain, open) {
+        (true, true) => (
+            "no TLS and no password",
+            "write the address as `rediss://`, and set `password_file`",
+        ),
+        (true, false) => ("no TLS", "write the address as `rediss://`"),
+        (false, true) => ("no password", "set `password_file`"),
+        (false, false) => return None,
+    };
+
+    Some(
+        Diagnostic::warning(
+            code::W_SHARED_STORE_EXPOSED,
+            format!("the `[cache.shared]` store on `{host}` is used with {missing}"),
+        )
+        .with_note(format!(
+            "the server trusts the values in this store, also the sessions kept there. Somebody \
+             who can write to it can sign in as another user{}",
+            origin_note(origins.get("cache.shared.url"))
+        ))
+        .with_help(help.to_string()),
+    )
+}
+
+/// Whether `host`, as a URL writes it without brackets, is this machine: a loopback address, or
+/// `localhost` and the names below it.
+fn this_machine(host: &str) -> bool {
+    if let Ok(address) = host.parse::<std::net::IpAddr>() {
+        return address.to_canonical().is_loopback();
+    }
+    let name = host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase();
+    name == "localhost" || name.ends_with(".localhost")
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
 
     use nvs_diagnostics::code;
 
-    use super::{advise, validate};
+    use super::{advise, advise_exposed, validate};
     use crate::tree::{App, CacheMemory, CacheShared, CapCache, Capabilities, Config, Setting};
 
     /// A tree whose `[cache.shared]` block names `url`, granted or not.
@@ -369,6 +426,82 @@ mod tests {
             advise(&wrote(None, None), &origins).is_none(),
             "a deployment that configured no store has no store to reach"
         );
+    }
+
+    /// A store on another machine with no TLS or no password is `W1041`, and the message names what
+    /// is missing.
+    ///
+    /// The silent half has each way to name this machine. The look-alikes in the first half, such as
+    /// `localhost.example.com`, are other machines.
+    #[test]
+    fn a_remote_store_with_no_tls_or_no_password_is_a_boot_warning() {
+        let origins = BTreeMap::new();
+        let store = |url: &str, password: Option<&str>, file: Option<&str>| {
+            let mut config = wrote(Some(url), Some(Setting::Bool(true)));
+            let cache = config.cache.as_mut().expect("the block is written");
+            let shared = cache.shared.as_mut().expect("the block is written");
+            shared.password = password.map(str::to_owned);
+            shared.password_file = file.map(str::to_owned);
+            advise_exposed(&config, &origins)
+        };
+
+        for (url, password, file, missing) in [
+            (
+                "redis://cache.internal",
+                None,
+                None,
+                "no TLS and no password",
+            ),
+            (
+                "redis://cache.internal",
+                Some(""),
+                None,
+                "no TLS and no password",
+            ),
+            ("redis://10.0.0.5:6379", Some("one"), None, "with no TLS"),
+            (
+                "redis://[fd00::5]:6379",
+                None,
+                Some("/run/one"),
+                "with no TLS",
+            ),
+            ("rediss://cache.internal", None, None, "with no password"),
+            ("redis://localhost.example.com", None, None, "no TLS and"),
+            ("redis://127.0.0.1.example.com", None, None, "no TLS and"),
+            ("redis://notlocalhost", None, None, "no TLS and"),
+            ("redis://0.0.0.0", None, None, "no TLS and"),
+        ] {
+            let warned = store(url, password, file).unwrap_or_else(|| panic!("{url} is silent"));
+            assert_eq!(warned.code, Some(code::W_SHARED_STORE_EXPOSED));
+            assert!(
+                warned.message.contains(missing),
+                "{url}: {}",
+                warned.message
+            );
+        }
+
+        let hidden = store("redis://:hunter2@cache.internal", None, None).expect("it is remote");
+        assert!(!format!("{hidden:?}").contains("hunter2"), "{hidden:?}");
+
+        for url in [
+            "",
+            "redis://127.0.0.1:6379",
+            "redis://127.8.8.8",
+            "redis://[::1]:6379",
+            "redis://[::ffff:127.0.0.1]",
+            "redis://localhost:6379",
+            "redis://LOCALHOST.",
+            "redis://cache.localhost",
+            "unix:/run/redis.sock",
+        ] {
+            assert!(
+                store(url, None, None).is_none(),
+                "`{url}` is on this machine"
+            );
+        }
+        assert!(store("rediss://cache.internal", Some("one"), None).is_none());
+        assert!(store("rediss://cache.internal", None, Some("/run/one")).is_none());
+        assert!(advise_exposed(&Config::default(), &origins).is_none());
     }
 
     /// `rule:config/a-unix-spelling-with-no-af-unix-transport-refuses-at-boot`, from whichever side
