@@ -430,10 +430,12 @@ It costs a cold build of each leg, and a security update of a base image needs a
   actions, secrets a pull request can read, and caches a pull request can write.
 - [x] The registry client: signatures, the log's proofs, an older index, and a name that looks like another one.
 - [x] `nvs` updates, install scripts, the container image and the editor extension.
-- [ ] `vendor/:1`: each patched crate differs from its release by the named patch only.
+- [x] `vendor/:1`: each patched crate differs from its release by the named patch only.
 - [x] `bun nv security-claims --check --complete` is green.
 - [x] `SECURITY.md:128`, § *How the claims are checked*, names the register and the searches.
-- [ ] Each fix that changes a feature has its `website/src/data/changes.json` entry, with `security: true` and its
+- [ ] The image filters of the PDF reader are bounded, or the rule says what ends them
+  (`vendor/hayro-syntax/src/filter/mod.rs:129`).
+- [x] Each fix that changes a feature has its `website/src/data/changes.json` entry, with `security: true` and its
   vector where it is a security fix.
 
 ### 10. the goal is verified once, and every failure is fixed
@@ -531,6 +533,16 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **Done, the workflows, the lockfiles, the container file and the editor extension.** `bun nv pinned --check` guards their 10 rows, in CI's `lint` job and in `bun nv ci --check`. Its tests are green,
+  and so are those of `ci-push-builds`, `supply-chain`, `deps`, `release`, `ci` and `attribution-vscode`, the extension's `test:headless` and the type check of the tools.
+  - **The changed workflows have run nowhere.** They are only read and parsed. A dry run of the release proves the new job `attest` of `build.yml`, the pinned images of `image.yml` and a build with no cache.
+    A dry run skips `publish`, so its new step with `gh attestation verify` first runs in a real release. It runs before anything is written.
+  - Fixed: a release restored a cache that any job on `main` may write, the jobs that run build scripts could sign, and `publish` checked no attestation. Five images had no digest, and so had the
+    `syntax` line of the container file. No CVSS vector: each needs somebody who may push to `main` or to the image's registry, and none was shown to be used.
+  - The extension's package had `out/scripts/customData.js` of a test build. The new list leaves it out, and the other 36 files are the same.
+  - Left so: `publish` runs the tools of the newest `main` after the approval. Whoever may push there may already write what that job writes. The archives are checked and their digests signed before that code runs.
+  - `docker build --check` is green for `docker/Dockerfile`. No image was built.
+- **From stage 9, the patches of `vendor/`.** `### State` names what ran and what did not. The stamps of the pages of `Core\Markdown::toHtml` and `toHtmlEach` were not renewed.
 - **From stage 9, `bun nv vendored`.** Its 6 tests ran and are green. Not run: the rest of `bun nv selftest`, whose tests of `ci.ts`, `deep.ts`, the command list and the workflow steps may need the new
   step, and the `lint` job in CI. `tools/nv` was not type-checked. `bun nv render` also wrote chapters that older sessions owed, and nobody read those again.
 - **From stage 8, the mail warning `W1042` and the card of `followRedirects`.** `a_mail_block_in_plaintext_to_another_machine_is_a_boot_warning` ran by name and is green, and so is clippy.
@@ -2589,20 +2601,18 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 8 are done. In stage 9, the patches of `vendor/` are left to read. No decision is open. The register has no `unexamined` row, and `bun nv security-claims --check --complete` is green.
+Stages 1 to 8 are done. In stage 9, the patches of `vendor/` are read, and one item about the PDF reader's images is left. No decision is open.
+The register has no `unexamined` row, and `bun nv security-claims --check --complete` and `bun nv vendored --check` are green.
 No new test is expected to be red.
 
-- **Done, the workflows, the lockfiles, the container file and the editor extension.** `bun nv pinned --check` guards their 10 rows, in CI's `lint` job and in `bun nv ci --check`. Its tests are green,
-  and so are those of `ci-push-builds`, `supply-chain`, `deps`, `release`, `ci` and `attribution-vscode`, the extension's `test:headless` and the type check of the tools.
-  - **The changed workflows have run nowhere.** They are only read and parsed. A dry run of the release proves the new job `attest` of `build.yml`, the pinned images of `image.yml` and a build with no cache.
-    A dry run skips `publish`, so its new step with `gh attestation verify` first runs in a real release. It runs before anything is written.
-  - Fixed: a release restored a cache that any job on `main` may write, the jobs that run build scripts could sign, and `publish` checked no attestation. Five images had no digest, and so had the
-    `syntax` line of the container file. No CVSS vector: each needs somebody who may push to `main` or to the image's registry, and none was shown to be used.
-  - The extension's package had `out/scripts/customData.js` of a test build. The new list leaves it out, and the other 36 files are the same.
-  - Left so: `publish` runs the tools of the newest `main` after the approval. Whoever may push there may already write what that job writes. The archives are checked and their digests signed before that code runs.
-  - `docker build --check` is green for `docker/Dockerfile`. No image was built.
-- **Not done for `vendor/`:** nobody read whether each hunk of a patch fits its stated reason. `bun nv vendored --check` guards its 12 rows and proves only that the tree is the release and the recorded files, and `--write` recorded the files
-  as they were. A reader was started on it and stopped with no result.
+- **Done, the patches of `vendor/`.** Three readers and the session read each hunk of the 12 diffs. No hunk is malicious, none adds file, network or process access, and none removes a check.
+  Hunks that the comments of `Cargo.toml` did not name were found in 7 crates, and the comments name them now.
+  - Fixed, a hole: `Core\Markdown::toHtml` took 7 seconds for 1 MB of `~a `, many `*b ` and many `c~~ `, and `cpu_time` did not stop it. The time was measured on the release binary of December 27.
+    The entry of `changes.json` has its vector, and the search for the same cause found no second place. The new code was not timed. Its test counts steps.
+  - Fixed, no hole shown: a CSS selector in a mail body and a long lookbehind of a fixed length did more work between two polls than they counted. The program writes both.
+  - Ran by name and green: the three new cost tests, the test of nested `~`, all tests of `mail::css`, the two specs of Markdown, the slow inputs of its catalogue and the tests of the backtracking engine. Clippy is green.
+  - Not run: the other tests of Markdown, the fuzz targets `markdown` and `mail_parse`, upstream's own tests of `fancy-regex`, and the build of `extensions/pdf`, where a comment alone changed.
+- **Done, the six statics.** Each has its row, and `bun nv shared-state --check` is green.
 - CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
@@ -2620,17 +2630,23 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the patches of `vendor/`, the last open item.
-
-- [ ] **Read the patches of `vendor/`.** Start at `Cargo.toml:1500`. `bun nv vendored --diff <crate>` prints each one, about 11,000 lines in all, so give them to two `reader` subagents: does each hunk fit the reason in the
-  comment of its `[patch.crates-io]` row? For `hayro-*` the reason is at `extensions/pdf/Cargo.toml:59`. Then tick the item of `vendor/`.
-- [ ] **Six statics have no row in `data/shared-state.json`.** Start at `crates/nvs-host/src/scheduler.rs:2042`. `bun nv shared-state --check` is red for `REFUSALS`, `EMPTIED`
-  (`crates/nvs-host/src/tls.rs:1664`), `STACKS`, `STACKS_MARK` and `GROWN` (`crates/nvs-runtime/src/budget/gauge.rs:198`) and `TRUST` (`crates/nvs-runtime/src/pool.rs:134`). Earlier sessions
-  added them. Read each: what it has, how long it lives and what resets it. CI's `lint` job runs this check, so it is red until then.
-- [ ] **Close stage 9.** Start at `docs/goals/security-claims-audited.md:422`. Once the patches are read, tick the items of `vendor/` and of `changes.json`, and set the stage's status to `done`.
-  So far no fix of this stage changed a feature of `nvs`, except the refusal of the git package.
+- [ ] **The image filters of the PDF reader have no bound of their own.** Start at `vendor/hayro-syntax/src/filter/mod.rs:129`. Read by a reader, and by the session in `mod.rs` and `ccitt.rs` alone. Not run.
+  - CCITT, JBIG2, JPX and DCT skip `bound::passed`, and `Stream::decoded()` applies them to every stream, also to an attachment (`extensions/pdf/src/read.rs:290`). The file states `/Columns` and `/Rows` itself.
+    So `rule:core-classes/decompression-bound` is not true where it says that an image's dimensions bound its pixels. The sandbox's memory limit seems to end such a decode, with a trap and no `ParseError`.
+  - Write the test first: a small attachment with `/CCITTFaxDecode` and a large `/Columns`, through `Reader::open`. Then decide between the ceiling for these filters too and a corrected rule. A large scan is a correct image, so the ratio does not fit them.
+  - In the same function, each filter of a chain compares with its own input, so two `FlateDecode` allow the ratio twice. The ceiling still holds.
+  - An edit under `vendor/` needs `bun nv vendored --write`.
+- [ ] **Close stage 9.** Start at `docs/goals/security-claims-audited.md:427`. Once the item above is done, set the stage's status to `done` in the front matter. Stage 10 is next.
 
 ### Backlog
+
+From the patches of `vendor/`, by the readers, read in the code and not run:
+
+- `parse_paragraph` (`vendor/pulldown-cmark/src/firstpass.rs:755`) returns for a setext heading without clearing `table_visited`, so a table may not interrupt a footnote or a title after it.
+- `[see [^x]](/u)` with no definition of `x` may be no link (`vendor/pulldown-cmark/src/parse.rs:985`), and `- [ ]` with `:-:` on the next line may lose its box (`firstpass.rs:719`). Neither was compared with cmark-gfm.
+- `remove_unused_at_rules` (`vendor/css-inline/src/lib.rs:1373`) has no check of the selector's depth. Novis does not turn that option on.
+- `difat`, `difat_sector_ids` and `free_sectors` (`vendor/cfb/src/internal/alloc.rs:438`) grow with no ask. They are small, and only a write reaches them.
+- The `Cargo.lock` of `vendor/fancy-regex` pins `rand` at a version that the root's lockfile does not have, and upstream's tests run there with the published `regex-automata`.
 
 From the registry client, which stage 9 closed:
 
