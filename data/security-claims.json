@@ -14916,6 +14916,12 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+      "path": "the number of lines in one reply of an FTP server has a bound",
+      "state": "unexamined"
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/file_transfer/mod.rs",
       "path": "a path over 4,096 bytes is refused before a step or an error copies it",
       "state": "guarded",

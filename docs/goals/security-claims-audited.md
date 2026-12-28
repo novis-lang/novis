@@ -2364,18 +2364,25 @@ From the session of the three copies of `nvs-stdlib`:
 - **The suspect `policy_key` was a hole and is fixed.** 65,536 pins went 4.4 MB past the limit. The decoded pins had no ask either.
 - **What ran for these fixes:** the new tests, `an_identity*` of `tls.rs` and `client_identity_is_presented*` by name, all green, and clippy. Not run: the other tests of `nvs-host` and `nvs-stdlib` on the last code, the conformance cases of `tlsMinimumVersion`, and every other platform. None is known to be red.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
 - **A queue worker's connection no longer outlives a change of the trusted CAs.** The worker compares `trust_generation` before
   each claim and opens its connection again where it changed (`Wire::still_trusted`, `crates/nvs-cli/src/worker.rs`). A job it has
   already claimed is written back on the old connection, because it would run twice otherwise. SQLite has no certificate, so it is left out.
   - `a_worker_leaves_a_server_whose_certificate_is_no_longer_trusted` was red without the check and is green on Windows. The changed
     test of `worker/snapshot.rs` is green too, and so is clippy. Not run: the other tests of `worker.rs`, and any live database. None is known to be red.
   - The test changes the content of a `tls_ca_file` for PostgreSQL. A change of `[tls.client] roots` raises the same number, and no test covers it for the worker.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **One hole is found and not fixed: the reply of an FTP server.** It is the first item of `### Next`, and its row in the register is `unexamined`. The last session changed no code and ran no test.
+- **The one-shot Markdown and HTML members showed no work in the square of the input.** 478 runs on the release binary of December 27, 131,072 characters each: about 100 Markdown shapes through `toHtml` and `Live`, and about 95 HTML shapes through `Core\Html::parse`, `sanitize` and `Core\Markdown::fromHtml`.
+  - Each run of 100 ms or more was measured at a quarter of the size too, and the time grew 3 to 6 times. The slowest took 784 ms, 131,072 `>` in `toHtml`. Six ran side by side, so the times are rough.
+  - `<b a=1><p><b a=2><p>` and so on ended `parse` and `fromHtml` with the memory `FATAL`.
+  - `Live` with pieces of 256 characters grows with the square of an open block, as `markdown/live.rs` says. `cpu_time` ends it: with a limit of 1 s, `>` in pieces stopped after 984 ms.
+
 - **The four holes of a reload that changes the trusted CAs are fixed.** One number for the process, `nvs_runtime::pool::trust_generation`, rises when the TLS client or a `tls_ca_file` bundle changes. `Ticket` puts it into each pool key, the HTTP client reads it once before it dials, and the Redis connection closes itself before a command where it changed. `nvs reload` reads the CA files again also for an equal tree (`retrusted`, `crates/nvs-cli/src/reload.rs`).
   - `a_connection_of_the_old_trust_serves_no_call_after_a_reload` was red before for each hole and is green on Windows, in 42 seconds. The cache's refused first answer during a handshake is explained by reading: the session tickets of the store count as waiting bytes, so the first command closes the connection and dials again.
   - Run by name and green after the fix: that test, `changed_anchors_judge_the_next_outbound_connection`, the test of `tls_floor.rs`, `pool::tests` of `nvs-runtime`, three tests of `tls.rs` and four of `http/transport.rs`. Clippy is green. Not run: the other tests of the changed crates, `pool_reuse.rs`, `db_stream.rs` and the live database tests. None is known to be red. A test that writes a pool key as a literal text would be.
@@ -2390,7 +2397,7 @@ A build of all test binaries ended twice with "memory allocation failed" in `rus
 `bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
+The register has 116 `unexamined` rows, and four of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2400,10 +2407,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the sites of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left, from
-`crates/nvs-stdlib/src/db/stream.rs:350` on. By reading, its `labels` has one entry per column.
+**Take first:** the reply of an FTP server, from `crates/nvs-stdlib/src/file_transfer/ftp.rs:260` on.
 
-- [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as `### State` says. By an earlier
+- [ ] **The lines of one FTP reply have no bound.** Start at `crates/nvs-stdlib/src/file_transfer/ftp.rs:260`. `read_reply` adds `line.len()` to `total` and compares it with `REPLY_MAX`. An empty line adds 0, and its `String` still takes 24 bytes in the list. Nothing asks the memory limit.
+  - So a server that sends `220-a` and then empty lines fills the process until the block's `timeout`. Read in the code, not run.
+  - The test: `Fake { greeting, .. }` in `file_transfer/ftp/tests.rs`, as `a_reply_line_past_its_bound_is_an_error` does. `super::read_reply(&mut Lines::default(), &mut bytes)` is shorter still. See it red first.
+  - The fix that the session chose: a bound on the number of lines, as `REPLY_LINES` of `mail/smtp.rs:518` is, with an error of its own in `ReplyError` and in `Session::reply`. 4,096 lines leave room for each `FEAT` and `HELP`. The *Bounds* of the module doc names it then. `crates/nvs-fuzz-checks/src/ftp_reply.rs` checks `FTP_REPLY_MAX` and can check the lines too.
+  - The entry names `Core\FileTransfer::open`. A proposal for its vector: `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N`, because the memory of the whole process may run out.
+  - The cause is a bound that counts the text and not the entries. A text search for `+= x.len()` in ten crates and `vendor/mail-parser` named about 15 sites, seen as one line each. None was opened except this one. By their names, look at `crates/nvs-db/src/mysql.rs:3132` and `crates/nvs-stdlib/src/mail/receive/uuencode.rs:82`. `Lines` of the listings asks after each line (`listing_fits`).
+
+- [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as § *The record for the full gate* says. By an earlier
   report, the exporters and the debug forwarder keep no TLS connection, and the fleet lease uses the Redis connection that is fixed.
 - For the tests: `crates/nvs-cli/tests/client_relax.rs` has a TLS peer that answers PostgreSQL's startup (`Opening::PostgresStartup`), and it does not answer the pool's reset. `changed_anchors_judge_the_next_outbound_connection` (`crates/nvs-cli/tests/live_config.rs:2412`) changes the roots of a running server. A test that calls `nvs_host::tls::install` needs a test binary of its own, as `tls_floor.rs` has.
 - Settled by reading, with no second reader: the pools of `[db]`, `[ldap]`, `[mail]` and `[file_transfer]` blocks are keyed by the configuration snapshot, and by the docs of its module a connection of `Core\Ldap::open` is not pooled. `[http.client.proxy]` is for `Core\Http\Client` alone by its rule. `[tls.client] keylog` is left out for a session with a policy of its own, so less is logged.
@@ -2476,7 +2489,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/stream.rs:350`.
+- [x] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/stream.rs:350`.
   - `db/open.rs` is done from line 655 on, outside its tests, and nobody doubted it. `CREDENTIAL_BYTES`, the host's bound or the resolved path bounds each copy. The lines before 655 were seen as a list alone, and `Core\Db::connect` there was read before.
   - `db/execute.rs` is read at each growth site. One was a hole in the count and is fixed, as `### State` says. The wire drivers ask for the SQL text (`afford_statement`). The four copies of columns in `queue.rs` are of its own statements, which bound them.
   - `db/row.rs` is read at the sites that a text search named: the class, the columns or an ask bounds each.
@@ -2486,7 +2499,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
     - `session.rs`: the write, the load, the issue and the save ask first. `webpush.rs`: the token asks, and a subscription has at most 8 KiB.
     - `encoding.rs`: each conversion works in pieces of a fixed size or after an ask. `sign` of `mail/dkim.rs` asks for four times the head. The keys of `mail/shared.rs` have a fixed size.
     - `regex.rs`, `cache.rs` and `http/transport.rs` at some sites alone. `parts` and `compose` ask, and `policy_key` is fixed.
-  - Not read: the list of labels in `db/stream.rs` (line 350), and `compile` of `cldr.rs` in this session. The rest of `http/transport.rs` was seen as one line per site.
+  - The rest is read by the last session, and nobody doubted it. No hole was found.
+    - The labels in `db/stream.rs` borrow the names and take 16 bytes per column, less than the definition that the connection has.
+    - In `http/transport.rs`, each site asks, or the head's ceiling or the list of addresses bounds it. `labels_of` of `metrics.rs` checks each length before it copies.
+    - The sites of `nvs-runtime` that were seen as a list alone were listed again. Those whose size depends on data were read: `routes.rs`, `terminal.rs`, `script.rs`, the nested keys and `property_path_segments` of `helpers.rs`. `Core\Reflect::steps` asks before it calls the last one.
   - Left so: SQLite itself has one copy of each column name while a statement is prepared, and no request counts SQLite's memory. At most 2,000 columns by SQLite's default, from memory and not looked up.
   - `arr.rs` is read by the last session at each list and table beside a result. One was a hole and is fixed, as `### State` says. The others ask first. Nobody doubted it.
   - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
@@ -2742,7 +2758,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Small, by reading: `header_map` (`crates/nvs-stdlib/src/http.rs:4930`) compares each line of a reply's head with each name. `truncated` and `pad_into` (`crates/nvs-stdlib/src/format.rs:685`) measure the argument once per placeholder.
   - Read by the session and linear: `secret_form_spans` and `secret_values` (`json.rs`), and in `uri.rs` `parse_query`, `insert`, `form_pairs`, `name_steps`, `with_parameter`, `normalized` and `remove_dot_segments`. Nobody doubted them.
   - The same reader read `hydrate` and what it calls in `json.rs`, `signature.rs`, `csrf.rs`, `html.rs` lines 1 to 182 and 2180 to 2490, and `markdown/segments.rs` from line 480, and found no more. `header_map` is bounded by `HEAD_CEILING`, 64 KiB (`http/transport.rs:118`). The calls at `http/stream.rs:2039` and `:2207` are in tests. The rest of `uri.rs` and `markdown/segments.rs` above line 385 are read by the session, and they are linear. One reader read the rest of `json.rs` and `json/reader.rs` and found no hole. By reading, `taken` (`crates/nvs-stdlib/src/json.rs:3258`) copies up to 65 issues with their paths at each level of a recursive class, which the depth limit bounds. Nobody doubted it, and it was not run.
-  - Not read: `test.rs`, `queue.rs`, `reflect.rs`, `io.rs`, `db/`, `cache*`, `cli.rs`, `process.rs`, `ldap/`, `net.rs`, `file_transfer/`, most of `time.rs` and of the event handlers of `markdown.rs`, and the crates `pulldown-cmark` and `html5ever`.
+  - Two readers searched `queue.rs`, `cache*`, `db/`, `ldap/`, `net.rs`, `file_transfer/`, `topic.rs`, `session.rs`, `time.rs`, `cldr.rs`, `io.rs`, `cli.rs`, `process.rs`, `reflect.rs`, `markdown.rs`, `markdown/`, `log.rs`, `validate.rs` and `router.rs`, by text and then in parts. They read no file whole, and nobody doubted them.
+    - They named no work without a bound, except the FTP reply above, and `Core\Time\Date::range`, which is settled below.
+    - Settled by reading: a download over SFTP sends its 63 later reads again after each short reply, so an endless row of replies with 0 bytes lasts until the `timeout`. `Wire::wait` asks the memory limit before each read of the socket.
+    - Not opened by them: `crate::debug::node` for the fields of `Core\Log::write`, `uri::build`, `match_request` of `routes.rs`, `path/pattern.rs`, `nvs-render`, `nvs_db::rewrite`, the merge of ranged attributes in `nvs-ldap` and the `feed` of `nvs-ssh`.
+  - `pulldown-cmark` and `html5ever` were run and not read, as `### State` says. Not looked at: `test.rs`.
 - [ ] **The row of `crates/nvs-syntax/src` (`crates/nvs-syntax/src/parser/mod.rs:258`), the compiler's work and depth.** Each is a bug and no hole, as `### State` says.
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
   - A chain in parentheses nests the tree up to about 700 levels deep, and the compiler has no stack of its own for it. The accepted ones overflowed 1 MiB on a debug build. A server compiles on a pool thread with no written stack size (`crates/nvs-host/src/blocking.rs:368`).
