@@ -3562,6 +3562,13 @@ commit.** CI fails otherwise, and correctly: the notice is a licence obligation,
 ([`testing/every-run-runs-every-job`](testing.md#testing-every-run-runs-every-job)); they are what make a hold, a vendored fork and this rule enforceable
 rather than aspirational.
 
+**A crate under `vendor/` is its published release and a recorded patch.** Cargo checks no checksum of a
+crate it builds from a path. `data/vendored.json` has the checksum of each release from the index of
+crates.io, and one digest per file that we changed or added. `bun nv vendored --check` compares every
+file with the release, in CI's `lint` job and in `bun nv ci --check`. `--diff <crate>` prints the patch
+for a reader, and `--write` records it. Cost: a new edit under `vendor/` needs one `--write`, and a
+machine without the archives downloads them once per run.
+
 **`cargo deny` reads every lockfile in the tree, not the root's alone.** The root `Cargo.lock` gets
 the whole check: advisories, licences, bans and sources. The eight others get `check advisories`
 under the root's `deny.toml`: `extensions/image`, `extensions/intl`, `extensions/pdf`,

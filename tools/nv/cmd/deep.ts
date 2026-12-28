@@ -228,6 +228,7 @@ export function steps(root: string = ROOT): Step[] {
         { argv: ["bun", "nv", "lints", "--check"] },
         { argv: ["bun", "nv", "shared-state", "--check"] },
         { argv: ["bun", "nv", "security-claims", "--check"] },
+        { argv: ["bun", "nv", "vendored", "--check"] },
         { wsl: "cargo clippy --workspace --all-targets -- -D warnings" },
         { wsl: "cargo doc --no-deps --workspace", env: { RUSTDOCFLAGS: "-A rustdoc::private_intra_doc_links -D warnings" } },
       ],

@@ -14,6 +14,7 @@ import { rule } from "./rule.ts";
 import { securityClaims } from "./security-claims.ts";
 import { sharedState } from "./shared-state.ts";
 import { topic } from "./topic.ts";
+import { vendored } from "./vendored.ts";
 
 export const RECORDS: RecordType<any>[] = [
   topic,
@@ -29,4 +30,5 @@ export const RECORDS: RecordType<any>[] = [
   reviewBaseline,
   sharedState,
   securityClaims,
+  vendored,
 ];

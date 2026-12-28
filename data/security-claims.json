@@ -18067,73 +18067,109 @@
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/cfb",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/crossbeam-channel",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/css-inline",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/fancy-regex",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/hayro-interpret",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/hayro-syntax",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/html5ever",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/mail-parser",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/parking_lot_core",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/pulldown-cmark",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/regex-automata",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "vendor",
       "path": "vendor/string_cache",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:vendored --check"
+      ]
     },
     {
       "claim": "Supply chain",

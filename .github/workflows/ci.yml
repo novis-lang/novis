@@ -1266,6 +1266,11 @@ jobs:
       # (`rule:security/a-claim-lists-its-paths`).
       - name: Every security claim lists its paths
         run: bun nv security-claims --check
+      # Cargo checks no checksum of a crate it builds from a path. Each file under `vendor/` is the
+      # published release's or one `data/vendored.json` names
+      # (`rule:packaging/a-dependency-move-proves-two-things`).
+      - name: Each vendored crate is its release and the recorded patch
+        run: bun nv vendored --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Every `[`Foo::bar`]` in a doc comment resolves. This crate set states its

@@ -526,6 +526,8 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 9, `bun nv vendored`.** Its 6 tests ran and are green. Not run: the rest of `bun nv selftest`, whose tests of `ci.ts`, `deep.ts`, the command list and the workflow steps may need the new
+  step, and the `lint` job in CI. `tools/nv` was not type-checked. `bun nv render` also wrote chapters that older sessions owed, and nobody read those again.
 - **From stage 8, the mail warning `W1042` and the card of `followRedirects`.** `a_mail_block_in_plaintext_to_another_machine_is_a_boot_warning` ran by name and is green, and so is clippy.
   - Not run: the other tests of `nvs-config`, the examples `config/mail-limits` and `tools/config/the-blocks-the-binary-accepts`, whose `nvs.toml` has a `tls` key now, and the three database
     tests that the TLS row names. A test that counts the start warnings of a tree with a mail block may be red.
@@ -2582,16 +2584,15 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 has one item left, TLS and SSH. No decision is open. The register has no `unexamined` row of stage 8 and 25 of stage 9.
+Stages 1 to 8 are done, and stage 9 has started. No decision is open. The register has 13 `unexamined` rows, all of stage 9.
 No new test is expected to be red.
 
-- **Done:** the last five rows of stage 8, `logfile.rs`, `http.rs`, `mail`, `process.rs` and `response.rs` (2fd2a5c9ee). No hole was found. Each new test ran once by name on Windows and is
-  green: seven new and two extended ones in `nvs-stdlib`, and one each in `nvs-config`, `nvs-host` and `nvs-server`. The older guards of these rows were not run, and neither was anything on Linux.
-- **Changed code:** the error line of a receptionist that panicked escapes and cuts the panic's text (`receiver_failed`, `crates/nvs-host/src/worker.rs`). `on_path` calls the new `program_on`,
-  which takes the text of `PATH` (`crates/nvs-config/src/capability.rs`).
-- Judged: `redirect` keeps every scheme. Browsers run no `javascript:` from a `Location`, a native app's sign-in needs its own scheme, and `tainted` text does not compile there.
-- Judged, by reading: the sampled flag of a client's `traceparent` with `trace.sample = 0.0`. `rule:observability/sampling-is-head-based` settles it: the flag is read only with an exporter.
-- Judged, by reading: the three database tests of a server with no TLS (`pg.rs`, `mysql.rs`, `tds/prelogin.rs`) assert the refusal that they name. They were not run.
+- **Done:** the mail warning `W1042` and the card of `followRedirects`, which close stage 8. `bun nv vendored --check` compares each crate under `vendor/` with its release, and it guards the 12
+  rows of `vendor`. A stray file there made it red, and it is green again. Its 6 tests are green.
+- **Not done for `vendor/`:** nobody read whether each hunk of a patch fits its stated reason. The check proves only that the tree is the release and the recorded files, and `--write` recorded the files
+  as they were. A reader was started on it and stopped with no result.
+- Two readers listed the paths of the other 13 rows. Their findings are in `### Next`. No second reader doubted them, and nothing of them was run.
+- CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
@@ -2606,26 +2607,45 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 ### Next
 
-Stage 8, the rest of TLS. Then stage 9 starts, with its 25 rows. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
+The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the mail warning, because it closes stage 8 together with the cards.
+**Take first:** the registry client and the editor extension, because their suspects are named and small.
 
-- [ ] **A mail block that sends in plaintext to another machine with no `tls` key starts with the warning `W1042`.** Start at `crates/nvs-config/src/mail.rs:549`. It is decided and not started, and § *Standing
-  decisions* has the reason. Commit 1936bfd8f8 did the same for the shared store (`W1041`), so follow its files.
-  - Add `advise_exposed` to `mail.rs`: a `Vec` with one warning per block that has a `host`, no `capture`, no `tls` key, and for which `tls_from` gives `Tls::None`. `this_machine`
-    (`crates/nvs-config/src/store.rs:271`) must be silent, so make it `pub(crate)`. Call it in `crates/nvs-config/src/resolve.rs:764`, beside the store's. `W1042` is free (`crates/nvs-diagnostics/src/code/warnings.rs`).
-  - Test it beside `a_mail_block_s_tls_defaults_and_refusals` (`mail.rs:924`), and copy the shape of `a_remote_store_with_no_tls_or_no_password_is_a_boot_warning` (`store.rs`).
-  - Two examples would print it, so give each a `tls = "starttls"`: `docs/examples/config/mail-limits/nvs.toml` and `docs/examples/tools/config/the-blocks-the-binary-accepts/nvs.toml`. All other blocks in the
-    tree's `nvs.toml` files name `127.0.0.1` or have a credential.
-  - Texts: `crates/nvs-config/src/default.toml:997`, `docs/rules/core-classes/mail-transport.md` with `bun nv rules --render`,
-    `website/src/content/docs/guides/how-to-use/sending-mail.mdx:34`, and an entry in `changes.json` with no vector.
-- [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2458`. Say it once, on the card of `followRedirects`: for another host, `tlsCa`, `tlsPin`, `tlsVerifyHost` and `tlsVerify` need a grant for that
-  host too, and the certificate of `identity` is not sent to another origin. The five cards themselves are shared with `openSocket` (`connection_params!`), so they stay. The entry in `changes.json` (line 99)
-  names `Client::get` alone. Add `delete`, `head`, `openStream`, `patch`, `post`, `put` and `request`.
-- [ ] **Close stage 8.** Name the three database tests as guards of the row "versions, names and every setting that relaxes a TLS check" (`data/security-claims.json:17087`), and the test of `W1042` too. Tick the item of TLS and SSH,
-  and set the stage to done.
-- [ ] **Stage 9, the first rows.** Start at `crates/nvs-cli/src/registry.rs:1`. List the open rows with a search for `unexamined` in `data/security-claims.json`: `Cargo.lock`, `bun.lock`, `registry.rs`, `update_check.rs`, the
-  container image, the editor extension with `install.ts`, and the folders of `vendor/`. Use the split of the standing decisions.
+- [ ] **The registry client.** Start at `crates/nvs-cli/src/package/proof.rs:365`. The row is `crates/nvs-cli/src/registry.rs` in `data/security-claims.json`.
+  - The code has these checks, and by the reader's search no test goes red without them. Write one test each:
+    - the inclusion proof (`proof.rs:375`): `an_archive_absent_from_the_log_is_refused` fails earlier, at `:367`
+    - a log that is shorter than the one seen (`proof.rs:409`)
+    - an index file of another package, and a version listed twice (`index.rs:790`, `:832`)
+    - a cloned package with another name (`resolve.rs:463`), and a link or a submodule in a repository (`git.rs:758`, `:764`)
+  - Suspects, by reading:
+    - a git dependency with `src/A.nvs` and `src/a.nvs` may lose one file on Windows and macOS with no error, because `git.rs:770` writes before `pack::file_set` runs
+    - the device names of `pack.rs:67` leave out `CONIN$`, `CONOUT$` and `COM` with a superscript digit, and `con .txt` passes at `:567`
+    - with no data folder, the client keeps no checkpoint and says nothing (`Seen::open`)
+  - Judge: names such as `Acme` and `Acme_` are both accepted (`apps/registry/src/Publish.nvs:112`), and only case is compared. The row promises a check of "a name like another one".
+  - Name the guards that exist: `an_unsigned_index_file_is_refused`, `a_forked_log_is_refused`, `an_old_index_file_is_refused_for_every_command_but_a_locked_fetch` (`tests/package_client.rs`),
+    `a_digest_mismatch_reads_the_next_host` (`index.rs`), `an_archive_entry_outside_its_folder_is_refused` (`fetch.rs`), `a_locked_run_refuses_a_missing_entry_and_an_edited_digest` (`tests/package_fetch.rs`).
+- [ ] **The editor extension and the update check.** Start at `editors/vscode/src/install.ts:216`.
+  - `releaseFor` reads `tag_name` alone, so it may install a pre-release such as `0.1.0-rc.1`. The row says "only a released `nvs`". Skip an entry with `prerelease` or `draft`, and test it in
+    `editors/vscode/test/install/`. First decide whether Pre-Alpha releases have that flag on GitHub, because the extension would then find none.
+  - Its `SHA256SUMS` comes from the same release as the archive, and the attestation is not checked. Judge it and write the reason down.
+  - The update check installs nothing. Its row needs a test that pins the address `/releases/latest` (`crates/nvs-cli/src/endpoints.rs:15`).
+  - The row `editors/vscode`: `.vscodeignore` is a list of what is left out, and nothing checks the packed files.
+- [ ] **The six workflows, `Cargo.lock`, `bun.lock` and `docker/Dockerfile`.** Start at `.github/workflows/release.yml:107`. By the reader, all of this holds today and no check in CI has it. So write one `bun nv` check, run by CI's
+  `lint` job, with the shape of `tools/nv/cmd/vendored.ts`:
+  - each `uses:` is a full commit id, and there is no `pull_request_target` and no `workflow_run`
+  - no `github.event`, `inputs` or ref name stands inside a `run:` text
+  - each workflow has top-level `permissions`, and each write permission is on a written list
+  - `cargo fetch`, `cargo install`, `bun install` and `npm` read the lockfile
+  - Suspects to judge or fix:
+    - `extensions/*` get `cargo deny check advisories` alone (`ci.yml:1361`), and those crates are in every binary. So a git or foreign source passes there. `check advisories sources` closes it. Change `PRE_PUSH` in
+      `tools/nv/cmd/ci.ts`, `tools/nv/test/supply-chain.test.ts` and `docs/rules/packaging/a-dependency-move-proves-two-things.md` with it.
+    - A release build restores the cargo cache that any job on `main` may write (`build.yml:129`).
+    - Every job of `build.yml` may attest (`release.yml:253`), also while build scripts run.
+    - `publish` checks no digest or attestation of the archives it downloads (`release.yml:291`), and it runs the newest `main` after the approval (`release.yml:281`).
+    - The base images of `docker/Dockerfile:21` have no digest. The file says why.
+- [ ] **Read the patches of `vendor/`.** Start at `Cargo.toml:1500`. `bun nv vendored --diff <crate>` prints each one, about 11,000 lines in all, so give them to two `reader` subagents: does each hunk fit the reason in the
+  comment of its `[patch.crates-io]` row? For `hayro-*` the reason is at `extensions/pdf/Cargo.toml:59`. Then tick the item of `vendor/`.
+- [ ] **Close stage 9.** Start at `SECURITY.md:128`. `bun nv security-claims --check --complete` is green, and § *How the claims are checked* names the register and the searches.
 
 ### Backlog
 
