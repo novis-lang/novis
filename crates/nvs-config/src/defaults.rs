@@ -225,8 +225,11 @@ pub const SESSION_SHORT_LIVED: Duration = Duration::from_secs(2 * HOUR);
 /// `[session] long_lived`. **What it spends:** a record with a long-lived value is kept this long
 /// after its last write or refresh, so the store holds one row per browser that kept a value in it.
 pub const SESSION_LONG_LIVED: Duration = Duration::from_secs(180 * DAY);
-/// `[session] cookie`.
+/// `[session] cookie`, on a request where a browser would not keep [`SESSION_HOST_COOKIE`].
 pub const SESSION_COOKIE: &str = "nvsid";
+/// `[session] cookie` over HTTPS, unless `[http.cookies]` turns `secure` off or writes a `path`.
+/// `nvs_stdlib::session::cookie_in` chooses between the two.
+pub const SESSION_HOST_COOKIE: &str = "__Host-nvsid";
 
 /// `[db.<name>.pool] max`. **What it spends:** up to this many connections per named block.
 pub const DB_POOL_MAX: u32 = 16;

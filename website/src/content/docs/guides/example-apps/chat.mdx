@@ -143,7 +143,8 @@ script, so the policy breaks nothing. If somebody finds a way to put HTML into a
 still runs no script from it.
 
 `src/App.nvs` has one method for each route. `App::join` checks the form and saves the name in the
-session. The browser gets only the random identifier of the session, in the cookie `nvsid`.
+session. The browser gets only the random identifier of the session, in the cookie `nvsid`. Over HTTPS
+the cookie is named `__Host-nvsid`.
 `App::socket` reads the name from the session, checks the room again, and calls
 `Core\Socket::upgrade`.
 

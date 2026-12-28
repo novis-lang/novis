@@ -3,7 +3,7 @@
 backend     = "shared"  # or "db", the default; there is no third value
 short_lived = "2h"      # the short clock; the store enforces it
 long_lived  = "180d"    # the long clock; the store enforces it
-cookie      = "nvsid"   # the name the identifier rides under
+cookie      = "nvsid"   # the identifier's cookie; unwritten, `__Host-nvsid` over HTTPS
 ```
 
 `shared` is the coherent tier reached at `[cache.shared] url`

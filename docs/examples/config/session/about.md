@@ -11,7 +11,15 @@ the server restarts. The user is logged out, or their basket is empty.
 
 The cookie's *name* is here and its attributes are not. Every cookie this server writes is already
 secure, HTTP-only and same-site, so a second place to spell those would only ever be a way to weaken
-them. The whole block is the operator's and is bound when the process starts.
+them.
+
+When you do not write `cookie`, a request over HTTPS uses the name `__Host-nvsid`. A browser accepts a
+name with that prefix only from the host itself. So another subdomain cannot set the session cookie of
+your visitors. The name is `nvsid` over plain HTTP. It is also `nvsid` when `[http.cookies]` has
+`secure = false` or a `path` other than `/`. A name that you write is used without a change. Behind a
+proxy that ends HTTPS, add the proxy to `trusted_proxies`. Without that, Novis sees plain HTTP.
+
+The whole block is the operator's and is bound when the process starts.
 
 The example prints where sessions live in this deployment, what the cookie is called, and is turned
 away moving either.

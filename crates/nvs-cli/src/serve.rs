@@ -1536,7 +1536,7 @@ fn serve_on_worker(sched: &mut nvs_host::Scheduler, core: Core) -> bool {
             // cell, so each is decoded or parsed once per configuration.
             let key = standing.csrf_key();
             let upload_total = standing.upload_total();
-            let cookie = nvs_stdlib::session::cookie_in(&standing.config);
+            let cookie = nvs_stdlib::session::cookie_in(&standing.config, inbound.scheme());
             let verdict = nvs_server::route::csrf(&inbound, key, cookie);
             // An urlencoded write whose token rides in its body is checked by
             // the request's own task, which can pull the body; the door cannot.

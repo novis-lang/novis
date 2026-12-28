@@ -2,6 +2,17 @@
   "entries": [
     {
       "kind": "fixed",
+      "breaking": true,
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "directive:session"
+      ],
+      "text": "The session cookie is now named `__Host-nvsid` over HTTPS when `[session] cookie` is not written. A browser accepts such a name only from the host itself. Before, another subdomain could give a visitor its own session, and the visitor's data was then saved in that session.",
+      "instead": "Sessions over HTTPS that started before the update end once. If other code reads the cookie `nvsid`, write `cookie = \"nvsid\"` under `[session]`, or read the new name."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
       "features": [

@@ -4942,11 +4942,12 @@ pub(crate) fn refuse_a_forged_write(
 /// `door`'s inputs as `answer_on_the_wire` reads it. A synthetic body is
 /// already in memory, so a token in an urlencoded body is read here.
 fn forged(ctx: &nvs_runtime::Ctx, door: &Door, inbound: &mut nvs_runtime::Inbound) -> bool {
-    let verdict = match nvs_server::route::csrf(inbound, door.key.as_deref(), &door.cookie) {
+    let cookie = door.cookie(inbound.scheme());
+    let verdict = match nvs_server::route::csrf(inbound, door.key.as_deref(), cookie) {
         nvs_server::route::Csrf::InBody => nvs_server::route::csrf_in_body(
             inbound,
             door.key.as_deref(),
-            &door.cookie,
+            cookie,
             ctx.request_body_limit(),
         ),
         verdict => verdict,
@@ -5019,8 +5020,8 @@ fn status_of(reply: &nvs_server::Reply) -> u16 {
 struct Door {
     /// `[http] csrf_key` decoded, or `None` where the tree names none.
     key: Option<Vec<u8>>,
-    /// The cookie the session identifier rides under.
-    cookie: String,
+    /// The cookie the session identifier rides under, over plain HTTP and over HTTPS.
+    cookies: [String; 2],
     /// `[limits] upload_total`, which the door applies to a declared length.
     upload_total: u64,
 }
@@ -5030,18 +5031,33 @@ impl Door {
     /// configuration at all gets: no key, the shipped cookie name and the
     /// shipped `upload_total`.
     fn of(ctx: &nvs_runtime::Ctx) -> Self {
+        use nvs_runtime::Scheme;
+
+        let cookies = |tree| {
+            [Scheme::Http, Scheme::Https]
+                .map(|scheme| nvs_stdlib::session::cookie_in(tree, scheme).to_owned())
+        };
         let Some(tree) = ctx.config().map(|request| &request.snapshot().config) else {
             let tree = nvs_config::Config::default();
             return Self {
                 key: None,
-                cookie: nvs_stdlib::session::cookie_in(&tree).to_owned(),
+                cookies: cookies(&tree),
                 upload_total: nvs_config::app::upload_total(&tree),
             };
         };
         Self {
             key: nvs_config::http::csrf_key(tree),
-            cookie: nvs_stdlib::session::cookie_in(tree).to_owned(),
+            cookies: cookies(tree),
             upload_total: nvs_config::app::upload_total(tree),
+        }
+    }
+
+    /// The session cookie's name on a request that arrived over `scheme`.
+    fn cookie(&self, scheme: nvs_runtime::Scheme) -> &str {
+        let [plain, secure] = &self.cookies;
+        match scheme {
+            nvs_runtime::Scheme::Http => plain,
+            nvs_runtime::Scheme::Https => secure,
         }
     }
 }
@@ -5249,7 +5265,8 @@ fn answer_on_the_wire(
     // is asserting the server's own answer.
     let mut in_body = false;
     if inbound.refusal().is_none() {
-        match nvs_server::route::csrf(&inbound, door.key.as_deref(), &door.cookie) {
+        let cookie = door.cookie(inbound.scheme());
+        match nvs_server::route::csrf(&inbound, door.key.as_deref(), cookie) {
             nvs_server::route::Csrf::Refused if !refusal_mode => {
                 return nvs_server::Reply::forbidden();
             }
@@ -5301,7 +5318,7 @@ fn answer_on_the_wire(
         (true, Some(key)) => nvs_server::route::reading_the_form(
             program,
             key.clone(),
-            door.cookie.clone(),
+            door.cookie(origin.scheme()).to_owned(),
             refusal_mode,
         ),
         _ => program,

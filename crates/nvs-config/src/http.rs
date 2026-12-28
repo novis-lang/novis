@@ -447,6 +447,17 @@ impl Cookies {
                 .to_owned(),
         }
     }
+
+    /// Whether a cookie of this tree has the two attributes a `__Host-` name needs: `Secure` and
+    /// `Path=/`. It copies nothing, because the server asks it for each request.
+    #[must_use]
+    pub fn cover_the_host(http: Option<&Http>) -> bool {
+        let cookies = http.and_then(|http| http.cookies.as_ref());
+        let secure = cookies.and_then(|cookies| cookies.secure);
+        let path = cookies.and_then(|cookies| cookies.path.as_deref());
+        secure.unwrap_or(crate::defaults::HTTP_COOKIES_SECURE)
+            && path.unwrap_or(crate::defaults::HTTP_COOKIES_PATH) == "/"
+    }
 }
 
 /// Whether `value` is bytes the `Path` attribute of a cookie can carry: not empty,

@@ -988,9 +988,6 @@ const SHORT_LIVED: &str = "session.short_lived";
 /// last refresh.
 const LONG_LIVED: &str = "session.long_lived";
 
-/// `[session] cookie` — the name the identifier rides under.
-const COOKIE: &str = "session.cookie";
-
 /// The record lifetime a deployment that configured none inherits.
 ///
 /// Two hours rather than PHP's twenty-four minutes: `session.gc_maxlifetime`'s default is a number
@@ -1014,6 +1011,9 @@ const SHORT_COOKIE_SUFFIX: &str = "-short";
 /// Not `PHPSESSID` and not anything naming a framework: a cookie name is the one part of a session
 /// that a scanner reads to decide what it is talking to, and there is nothing to gain by answering.
 const DEFAULT_COOKIE: &str = nvs_config::defaults::SESSION_COOKIE;
+
+/// [`DEFAULT_COOKIE`] under the prefix that a browser takes from this host alone.
+const DEFAULT_HOST_COOKIE: &str = nvs_config::defaults::SESSION_HOST_COOKIE;
 
 /// How many bytes an identifier is drawn from — 128 bits, per the module doc.
 const ID_BYTES: usize = 16;
@@ -1254,25 +1254,49 @@ fn past_half(until: i64, lifetime: i64, now: i64) -> bool {
     until.saturating_sub(now) < lifetime / 2
 }
 
-/// `[session] cookie`, or [`DEFAULT_COOKIE`].
+/// [`cookie_in`] for this context's configuration and request. A context with no request has no
+/// browser, and gets the name of a plain one.
+///
+/// It reads the file's values and not the request's own `Core\Config::set` ones, because the door
+/// reads the file's too, and both must name one cookie.
 pub(crate) fn cookie(ctx: &Ctx) -> String {
-    configured(ctx, COOKIE).unwrap_or_else(|| DEFAULT_COOKIE.to_owned())
+    let scheme = ctx
+        .inbound()
+        .map_or(nvs_runtime::Scheme::Http, nvs_runtime::Inbound::scheme);
+    ctx.config().map_or_else(
+        || cookie_in(&nvs_config::Config::default(), scheme).to_owned(),
+        |request| cookie_in(&request.snapshot().config, scheme).to_owned(),
+    )
 }
 
-/// [`cookie`]'s answer for a reader holding the tree rather than a context.
+/// The name of the identifier's cookie on a request that arrived over `scheme`: `[session] cookie`
+/// as it is written, or the default.
 ///
-/// The server door is that reader: `rule:security/csrf-is-on-by-default` has it
-/// verify a token against the session the request rides under, and it decides
-/// that before an isolate — and so before a `Ctx` — exists. It is here rather
-/// than in `nvs-server` because the default is this module's, and a door that
-/// spelled `nvsid` itself would be a second answer to one question.
+/// The default is [`DEFAULT_HOST_COOKIE`] over `https`, so no sibling host can plant its own live
+/// session (`rule:security/a-session-id-the-store-did-not-issue-is-rejected`). It is
+/// [`DEFAULT_COOKIE`] where a browser would not keep that name: over plain HTTP, and where
+/// `[http.cookies]` turns `secure` off or writes another `path`.
+///
+/// Public for the server door: `rule:security/csrf-is-on-by-default` has it verify a token against
+/// the session the request rides under, before a `Ctx` exists.
 #[must_use]
-pub fn cookie_in(config: &nvs_config::Config) -> &str {
-    config
+pub fn cookie_in(config: &nvs_config::Config, scheme: nvs_runtime::Scheme) -> &str {
+    let written = config
         .session
         .as_ref()
         .and_then(|session| session.cookie.as_deref())
-        .unwrap_or(DEFAULT_COOKIE)
+        .map(str::trim)
+        .filter(|name| !name.is_empty());
+    if let Some(written) = written {
+        return written;
+    }
+    if scheme == nvs_runtime::Scheme::Https
+        && nvs_config::http::Cookies::cover_the_host(config.http.as_ref())
+    {
+        DEFAULT_HOST_COOKIE
+    } else {
+        DEFAULT_COOKIE
+    }
 }
 
 /// The value of the `[session] cookie` the request presented, as text, or `None` without one.
@@ -1913,16 +1937,19 @@ fn set_cookie(
 
     let policy = crate::response::configured_cookies(ctx);
     let same_site = policy.same_site;
+    // A browser drops a `__Host-` cookie that is not `Secure` or has another path, so a policy the
+    // request set for itself does not reach one.
+    let host_locked = name.starts_with("__Host-");
     let cookie = crate::response::Cookie {
         name,
         value,
-        path: &policy.path,
+        path: if host_locked { "/" } else { &policy.path },
         // No `Domain`, which is the narrower of that attribute's two meanings. A `Max-Age` only
         // where the long clock gives one: the store expires the record, and a cookie that outlived
         // it would present an identifier the store answers absent for.
         domain: None,
         max_age: max_age.map(|millis| millis.saturating_add(999) / 1000),
-        secure: policy.secure,
+        secure: policy.secure || host_locked,
         http_only: policy.http_only,
         same_site,
     };
@@ -6839,6 +6866,58 @@ mod tests {
             (before + 1, written),
             "and a request that only read writes nothing"
         );
+    }
+
+    /// `rule:security/a-session-id-the-store-did-not-issue-is-rejected`'s bound: over `https` the
+    /// default name is `__Host-nvsid`, which no sibling host can write, so its own live session
+    /// planted under the plain name is not opened. The name stays `nvsid` where a browser would not
+    /// keep the prefixed one, and a written name is used as it is written.
+    // covers: directive:session
+    #[test]
+    fn a_session_planted_by_a_sibling_host_is_not_opened_over_https() {
+        let secured = |config: &Arc<nvs_config::Snapshot>, cookies: &str| {
+            let mut inbound = nvs_runtime::Inbound::new("GET", "/", "");
+            inbound.set_peer(None, nvs_runtime::Scheme::Https);
+            inbound.push_header("cookie", cookies.as_bytes());
+            let mut ctx = Ctx::buffered();
+            ctx.set_inbound(inbound);
+            ctx.set_config(Arc::clone(config));
+            ctx
+        };
+        let (store, config, _kept) = a_shared_store("session-planted");
+        let clock = crate::queue::now_millis() + 60_000;
+        let values = ints(&[("user", 7)]);
+        let long = LongKeys::new();
+        stored_with(&store, LIVE, &values, &long, Some(SHORT_TOKEN), (clock, 0));
+
+        let planted = format!("nvsid={LIVE}; nvsid-short={SHORT_TOKEN}");
+        let mut victim = secured(&config, &planted);
+        assert_eq!(got_int(&mut victim, "user"), None, "the planted session");
+
+        let own = format!("__Host-nvsid={LIVE}; __Host-nvsid-short={SHORT_TOKEN}");
+        let mut owner = secured(&config, &format!("{planted}; {own}"));
+        assert_eq!(got_int(&mut owner, "user"), Some(7), "the host's own");
+        called(&mut owner, super::nvs_core_session_clear_all::HELPER);
+        let headers = owner.take_headers();
+        for name in ["__Host-nvsid", "__Host-nvsid-short"] {
+            let (_, line) = sent_cookie(&headers, name).expect("the session's own cookie");
+            assert!(
+                line.contains("Path=/;") && line.contains("Secure"),
+                "{line}"
+            );
+        }
+
+        for (written, name) in [
+            ("", "__Host-nvsid"),
+            ("[http.cookies]\nsecure = false\n", "nvsid"),
+            ("[http.cookies]\npath = \"/app\"\n", "nvsid"),
+            ("[session]\ncookie = \"sid\"\n", "sid"),
+        ] {
+            let ctx = secured(&crate::tests::granting(written), "");
+            assert_eq!(cookie(&ctx), name, "{written}");
+        }
+        let plain = a_browser(&crate::tests::granting(""), "");
+        assert_eq!(cookie(&plain), "nvsid", "a plain request hides the prefix");
     }
 
     /// `rule:core-classes/a-session-opens-on-its-first-use`'s `openWithIdentifier`: a session the

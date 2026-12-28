@@ -822,7 +822,10 @@
 #long_lived = "180d"                  # default
 # The cookie name the identifier rides under. The cookie's attributes are not here —
 # `[http.cookies]` already fixes them for every cookie this server writes, and a second spelling
-# would be a way to weaken them.
+# would be a way to weaken them. With no name written here, an HTTPS request gets `__Host-nvsid`.
+# A browser takes a name with that prefix from this host alone, so another subdomain cannot set it.
+# The name stays `nvsid` over plain HTTP, and where `[http.cookies]` has `secure = false` or
+# another `path`. A name written here is used as it is.
 #cookie = "nvsid"                     # default
 
 

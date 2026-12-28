@@ -1,0 +1,61 @@
+--TEST--
+Over HTTPS the session cookie is `__Host-nvsid`, the server's CSRF check reads it under that name, and a session planted as `nvsid` passes no token — `rule:security/a-session-id-the-store-did-not-issue-is-rejected`
+--FILE nvs.toml--
+[http]
+csrf_key = "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwc"
+--FILE--
+<?nvs
+// covers: Core\Csrf::token directive:session
+class Notes {
+    #[Core\Route(path: "/form", method: Core\Http\Method::Get)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function form(): void {
+        echo Core\Csrf::token();
+    }
+
+    #[Core\Route(path: "/notes", method: Core\Http\Method::Post)]
+    #[Core\Access(allow: Core\Audience::Public)]
+    public static function save(): void {
+        echo "saved";
+    }
+}
+
+class Gate implements Core\Router\Gate {
+    public function allows(Core\Router\Match $route): bool {
+        return true;
+    }
+
+    public function refused(Core\Router\Refusal $reason, ?Core\Router\Match $route): void {
+        echo $reason == Core\Router\Refusal::Csrf ? "refused" : "other";
+    }
+
+    public function failed(?Core\Router\Match $route, ?Throwable $error): void {
+        echo "failed";
+    }
+}
+
+if (Core\Env::context() == Core\Env::Context::Request) {
+    Core\Router::dispatch(new Gate());
+} else {
+    // The first visit sets the cookie under the name that only this host can set.
+    var $page = Core\Test::request(Core\Http\Method::Get, "/form", {scheme: "https"});
+    string $session = $page->cookies()["__Host-nvsid"] ?? "";
+    string $token = $page->body() as string;
+    echo "prefixed: ", $session != "" ? "yes" : "no", "\n";
+    echo "plain: ", ($page->cookies()["nvsid"] ?? "") != "" ? "yes" : "no", "\n";
+
+    // The form comes back with the cookie and the token, so the route runs.
+    array<string> $mine = ["cookie" => "__Host-nvsid=" . $session, "x-csrf-token" => $token];
+    var $saved = Core\Test::request(Core\Http\Method::Post, "/notes", {headers: $mine, scheme: "https"});
+    echo $saved->status(), " ", $saved->body(), "\n";
+
+    // The same session and token are refused when the cookie has the name another subdomain can set.
+    array<string> $planted = ["cookie" => "nvsid=" . $session, "x-csrf-token" => $token];
+    var $forged = Core\Test::request(Core\Http\Method::Post, "/notes", {headers: $planted, scheme: "https"});
+    echo $forged->status(), " ", $forged->body(), "\n";
+}
+--EXPECT--
+prefixed: yes
+plain: no
+200 saved
+403 refused
