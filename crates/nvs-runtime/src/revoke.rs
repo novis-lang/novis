@@ -55,7 +55,7 @@ pub const REVOKED: usize = 1 << (usize::BITS - 1);
 const _: () = assert!(crate::IMMORTAL_REFCOUNT & REVOKED != 0);
 
 /// The widened flag of an anonymous object: the count word's second bit from
-/// the top. [`NvsObj::widen`] sets it, and nothing clears it.
+/// the top. [`crate::Value::widen`] sets it, and nothing clears it.
 ///
 /// A test at run time, such as `$m is {n: string|int}`, gives a program a view
 /// whose field types may be wider than the types the object was written with.

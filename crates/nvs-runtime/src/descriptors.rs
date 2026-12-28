@@ -13,7 +13,7 @@
 //! counted from.
 //!
 //! A child process inherits the soft limit, and a child may be a program that
-//! calls `select`. [`give_back`] sets the old one on each child of
+//! calls `select`. `give_back` sets the old one on each child of
 //! `Core\Process` on Linux, right after it starts. The child may run for a
 //! moment with the raised one, which matters only to a program that reads its
 //! limit first of all. macOS has no call that sets another process's limit, and

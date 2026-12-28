@@ -7079,6 +7079,16 @@
     {
       "claim": "Request or isolate boundary escape",
       "table": "shared-state",
+      "path": "crates/nvs-config/src/trust.rs FIXED",
+      "state": "guarded",
+      "guards": [
+        "check:shared-state --check",
+        "test:crates/nvs-config/src/trust.rs::full_control_for_every_trusted_trustee_passes"
+      ]
+    },
+    {
+      "claim": "Request or isolate boundary escape",
+      "table": "shared-state",
       "path": "crates/nvs-host/src/blocking.rs MINE",
       "state": "guarded",
       "guards": [

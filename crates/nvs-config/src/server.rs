@@ -1019,7 +1019,7 @@ fn per_request_cap(
 /// away its whole purpose — keeping the out-of-memory killer from being the real admission
 /// control. That is why this reads the cgroup files before `/proc/meminfo`.
 ///
-/// **The limit of every group above the process counts too** ([`group_limit`]). A container sees its
+/// **The limit of every group above the process counts too** (`group_limit`). A container sees its
 /// own group as the root, and a process of a systemd unit sees the host's tree, where the unit's
 /// `MemoryMax` is on a group below the root. The smallest limit wins, the machine's memory included.
 ///

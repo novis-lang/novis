@@ -1545,7 +1545,7 @@ pub fn canonicalize(ctx: &Ctx, path: &Path, member: &str) -> Result<PathBuf, Fau
 ///
 /// The directory itself goes through [`resolve`], so a directory the program may not read throws
 /// here, where a scan starts. Each entry is then asked [`allows_at`]'s question and
-/// [`reserved_folder`]'s, without a message, on its resolved path: the directory joined to the
+/// [`reserved::holding`]'s, without a message, on its resolved path: the directory joined to the
 /// name, or for a link the link's target, as the read door would resolve it. An entry either
 /// denies is not in the result, so a server's default grant lists no `.env`, `.git` or `nvs.toml`
 /// and a walk never opens a folder it could not read. Where `fs.read` is every path and this

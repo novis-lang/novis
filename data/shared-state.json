@@ -510,6 +510,12 @@
       "life": "process"
     },
     {
+      "file": "crates/nvs-config/src/trust.rs",
+      "name": "FIXED",
+      "has": "The five trusted Windows account ids that are the same on every machine, built at the first check of a path.",
+      "life": "process"
+    },
+    {
       "file": "crates/nvs-ext/src/builtin.rs",
       "name": "EXPANSIONS",
       "has": "Debug-build count of built-in component expansions on this thread.",

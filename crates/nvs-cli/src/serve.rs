@@ -3635,7 +3635,7 @@ fn bind_adopting(
 }
 
 /// The variables of systemd's protocol for a socket-activated service. `nvs dap` lets no launch
-/// set one, because [`passed`] takes ownership of the descriptors they name.
+/// set one, because `passed` takes ownership of the descriptors they name.
 pub(crate) const PASSED_VARIABLES: [&str; 3] = ["LISTEN_PID", "LISTEN_FDS", "LISTEN_FDNAMES"];
 
 /// The first descriptor systemd passes a socket-activated service.
