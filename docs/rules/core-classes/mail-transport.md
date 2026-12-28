@@ -12,6 +12,11 @@ compiled-in anchors or the block's `tls_ca_file`, which replaces them for that b
 trust-checked as `[db]`'s is. A certificate from an unknown issuer is a `Core\Mail\SendError` of
 kind `Rejected` that names `tls_ca_file` as the fix (`rule:core-classes/mail-send-error`).
 
+**Plaintext that nobody wrote starts with a warning** (`W1042`). It names each block that has a `host`
+on another machine, no `tls` key and no TLS by the default above. A written `tls = "none"` is the
+operator's choice and ends the warning. A loopback address, `localhost` and a capture block are
+silent. It costs an operator with a relay on a private network that one line.
+
 **Sign-in.** `auth` is `plain`, `login` or `xoauth2`; unset, `PLAIN` where offered, else `LOGIN`. Each
 needs TLS. `xoauth2` needs `user` and refuses a password: the host fetches a token from
 `oauth_token_url` (`https://` only) with `oauth_client_id`, `oauth_client_secret` or its `_file`, and
@@ -64,6 +69,8 @@ never reaches the disk. A captured message is not signed.
 **Declined:**
 - **Opportunistic TLS.** Verified, an internal relay stops working on a setting nobody wrote;
   unverified, it is a handshake nobody checked.
+- **A refusal to start for plaintext to another machine.** It would stop each deployment with a relay
+  on a private network, and Novis cannot see whether a network is private.
 - **Sending to the accepted part of a recipient list.** A program that wants that sends one message
   per recipient.
 - **The `SIZE=` parameter on `MAIL FROM`.** The check before it covers the case.

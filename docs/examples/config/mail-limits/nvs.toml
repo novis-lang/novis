@@ -1,6 +1,7 @@
 # The mail server of the shop. The example only reads the settings and sends no mail.
 [mail.shop]
 host = "smtp.example.com"
+tls = "starttls"
 from = "shop@example.com"
 
 # The limits of the mail provider for this account. Check each value against your own account.

@@ -11,6 +11,10 @@
 //! **A word that would be read and never used is refused too:** an `auth` with no credential, and a
 //! `tls_ca_file` beside `tls = "none"`.
 //!
+//! **Plaintext that nobody wrote is a warning.** [`advise_exposed`] raises
+//! [`W1042`](nvs_diagnostics::code::W_MAIL_IN_PLAINTEXT) for a block that sends to another machine
+//! without TLS and has no `tls` key.
+//!
 //! The `tls_ca_file` is resolved and trust-checked by [`canonicalize`] on `[db.<name>]
 //! tls_ca_file`'s footing. So is the `dkim_key_file`, which [`canonicalize`] also reads once so
 //! [`dkim_key`] refuses an RSA key under 2048 bits at boot. The password arrives from `password_file` through
@@ -658,6 +662,56 @@ pub fn validate(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(
     Ok(())
 }
 
+/// One warning per block that sends in plaintext to another machine and has no `tls` key
+/// (`rule:core-classes/mail-transport`).
+///
+/// A written `tls = "none"` is the operator's choice, so it is silent. So are a capture block,
+/// which opens no connection, and a `host` that is this machine.
+#[must_use]
+pub fn advise_exposed(config: &Config, origins: &BTreeMap<String, Origin>) -> Vec<Diagnostic> {
+    config
+        .mail
+        .iter()
+        .filter_map(|(name, block)| {
+            if block.capture == Some(true) || block.tls.is_some() {
+                return None;
+            }
+            let host = block.host.as_deref().filter(|host| !host.is_empty())?;
+            let address = host
+                .strip_prefix('[')
+                .and_then(|rest| rest.strip_suffix(']'))
+                .unwrap_or(host);
+            if crate::store::this_machine(address) {
+                return None;
+            }
+            let port = block.port.unwrap_or(crate::defaults::MAIL_PORT);
+            if tls_from(None, port, has_credential(block)) != Some(Tls::None) {
+                return None;
+            }
+            Some(
+                Diagnostic::warning(
+                    code::W_MAIL_IN_PLAINTEXT,
+                    format!("`[mail.{name}]` sends mail to `{host}` with no TLS"),
+                )
+                .with_note(format!(
+                    "the block has no `tls` key and no credential, so the connection is not \
+                     encrypted. Somebody on the network can read and change each message{}",
+                    origin_note(origins.get(&format!("mail.{name}.host")))
+                ))
+                .with_help(
+                    "write `tls = \"starttls\"`, or `tls = \"none\"` if the network is private"
+                        .to_string(),
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Whether the block signs in, which is what an unset `tls` depends on beside the port.
+fn has_credential(block: &MailEndpoint) -> bool {
+    block.user.is_some() || block.password.is_some() || block.password_file.is_some()
+}
+
 fn judge(
     name: &str,
     block: &MailEndpoint,
@@ -666,8 +720,7 @@ fn judge(
     if block.capture == Some(true) {
         return capture(name, block, origins);
     }
-    let credential =
-        block.user.is_some() || block.password.is_some() || block.password_file.is_some();
+    let credential = has_credential(block);
     let port = block.port.unwrap_or(crate::defaults::MAIL_PORT);
     let tls_key = format!("mail.{name}.tls");
     match tls_from(block.tls.as_deref(), port, credential) {
@@ -942,6 +995,78 @@ mod tests {
         assert!(judge("relay", &block(None, true, Some("cram-md5")), &origins).is_err());
         assert!(judge("relay", &block(None, true, Some("login")), &origins).is_ok());
         assert!(judge("relay", &block(Some("starttls"), false, None), &origins).is_ok());
+    }
+
+    /// A block that sends in plaintext to another machine is `W1042`, and the message names the
+    /// block and the host. A written `tls`, port 465, a credential, a capture block and a host on
+    /// this machine are silent.
+    #[test]
+    fn a_mail_block_in_plaintext_to_another_machine_is_a_boot_warning() {
+        let origins = BTreeMap::new();
+        let warned = |block: MailEndpoint| {
+            let config = Config {
+                mail: BTreeMap::from([("relay".to_owned(), block)]),
+                ..Config::default()
+            };
+            advise_exposed(&config, &origins)
+        };
+        let to = |host: &str| MailEndpoint {
+            host: Some(host.to_owned()),
+            ..MailEndpoint::default()
+        };
+
+        for host in [
+            "smtp.example.com",
+            "10.0.0.5",
+            "2001:db8::1",
+            "localhost.example.com",
+        ] {
+            let warnings = warned(to(host));
+            assert_eq!(warnings.len(), 1, "{host}");
+            assert_eq!(warnings[0].code, Some(code::W_MAIL_IN_PLAINTEXT));
+            assert!(warnings[0].message.contains("[mail.relay]"));
+            assert!(warnings[0].message.contains(host));
+        }
+        let submission = MailEndpoint {
+            port: Some(587),
+            ..to("smtp.example.com")
+        };
+        assert_eq!(warned(submission).len(), 1);
+
+        for host in [
+            "",
+            "127.0.0.1",
+            "::1",
+            "[::1]",
+            "localhost",
+            "mail.localhost",
+        ] {
+            assert!(warned(to(host)).is_empty(), "`{host}` is silent");
+        }
+        for tls in ["none", "starttls", "implicit"] {
+            let written = MailEndpoint {
+                tls: Some(tls.to_owned()),
+                ..to("smtp.example.com")
+            };
+            assert!(warned(written).is_empty(), "`tls = \"{tls}\"` is written");
+        }
+        let implicit = MailEndpoint {
+            port: Some(IMPLICIT_PORT),
+            ..to("smtp.example.com")
+        };
+        assert!(warned(implicit).is_empty());
+        let signed_in = MailEndpoint {
+            user: Some("app".to_owned()),
+            password: Some("s3cret".to_owned()),
+            ..to("smtp.example.com")
+        };
+        assert!(warned(signed_in).is_empty());
+        let capture = MailEndpoint {
+            capture: Some(true),
+            ..to("smtp.example.com")
+        };
+        assert!(warned(capture).is_empty());
+        assert!(warned(MailEndpoint::default()).is_empty());
     }
 
     /// A capture block boots with a `from` alone. With no `from`, or with a key only a connection

@@ -17093,7 +17093,11 @@
         "test:crates/nvs-host/src/tls.rs::any_name_policy_still_refuses_an_untrusted_chain",
         "test:crates/nvs-host/src/tls.rs::a_bundle_policy_verifies_against_the_bundle_alone_and_relaxed",
         "test:crates/nvs-host/src/tls.rs::two_policies_that_differ_in_one_field_have_two_fingerprints",
-        "test:crates/nvs-cli/tests/client_relax.rs::a_client_relaxation_without_its_grant_fails_at_boot"
+        "test:crates/nvs-cli/tests/client_relax.rs::a_client_relaxation_without_its_grant_fails_at_boot",
+        "test:crates/nvs-config/src/mail.rs::a_mail_block_in_plaintext_to_another_machine_is_a_boot_warning",
+        "test:crates/nvs-db/src/mysql.rs::a_server_that_offers_no_tls_is_refused_before_anything_is_sent",
+        "test:crates/nvs-db/src/pg.rs::a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear",
+        "test:crates/nvs-db/src/tds/prelogin.rs::a_server_that_would_leave_the_session_in_plaintext_is_refused"
       ]
     },
     {

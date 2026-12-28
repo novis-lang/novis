@@ -3,6 +3,13 @@
     {
       "kind": "changed",
       "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "Novis now prints the warning `W1042` at each start if a `[mail.<name>]` block sends to another machine without TLS and has no `tls` key. Write `tls = \"starttls\"`. If the network is private, write `tls = \"none\"`."
+    },
+    {
+      "kind": "changed",
+      "features": [
         "Core\\Jwe::encrypt",
         "Core\\Jwe\\Key::password"
       ],
@@ -99,7 +106,14 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
-        "Core\\Http\\Client::get"
+        "Core\\Http\\Client::delete",
+        "Core\\Http\\Client::get",
+        "Core\\Http\\Client::head",
+        "Core\\Http\\Client::openStream",
+        "Core\\Http\\Client::patch",
+        "Core\\Http\\Client::post",
+        "Core\\Http\\Client::put",
+        "Core\\Http\\Client::request"
       ],
       "text": "A redirect to another host now needs its own grant for `tlsVerify: false`, `tlsVerifyHost: false`, `tlsCa` and `tlsPin`. Before, only the first host was checked, and the connection to the next host was relaxed too. The client certificate of `identity` is no longer sent to another origin."
     },

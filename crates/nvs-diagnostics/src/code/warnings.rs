@@ -449,4 +449,15 @@ codes! {
          Somebody who can write to it can sign in as another user. Use a `rediss://` address, \
          and set `password` or `password_file`.",
     );
+    /// A `[mail.<name>]` block sends to another machine with no TLS, and nobody
+    /// wrote `tls` (`rule:core-classes/mail-transport`). `nvs_config::mail`
+    /// raises it at each start. A warning and not a refusal, because a relay on
+    /// a private network is a place where an operator may choose this, and
+    /// `tls = "none"` says so.
+    pub const W_MAIL_IN_PLAINTEXT: Code = Code::new("W1042").card(
+        "A `[mail.<name>]` block has no `tls` key, and it sends mail to another machine without \
+         TLS. Somebody on the network can read and change each message. Write \
+         `tls = \"starttls\"`. If the network is private, write `tls = \"none\"`, and the warning \
+         is not shown.",
+    );
 }

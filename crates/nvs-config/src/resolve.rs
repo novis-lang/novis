@@ -762,6 +762,11 @@ pub fn resolve(
     resolved
         .warnings
         .extend(crate::store::advise_exposed(&resolved.config, &origins));
+    // `rule:core-classes/mail-transport`'s advisory: a block that sends in plaintext to another
+    // machine, where nobody wrote `tls`, starts, and each start says so (`W1042`).
+    resolved
+        .warnings
+        .extend(crate::mail::advise_exposed(&resolved.config, &origins));
     // The outbound block's two announcements, for the same reason in the other direction:
     // `http::validate` above refused the trees that are wrong, so what is left is a development
     // host whose whole outbound traffic is decryptable (`W1009`) and a deployment that handed the

@@ -268,7 +268,7 @@ pub fn advise_exposed(config: &Config, origins: &BTreeMap<String, Origin>) -> Op
 
 /// Whether `host`, as a URL writes it without brackets, is this machine: a loopback address, or
 /// `localhost` and the names below it.
-fn this_machine(host: &str) -> bool {
+pub(crate) fn this_machine(host: &str) -> bool {
     if let Ok(address) = host.parse::<std::net::IpAddr>() {
         return address.to_canonical().is_loopback();
     }

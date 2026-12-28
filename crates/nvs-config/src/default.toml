@@ -994,6 +994,8 @@
 # `implicit` speaks TLS from the first byte, as port 465 does. `starttls` upgrades the connection
 # before anything else is sent, and refuses a relay that cannot. `none` is the clear, and is refused
 # beside a credential. The certificate is checked unless a `tls_*` key below relaxes the check.
+# A block that sends to another machine without TLS starts with the warning `W1042`, unless `tls`
+# is written.
 #tls = "starttls"                     # default: `implicit` on port 465, `starttls` with a credential, else `none`
 # A PEM file of the certificates that sign the relay's, for a private CA. It replaces
 # `[tls.client] roots` for this block. A relative path is read from the folder of the file that
