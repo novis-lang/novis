@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail\\Message::parse",
+        "Core\\Imap\\Folder::fetch",
+        "Core\\Imap\\Folder::search"
+      ],
+      "text": "A mail with many parts and many lines that start with a space is now quick to read. Before, the parser could read the rest of such a mail again for each part. One mail could then keep a server core busy long after `cpu_time`."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
         "tools:server/nvs-serve"
       ],
       "text": "A client that sends data without a pause no longer blocks the other clients of the same server core. Before, a WebSocket client could do this until a time limit stopped the program. A client that kept sending after its last response could do it for up to two seconds per connection."

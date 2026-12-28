@@ -71,7 +71,9 @@ writes. A refusal ends the request with the limit's `FATAL`. Declined: a fixed n
 language parameter, because each is a copy of the name. A multipart whose boundary is longer than 256
 bytes is one text part, because each line that starts with `--` is compared with it. RFC 2046 allows 70.
 A multipart whose delimiter never comes scans the rest of the message. After such scans of 32 times the
-message's length, or 64 MiB for a short one, each further multipart is one text part too. Declined: a poll
+message's length, or 64 MiB for a short one, each further multipart is one text part too. The end of a
+header field is searched only once its name is found, because a part may start on a folded line with no
+name, and each such part would read every folded line after it. Declined: a poll
 of the deadline inside the parser, because the bounds above already end the work.
 
 **The kind.** `kind(): Core\Mail\Message::Kind`, run once inside `parse`, is the first that matches of:

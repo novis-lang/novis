@@ -2543,10 +2543,19 @@ neither the park funnel nor the stream's deadline is ever read. `NvsStream`'s `r
 count the calls that returned bytes since the stream last parked. At every sixteenth the next call
 first checks: a passed stream deadline, or the running tree stopped for `WALL_TIME` or `CPU_LIMIT` or
 past its park bound, ends the call with `TimedOut`. A raised `YIELD` is lowered and the task gives
-the core back. This covers every protocol loop over a stream at one place. What it spends: one byte
-per stream, one add per read, and per sixteen reads that did not park one thread-local read, one load
-and one clock read. A read that parks pays nothing. Declined: a clock read on every read, and a check
-in each driver loop.
+the core up for one turn, behind the readiness the reactor collects. It does the same where no request
+is published and its turn is a slice old, because the slice clock has nobody to ask there. A connection
+that reads after its last response is one. This covers every protocol loop over a stream at one place.
+What it spends: one byte per stream, one add per read, and per sixteen reads that did not park two
+thread-local reads, three loads and one clock read. A slice that is over costs one wake of the core's
+own poll. A read that parks pays nothing. Declined: a clock read on every read, a check in each driver
+loop, and a plain yield to the run queue, for the reason the next paragraph gives.
+
+**An accept loop whose backlog never runs dry is bounded at the listener.** After 16 connections with
+no park, `accept_or_woken` gives the core up for one turn and returns no connection. The turn goes
+behind the readiness the reactor collects, so clients that keep connecting do not keep the core from
+the connections it already has. What it spends: one wake of the core's own poll per 16 such accepts.
+Declined: a plain yield to the run queue, because the reactor is polled only once that queue is empty.
 
 **The safepoint poll also yields the core.** A request that has run a slice without waiting finds `YIELD` raised at its next poll and gives its core back there ([`http-server/a-request-that-computes-shares-its-core`](http-server.md#http-server-a-request-that-computes-shares-its-core)). A helper's batched poll reads the deadline alone and does not yield: a helper call is one turn, and it holds its core until it returns or its deadline stops it. What bounds that turn is this rule's deadline poll, and what bounds the neighbours' wait is that a helper's runtime is O(its input) under the request's own limits.
 

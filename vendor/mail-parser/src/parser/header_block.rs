@@ -128,27 +128,31 @@ fn split_name(field: &[u8]) -> Result<(Range<usize>, usize), usize> {
 enum Fold {
     Field(usize, FieldName),
     End(usize, Terminator),
-    Continue,
+    /// The field has no name, and the next one starts here.
+    Continue(usize),
 }
 
+/// Reads the folded lines from `line` on, after a line with no colon, up to the first name.
+///
+/// Novis patch: it finds the end of the field line by line. A search for the end before the name is
+/// found reads every folded line ahead, and each part that starts on such a line would repeat it.
 #[inline(never)]
-fn folded_field(src: &[u8], mut line: usize, field_end: usize) -> Fold {
-    while line < field_end {
-        let rest = src.get(line..field_end).unwrap_or_default();
+fn folded_field(src: &[u8], mut line: usize) -> Fold {
+    while let Some(b' ' | b'\t') = src.get(line) {
+        let rest = src.get(line..).unwrap_or_default();
         let skip = rest.iter().take_while(|&&byte| is_line_space(byte)).count();
         match rest.get(skip) {
-            None if field_end == src.len() => return Fold::End(src.len(), Terminator::Eof),
-            None => return Fold::Continue,
+            None => return Fold::End(src.len(), Terminator::Eof),
             Some(b'\n') => return Fold::End(line + skip + 1, Terminator::Blank),
             Some(_) => {}
         }
         let field_start = line + skip;
-        match field_name(src.get(field_start..field_end).unwrap_or_default()) {
+        match field_name(src.get(field_start..).unwrap_or_default()) {
             Ok(name) => return Fold::Field(field_start, name),
             Err(next_line) => line = field_start + next_line,
         }
     }
-    Fold::Continue
+    Fold::Continue(line)
 }
 
 impl Builder<'_, '_> {
@@ -197,14 +201,11 @@ impl Builder<'_, '_> {
                 Some(_) => {}
             }
             let field_start = line + skip;
-            let field_end = self
-                .kernel
-                .field_end(src, field_start)
-                .map_or(src.len(), |newline| newline + 1);
-            let field = src.get(field_start..field_end).unwrap_or_default();
+            // A name ends on its own line, so it is read before the end of the field is searched.
+            let field = src.get(field_start..).unwrap_or_default();
             let (field_start, name) = match field_name(field) {
                 Ok(name) => (field_start, name),
-                Err(next_line) => match folded_field(src, field_start + next_line, field_end) {
+                Err(next_line) => match folded_field(src, field_start + next_line) {
                     Fold::Field(start, name) => (start, name),
                     Fold::End(body, terminator) => {
                         return Block {
@@ -213,12 +214,13 @@ impl Builder<'_, '_> {
                             mime,
                         };
                     }
-                    Fold::Continue => {
-                        line = field_end;
+                    Fold::Continue(next) => {
+                        line = next;
                         continue;
                     }
                 },
             };
+            let field_end = self.field_end(src, field_start);
             self.push_header(
                 src,
                 &name,
@@ -228,6 +230,17 @@ impl Builder<'_, '_> {
             );
             line = field_end;
         }
+    }
+
+    /// Where the field that starts at `field_start` ends, with its folded lines.
+    fn field_end(&self, src: &[u8], field_start: usize) -> usize {
+        let end = self
+            .kernel
+            .field_end(src, field_start)
+            .map_or(src.len(), |newline| newline + 1);
+        #[cfg(debug_assertions)]
+        crate::growth::count_line(end.saturating_sub(field_start));
+        end
     }
 
     fn push_header(

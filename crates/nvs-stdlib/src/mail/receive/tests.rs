@@ -447,6 +447,53 @@ fn a_long_delimiter_line_is_read_once_and_not_once_per_part() {
     assert!(read < 4 * raw.len(), "{read} bytes of {} read", raw.len());
 }
 
+/// Each part starts on a folded line with no header name, and every line after it is folded too. The
+/// end of such a field is the end of the message. The parser does not search for it once per part,
+/// so twice the parts in twice the message read about twice the bytes.
+#[test]
+#[cfg(debug_assertions)]
+fn a_part_that_starts_on_a_folded_line_does_not_read_the_rest_of_the_message() {
+    for parts in [200, 400] {
+        let mut raw = String::from("Content-Type: multipart/mixed; boundary=b\r\n\r\n x--b\r\n");
+        raw += &" a\r\n \r\n x--b\r\n".repeat(parts);
+        raw += &" y\r\n".repeat(parts * 100);
+        let before = mail_parser::growth::line_bytes();
+        let message = mail_parser::MessageParser::default().parse(raw.as_bytes());
+        let read = mail_parser::growth::line_bytes() - before;
+        let found = message.expect("a message").parts().count();
+        assert!(found > parts, "{found} parts");
+        assert!(read < 4 * raw.len(), "{read} bytes of {} read", raw.len());
+    }
+}
+
+/// A header line with no colon may have folded lines. The first name on one of them starts a header.
+/// Without a name, the next header is read, and a blank folded line ends the headers.
+#[test]
+fn the_folded_lines_of_a_header_line_with_no_name_are_read_in_order() {
+    let named = parse(&crlf(&[
+        "junk",
+        " more junk",
+        " Subject: one",
+        " two",
+        "Message-ID: <1a@example.com>",
+        "",
+        "Hello.",
+    ]));
+    assert_eq!(named.subject, "one two");
+    assert_eq!(named.message_id.as_deref(), Some("1a@example.com"));
+    let unnamed = parse(&crlf(&[
+        "junk",
+        "\tmore junk",
+        "Subject: one",
+        "",
+        "Hello.",
+    ]));
+    assert_eq!(unnamed.subject, "one");
+    let ended = parse(&crlf(&["Subject: one", "junk", " ", " To: a@example.com"]));
+    assert_eq!(ended.subject, "one");
+    assert!(ended.to.is_empty());
+}
+
 /// The parser makes a record of many bytes for each short header line, address and id.
 /// It asks the request's memory limit before each of its tables grows, so the request is stopped
 /// while it parses and not after.

@@ -15408,6 +15408,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/receive.rs",
+      "path": "a part of a mail that starts on a folded line does not read the rest of the mail",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/receive/tests.rs::a_part_that_starts_on_a_folded_line_does_not_read_the_rest_of_the_message"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/mail/receive/outlook.rs",
       "path": "the directory and the sector tables of an Outlook file ask the memory limit before they grow",
       "state": "guarded",
