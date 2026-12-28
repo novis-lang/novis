@@ -2352,20 +2352,28 @@ From the session of the three copies of `nvs-stdlib`:
 - Green by name on Windows, on the last code: `a_chunk_writer_and_its_list_stay_under_the_ceiling`, `the_message_of_a_failed_assertion_stops_at_the_memory_limit`, `assert_matches_inline_compares_the_rendering_and_records_each_mismatch`, `every_member_taking_a_body_judges_it_by_how_it_ended`, `assert_true_expect_failure_and_answer_cli_write_the_ledger_and_the_queue`, `a_double_records_every_call_it_answers` and `assert_called_and_assert_never_called_agree_over_one_record`. Clippy is green.
 - Not run: the other tests of `json.rs`, `budget.rs`, `test.rs` and `ctx/error.rs`, the conformance cases and examples of `Core\Test`, the bench of `Core\Json::encode`, `bun nv site --check changes` and `bun nv security-claims --check`. None is known to be red. A test that counts the allocations of a long document may move, because the list grows one chunk earlier.
 
+**What the session of the column names left** (5bf7b8a4c8):
+
+- **The column names of a result were copied with no ask.** SQLite's `describe` copied each one on the pool thread, and `execute.rs` copied the list again. 50 columns with names of 64 KiB went 5.5 MB past the limit, and that test was red without the fix. The program writes the names, so the entry has no vector.
+  - `describe` (`crates/nvs-db/src/sqlite.rs`) measures each column against the headroom, and the rows after it count the columns too. `copied_columns` (`crates/nvs-stdlib/src/db/execute.rs`) asks for the second copy, for all drivers.
+  - `owned_statement` (`sqlite.rs`) asks for the SQL text that goes to the pool thread. Its case and the test of the walk were not seen red without the fix.
+- Green by name on Windows, on the last code: `a_result_with_many_long_column_names_stops_at_the_memory_limit` and `a_walk_with_many_long_column_names_stops_at_the_memory_limit`. `a_buffered_read_stops_at_the_memory_ceiling_before_its_last_row` was green before two last small edits in `execute.rs`. Clippy and `bun nv security-claims --check` are green.
+- Not run: the other tests of `sqlite.rs`, `execute.rs` and `stream.rs`, and the tests of the wire drivers against a server. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The list of `ChunkWriter` and the messages of four assertions of `Core\Test` ask for all their memory now** (38df2852b6, cdb160b67f). Neither is a security fix. What ran and what did not is in § *The record for the full gate*.
+- **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
 
-A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
+A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time. With about 7 GB free, `-j 8` and `-j 12` ended well and were faster, so look at the free memory first.
 
-`bun nv site --check changes` is red with about 180 problems. It was not run after the two new entries of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
+`bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
@@ -2378,7 +2386,7 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Start at `crates/nvs-stdlib/src/db/open.rs:1`, and then at the sites that the item calls seen as a list alone. Write each test before any other read.
+**Take first:** the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Start at `crates/nvs-stdlib/src/db/bind.rs:209`, and then at `crates/nvs-stdlib/src/db/schema.rs:71`, `webpush.rs` and `session.rs`. After them, take the sites that the item calls seen as a list alone. Write each test before any other read.
 
 - [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
   - The four suspects are safe:
@@ -2447,7 +2455,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/open.rs:1`.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/bind.rs:209`.
+  - `db/open.rs` is done from line 655 on, outside its tests, and nobody doubted it. `CREDENTIAL_BYTES`, the host's bound or the resolved path bounds each copy. The lines before 655 were seen as a list alone, and `Core\Db::connect` there was read before.
+  - `db/execute.rs` is read at each growth site. One was a hole in the count and is fixed, as `### State` says. The wire drivers ask for the SQL text (`afford_statement`). The four copies of columns in `queue.rs` are of its own statements, which bound them.
+  - `db/row.rs` is read at the sites that a text search named: the class, the columns or an ask bounds each.
+  - The growth sites of `db/bind.rs`, `db/schema.rs`, `db/transaction.rs`, `db/stream.rs` and `db/span.rs` were listed by the last session and not read again.
+  - Left so: SQLite itself has one copy of each column name while a statement is prepared, and no request counts SQLite's memory. At most 2,000 columns by SQLite's default, from memory and not looked up.
   - `arr.rs` is read by the last session at each list and table beside a result. One was a hole and is fixed, as `### State` says. The others ask first. Nobody doubted it.
   - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
