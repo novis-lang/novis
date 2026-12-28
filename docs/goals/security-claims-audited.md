@@ -2119,14 +2119,21 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - Also green: `a_typ_is_compared_in_any_case_and_without_its_prefix` (`jwt.rs`, new) and `response_header_joins_repeats_answers_null_and_refuses_set_cookie`. Clippy is green.
 - Not run: the other tests of these four files, and the conformance cases of `Core\Html::attributes`, `Core\Http`, `Core\Jwt` and `Core\Test`. The error of a wrong `typ` quotes the start of a long one now. None is expected to be red.
 
+**A long program name and a long path are refused before a copy.** It is a hole, and its entry has a vector.
+
+- For 2 MiB on the old code, `Core\Process::run` and `spawn` went 5 MB to 13 MB past the limit, `Core\Zip::createForFile` 11.5 MB, and `Core\Zip::extract` and `Core\IO::walk` 1 MB.
+- The red run of `run` and `spawn` had a `PATH` with one folder. With the whole `PATH` it did not end in 100 seconds, because the lookup copied the name for each folder.
+- Three tests were red and are green: `a_long_program_name_stops_before_it_is_copied` (`process.rs`), `a_long_path_of_an_archive_stops_before_it_is_copied` (`zip/write.rs`) and `a_long_path_stops_before_it_is_copied` (`io.rs`), which has `walk` now. The three tests of a refused shell target ran and are green, as Clippy is.
+- Not run: every other test and every conformance case. One that compares the error of a relative path of `createForFile` may be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **An attribute name is compared with no copy, and the header readers ask before they copy a name or join lines** (e1a7febda6).
-  The three new tests were red on the old code and are green, as Clippy is. No conformance case ran.
+- **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
+- **An attribute name is compared with no copy, and the header readers ask before they copy a name or join lines** (e1a7febda6). No conformance case ran.
 - **The key path of a property guard shares its text keys and copies none** (090c11d61b).
 - **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
@@ -2142,7 +2149,7 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` is red with 183 problems now. Three lines name `body`, `method` and `url` of `Core\Test\SentRequest`, whose tests moved. Whether the new test of `header` moved them was not checked. No line names the two new entries.
+`bun nv site --check changes` is red with 183 problems now. Three lines name `body`, `method` and `url` of `Core\Test\SentRequest`, whose tests moved. Whether the new test of `header` moved them was not checked. No line names the two new entries. After the entry for the long paths it has 183 too, and no line names its members.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
@@ -2155,14 +2162,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the path that a program passes to a file or a process, from `crates/nvs-runtime/src/capability.rs:2258`. Nothing is written for it yet.
+**Take first:** the path that an extension passes to a file call, from `crates/nvs-ext/src/wasi/files.rs:165`. Nothing is written for it yet.
 
-- [ ] **A long path may be copied with no ask.** Start at `crates/nvs-runtime/src/capability.rs:2258`. Read in part, not run.
-  - [ ] Show whether it is red: a program or a file name of 20 MB, with a grant that covers it. `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs:16`) takes the configuration.
-  - [ ] `shell_target` (`crates/nvs-runtime/src/capability.rs:2258`) copies the extension to compare it with three words. Compare it with no copy, and return the word.
-  - [ ] The refusal at `crates/nvs-runtime/src/capability.rs:2150` writes the whole path with `display()`. `crate::quoted` is the fix for a message.
-  - [ ] `compared` (`crates/nvs-runtime/src/reserved.rs:185`) copies the path twice on Windows and macOS. `holding` and `on_the_way` call it. Read whether `resolved` refuses a long path before that.
-  - [ ] `walk` of `Core\IO` copies a path before the check of its length, as an item below says. Read from `crates/nvs-stdlib/src/io.rs:4677`.
+- [ ] **A long path of an extension may be copied and resolved with no bound.** Start at `crates/nvs-ext/src/wasi/files.rs:165` (`reach`). Read, not run.
+  - [ ] Show whether it is red: a path of 2 MiB with one name, and one with many `a/`, both under a granted folder. `crates/nvs-ext/tests/files.rs:366` has the roots of a test.
+  - [ ] `reach` (`crates/nvs-ext/src/wasi/files.rs:165`) checks no length. It makes a list with 16 bytes per name, and it calls `step` once per name. `step` resolves the whole path again, so by reading the work is the square of the number of names.
+  - [ ] The doors of a program refuse more than 98,301 bytes (`PATH_BYTES`, `crates/nvs-runtime/src/capability.rs:215`). Refuse such a path here too, before the split. Read which WASI error fits.
+  - [ ] Read the callers from `crates/nvs-ext/src/wasi/files.rs:624` on that take a second path, for a link and a rename, and whether the fuel or the deadline of the guest stops the loop.
+- [x] **A long path was copied before its length was checked.** Fixed for a bare program name (`exec_with` and `exec_judged`), `Core\IO::walk`, `Core\Zip::extract` and `Core\Zip::createForFile`.
+  - Every other door checks the length first, through `relative_refusal`. So `compared` (`crates/nvs-runtime/src/reserved.rs`) and the messages with `display()` get at most 98,301 bytes of what a program wrote.
+  - The search for the cause was a text search of `nvs-stdlib` by the session, for `PathBuf::from`, `to_path_buf` and `join`. The paths of `[imap]` and `[file_transfer]` blocks are the operator's. `storage.rs` checks the key first. Nobody doubted it.
 - [x] **`Core\Html::attributes` copied each name with no ask.** Fixed in e1a7febda6, with the same cause in the header readers of `Core\Http` and `Core\Test`.
   - The other lowercase copies of `nvs-stdlib` are read by the session, and nobody doubted them. Bounded or asked for: `mail/parts.rs`, `webpush.rs`, `imap/directory.rs`, `encoding.rs`, `mail/dkim.rs`, the scheme in `http.rs`, and the host of `request.rs`, which is a part of the head.
   - In the other crates, a text search named the copies. `conn.rs` and `proto.rs` of `nvs-ldap` ask first. `DeclaredHeaders` is settled below. Not read: `spool/credentials.rs` of `nvs-runtime`, `ranged.rs` of `nvs-ldap`, `sqlite.rs:562` of `nvs-db`, `schedule.rs` and `value.rs` of `nvs-config`. `csp.rs` of `nvs-server` copies a header that the program wrote, one word at a time.
@@ -2228,7 +2237,6 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `Scope::push` (`crates/nvs-stdlib/src/xml.rs`) grows with no ask, by a part of what the tree has already.
   - `encoded` and `modify` of `ldap/write.rs`, `Core\Reflect::steps`, `parsed_read` of `xml.rs`, `Core\IO::list` and `File::readLine` have no poll. By reading, each stops at the memory limit.
   - `Core\Time\Date::range` has no poll in its loop by reading. A test with an expired deadline was green on the old code, so something else reads it. The session did not look what.
-  - `walk` of `io.rs` copies a path before the check of its length.
   - A sweep of the session file that fails, for example at a busy file, makes the write before it fail too, although that write is stored (`swept`, `session/sqlite.rs`). Read in the code, not run.
 - [ ] **What the readers did not read.** Start at `crates/nvs-runtime/src/ctx/output.rs:1531`. The `Set-Cookie` lines of `Core\Session` ask the limit now (534db1d216). The `Allow` header of the router is bounded by the methods. `router.rs` 1 to 1354, `html.rs` 183 to 699, `db/registry.rs` and `ldap/registry.rs` have tables and texts alone.
   - In the files that they read, they found no panic outside a helper, no unbounded recursion and no count that is not given back. Nobody doubted that.
