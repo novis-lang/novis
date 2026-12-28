@@ -2630,27 +2630,9 @@ An item is deleted here once its text is fixed.
 
 Paths: tests under crates/nvs-stdlib/src/ or tests/conformance/. "about" = about.md, "help" = the card.
 
-#### Batch 1
-- Arr::column, help+about: a row without the `indexBy` cell goes under the next free integer key; when that key is taken after the largest int, LogicError. Test core/arr-column-refuses-where-the-next-integer-key-is-taken.nvst.
-- Attributes::all and ::get, about+help: the member name must be a string literal; a variable or tainted name gives the empty result / `null`. Source crates/nvs-types/src/retrieval.rs:540.
-- Cache\Store::put, help: a `Core\Task\Channel`, also in an array, throws LogicError; about names no rejected value.
-- Cache\Store::getSecret, about+help: on a shared store, an entry another application wrote returns `null`, even with the same key. Test cache.rs::a_shared_secret_of_another_application_is_a_miss.
-- Config::get, about: a secret setting returns `?secret string`; naming one with a non-literal throws LogicError (help has it).
-- Cli::write, about: in a request the text goes to the page and is HTML-escaped.
-- Command::run, about+help: an option written twice, the last value wins; a text parameter must be `tainted string` (or `array<tainted string>`), plain `string` does not compile.
-- Command::help, about: a `tainted string` parameter is shown as `string`.
-- Arr::shapeAs, about: a text field filled from form or query input must be declared `tainted`.
-- Crypto\PublicKey::write, about: the result is `tainted bytes`; how to use it as plain bytes. The card's signature line shows `: bytes`.
 #### Batch 2
-- Csv::rows, help+about: IOError also for the request's share of open files; LogicError for a source that calls `advance()` on the walk it feeds.
-- Db::connect, help: IOError for the per-request limit of files, connections and pipes (about has it). FileTransfer::open help: the same.
-- Db::open, help+about: `user`, `database`, `password` have at most 16 KiB (db/open.rs:673-688); a `path` starting with `file:` throws (:1079). Help: SQLite opens read-only without `fs.write`; the default 30 s timeout.
-- Db\Connection::query, help+about: RuntimeError for a zero date, `24:00:00` or a year out of range (db/bind.rs:386). About: "If its `time_zone` is not UTC, the method throws a LogicError" is only true when an `Instant` is bound.
-- Db\RolledBack, about+help: `reason` and the message are `tainted string`.
-- Fatal::onLimit, about: wall time stops the program too.
-- FileTransfer::open, help+about: the block's `timeout`, and `[file_transfer.<name>.pool] max` and `acquire`.
-- FileTransfer\Connection::readBytes, about+help: "It throws before it reads a byte." is untrue where the server gives no size or a wrong one (file_transfer/mod.rs:1793-1826).
-- Heap::pop and ::peek, about+help: a revoked object leaves the heap and is never returned.
+- Db::open, help: SQLite opens read-only without `fs.write`; the default 30 s timeout.
+- Db\RolledBack, about+help: `reason` and the message are `tainted string`. The card of the method that throws it says so already.
 #### Batch 3
 - Http\Client::get, head, delete, post, put, patch, request, openStream, openSocket, help (shared text), and get about: `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` and `Upgrade` throw too, and a name that is no valid header name (http/transport.rs:2995). Help throws: a `tlsMinimumVersion` other than "1.2" or "1.3" is a LogicError (http.rs:3121-3132).
 - Http\Socket::protocol, about+help: the result is `tainted`.
@@ -2706,8 +2688,6 @@ Paths: tests under crates/nvs-stdlib/src/ or tests/conformance/. "about" = about
 - syntax/values/tainted-and-secret.mdx: as int, float, bool and an enum remove tainted, and on a secret they are E0894. The page says as keeps both words.
 - tools/debug-viewer/index.mdx: on Linux the browser gets a one-time code. With [debug] url or in a container no browser starts and the link is printed.
 - tools/cli/index.mdx: after repairing the cache folder, run nvs cache clear. The cache is also trimmed by itself, 1 store in 100 by default.
-- guides/how-to-use/receiving-mail.mdx: delete on a server without UIDPLUS is an IOError and deletes nothing, and move needs MOVE or UIDPLUS (imap/session.rs:606, :641).
-- guides/how-to-use/sending-mail.mdx: the attachment list has no Attachment::inlineBytes.
 - lang classes/inheritance details.md: new static() called on the abstract class itself throws LogicError.
 
 ### The newcomer review: tests, settings, language and PDF
@@ -2744,9 +2724,6 @@ about.md files / help sections under docs/examples/tools/ (Grep the quoted sente
 Pages under website/src/content/docs/:
 - guides/example-apps/chat.mdx: "It runs `Connection::run`" (It?); "so each connection only forwards it"; "... bound each connection"; "`limit_conn`, which counts each open room page as one connection"; "The proxy ends HTTPS"; define topic and `tainted` at first use.
 - guides/how-to-use/limits.mdx: "keeps `128M` for itself"/"fits in the rest"/"grow past the rest of the memory" (name the rest); "Don't catch a limit as an error." (no `catch` runs); "the most a request may raise itself to".
-- guides/how-to-use/sending-mail.mdx: "The `[capabilities.mail]` block allows the program to use the block."; the dense `starttls`/`none` sentence; "Let the `Core\Mail\SendError` leave the job"; "Then each core closes its connection after each message"; "Each limit counts back from now"; "Do grant ... only the blocks the program uses."; bounce and xoauth2 need a few words.
-- guides/how-to-use/transferring-files.mdx: "allows the program to open the block"; "Here, the provider is your partner, because they run the server."; "Do grant ... only the blocks"; `known_hosts` and `close_notify` need a few words.
-- guides/production/limits-and-logs.mdx: "can keep its request open for longer." (than what?).
 - tools/api-document/index.mdx: "do not allow that text" (no text shown); "Its schema is the return type when that is a simple type" (and otherwise?).
 - tools/debug-viewer/index.mdx: "A request keeps no header and no body, of the request or of the response."; "The address is `127.0.0.1:8137`." (the default); "deletes the oldest records of a long run first."; "counts of all recorded requests and runs added up"; "cannot send a debug connection on"; "The container uses the project folder of your computer"; "A capture can keep `requests`..."; "this request's own part of the work" for span id.
 
@@ -2757,31 +2734,59 @@ Pages under website/src/content/docs/:
 Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
 The register has no `unexamined` row.
 
-The website's texts are not settled yet, and that comes before the gate:
+**The nightly run 52278288750 is red on real faults, and none of them is fixed yet.** It ran on `fe0556b4b9`, 39 commits before the texts of this session. Its logs are in `.agent-tmp/ci/<job id>.log`,
+with no colour codes. Delete that folder when the items below are done. Read at HEAD and fixed already: the rows of `bun nv shared-state --check`, `bun nv render --check` and the lockfile of `fuzz/`.
+The causes below were read in the logs and in part in the code. No failure was run here.
 
-- **The newcomer review of 158 texts was read.** The findings of about 100 texts, under `docs/examples/core`, `tests/hostile` and the `Core` cards, are fixed. Those texts owe a second
-  review, because they changed. The findings of the other 57 are not fixed.
-- **All 549 features with a stale text were reread.** The texts of 728 keys with no finding are stamped. About 90 findings are not fixed. Only the ones that the review's writers met on the way are.
-- **`changes.json` is untouched.** `bun nv site --check changes` has 207 findings: texts that are too long, entries for a feature that did not move, and 136 features with no entry or an old `unseen` hash.
+**The website's texts are not settled, and that comes before the gate too:**
 
-Clippy is green over the changed cards, and no test ran. A test that compares the text of a changed card may be red. No other new test is expected to be red.
-`bun nv site --check prose` is red with two old paragraphs, `sending-mail.mdx:34` and `debug-viewer/index.mdx:219`.
+- Batch 1 and most of batch 2 of the open findings are fixed, and so are the findings of `receiving-mail.mdx`, `sending-mail.mdx`, `transferring-files.mdx` and `limits-and-logs.mdx`. The writers were stopped,
+  so what is left is still listed under § *The open findings of the website's texts*. The changed texts owe their second review.
+- `changes.json` is untouched. `bun nv site --check changes` has 207 findings.
+- `bun nv site --check prose` is red with one old paragraph, `debug-viewer/index.mdx:219`. `bun nv prose` names sentences over 25 words, such as `docs/examples/core/Command/run/about.md:16`, `Config/get/about.md:5` and `Fatal/onLimit/about.md:13`.
 
-The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test,
-`every_malformed_wire_request_kind_grows_nothing`. The sweep names the run until a push.
-
-A build of all test binaries once ended with "memory allocation failed" in `rustc`. Look at the free memory first. `-j 8` was enough with 7 GB free.
-
-CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
+Clippy with `--all-targets` is green over this session's texts, and `cargo fmt --check` is too. No test ran. A test that compares the text of a changed card may be red. The tests that the CI items name are expected to be red.
+A build of all test binaries needs `-j 8` with about 9 GB free.
 
 ### Next
 
-Stage 10, the gate stage. The first two items share no file, so writing subagents can do them side by side.
+Stage 10, the gate stage. The first five items are the red nightly. Items 2, 3 and 4 share no file, so writing subagents can do them side by side, and the session builds once they end.
 
-- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds. Parts that name the same card go one after another.
-- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list. A feature whose tests moved gets an entry where a user sees a
-  change, and an `unseen` record where nobody does.
-- [ ] **Render, review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. `bun nv site --check stale`, `changes`, `review` and `prose` must be green.
+- [ ] **The small faults of the nightly.** Start at `crates/nvs-runtime/src/descriptors.rs:48`.
+  - `libc` has no `OPEN_MAX` on macOS, so no macOS job builds. The system's value is 10,240, so a constant of our own replaces it.
+  - `own_handle` (`crates/nvs-runtime/src/blocks.rs:200`): on Linux clippy asks for `cast_possible_truncation`, and the expectation of `useless_conversion` is not met. It is the job `extension sandbox probes`.
+  - `extensions/spreadsheet/Cargo.toml` needs a `[patch.crates-io]` row for `cfb`, `../../vendor/cfb`, and its lockfile the same (`every_workspace_that_builds_our_crates_carries_the_root_patch_table`).
+  - `Core\Crypto\PublicKey::write` returns `tainted bytes`. `apps/registry/src/BrowserTest.nvs:132` and `apps/registry/src/Feeds.nvs:169` need `Core\Taint::assertTrustedBytes` with a reason. That is the cause of the five red tests of `registry_build` and of the job `browser`.
+    The example at `docs/reference/core/Crypto.md:165` writes `bytes $sent`, and it needs `tainted bytes`.
+  - `tests/conformance/core/jwt-sign-object-takes-an-object-and-a-pair-and-refuses-the-rest-at-the-call.nvst`: the diagnostic prints `"***"` for a string on a line with a `secret` error. Only the expected text is old, by reading.
+  - `bun nv nvs-fmt` over four files that `the_identity_printer_reproduces_every_corpus_file` names.
+- [ ] **The checker and the lowering.** Start at `crates/nvs-types/src/expr/args.rs:1010`.
+  - `Core\Html::mergeAttributes` refuses a literal with a tainted value (E0401), a regression that two cases of `tests/conformance/core/` show. By reading, `check_arg_admitting_quals` widens the literal at each depth, and the comparison clears only one depth. The result must stay `tainted`.
+  - `crates/nvs-types/src/expr/quals.rs:2644` calls `nvs_hir::find_in_ancestors` and needs `crate::above::find_in_ancestors`, or a stored output may keep a stale answer.
+  - The roster of `a_verified_signature_does_not_launder_its_claims` lacks `Core\Cache\Store::getSecret` and `Core\Crypto\PublicKey::write`. The recorded regex tiers need `NVS_RECORD_REGEX_TIERS=1`, and the diff read.
+  - `crates/nvs-types/tests/classes.rs:672` and `docs/reference/lang/50-classes.md:1628`: c0c9f1327d asks the same number of parameters of each constructor. By reading, the test and the text are old.
+  - Two cases write `array<int>` for `as array<int>` of a `mixed` value, which is `array<tainted string, int>` now: `lang/the-conversion-table-answers-on-every-row-that-is-not-a-plain-number.nvst` and
+    `reject/a-nullable-or-union-operand-with-no-array-member-does-not-convert-to-an-array.nvst`.
+  - A sort of integers and a callee beside `finally { $this->n = 1; }` are lent no slot any more, so each copies its array (`crates/nvs-codegen/tests/helper_effects.rs:157`, `crates/nvs-ir/src/lower/tests.rs:2575`, `:8449`). The commit was not found. Narrow the refusal, unless safety needs it.
+  - Two snapshots of `crates/nvs-ir/src/lower/tests.rs` about a `finally` differ. Read the diff in `161672004483.log`.
+- [ ] **The host, the library and the counts.** Start at `crates/nvs-host/tests/thread_clean.rs:634`.
+  - `contexts_dropped_out_of_order_leave_the_thread_clean`: a write of the limit and one byte no longer passes the ceiling (`refused: false`). Suspects: 0a58ffe38d, 34cbead852 and 12cd2fc9aa. If a request may really use more than its limit, that is a hole. TSAN is red with it alone. Do this one first.
+  - `a_reply_cut_at_every_byte_reads_as_the_whole_one` (`crates/nvs-stdlib/src/cache/redis.rs:1559`): suspect 6b5d177730, which cuts a long text of another server.
+  - `sqlite_dead_attempts_sum_the_buried_rows_of_one_queue_and_nothing_live` counts 6 and not 7. The job `five-driver matrix` is red with it alone.
+  - `no-other-code-runs-inside-a-finally-that-a-release-runs.nvst` lacks its last line, `cpu_time: 3`, on every platform.
+  - The release soak on Windows: 1 of 80,240 responses differs, for `late-init-a-second-task-waits-for-the-first.nvst`. It is a timing in the case or a race in late init.
+  - `each_workbook_seed_reaches_its_reader`: `xlsx_number_infinite` gives no rows, since eedb4576fb by reading.
+  - Counts: `start_cost` (506 over 500, 4.16 over 4.1, 5.24 over 5.1), `reference_steps` (`queryParameters` 5 for 3, `Router::url` 0 for 2), the served cases of `crates/nvs-cli/src/serve.rs` (151 for 160 and 650 for 665, so fewer),
+    a row for `append_asked` in `HELLO_ROWS`, and the `count:` lines of `docs/reference/lang/95-testing.md:2586`, `:2633` and `:2702`.
+- [ ] **Miri and ASAN.** Start at `crates/nvs-runtime/src/ctx/isolate.rs:320`.
+  - `install_statics` takes the pointer before it moves the box, which Miri calls undefined behaviour. Store the box first, then take the pointer from the field. Search `nvs-runtime` for the same pattern.
+  - 18 other tests fail, most on a system call that Miri does not have (`openat` with `O_PATH`, `getrlimit`, `statvfs`, `pthread_getcpuclockid`), and 51 run out of time, most of them tests of the memory limit. List them:
+    `grep -haE '^ *(FAIL|TIMEOUT) ' .agent-tmp/ci/1616719*.log`. Make the size smaller under Miri, or skip with the true reason.
+  - The job `asan` names one failed test, `beneath::tests::no_call_leaves_a_handle_open` (`161671926796.log`, line 1351). Its message was not read, and the log ends in the middle of the run. `miri (hir)` and `miri (syntax)` were cancelled, and nobody read why.
+- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list, after the CI fixes, because each changed test moves a hash. A feature whose
+  tests moved gets an entry where a user sees a change, and an `unseen` record where nobody does.
+- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds.
+- [ ] **Render, review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. `bun nv site --check stale`, `changes`, `review` and `prose` must be green. The three `proofs` jobs are red with these texts alone, as far as their logs show.
 - [ ] **Read the record for the full gate.** Start at `docs/goals/security-claims-audited.md:450`. It names what may be red and what did not run.
 - [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. Only if it is red, fix every failure in one pass and run it once more.
 
