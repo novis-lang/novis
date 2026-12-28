@@ -2263,15 +2263,6 @@ Of the sessions before the fix of the served `max_output`:
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
-
-- **A refused `Core\Html::later` page runs `onLimit`, and a `FATAL` never runs `onUncaughtThrow`** (0354b5985a). `over_limit` (`crates/nvs-runtime/src/later.rs`) runs the limit handler before it leaves the `FATAL`, and `finish` (`crates/nvs-host/src/isolate.rs`) skips the handler for uncaught errors for a `FATAL`. Both are bugs and no holes, so their entry has no vector.
-  - Both new tests were red without the fix. Green by name on Windows: all of `html_later.rs` and of `tests/limits.rs` in `nvs-host`. Clippy is green. It was red at the start on a line of `ctx/safepoint.rs`, which is `mem::take` now. Not run: the other tests of `isolate.rs` and `serve_isolation.rs`. None is known to be red.
-  - `bun nv site --check changes` refused `Core\Fatal::onUncaughtThrow` in the entry as not moved, because its own files did not change. The entry names `onLimit` alone and says both in its text. The check names no problem of it now.
 - **A served request stops at `[limits] max_output`.** A request is a child of the connection's context, and a child got no output ceiling, because the root's polls were to stop it. A connection never polls. A child gets what its tree has left now (`isolate_in_trace`, `crates/nvs-runtime/src/ctx/isolate.rs`). A request, an upgraded connection, a scheduled run and a job take the whole ceiling (`take_tree_output_limit`), so `Core\Config::set` still raises it. Each request of a connection counts from zero.
   - It also gives a served request the bound that one read has (`intake_limit`), and an event stream one total for its whole life, because `Core\Sse::send` charges each event. The stream, the scheduled run, the job and a spawned script that waits in a join were read and not run.
   - Green by name on Windows: all of `gate.rs`, `tests/limits.rs`, `tree_budget.rs`, `configured_limits.rs` and `request_http_settings.rs`, the unit tests of `ctx` in `nvs-runtime` and of `isolate.rs` in `nvs-host`, and `a_limit_met_at_the_end_of_a_program_fails_the_run`. Clippy is green. Not run: the tests of `schedule.rs`, `worker.rs` and the event streams, and `html_later.rs`. None is known to be red.
@@ -2280,6 +2271,20 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   - On the old code a client got a `200` with missing text for a last `echo` past `memory`, and a `200` for a hook past `cpu_time`. Both are a `500` now.
   - A run that failed already keeps its error, and a limit its hook met is logged. No test covers that.
   - Green by name on Windows: all of `gate.rs`, `html_later.rs` and `tests/limits.rs` of `nvs-host`, and `a_limit_met_at_the_end_of_a_program_fails_the_run`. Clippy is green. Not run: the unit tests of `script.rs`, `hooks.rs` and `isolate.rs`, the other tests of `run_command.rs`, and `bun nv site --check changes` for the new entry. None is known to be red.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **A host has at most 254 bytes at every door.** `long_host` (`crates/nvs-runtime/src/capability.rs`) refuses a longer one in `resolve_addresses` and `pinned_addresses`, after the grant and before a copy. `HOST_BYTES` is the one constant, and `Core\Http` uses it too.
+  - Red without the fix: `Core\Net::connect` was 2.1 MB past the limit with a host of 1 MiB, and `Core\Db::open` wrote the whole host into its error. The test of `Datagram::send` stopped before its own case then.
+  - Green by name on Windows: all tests of `net.rs` and of `db/open.rs` in `nvs-stdlib`, and `a_long_url_and_the_head_of_a_call_stop_at_the_memory_limit`. Clippy is green. Not run: the other tests of `http.rs`, and those of `capability.rs` in `nvs-runtime`. None is known to be red.
+  - An `Explore` for the same cause, a short text of a program that is copied whole, was stopped before it reported. So that search is still open.
+- **A refused `Core\Html::later` page runs `onLimit`, and a `FATAL` never runs `onUncaughtThrow`** (0354b5985a). `over_limit` (`crates/nvs-runtime/src/later.rs`) runs the limit handler before it leaves the `FATAL`, and `finish` (`crates/nvs-host/src/isolate.rs`) skips the handler for uncaught errors for a `FATAL`. Both are bugs and no holes, so their entry has no vector.
+  - Both new tests were red without the fix. Green by name on Windows: all of `html_later.rs` and of `tests/limits.rs` in `nvs-host`. Clippy is green. It was red at the start on a line of `ctx/safepoint.rs`, which is `mem::take` now. Not run: the other tests of `isolate.rs` and `serve_isolation.rs`. None is known to be red.
+  - `bun nv site --check changes` refused `Core\Fatal::onUncaughtThrow` in the entry as not moved, because its own files did not change. The entry names `onLimit` alone and says both in its text. The check names no problem of it now.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2299,14 +2304,16 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the suspect of the long host name, at `crates/nvs-runtime/src/capability.rs:669`, as the item below says. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/spool.rs:1056`.
+**Take first:** the suspect of the redaction lists, at `crates/nvs-stdlib/src/json.rs:4704`, as the item below says. Then the search for the cause of the long host name, at `crates/nvs-stdlib/src/ldap/mod.rs:1`. Then the rest of the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-runtime/src/ctx/trace.rs:870`.
 
-- [ ] **A host name of any length is copied with no ask.** Start at `crates/nvs-runtime/src/capability.rs:669` (`resolve_addresses`). By reading, not run, so it is no hole yet. No edit is in the tree.
-  - `resolve_off_core` (`crates/nvs-host/src/lib.rs:238`) copies the host, the lookup copies it again, and the messages of `resolve_addresses`, `unresolved` and `pinned_addresses` write it whole.
-  - `Core\Net::connect` (`crates/nvs-stdlib/src/net.rs:1459`), `Core\Net\Datagram::send` (`:1886`) and `Core\Db::open` (`crates/nvs-stdlib/src/db/open.rs`) pass a program's host with no bound. A grant for every host is needed, because a list refuses such a name first. `Core\Http` is bounded by `LONGEST_HOST` (254 bytes, `crates/nvs-stdlib/src/http.rs`), and the operator writes the host of `[ldap]`. Not read: the host in `mail/oauth.rs:315`.
-  - Test it red with `most_past_the_limit_under` (`crates/nvs-stdlib/src/tests/limit.rs`), a host of about 1 MiB and `install_resolver` with a resolver that fails, so nothing reaches the network.
-  - The planned fix: `resolve_addresses` and `pinned_addresses` refuse a longer name before anything copies it, as `long_refusal` does for a path. `denial` cuts a name past `SCOPE_BYTES` already.
-
+- [ ] **The lists of `secret` ranges of a recorded request grow with no ask.** Start at `crates/nvs-stdlib/src/json.rs:4704` (`secret_form_spans`). By reading, not run, so it is no hole yet. No edit is in the tree.
+  - It runs only where `[debug] store` records the request. A body is recorded in `development` alone.
+  - `secret_form_spans` and `secret_values` (`:4761`) add 16 bytes per value of a `secret` property. `Recorder::redact` (`crates/nvs-runtime/src/spool.rs:1072`) keeps 40 bytes for each one, and adds them again for each call of the program. A form of `p=&p=&...` has one value per 3 bytes.
+  - `replace_redactions` then writes `[redacted]` for each value after the request, where no limit counts. `RecordedQuery::redact` (`spool.rs:851`) does the same for a query, which the head bounds.
+  - Test it red with `most_past_each_limit` (`crates/nvs-stdlib/src/tests/limit.rs`) around `secret_form_spans`, with `secret_classes` of the tests of `json.rs`.
+  - The planned fix: a bound on the count of ranges, such as 4,096. Past it, the body is withheld, as for a document that nests too deep. A query needs a way to be withheld, because `queryParametersAs` reads `None` as no range (`crates/nvs-stdlib/src/request.rs:2813`).
+- [x] **A host name of any length is copied with no ask.** Fixed, as `### State` says. What is left:
+  - **The search for its cause.** The cause is a text that is short in practice and has no bound, such as a user, a database name, a TLS name or a cache key. Start at `crates/nvs-stdlib/src/ldap/mod.rs:1`, then `db/open.rs:837` (`user`, `database` and `password` are copied into the block), `cache.rs`, `http/socket.rs` and `tls_fix.rs`.
 - [x] **A served request is never stopped at `[limits] max_output`.** Fixed, as `### State` says. What is left:
   - The cause is a limit that a child leaves to polls of a root that runs no program. By reading, `memory` is armed on the child and the watchdog reads `cpu_time` and `wall_time`. No `Explore` searched for it.
   - A served request keeps the memory ceiling of its spawn record (`clamp_to_spawn`, `crates/nvs-runtime/src/ctx/isolate.rs`), so `Core\Config::set("memory", …)` may not raise it up to `[limits.hard]`, as the reference says. By reading, not run. It fails closed.
@@ -2328,7 +2335,9 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
     - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
     - By reading, `sent_headers` of the viewer (`crates/nvs-cli/src/debug/to_test.rs:457`) compares each header with each one before, and a head has at most 100 lines.
-  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/spool.rs:1056`, then `metrics.rs`, `ctx/trace.rs`, `blocks.rs` and `source.rs`. A text search listed their growth sites, and none of them was read.
+  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/ctx/trace.rs:870`.
+    - Read by the last session at the growth sites, and nobody doubted it: `spool.rs` from 1000 on is bounded, except for the lists of the first item. `withheld_len` is the ask for `withheld_tree`, and its caller was not checked. In `metrics.rs`, `max_series`, `KEY_BYTES` and `REFUSED_NAMES` bound the registry. `source.rs` reads what the compiler wrote.
+    - `ctx/trace.rs` was read from 715 to 870. Its list has one entry per event of a recorded run, with a copy of the label and no ask. Its other sites and `blocks.rs` were seen as a list alone. `blocks.rs` seems to be for diagnostics.
     - Read by the last session at the sites that a text search named, and nobody doubted it: `dispatch.rs` from 879 on asks or is bounded by the arguments. In `routes.rs`, `fill`, `fill_raw`, `write_raw` and `location` copy parts of the request's path, which the head bounds. The other sites of `routes.rs` were seen as a list alone.
     - `capability.rs` was read from 160 to 360 and from 440 to 815, and its suspect is the item above. Its other sites were seen as a list or in part. The value of an environment variable is asked for in `start`, by its doc alone.
   - Read by the last session, and nobody doubted it: `queue.rs` 4085 to 4860 has an ask (`afford_names`) or a bound (`ID_TEXT_MAX`), and `last_error` runs for `nvs` commands and the debug snapshot alone. `parameter` of `mail/parts.rs` gets at most `LONGEST_NAME` bytes, and `compose` asks for them.
