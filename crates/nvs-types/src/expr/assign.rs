@@ -296,6 +296,9 @@ impl Members {
 }
 
 /// [`is_assignable`] with the `int` → `float` row on or off — see [`Widening`].
+///
+/// Two nested types are compared once per pair in one comparison, and
+/// [`crate::ty::Compared`] says why.
 fn assignable(
     from: TypeId,
     to: TypeId,
@@ -307,6 +310,39 @@ fn assignable(
     if from == to {
         return true;
     }
+    if !matches!(
+        interner.get(to),
+        Ty::Shape(_) | Ty::Array(..) | Ty::CallableSig { .. } | Ty::Union(_)
+    ) {
+        return compare(from, to, widen, interner, graph, signatures);
+    }
+    // The outermost pair cannot come up again inside itself, so a comparison
+    // with nothing nested in it keeps no answer and allocates nothing.
+    if !interner.compared.running {
+        interner.compared.running = true;
+        let fits = compare(from, to, widen, interner, graph, signatures);
+        interner.compared.running = false;
+        interner.compared.answers.clear();
+        return fits;
+    }
+    let pair = (from, to, widen == Widening::Converts);
+    if let Some(&fits) = interner.compared.answers.get(&pair) {
+        return fits;
+    }
+    let fits = compare(from, to, widen, interner, graph, signatures);
+    interner.compared.answers.insert(pair, fits);
+    fits
+}
+
+/// The comparison itself, for two types that are not the same one.
+fn compare(
+    from: TypeId,
+    to: TypeId,
+    widen: Widening,
+    interner: &mut TypeInterner,
+    graph: &ClassGraph,
+    signatures: &SignatureTable,
+) -> bool {
     // A place that already reported fits everywhere, and everything fits it
     // (`rule:types/one-mistake-reports-once`).
     if interner.is_error(from) || interner.is_error(to) {

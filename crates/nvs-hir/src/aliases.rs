@@ -824,11 +824,11 @@ struct ResolveCtx<'a> {
 /// The most parts an alias's expansion may have. Each use of an alias copies
 /// its expansion, so a line that uses the one before it twice doubles the type,
 /// and forty such lines would be a type of a million million parts.
-const MAX_PARTS: usize = 10_000;
+pub const MAX_PARTS: usize = 10_000;
 
 /// The most levels an alias's expansion may have, where an alias inside another
 /// one is a level. The passes after this one call themselves once per level.
-const MAX_LEVELS: usize = 128;
+pub const MAX_LEVELS: usize = 128;
 
 /// The size of a type: its nodes, and how deep they nest.
 #[derive(Clone, Copy, Default)]

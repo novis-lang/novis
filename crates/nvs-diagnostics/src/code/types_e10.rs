@@ -439,4 +439,14 @@ codes! {
          which always takes the same time for a `secret`: \
          `Core\\Arr::any($keys, fn(secret string $key) => $key == $given)`.",
     );
+
+    /// An expression whose own type has too many parts or levels
+    /// (`rule:types/var-inference`). Each part is written out once per use,
+    /// so a few lines that use the one before twice make a type of millions.
+    pub const E_INFERRED_TYPE_TOO_LARGE: Code = Code::new("E1037").card(
+        "The type of a value may have at most 10,000 parts and 128 levels. The type of an \
+         anonymous object contains the type of each of its fields. So a few lines that each use \
+         the object before them twice make a very large type. Use a class for a part of the \
+         value.",
+    );
 }

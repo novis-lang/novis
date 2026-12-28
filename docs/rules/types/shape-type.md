@@ -16,7 +16,9 @@ satisfying the shape's declared type by ordinary assignability. No new compariso
   is shared, not copied, and an anonymous object's slot carries a tag and no declared type. A write
   through a wider view would store a value the narrower view then reads at the wrong type, and an
   object of the wrong class read as a `Dog` is a memory-safety hole. The check is in the checker
-  alone, so nothing is spent at run time, per object or per write.
+  alone, so nothing is spent at run time, per object or per write. One comparison keeps the answer of
+  each pair of nested types until it ends, because both directions at every level would double its
+  work per level.
 - **A test at run time gives a view that may be wider.** `$m is {n: string|int}` is `true` for an
   `{n: string}`, because an anonymous object carries no field types to compare. A passed `is` or `as`,
   and a shape a value by name is checked against, therefore flags the object, and each later write to

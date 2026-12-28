@@ -627,6 +627,12 @@ pub fn shared_list<T>(items: Vec<T>) -> Arc<[T]> {
 pub struct TypeInterner {
     base: Option<Base>,
     types: Vec<Ty>,
+    /// The size of each type in [`Self::types`], at the same index, for
+    /// [`Self::is_too_large`]. Eight bytes per type, while a check runs.
+    extents: Vec<Extent>,
+    /// What [`crate::expr::assign`] already found out in the comparison that
+    /// runs now. It is empty between comparisons.
+    pub(crate) compared: Compared,
     /// Every type interned here but a union, by value.
     index: FxHashMap<Ty, TypeId>,
     /// Every union interned here, by its sorted members. A union is kept apart
@@ -651,6 +657,31 @@ pub struct TypeInterner {
     /// room, so a new union costs one allocation, its shared list. A few dozen
     /// ids per interner.
     gather: Vec<TypeId>,
+}
+
+/// The size of a type, written out in full.
+#[derive(Clone, Copy, Debug)]
+struct Extent {
+    /// Its nodes, where a type that is used twice counts twice.
+    parts: u32,
+    /// How deep they nest.
+    levels: u32,
+}
+
+/// The answers of one running comparison of two types, by the pair compared.
+///
+/// The field types of two shapes are compared in both directions, at every
+/// level. So without these answers a comparison would double its work per
+/// level. The answers depend on the classes of the program, so they are kept
+/// for one comparison and never longer. Memory: one entry per pair of nested
+/// types, while the comparison runs.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Compared {
+    /// Whether a comparison runs now.
+    pub(crate) running: bool,
+    /// Whether the first type fits the second, and whether an `int` was
+    /// allowed to fill a `float` there.
+    pub(crate) answers: FxHashMap<(TypeId, TypeId, bool), bool>,
 }
 
 /// The key of a `Core` row's named type in [`TypeInterner`]'s name table: the
@@ -756,6 +787,7 @@ impl TypeInterner {
         };
         let mut flat = shared.flattened();
         flat.types.extend(self.types.iter().cloned());
+        flat.extents.extend(self.extents.iter().copied());
         flat.index
             .extend(self.index.iter().map(|(ty, id)| (ty.clone(), *id)));
         flat.unions.extend(
@@ -854,6 +886,8 @@ impl TypeInterner {
             u32::try_from(self.base_len() + self.types.len())
                 .expect("far fewer than u32::MAX types are ever interned in one compilation"),
         );
+        let extent = self.extent_of(&ty);
+        self.extents.push(extent);
         self.types.push(ty.clone());
         match ty {
             Ty::Union(members) => {
@@ -864,6 +898,59 @@ impl TypeInterner {
             }
         }
         id
+    }
+
+    /// The size of `ty`, whose parts are all interned already.
+    fn extent_of(&self, ty: &Ty) -> Extent {
+        let mut whole = Extent {
+            parts: 1,
+            levels: 0,
+        };
+        let mut add = |part: TypeId| {
+            let part = self.extent(part);
+            whole.parts = whole.parts.saturating_add(part.parts);
+            whole.levels = whole.levels.max(part.levels);
+        };
+        match ty {
+            Ty::Array(elem, key) => {
+                add(*elem);
+                key.iter().copied().for_each(add);
+            }
+            Ty::ClassRef(inner) | Ty::PropertyKey(inner) | Ty::PropertyPath(inner) => add(*inner),
+            Ty::StringHoles { key, .. } => add(*key),
+            Ty::CallableSig { params, ret } => {
+                params.iter().copied().for_each(&mut add);
+                add(*ret);
+            }
+            Ty::Class(_, parts) | Ty::Union(parts) | Ty::Intersection(parts) => {
+                parts.iter().copied().for_each(add);
+            }
+            Ty::Shape(fields) => fields.iter().for_each(|field| add(field.ty)),
+            Ty::CoreShape(shape) => shape.fields.iter().for_each(|field| add(field.ty)),
+            _ => {}
+        }
+        whole.levels = whole.levels.saturating_add(1);
+        whole
+    }
+
+    /// The size of the type `id`, here or in a base.
+    fn extent(&self, id: TypeId) -> Extent {
+        let at = id.0 as usize;
+        match self.base.as_deref() {
+            Some(base) if at < base.total_len() => base.extent(id),
+            Some(base) => self.extents[at - base.total_len()],
+            None => self.extents[at],
+        }
+    }
+
+    /// Whether `id` is past the bound a written alias has
+    /// (`rule:types/type-alias`). A type names each of its parts by id, so a
+    /// few lines can make one of millions of parts, and [`Self::describe`] and
+    /// each pass that reads a type visit every part.
+    pub(crate) fn is_too_large(&self, id: TypeId) -> bool {
+        let Extent { parts, levels } = self.extent(id);
+        parts as usize > nvs_hir::aliases::MAX_PARTS
+            || levels as usize > nvs_hir::aliases::MAX_LEVELS
     }
 
     /// The `Ty` a `TypeId` names.

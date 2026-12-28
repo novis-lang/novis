@@ -41,6 +41,12 @@ written type gets, with one addition, because the type it misses is not on the l
 then `$prices[] = 12.5;` names `array<int|float> $prices = [10, 20];`, the element type widened at
 the depth the write went through.
 
+The type of a value has the bound of a written alias (`rule:types/type-alias`): at most 10,000 parts
+and 128 levels, and a larger one is `E1037` at the value. It holds for each expression, with or without
+`var`. An anonymous object's type contains the type of each field, so forty lines that each use the
+object before them twice would be a type of a million million parts, and an error that names it would
+never finish. It spends eight bytes per type while a check runs.
+
 `var` is not a solver. It reads only the filling expression, never how the binding is used later, and
 it finishes in one pass with no backtracking, so there is no second, inferred type system to keep in
 agreement with the declared one. Nothing after the checker sees it: every binding lowering and codegen

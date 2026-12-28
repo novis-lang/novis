@@ -2,6 +2,13 @@
   "entries": [
     {
       "kind": "fixed",
+      "features": [
+        "lang:types/callable-classes-object-shapes"
+      ],
+      "text": "A value whose type has more than 10,000 parts or 128 levels is now the error `E1037`. Before, a few lines that each used the anonymous object before them twice could keep the compiler busy without end. Comparing two deeply nested object types is also fast now."
+    },
+    {
+      "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [

@@ -131,6 +131,12 @@ written type gets, with one addition, because the type it misses is not on the l
 then `$prices[] = 12.5;` names `array<int|float> $prices = [10, 20];`, the element type widened at
 the depth the write went through.
 
+The type of a value has the bound of a written alias ([`types/type-alias`](types.md#types-type-alias)): at most 10,000 parts
+and 128 levels, and a larger one is `E1037` at the value. It holds for each expression, with or without
+`var`. An anonymous object's type contains the type of each field, so forty lines that each use the
+object before them twice would be a type of a million million parts, and an error that names it would
+never finish. It spends eight bytes per type while a check runs.
+
 `var` is not a solver. It reads only the filling expression, never how the binding is used later, and
 it finishes in one pass with no backtracking, so there is no second, inferred type system to keep in
 agreement with the declared one. Nothing after the checker sees it: every binding lowering and codegen
@@ -3133,7 +3139,9 @@ satisfying the shape's declared type by ordinary assignability. No new compariso
   is shared, not copied, and an anonymous object's slot carries a tag and no declared type. A write
   through a wider view would store a value the narrower view then reads at the wrong type, and an
   object of the wrong class read as a `Dog` is a memory-safety hole. The check is in the checker
-  alone, so nothing is spent at run time, per object or per write.
+  alone, so nothing is spent at run time, per object or per write. One comparison keeps the answer of
+  each pair of nested types until it ends, because both directions at every level would double its
+  work per level.
 - **A test at run time gives a view that may be wider.** `$m is {n: string|int}` is `true` for an
   `{n: string}`, because an anonymous object carries no field types to compare. A passed `is` or `as`,
   and a shape a value by name is checked against, therefore flags the object, and each later write to

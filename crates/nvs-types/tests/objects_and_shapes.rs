@@ -366,3 +366,57 @@ fn reading_a_field_through_plain_object_is_erased_with_no_diagnostic() {
     let diags = check_in_method("object $o = {x: 1};\nmixed $n = $o->x;");
     assert!(!diags.has_errors(), "{diags:?}");
 }
+
+#[test]
+fn a_value_whose_type_doubles_per_line_is_refused_at_the_bound() {
+    let doubled = |lines: usize, last: &str| {
+        let mut body = "var $a0 = {x: 1, y: 2};\n".to_owned();
+        for i in 1..=lines {
+            body.push_str(&format!("var $a{i} = {{x: $a{0}, y: $a{0}}};\n", i - 1));
+        }
+        check_in_method(&format!("{body}{last}"))
+    };
+    let small = doubled(8, "mixed $m = $a8;");
+    assert!(!small.has_errors(), "{small:?}");
+
+    let large = doubled(12, "int $z = $a12;");
+    let codes: Vec<_> = large.iter().map(|d| d.code).collect();
+    assert_eq!(codes, [Some(code::E_INFERRED_TYPE_TOO_LARGE)], "{large:?}");
+
+    // 2^40 parts, and a mismatch would write each of them. An object around a refused value
+    // starts small again, so the error comes once per dozen lines.
+    let huge = doubled(40, "int $z = $a40;");
+    let first = huge.iter().next().and_then(|d| d.code);
+    assert_eq!(first, Some(code::E_INFERRED_TYPE_TOO_LARGE), "{huge:?}");
+    assert!(huge.iter().count() < 6, "{huge:?}");
+}
+
+#[test]
+fn a_value_nested_past_the_bound_is_refused() {
+    let mut body = "var $a0 = [1];\n".to_owned();
+    for i in 1..=200 {
+        body.push_str(&format!("var $a{i} = [$a{}];\n", i - 1));
+    }
+    let diags = check_in_method(&body);
+    let codes: Vec<_> = diags.iter().map(|d| d.code).collect();
+    assert_eq!(codes, [Some(code::E_INFERRED_TYPE_TOO_LARGE)], "{diags:?}");
+}
+
+#[test]
+fn nested_shapes_are_compared_once_per_level() {
+    // Each field is compared in both directions, so 30 levels were 2^30 comparisons.
+    // `A|B` and `A` fit each other, and they are two types.
+    let nested = |leaf: &str| format!("{}{leaf}{}", "{x: ?".repeat(30), "}".repeat(30));
+    let returns = |from: &str, to: &str| {
+        check_src(&format!(
+            "<?nvs\nclass A {{ }}\nclass B extends A {{ }}\nclass T {{\n  \
+             function m(({}) $a): ({}) {{ return $a; }}\n}}\n",
+            nested(from),
+            nested(to)
+        ))
+    };
+    let fits = returns("A|B", "A");
+    assert!(!fits.has_errors(), "{fits:?}");
+    let narrower = returns("A", "B");
+    assert!(narrower.has_errors());
+}

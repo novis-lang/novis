@@ -335,9 +335,32 @@ pub(crate) fn infer(
     if let Some(expected) = expected {
         crate::redaction::note_secret_text(expr, expected, env);
     }
-    let ty = infer_kind(expr, expected, live, scope, ctx, env);
+    let mut ty = infer_kind(expr, expected, live, scope, ctx, env);
+    if env.interner.is_too_large(ty) {
+        report_type_too_large(expr, env);
+        ty = env.interner.error();
+    }
     crate::provenance::note(expr, ty, scope, env);
     ty
+}
+
+/// Reports that the type of `expr` is past the bound of
+/// [`crate::ty::TypeInterner::is_too_large`]. The caller then gives the
+/// expression the error type, so a use of it is not reported too.
+#[cold]
+fn report_type_too_large(expr: &Expr, env: &mut Env<'_>) {
+    env.diags.report(
+        Diagnostic::error(
+            code::E_INFERRED_TYPE_TOO_LARGE,
+            format!(
+                "the type of this value has more than {} parts or {} levels",
+                nvs_hir::aliases::MAX_PARTS,
+                nvs_hir::aliases::MAX_LEVELS
+            ),
+        )
+        .with_primary(expr.span, "this type is too large")
+        .with_help("use a class for a part of the value"),
+    );
 }
 
 #[expect(
