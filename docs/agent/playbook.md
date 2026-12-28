@@ -26,6 +26,11 @@ works goes in that crate's own module doc comment. The *shape* of something you 
 session the bullets it ranks highest for the live goal, and names how many more there are.
 
 ## Tooling
+- **A `looper verify` that prints `joined verify job` may have joined a dead one.** In
+  `security-claims-audited`'s stage 10, the job of a session that a full drive had killed was still the current
+  one, so the call failed after three takeovers and tested nothing. Read `supervisor.log` under
+  `.looper/verify/<job>/`, then start `looper verify` again: the dead job is recorded as ended by then. See
+  `tools/looper/src/verify/shared.ts`.
 - **A gate that ends with no `verify-test.log` may have met a full drive.** In `security-claims-audited`'s
   stage 10, `looper verify` failed with `ENOSPC` alone, because other projects build on `E:` too. Read the
   free space first. `bun nv disk --clean` keeps the newest two caches and the last two hours, so

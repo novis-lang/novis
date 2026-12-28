@@ -442,9 +442,9 @@ It costs a cold build of each leg, and a security update of a base image needs a
 
 ### 10. the goal is verified once, and every failure is fixed
 
-- [ ] Read § *The record for the full gate* in this file. It names the tests that may be red and why.
+- [x] Read § *The record for the full gate* in this file. It names the tests that may be red and why.
 - [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
-- [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
+- [x] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
 ## The record for the full gate
@@ -2625,39 +2625,67 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, is in its second half. No decision is open. **The full gate is not green yet, because the drive `E:` was full.** The register has no `unexamined` row.
+Stages 1 to 9 are done, and stage 10, the gate stage, is in its second half. No decision is open. **The full gate ran whole for the first time and is red at its step `test`.** Each red test is read,
+and `### Next` has the fix of each one. The last session changed no code, so nothing is half done.
 
-**What the last session did for the gate:**
+**What the last session ran, on 686046e656:**
 
-- **The perf proofs are measured** (20c2ef9255), and `bun nv proofs --gate --goal security-claims-audited --limit 0` names nothing. The bench of `lang:iteration/core-collections-are-iterable` declares 6 allocations and not 7, because the walk of a heap makes its list at its full size (0d40a266f6).
-- **The goal-end checks were red and their causes are fixed** (bdb616f108): five doc links, the row of `FIXED` (`crates/nvs-config/src/trust.rs`) in `data/shared-state.json` and in the register, and three snippets of the website.
-- **The first run of `looper verify` was red at `nv`**, and the cause is fixed (ee7372411e). The attack `flattenDeep/02` prints `step 3` now. A case written by hand is in `tests/conformance/lang/` and no longer in the generated folder `soundness/`.
-- **Green outside the gate, on the debug build:** clippy over the whole tree, the conformance corpus (4,688 passed, 54 skipped, most of them for a missing LDAP server), `bun nv reference`, `bun nv soundness --check` and the 440 headless tests of the extension.
-- **Not run: the Rust tests of the whole tree.** The second run of `looper verify` met the full drive, and it wrote no `verify-test.log`.
-- **The drive:** the sweep made this project's `target/` about 22 GB smaller, and `E:` had 5.5 GB free after it. The build folder of `hawidere` had about 90 GB, and `axle-breaker-trials` 55 GB. Their loops were building. Which of them took the space was not shown.
+- **Green:** `bun nv ci --check`, `bun nv close --goal security-claims-audited`, `bun nv verify --doc` and `bun nv security-claims --check --complete` (1,878 rows, 0 unexamined).
+- **Red:** `looper verify`, after 40 minutes. The steps up to `build` are green. The step `test` names eight red binaries with 27 red tests, and nine complaints of the impact lists. Its log is
+  `.agent-tmp/verify-test.log`. A later `verify` overwrites it.
+- **Not reached:** the steps after `test`, such as the cases, `soundness`, `clippy` and `extension`.
+- The first call of `looper verify` was no verdict: it joined the job of the session before, which the full drive had killed. That job is recorded as ended now. The drive `E:` had 316 GB free after it.
 
-**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it was 60 commits ahead of `origin/main` at the start of the last session. Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
+**The red nightly 52278288750 (on `fe0556b4b9`) is fixed as far as this machine can show.** No newer nightly has run, because `main` is not pushed: it is about 80 commits ahead of `origin/main`.
+Its logs are in `.agent-tmp/ci/<job id>.log`. Delete that folder once the item about the nightly is done.
 
-- **Miri and ASAN.** 73 changed tests of `nvs-runtime`, `nvs-stdlib`, `nvs-hir` and `nvs-syntax` ran natively and are green.
-  - **No Miri run confirms any of it.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
-  - The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there. `miri (hir)` and `miri (syntax)` hit their limit of 45 minutes, because of three new tests with deep input. These are ignored under Miri now.
-- **The host and the library.** Eight tests with old expectations are green by name, and so are the three changed conformance cases. The soak on Windows, `the_release_allocator_serves_the_corpus_while_cores_rest`, did not run. The case about a `finally` that a release runs is two cases now. That the runner of CI is slow enough to fail the old one is a guess. The macOS count of `json-api`, 152, was not run.
-- Not run since the older fixes: the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build`, the job `browser`, the example of `docs/reference/core/Crypto.md`, and `the_identity_printer_reproduces_every_corpus_file`. Three attacks under `tests/hostile/` were formatted, so their texts may need a new stamp. So may the pages whose `.out` file of a bench changed (`docs/examples/lang/testing/bench-and-nvs-test-bench/`).
-
-- These may be red: `crates/nvs-cli/tests/agent.rs`, and any test that quotes a card. The cards of `Core\FileTransfer\Connection::metadata` and `Core\Test\Response::jsonAs` changed, and so did three chapters of `docs/reference/tools/`.
-- **A second `Core\Test::answerHttp` or `answerSocket` with the same full URL replaces the first one now** (`selected`, `crates/nvs-runtime/src/ctx/answers.rs`). Before, the first reply stayed, against the comment of the function. The new test `a_later_row_for_one_exact_url_replaces_the_earlier_one` is green by name. It was not shown red, and no other test ran. A test that answers one URL twice and expects the first reply may be red. The changelog has an entry for it. `bun nv site --check changes` is green after the last edit of an entry. Give `bun nv prose` no `.json` file: a run with `changes.json` and `core.json` did not end within minutes and was stopped.
-- All tests of `crates/nvs-cli/tests/agent.rs` were green before the last cards changed, and did not run again. Not run: the other tests that compare the text of a card, and any changed example or attack. Only comments changed in those, and some gained a line, so an `.out` file with a line number may be red. Not compiled after its change: `extensions/spreadsheet/tests/format.rs`. The TypeScript tests of the editor extension did not run. `extensions/pdf/nvs/Document.nvs` has new doc comments, so a built copy of the PDF extension may be stale.
+- **No Miri run confirms the Miri fixes.** Miri cannot run these crates on Windows, and WSL has no Miri. The next nightly shows whether the undefined behaviour is gone, whether each smaller input ends
+  within 300 seconds, and whether its smaller bound is right (`callable.rs`, `floor.rs`, `helpers.rs`, `json.rs`, `uri.rs`).
+- The job `asan` stopped at the unit tests of `nvs-runtime`, so ASAN ran nothing of `nvs-stdlib`. The next nightly may show new reds there.
+- Not run on this machine: the macOS count of `json-api` (152), the macOS build with its own `OPEN_MAX`, clippy on Linux over `own_handle`, `registry_build` and the job `browser`.
 
 ### Next
 
-Stage 10, the gate stage. Change no chapter of `docs/reference/` before the gate, because that makes its perf proofs stale again.
+Stage 10, the gate stage. Fix the first nine items in one pass, run each changed test once by name, and then run the gate once more. All causes but the one of SQLite are read in the code or shown by a run.
 
-- [ ] **Run the full gate with enough disk.** Start at `docs/goals/security-claims-audited.md:443`. Look at the free space of `E:` first. Start below about 30 GB only if no other project builds. That number is a guess from one run, which began with 20.8 GB and ended at 0.
-  - If space is short, preview `bun nv disk --clean -n --keep-incremental 1 --grace-hours 0`, and run it without `-n` while nothing builds in this repository. Delete nothing in another project's folder.
-  - Run `bun tools/looper/main.ts verify` alone, in the background. The two runs of the last session are no verdict on the Rust tests: the first stopped at `nv`, the second had no disk.
-  - `verify` stops at its first red step, and `test` names every red binary at once. Fix them all in one pass, and then run it once more.
-- [ ] **Repeat the goal-end checks.** Start at `tools/nv/cmd/ci.ts:353`. `bun nv ci --check`, `bun nv close --goal security-claims-audited` and `bun nv verify --doc` were red. Each red part is fixed and green alone, and the three commands did not run again.
-- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. The newest one is 52278288750 on `fe0556b4b9`. Compare the red jobs of the next one with `### State`.
+- [ ] **An FTPS server's refusal is hidden by the `close_notify` error.** Start at `crates/nvs-stdlib/src/file_transfer/ftp.rs:1376`. It is a real fault of the product, from the stage 8 fix, and it is red
+  on each run. `a_data_connection_that_does_not_resume_is_refused` wants the server's `425`.
+  - Where the data connection ends with `UnexpectedEof`, `ConnectionReset` or `ConnectionAborted`, read the next reply of the control connection within the same deadline. A code of 400 or more is the error
+    then (`refused("transfer", ...)`, as in `finished`). A `226` changes nothing, because only `close_notify` says that the data is whole.
+  - Do it in `FtpDownload::next` before `control.end(self.id, false)`, and in `Session::listed` (`:738`). Leave `self.data` set, because a later `next` would report a clean end without it.
+  - `a_transfer_cut_without_close_notify_is_an_error` must stay green.
+- [ ] **The reload test misses a round that compiles nothing.** Start at `crates/nvs-cli/tests/incremental_reload.rs:822`. In the log a compile stopped as `outdated`, and the next round took its finished
+  code over with `compiled` 0 and a new `program`. `first_compile_after` skips that record and waits 60 seconds. The likely cause is a second event of one save. `write_file` renames already, so a half-written file is not it.
+  - In `watched_edit_stats`, save another value when a record has a new `program` and `compiled` 0. Measure only a round that compiled. The exact count stays asserted.
+- [ ] **The SQLite test shares a wait of 5 seconds.** Start at `crates/nvs-stdlib/src/db/transaction.rs:1641`. It was red in the gate, beside the others and alone, and green in three runs on a quieter machine
+  (under 2.1 seconds each). That the load caused it is a guess. Give `Inserts` a `pragma busy_timeout = 60000` as its first statement. A writer that never gets a thread still fails then.
+- [ ] **The queue's limit test meets the new bound of a path.** Start at `crates/nvs-stdlib/src/queue.rs:10816`. The call `a script` ends with "cannot use a path with". Allow that text for that call alone.
+- [ ] **A card names a PHP function.** Start at `crates/nvs-stdlib/src/markdown.rs:442`. The text of `link` in `toHtmlEach` has `link` in backticks, which is a PHP function too. Write it with no such word in backticks.
+  Then render `core.json` (`bun nv render`) and look at `bun nv site --check stale`.
+- [ ] **Six error paths have no declaration** (`crates/nvs-stdlib/tests/conformance_coverage.rs:229`). The comment stands within the 8 lines above the `Fault::`, with the phrase on one line:
+  - "unreachable from source": `test.rs:6958` (the checker refuses it, `E0828`), `test.rs:7424` and `xml.rs:2683`, whose comment has the phrase split over two lines.
+  - "no case can reach this" and the name of its test: `regex.rs:1948` (`a_replacement_and_a_quoted_text_stop_at_the_memory_limit`) and `test.rs:3304`
+    (`the_members_that_replace_the_outside_world_throw_in_a_served_request`).
+  - `ast.rs:622`, the refused stack, has no test that was found. See how `json/each.rs:666` and `markdown/from_html.rs:170` declare theirs.
+- [ ] **Two PDF test files send no `maxPixels`** (18 red tests). Add `("maxPixels", Value::Null)` after `bound` at `crates/nvs-ext/tests/pdf_read.rs:115` and `crates/nvs-ext/tests/pdf_standards.rs:121`,
+  as `pdf.rs:90` has it.
+- [ ] **Three frozen texts are old.** Start at `crates/nvs-types/tests/qualifiers_hold.rs:781`.
+  - `crates/nvs-types/tests/qualifiers_hold.rs:781`: the keys of that `map` are tainted by `rule:security/taint-propagation`, so `$plain` is an `array<tainted string, string>`. If `groupCounts` refuses that, use `Core\Arr::values`.
+  - `tests/lsp/hover/a-core-members-options-and-errors-are-in-its-card.lspt`: the card of `Core\Json::encode` names `toJson` now. Its new text is in the log at line 15925.
+  - `docs/reference/tools/50-agents.md:422`: `nvs agent find autoload` prints one more line, `editor#the-settings-it-contributes  section: The settings it contributes`. Where it stands in the order was not looked at.
+    A changed chapter may make its perf proofs stale, so run `bun nv proofs --gate --goal security-claims-audited --limit 0` after it.
+- [ ] **The impact lists.** Start at `tools/nv/keys/escape.ts:1`. `tools/data/impact-wide.txt` is empty and stays so.
+  - Use `nvs_repo::spawn(program, &[])` for `Command::new` in the tests of `crates/nvs-runtime/src/abi.rs:2180`, `descriptors.rs:146` and `:170` (Unix alone), `crates/nvs-cli/src/elevate.rs:650`, `:667` and `:727`,
+    and `service.rs:4588`. A `use` of `Command` may be left over.
+  - `crates/nvs-ext/tests/load.rs:139` and `:213` call `nvs_repo::root`. They read `crates` and `Cargo.lock` alone, so use `nvs_repo::path` for each.
+  - `crates/nvs-config/tests/capability.rs:1800` reads the working directory. Move that walk into a small function of `crates/nvs-repo/src/lib.rs`, which gives a path from the working directory.
+  - Add a line to `tools/data/impact-data-literals.txt` for each of these, with its reason. The session read their lines and not each whole test, so look at each before you call it data: `nvs-stdlib/src/io.rs` `"../{outside}/../base/a.txt"`, `path.rs` `"../x/./y"` and `"../a"`,
+    `file_transfer/ftp/tests.rs` `"../a"`, `nvs-runtime/src/capability.rs` `"../secret.txt"` and `"../granted/../SECRET.txt"`, `nvs-ext/src/wasi/files.rs` `"../"`, `nvs-config/src/capability.rs` `".."`,
+    `nvs-cli/src/package/fetch.rs` `"../out.nvs"`, `"src/../../out.nvs"` and `"..\\out.nvs"`, `nvs-cli/tests/warm_start.rs` `"../app.nvs"`, and `nvs-config/tests/capability.rs` `"../../x"`, `"a/../../x"`, `"../x"` and `".."`.
+  - Delete the line of `crates/nvs-stdlib/src/path.rs` with `".."`.
+- [ ] **Run the full gate again.** Start at `docs/goals/security-claims-audited.md:443`. Run `bun tools/looper/main.ts verify` in the background. If its first line says `joined verify job` and nobody else runs one, read that job's
+  `supervisor.log` under `.looper/verify/`. Repeat `ci --check`, `close` and `verify --doc` too, because these fixes change code and texts after their green run.
+- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`, so no run on a newer commit exists before a green gate. Compare its red jobs with `### State`.
 
 ### Backlog
 From the comparison of the pages with their questions: six questions have no answer that a reader found. Two are on `E0810`, one is on `E0658`, and the others are on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
