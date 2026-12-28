@@ -1749,3 +1749,40 @@ fn a_variable_after_is_parses_as_a_value_operand_and_a_parenthesis_as_a_type() {
     let ty = tested_type(parse_ok("$x is (Countable&Traversable)|int"));
     assert!(matches!(ty.kind, TypeKind::Union(_)), "{ty:?}");
 }
+
+/// A list past `SCANNED_PARAMS` names each second parameter of one name as a short
+/// list does, and points at the first one of that name.
+#[test]
+fn a_repeated_parameter_is_found_in_a_list_of_any_length() {
+    for (len, first, again) in [
+        (3, 0, 2),
+        (16, 2, 15),
+        (17, 3, 16),
+        (60, 2, 40),
+        (60, 30, 59),
+    ] {
+        let params: Vec<String> = (0..len)
+            .map(|at| format!("int $p{},", if at == again { first } else { at }))
+            .collect();
+        let src = format!("$f = fn({}): int => 1;", params.concat());
+        let (_, diags) = parse_stmt_with_diags(&src);
+        let found: Vec<_> = diags
+            .iter()
+            .filter(|d| d.code == Some(code::E_BAD_PARAM_LIST))
+            .collect();
+        let [found] = found.as_slice() else {
+            panic!("{len}: {diags:?}");
+        };
+        let written: Vec<usize> = src
+            .match_indices(&format!("$p{first},"))
+            .map(|(at, _)| at)
+            .collect();
+        let named: Vec<usize> = found.labels.iter().map(|l| l.span.start as usize).collect();
+        assert_eq!(named.len(), 2, "{found:?}");
+        assert_eq!(
+            named[0] - named[1],
+            written[1] - written[0],
+            "{len}: {found:?}"
+        );
+    }
+}

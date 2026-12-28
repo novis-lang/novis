@@ -28,7 +28,14 @@
 //! they reach across these modules and no further, which is the reach they had
 //! when `parser` was a single file.
 
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
+
 use super::*;
+
+/// The parameters of one list that a new name is compared with one by one. A
+/// longer list looks each name up in a table.
+const SCANNED_PARAMS: usize = 16;
 
 impl<'src, 'd> Parser<'src, 'd> {
     /// Parses one expression: assignment, the ternary, and every binary and
@@ -2060,23 +2067,49 @@ impl<'src, 'd> Parser<'src, 'd> {
     /// one name, and a `...` on any parameter but the last, is
     /// `E_BAD_PARAM_LIST`, for a method and an anonymous function alike. The
     /// parameter is kept, so the list still has its arity.
+    ///
+    /// The names of a list past [`SCANNED_PARAMS`] are in a table, so its cost
+    /// is linear in its length. **Memory:** one table entry per parameter of
+    /// such a list, until the list ends.
     fn parse_param_list(&mut self, ty_required: bool) -> Vec<Param> {
         self.expect(TokenKind::LParen, "`(`");
+        let file = self.file;
         let base = self.open_params.len();
+        let mut names: HashMap<&str, Span> = HashMap::new();
         while !self.at(TokenKind::RParen) && !self.at(TokenKind::Eof) {
             let param = self.parse_param(ty_required);
-            let name = self.file.span_text(param.name).unwrap_or_default();
-            if let Some(first) = self.open_params[base..]
-                .iter()
-                .find(|p| !name.is_empty() && self.file.span_text(p.name) == Some(name))
-            {
+            let name = file.span_text(param.name).unwrap_or_default();
+            let before = &self.open_params[base..];
+            let first = if name.is_empty() {
+                None
+            } else if before.len() < SCANNED_PARAMS {
+                before
+                    .iter()
+                    .map(|p| p.name)
+                    .find(|at| file.span_text(*at) == Some(name))
+            } else {
+                if names.is_empty() {
+                    for p in before {
+                        let text = file.span_text(p.name).unwrap_or_default();
+                        names.entry(text).or_insert(p.name);
+                    }
+                }
+                match names.entry(name) {
+                    Entry::Occupied(first) => Some(*first.get()),
+                    Entry::Vacant(new) => {
+                        new.insert(param.name);
+                        None
+                    }
+                }
+            };
+            if let Some(first) = first {
                 self.diags.report(
                     Diagnostic::error(
                         code::E_BAD_PARAM_LIST,
                         format!("two parameters are named `{name}`"),
                     )
                     .with_primary(param.name, "rename this parameter")
-                    .with_secondary(first.name, "the first one is here"),
+                    .with_secondary(first, "the first one is here"),
                 );
             }
             self.open_params.push(param);
