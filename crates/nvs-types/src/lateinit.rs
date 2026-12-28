@@ -105,14 +105,14 @@ pub(crate) fn check_class_lateinit_reads(decl: &ClassDecl, qname: &QName, env: &
 fn lateinit_in_reach(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
     let mut tracked = FxHashSet::default();
     let mut declared: FxHashSet<&str> = FxHashSet::default();
-    let mut current = Some(qname.clone());
-    let mut seen: FxHashSet<QName> = FxHashSet::default();
-    while let Some(class) = current.take() {
-        if seen.contains(&class) {
+    let mut current = Some(qname);
+    let mut seen = nvs_hir::Seen::default();
+    while let Some(class) = current {
+        if !seen.insert(class) {
             break;
         }
-        if let Some(sig) = env.signatures.get(&class) {
-            let own = class == *qname;
+        if let Some(sig) = env.signatures.get(class) {
+            let own = class == qname;
             for name in &sig.lateinit_properties {
                 let private =
                     sig.property_visibility.get(name.as_str()) == Some(&Visibility::Private);
@@ -122,11 +122,7 @@ fn lateinit_in_reach(qname: &QName, env: &Env<'_>) -> FxHashSet<String> {
             }
             declared.extend(sig.properties.keys().map(|name| &**name));
         }
-        current = env
-            .graph
-            .get(&class)
-            .and_then(|links| links.extends.first().cloned());
-        seen.insert(class);
+        current = env.graph.get(class).and_then(|links| links.extends.first());
     }
     tracked
 }

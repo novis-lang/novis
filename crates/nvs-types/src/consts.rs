@@ -49,7 +49,7 @@ use nvs_syntax::ast::{
     ClassDecl, ClassMemberKind, ConstMember, Expr, ExprKind, NamespaceDecl, Stmt, StmtKind, Type,
     TypeAtom, TypeKind, UnaryOp,
 };
-use rustc_hash::{FxHashMap, FxHashSet};
+use rustc_hash::FxHashMap;
 
 use crate::{Ctx, Env, span_text};
 
@@ -217,7 +217,7 @@ impl ConstTable {
         // Each class is read once, however many paths of a diamond reach it.
         // So the walk also ends where `extends` has a cycle, which is
         // `nvs_hir::hierarchy`'s diagnostic.
-        let mut seen = FxHashSet::default();
+        let mut seen = nvs_hir::Seen::default();
         seen.insert(qname);
         let mut frontier = vec![qname];
         while !frontier.is_empty() {
@@ -230,7 +230,7 @@ impl ConstTable {
                 }
                 if let Some(links) = graph.get(class) {
                     let parents = links.extends.iter().chain(links.implements.iter());
-                    next.extend(parents.filter(|parent| seen.insert(*parent)));
+                    next.extend(parents.filter(|parent| seen.insert(parent)));
                 }
             }
             frontier = next;

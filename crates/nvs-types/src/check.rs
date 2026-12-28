@@ -1441,20 +1441,18 @@ fn record_property_defaults(qname: &QName, env: &mut Env<'_>) {
 /// valid for every subclass — rather than a second lookup rule.
 fn record_lateinit_properties(qname: &QName, env: &mut Env<'_>) {
     let mut names: Vec<String> = Vec::new();
-    let mut pending = vec![qname.clone()];
-    let mut seen: FxHashSet<QName> = FxHashSet::default();
+    let mut pending = vec![qname];
+    let mut seen = nvs_hir::Seen::default();
     while let Some(current) = pending.pop() {
-        if seen.contains(&current) {
+        if !seen.insert(current) {
             continue;
         }
-        if let Some(sig) = env.signatures.get(&current) {
+        if let Some(sig) = env.signatures.get(current) {
             names.extend(sig.lateinit_properties.iter().cloned());
         }
-        if let Some(links) = env.graph.get(&current) {
-            pending.extend(links.extends.iter().cloned());
-            pending.extend(links.implements.iter().cloned());
+        if let Some(links) = env.graph.get(current) {
+            pending.extend(links.extends.iter().chain(&links.implements));
         }
-        seen.insert(current);
     }
     if names.is_empty() {
         return;
