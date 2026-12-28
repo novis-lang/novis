@@ -1999,15 +1999,17 @@ fn key_of(spki: &[u8], kind: KeyKind) -> Result<(PublicKey, &'static str), Fault
 /// Whether a token's `typ` is the one a call asked for — RFC 7519 § 5.1's
 /// comparison, which is case-insensitive with any `application/` prefix
 /// dropped, so `at+jwt`, `AT+JWT` and `application/at+jwt` are one value.
+/// Nothing is copied, because a program may ask for a `typ` of any length.
 fn same_typ(got: &str, want: &str) -> bool {
-    let bare = |value: &str| {
-        let lower = value.to_ascii_lowercase();
-        lower
-            .strip_prefix("application/")
-            .unwrap_or(&lower)
-            .to_owned()
-    };
-    bare(got) == bare(want)
+    fn bare(value: &str) -> &[u8] {
+        const PREFIX: &[u8] = b"application/";
+        let value = value.as_bytes();
+        match value.split_at_checked(PREFIX.len()) {
+            Some((first, rest)) if first.eq_ignore_ascii_case(PREFIX) => rest,
+            _ => value,
+        }
+    }
+    bare(got).eq_ignore_ascii_case(bare(want))
 }
 
 /// Whether `aud` names this audience, and whether an `azp` is owed for it.
@@ -2179,7 +2181,8 @@ fn issued_claims(
         let got = header.get("typ").and_then(serde_json::Value::as_str);
         if !got.is_some_and(|got| same_typ(got, want)) {
             return Err(claim_refused(&format!(
-                "its header's `typ` is not `{want}`"
+                "its header's `typ` is not `{want}`",
+                want = nvs_runtime::quoted(want)
             )));
         }
     }
@@ -2957,6 +2960,27 @@ mod tests {
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
+    }
+
+    /// A `typ` is compared in any case and without one `application/` prefix.
+    #[test]
+    fn a_typ_is_compared_in_any_case_and_without_its_prefix() {
+        for (got, want) in [
+            ("at+jwt", "AT+JWT"),
+            ("Application/at+jwt", "at+jwt"),
+            ("at+jwt", "application/AT+jwt"),
+            ("application/", ""),
+        ] {
+            assert!(super::same_typ(got, want), "{got} and {want}");
+        }
+        for (got, want) in [
+            ("JWT", "at+jwt"),
+            ("application/application/at+jwt", "at+jwt"),
+            ("application", ""),
+            ("ééééééé", "at+jwt"),
+        ] {
+            assert!(!super::same_typ(got, want), "{got} and {want}");
+        }
     }
 
     /// [`header_of`]'s bytes as text, under no memory limit.

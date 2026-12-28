@@ -1250,7 +1250,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_http_stream_headers(_ctx, args: [2]) {
         let receiver = crate::instance::receiver(args[0], &STREAM, "headers")?;
         let name = field_name(&args[1], STREAM_NAME, "headers")?;
-        Ok(listed_field(receiver, STREAM_HEADERS_AT, name))
+        listed_field(receiver, STREAM_HEADERS_AT, name, STREAM_NAME)
     }
 }
 

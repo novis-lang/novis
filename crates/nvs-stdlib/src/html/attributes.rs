@@ -404,12 +404,12 @@ fn attribute(
     any_url: bool,
 ) -> Result<(), Fault> {
     checked_name(name)?;
-    let lower = name.to_ascii_lowercase();
+    let is = |known: &str| name.eq_ignore_ascii_case(known);
     let (text, listed) = match value.tag() {
         None | Some(Tag::Null) => return Ok(()),
         Some(Tag::Bool) => {
             let set = value.as_bool() == Some(true);
-            if lower.starts_with("aria-") || WORDED.contains(&lower.as_str()) {
+            if starts_with(name, "aria-") || one_of(WORDED, name) {
                 (Cow::Borrowed(if set { "true" } else { "false" }), false)
             } else {
                 if set {
@@ -423,10 +423,10 @@ fn attribute(
             if entries.is_empty() {
                 return Ok(());
             }
-            if lower == "style" {
+            if is("style") {
                 (Cow::Owned(style_list(ctx, &entries, name)?), true)
             } else {
-                if lower == "class" {
+                if is("class") {
                     for entry in &entries {
                         nvs_runtime::poll_deadline(ctx, MEMBER)?;
                         let entry = scalar(entry, name)?.unwrap_or_default();
@@ -441,21 +441,20 @@ fn attribute(
             None => return Ok(()),
         },
     };
-    match lower.as_str() {
-        "class" if !listed => {
-            let mut tokens = text.split_ascii_whitespace().peekable();
-            if tokens.peek().is_none() {
-                return Ok(());
-            }
-            for token in tokens {
-                checked_class(token, "the `class` value", true)?;
-            }
+    if is("class") && !listed {
+        let mut tokens = text.split_ascii_whitespace().peekable();
+        if tokens.peek().is_none() {
+            return Ok(());
         }
-        "id" => checked_id(&text, name)?,
-        "style" if !listed && declarations(&text, "the `style` value")? == 0 => return Ok(()),
-        _ => {}
+        for token in tokens {
+            checked_class(token, "the `class` value", true)?;
+        }
+    } else if is("id") {
+        checked_id(&text, name)?;
+    } else if is("style") && !listed && declarations(&text, "the `style` value")? == 0 {
+        return Ok(());
     }
-    if !any_url && URL.contains(&lower.as_str()) && !url_kept(&text, &lower) {
+    if !any_url && one_of(URL, name) && !url_kept(&text, name) {
         return Ok(());
     }
     name_into(out, name)?;
@@ -470,6 +469,19 @@ fn attribute(
     });
     pushed?;
     push(out, "\"")
+}
+
+/// Whether `name` is one of `known`, in any case. Nothing is copied, because a
+/// name may be as long as the program makes it.
+fn one_of(known: &[&str], name: &str) -> bool {
+    known.iter().any(|known| name.eq_ignore_ascii_case(known))
+}
+
+/// Whether `name` starts with `start`, in any case. Nothing is copied.
+fn starts_with(name: &str, start: &str) -> bool {
+    name.as_bytes()
+        .get(..start.len())
+        .is_some_and(|first| first.eq_ignore_ascii_case(start.as_bytes()))
 }
 
 /// The entries of a list, joined with one space, each different text once.
@@ -499,14 +511,14 @@ fn spaced_once(ctx: &nvs_runtime::Ctx, entries: &[Value], name: &str) -> Result<
     Ok(out)
 }
 
-/// Whether the URL attribute `lower` keeps `text`: each URL in it names no
+/// Whether the URL attribute `name` keeps `text`: each URL in it names no
 /// scheme or one on [`super::SCHEMES`].
 ///
 /// A `ping` or `srcset` is cut at every space and comma and each piece is
 /// read. A width or density such as `2x` names no scheme, and a URL a comma
 /// cuts in two is read as two, which keeps nothing a browser would run.
-fn url_kept(text: &str, lower: &str) -> bool {
-    if URL_LISTS.contains(&lower) {
+fn url_kept(text: &str, name: &str) -> bool {
+    if one_of(URL_LISTS, name) {
         return text
             .split(|ch: char| ch.is_ascii_whitespace() || ch == ',')
             .all(scheme_allowed);
@@ -588,15 +600,14 @@ fn checked_name(name: &str) -> Result<(), Fault> {
             shown(ch)
         )));
     }
-    let lower = name.to_ascii_lowercase();
-    if lower.starts_with("on") {
+    if starts_with(name, "on") {
         return Err(logic(format!(
             "{MEMBER}: the attribute `{name}` is not allowed. Its value runs as JavaScript, and \
              escaping does not make it safe.",
             name = nvs_runtime::quoted(name)
         )));
     }
-    if lower == "srcdoc" {
+    if name.eq_ignore_ascii_case("srcdoc") {
         return Err(logic(format!(
             "{MEMBER}: the attribute `{name}` is not allowed. Its value is a whole HTML \
              document, and escaping does not make it safe.",
@@ -1383,6 +1394,33 @@ mod tests {
                         256 << 10
                     }
             }),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// A name is read in any case and copied only into the answer, whatever its
+    /// value is.
+    // covers: Core\Html::attributes
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes many megabytes")]
+    fn a_long_attribute_name_is_copied_only_into_the_answer() {
+        let name = "A".repeat(3 << 20);
+        let past = [
+            ("true", Value::bool(true)),
+            ("false", Value::bool(false)),
+            ("null", Value::null()),
+            ("a text", Value::text("x")),
+        ]
+        .map(|(kind, value)| {
+            let map = map_of(&name, value);
+            let args = [map.get(), Value::null()];
+            (
+                kind,
+                most_past_the_limit(nvs_core_html_attributes::HELPER, &args),
+            )
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"
         );
     }

@@ -14662,6 +14662,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html/attributes.rs",
+      "path": "the name of an HTML attribute is compared in any case with no copy of it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html/attributes.rs::a_long_attribute_name_is_copied_only_into_the_answer"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/http.rs",
       "path": "the URL and the head of an outbound call ask the memory limit before each copy, and a host past 254 bytes is refused",
       "state": "guarded",
@@ -14685,6 +14694,16 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/http.rs::the_headers_of_a_call_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "the name that a reader of a reply's or a recorded call's headers looks up, and the joined lines of a header, ask the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_field_of_a_reply_is_read_within_the_memory_limit",
+        "test:crates/nvs-stdlib/src/test.rs::a_long_header_name_of_a_recorded_call_stops_at_the_memory_limit"
       ]
     },
     {

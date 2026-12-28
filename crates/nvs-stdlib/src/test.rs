@@ -3775,7 +3775,8 @@ nvs_runtime::nvs_helper! {
             )
         })?;
         let array = crate::arr::borrowed(array);
-        let Some(value) = array.get(name.to_ascii_lowercase().as_bytes()) else {
+        let name = crate::http::lowered_name(name, r"Core\Test\SentRequest::header")?;
+        let Some(value) = array.get(name.as_bytes()) else {
             return Ok(Value::null());
         };
         #[expect(
@@ -4529,7 +4530,9 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_test_response_cookies(_ctx, args: [1]) {
         let object = crate::instance::receiver(args[0], &RESPONSE, "cookies")?;
         let mut out = nvs_runtime::NvsArray::new();
-        if let Some(lines) = crate::http::field_lines(object, HEADERS_SLOT, SET_COOKIE_FIELD) {
+        if let Some(lines) =
+            crate::http::field_lines(object, HEADERS_SLOT, SET_COOKIE_FIELD, RESPONSE_NAME)?
+        {
             for line in crate::http::each_line(&lines) {
                 let text = line.as_str_bytes().unwrap_or_default();
                 if let Some((name, value)) = cookie_pair(text) {
@@ -10250,6 +10253,31 @@ mod tests {
             dropped(value);
         }
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// A recorded call is asked for a header in any case, and the lower-case
+    /// copy of the name asks the memory limit before it is made.
+    // covers: Core\Test\SentRequest::header
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_header_name_of_a_recorded_call_stops_at_the_memory_limit() {
+        let record = crate::instance::build(
+            &SENT_REQUEST,
+            [
+                Value::int(crate::router::method_case("GET").expect("a verb")),
+                Value::text("https://api.example.com/"),
+                Value::array(nvs_runtime::NvsArray::new()),
+                Value::bytes(nvs_runtime::NvsStr::new(b"")),
+            ],
+        );
+        let name = Value::text(&"A".repeat(20 << 20));
+        let past = crate::tests::limit::most_past_the_limit(
+            nvs_core_test_sent_header::HELPER,
+            &[record, name],
+        );
+        dropped(record);
+        dropped(name);
+        assert!(past < 256 << 10, "bytes past the limit: {past}");
     }
 
     /// `assertEqualsDeep` copies no entry of its two arrays, and asks the

@@ -5067,18 +5067,41 @@ fn header_map(lines: &[(String, String)]) -> Value {
 /// RFC 9110 § 5.1 asks for is one lookup rather than a walk that compares
 /// case-insensitively at every entry, and a name written in lower case costs
 /// no allocation at all.
+///
+/// # Errors
+///
+/// [`lowered_name`]'s.
 pub(crate) fn field_lines(
     object: *mut nvs_runtime::ObjHeader,
     at: usize,
     name: &str,
-) -> Option<std::mem::ManuallyDrop<NvsArray>> {
-    let map = crate::arr::borrowed(crate::instance::slot(object, at).array_ptr()?);
-    let key: std::borrow::Cow<'_, str> = if name.bytes().any(|byte| byte.is_ascii_uppercase()) {
-        std::borrow::Cow::Owned(name.to_ascii_lowercase())
-    } else {
-        std::borrow::Cow::Borrowed(name)
+    class: &str,
+) -> Result<Option<std::mem::ManuallyDrop<NvsArray>>, Fault> {
+    let Some(map) = crate::instance::slot(object, at).array_ptr() else {
+        return Ok(None);
     };
-    Some(crate::arr::borrowed(map.get(key.as_bytes())?.array_ptr()?))
+    let key = lowered_name(name, class)?;
+    Ok(crate::arr::borrowed(map)
+        .get(key.as_bytes())
+        .and_then(|lines| lines.array_ptr())
+        .map(crate::arr::borrowed))
+}
+
+/// `name` in lower case, copied only where it has an upper-case letter. A
+/// program may pass a name of any length, so the copy asks the memory limit.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s, which names `class`.
+pub(crate) fn lowered_name<'a>(
+    name: &'a str,
+    class: &str,
+) -> Result<std::borrow::Cow<'a, str>, Fault> {
+    if !name.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        return Ok(std::borrow::Cow::Borrowed(name));
+    }
+    nvs_runtime::affordable(Some(name.len()), class)?;
+    Ok(std::borrow::Cow::Owned(name.to_ascii_lowercase()))
 }
 
 /// The lines of `values` in arrival order, each borrowed from the list.
@@ -5122,7 +5145,8 @@ fn field_name<'a>(value: &'a Value, class: &str, member: &str) -> Result<&'a str
 ///
 /// # Errors
 ///
-/// A `LogicError` naming `headers` for `Set-Cookie`.
+/// A `LogicError` naming `headers` for `Set-Cookie`, and the memory limit's
+/// `FATAL` for a copy that does not fit.
 pub(crate) fn joined_field(
     object: *mut nvs_runtime::ObjHeader,
     at: usize,
@@ -5139,7 +5163,7 @@ pub(crate) fn joined_field(
             ),
         ));
     }
-    let Some(values) = field_lines(object, at, name) else {
+    let Some(values) = field_lines(object, at, name, class)? else {
         return Ok(Value::null());
     };
     // A field that arrived once is the whole answer, and by far the common
@@ -5155,7 +5179,12 @@ pub(crate) fn joined_field(
         let line = unsafe { OwnedValue::retained(line) }.into_raw();
         return Ok(line);
     }
-    let mut joined = String::new();
+    // A test's reply may have many lines that share one text, so the joined
+    // text is asked for whole and its buffer is made once.
+    let length = each_line(&values).fold(0_usize, |length, line| {
+        length.saturating_add(line.as_text().unwrap_or_default().len() + ", ".len())
+    });
+    let mut joined = String::with_capacity(nvs_runtime::affordable(Some(length), class)?);
     for (at, line) in each_line(&values).enumerate() {
         if at > 0 {
             joined.push_str(", ");
@@ -5172,9 +5201,18 @@ pub(crate) fn joined_field(
 /// arrived an empty list, so nothing here is nullable: the absence a caller
 /// asks about is `Core\Arr::count`'s zero, and a `?array` would add a second
 /// spelling of the same emptiness (`rule:core-api/shape-rules` R5).
-fn listed_field(object: *mut nvs_runtime::ObjHeader, at: usize, name: &str) -> Value {
+///
+/// # Errors
+///
+/// [`field_lines`]'s.
+fn listed_field(
+    object: *mut nvs_runtime::ObjHeader,
+    at: usize,
+    name: &str,
+    class: &str,
+) -> Result<Value, Fault> {
     let mut out = NvsArray::new();
-    if let Some(values) = field_lines(object, at, name) {
+    if let Some(values) = field_lines(object, at, name, class)? {
         for line in each_line(&values) {
             // The list handed back owns one reference to each line, and the
             // reply keeps its own.
@@ -5188,7 +5226,7 @@ fn listed_field(object: *mut nvs_runtime::ObjHeader, at: usize, name: &str) -> V
             out.append(line);
         }
     }
-    Value::array(out)
+    Ok(Value::array(out))
 }
 
 /// One call answered from a test's table —
@@ -5739,7 +5777,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_http_response_headers(_ctx, args: [2]) {
         let object = crate::instance::receiver(args[0], &RESPONSE, "headers")?;
         let name = field_name(&args[1], RESPONSE_NAME, "headers")?;
-        Ok(listed_field(object, HEADERS_SLOT, name))
+        listed_field(object, HEADERS_SLOT, name, RESPONSE_NAME)
     }
 }
 
@@ -5800,7 +5838,7 @@ nvs_runtime::nvs_helper! {
                 }
             })
             .unwrap_or_else(std::time::SystemTime::now);
-        let Some(values) = field_lines(object, HEADERS_SLOT, "retry-after") else {
+        let Some(values) = field_lines(object, HEADERS_SLOT, "retry-after", RESPONSE_NAME)? else {
             return Ok(Value::null());
         };
         if values.count() != 1 {
@@ -8374,6 +8412,67 @@ mod tests {
             drop(super::headers_of(&[map.get()], 0, r"Core\Http\Client::get"));
         });
         assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
+    /// A reader of a reply's fields makes a lower-case copy of the name it is
+    /// given, and `header` joins the lines of a repeated field. Each copy asks
+    /// the memory limit before it is made.
+    // covers: Core\Http\Response::header, Core\Http\Response::headers
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_field_of_a_reply_is_read_within_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let line = OwnedValue::text(&"a".repeat(256 << 10));
+        let mut lines = NvsArray::new();
+        for _ in 0..16 {
+            lines.append(line.clone().into_raw());
+        }
+        let mut map = NvsArray::new();
+        map.set(NvsStr::new(b"vary"), Value::array(lines));
+        #[expect(
+            unsafe_code,
+            reason = "`instance::build` returns a fresh instance, and this frame owns it"
+        )]
+        let reply = unsafe {
+            OwnedValue::from_raw(crate::instance::build(
+                &super::RESPONSE,
+                [
+                    Value::int(200),
+                    Value::bytes(NvsStr::new(b"")),
+                    Value::array(map),
+                    Value::null(),
+                ],
+            ))
+        };
+        let (long, vary) = (field(&"A".repeat(20 << 20)), field("Vary"));
+        let past = [
+            (
+                "a long name",
+                super::nvs_core_http_response_header::HELPER,
+                &long,
+            ),
+            (
+                "a long name of a list",
+                super::nvs_core_http_response_headers::HELPER,
+                &long,
+            ),
+            (
+                "many lines",
+                super::nvs_core_http_response_header::HELPER,
+                &vary,
+            ),
+        ]
+        .map(|(name, helper, asked)| {
+            (
+                name,
+                most_past_the_limit(helper, &[reply.get(), asked.get()]),
+            )
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     /// A long URL is copied for the parse, for the request line and for the
