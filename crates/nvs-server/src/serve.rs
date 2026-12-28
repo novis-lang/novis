@@ -3007,6 +3007,11 @@ where
         // given the descriptor back, so it is prepared here and started at the
         // end of this function. An event stream's isolate takes no socket, so
         // there is nothing for it to wait for and it starts here.
+        //
+        // The request's own `[http]` block is taken off its response first,
+        // because each arm below may replace that response, and what replaces it
+        // is answered under the same block.
+        let own_http = answered.extensions_mut().remove::<RequestHttp>();
         let socket = offered.as_ref().and_then(|(slot, _accept)| slot.take());
         let opened = match (
             socket,
@@ -3104,7 +3109,7 @@ where
         // its own `[http.headers]` or `[http.cors]` settings is answered under
         // the block they fold into (`RequestHttp`), and every other request
         // under the cached policy.
-        if let Some(RequestHttp(http)) = answered.extensions_mut().remove::<RequestHttp>() {
+        if let Some(RequestHttp(http)) = own_http {
             Secure::of(Some(&http)).fill(answered.headers_mut(), scheme);
             Cors::of(Some(&http))
                 .answer_to(sent_origin.as_ref())
@@ -13203,6 +13208,82 @@ pub(crate) mod tests {
             slotted.contains(&hashes),
             "a slotted page did not carry the request's policy with the slot hashes: {slotted}"
         );
+    }
+
+    /// `rule:http-server/policy-headers-are-runtime-class-and-setheader-wins`:
+    /// a request that opens an event stream is answered under its own
+    /// `[http]` settings too, although the stream's head replaces the
+    /// request's response. The request removes the file's origin and writes its
+    /// own policy, and its stream says both. The `503` past `max_open` does
+    /// too.
+    #[test]
+    fn a_requests_own_header_settings_reach_its_event_stream() {
+        fn streamed_to_the_files_origin(max_open: u64) -> String {
+            let tree = tree_of(A_FILE_POLICY);
+            let http = tree.config.http.clone();
+            let serving = Serving::new(
+                Arc::new(Admission::new(&Ceiling::of(&Capacity {
+                    configured: 10_000,
+                    per_request: None,
+                    budget: None,
+                }))),
+                Arc::new(Secure::of(http.as_ref())),
+                Arc::new(Trusted::none()),
+                Arc::new(Cors::of(http.as_ref())),
+                tree,
+            )
+            .bounded_by(crate::bounds::Connection {
+                max_open,
+                ..crate::bounds::Connection::default()
+            });
+            let handler = || {
+                Rc::new(|_request: Request<Incoming>, _origin: Origin, _: &Record| {
+                    let program: Program = Box::new(|child: &mut Ctx, _args| {
+                        let config = child
+                            .config_mut()
+                            .expect("a served request has a configuration");
+                        assert!(config.set("http.cors.origins", "https://request.example"));
+                        assert!(
+                            config.set("http.headers.content_security_policy", "script-src 'none'")
+                        );
+                        let opened: Program = Box::new(|_conn: &mut Ctx, _args| Value::null());
+                        assert!(Door::Sse.fill(child, opened), "no event-stream cell");
+                        Value::null()
+                    });
+                    Reply::run(
+                        Isolate::new(program, Value::null(), Output::Capture)
+                            .answering(nvs_runtime::Inbound::new("GET", "/live", "")),
+                    )
+                })
+            };
+            upgrade_once_talking(serving, Waits::default(), handler, |socket| {
+                socket
+                    .write_all(
+                        b"GET /live HTTP/1.1\r\nHost: localhost\r\n\
+                          Origin: https://file.example\r\n\r\n",
+                    )
+                    .expect("the write failed");
+                let mut seen = String::new();
+                read_until(socket, "\r\n\r\n", &mut seen);
+                seen
+            })
+            .to_ascii_lowercase()
+        }
+
+        for (max_open, status) in [(16, "http/1.1 200"), (0, "http/1.1 503")] {
+            let head = streamed_to_the_files_origin(max_open);
+            assert!(head.starts_with(status), "not the answer meant: {head}");
+            assert!(
+                !head.contains("access-control-allow-origin"),
+                "an origin the request removed may read its answer: {head}"
+            );
+            assert!(
+                head.contains(
+                    "content-security-policy: script-src 'none'; frame-ancestors 'self'\r\n"
+                ),
+                "the request's own policy is not on its answer: {head}"
+            );
+        }
     }
 
     /// A request that sets no `[http]` setting is answered under the file's

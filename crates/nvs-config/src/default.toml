@@ -609,8 +609,8 @@
 
 [http.cors]
 # Closed until origins are named (`rule:http-server/cors-is-closed-until-origins-are-named`): with no
-# `origins`, no cross-origin request is answered, whatever the other keys say. `["*"]` is permitted
-# only with `credentials = false`. `methods` and `headers` are what a preflight may allow, `expose`
+# `origins`, no cross-origin request is answered, whatever the other keys say. `["*"]` and `["null"]`
+# are permitted only with `credentials = false`. `methods` and `headers` are what a preflight may allow, `expose`
 # the response headers exposed to script, `credentials` whether credentials are allowed, and
 # `max_age` how long a preflight may be cached.
 #origins = ["https://app.example.com"]  # example

@@ -25,6 +25,10 @@ A name in the call that is not in this list does not compile.
 A size, a duration or a count has at most 64 bytes. Any other value has at most 16 KiB. `set`
 returns `false` for a longer value.
 
+Some values are not allowed together. If `http.cors.credentials` is `true`, `http.cors.origins`
+cannot contain `*` or `null`. If `http.cookies.same_site` is `None`, `http.cookies.secure` must be
+`true`. `http.cookies.path` cannot be empty or contain a `;`.
+
 A limit has a ceiling: the highest value a request may set. It is the limit's value in
 `[limits.hard]`, or else its value in `[limits]`. A size or a time limit cannot be `0`.
 `mode.default` takes `development` only when `[mode] ceiling` allows it. `debug.inline` and

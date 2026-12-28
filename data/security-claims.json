@@ -17096,7 +17096,13 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/cors.rs",
       "path": "another origin reads nothing without a setting",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::a_preflight_is_refused_before_any_program_runs",
+        "test:crates/nvs-server/src/serve.rs::a_requests_own_header_settings_reach_its_event_stream",
+        "test:crates/nvs-server/src/cors.rs::a_wildcard_or_null_origin_is_never_allowed_credentials",
+        "test:crates/nvs-config/tests/request.rs::the_same_two_refusals_come_from_config_set_as_from_the_boot"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17124,7 +17130,14 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/secure.rs",
       "path": "every response has the safe headers",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::nothing_configured_is_section_ones_shipped_set",
+        "test:crates/nvs-server/src/secure.rs::hsts_is_sent_on_an_https_effective_scheme_and_not_on_a_plaintext_one",
+        "test:crates/nvs-server/src/serve.rs::a_preflight_is_refused_before_any_program_runs",
+        "test:crates/nvs-server/src/serve.rs::a_requests_own_header_settings_reach_its_event_stream",
+        "test:crates/nvs-server/src/prometheus.rs::a_scrape_connection_answers_one_request_and_closes"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17313,43 +17326,65 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cookies.http_only",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_cookie_is_secure_httponly_samesite_lax_by_default"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cookies.path",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_cookie_is_secure_httponly_samesite_lax_by_default",
+        "test:crates/nvs-config/tests/request.rs::the_same_two_refusals_come_from_config_set_as_from_the_boot"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cookies.same_site",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_cookie_is_secure_httponly_samesite_lax_by_default"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cookies.secure",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/response.rs::a_cookie_is_secure_httponly_samesite_lax_by_default"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cors.credentials",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/cors.rs::credentials_qualify_both_answers_and_only_beside_an_allowed_origin"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cors.max_age",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/cors.rs::an_unconfigured_grant_is_section_2s_shipped_answer_and_an_empty_list_is_no_header"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.cors.methods",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/cors.rs::an_unconfigured_grant_is_section_2s_shipped_answer_and_an_empty_list_is_no_header"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17361,31 +17396,46 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.headers.content_type_options",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::nothing_configured_is_section_ones_shipped_set"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.headers.frame_ancestors",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::nothing_configured_is_section_ones_shipped_set"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.headers.hsts",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::hsts_is_sent_on_an_https_effective_scheme_and_not_on_a_plaintext_one"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.headers.hsts_subdomains",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::hsts_is_sent_on_an_https_effective_scheme_and_not_on_a_plaintext_one"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "http.headers.referrer_policy",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/secure.rs::nothing_configured_is_section_ones_shipped_set"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

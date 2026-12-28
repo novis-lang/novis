@@ -383,6 +383,36 @@ fn the_same_two_refusals_come_from_config_set_as_from_the_boot() {
             "true",
             "credentials = true",
         ),
+        // The origin a sandboxed frame of any site sends, from either key.
+        (
+            "[http.cors]\norigins = [\"null\"]\n",
+            "credentials = false",
+            "http.cors.credentials",
+            "true",
+            "credentials = true",
+        ),
+        (
+            "[http.cors]\ncredentials = true\n",
+            "origins = [\"https://app.example\"]",
+            "http.cors.origins",
+            "null",
+            "origins = [\"null\"]",
+        ),
+        // A `;` would add an attribute to every cookie, the session cookie too.
+        (
+            "[http.cookies]\n",
+            "path = \"/\"",
+            "http.cookies.path",
+            "/; Domain=example.com",
+            "path = \"/; Domain=example.com\"",
+        ),
+        (
+            "[http.cookies]\n",
+            "path = \"/\"",
+            "http.cookies.path",
+            "/shop",
+            "path = \"/shop\"",
+        ),
         // `rule:http-server/cookies-are-secure-httponly-and-lax`, where the pair breaks from either
         // of its two keys.
         (
@@ -443,8 +473,8 @@ fn the_same_two_refusals_come_from_config_set_as_from_the_boot() {
     // The positive control: without it a `set` that accepted everything and a boot that refused
     // nothing would agree perfectly and this case would pass having tested nothing.
     assert_eq!(
-        refused, 3,
-        "three of the six moves land on a meaningless pair; the other three are the controls",
+        refused, 6,
+        "six of the ten moves are refused; the other four are the controls",
     );
 }
 

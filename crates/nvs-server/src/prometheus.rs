@@ -156,7 +156,11 @@ where
 /// collector one connection per scrape.
 fn answer_one(io: ConnectionIo) -> Option<hyper::Result<()>> {
     let service = service_fn(|request: Request<Incoming>| {
-        std::future::ready(Ok::<_, Infallible>(answered(request.method())))
+        let mut response = answered(request.method());
+        // `rule:http-server/secure-headers-with-nothing-written`: the shipped set, because
+        // `[http.headers]` is the policy of an application's pages and this listener has none.
+        crate::secure::Secure::default().fill(response.headers_mut(), crate::secure::Scheme::Http);
+        std::future::ready(Ok::<_, Infallible>(response))
     });
     nvs_host::block_on(
         http1::Builder::new()
@@ -584,6 +588,14 @@ mod tests {
             1,
             "one connection got more than one scrape: {answer}"
         );
+        let head = answer.to_ascii_lowercase();
+        for line in [
+            "x-content-type-options: nosniff\r\n",
+            "content-security-policy: frame-ancestors 'none'\r\n",
+            "referrer-policy: strict-origin-when-cross-origin\r\n",
+        ] {
+            assert!(head.contains(line), "a scrape has no `{line}`: {answer}");
+        }
         assert!(
             answer
                 .to_ascii_lowercase()

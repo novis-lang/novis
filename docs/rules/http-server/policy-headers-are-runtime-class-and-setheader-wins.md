@@ -9,14 +9,17 @@ header the response already carries is left alone when the policy set is filled 
 A request's settings shape its own response: its secure header set and its CORS answer are built
 from the file's `[http]` block with the request's settings folded over it. A list setting crosses
 as text, its entries separated by commas (`"https://a.example, https://b.example"`), and
-`frame_ancestors` takes its sources separated by commas or spaces. **A CORS preflight is the
+`frame_ancestors` takes its sources separated by commas or spaces. An event stream, a WebSocket's
+`101` and the `503` past `max_open` replace the request's response and are answered under the same
+folded block. **A CORS preflight is the
 file's**: it is answered before any program runs
 (`rule:http-server/a-preflight-is-answered-before-any-code-runs`), so no request setting reaches
 it, and only the actual response's CORS headers take the request's values. So `methods`, `headers`
 and `max_age`, which only a preflight carries, are not settable: `set` returns `false` for each
 (`rule:config/set-changes-only-listed-keys`). A cookie's defaults are the request's too: an
 `addCookie` call, and the session cookie, take `[http.cookies]` with the request's settings folded
-over it, and `set` refuses a `same_site` that is not `Lax`, `Strict` or `None`.
+over it, and `set` refuses a `same_site` that is not `Lax`, `Strict` or `None`, and a `path` no cookie can
+have.
 
 **What it spends:** nothing for a request that set no `[http.headers]` or `[http.cors]` key; it is
 answered under the policy the server built once per snapshot. A request that set one pays one clone

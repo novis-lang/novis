@@ -7,6 +7,10 @@ With nothing written, every value is the safest choice. The security headers are
 calls are not allowed until you name the allowed origins. Cookies are `Secure`, `HttpOnly` and
 `SameSite=Lax`. An error page says only that something went wrong.
 
+Some values are not allowed together, and the server does not start with them. If `credentials` in
+`[http.cors]` is `true`, `origins` cannot contain `*` or `null`. Any website can send the origin
+`null`. In `[http.cookies]`, `path` cannot be empty or contain a `;`.
+
 A program may change most of these values with `Core\Config::set`. The change applies only to the
 response of the request it is handling. The next request uses the values from the file again.
 

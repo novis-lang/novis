@@ -13,7 +13,10 @@
 //! folded over it, which is also the block the server answers that request under.
 //! What differs between the two callers is where the values come from, never what makes them wrong.
 //!
-//! **Refused rather than warned**, because neither combination is a weak policy — every browser
+//! `origins = ["null"]` with `credentials = true` is refused beside them, and for another reason:
+//! browsers accept it, and any site can send that origin from a sandboxed frame.
+//!
+//! **Refused rather than warned**, because neither of the first two combinations is a weak policy — every browser
 //! rejects both, so a deployment that wrote one has an access-control rule that does not do what it
 //! says and no signal that it does not. The rule says so for CORS, and refuses the cookie pair "by
 //! the same mechanism for the same reason".
@@ -110,6 +113,9 @@ pub const RESOLVE_AT_THE_PROXY: &str = "proxy";
 pub struct Inbound {
     /// Whether `[http.cors] origins` contains `*`.
     pub star_origin: bool,
+    /// Whether `[http.cors] origins` contains `null`, the `Origin` a sandboxed frame of any
+    /// site sends.
+    pub null_origin: bool,
     /// `[http.cors] credentials`; its default is `false`.
     pub credentials: bool,
     /// Whether `[http.cookies] same_site` is `None`; its default is `Lax`.
@@ -124,6 +130,8 @@ pub struct Inbound {
 pub enum Meaningless {
     /// `origins = ["*"]` together with `credentials = true`.
     CorsStarWithCredentials,
+    /// `origins = ["null"]` together with `credentials = true`.
+    CorsNullWithCredentials,
     /// `same_site = "None"` together with `secure = false`.
     SameSiteNoneWithoutSecure,
 }
@@ -134,10 +142,13 @@ impl Inbound {
     pub fn of(http: Option<&Http>) -> Self {
         let cors = http.and_then(|http| http.cors.as_ref());
         let cookies = http.and_then(|http| http.cookies.as_ref());
+        let names = |wanted: &str| {
+            cors.and_then(|cors| cors.origins.as_deref())
+                .is_some_and(|origins| origins.iter().any(|origin| origin == wanted))
+        };
         Self {
-            star_origin: cors
-                .and_then(|cors| cors.origins.as_deref())
-                .is_some_and(|origins| origins.iter().any(|origin| origin == "*")),
+            star_origin: names("*"),
+            null_origin: names("null"),
             credentials: cors
                 .and_then(|cors| cors.credentials)
                 .unwrap_or(crate::defaults::HTTP_CORS_CREDENTIALS),
@@ -160,10 +171,23 @@ impl Inbound {
         if self.star_origin && self.credentials {
             return Some(Meaningless::CorsStarWithCredentials);
         }
+        if self.null_origin && self.credentials {
+            return Some(Meaningless::CorsNullWithCredentials);
+        }
         if self.same_site_none && !self.secure {
             return Some(Meaningless::SameSiteNoneWithoutSecure);
         }
         None
+    }
+
+    /// Whether an allowed origin is told that it may send credentials.
+    ///
+    /// `credentials`, except beside `*` or `null`. The boot and `Core\Config::set` refuse both
+    /// pairs, and `Core\Config::restore` can still leave one: it puts the file's `origins` back
+    /// beside a `credentials` the request set. The response then allows no credentials.
+    #[must_use]
+    pub fn allows_credentials(self) -> bool {
+        self.credentials && !self.star_origin && !self.null_origin
     }
 }
 
@@ -271,7 +295,9 @@ impl Meaningless {
     /// likely to have written last, and the one that is a scalar in both pairs.
     fn key(self) -> &'static str {
         match self {
-            Self::CorsStarWithCredentials => "http.cors.credentials",
+            Self::CorsStarWithCredentials | Self::CorsNullWithCredentials => {
+                "http.cors.credentials"
+            }
             Self::SameSiteNoneWithoutSecure => "http.cookies.same_site",
         }
     }
@@ -281,6 +307,9 @@ impl Meaningless {
         match self {
             Self::CorsStarWithCredentials => {
                 "`[http.cors]` names `*` as an origin and sets `credentials = true`"
+            }
+            Self::CorsNullWithCredentials => {
+                "`[http.cors]` names `null` as an origin and sets `credentials = true`"
             }
             Self::SameSiteNoneWithoutSecure => {
                 "`[http.cookies]` sets `same_site = \"None\"` and `secure = false`"
@@ -295,6 +324,10 @@ impl Meaningless {
                 "`*` is allowed only with `credentials = false`. Every browser rejects a wildcard \
                  origin on a response with credentials, so this policy never works"
             }
+            Self::CorsNullWithCredentials => {
+                "any website can send the origin `null` from a sandboxed frame. With credentials, \
+                 each of them could read the data of your signed-in visitors"
+            }
             Self::SameSiteNoneWithoutSecure => {
                 "browsers drop a `SameSite=None` cookie that is not `Secure`, so this cookie is \
                  never stored"
@@ -305,7 +338,7 @@ impl Meaningless {
     /// The two ways out, both of which are a decision about what the deployment meant.
     fn help(self) -> &'static str {
         match self {
-            Self::CorsStarWithCredentials => {
+            Self::CorsStarWithCredentials | Self::CorsNullWithCredentials => {
                 "set `credentials = false`, or name the exact origins that may send credentials"
             }
             Self::SameSiteNoneWithoutSecure => {
@@ -414,6 +447,15 @@ impl Cookies {
                 .to_owned(),
         }
     }
+}
+
+/// Whether `value` is bytes the `Path` attribute of a cookie can carry: not empty,
+/// [`carriable`], and with no `;`, which would start another attribute.
+///
+/// Every cookie takes its default path from `[http.cookies] path`, the session cookie too. So the
+/// boot and `Core\Config::set` both ask this, and no writer of a cookie has to.
+pub(crate) fn is_cookie_path(value: &str) -> bool {
+    !value.is_empty() && carriable(value) && !value.contains(';')
 }
 
 /// Whether a `same_site` value is `None`.
@@ -983,11 +1025,11 @@ fn socket_bound(
 ///
 /// # Errors
 ///
-/// One [`Diagnostic`], `E0612`, for the first pair with no correct meaning: `origins = ["*"]` with
-/// `credentials = true`, or `same_site = "None"` with `secure = false`. `E0624` first, for a
+/// One [`Diagnostic`], `E0612`, for the first refused pair: `origins = ["*"]` or
+/// `origins = ["null"]` with `credentials = true`, or `same_site = "None"` with `secure = false`. `E0624` first, for a
 /// `same_site` that is none of the three spellings — a value neither pair can be decided from.
-/// Before either, `E0625` for a value under `[http.headers]` or a list entry under `[http.cors]`
-/// that a header line cannot carry, and `E0601` for a `[http.cors] max_age` that is not a duration.
+/// Before either, `E0625` for a value under `[http.headers]`, a list entry under `[http.cors]` or a
+/// `[http.cookies] path` that a header line cannot carry, and `E0601` for a `[http.cors] max_age` that is not a duration.
 /// Before all of them, the outbound block's: `[tls.client]`'s three — `E0638` for an empty
 /// `roots`, `E0639` for a `min_version` this client cannot speak, `E0640` for a `keylog` on a
 /// `production` host — and then `[http.client.proxy]`'s four, `E0643` for a block with no
@@ -1104,6 +1146,27 @@ pub fn validate(config: &Config, origins: &BTreeMap<String, Origin>) -> Result<(
             Quantity::parse(key, Unit::Duration, &value)
                 .map_err(|invalid| invalid.diagnostic(origins.get(key)))?;
         }
+    }
+    // A `;` in the path would add an attribute to every cookie, such as a `Domain`.
+    if let Some(path) = config
+        .http
+        .as_ref()
+        .and_then(|http| http.cookies.as_ref())
+        .and_then(|cookies| cookies.path.as_deref())
+        && !is_cookie_path(path)
+    {
+        return Err(Diagnostic::error(
+            code::E_UNCARRIABLE_HEADER,
+            "`[http.cookies] path` is not a path a cookie can have".to_string(),
+        )
+        .with_note(format!(
+            "this value is written into every cookie. It may contain only printable ASCII, it may \
+             not be empty, and a `;` would start another attribute of the cookie{}",
+            origin_note(origins.get("http.cookies.path"))
+        ))
+        .with_help(
+            "write a path such as `/` or `/shop`, or leave the key out to use `/`".to_string(),
+        ));
     }
     // Before the pairs, because an unreadable `same_site` leaves the cookie pair's question unanswerable: a
     // fourth spelling is not `None`, so the pair check would pass it and `Cookies::of` would then

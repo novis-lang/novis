@@ -5,6 +5,11 @@ the shipped values, and a written block is read field by field: `false` or the e
 a header, and a value the wire cannot carry falls back to the shipped default rather than to
 nothing.
 
+Three answers are outside the block. The `[metrics] listen` socket sends the shipped set, because the
+block is the policy of an application's pages. A head the server refuses before it knows the scheme
+gets the set without HSTS. An answer `hyper` writes itself, to bytes that are no request head, has no
+body and none of these headers, and its connection closes.
+
 There is no default `Content-Security-Policy` beyond `frame-ancestors`. A `default-src` policy
 that is wrong breaks the page silently and is the most abandoned security header there is, while
 a policy that is right is application-specific; `frame-ancestors 'none'` is the one directive

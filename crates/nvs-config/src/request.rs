@@ -556,6 +556,10 @@ impl Request {
         if key == "http.cookies.same_site" && crate::http::SameSite::parse(value).is_none() {
             return false;
         }
+        // The boot refuses such a path too (`E0625`).
+        if key == "http.cookies.path" && !crate::http::is_cookie_path(value) {
+            return false;
+        }
         let http = crate::http::folded(
             self.base.config.http.as_ref(),
             self.http_settings().chain([(key, value)]),
@@ -614,6 +618,10 @@ impl Request {
     /// `Core\Config::restore`: drops what this request set for `name`, leaving the file's value in
     /// force again, or the built-in default where the file writes none. A name this request never
     /// set is not an error — there is nothing to undo and nothing to report.
+    ///
+    /// It may leave a pair that [`set`](Self::set) refuses, because the file's `origins` can be in
+    /// force again beside a `credentials` this request set. The response then allows no credentials
+    /// ([`crate::http::Inbound::allows_credentials`]).
     ///
     /// This is the application's `restore`, so it drops a package's entry too.
     pub fn restore(&mut self, name: &str) {

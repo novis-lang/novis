@@ -140,8 +140,8 @@ pub struct Cors {
     /// `[http.cors] expose` as its `Access-Control-Expose-Headers` line, or [`None`] where the
     /// list is empty — which is the shipped value.
     expose: Option<HeaderValue>,
-    /// `[http.cors] credentials`; the shipped default is `false`. The wildcard beside `true` is refused
-    /// at boot by `nvs_config::http`, so no started server reaches this holding both.
+    /// `[http.cors] credentials`; the shipped default is `false`. It is `false` too where the
+    /// origins contain `*` or `null` (`nvs_config::http::Inbound::allows_credentials`).
     credentials: bool,
 }
 
@@ -217,7 +217,7 @@ impl Cors {
             headers: line(cors.and_then(|cors| cors.headers.as_deref()), ""),
             max_age: seconds_of(cors.and_then(|cors| cors.max_age.as_deref())),
             expose: line(cors.and_then(|cors| cors.expose.as_deref()), ""),
-            credentials: cors.and_then(|cors| cors.credentials).unwrap_or(false),
+            credentials: nvs_config::http::Inbound::of(http).allows_credentials(),
         }
     }
 
@@ -650,6 +650,28 @@ mod tests {
             !varies_on_origin(&answer),
             "the wildcard said its preflight depends on who asked"
         );
+    }
+
+    /// `Core\Config::restore` can leave `credentials = true` beside `*` or `null`, which every other
+    /// way into the settings refuses. The origin is still allowed, and never with credentials.
+    #[test]
+    fn a_wildcard_or_null_origin_is_never_allowed_credentials() {
+        for origin in ["*", "null"] {
+            let policy = configured(HttpCors {
+                origins: Some(vec![origin.to_owned()]),
+                credentials: Some(true),
+                ..HttpCors::default()
+            });
+            let answer = answered(&policy, &from("null"));
+            assert!(
+                answer.contains_key(ACCESS_CONTROL_ALLOW_ORIGIN),
+                "`{origin}` allowed nobody"
+            );
+            assert!(
+                !answer.contains_key(ACCESS_CONTROL_ALLOW_CREDENTIALS),
+                "`{origin}` was allowed credentials"
+            );
+        }
     }
 
     /// `[http.cors] credentials` is the one key qualifying both answers a policy gives, so a named

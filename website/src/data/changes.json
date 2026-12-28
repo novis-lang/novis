@@ -3,6 +3,29 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Sse::upgrade"
+      ],
+      "text": "An event stream now uses the `[http.cors]` and `[http.headers]` settings that your program changed with `Core\\Config::set`. Before, it used the values from `nvs.toml`. So a website that the program had removed from `origins` could still read the stream."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Config::set"
+      ],
+      "text": "`http.cors.origins` can no longer contain `null` while `http.cors.credentials` is `true`. Any website can send the origin `null`, so each one could read the data of your signed-in visitors. `Core\\Config::set` returns `false`, and a server with both settings in `nvs.toml` does not start."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "Core\\Config::set"
+      ],
+      "text": "`http.cookies.path` must now be a path that a cookie can have. An empty value or a value with a `;` is not allowed. `Core\\Config::set` returns `false`, and a server with such a value in `nvs.toml` does not start."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Http\\Client::get"

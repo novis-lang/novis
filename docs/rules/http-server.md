@@ -862,6 +862,11 @@ the shipped values, and a written block is read field by field: `false` or the e
 a header, and a value the wire cannot carry falls back to the shipped default rather than to
 nothing.
 
+Three answers are outside the block. The `[metrics] listen` socket sends the shipped set, because the
+block is the policy of an application's pages. A head the server refuses before it knows the scheme
+gets the set without HSTS. An answer `hyper` writes itself, to bytes that are no request head, has no
+body and none of these headers, and its connection closes.
+
 There is no default `Content-Security-Policy` beyond `frame-ancestors`. A `default-src` policy
 that is wrong breaks the page silently and is the most abandoned security header there is, while
 a policy that is right is application-specific; `frame-ancestors 'none'` is the one directive
@@ -950,11 +955,23 @@ access-control policy that does not do what it says and no signal that it does n
 `[http.cookies] same_site = "None"` with `secure = false` is refused by the same mechanism for the
 same reason — browsers reject the pair, so it is a policy with no meaning rather than a weak one.
 
+`origins = ["null"]` with `credentials = true` is refused by the same mechanism, for a different
+reason: browsers accept it. A sandboxed frame on any site sends `Origin: null`, so the pair lets
+every site read a signed-in visitor's data. `["null"]` with `credentials = false` opens what `["*"]`
+opens and is permitted.
+
+`Core\Config::restore` can still leave a refused pair, because it puts the file's `origins` back
+beside a `credentials` the request set. The response then names the origin and allows no credentials
+(`nvs_config::http::Inbound::allows_credentials`), so the settings and the answer cannot both be
+wrong.
+
 The two mechanisms are held to one implementation of each condition: the guard asserts that boot
 and `Core\Config::set` *agree* over a table of moves into and out of each pair, rather than
 asserting what either answered on its own.
 
 **Declined:**
+- **A `restore` that fails or drops the other key.** `restore` has no result to say so with, and
+  removing a key the program did not name changes a setting it still relies on.
 - **A warning instead of the refusal.** The configuration has no correct meaning to warn about, and
   a boot warning is read once.
 
@@ -977,6 +994,10 @@ The options bag carries the same four settings as booleans and a `SameSite` enum
 ([`core-api/shape-rules`](core-api.md#core-api-shape-rules) R11). A fourth `same_site` spelling in the file is refused rather
 than read as one of the three, and `"None"` without `secure` is refused outright
 ([`http-server/a-wildcard-origin-with-credentials-is-refused`](http-server.md#http-server-a-wildcard-origin-with-credentials-is-refused)).
+
+`path` is written into every cookie, the session cookie too. One that is empty, or has a `;`, a
+control character or a byte outside ASCII, is refused at boot as `E0625` and by `Core\Config::set`
+as `false`. A `;` would add an attribute such as `Domain` to every cookie.
 
 A cookie's *name* is not this rule's business: [`errors/cookie-name-bytes`](errors.md#errors-cookie-name-bytes) owns it — a name
 matches byte for byte with no substitution, and `__Host-` and `__Secure-` semantics are enforced
@@ -1001,14 +1022,17 @@ header the response already carries is left alone when the policy set is filled 
 A request's settings shape its own response: its secure header set and its CORS answer are built
 from the file's `[http]` block with the request's settings folded over it. A list setting crosses
 as text, its entries separated by commas (`"https://a.example, https://b.example"`), and
-`frame_ancestors` takes its sources separated by commas or spaces. **A CORS preflight is the
+`frame_ancestors` takes its sources separated by commas or spaces. An event stream, a WebSocket's
+`101` and the `503` past `max_open` replace the request's response and are answered under the same
+folded block. **A CORS preflight is the
 file's**: it is answered before any program runs
 ([`http-server/a-preflight-is-answered-before-any-code-runs`](http-server.md#http-server-a-preflight-is-answered-before-any-code-runs)), so no request setting reaches
 it, and only the actual response's CORS headers take the request's values. So `methods`, `headers`
 and `max_age`, which only a preflight carries, are not settable: `set` returns `false` for each
 ([`config/set-changes-only-listed-keys`](config.md#config-set-changes-only-listed-keys)). A cookie's defaults are the request's too: an
 `addCookie` call, and the session cookie, take `[http.cookies]` with the request's settings folded
-over it, and `set` refuses a `same_site` that is not `Lax`, `Strict` or `None`.
+over it, and `set` refuses a `same_site` that is not `Lax`, `Strict` or `None`, and a `path` no cookie can
+have.
 
 **What it spends:** nothing for a request that set no `[http.headers]` or `[http.cors]` key; it is
 answered under the policy the server built once per snapshot. A request that set one pays one clone

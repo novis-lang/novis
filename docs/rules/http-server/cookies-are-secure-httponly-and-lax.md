@@ -10,6 +10,10 @@ The options bag carries the same four settings as booleans and a `SameSite` enum
 than read as one of the three, and `"None"` without `secure` is refused outright
 (`rule:http-server/a-wildcard-origin-with-credentials-is-refused`).
 
+`path` is written into every cookie, the session cookie too. One that is empty, or has a `;`, a
+control character or a byte outside ASCII, is refused at boot as `E0625` and by `Core\Config::set`
+as `false`. A `;` would add an attribute such as `Domain` to every cookie.
+
 A cookie's *name* is not this rule's business: `rule:errors/cookie-name-bytes` owns it — a name
 matches byte for byte with no substitution, and `__Host-` and `__Secure-` semantics are enforced
 on read and on write. The two rules meet at the same header and are otherwise independent.
