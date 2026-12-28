@@ -264,21 +264,22 @@ const OPTIONS_AT: usize = 2;
 /// [`OPTIONS`]' three reference-card entries, which `run` and `spawn` share.
 const WORKING_DIRECTORY_DOC: ParamDoc = ParamDoc {
     name: "workingDirectory",
-    desc: "The folder the program starts in, as an absolute path. A relative path must be \
-           written directly in the code, and is joined to the folder of this file. Without \
-           it, the program starts in the folder that your Novis program runs in.",
+    desc: "The folder the program starts in. Give an absolute path, or a relative path written \
+           directly in the code. A relative path is joined to the folder of the file that contains \
+           it. Without this option, the program starts in the folder that your Novis program runs \
+           in.",
     shape: &[],
 };
 
 /// See [`WORKING_DIRECTORY_DOC`].
 const ENV_DOC: ParamDoc = ParamDoc {
     name: "env",
-    desc: "The environment variables of the program, as name => value. This replaces all of \
-           them, so a variable that is not in the array is not set. Without it, the program \
-           gets only these variables from this program: `PATH`, `HOME` or `USERPROFILE`, \
-           `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value comes from \
-           outside the program, such as from a request. It does not compile here. A `secret` \
-           value is a value the program must keep hidden, such as a password. It does not \
+    desc: "The environment variables of the program, as name => value. This replaces all of them, \
+           so a variable that is not in the array is not set. Without `env`, the started program \
+           gets a copy of only these variables of your Novis program: `PATH`, `HOME` or \
+           `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value \
+           comes from outside the program, such as from a request. It does not compile here. A \
+           `secret` value is a value the program must keep hidden, such as a password. It does not \
            compile here either. Call `Core\\Secret::reveal` on it first. A name that starts with \
            `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program.",
     shape: &[],
@@ -313,7 +314,9 @@ const CARD: ClassDoc = ClassDoc {
 const RUN_DOC: MethodDoc = MethodDoc {
     short: "Runs the program at `$path` with the arguments in `$argv`, and waits until it ends. \
             The program is started directly, never through a shell, so nothing needs escaping. \
-            On a server, `process.exec` in `nvs.toml` must list the program or its folder.",
+            On a server, your program needs the capability `process.exec`. A capability is a \
+            permission that the server configuration gives your program. In `nvs.toml`, \
+            `process.exec` must list the program or its folder.",
     params: &[
         ParamDoc {
             name: "path",
@@ -338,13 +341,14 @@ const RUN_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "`process.exec` does not allow this program, or it is a `.bat`, `.cmd` or \
-                   `.ps1` file. Those are not allowed on any platform, because Windows starts \
-                   them through a shell. The error is also thrown when the program writes more \
-                   than `[limits] max_output` in total. Then the program is stopped and nothing \
-                   is returned. It is also thrown when `workingDirectory` is a relative path, or when \
-                   `timeout` is zero or shorter. An `env` name that is empty or has a `=` in it \
-                   throws it too.",
+            desc: "`process.exec` does not allow this program, or it is a `.bat`, `.cmd` or `.ps1` \
+                   file. Those are not allowed on any platform, because Windows starts them \
+                   through a shell. The error is also thrown when the program writes more than \
+                   `[limits] max_output` in total. Then the program is stopped and nothing is \
+                   returned. It is also thrown when `workingDirectory` is a relative path that is \
+                   not written directly in the code. A `timeout` that is zero or negative throws \
+                   the same error. So does a variable name in `env` that is empty or contains a \
+                   `=`.",
         },
         ErrorDoc {
             error: "TimeoutError",
@@ -363,8 +367,10 @@ const RUN_DOC: MethodDoc = MethodDoc {
 const SPAWN_DOC: MethodDoc = MethodDoc {
     short: "Starts the program at `$path` with the arguments in `$argv`, and returns at once while \
             the program runs. The handle it returns reads the program's output and writes to its \
-            input. The program is started directly, never through a shell. On a server, \
-            `process.exec` in `nvs.toml` must list the program or its folder.",
+            input. The program is started directly, never through a shell. On a server, your \
+            program needs the capability `process.exec`. A capability is a permission that the \
+            server configuration gives your program. In `nvs.toml`, `process.exec` must list the \
+            program or its folder.",
     params: &[
         ParamDoc {
             name: "path",
@@ -392,9 +398,10 @@ const SPAWN_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "`process.exec` does not allow this program, or it is a `.bat`, `.cmd` or `.ps1` \
                    file. Those are not allowed on any platform, because Windows starts them \
-                   through a shell. It is also thrown when `workingDirectory` is a relative path, or when \
-                   `timeout` is zero or shorter. An `env` name that is empty or has a `=` in it \
-                   throws it too.",
+                   through a shell. It is also thrown when `workingDirectory` is a relative path \
+                   that is not written directly in the code. A `timeout` that is zero or negative \
+                   throws the same error. So does a variable name in `env` that is empty or \
+                   contains a `=`.",
         },
         ErrorDoc {
             error: "IOError",

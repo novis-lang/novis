@@ -20,7 +20,7 @@ foreach (Core\IO::lines($path) as string $line) {
     echo Core\Str::length($line), "\n";
 }
 
-// 3. The same line now has a short line after it. Both must be complete.
+// 3. Add a short line after the long one. The loop should return both lines in full.
 Core\IO::append($path, "\r\nlast");
 foreach (Core\IO::lines($path) as string $line) {
     echo Core\Str::length($line), "\n";

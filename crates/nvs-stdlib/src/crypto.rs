@@ -1256,13 +1256,13 @@ const PUBLIC_KEY_READ_DOC: MethodDoc = MethodDoc {
 /// `Core\Crypto\PublicKey::write`'s reference card — `rule:core-api/reference-card`.
 const PUBLIC_KEY_WRITE_DOC: MethodDoc = MethodDoc {
     short: "Returns this key in `$format`. The formats are the ones that `read` accepts, so you \
-            can give a browser the key in the format it asks for. The output is made from the \
-            key, not from the bytes it was read from. So one key always gives the same bytes in \
-            each format.",
+            can give a browser the key in the format it needs. One key always gives the same \
+            bytes in each format. They can differ from the bytes you gave `read`.",
     params: &[ParamDoc {
         name: "format",
-        desc: "The format to write. `Jwk` gives the fields that RFC 7638 requires, sorted. A \
-               thumbprint is computed over this form.",
+        desc: "The format to write. `Jwk` gives only the fields that RFC 7638 requires, in \
+               alphabetical order. The thumbprint of a key (a hash that identifies it) is \
+               computed from this form.",
         shape: &[],
     }],
     ret: "The bytes of the key, as `tainted bytes`. For a JWK, this is its UTF-8 JSON.",

@@ -4,8 +4,9 @@ messages in order. After the last message, `receive` returns `null`, because the
 the connection.
 
 A `string` is sent as a text message, and `bytes` as a binary message. The option `protocol` sets
-the subprotocol the service chooses, from the ones the program offers. `Core\Test::sentSocket`
-returns the messages your program sent.
+the subprotocol the service chooses, from the ones the program offers. A subprotocol is a name for
+the message format that both sides use, such as `prices.v2`. `Core\Test::sentSocket` returns the
+messages your program sent.
 
 After the first call, the program makes no network connections. A URL that ends in `*` matches
 every URL that starts with the text before it. An exact URL wins, and then the longest prefix wins.
@@ -14,7 +15,8 @@ A test and a command-line program can call `answerSocket`. In server code, it th
 `LogicError`. Server code is a request, a connection, a scheduled task or a queued job. There is one
 exception: a request that a test sends with `Core\Test::request` may call it.
 
-Code of a package can call it only under `nvs test`. A package is code that a line of `[grants]` limits.
+Code of a package can call it only under `nvs test`. A package here is code that has its own line in
+the `[grants]` block of `nvs.toml`. That line says what the package may do.
 
-**The examples below** show a service that sends messages, which service a URL gets, and a price
-feed client.
+**The examples below** show a service that sends messages, then which service is used when a URL
+matches two of them, then a price feed client.

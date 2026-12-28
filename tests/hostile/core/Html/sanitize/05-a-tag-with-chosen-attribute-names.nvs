@@ -3,7 +3,7 @@
 // `sanitize` should still be quick, and the program should end before its CPU time limit.
 // hostile: timeout-ms 60000
 
-// 1. Build the names. Each two bytes of the text are the step from one name to the next.
+// 1. Build the names. Each name is `x` and a number. The text below has the difference between each number and the next.
 array<string> $lines = [
     'CkoFDQqnAi8CywMCAqMDGhC/CBAN2gFIAYQKPAP9AZ4AGQHXKI8DnB5cFEIUszVCBtMkvQR6AWEkDQTpBOgPSAPEJEwh1wVdAYEACAFgANQwNQMH',
     'CAkKLQ9SDrsKNwaIKUcTIAc4FBADLgEgGBgI1ABwAioPGSIWAQUM9BVMAy8LJQ5QGUw/1zTVDUcL+R4vBIQiLACpAEwCvh3kFBgBDQ4uAboZxRx0',

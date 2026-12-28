@@ -4,7 +4,7 @@ No other request sees the change, and it ends with the request. The value is wri
 configuration file: `512M`, `30s`, `64`.
 
 `set` returns `true` when the change was made. It returns `false` when the change is not allowed,
-and the old value stays.
+and the old value stays. `Core\Config::restore` undoes the change.
 
 A request may change only these settings:
 
@@ -20,7 +20,8 @@ A request may change only these settings:
 - `[http.client]`: `connect_timeout`, `deadline`, `max_redirects`, `idle`, `max_duration`
 - `[http.client.socket]`: `max_message`, `send_timeout`
 
-A name in the call that is not in this list does not compile.
+If you write another name as text in the call, the program does not compile. If the name comes from a
+variable, `set` returns `false`.
 
 A size, a duration or a count has at most 64 bytes. Any other value has at most 16 KiB. `set`
 returns `false` for a longer value.
@@ -35,4 +36,3 @@ A limit has a ceiling: the highest value a request may set. It is the limit's va
 `debug.store` take only `false`.
 
 Code in a package (a library your program installs) may only lower a `[limits]` setting.
-`Core\Config::restore` puts back the value from the configuration file.

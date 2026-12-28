@@ -7,6 +7,7 @@ string $text = Core\Str::repeat('${', 200000);
 string $result = Core\Regex::replace('a', 'a', $text);
 echo 'the same text: ', $result == $text ? 'yes' : 'no', "\n";
 
-// 2. The only `}` is at the end. The last `${name}` is a group the pattern does not have.
+// 2. The same text, with `${name}` added at the end. The pattern has no group `name`,
+//    so `${name}` inserts nothing. Everything before it stays in the result.
 $result = Core\Regex::replace('a', 'a', $text . '${name}');
 echo 'without the last name: ', $result == $text ? 'yes' : 'no', "\n";

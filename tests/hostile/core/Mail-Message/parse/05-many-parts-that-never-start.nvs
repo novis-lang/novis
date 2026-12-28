@@ -5,7 +5,8 @@
 
 use Core\Mail\Message;
 
-// 1. Build the parts. Two separators take turns, so the last search never helps the next one.
+// 1. Build the parts. They use the separators `c` and `d` in turn.
+//    So the result of the search for one part cannot be used for the next part.
 array<string> $parts = [];
 for (uint $part = 0; $part < 980; $part++) {
     string $name = $part % 2 == 0 ? 'c' : 'd';
@@ -24,7 +25,8 @@ for (uint $round = 0; $round < 2; $round++) {
     echo '2 ', $message->subject(), "\n";
 }
 
-// 4. Read a separator of 500 KB that has line breaks in it, before many lines that begin like it.
+// 4. Read a message whose header names a very long separator with 100000 line breaks in it.
+//    The message then has 300000 lines that look like the start of that separator.
 string $long = "Content-Type: multipart/mixed; boundary*=us-ascii''" . Core\Str::repeat('%0A--', 100000)
     . "z\r\nSubject: long separator\r\n\r\n" . Core\Str::repeat("\n--", 300000);
 echo '3 ', Message::parse($long)->subject(), "\n";

@@ -1,9 +1,9 @@
 <?nvs
-// Attack: the CSS of a mail has a selector that is too long, and then too many rules.
-// The selector should throw an error. The rules should stop at the CPU time limit.
+// Attack: the CSS of a mail has a selector that is too long. A second mail has too many CSS rules.
+// The first mail should throw an error. The second one should stop the program at its CPU time limit.
 // hostile: ends-early 2 FATAL
 
-// 1. A selector with 19000 `+` throws an error.
+// 1. The selector is `p+p+p` and so on, with 19000 `+` signs. It throws an error.
 string $long = '<style>p' . Core\Str::repeat('+p', 19000) . '{color:red}</style>';
 string $body = Core\Str::repeat('<p>Hi</p>', 20000);
 try {

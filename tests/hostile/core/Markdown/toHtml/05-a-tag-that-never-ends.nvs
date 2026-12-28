@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a Markdown text opens an HTML tag and never closes it, and many lines follow.
-// The time to convert it should grow in step with its length, so it should finish quickly.
+// A text that is twice as long should take about twice as long to convert. So this should finish quickly.
 
 // 1. The tag has no `>`, so all lines after it are part of the tag. The result is empty.
 string $open = '<div' . Core\Str::repeat("\na", 120000);

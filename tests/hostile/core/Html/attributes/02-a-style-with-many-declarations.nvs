@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a visitor sends a `style` value with 200,000 short declarations.
-// The time to check it should grow in step with its length, so it should finish quickly.
+// A value of twice the length should take about twice the time. So this check should finish quickly.
 
 tainted string $style = Core\Str::repeat('a:b;', 200000);
 var $attributes = Core\Html::attributes(['style' => $style]);

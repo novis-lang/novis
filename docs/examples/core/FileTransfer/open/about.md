@@ -20,7 +20,8 @@ cannot be reached, when the sign-in fails, or when the folder does not exist. If
 fails, the error names the cause and the fix
 ([TLS connections](/guides/how-to-use/tls-connections/)).
 
-On a server, one request can have at most 4,096 files, connections and pipes open, or fewer where the
-operating system allows few. One more connection throws an `IOError`.
+When your program runs as a web server, one request can have at most 4,096 files, connections and
+pipes open. The limit is lower where the operating system allows only a small number of open files.
+If the request is at the limit, `open` throws an `IOError`.
 
 **Good to know:** the connection closes when the request or the script ends.

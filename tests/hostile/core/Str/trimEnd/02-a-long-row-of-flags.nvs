@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a text ends with 400,000 flag emoji in a row, and every one is removed.
-// The call should return quickly, and only the first letter should be left.
+// Attack: a text is the letter `a` and then 400,000 flag emoji. The call removes every flag.
+// It should return quickly, and this should print `a`.
 // hostile: timeout-ms 20000
 
 string $flags = Core\Str::repeat("\u{1F1E9}\u{1F1EA}", 400000);

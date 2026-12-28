@@ -533,8 +533,8 @@ const COMPRESSOR_ADD_DOC: MethodDoc = MethodDoc {
 
 /// `$compressor->finish`'s reference card — `rule:core-api/reference-card`.
 const COMPRESSOR_FINISH_DOC: MethodDoc = MethodDoc {
-    short: "Closes the stream and returns all the data that `add` received, compressed. The \
-            result is the same bytes `Core\\Compress::compress` returns for all the parts joined.",
+    short: "Closes the stream and returns the compressed form of all the data that `add` \
+            received. `Core\\Compress::compress` returns the same bytes for all the parts joined.",
     params: &[],
     ret: "The compressed data, as `bytes`. After the call, the stream is finished and its parts \
           are freed. The result is not `tainted`, because `add` does not take a `tainted` value.",

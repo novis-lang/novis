@@ -404,17 +404,20 @@ const KEY_SHARED_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Jwe\Key::password`'s reference card — `rule:core-api/reference-card`.
 const KEY_PASSWORD_DOC: MethodDoc = MethodDoc {
-    short: "Makes a key for `PBES2-HS256+A128KW`. A key is derived from a person's password. A \
-            random content key is then encrypted with it.",
+    short: "Makes a key from a person's password, for the algorithm `PBES2-HS256+A128KW`. For \
+            each token, `encrypt` makes a new random key and encrypts the data with it. The key \
+            from the password encrypts that random key.",
     params: &[ParamDoc {
         name: "password",
         desc: "The password, of any length. It can come from `Core\\Cli::askSecret` or a form \
-               field. It is not hashed for storage. Use `Core\\Password` for that.",
+               field. This method is not for storing the password of a user account. Use \
+               `Core\\Password` for that.",
         shape: &[],
     }],
-    ret: "A key for `encrypt` and `decrypt`. `encrypt` computes 600,000 rounds of PBKDF2, which \
-          takes about 40 milliseconds. The count and the salt are written into the header, so \
-          the other side can derive the same key.",
+    ret: "The key from the password, for `encrypt` and `decrypt`. The random key is never \
+          returned. `encrypt` computes 600,000 rounds of PBKDF2, which takes about 40 \
+          milliseconds. The number of rounds and the salt (random bytes) are in the token's \
+          header, so the other side can calculate the same key from the password.",
     errors: &[],
 };
 

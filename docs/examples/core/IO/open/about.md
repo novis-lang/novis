@@ -11,12 +11,15 @@ The result is a `Core\IO\File`. Call `close` when you are done. Handles that are
 end of the program are closed for you.
 
 On a server, one request can have at most 4,096 files, connections and pipes open. The limit is lower
-where the operating system allows few open files: it is then a quarter of that number. One more
-`open` throws an `IOError`.
+where the operating system allows the server fewer than 16,384. It is then a quarter of that number.
+Opening one more file throws an `IOError`.
 
-A program you start from the command line may open any file in every mode. On a server, `Read`
-works for the files in the application folder, except `nvs.toml` and names that start with `.`.
-`Write` and `Append` work only in the folders that `Core\IO::createTemporaryDirectory` made. For any other
-path, `Read` needs the `fs.read` capability, `Write` and `Append` need `fs.write`, and `ReadWrite`
-needs both. Without it, `open` throws a `RuntimeError`. When the file cannot be opened,
-for example because it does not exist, `open` throws an `IOError`.
+A program you start from the command line may open any file in every mode. On a server, these files
+need no capability (a permission in `nvs.toml`):
+
+- In the application folder, `Read` works for every file except `nvs.toml` and names that start with `.`.
+- In a folder that `Core\IO::createTemporaryDirectory` made, every mode works.
+
+For any other path, `Read` needs the `fs.read` capability. `Write` and `Append` need `fs.write`, and
+`ReadWrite` needs both. Without the capability, `open` throws a `RuntimeError`. When the file cannot be
+opened, for example because it does not exist, `open` throws an `IOError`.

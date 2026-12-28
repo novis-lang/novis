@@ -266,9 +266,10 @@ const ISSUE_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Csrf::verify`'s reference card — `rule:core-api/reference-card`.
 const VERIFY_DOC: MethodDoc = MethodDoc {
-    short: "Checks that `$token` was made by `issue` for `$session` with `$key`. This is the only \
-            way to check a token. No method returns the expected token, so you cannot compare \
-            tokens with `==`.",
+    short: "Checks a token that protects a form against CSRF (cross-site request forgery: \
+            another site sends a form in the visitor's name). The token must come from `issue`, \
+            with the same `$session` and `$key`. This is the only way to check a token. No \
+            method returns the expected token, so you cannot compare tokens with `==`.",
     params: &[
         ParamDoc {
             name: "token",

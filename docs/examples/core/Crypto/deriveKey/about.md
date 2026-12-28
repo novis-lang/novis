@@ -1,13 +1,17 @@
-Turns a password into a key, by putting it through a slow calculation many times over.
+Turns a password into a key with a slow calculation.
 
-A password is short and people reuse it, so it is never used as a key directly. This member stretches
-it instead. You give it three things: the password, a salt, and how many rounds to run. The salt is
-at least 16 bytes, drawn once per password with `Core\Random::bytes(16)`. It is not a secret, and it
-is stored next to the key it produced. The number of rounds is between 100,000 and 2,000,000. Use
-600,000 or more for a new key. Store the number too. To make the same key again, you need the same
-number of rounds.
+A password is short and people reuse it, so do not use it as a key directly. This method calculates a
+key of 32 bytes from it. The calculation repeats many times, so an attacker needs a long time to guess
+passwords.
+
+You give it three things: the password, a salt, and how many rounds to run. A salt is random bytes that
+make the key different for each password, even when two people choose the same one. It has at least 16
+bytes. Make a new one for each password with `Core\Random::bytes(16)`. The salt is not a secret.
+
+The number of rounds is between 100,000 and 2,000,000. Use 600,000 or more for a new key. Store the
+salt and the number of rounds, because you need both to make the same key again.
 
 The same password, salt and number of rounds always give the same key.
 
-**Good to know:** this is the member for a value a person typed. For material that is already
+**Good to know:** use this method for a value that a person typed. For a value that is already
 random, such as a shared secret, use `Core\Crypto::expandKey`.

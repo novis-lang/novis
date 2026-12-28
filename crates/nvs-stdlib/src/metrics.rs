@@ -208,24 +208,24 @@ pub(crate) const CLASS: CoreClass = CoreClass {
 };
 
 /// What every one of the three cards says about `$name`.
-const NAME_DESC: &str = "The series name, `[a-z][a-z0-9_]*`. A name written directly in the code \
-                         that does not match this pattern does not compile. A `tainted` name \
+const NAME_DESC: &str = "The name of the metric, `[a-z][a-z0-9_]*`. A name written directly in the \
+                         code that does not match this pattern does not compile. A `tainted` name \
                          does not compile either.";
 
 /// What every one of the three cards says about `labels`.
-const LABELS_DESC: &str = "The label values of this series, with the label name as the key. A \
-                           `tainted` or `secret` value is not allowed. Use an enum case, a value \
-                           converted with `as`, or a route name. One call can have at most 64 \
-                           labels.";
+const LABELS_DESC: &str = "The labels, with the label name as the key, such as `['status' => \
+                           'paid']`. A label splits one metric into several numbers. Each metric \
+                           name with one set of label values is one series. A `tainted` or \
+                           `secret` value is not allowed. Use an enum case, a value converted with \
+                           `as`, or a route name. One call can have at most 64 labels.";
 
 /// What every one of the three cards says about a kind mismatch.
 const MISMATCH_DESC: &str = "The name is already a different kind of metric, or it already has \
                              other label names. The message shows the first call and this one. \
                              More than 64 labels, or a name or a label longer than 1024 bytes, \
-                             also throws this error. \
-                             A new series above the `max_series` limit is **not** an error. \
-                             Novis does not record that series, but counts how many it did not \
-                             record. The call returns normally.";
+                             also throws this error. A new series above the `max_series` limit is \
+                             **not** an error. The call returns normally, but the new series is \
+                             not saved. Novis counts the series that it did not save.";
 
 /// `Core\Metrics::increment`'s reference card — `rule:core-api/reference-card`.
 const INCREMENT_DOC: MethodDoc = MethodDoc {
@@ -269,7 +269,7 @@ const OBSERVE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "value",
-            desc: "The measurement, in the unit of the series. Use seconds for a name that ends in \
+            desc: "The measurement, in the unit of the metric. Use seconds for a name that ends in \
                    `_seconds`, and bytes for a name that ends in `_bytes`.",
             shape: &[],
         },
@@ -298,8 +298,8 @@ const GAUGE_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "value",
-            desc: "The new value of the gauge. The monitoring system sees the last value set before \
-                   it collects.",
+            desc: "The new value of the gauge. It replaces the old value. When the monitoring \
+                   system collects the metrics, it gets the newest value.",
             shape: &[],
         },
         ParamDoc {

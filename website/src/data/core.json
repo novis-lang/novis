@@ -4667,7 +4667,7 @@
             "params": [
               {
                 "name": "key",
-                "descHtml": "The name to store under. A <code>tainted</code> string is allowed, because the key is never part of a returned value."
+                "descHtml": "The name to store under. A <code>tainted</code> string is allowed, because the key is never part of a returned value. A key that starts with <code>nvs:</code> or a NUL byte throws a <code>LogicError</code> in every method of the store, because Novis stores its own entries there."
               },
               {
                 "name": "value",
@@ -4861,7 +4861,7 @@
           "static": false,
           "receiver": "store",
           "generics": null,
-          "signature": "getSecret(string $key, array<secret bytes> $keys, { fill?: callable(): Core\\Cache\\SecretEntry, wait?: Core\\Time\\Duration }): ?secret string",
+          "signature": "getSecret(string $key, array<secret bytes> $keys, { fill?: callable(): Core\\Cache\\SecretEntry, wait?: Core\\Time\\Duration }): ?secret tainted string",
           "params": [
             {
               "kind": "param",
@@ -4890,7 +4890,7 @@
               "type": "Core\\Time\\Duration"
             }
           ],
-          "returnType": "?secret string",
+          "returnType": "?secret tainted string",
           "doc": {
             "shortHtml": "Decrypts the secret stored under <code>$key</code>, trying every key in <code>$keys</code>. If no key can decrypt it, the result is <code>null</code>.",
             "params": [
@@ -4904,14 +4904,14 @@
               },
               {
                 "name": "fill",
-                "descHtml": "A callable that runs when the entry is missing. It returns a <code>Core\\Cache\\SecretEntry</code> with the secret and how long it stays valid. Only one caller in this process runs it, while the others wait. It runs in that caller's request, with that caller's capabilities. If <code>fill</code> throws, the waiting callers get no value, and the next caller runs <code>fill</code> again. An error in one request never reaches another request."
+                "descHtml": "A callable that runs when the entry is missing. It returns a <code>Core\\Cache\\SecretEntry</code> with the secret and how long it stays valid. Only one caller in this process runs it, while the others wait. It runs in that caller's request, with that caller's capabilities. If <code>fill</code> throws, only that caller gets the error. <code>getSecret</code> returns <code>null</code> to the callers that waited, and the next call runs <code>fill</code> again."
               },
               {
                 "name": "wait",
                 "descHtml": "How long this caller waits for another caller's <code>fill</code>. The default is <code>[cache.memory] fill_wait</code>. You cannot wait forever."
               }
             ],
-            "returnHtml": "The secret, or <code>null</code>. An entry that no key in <code>$keys</code> can decrypt returns <code>null</code>. An expired entry also returns <code>null</code>. Neither is an error, so after a key change the secret is fetched again. A plain <code>get</code> on the same name also returns <code>null</code>, because <code>getSecret</code> is the only way to read a secret.",
+            "returnHtml": "The secret, or <code>null</code>. It is <code>tainted</code>, because <code>putSecret</code> accepts a <code>tainted</code> secret. An entry that no key in <code>$keys</code> can decrypt returns <code>null</code>. An expired entry also returns <code>null</code>. Neither is an error, so after a key change the secret is fetched again. A plain <code>get</code> on the same name also returns <code>null</code>, because <code>getSecret</code> is the only way to read a secret.",
             "errors": [
               {
                 "error": "LogicError",
@@ -4919,7 +4919,7 @@
               },
               {
                 "error": "TimeoutError",
-                "descHtml": "Another caller in this process was still running <code>fill</code> when this call's <code>wait</code> was up, which defaults to <code>[cache.memory] fill_wait</code>."
+                "descHtml": "This call waited for another caller's <code>fill</code> for as long as <code>wait</code> allows, and that <code>fill</code> was still running."
               },
               {
                 "error": "IOError",
@@ -5216,7 +5216,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. A <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe.",
+            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. A <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with <code>echo</code>.",
             "params": [
               {
                 "name": "value",
@@ -6766,8 +6766,8 @@
           "options": [],
           "returnType": "bytes",
           "doc": {
-            "shortHtml": "Closes the stream and returns all the data that <code>add</code> received, compressed. The result is the same bytes <code>Core\\Compress::compress</code> returns for all the parts joined.",
-            "returnHtml": "The compressed data, as <code>bytes</code>. After the call, the stream is finished and its parts are freed. The result is not <code>tainted</code>, even when the input is. Compressed data is not read as text anywhere.",
+            "shortHtml": "Closes the stream and returns the compressed form of all the data that <code>add</code> received. <code>Core\\Compress::compress</code> returns the same bytes for all the parts joined.",
+            "returnHtml": "The compressed data, as <code>bytes</code>. After the call, the stream is finished and its parts are freed. The result is not <code>tainted</code>, because <code>add</code> does not take a <code>tainted</code> value.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -6965,14 +6965,14 @@
             "params": [
               {
                 "name": "name",
-                "descHtml": "The dotted name of the setting, such as <code>limits.memory</code>, as <code>get</code> takes it. A request may change only some settings of <code>[mode]</code>, <code>[limits]</code>, <code>[log]</code>, <code>[errors]</code>, <code>[deferred]</code>, <code>[debug]</code> and <code>[http]</code>. Your editor offers each one, and the page of <code>Core\\Config::set</code> lists them. If you write a name in the call that a request may never change, the program does not compile."
+                "descHtml": "The dotted name of the setting, such as <code>limits.memory</code>, as <code>get</code> takes it. A request may change only some settings of <code>[mode]</code>, <code>[limits]</code>, <code>[log]</code>, <code>[errors]</code>, <code>[deferred]</code>, <code>[debug]</code> and <code>[http]</code>. Your editor offers each one, and the page of <code>Core\\Config::set</code> lists them. If you write any other name as text in the call, the program does not compile. A <code>tainted</code> name does not compile either."
               },
               {
                 "name": "value",
-                "descHtml": "The value, written the way the configuration file writes it, such as <code>512M</code>, <code>30s</code> or <code>64</code>."
+                "descHtml": "The value, written the way the configuration file writes it, such as <code>512M</code>, <code>30s</code> or <code>64</code>. A <code>tainted</code> value does not compile. For a number from a visitor, convert it to a number and back to text: <code>($input as int) as string</code>."
               }
             ],
-            "returnHtml": "<code>true</code> when the change was made. <code>false</code> when the change is not allowed, and the old value stays. A change is not allowed for a setting a request may not change. It is not allowed for a value that is not a valid size, duration or count. A limit has a ceiling, the highest value a request may set. A value above it is not allowed. The ceiling is the limit's value in <code>[limits.hard]</code>. Without one, the ceiling is the limit's value in <code>nvs.toml</code>. <code>debug.inline</code> and <code>debug.store</code> take only <code>false</code>. <code>set</code> never throws an error."
+            "returnHtml": "<code>true</code> when the change was made. <code>false</code> when the change is not allowed, and the old value stays. A change is not allowed for a setting a request may not change. It is not allowed for a value that is not a valid size, duration or count. A size, a duration or a count has at most 64 bytes, and any other value at most 16 KiB. A limit has a ceiling, the highest value a request may set. A value above it is not allowed. The ceiling is the limit's value in <code>[limits.hard]</code>. Without one, the ceiling is the limit's value in <code>nvs.toml</code>. <code>debug.inline</code> and <code>debug.store</code> take only <code>false</code>. <code>set</code> never throws an error."
           },
           "slug": "set",
           "url": "/reference/core/config/set/",
@@ -7002,7 +7002,7 @@
             "params": [
               {
                 "name": "name",
-                "descHtml": "The dotted name of the setting, such as <code>limits.memory</code>, as <code>get</code> takes it. The compiler checks a name written as text in the call. If <code>set</code> may never change that setting, the program does not compile."
+                "descHtml": "The dotted name of the setting, such as <code>limits.memory</code>, as <code>get</code> takes it. If you write the name as text in the call, the compiler checks it. The program does not compile when it is a setting that <code>set</code> cannot change. A <code>tainted</code> name does not compile either."
               }
             ],
             "returnHtml": "Nothing. A name this request never changed is not an error. There is nothing to undo."
@@ -7336,7 +7336,7 @@
               },
               {
                 "name": "iterations",
-                "descHtml": "How many rounds to compute, from 100,000 to 2,000,000. It is required and has no default. To derive the same key again later, you must use the same count as before."
+                "descHtml": "How many rounds to compute, from 100,000 to 2,000,000. Use 600,000 or more for a new key. It is required and has no default. To derive the same key again later, you must use the same count as before."
               }
             ],
             "returnHtml": "32 bytes as <code>secret bytes</code>, the key size that <code>seal</code> and <code>open</code> use. The result is not random: the same three arguments always give the same key.",
@@ -7877,14 +7877,14 @@
           "options": [],
           "returnType": "bytes",
           "doc": {
-            "shortHtml": "Returns this key in <code>$format</code>. The formats are the ones that <code>read</code> accepts, so you can give a browser the key in the format it asks for. The output is made from the key, not from the bytes it was read from. So one key always gives the same bytes in each format.",
+            "shortHtml": "Returns this key in <code>$format</code>. The formats are the ones that <code>read</code> accepts, so you can give a browser the key in the format it needs. One key always gives the same bytes in each format. They can differ from the bytes you gave <code>read</code>.",
             "params": [
               {
                 "name": "format",
-                "descHtml": "The format to write. <code>Jwk</code> gives the fields that RFC 7638 requires, sorted. A thumbprint is computed over this form."
+                "descHtml": "The format to write. <code>Jwk</code> gives only the fields that RFC 7638 requires, in alphabetical order. The thumbprint of a key (a hash that identifies it) is computed from this form."
               }
             ],
-            "returnHtml": "The bytes of the key. For a JWK, this is its UTF-8 JSON.",
+            "returnHtml": "The bytes of the key, as <code>tainted bytes</code>. For a JWK, this is its UTF-8 JSON.",
             "errors": [
               {
                 "error": "LogicError",
@@ -7962,7 +7962,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -8069,7 +8069,7 @@
           "options": [],
           "returnType": "bool",
           "doc": {
-            "shortHtml": "Checks that <code>$token</code> was made by <code>issue</code> for <code>$session</code> with <code>$key</code>. This is the only way to check a token. No method returns the expected token, so you cannot compare tokens with <code>==</code>.",
+            "shortHtml": "Checks a token that protects a form against CSRF (cross-site request forgery: another site sends a form in the visitor's name). The token must come from <code>issue</code>, with the same <code>$session</code> and <code>$key</code>. This is the only way to check a token. No method returns the expected token, so you cannot compare tokens with <code>==</code>.",
             "params": [
               {
                 "name": "token",
@@ -8084,7 +8084,7 @@
                 "descHtml": "The key you gave <code>issue</code>. When you change the key, every token made with the old key returns <code>false</code>."
               }
             ],
-            "returnHtml": "<code>true</code> for a token made with this key for this session. <code>false</code> for any other text: a changed token, a token made with an old key, a token for another session, or text that is not base64. The comparison takes the same time in every case. All four cases return the same <code>false</code>, so an attacker cannot learn which check failed.",
+            "returnHtml": "<code>true</code> for a token made with this key for this session. <code>false</code> for any other text: a changed token, a token made with an old key, a token for another session, or text that is not base64. All four cases return the same <code>false</code>, so an attacker cannot learn which check failed. The comparison takes the same time for every token of the right length.",
             "errors": [
               {
                 "error": "LogicError",
@@ -8450,7 +8450,7 @@
               },
               {
                 "name": "timeout",
-                "descHtml": "How long opening the connection may take, including the DNS lookup and TLS. Without it, only the server and the network limit the time."
+                "descHtml": "How long opening the connection may take, including the DNS lookup and TLS. The default is 30 seconds. If you set <code>timeout</code>, it also includes the wait for a free connection of the pool (the connections the server keeps open). The setting <code>[db.&lt;name&gt;.pool] acquire</code> always limits that wait."
               }
             ],
             "returnHtml": "A <code>Core\\Db\\Connection</code>. The same call twice in one request returns the same object, unless <code>shared</code> is <code>false</code>. The connection is closed when the request ends.",
@@ -8461,7 +8461,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when this CPU core already uses <code>[db.&lt;name&gt;.pool] max</code> connections with that name and none is free within <code>acquire</code>. When the server sends its own error message, the error includes it."
+                "descHtml": "The host name does not resolve, or the connection, the TLS handshake or the login failed. It is also thrown when too many connections are in use. <code>[db.&lt;name&gt;.pool] max</code> is the limit for each CPU core. When the limit is reached, the call waits as long as <code>[db.&lt;name&gt;.pool] acquire</code> allows, and then throws. When the server sends its own error message, the error includes it."
               }
             ]
           },
@@ -8494,11 +8494,11 @@
           ],
           "returnType": "Core\\Db\\Connection",
           "doc": {
-            "shortHtml": "Opens a connection to a database server that the program names at run time. Use it when the server is not known before the program runs, so no <code>[db.&lt;name&gt;]</code> block can name it. Examples are a customer database whose address is a row in another database, or an admin tool where a person types a host. A capability is a permission that the server's configuration gives the program. This method needs the <code>db.open</code> capability for the host. A host with a private address also needs the <code>net.internal</code> capability.",
+            "shortHtml": "Opens a connection to a database server or a SQLite file that the program chooses while it runs. Use it when no <code>[db.&lt;name&gt;]</code> block can describe the database. For example, each customer has a separate database, and your main database stores the addresses. A capability is a permission that the server's configuration gives the program. A database server needs the <code>db.open</code> capability for its host. A host with a private address also needs <code>net.internal</code>. A SQLite file needs <code>fs.read</code>.",
             "params": [
               {
                 "name": "settings",
-                "descHtml": "All settings of the connection. The object has one of two shapes. With <code>Driver::Sqlite</code>, the object has a <code>path</code> to a file. With <code>MySql</code>, <code>MariaDb</code>, <code>Postgres</code> or <code>SqlServer</code>, it has a <code>host</code>, a <code>user</code> and a <code>database</code>.",
+                "descHtml": "All settings of the connection. The object has one of two shapes. With <code>Driver::Sqlite</code>, the object has a <code>path</code> to a file. With <code>MySql</code>, <code>MariaDb</code>, <code>Postgres</code> or <code>SqlServer</code>, it has a <code>host</code>, a <code>database</code>, a <code>user</code> and a <code>password</code>.",
                 "shape": [
                   {
                     "key": "driver",
@@ -8563,7 +8563,7 @@
                   {
                     "key": "timeout",
                     "type": "Core\\Time\\Duration",
-                    "descHtml": "How long opening the connection may take, including the DNS lookup and TLS."
+                    "descHtml": "How long opening the connection may take, including the DNS lookup and TLS. The default is 30 seconds. <code>Driver::Sqlite</code> has no default."
                   },
                   {
                     "key": "statementCache",
@@ -8573,7 +8573,7 @@
                   {
                     "key": "path",
                     "type": "string",
-                    "descHtml": "The SQLite file, used in place of a host. It cannot be <code>tainted</code>, and it also needs the <code>fs.read</code> and <code>fs.write</code> capabilities."
+                    "descHtml": "The SQLite file, used in place of a host. It cannot be <code>tainted</code>. It needs the <code>fs.read</code> capability. Without <code>fs.write</code>, the file opens read-only. <code>:memory:</code> is a database in memory and needs neither."
                   }
                 ]
               },
@@ -15017,11 +15017,11 @@
           ],
           "returnType": "Core\\Http\\Response",
           "doc": {
-            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. It connects only to an address that <code>net.connect</code> and <code>net.internal</code> allow.",
+            "shortHtml": "Sends a <code>GET</code> request to <code>$url</code>, with a time limit. A <code>GET</code> sends no body, so the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> are not allowed.",
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -15033,11 +15033,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -15049,11 +15049,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -15108,7 +15108,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -15229,7 +15229,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -15241,11 +15241,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -15257,11 +15257,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -15316,7 +15316,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -15437,7 +15437,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -15449,11 +15449,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -15465,11 +15465,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -15524,7 +15524,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -15645,7 +15645,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -15657,11 +15657,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -15673,11 +15673,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -15732,7 +15732,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -15853,7 +15853,7 @@
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -15865,11 +15865,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -15881,11 +15881,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -15940,7 +15940,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -16057,11 +16057,11 @@
           ],
           "returnType": "Core\\Http\\Response",
           "doc": {
-            "shortHtml": "Sends a <code>HEAD</code> request to <code>$url</code>, with a time limit. The reply has the status and the headers, and no body.",
+            "shortHtml": "Sends a <code>HEAD</code> request to <code>$url</code>, with a time limit. The reply has the status and the headers, and no body. A <code>HEAD</code> sends no body either, so the options <code>json</code>, <code>form</code>, <code>body</code>, <code>contentType</code> and <code>multipart</code> are not allowed.",
             "params": [
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -16073,11 +16073,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -16089,11 +16089,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -16148,7 +16148,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -16281,7 +16281,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -16293,11 +16293,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -16309,11 +16309,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -16368,7 +16368,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. Before the first attempt, this method checks two mistakes. In a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>, they do not compile. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use <code>openStream</code> to read a larger body."
               },
               {
                 "error": "TimeoutError",
@@ -16509,7 +16509,7 @@
               },
               {
                 "name": "url",
-                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>[tls.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "Where the request goes. It is a URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -16521,11 +16521,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "followRedirects",
-                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>."
+                "descHtml": "How many redirects to follow. If it is not given, the runtime's <code>[http.client] max_redirects</code> is used, and its default is <code>0</code>. Each redirect is checked again, in the same way as <code>$url</code>. A redirect to another host also needs a grant for that host if the call uses <code>tlsCa</code>, <code>tlsPin</code>, <code>tlsVerifyHost</code> or <code>tlsVerify</code>. The certificate of <code>identity</code> is not sent to another origin. An origin is the scheme, the host and the port of a URL."
               },
               {
                 "name": "retryAttempts",
@@ -16537,11 +16537,11 @@
               },
               {
                 "name": "retryIdempotencyKey",
-                "descHtml": "Sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request, and makes the change only once. It is required for <code>post</code> and <code>patch</code> when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
+                "descHtml": "A text that names this one request, such as an order number. It is sent as the <code>Idempotency-Key</code> header, with the same value on every attempt. A server that supports this header sees that the attempts are one request. It then makes the change only once. <code>post</code> and <code>patch</code> need this option when <code>retryAttempts</code> is given. You may also give it to <code>get</code>, <code>put</code>, <code>delete</code>, <code>head</code> and <code>request</code>."
               },
               {
                 "name": "json",
-                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> inside it is sent, as it is in a header. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
+                "descHtml": "The value to send as <code>application/json</code>. It is encoded once for the whole call. A <code>secret</code> value is allowed inside it, and the server receives the real value. A <code>null</code> value sends the JSON document <code>null</code>, not an empty body."
               },
               {
                 "name": "form",
@@ -16604,7 +16604,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> does not list the host. Or the host resolves to a loopback, private, link-local or unspecified address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control byte, which would end the line early. Or an <code>idle</code> or <code>maximumDuration</code> is not a positive duration. Before the first attempt, this method checks two mistakes. In a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>, they do not compile. A body option on a <code>Get</code> or a <code>Head</code> throws an error. Retries on a <code>Post</code> or a <code>Patch</code> without <code>retryIdempotencyKey</code> also throw an error. It is also thrown when the server's reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or the reply is not HTTP. Or the reply is larger than the limit for one request."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>http</code> or <code>https</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code> or <code>retryBackoff</code> is not a positive duration. Or <code>retryAttempts</code> is zero. Or a header name or value contains a control character, such as a line break. Or an <code>idle</code> or <code>maximumDuration</code> is not a positive duration. Or a <code>Get</code> or a <code>Head</code> has an option that sends a body, such as <code>json</code>. Or a <code>Post</code> or a <code>Patch</code> has <code>retryAttempts</code> without <code>retryIdempotencyKey</code>. The last two mistakes do not compile in a call to <code>get</code>, <code>head</code>, <code>post</code> or <code>patch</code>. The same error is thrown later, when the server or its reply is not accepted. An <code>https</code> server sent a certificate that does not verify against <code>[tls.client] roots</code>, or against <code>tlsCa</code> when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB."
               },
               {
                 "error": "TimeoutError",
@@ -16705,11 +16705,11 @@
           ],
           "returnType": "Core\\Http\\Socket",
           "doc": {
-            "shortHtml": "Opens a WebSocket to <code>$url</code>. A WebSocket is a connection that stays open, so both sides can send messages at any time. This method returns the socket when the server replies with status <code>101</code>. Use it for a realtime API that the program keeps talking to.",
+            "shortHtml": "Opens a WebSocket to <code>$url</code>. A WebSocket is a connection that stays open, so both sides can send messages at any time. This method returns the socket when the server replies with status <code>101</code>. Use it for an API that sends new data all the time, such as live prices or a chat.",
             "params": [
               {
                 "name": "url",
-                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The settings this page names, such as <code>[http.client]</code>, <code>capabilities.tls</code> and <code>net.connect</code>, are in <code>nvs.toml</code>. A grant is a list there of the hosts that may use a feature. <code>net.connect</code> lists the hosts a program may call. <code>net.internal</code> lists the private addresses a program may call."
+                "descHtml": "The server to open the socket to. It is a <code>ws</code> or <code>wss</code> URL that the program wrote, or a <code>Core\\Http\\Target</code> from <code>Core\\Http::allowUrl</code>. An <code>http</code> or <code>https</code> URL is not allowed here. A <code>tainted</code> URL comes from outside the program, such as from a request. A call with a <code>tainted</code> URL does not compile. Check the URL with <code>Core\\Http::allowUrl</code> first. The file <code>nvs.toml</code> sets which hosts a program may call. <code>net.connect</code> is the <code>connect</code> line under <code>[capabilities.net]</code>, and lists the allowed hosts. If it is not set, every public host is allowed. <code>net.internal</code> lists the addresses inside your own network that are allowed. There are four common kinds. A loopback address is this computer, such as <code>127.0.0.1</code>. A private address is in a local network, such as <code>10.0.0.12</code>. A link-local address works only between directly connected computers, such as <code>169.254.1.1</code>. The unspecified address is <code>0.0.0.0</code>, which names no computer. If <code>net.internal</code> is not set, only loopback is allowed, on the command line and in development mode. <code>[http.client]</code> and <code>[tls.client]</code> are also sections of <code>nvs.toml</code>. Some options, such as <code>tlsCa</code>, need a grant. A grant is a list of hosts in <code>nvs.toml</code>. The program may use the option only for a host in that list."
               },
               {
                 "name": "deadline",
@@ -16721,7 +16721,7 @@
               },
               {
                 "name": "headers",
-                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well."
+                "descHtml": "Extra request headers, by name. A <code>secret</code> value is a value the program must keep hidden, such as an API key. It is allowed here, because a credential must reach the API it is for. A <code>tainted</code> value is not allowed. The runtime adds its own headers as well. It sets <code>Host</code>, <code>Content-Length</code>, <code>Transfer-Encoding</code>, <code>Connection</code> and <code>Accept-Encoding</code> itself, and a call that has one of them throws a <code>RuntimeError</code>."
               },
               {
                 "name": "identity",
@@ -16761,26 +16761,26 @@
               },
               {
                 "name": "maximumDuration",
-                "descHtml": "The longest time the socket may stay open in total. This limit stops a server that sends one frame at a time, just often enough to pass the <code>idle</code> check. If it is not given, the runtime's <code>[http.client] max_duration</code> is used."
+                "descHtml": "The longest time the socket may stay open in total. This limit stops a server that sends a little data at a time, just often enough to pass the <code>idle</code> check. If it is not given, the runtime's <code>[http.client] max_duration</code> is used."
               },
               {
                 "name": "maximumMessage",
-                "descHtml": "The largest message, in bytes, that this side builds from the server's fragments. A larger message closes the socket with close code <code>1009</code>, which means the message is too big. A close code is a number sent when a socket closes, to say why. The waiting <code>receive</code> then throws an error that names the limit. If it is not given, the runtime's <code>[http.client.socket] max_message</code> is used."
+                "descHtml": "The largest message, in bytes, that the program accepts from the server. A larger message closes the socket with close code <code>1009</code>, which means the message is too big. A close code is a number sent when a socket closes, to say why. The waiting <code>receive</code> then throws an error that names the limit. If it is not given, the runtime's <code>[http.client.socket] max_message</code> is used."
               },
               {
                 "name": "sendTimeout",
-                "descHtml": "The longest time a frame may wait to be sent to a server that is not reading. It is also how long <code>close</code> waits for the server's own close frame. If it is not given, the runtime's <code>[http.client.socket] send_timeout</code> is used."
+                "descHtml": "The longest time a message may wait to be sent to a server that is not reading. It is also how long <code>close</code> waits for the server to confirm that the socket is closed. If it is not given, the runtime's <code>[http.client.socket] send_timeout</code> is used."
               },
               {
                 "name": "ping",
-                "descHtml": "How long the socket stays silent before it sends a ping. A ping is a small control message, and a working server replies to it. So <code>idle</code> closes only a connection that has stopped working. There is no default: if it is not given, no ping is sent. A ping is traffic the server did not ask for. A ping from the server is always answered, because the WebSocket protocol requires it."
+                "descHtml": "How long the socket stays silent before it sends a ping. A ping is a small control message, and a working server replies to it. So <code>idle</code> closes only a connection that has stopped working. If this option is not given, the socket sends no ping. A ping from the server always gets a reply, because the WebSocket protocol requires it."
               }
             ],
             "returnHtml": "A <code>Core\\Http\\Socket</code> for the conversation. <code>receive()</code> returns the server's next message as a <code>Core\\Socket\\Message</code>, the same class a server-side connection uses. <code>send()</code> and <code>sendBytes()</code> send the two kinds of message, and <code>close()</code> ends the conversation. The socket belongs to the task that opened it. When that task ends, the socket is closed with close code <code>1001</code>, which means the client is going away. So the socket never lives longer than its request, command or job.",
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. This method does not accept <code>http</code> or <code>https</code>. Or <code>net.connect</code> does not list the host. Or the host resolves to a private or loopback address that <code>net.internal</code> does not list. Or a <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maximumDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. It is also thrown when the server did not open a socket. It sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
+                "descHtml": "The call is not allowed, and this error is thrown before anything is sent. The URL is not valid, its scheme is not <code>ws</code> or <code>wss</code>, or it has no host. Or <code>net.connect</code> is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that <code>net.internal</code> does not allow. Or a <code>deadline</code>, <code>connectTimeout</code>, <code>idle</code>, <code>maximumDuration</code>, <code>sendTimeout</code> or <code>ping</code> is not a positive duration. Or a <code>protocols</code> entry is not one word. The same error is thrown later, when the server did not open a socket. The server sent a redirect, which is never followed, and the message names its <code>Location</code>. Or it sent a status other than <code>101</code>. Or it chose a subprotocol that <code>protocols</code> did not offer."
               },
               {
                 "error": "TimeoutError",
@@ -18133,7 +18133,7 @@
           "options": [],
           "returnType": "Core\\Imap\\Mailbox",
           "doc": {
-            "shortHtml": "Connects to the mailbox of the block <code>[imap.&lt;endpoint&gt;]</code> and signs in. The connection is closed when the request or the script ends.",
+            "shortHtml": "Connects to the mailbox of the block <code>[imap.&lt;endpoint&gt;]</code> and signs in. A block with a <code>directory</code> line opens a folder on disk in place of a server, without a sign-in. The mailbox is closed when the request or the script ends.",
             "params": [
               {
                 "name": "endpoint",
@@ -18144,11 +18144,11 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The name is not listed in <code>[capabilities.imap] connect</code>, no block has that name, or the block has no sign-in."
+                "descHtml": "The name is not listed in <code>[capabilities.imap] connect</code>, or no block has that name. Or the block is for a mail server, and its sign-in is missing or not complete. Or <code>[capabilities.fs] read</code> does not allow the folder of a <code>directory</code> block. A name longer than 8 KiB throws too."
               },
               {
                 "error": "IOError",
-                "descHtml": "The server cannot be reached, its certificate is not trusted, or it does not accept the sign-in."
+                "descHtml": "The server cannot be reached, its certificate is not trusted, or it does not accept the sign-in. Or the folder of a <code>directory</code> block does not exist."
               }
             ]
           },
@@ -18260,7 +18260,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>limit</code> is less than 1."
+                "descHtml": "<code>limit</code> is less than 1, or <code>from</code> or <code>subject</code> is longer than 8 KiB."
               },
               {
                 "error": "IOError",
@@ -18361,8 +18361,12 @@
                 "descHtml": "<code>$uid</code> is less than 1 or larger than 4294967295."
               },
               {
+                "error": "RuntimeError",
+                "descHtml": "<code>$folder</code> is longer than 8 KiB."
+              },
+              {
                 "error": "IOError",
-                "descHtml": "No message has that UID, the folder <code>$folder</code> does not exist, the server does not support moving a single message, or the server does not answer."
+                "descHtml": "No message has that UID, or the folder <code>$folder</code> does not exist. It is also thrown when the server cannot move a single message, or does not answer."
               }
             ]
           },
@@ -18696,7 +18700,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The block is a <code>directory</code> block, and the name is not allowed there. Such a block is a folder on disk that works like a mailbox. A name is not allowed when it is empty, <code>.</code> or <code>..</code>, or has a <code>/</code>, <code>\\</code>, <code>:</code> or control character. A name that ends with a dot or a space is not allowed either."
+                "descHtml": "The name is longer than 8 KiB. It is also thrown when the block in <code>nvs.toml</code> has a <code>directory</code> setting and the name is not allowed there. The mailbox is then a folder on disk. A name is not allowed when it is empty, <code>.</code> or <code>..</code>, or has a <code>/</code>, <code>\\</code>, <code>:</code> or control character. A name that ends with a dot or a space is not allowed either."
               },
               {
                 "error": "IOError",
@@ -21380,14 +21384,14 @@
           "options": [],
           "returnType": "Core\\Jwe\\Key",
           "doc": {
-            "shortHtml": "Makes a key for <code>PBES2-HS256+A128KW</code>. A key is derived from a person's password. A random content key is then encrypted with it.",
+            "shortHtml": "Makes a key from a person's password, for the algorithm <code>PBES2-HS256+A128KW</code>. For each token, <code>encrypt</code> makes a new random key and encrypts the data with it. The key from the password encrypts that random key.",
             "params": [
               {
                 "name": "password",
-                "descHtml": "The password, of any length. It can come from <code>Core\\Cli::askSecret</code> or a form field. It is not hashed for storage. Use <code>Core\\Password</code> for that."
+                "descHtml": "The password, of any length. It can come from <code>Core\\Cli::askSecret</code> or a form field. This method is not for storing the password of a user account. Use <code>Core\\Password</code> for that."
               }
             ],
-            "returnHtml": "A key that <code>encrypt</code> derives with the minimum iteration count. The count and the salt are written into the header, so the other side can derive the same key."
+            "returnHtml": "The key from the password, for <code>encrypt</code> and <code>decrypt</code>. The random key is never returned. <code>encrypt</code> computes 600,000 rounds of PBKDF2, which takes about 40 milliseconds. The number of rounds and the salt (random bytes) are in the token's header, so the other side can calculate the same key from the password."
           },
           "slug": "password",
           "url": "/reference/core/jwe-key/password/",
@@ -21702,7 +21706,7 @@
           "options": [],
           "returnType": "array<tainted string>",
           "doc": {
-            "shortHtml": "Checks that <code>$key</code> signed <code>$token</code> and that the token has not expired. Then it returns the token's claims. If a check fails, it throws an error. It never returns an empty value that a comparison could take for a valid token.",
+            "shortHtml": "Checks that <code>$key</code> signed <code>$token</code>, that the token has not expired and that its start time is not in the future. Then it returns the token's claims (the named values in it). If a check fails, it throws an error and returns nothing.",
             "params": [
               {
                 "name": "token",
@@ -21710,7 +21714,7 @@
               },
               {
                 "name": "key",
-                "descHtml": "The shared secret that was given to <code>sign</code>, or the issuer's secret. The method compares the token's <code>alg</code> with the key's algorithm. It never uses <code>alg</code> to choose the algorithm."
+                "descHtml": "The shared secret that was given to <code>sign</code>, or the issuer's secret. This method always uses the algorithm <code>HS256</code>. A token whose <code>alg</code> is anything else throws an error."
               }
             ],
             "returnHtml": "Every claim in the payload, by name, and each one is <code>tainted</code>. A signature shows who wrote a value, but not that the value is safe to use. The result includes <code>exp</code> and <code>iat</code> as strings of decimal digits.",
@@ -21721,7 +21725,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is not a string."
+                "descHtml": "The token was not signed with this key. The message is the same for every reason the signature check fails. It also throws when the token has expired, has no <code>exp</code>, or has a claim that is not a string. A token whose <code>nbf</code> is more than 60 seconds in the future throws too."
               }
             ]
           },
@@ -29546,7 +29550,7 @@
             "params": [
               {
                 "name": "name",
-                "descHtml": "The series name, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
+                "descHtml": "The name of the metric, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
               },
               {
                 "name": "by",
@@ -29554,14 +29558,14 @@
               },
               {
                 "name": "labels",
-                "descHtml": "The label values of this series, with the label name as the key. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name."
+                "descHtml": "The labels, with the label name as the key, such as <code>['status' =&gt; 'paid']</code>. A label splits one metric into several numbers. Each metric name with one set of label values is one series. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name. One call can have at most 64 labels."
               }
             ],
             "returnHtml": "Nothing. A program cannot read a metric back. Only the monitoring system that collects the metrics can read them.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. Novis does not record that series, but counts how many it did not record. The call returns normally."
+                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. More than 64 labels, or a name or a label longer than 1024 bytes, also throws this error. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. The call returns normally, but the new series is not saved. Novis counts the series that it did not save."
               }
             ]
           },
@@ -29606,22 +29610,22 @@
             "params": [
               {
                 "name": "name",
-                "descHtml": "The series name, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
+                "descHtml": "The name of the metric, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
               },
               {
                 "name": "value",
-                "descHtml": "The measurement, in the unit of the series. Use seconds for a name that ends in <code>_seconds</code>, and bytes for a name that ends in <code>_bytes</code>."
+                "descHtml": "The measurement, in the unit of the metric. Use seconds for a name that ends in <code>_seconds</code>, and bytes for a name that ends in <code>_bytes</code>."
               },
               {
                 "name": "labels",
-                "descHtml": "The label values of this series, with the label name as the key. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name."
+                "descHtml": "The labels, with the label name as the key, such as <code>['status' =&gt; 'paid']</code>. A label splits one metric into several numbers. Each metric name with one set of label values is one series. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name. One call can have at most 64 labels."
               }
             ],
             "returnHtml": "Nothing. A program cannot read a metric back, the same as with <code>increment</code>.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. Novis does not record that series, but counts how many it did not record. The call returns normally."
+                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. More than 64 labels, or a name or a label longer than 1024 bytes, also throws this error. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. The call returns normally, but the new series is not saved. Novis counts the series that it did not save."
               }
             ]
           },
@@ -29666,22 +29670,22 @@
             "params": [
               {
                 "name": "name",
-                "descHtml": "The series name, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
+                "descHtml": "The name of the metric, <code>[a-z][a-z0-9_]*</code>. A name written directly in the code that does not match this pattern does not compile. A <code>tainted</code> name does not compile either."
               },
               {
                 "name": "value",
-                "descHtml": "The new value of the gauge. The monitoring system sees the last value set before it collects."
+                "descHtml": "The new value of the gauge. It replaces the old value. When the monitoring system collects the metrics, it gets the newest value."
               },
               {
                 "name": "labels",
-                "descHtml": "The label values of this series, with the label name as the key. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name."
+                "descHtml": "The labels, with the label name as the key, such as <code>['status' =&gt; 'paid']</code>. A label splits one metric into several numbers. Each metric name with one set of label values is one series. A <code>tainted</code> or <code>secret</code> value is not allowed. Use an enum case, a value converted with <code>as</code>, or a route name. One call can have at most 64 labels."
               }
             ],
             "returnHtml": "Nothing. A program cannot read a metric back, the same as with <code>increment</code>.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. Novis does not record that series, but counts how many it did not record. The call returns normally."
+                "descHtml": "The name is already a different kind of metric, or it already has other label names. The message shows the first call and this one. More than 64 labels, or a name or a label longer than 1024 bytes, also throws this error. A new series above the <code>max_series</code> limit is <strong>not</strong> an error. The call returns normally, but the new series is not saved. Novis counts the series that it did not save."
               }
             ]
           },
@@ -37832,7 +37836,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -37911,7 +37915,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -37974,7 +37978,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -38104,7 +38108,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -39067,7 +39071,7 @@
           ],
           "returnType": "Core\\Process\\Result",
           "doc": {
-            "shortHtml": "Runs the program at <code>$path</code> with the arguments in <code>$argv</code>, and waits until it ends. The program is started directly, never through a shell, so nothing needs escaping. On a server, <code>process.exec</code> in <code>nvs.toml</code> must list the program or its folder.",
+            "shortHtml": "Runs the program at <code>$path</code> with the arguments in <code>$argv</code>, and waits until it ends. The program is started directly, never through a shell, so nothing needs escaping. On a server, your program needs the capability <code>process.exec</code>. A capability is a permission that the server configuration gives your program. In <code>nvs.toml</code>, <code>process.exec</code> must list the program or its folder.",
             "params": [
               {
                 "name": "path",
@@ -39079,11 +39083,11 @@
               },
               {
                 "name": "workingDirectory",
-                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the folder that your Novis program runs in."
+                "descHtml": "The folder the program starts in. Give an absolute path, or a relative path written directly in the code. A relative path is joined to the folder of the file that contains it. Without this option, the program starts in the folder that your Novis program runs in."
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only these variables of your Novis program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39094,7 +39098,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. The error is also thrown when the program writes more than <code>[limits] max_output</code> in total. Then the program is stopped and nothing is returned. It is also thrown when <code>workingDirectory</code> is a relative path, or when <code>timeout</code> is zero or shorter. An <code>env</code> name that is empty or has a <code>=</code> in it throws it too."
+                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. The error is also thrown when the program writes more than <code>[limits] max_output</code> in total. Then the program is stopped and nothing is returned. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. So does a variable name in <code>env</code> that is empty or contains a <code>=</code>."
               },
               {
                 "error": "TimeoutError",
@@ -39151,7 +39155,7 @@
           ],
           "returnType": "Core\\Process\\Handle",
           "doc": {
-            "shortHtml": "Starts the program at <code>$path</code> with the arguments in <code>$argv</code>, and returns at once while the program runs. The handle it returns reads the program's output and writes to its input. The program is started directly, never through a shell. On a server, <code>process.exec</code> in <code>nvs.toml</code> must list the program or its folder.",
+            "shortHtml": "Starts the program at <code>$path</code> with the arguments in <code>$argv</code>, and returns at once while the program runs. The handle it returns reads the program's output and writes to its input. The program is started directly, never through a shell. On a server, your program needs the capability <code>process.exec</code>. A capability is a permission that the server configuration gives your program. In <code>nvs.toml</code>, <code>process.exec</code> must list the program or its folder.",
             "params": [
               {
                 "name": "path",
@@ -39163,11 +39167,11 @@
               },
               {
                 "name": "workingDirectory",
-                "descHtml": "The folder the program starts in, as an absolute path. A relative path must be written directly in the code, and is joined to the folder of this file. Without it, the program starts in the folder that your Novis program runs in."
+                "descHtml": "The folder the program starts in. Give an absolute path, or a relative path written directly in the code. A relative path is joined to the folder of the file that contains it. Without this option, the program starts in the folder that your Novis program runs in."
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without it, the program gets only these variables from this program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only these variables of your Novis program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value comes from outside the program, such as from a request. It does not compile here. A <code>secret</code> value is a value the program must keep hidden, such as a password. It does not compile here either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39178,7 +39182,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. It is also thrown when <code>workingDirectory</code> is a relative path, or when <code>timeout</code> is zero or shorter. An <code>env</code> name that is empty or has a <code>=</code> in it throws it too."
+                "descHtml": "<code>process.exec</code> does not allow this program, or it is a <code>.bat</code>, <code>.cmd</code> or <code>.ps1</code> file. Those are not allowed on any platform, because Windows starts them through a shell. It is also thrown when <code>workingDirectory</code> is a relative path that is not written directly in the code. A <code>timeout</code> that is zero or negative throws the same error. So does a variable name in <code>env</code> that is empty or contains a <code>=</code>."
               },
               {
                 "error": "IOError",
@@ -39743,7 +39747,7 @@
               },
               {
                 "name": "key",
-                "descHtml": "A key that stops duplicate jobs. While a job with this key is still pending, a second <code>push</code> with the same key adds nothing. It returns the id of the pending job."
+                "descHtml": "A key that stops duplicate jobs. While a job with this key is still pending, a second <code>push</code> with the same key to the same queue adds nothing. It returns the id of the pending job. Another queue can have a job with the same key."
               },
               {
                 "name": "tag",
@@ -39774,11 +39778,11 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when <code>grants</code> contains a capability this request does not have."
+                "descHtml": "The configuration has no <code>[queue]</code> block. It is also thrown when <code>grants</code> contains a capability this request does not have."
               },
               {
                 "error": "LogicError",
-                "descHtml": "<code>maximumAttempts</code> is <code>0</code>, or <code>backoff</code> is negative. It is also thrown when <code>grants</code> contains a name that is not a capability, or a limit is one this request may not set."
+                "descHtml": "<code>maximumAttempts</code> is <code>0</code>, or <code>backoff</code> is negative. It is also thrown when <code>grants</code> contains a name that is not a capability. A limit, such as <code>memory</code>, throws it when its value is not valid or is higher than <code>[limits.hard]</code> allows."
               },
               {
                 "error": "IOError",
@@ -39821,7 +39825,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet. It is also thrown when the database has no job with this id, for example because <code>delete</code> deleted it."
+                "descHtml": "The configuration has no <code>[queue]</code> block. It is also thrown when the database has no job with this id, for example because <code>delete</code> deleted it."
               },
               {
                 "error": "IOError",
@@ -39864,7 +39868,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet."
+                "descHtml": "The configuration has no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -39907,7 +39911,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration has no <code>[queue]</code> block, or the database driver of the queue's connection cannot run statements yet."
+                "descHtml": "The configuration has no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -39950,7 +39954,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration grants no <code>queue.purge</code> for the queue of the job. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block, or the database driver cannot run statements yet."
+                "descHtml": "The configuration grants no <code>queue.purge</code> for the queue of the job. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -40030,7 +40034,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration grants no <code>queue.purge</code> for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block, or the database driver cannot run statements yet."
+                "descHtml": "The configuration grants no <code>queue.purge</code> for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -40101,7 +40105,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration grants no <code>queue.purge</code> for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block, or the database driver cannot run statements yet."
+                "descHtml": "The configuration grants no <code>queue.purge</code> for this queue. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -40144,7 +40148,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "The configuration grants no <code>queue.purge</code> for the queue of the job. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block, or the database driver cannot run statements yet."
+                "descHtml": "The configuration grants no <code>queue.purge</code> for the queue of the job. A server has no such grant until the person who runs it adds one. It is also thrown when there is no <code>[queue]</code> block."
               },
               {
                 "error": "IOError",
@@ -43262,7 +43266,7 @@
             "params": [
               {
                 "name": "subject",
-                "descHtml": "The text to search."
+                "descHtml": "The text to search. A <code>tainted</code> string does not compile here. Your function would get the matched text as a normal <code>string</code>, and could use it without a check. To search a <code>tainted</code> string, use <code>Core\\Regex::replace</code>."
               },
               {
                 "name": "pattern",
@@ -43281,7 +43285,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "<code>$pattern</code> is not a valid regular expression, matching it against <code>$subject</code> needs more steps than the limit allows, or the new text is larger than the memory limit."
+                "descHtml": "<code>$pattern</code> is not a valid regular expression. It is also thrown when the search needs more steps than the limit allows, or when the new text is larger than the memory limit."
               }
             ]
           },
@@ -45140,7 +45144,7 @@
             "params": [
               {
                 "name": "body",
-                "descHtml": "The bytes to send. Nothing is escaped or changed."
+                "descHtml": "The bytes to send. Nothing is escaped or changed. A <code>tainted</code> body does not compile with a content type that a browser runs, such as <code>text/html</code>, <code>image/svg+xml</code> or <code>text/javascript</code>. With a <code>tainted</code> body, write the content type directly in the call, such as <code>'image/png'</code>. The compiler has to know it to check the body."
               },
               {
                 "name": "contentType",
@@ -46057,7 +46061,7 @@
           "lang": "toml"
         },
         {
-          "code": "<?nvs\nclass Users\n{\n    #[Core\\Route(path: '/users', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function index(): string\n    {\n        return 'every user';\n    }\n\n    #[Core\\Route(path: '/users/{id}', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function show(uint $id): string\n    {\n        return 'user ' . $id;\n    }\n\n    #[Core\\Route(path: '/users/{id}/files/{path...}', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function file(uint $id, string $path): string\n    {\n        return $path;\n    }\n}\n\necho Core\\Router::url(Users::index), \"\\n\";\necho Core\\Router::url(Users::show, ['id' => 7]), \"\\n\";\necho Core\\Router::url(Users::file, ['id' => 7, 'path' => 'a b/c.txt']), \"\\n\";\necho Core\\Router::urlAbsolute(Users::show, ['id' => 7]), \"\\n\";",
+          "code": "<?nvs\nclass Users\n{\n    #[Core\\Route(path: '/users', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function index(): string\n    {\n        return 'every user';\n    }\n\n    #[Core\\Route(path: '/users/{id}', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function show(uint $id): string\n    {\n        return 'user ' . $id;\n    }\n\n    #[Core\\Route(path: '/users/{id}/files/{path...}', method: Core\\Http\\Method::Get)]\n    #[Core\\Access(allow: Core\\Audience::Public)]\n    public function file(uint $id, tainted string $path): tainted string\n    {\n        return $path;\n    }\n}\n\necho Core\\Router::url(Users::index), \"\\n\";\necho Core\\Router::url(Users::show, ['id' => 7]), \"\\n\";\necho Core\\Router::url(Users::file, ['id' => 7, 'path' => 'a b/c.txt']), \"\\n\";\necho Core\\Router::urlAbsolute(Users::show, ['id' => 7]), \"\\n\";",
           "lang": "nvs"
         },
         {
@@ -46126,8 +46130,8 @@
           "options": [],
           "returnType": "array<tainted string|int|uint|decimal|bool|Core\\Uuid|Core\\Time\\Date|Core\\Time\\TimeOfDay|Core\\Time\\Instant|Core\\Time\\DateTime|Parses>",
           "doc": {
-            "shortHtml": "Returns every value captured from the path, in the order of the path. Each key is the capture's name. Inside <code>Core\\Router::dispatch</code>, the array also has each <code>#[Core\\Query]</code> value, under its parameter's name. So <code>Gate::allows</code> can check every value the route method gets.",
-            "returnHtml": "An array of the captures. Each value is already percent-decoded, so <code>%20</code> is a space. Each value has the type of its handler parameter: <code>{id}</code> read by <code>uint $id</code> is a number. A <code>string</code> capture is <code>tainted</code>: it is text from outside the program, which you must check before you use it. An optional capture that the path does not have is not in the array. A query key that is absent and has the default <code>null</code> is not in the array either. The match from <code>Core\\Request::route()</code> or <code>Core\\Router::match()</code> has no query values. A route with no captures returns an empty array."
+            "shortHtml": "Returns every value captured from the path, in the order of the path. A capture is a part of the path that the route writes in braces, such as <code>{id}</code> in <code>/orders/{id}</code>. Each key is the capture's name. Inside <code>Core\\Router::dispatch</code>, the array also has each <code>#[Core\\Query]</code> value, under its parameter's name. So <code>Gate::allows</code> can check every value the route method gets.",
+            "returnHtml": "An array of the captures. Each value is already percent-decoded, so <code>%20</code> is a space. Each value has the type of the route method's parameter with the same name. For the capture <code>{id}</code> and the parameter <code>uint $id</code>, the value is a number. A text capture is a <code>tainted string</code>: it is text from outside the program, which you must check before you use it. An optional capture that the path does not have is not in the array. A query key that is absent and has the default <code>null</code> is not in the array either. The match from <code>Core\\Request::route()</code> or <code>Core\\Router::match()</code> has no query values. A route with no captures returns an empty array."
           },
           "slug": "parameters",
           "url": "/reference/core/router-match/parameters/",
@@ -46816,7 +46820,7 @@
             "params": [
               {
                 "name": "key",
-                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call."
+                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
               },
               {
                 "name": "value",
@@ -46835,7 +46839,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -46887,14 +46891,14 @@
             "params": [
               {
                 "name": "key",
-                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call."
+                "descHtml": "The key to save the value under. If the key already has a value of either lifetime, it is replaced, and the key gets the lifetime of this call. A key that starts with a NUL byte throws a <code>LogicError</code>."
               },
               {
                 "name": "value",
                 "descHtml": "The value to save: a string, a number, a bool, <code>null</code>, an array or an object. A <code>tainted</code> value (text that came from the request) is not allowed here, so the call does not compile."
               }
             ],
-            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>, so the browser keeps it after it closes. Do not save a login here: the visitor would stay signed in after the browser closes.",
+            "returnHtml": "Nothing. When the request ends, the keys it changed are saved to the store. If that save fails, the visitor gets your error page with status <code>500</code>. While the session has a long-lived value, the session cookie has a <code>Max-Age</code>. So the cookie is still there when the visitor closes the browser and opens it again. Do not save a login here: the visitor would stay signed in after the browser closes.",
             "errors": [
               {
                 "error": "LogicError",
@@ -46906,7 +46910,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -46961,7 +46965,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -47016,7 +47020,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -47235,7 +47239,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -47314,7 +47318,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -47336,7 +47340,7 @@
           "static": true,
           "receiver": null,
           "generics": null,
-          "signature": "getSecret(string $key, array<secret bytes> $keys): ?secret string",
+          "signature": "getSecret(string $key, array<secret bytes> $keys): ?secret tainted string",
           "params": [
             {
               "kind": "param",
@@ -47356,7 +47360,7 @@
             }
           ],
           "options": [],
-          "returnType": "?secret string",
+          "returnType": "?secret tainted string",
           "doc": {
             "shortHtml": "Reads a secret that <code>setShortLivedSecret()</code> or <code>setLongLivedSecret()</code> saved in the session of this request. If the secret cannot be decrypted with <code>$keys</code>, the result is <code>null</code>.",
             "params": [
@@ -47369,7 +47373,7 @@
                 "descHtml": "A list of encryption keys, newest first. Every key in the list is tried. When you add a new key at the front, secrets saved with the older keys can still be read."
               }
             ],
-            "returnHtml": "The secret saved under <code>$key</code>, or <code>null</code>. The result is <code>null</code> when nothing is saved under <code>$key</code>, when no key in <code>$keys</code> decrypts it, and when the saved bytes were changed.",
+            "returnHtml": "The secret saved under <code>$key</code>, or <code>null</code>. It is <code>tainted</code>, because the setters accept a <code>tainted</code> secret. The result is <code>null</code> when nothing is saved under <code>$key</code>, when no key in <code>$keys</code> decrypts it, and when the saved bytes were changed.",
             "errors": [
               {
                 "error": "LogicError",
@@ -47377,7 +47381,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -47389,7 +47393,7 @@
               },
               {
                 "error": "ParseError",
-                "descHtml": "The value under the secret's key contains an object of a class this program does not declare. This happens only when a program saved a plain value there."
+                "descHtml": "The data stored for this secret cannot be read, or it contains an object of a class this program does not declare. The methods of <code>Core\\Session</code> never save such data for a secret. It happens only when something else changed the session store."
               }
             ]
           },
@@ -47432,7 +47436,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
+                "descHtml": "The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With <code>[session] backend = &quot;shared&quot;</code>, there are two possible causes. Either <code>[cache.shared] url</code> is not set, or the program does not have the <code>cache.shared</code> capability."
               },
               {
                 "error": "IOError",
@@ -52926,7 +52930,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. Tests and command-line programs may always call it."
+                "descHtml": "A package calls it outside <code>nvs test</code>. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53023,11 +53027,11 @@
               },
               {
                 "name": "headers",
-                "descHtml": "The headers of the request, with the header name as the key. If you give neither <code>content-type</code> nor <code>content-length</code>, <code>content-length</code> is the length of <code>body</code>."
+                "descHtml": "The headers of the request, with the header name as the key. If the request has a body and you give no <code>content-length</code>, <code>request</code> adds it with the length of the body."
               },
               {
                 "name": "body",
-                "descHtml": "The body of the request, as a <code>string</code>, as <code>bytes</code> or as a <code>Core\\Http\\Part</code>. It is sent without a change. <code>contentType</code> sets its media type. If you give no body, the request has no body. An empty string is a body of length 0. Only one of <code>body</code>, <code>json</code>, <code>form</code> and <code>multipart</code> may be given. Two of them do not compile."
+                "descHtml": "The body of the request, as a <code>string</code>, as <code>bytes</code> or as a <code>Core\\Http\\Part</code>. It is sent without a change. <code>contentType</code> sets its media type. If you give no body, the request has no body. An empty string is a body of length 0. Only one of <code>body</code>, <code>json</code>, <code>form</code> and <code>multipart</code> may be given. A call with two of them does not compile."
               },
               {
                 "name": "mount",
@@ -53039,7 +53043,7 @@
               },
               {
                 "name": "cookies",
-                "descHtml": "The cookies the request sends, with the cookie name as the key, such as <code>[&quot;sid&quot; =&gt; &quot;abc&quot;]</code>. <code>Core\\Request::cookie()</code> reads them. Each call sends only the cookies you give it."
+                "descHtml": "The cookies the request sends, with the cookie name as the key, such as <code>[&quot;sid&quot; =&gt; &quot;abc&quot;]</code>. <code>Core\\Request::cookie()</code> reads them. Each call sends only the cookies you give it. A <code>;</code> in a name or a value throws a <code>LogicError</code>, and so does a <code>=</code> in a name."
               },
               {
                 "name": "clientIp",
@@ -53070,7 +53074,7 @@
                 "descHtml": "The <code>name</code> of the mount the request came through, such as <code>&quot;shop&quot;</code>. <code>Core\\Request::mount()-&gt;name()</code> returns it. The default is <code>null</code>, which is a mount with no name. You need <code>mount</code> to give <code>mountName</code>."
               }
             ],
-            "returnHtml": "A <code>Core\\Test\\Response</code>. <code>status()</code> returns the status the program set, or <code>200</code> if it set none. <code>body()</code> returns the text the program wrote. <code>json()</code> and <code>jsonAs()</code> decode it as JSON. <code>html()</code> reads it as an HTML page. <code>header()</code>, <code>headers()</code> and <code>cookies()</code> return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. A body that is not text, such as a PDF file, also returns a response. For such a body, <code>body()</code>, <code>json()</code>, <code>jsonAs()</code> and <code>html()</code> throw an error. A <code>HEAD</code> request gets no body, the same as from the server. The program may start work with <code>Core\\Task::runAfterResponse</code>. <code>request</code> then waits until that work ends.",
+            "returnHtml": "A <code>Core\\Test\\Response</code>. <code>status()</code> returns the status the program set, or <code>200</code> if it set none. <code>body()</code> returns the text the program wrote. <code>json()</code> and <code>jsonAs()</code> decode it as JSON. <code>html()</code> reads it as an HTML page. <code>header()</code>, <code>headers()</code> and <code>cookies()</code> return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. Your program may send a body that is not text, such as a PDF file. Then <code>body()</code>, <code>json()</code>, <code>jsonAs()</code> and <code>html()</code> throw an error, and the other methods still work. A <code>HEAD</code> request gets no body, the same as from the server. The program may start work with <code>Core\\Task::runAfterResponse</code>. <code>request</code> then waits until that work ends.",
             "errors": [
               {
                 "error": "LogicError",
@@ -53281,7 +53285,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Gives a fake reply for one URL that your program calls. After the first call to <code>answerHttp</code>, every <code>Core\\Http\\Client</code> call in this test gets a fake reply. No call connects to the network.",
+            "shortHtml": "Gives a fake reply for one URL that your program calls. After the first call to <code>answerHttp</code>, no <code>Core\\Http\\Client</code> call in this test connects to the network. Each call gets the fake reply for its URL. A call to a URL with no fake reply throws a <code>LogicError</code>.",
             "params": [
               {
                 "name": "url",
@@ -53312,7 +53316,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. Or the status is not from <code>100</code> to <code>999</code>. Or the call gives a <code>tls</code> session for an <code>http://</code> URL, which has no TLS. Or the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. Tests and command-line programs may always call it."
+                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. It is also thrown when the status is not from <code>100</code> to <code>999</code>, and when a <code>tls</code> session is given for an <code>http://</code> URL. A package that calls it outside <code>nvs test</code> gets this error too. So does a call that runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53387,7 +53391,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The version is not <code>TLSv1.3</code> or <code>TLSv1.2</code>. Or the cipher is not one this build supports for that version. Or a subject or issuer is not written as <code>KEY=value</code> pairs with the keys above. Or the expiry is before 1950 or after 9999. Or the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. Tests and command-line programs may always call it."
+                "descHtml": "The version is not <code>TLSv1.3</code> or <code>TLSv1.2</code>. Or the cipher is not one this build supports for that version. Or a subject or issuer is not written as <code>KEY=value</code> pairs with the keys above. Or the expiry is before 1950 or after 9999. Or the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. Or a package calls it outside <code>nvs test</code>."
               }
             ]
           },
@@ -53407,7 +53411,13 @@
           "returnType": "array<Core\\Test\\SentRequest>",
           "doc": {
             "shortHtml": "Returns every HTTP request the program sent after the first <code>Core\\Test::answerHttp</code> call. The oldest request comes first.",
-            "returnHtml": "One <code>Core\\Test\\SentRequest</code> for each request, in the order the program sent them. The list is empty when the program sent nothing. Nothing in a request is <code>tainted</code>, because the program wrote all of it."
+            "returnHtml": "One <code>Core\\Test\\SentRequest</code> for each request, in the order the program sent them. The list is empty when the program sent nothing. Nothing in a request is <code>tainted</code>, because the program wrote all of it. A <code>secret</code> value is a value the program must keep hidden, such as a password. If the program sent one, it is plain text here, so a test can compare it.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "A package calls it outside <code>nvs test</code>. Only the code of the application may call it there."
+              }
+            ]
           },
           "slug": "senthttp",
           "url": "/reference/core/test/senthttp/",
@@ -53465,7 +53475,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception: a request that a test sends with <code>Core\\Test::request</code> may call it. Tests and command-line programs may always call it."
+                "descHtml": "A package calls it outside <code>nvs test</code>. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53485,7 +53495,13 @@
           "returnType": "array<Core\\Socket\\Message>",
           "doc": {
             "shortHtml": "Returns every frame the program sent over a fake socket, oldest first. These are the frames the program sent, not the frames it received.",
-            "returnHtml": "One <code>Core\\Socket\\Message</code> for each frame, in the order the program sent them. <code>text</code> is set for a <code>send</code>, and <code>bytes</code> for a <code>sendBytes</code>. When two sockets are open at once, their frames are mixed in the order they were written. To check them apart, a test uses one peer at a time."
+            "returnHtml": "One <code>Core\\Socket\\Message</code> for each frame, in the order the program sent them. <code>text</code> is set for a <code>send</code>, and <code>bytes</code> for a <code>sendBytes</code>. When two sockets are open at once, their frames are mixed in the order they were written. To check them apart, a test uses one peer at a time.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "A package calls it outside <code>nvs test</code>. Only the code of the application may call it there."
+              }
+            ]
           },
           "slug": "sentsocket",
           "url": "/reference/core/test/sentsocket/",
@@ -53524,7 +53540,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Gives a command a fake result. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in this test. They return the result you gave for the path. A path with no result throws an error.",
+            "shortHtml": "Sets a fake result for one program. After the first call, <code>Core\\Process::run</code> and <code>Core\\Process::spawn</code> start no program in this test. They return the result you gave for the path. A path with no result throws a <code>LogicError</code>.",
             "params": [
               {
                 "name": "path",
@@ -53547,7 +53563,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call runs in a request, a job or a scheduled task of a server. Or <code>exitCode</code> is outside the range of a 32-bit integer."
+                "descHtml": "<code>exitCode</code> is outside the range of a 32-bit integer. It is also thrown when a package calls it outside <code>nvs test</code>, and when the call runs in a server. A server call is one in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53567,7 +53583,13 @@
           "returnType": "array<Core\\Test\\SentCommand>",
           "doc": {
             "shortHtml": "Returns every command the program ran after the first <code>Core\\Test::answerProcess</code> call. A command with no result is in the list too.",
-            "returnHtml": "One <code>Core\\Test\\SentCommand</code> for each command, in the order the program ran them. The list is empty when the program ran nothing."
+            "returnHtml": "One <code>Core\\Test\\SentCommand</code> for each command, in the order the program ran them. The list is empty when the program ran nothing.",
+            "errors": [
+              {
+                "error": "LogicError",
+                "descHtml": "A package calls it outside <code>nvs test</code>. Only the code of the application may call it there."
+              }
+            ]
           },
           "slug": "sentcli",
           "url": "/reference/core/test/sentcli/",
@@ -60339,7 +60361,7 @@
           "returnType": "bytes",
           "doc": {
             "shortHtml": "Returns the sixteen bytes of the UUID. Use it to store a UUID in a binary database column or to send it in a binary message. The text form of the same UUID is 36 bytes long.",
-            "returnHtml": "Sixteen bytes, in the same order as the digits of the UUID's text. <code>Core\\Uuid::fromBytes</code> reads them back as the same UUID."
+            "returnHtml": "Sixteen <code>tainted</code> bytes, in the same order as the digits of the UUID's text. <code>Core\\Uuid::fromBytes</code> reads them back as the same UUID."
           },
           "slug": "tobytes",
           "url": "/reference/core/uuid/tobytes/",

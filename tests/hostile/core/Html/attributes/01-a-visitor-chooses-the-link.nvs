@@ -4,12 +4,12 @@
 use Core\Http\Method;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // This part is the page. It writes a link from the fields of the form.
+    // This code runs for each request. It writes a link from the fields of the form.
     tainted string $url = Core\Request::formField('url') ?? '';
     tainted string $name = Core\Request::formField('name') ?? 'title';
     tainted string $class = Core\Request::formField('class') ?? 'plain';
     try {
-        // The compiler refuses a visitor's name written in the call. It cannot check a map in a variable.
+        // The map is in a variable, so the compiler cannot check its names. They are checked when the call runs.
         array<tainted string> $fields = ['href' => $url, $name => 'alert(1)', 'class' => $class];
         var $attrs = Core\Html::attributes($fields);
         echo html`<a {$attrs}>link</a>`;
@@ -27,7 +27,7 @@ if (Core\Env::context() == Core\Env::Context::Request) {
     var $handler = Core\Test::request(Method::Post, '/', { form: ['url' => '/home', 'name' => 'onmouseover'] });
     echo 'step 2 ', $handler->status(), "\n", $handler->body(), "\n";
 
-    // 3. The class has a quote and a new attribute after it. The quote is written as `&quot;`, so the class does not end.
+    // 3. The class has a quote and then `onclick=`. The quote is written as `&quot;`, so `onclick` is only text in the class.
     var $quote = Core\Test::request(Method::Post, '/', { form: ['class' => "x\"onclick=\"alert(1)"] });
     echo 'step 3 ', $quote->status(), "\n", $quote->body(), "\n";
 

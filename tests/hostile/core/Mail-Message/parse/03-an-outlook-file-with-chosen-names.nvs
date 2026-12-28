@@ -29,7 +29,8 @@ foreach ($lists as string $list) {
 uint $count = Core\Arr::count($names);
 echo '1 ', $count, "\n";
 
-// 2. Build the file: a header, seven blocks of block numbers, and one entry of 128 bytes for each name.
+// 2. Build the file. It starts with a header and a table that says which block follows each block.
+//    Then it has one entry of 128 bytes for each name.
 uint $blocks = 6078;
 uint $tables = 7;
 uint $none = 4294967295;

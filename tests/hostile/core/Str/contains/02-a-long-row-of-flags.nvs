@@ -1,7 +1,8 @@
 <?nvs
-// Attack: a text has 400,000 flag emoji in a row. A flag is two characters, and
-// the search text is the second half of one flag and the first half of the next.
-// It is never a match, and each call below should return quickly.
+// Attack: a text has 400,000 flag emoji in a row. A flag is one character with two halves.
+// The search text is the second half of a flag and then the first half of a flag.
+// A search compares whole characters only, so these two halves are never found.
+// Each call below should return quickly.
 // hostile: timeout-ms 20000
 
 string $flags = Core\Str::repeat("\u{1F1E9}\u{1F1EA}", 400000);

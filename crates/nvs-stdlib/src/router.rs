@@ -908,19 +908,20 @@ const MATCH_IS_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Router\Match::parameters`'s reference card — `rule:core-api/reference-card`.
 const MATCH_PARAMS_DOC: MethodDoc = MethodDoc {
-    short: "Returns every value captured from the path, in the order of the path. Each key is \
-            the capture's name. Inside `Core\\Router::dispatch`, the array also has each \
-            `#[Core\\Query]` value, under its parameter's name. So `Gate::allows` can check \
+    short: "Returns every value captured from the path, in the order of the path. A capture is a \
+            part of the path that the route writes in braces, such as `{id}` in `/orders/{id}`. \
+            Each key is the capture's name. Inside `Core\\Router::dispatch`, the array also has \
+            each `#[Core\\Query]` value, under its parameter's name. So `Gate::allows` can check \
             every value the route method gets.",
     params: &[],
     ret: "An array of the captures. Each value is already percent-decoded, so `%20` is a space. \
-          Each value has the type of its handler parameter: `{id}` read by `uint $id` is a \
-          number. A text capture is a `tainted string`: it is text from outside the program, which \
-          you must check before you use it. An optional \
-          capture that the path does not have is not in the array. A query key that is absent \
-          and has the default `null` is not in the array either. The match from \
-          `Core\\Request::route()` or `Core\\Router::match()` has no query values. A route with \
-          no captures returns an empty array.",
+          Each value has the type of the route method's parameter with the same name. For the \
+          capture `{id}` and the parameter `uint $id`, the value is a number. A text capture is a \
+          `tainted string`: it is text from outside the program, which you must check before you \
+          use it. An optional capture that the path does not have is not in the array. A query key \
+          that is absent and has the default `null` is not in the array either. The match from \
+          `Core\\Request::route()` or `Core\\Router::match()` has no query values. A route with no \
+          captures returns an empty array.",
     errors: &[],
 };
 

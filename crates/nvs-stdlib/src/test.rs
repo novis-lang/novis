@@ -1628,9 +1628,10 @@ const SCRIPT_ANSWERS_DOC: MethodDoc = MethodDoc {
           `Core\\Cli\\NotInteractive`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The call runs in a server, such as in a request, a connection, a scheduled \
-               task or a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
+        desc: "A package calls it outside `nvs test`. It is also thrown when the call runs in a \
+               server, such as in a request, a connection, a scheduled task or a queued job. There \
+               is one exception for server code: a request that a test sends with \
+               `Core\\Test::request` may call it.",
     }],
 };
 
@@ -1653,18 +1654,18 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "headers",
-            desc: "The headers of the request, with the header name as the key. If you give \
-                   neither `content-type` nor `content-length`, `content-length` is the length of \
-                   `body`.",
+            desc: "The headers of the request, with the header name as the key. If the request has \
+                   a body and you give no `content-length`, `request` adds it with the length of \
+                   the body.",
             shape: &[],
         },
         ParamDoc {
             name: "body",
-            desc: "The body of the request, as a `string`, as `bytes` or as a \
-                   `Core\\Http\\Part`. It is sent without a change. `contentType` sets its media \
-                   type. If you give no body, the request has no body. An empty string \
-                   is a body of length 0. Only one of `body`, `json`, `form` and `multipart` may \
-                   be given. Two of them do not compile.",
+            desc: "The body of the request, as a `string`, as `bytes` or as a `Core\\Http\\Part`. \
+                   It is sent without a change. `contentType` sets its media type. If you give no \
+                   body, the request has no body. An empty string is a body of length 0. Only one \
+                   of `body`, `json`, `form` and `multipart` may be given. A call with two of them \
+                   does not compile.",
             shape: &[],
         },
         ParamDoc {
@@ -1737,15 +1738,15 @@ const REQUEST_DOC: MethodDoc = MethodDoc {
             shape: &[],
         },
     ],
-    ret: "A `Core\\Test\\Response`. `status()` returns the status the program set, or `200` if \
-          it set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` \
-          decode it as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and \
-          `cookies()` return the headers and cookies the program set. If no route matches the \
-          path, your program still runs, and you get its response. A body that is not text, such as a PDF file, \
-          also returns a response. For such a body, `body()`, `json()`, `jsonAs()` and `html()` \
-          throw an error. A `HEAD` request gets no body, the same as from the server. The \
-          program may start work with `Core\\Task::runAfterResponse`. `request` then waits until \
-          that work ends.",
+    ret: "A `Core\\Test\\Response`. `status()` returns the status the program set, or `200` if it \
+          set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` decode it \
+          as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and `cookies()` \
+          return the headers and cookies the program set. If no route matches the path, your \
+          program still runs, and you get its response. Your program may send a body that is not \
+          text, such as a PDF file. Then `body()`, `json()`, `jsonAs()` and `html()` throw an \
+          error, and the other methods still work. A `HEAD` request gets no body, the same as from \
+          the server. The program may start work with `Core\\Task::runAfterResponse`. `request` \
+          then waits until that work ends.",
     errors: &[
         ErrorDoc {
             error: "LogicError",
@@ -1948,8 +1949,9 @@ const RESPONSE_JSON_AS_DOC: MethodDoc = MethodDoc {
 /// `Core\Test::answerHttp`'s reference card — `rule:core-api/reference-card`.
 const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
     short: "Gives a fake reply for one URL that your program calls. After the first call to \
-            `answerHttp`, every `Core\\Http\\Client` call in this test gets a fake reply. No \
-            call connects to the network.",
+            `answerHttp`, no `Core\\Http\\Client` call in this test connects to the network. Each \
+            call gets the fake reply for its URL. A call to a URL with no fake reply throws a \
+            `LogicError`.",
     params: &[
         ParamDoc {
             name: "url",
@@ -1998,12 +2000,12 @@ const ANSWER_HTTP_DOC: MethodDoc = MethodDoc {
           makes. An exact URL wins over a prefix, and the longest prefix wins among prefixes.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The call gives both `json` and `body`, which are two ways to write one body. Or \
-               the status is not from `100` to `999`. Or the call gives a `tls` session for an \
-               `http://` URL, which has no TLS. Or the call runs in a server, such as in a \
-               request, a connection, a scheduled task or a queued job. There is one \
-               exception: a request that a test sends with `Core\\Test::request` may call it. Or \
-               a package calls it outside `nvs test`.",
+        desc: "The call gives both `json` and `body`, which are two ways to write one body. It is \
+               also thrown when the status is not from `100` to `999`, and when a `tls` session is \
+               given for an `http://` URL. A package that calls it outside `nvs test` gets this \
+               error too. So does a call that runs in a server, such as in a request, a \
+               connection, a scheduled task or a queued job. There is one exception for server \
+               code: a request that a test sends with `Core\\Test::request` may call it.",
     }],
 };
 
@@ -2129,9 +2131,10 @@ const ANSWER_SOCKET_DOC: MethodDoc = MethodDoc {
           one.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The call runs in a server, such as in a request, a connection, a scheduled \
-               task or a queued job. There is one exception: a request that a test sends with \
-               `Core\\Test::request` may call it. Or a package calls it outside `nvs test`.",
+        desc: "A package calls it outside `nvs test`. It is also thrown when the call runs in a \
+               server, such as in a request, a connection, a scheduled task or a queued job. There \
+               is one exception for server code: a request that a test sends with \
+               `Core\\Test::request` may call it.",
     }],
 };
 

@@ -1,6 +1,7 @@
 <?nvs
-// Attack: a pattern with a lookahead matches 40,000 times, and the replacement has 200,000 empty groups.
-// The call should stop at the CPU time limit of 300 ms.
+// Attack: a pattern matches 40,000 times, and the replacement text contains `$9` 200,000 times.
+// The work takes much longer than the CPU time limit of 300 ms allows.
+// The program should stop with a fatal error at that limit.
 // hostile: timeout-ms 60000
 // hostile: ends-early 2 FATAL
 
@@ -11,7 +12,8 @@ string $replacement = Core\Str::repeat('$9', 200000);
 echo "step 1\n";
 Core\Config::set('limits.cpu_time', '300ms');
 
-// 2. Replaces each `a`. The pattern has no group 9, so the result stays empty.
+// 2. Replaces each `a`. The pattern has no group 9, so each `$9` inserts nothing.
+//    The call still reads every `$9` for every match, so it reaches the limit.
 echo "step 2\n";
 Core\Regex::replace($text, '(a)(?!\1b)', $replacement);
 echo "the call did not stop\n";

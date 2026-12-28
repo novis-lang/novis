@@ -1,5 +1,6 @@
 Checks a JSON Web Token (JWT) that your own program signed with `Core\Jwt::sign`, and returns its
-claims. You give the token and the same secret key that signed it.
+claims. A claim is one named value in the token, such as a user id or the time the token expires. You
+give the token and the same secret key that signed it.
 
 `verify` checks three things. First, the signature: the token must be signed with this key, and
 nobody may have changed it. Second, the expiry: the time in the `exp` claim must not have passed.

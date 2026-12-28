@@ -6,12 +6,17 @@ string. The body comes from another server, so it is `tainted` until your progra
 
 The URL is checked before anything is sent. Any public host is allowed, unless `net.connect` in
 `[capabilities.net]` in `nvs.toml` lists the allowed hosts. An address inside your own network
-throws a `RuntimeError`. Loopback (`127.0.0.1`) is allowed only from the command line and in
-development mode.
-`headers` sets the request headers, and a header with a line break throws a `RuntimeError`.
-`Host`, `Content-Length`, `Transfer-Encoding` and `Connection` throw too, because the client sets them. Every
-request has a time limit, `deadline`.
+throws a `RuntimeError`, unless `net.internal` in the same section lists it. If `net.internal` is
+not set, loopback (`127.0.0.1`, this computer) is allowed from the command line and in development
+mode.
+
+`headers` sets the request headers. A header with a line break throws a `RuntimeError`. The client
+sets `Host`, `Content-Length`, `Transfer-Encoding`, `Connection` and `Accept-Encoding` itself. A
+call that sets one of these headers throws a `RuntimeError`.
+
+`deadline` is the time limit for the whole request. If you do not set it, the limit in `nvs.toml` is
+used.
 
 **Good to know:** the examples run without a network, so every request in them throws an error before
-it is sent. They show one address that is not allowed, and a header with a line break. The last one is a shop
-that uses a saved exchange rate when the rate service cannot be reached.
+it is sent. The first example calls an address that is not allowed. The second sends a header with a
+line break. In the third, a shop uses a saved exchange rate when it cannot reach the rate service.

@@ -12,5 +12,6 @@ Only the message you name is moved. If the target folder does not exist, `move` 
 **Good to know:** the server must support moving one message by its UID. Every common mail server
 does. On a server that does not, `move` throws an `IOError`, and no message is moved.
 
-**The examples below** move a message to the archive, show its new UID, and move each bounce to its
-own folder. Each example moves the messages back at the end, so it prints the same every time.
+**The examples below** move a message to the archive and show the new UID of a moved message. The last
+one moves every bounce to the folder `Bounces`. A bounce is a report that a mail could not be delivered.
+Each example moves the messages back at the end, so it prints the same every time.

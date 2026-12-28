@@ -2481,17 +2481,18 @@ macro_rules! request_params {
     },
     ParamDoc {
         name: "retryIdempotencyKey",
-        desc: "Sent as the `Idempotency-Key` header, with the same value on every attempt. A \
-               server that supports this header sees that the attempts are one request, and \
-               makes the change only once. It is required for `post` and `patch` when `retryAttempts` is given. You may also give \
-               it to `get`, `put`, `delete`, `head` and `request`.",
+        desc: "A text that names this one request, such as an order number. It is sent as the \
+               `Idempotency-Key` header, with the same value on every attempt. A server that \
+               supports this header sees that the attempts are one request. It then makes the \
+               change only once. `post` and `patch` need this option when `retryAttempts` is \
+               given. You may also give it to `get`, `put`, `delete`, `head` and `request`.",
         shape: &[],
     },
     ParamDoc {
         name: "json",
         desc: "The value to send as `application/json`. It is encoded once for the whole call. \
-               A `secret` inside it is sent, as it is in a header. A `null` value sends the JSON \
-               document `null`, not an empty body.",
+               A `secret` value is allowed inside it, and the server receives the real value. A \
+               `null` value sends the JSON document `null`, not an empty body.",
         shape: &[],
     },
     ParamDoc {
@@ -2557,16 +2558,34 @@ const SOCKET_PARAMS: &[ParamDoc] = connection_params!(
     PING_PARAM,
 );
 
+/// What both URL entries say about `nvs.toml` and the address kinds, once — see [`URL_PARAM`]
+/// and [`SOCKET_URL_PARAM`]. A macro, so `concat!` can join it.
+macro_rules! url_settings {
+    () => {
+        " The file `nvs.toml` sets which hosts a program may call. `net.connect` is the \
+         `connect` line under `[capabilities.net]`, and lists the allowed hosts. If it is not \
+         set, every public host is allowed. `net.internal` lists the addresses inside your own \
+         network that are allowed. There are four common kinds. A loopback address is this \
+         computer, such as `127.0.0.1`. A private address is in a local network, such as \
+         `10.0.0.12`. A link-local address works only between directly connected computers, such \
+         as `169.254.1.1`. The unspecified address is `0.0.0.0`, which names no computer. If \
+         `net.internal` is not set, only loopback is allowed, on the command line and in \
+         development mode. `[http.client]` and `[tls.client]` are also sections of `nvs.toml`. \
+         Some options, such as `tlsCa`, need a grant. A grant is a list of hosts in `nvs.toml`. \
+         The program may use the option only for a host in that list."
+    };
+}
+
 /// Where a request goes — see [`REQUEST_PARAMS`].
 const URL_PARAM: ParamDoc = ParamDoc {
     name: "url",
-    desc: "Where the request goes. It is a URL that the program wrote, or a `Core\\Http\\Target` \
-           from `Core\\Http::allowUrl`. A `tainted` URL comes from outside the program, such \
-           as from a request. A call with a `tainted` URL does not compile. Check the URL with \
-           `Core\\Http::allowUrl` first. The settings this page names, such as `[http.client]`, \
-           `[tls.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant is \
-           a list there of the hosts that may use a feature. `net.connect` lists the hosts a \
-           program may call. `net.internal` lists the private addresses a program may call.",
+    desc: concat!(
+        "Where the request goes. It is a URL that the program wrote, or a `Core\\Http\\Target` \
+         from `Core\\Http::allowUrl`. A `tainted` URL comes from outside the program, such \
+         as from a request. A call with a `tainted` URL does not compile. Check the URL with \
+         `Core\\Http::allowUrl` first.",
+        url_settings!()
+    ),
     shape: &[],
 };
 
@@ -2592,14 +2611,14 @@ const STREAM_DEADLINE_PARAM: ParamDoc = ParamDoc {
 /// Where a socket goes — see [`SOCKET_PARAMS`].
 const SOCKET_URL_PARAM: ParamDoc = ParamDoc {
     name: "url",
-    desc: "The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, \
-           or a `Core\\Http\\Target` from `Core\\Http::allowUrl`. An `http` or `https` URL is not \
-           allowed here. A `tainted` URL comes from outside the program, such as from a \
-           request. A call with a `tainted` URL does not compile. Check the URL with \
-           `Core\\Http::allowUrl` first. The settings this page names, such as \
-           `[http.client]`, `capabilities.tls` and `net.connect`, are in `nvs.toml`. A grant \
-           is a list there of the hosts that may use a feature. `net.connect` lists the hosts \
-           a program may call. `net.internal` lists the private addresses a program may call.",
+    desc: concat!(
+        "The server to open the socket to. It is a `ws` or `wss` URL that the program wrote, \
+         or a `Core\\Http\\Target` from `Core\\Http::allowUrl`. An `http` or `https` URL is not \
+         allowed here. A `tainted` URL comes from outside the program, such as from a \
+         request. A call with a `tainted` URL does not compile. Check the URL with \
+         `Core\\Http::allowUrl` first.",
+        url_settings!()
+    ),
     shape: &[],
 };
 
@@ -2641,28 +2660,28 @@ const SOCKET_IDLE_PARAM: ParamDoc = ParamDoc {
 const SOCKET_MAX_DURATION_PARAM: ParamDoc = ParamDoc {
     name: "maximumDuration",
     desc: "The longest time the socket may stay open in total. This limit stops a server that \
-           sends one frame at a time, just often enough to pass the `idle` check. If it is not \
-           given, the runtime's `[http.client] max_duration` is used.",
+           sends a little data at a time, just often enough to pass the `idle` check. If it is \
+           not given, the runtime's `[http.client] max_duration` is used.",
     shape: &[],
 };
 
 /// The message cap a socket carries — see [`SOCKET_PARAMS`].
 const MAX_MESSAGE_PARAM: ParamDoc = ParamDoc {
     name: "maximumMessage",
-    desc: "The largest message, in bytes, that this side builds from the server's fragments. A \
+    desc: "The largest message, in bytes, that the program accepts from the server. A \
            larger message closes the socket with close code `1009`, which means the message \
-           is too big. A close code is a number sent when a socket closes, to say why. The waiting `receive` then throws \
-           an error that names the limit. If it is not given, the runtime's \
-           `[http.client.socket] max_message` is used.",
+           is too big. A close code is a number sent when a socket closes, to say why. The \
+           waiting `receive` then throws an error that names the limit. If it is not given, the \
+           runtime's `[http.client.socket] max_message` is used.",
     shape: &[],
 };
 
 /// The send bound a socket carries — see [`SOCKET_PARAMS`].
 const SEND_TIMEOUT_PARAM: ParamDoc = ParamDoc {
     name: "sendTimeout",
-    desc: "The longest time a frame may wait to be sent to a server that is not reading. It is \
-           also how long `close` waits for the server's own close frame. If it is not given, the \
-           runtime's `[http.client.socket] send_timeout` is used.",
+    desc: "The longest time a message may wait to be sent to a server that is not reading. It is \
+           also how long `close` waits for the server to confirm that the socket is closed. If it \
+           is not given, the runtime's `[http.client.socket] send_timeout` is used.",
     shape: &[],
 };
 
@@ -2671,9 +2690,8 @@ const PING_PARAM: ParamDoc = ParamDoc {
     name: "ping",
     desc: "How long the socket stays silent before it sends a ping. A ping is a small control \
            message, and a working server replies to it. So `idle` closes only a connection that \
-           has stopped working. There is no default: if it is not given, no ping is sent. A \
-           ping is traffic the server did not ask for. A ping from the server is \
-           always answered, because the WebSocket protocol requires it.",
+           has stopped working. If this option is not given, the socket sends no ping. A ping \
+           from the server always gets a reply, because the WebSocket protocol requires it.",
     shape: &[],
 };
 
@@ -2726,25 +2744,28 @@ const HEAD_RET: &str = concat!(
     request_ret_tail!()
 );
 
-/// What a request member throws, once, with the sentences only its own card
-/// has appended to the `RuntimeError` text — see [`REQUEST_PARAMS`].
+/// What a request member throws, once — see [`REQUEST_PARAMS`]. A card gives the sentences only
+/// it has: the checks before the call, the size limit of its reply, and its `TimeoutError` text.
 macro_rules! request_errors {
-    ([$($runtime:tt)*] [$($timeout:tt)*]) => { &[
+    ([$($runtime:tt)*] [$($size:tt)*] [$($timeout:tt)*]) => { &[
     ErrorDoc {
         error: "RuntimeError",
         desc: concat!(concat!(
-            "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme is \
-             not `http` or `https`, or it has no host. Or `net.connect` does not list the host. \
-             Or the host resolves to a loopback, private, link-local or unspecified address \
-             that `net.internal` does not list. Or a `deadline`, `connectTimeout` or \
-             `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header \
-             name or value contains a control byte, which would end the line early.",
+            "The call is not allowed, and this error is thrown before anything is sent. The URL \
+             is not valid, its scheme is not `http` or `https`, or it has no host. Or \
+             `net.connect` is set and does not list the host. Or the host has a loopback, \
+             private, link-local or unspecified address that `net.internal` does not allow. Or a \
+             `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or \
+             `retryAttempts` is zero. Or a header name or value contains a control character, \
+             such as a line break.",
             $($runtime)*),
-            " It is also thrown when the server's reply is not accepted. An `https` server \
-             sent a certificate that does not verify against `[tls.client] roots`, or against \
-             `tlsCa` when it is given. Or the certificate is not valid for the host name. For \
-             these two certificate errors, the message names the setting that fixes it. Or the \
-             reply is not HTTP. Or the reply is larger than the limit for one request."
+            " The same error is thrown later, when the server or its reply is not accepted. An \
+             `https` server sent a certificate that does not verify against `[tls.client] \
+             roots`, or against `tlsCa` when it is given. Or the certificate is not valid for \
+             the host name. For these two certificate errors, the message names the setting that \
+             fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not \
+             HTTP.",
+            $($size)*
         ),
     },
     ErrorDoc {
@@ -2769,21 +2790,40 @@ macro_rules! request_timeout {
     };
 }
 
+/// The `TimeoutError` text of `openStream`, whose deadline ends when the headers arrive.
+macro_rules! stream_timeout {
+    () => {
+        "The `deadline` passed before the status and headers arrived. It covers the connection, \
+         every redirect, every retry and every wait between retries. If a wait would end after \
+         the deadline, the error is thrown at once, without waiting."
+    };
+}
+
+/// The size limits of every request member but `openStream`: `transport`'s `HEAD_CEILING` and
+/// `REPLY_CEILING`.
+macro_rules! request_size {
+    () => {
+        " Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. \
+         Use `openStream` to read a larger body."
+    };
+}
+
 /// The check `request` and `openStream` make at run time, because the method
 /// arrives as a value — see `judge_verb`.
 macro_rules! verb_check {
     () => {
-        " Before the first attempt, this method checks two mistakes. In a call to `get`, \
-         `head`, `post` or `patch`, they do not compile. A body option on a `Get` or a `Head` throws an error. Retries on \
-         a `Post` or a `Patch` without `retryIdempotencyKey` also throw an error."
+        " Or a `Get` or a `Head` has an option that sends a body, such as `json`. Or a `Post` or \
+         a `Patch` has `retryAttempts` without `retryIdempotencyKey`. The last two mistakes do \
+         not compile in a call to `get`, `head`, `post` or `patch`."
     };
 }
 
 /// What every member with a fixed verb throws — see [`request_errors`].
-const REQUEST_ERRORS: &[ErrorDoc] = request_errors!([][request_timeout!()]);
+const REQUEST_ERRORS: &[ErrorDoc] = request_errors!([][request_size!()][request_timeout!()]);
 
 /// What `request` throws: [`REQUEST_ERRORS`] and the run-time verb check.
-const DYNAMIC_ERRORS: &[ErrorDoc] = request_errors!([verb_check!()][request_timeout!()]);
+const DYNAMIC_ERRORS: &[ErrorDoc] =
+    request_errors!([verb_check!()][request_size!()][request_timeout!()]);
 
 /// What `openStream` throws: its own bounds, the verb check, and a deadline that
 /// ends when the headers arrive.
@@ -2791,15 +2831,13 @@ const STREAM_ERRORS: &[ErrorDoc] = request_errors!(
     [
         " Or an `idle` or `maximumDuration` is not a positive duration.",
         verb_check!()
-    ]["The `deadline` passed before the status and headers arrived. It covers the connection, \
-         every redirect, every retry and every wait between retries. If a wait would end after \
-         the deadline, the error is thrown at once, without waiting."]
+    ][" Or the headers of the reply are larger than 64 KiB."][stream_timeout!()]
 );
 
 /// `Core\Http\Client::get`'s reference card — `rule:core-api/reference-card`.
 const GET_DOC: MethodDoc = MethodDoc {
-    short: "Sends a `GET` request to `$url`, with a time limit. It connects only to an address \
-            that `net.connect` and `net.internal` allow.",
+    short: "Sends a `GET` request to `$url`, with a time limit. A `GET` sends no body, so the \
+            options `json`, `form`, `body`, `contentType` and `multipart` are not allowed.",
     params: REQUEST_PARAMS,
     ret: REQUEST_RET,
     errors: REQUEST_ERRORS,
@@ -2844,7 +2882,8 @@ const DELETE_DOC: MethodDoc = MethodDoc {
 /// `Core\Http\Client::head`'s reference card — `rule:core-api/reference-card`.
 const HEAD_DOC: MethodDoc = MethodDoc {
     short: "Sends a `HEAD` request to `$url`, with a time limit. The reply has the status and \
-            the headers, and no body.",
+            the headers, and no body. A `HEAD` sends no body either, so the options `json`, \
+            `form`, `body`, `contentType` and `multipart` are not allowed.",
     params: REQUEST_PARAMS,
     ret: HEAD_RET,
     errors: REQUEST_ERRORS,
@@ -2877,8 +2916,8 @@ const STREAM_DOC: MethodDoc = MethodDoc {
 const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
     short: "Opens a WebSocket to `$url`. A WebSocket is a connection that stays open, so both \
             sides can send messages at any time. This method returns the socket when the server \
-            replies with status `101`. Use it for a realtime API that the program keeps talking \
-            to.",
+            replies with status `101`. Use it for an API that sends new data all the time, such \
+            as live prices or a chat.",
     params: SOCKET_PARAMS,
     ret: "A `Core\\Http\\Socket` for the conversation. `receive()` returns the server's next \
           message as a `Core\\Socket\\Message`, the same class a server-side connection uses. \
@@ -2889,15 +2928,16 @@ const OPEN_SOCKET_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The call is not allowed, so nothing is sent. The URL is not a URL, its scheme \
-               is not `ws` or `wss`, or it has no host. This method does not accept `http` or \
-               `https`. Or `net.connect` does not list the host. Or the host resolves to a \
-               private or loopback address that `net.internal` does not list. Or a `deadline`, \
-               `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or `ping` is not a \
-               positive duration. Or a `protocols` entry is not one word. It is also thrown when \
-               the server did not open a socket. It sent a redirect, which is never followed, \
-               and the message names its `Location`. Or it sent a status other than `101`. Or it \
-               chose a subprotocol that `protocols` did not offer.",
+            desc: "The call is not allowed, and this error is thrown before anything is sent. The \
+               URL is not valid, its scheme is not `ws` or `wss`, or it has no host. Or \
+               `net.connect` is set and does not list the host. Or the host has a loopback, \
+               private, link-local or unspecified address that `net.internal` does not allow. Or \
+               a `deadline`, `connectTimeout`, `idle`, `maximumDuration`, `sendTimeout` or \
+               `ping` is not a positive duration. Or a `protocols` entry is not one word. The \
+               same error is thrown later, when the server did not open a socket. The server \
+               sent a redirect, which is never followed, and the message names its `Location`. \
+               Or it sent a status other than `101`. Or it chose a subprotocol that `protocols` \
+               did not offer.",
         },
         ErrorDoc {
             error: "TimeoutError",

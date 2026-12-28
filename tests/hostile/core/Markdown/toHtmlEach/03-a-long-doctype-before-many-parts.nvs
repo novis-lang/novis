@@ -1,6 +1,7 @@
 <?nvs
-// Attack: a Markdown text starts with a very long doctype, and many short parts with HTML follow.
-// The time to convert it should grow in step with its length, so it should finish quickly.
+// Attack: a Markdown text starts with a very long doctype, and many short blocks of HTML follow.
+// `toHtmlEach` returns the result in parts. A part is one or more whole blocks, such as a paragraph.
+// A text that is twice as long should take about twice as long to convert. So this should finish quickly.
 
 string $text = '<!DOCTYPE ' . Core\Str::repeat('a', 160000) . ">\n\n" . Core\Str::repeat("<b>x</b>\n\n", 16000);
 array<bytes> $pieces = [$text as bytes];

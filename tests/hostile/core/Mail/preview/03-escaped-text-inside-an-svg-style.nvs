@@ -8,13 +8,13 @@ class Letter {
     }
 }
 
-// 1. The text has one HTML element. The mail has no `<b>` element.
+// 1. The visitor's text is `<b>`. The HTML of the preview should not contain a `<b>` element.
 ?Core\Html\Markup $html = Core\Mail::preview(Letter::body('<b>'))->html();
 if ($html != null) {
     string $source = Core\Html::toSource($html, 'this test reads the HTML');
     echo Core\Str::contains($source, '<b>') ? "the text became an element\n" : "the text is still text\n";
 }
 
-// 2. The text has 20000 elements, each inside the one before.
+// 2. The visitor's text is `<div>`, 20000 times. The preview should still finish.
 Core\Mail::preview(Letter::body(Core\Str::repeat('<div>', 20000)));
 echo "the long text is still text\n";

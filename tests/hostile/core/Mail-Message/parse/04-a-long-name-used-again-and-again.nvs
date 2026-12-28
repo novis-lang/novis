@@ -1,6 +1,6 @@
 <?nvs
-// Attack: a sender writes one very long parameter name, and then 999 short values that use it again.
-// `parse` should not copy the name for each value, so the program ends before its CPU time limit.
+// Attack: a sender writes one very long parameter name, and then 999 short values with no name.
+// `parse` should not copy the long name for each value. The program should end before its CPU time limit.
 // hostile: timeout-ms 60000
 
 use Core\Mail\Message;

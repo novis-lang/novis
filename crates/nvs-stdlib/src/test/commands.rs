@@ -95,9 +95,9 @@ pub(crate) const ANSWER_PROCESS: &[CoreOption] = &[
 
 /// `Core\Test::answerProcess`' reference card — `rule:core-api/reference-card`.
 pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
-    short: "Gives a command a fake result. After the first call, `Core\\Process::run` and \
-            `Core\\Process::spawn` start no program in this test. They return the result you \
-            gave for the path. A path with no result throws an error.",
+    short: "Sets a fake result for one program. After the first call, `Core\\Process::run` and \
+            `Core\\Process::spawn` start no program in this test. They return the result you gave \
+            for the path. A path with no result throws a `LogicError`.",
     params: &[
         ParamDoc {
             name: "path",
@@ -126,9 +126,11 @@ pub(crate) const ANSWER_PROCESS_DOC: MethodDoc = MethodDoc {
     ret: "Nothing. Each call adds one result.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The call runs in a request, a job or a scheduled task of a server. Or a package \
-               calls it outside `nvs test`. Or `exitCode` is outside the range of a 32-bit \
-               integer.",
+        desc: "`exitCode` is outside the range of a 32-bit integer. It is also thrown when a \
+               package calls it outside `nvs test`, and when the call runs in a server. A server \
+               call is one in a request, a connection, a scheduled task or a queued job. There is \
+               one exception for server code: a request that a test sends with \
+               `Core\\Test::request` may call it.",
     }],
 };
 

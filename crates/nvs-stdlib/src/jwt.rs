@@ -668,8 +668,8 @@ const SIGN_OBJECT_DOC: MethodDoc = MethodDoc {
 /// `Core\Jwt::verify`'s reference card — `rule:core-api/reference-card`.
 const VERIFY_DOC: MethodDoc = MethodDoc {
     short: "Checks that `$key` signed `$token`, that the token has not expired and that its \
-            start time is not in the future. Then it returns the token's claims. If a check fails, it throws an error. It never returns \
-            an empty value that a comparison could take for a valid token.",
+            start time is not in the future. Then it returns the token's claims (the named \
+            values in it). If a check fails, it throws an error and returns nothing.",
     params: &[
         ParamDoc {
             name: "token",
@@ -678,9 +678,9 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "key",
-            desc: "The shared secret that was given to `sign`, or the issuer's secret. The \
-                   method compares the token's `alg` with the key's algorithm. It never uses \
-                   `alg` to choose the algorithm.",
+            desc: "The shared secret that was given to `sign`, or the issuer's secret. This \
+                   method always uses the algorithm `HS256`. A token whose `alg` is anything \
+                   else throws an error.",
             shape: &[],
         },
     ],

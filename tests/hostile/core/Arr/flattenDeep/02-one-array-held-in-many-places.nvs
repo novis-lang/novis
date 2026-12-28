@@ -1,9 +1,10 @@
 <?nvs
-// Attack: thirty small arrays have more than a billion paths through them.
-// Comparing them should be quick. Flattening them should stop at the CPU time limit.
+// Attack: an array contains a smaller array twice, and this repeats 30 levels deep.
+// Read level by level, that is more than a billion arrays.
+// Comparing two of them should be quick. Flattening one should stop at the CPU time limit.
 // hostile: ends-early 3 FATAL
 
-// 1. Each step puts the same array into a new array twice.
+// 1. Build two such arrays. Each step makes a new array that contains the last one twice.
 array<mixed> $left = [];
 array<mixed> $right = [];
 for (int $i = 0; $i < 30; $i++) {

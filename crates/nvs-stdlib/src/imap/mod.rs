@@ -307,8 +307,9 @@ const CARD: ClassDoc = ClassDoc {
 
 /// `open`'s card.
 const OPEN_DOC: MethodDoc = MethodDoc {
-    short: "Connects to the mailbox of the block `[imap.<endpoint>]` and signs in. The \
-            connection is closed when the request or the script ends.",
+    short: "Connects to the mailbox of the block `[imap.<endpoint>]` and signs in. A block with \
+            a `directory` line opens a folder on disk in place of a server, without a sign-in. \
+            The mailbox is closed when the request or the script ends.",
     params: &[ParamDoc {
         name: "endpoint",
         desc: "The name of the block, such as `inbox` for `[imap.inbox]`. It must be listed \
@@ -319,13 +320,15 @@ const OPEN_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The name is not listed in `[capabilities.imap] connect`, no block has that \
-                   name, or the block has no sign-in. A name longer than 8 KiB throws too.",
+            desc: "The name is not listed in `[capabilities.imap] connect`, or no block has that \
+                   name. Or the block is for a mail server, and its sign-in is missing or not \
+                   complete. Or `[capabilities.fs] read` does not allow the folder of a \
+                   `directory` block. A name longer than 8 KiB throws too.",
         },
         ErrorDoc {
             error: "IOError",
             desc: "The server cannot be reached, its certificate is not trusted, or it does \
-                   not accept the sign-in.",
+                   not accept the sign-in. Or the folder of a `directory` block does not exist.",
         },
     ],
 };
@@ -360,11 +363,11 @@ const FOLDER_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The block is a `directory` block, and the name is not allowed there. Such a \
-                   block is a folder on disk that works like a mailbox. A name is not allowed \
-                   when it is empty, `.` or `..`, or has a `/`, `\\`, `:` or control character. \
-                   A name that ends with a dot or a space is not allowed either. In every \
-                   block, a name longer than 8 KiB throws too.",
+            desc: "The name is longer than 8 KiB. It is also thrown when the block in \
+                   `nvs.toml` has a `directory` setting and the name is not allowed there. The \
+                   mailbox is then a folder on disk. A name is not allowed when it is empty, \
+                   `.` or `..`, or has a `/`, `\\`, `:` or control character. A name that ends \
+                   with a dot or a space is not allowed either.",
         },
         ErrorDoc {
             error: "IOError",
@@ -523,8 +526,8 @@ const MOVE_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "IOError",
-            desc: "No message has that UID, the folder `$folder` does not exist, the server does \
-                   not support moving a single message, or the server does not answer.",
+            desc: "No message has that UID, or the folder `$folder` does not exist. It is also \
+                   thrown when the server cannot move a single message, or does not answer.",
         },
     ],
 };

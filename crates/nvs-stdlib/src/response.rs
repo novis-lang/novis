@@ -881,7 +881,8 @@ const BYTES_DOC: MethodDoc = MethodDoc {
             desc: "The bytes to send. Nothing is escaped or changed. A `tainted` body does not \
                    compile with a content type that a browser runs, such as `text/html`, \
                    `image/svg+xml` or `text/javascript`. With a `tainted` body, write the content \
-                   type as text in the call.",
+                   type directly in the call, such as `'image/png'`. The compiler has to know it \
+                   to check the body.",
             shape: &[],
         },
         ParamDoc {

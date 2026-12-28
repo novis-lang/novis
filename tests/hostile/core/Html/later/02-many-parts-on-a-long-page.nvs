@@ -1,10 +1,10 @@
 <?nvs
 // Attack: a page has a long text and then many parts that are filled later.
-// The time to fill them should grow in step with the page, so it should finish quickly.
+// A page of twice the length should take about twice the time. So this page should finish quickly.
 use Core\Http\Method;
 
 if (Core\Env::context() == Core\Env::Context::Request) {
-    // This part is the page.
+    // This code runs for each request. It writes the long text and then the 100 parts.
     echo Core\Str::repeat('a <b ', 400000);
     uint $i = 0;
     while ($i < 100) {

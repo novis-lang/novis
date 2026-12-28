@@ -350,11 +350,11 @@ pub(crate) const NO_REQUEST: ErrorDoc = ErrorDoc {
 /// The error every method lists for a store it cannot open or reach at the first call.
 pub(crate) const NO_STORE: ErrorDoc = ErrorDoc {
     error: "RuntimeError",
-    desc: "The session store, where the server keeps session data, cannot be opened. This \
-           happens only at the first call in the request that uses the session. With the \
-           default store, the cause is that the server has no data folder. With `[session] \
-           backend = \"shared\"`, `[cache.shared] url` is not set, or the program does not have \
-           the `cache.shared` capability.",
+    desc: "The session store, where the server keeps session data, cannot be opened. This happens \
+           only at the first call in the request that uses the session. With the default store, \
+           the cause is that the server has no data folder. With `[session] backend = \"shared\"`, \
+           there are two possible causes. Either `[cache.shared] url` is not set, or the program \
+           does not have the `cache.shared` capability.",
 };
 
 /// The error every method lists for a store that does not answer.
@@ -452,11 +452,11 @@ const SET_LONG_LIVED_DOC: MethodDoc = MethodDoc {
             is kept for `[session] long_lived`, which is 180 days by default. It is kept after \
             the browser closes.",
     params: &[SET_KEY, SET_VALUE],
-    ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
-          save fails, the visitor gets your error page with status `500`. While the \
-          session has a long-lived value, the session cookie has a `Max-Age`, so the browser \
-          keeps it after it closes. Do not save a login here: the visitor would stay signed in after the \
-          browser closes.",
+    ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that save \
+          fails, the visitor gets your error page with status `500`. While the session has a \
+          long-lived value, the session cookie has a `Max-Age`. So the cookie is still there when \
+          the visitor closes the browser and opens it again. Do not save a login here: the visitor \
+          would stay signed in after the browser closes.",
     errors: SET_ERRORS,
 };
 
@@ -645,8 +645,10 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "ParseError",
-            desc: "The value under the secret's key contains an object of a class this program \
-                   does not declare. This happens only when a program saved a plain value there.",
+            desc: "The data stored for this secret cannot be read, or it contains an object of a \
+                   class this program does not declare. The methods of `Core\\Session` never save \
+                   such data for a secret. It happens only when something else changed the session \
+                   store.",
         },
     ],
 };

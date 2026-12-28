@@ -2101,8 +2101,9 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "timeout",
             desc: "How long opening the connection may take, including the DNS lookup and TLS. \
-                   The default is 30 seconds. The limit also covers the wait for a free \
-                   connection of the pool, but only if you set it.",
+                   The default is 30 seconds. If you set `timeout`, it also includes the wait \
+                   for a free connection of the pool (the connections the server keeps open). \
+                   The setting `[db.<name>.pool] acquire` always limits that wait.",
             shape: &[],
         },
     ],
@@ -2119,9 +2120,11 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The host name does not resolve, or the connection, the TLS handshake or the \
-                   login failed. It is also thrown when this CPU core already uses \
-                   `[db.<name>.pool] max` connections with that name and none is free within \
-                   `acquire`. When the server sends its own error message, the error includes it.",
+                   login failed. It is also thrown when too many connections are in use. \
+                   `[db.<name>.pool] max` is the limit for each CPU core. When the limit is \
+                   reached, the call waits as long as `[db.<name>.pool] acquire` allows, and \
+                   then throws. When the server sends its own error message, the error \
+                   includes it.",
         },
     ],
 };
@@ -2132,20 +2135,19 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
 /// because this is the one parameter that is a written shape rather than a
 /// value: [`SETTINGS`]' merged key list, in the order the ABI flattens it.
 pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
-    short: "Opens a connection to a database server that the program names at run time. Use it \
-            when the server is not known before the program runs, so no `[db.<name>]` block can \
-            name it. Examples are a customer database whose address is a row in another \
-            database, or an admin tool where a person types a host. A capability is a \
-            permission that the server's configuration gives the program. This method needs \
-            the `db.open` capability for the host. A host with a private address also needs \
-            the `net.internal` capability.",
+    short: "Opens a connection to a database server or a SQLite file that the program chooses \
+            while it runs. Use it when no `[db.<name>]` block can describe the database. For \
+            example, each customer has a separate database, and your main database stores the \
+            addresses. A capability is a permission that the server's configuration gives the \
+            program. A database server needs the `db.open` capability for its host. A host with \
+            a private address also needs `net.internal`. A SQLite file needs `fs.read`.",
     params: &[
         ParamDoc {
             name: "settings",
             desc: "All settings of the connection. The object has one of two shapes. With \
                    `Driver::Sqlite`, the object has a `path` to a file. With `MySql`, \
-                   `MariaDb`, `Postgres` or `SqlServer`, it has a `host`, a `user` and a \
-                   `database`.",
+                   `MariaDb`, `Postgres` or `SqlServer`, it has a `host`, a `database`, a \
+                   `user` and a `password`.",
             shape: &[
                 ShapeKeyDoc {
                     key: "driver",
@@ -2245,8 +2247,9 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
                 ShapeKeyDoc {
                     key: "path",
                     ty: "string",
-                    desc: "The SQLite file, used in place of a host. It cannot be `tainted`, \
-                           and it also needs the `fs.read` and `fs.write` capabilities.",
+                    desc: "The SQLite file, used in place of a host. It cannot be `tainted`. It \
+                           needs the `fs.read` capability. Without `fs.write`, the file opens \
+                           read-only. `:memory:` is a database in memory and needs neither.",
                 },
             ],
         },

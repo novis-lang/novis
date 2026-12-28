@@ -1,5 +1,5 @@
-`Core\Test::answerProcess()` gives a fake result to the programs your code runs with
-`Core\Process::run` and `Core\Process::spawn`. The result has `stdout`, `stderr` and `exitCode`.
+`Core\Test::answerProcess()` sets a fake result for a program that your code runs with
+`Core\Process::run` or `Core\Process::spawn`. The result has `stdout`, `stderr` and `exitCode`.
 The output is empty and the exit code is `0` when you do not give them.
 
 After the first call, your code starts no real programs in this test. A command whose path has no result
@@ -12,9 +12,12 @@ may run.
 With `spawn`, `readStdout()` and `readStderr()` return the output of the result, and `wait()`
 returns the exit code. Text sent with `writeStdin()` is not used.
 
-In server code, `answerProcess` throws a `LogicError`.
+You can call `answerProcess` in a test and in a command-line program. In server code, it throws a
+`LogicError`. Server code is a request, a connection, a scheduled task or a queued job. There is one
+exception: a request that a test sends with `Core\Test::request` may call it.
 
-Code of a package can call it only under `nvs test`. A package is code that a line of `[grants]` limits.
+Code of a package can call it only under `nvs test`. A package here is code that has its own line in
+the `[grants]` block of `nvs.toml`. That line says what the package may do.
 
 **The examples below** show a fake result for `run`, a fake result for `spawn`, and a test of a
 method for a tool that can fail.

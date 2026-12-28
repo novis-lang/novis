@@ -1,6 +1,6 @@
 <?nvs
 // Attack: a document starts with 150,000 unknown tags, and each one has only a space in it.
-// The time to clean it should grow in step with its length, so it should finish quickly.
+// A document of twice the length should take about twice the time. So this one should finish quickly.
 
 tainted string $document = Core\Str::repeat('<x> </x>', 150000) . 'end';
 echo Core\Html::toSource(Core\Html::sanitize($document), 'the attack prints the cleaned HTML'), "\n";

@@ -3149,15 +3149,14 @@ const PUSH_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration has no `[queue]` block, or the database driver of the queue's \
-                   connection cannot run statements yet. It is also thrown when `grants` contains a \
-                   capability this request does not have.",
+            desc: "The configuration has no `[queue]` block. It is also thrown when `grants` \
+                   contains a capability this request does not have.",
         },
         ErrorDoc {
             error: "LogicError",
-            desc: "`maximumAttempts` is `0`, or `backoff` is negative. It is also thrown when `grants` \
-                   contains a name that is not a capability, or a limit is one this request may not \
-                   set.",
+            desc: "`maximumAttempts` is `0`, or `backoff` is negative. It is also thrown when \
+                   `grants` contains a name that is not a capability. A limit, such as `memory`, \
+                   throws it when its value is not valid or is higher than `[limits.hard]` allows.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3183,9 +3182,8 @@ const STATUS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration has no `[queue]` block, or the database driver of the queue's \
-                   connection cannot run statements yet. It is also thrown when the database has \
-                   no job with this id, for example because `delete` deleted it.",
+            desc: "The configuration has no `[queue]` block. It is also thrown when the database \
+                   has no job with this id, for example because `delete` deleted it.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3210,8 +3208,7 @@ const CANCEL_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration has no `[queue]` block, or the database driver of the queue's \
-                   connection cannot run statements yet.",
+            desc: "The configuration has no `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3237,8 +3234,7 @@ const STATS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration has no `[queue]` block, or the database driver of the queue's \
-                   connection cannot run statements yet.",
+            desc: "The configuration has no `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3265,9 +3261,9 @@ const DELETE_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration grants no `queue.purge` for the queue of the job. A server has \
-                   no such grant until the person who runs it adds one. It is also thrown when \
-                   there is no `[queue]` block, or the database driver cannot run statements yet.",
+            desc: "The configuration grants no `queue.purge` for the queue of the job. A server \
+                   has no such grant until the person who runs it adds one. It is also thrown when \
+                   there is no `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3329,7 +3325,7 @@ const PURGE_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "The configuration grants no `queue.purge` for this queue. A server has no such \
                    grant until the person who runs it adds one. It is also thrown when there is no \
-                   `[queue]` block, or the database driver cannot run statements yet.",
+                   `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3375,7 +3371,7 @@ const JOBS_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "The configuration grants no `queue.purge` for this queue. A server has no such \
                    grant until the person who runs it adds one. It is also thrown when there is no \
-                   `[queue]` block, or the database driver cannot run statements yet.",
+                   `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -3407,9 +3403,9 @@ const RETRY_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "The configuration grants no `queue.purge` for the queue of the job. A server has \
-                   no such grant until the person who runs it adds one. It is also thrown when \
-                   there is no `[queue]` block, or the database driver cannot run statements yet.",
+            desc: "The configuration grants no `queue.purge` for the queue of the job. A server \
+                   has no such grant until the person who runs it adds one. It is also thrown when \
+                   there is no `[queue]` block.",
         },
         ErrorDoc {
             error: "IOError",
@@ -4041,9 +4037,10 @@ const STATE_DOC: EnumDoc = EnumDoc {
         },
         CaseDoc {
             name: "Dead",
-            desc: "The job used all its attempts and is now in the dead-letter table. The table \
-                   keeps its data and the errors of its newest 100 failed attempts. Only \
-                   `purge` and `delete` delete it from there.",
+            desc: "The job used all its attempts and is now in the dead-letter table (the table of \
+                   jobs that failed too often). The table keeps its data and the errors of its \
+                   newest 100 failed attempts. The job is deleted only when you call \
+                   `Core\\Queue::purge` or `Core\\Queue::delete`.",
         },
         CaseDoc {
             name: "Cancelled",

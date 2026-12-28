@@ -14,5 +14,5 @@ capability `cache.shared`, every method of the cache throws an error there.
 **Good to know:** every read and every write goes over the network, so this cache is slower than
 `Core\Cache::memory`. For a value that this server can build again, use `Core\Cache::memory`.
 
-**The examples below** show the settings a shared store needs first, then what happens when the server
-cannot reach the store, then a request that uses the memory cache in that case.
+**The examples below** start with the settings a shared store needs. The second one shows the error when
+the server cannot reach the store. The third one uses the memory cache in that case.

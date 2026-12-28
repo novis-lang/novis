@@ -678,9 +678,9 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
             desc: "A callable that runs when the entry is missing. It returns a \
                    `Core\\Cache\\SecretEntry` with the secret and how long it stays valid. Only \
                    one caller in this process runs it, while the others wait. It runs in that \
-                   caller's request, with that caller's capabilities. If `fill` throws, the \
-                   waiting callers get no value, and the next caller runs `fill` again. An error \
-                   in one request never reaches another request.",
+                   caller's request, with that caller's capabilities. If `fill` throws, only \
+                   that caller gets the error. `getSecret` returns `null` to the callers that \
+                   waited, and the next call runs `fill` again.",
             shape: &[],
         },
         ParamDoc {
@@ -704,8 +704,8 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "TimeoutError",
-            desc: "Another caller in this process was still running `fill` when this call's \
-                   `wait` was up, which defaults to `[cache.memory] fill_wait`.",
+            desc: "This call waited for another caller's `fill` for as long as `wait` allows, \
+                   and that `fill` was still running.",
         },
         ErrorDoc {
             error: "IOError",
