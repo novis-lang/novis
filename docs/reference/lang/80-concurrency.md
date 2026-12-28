@@ -991,7 +991,8 @@ such class, `ok` is false.
 
 A path in quotes is relative to the folder of the file that contains it. A path you build at run
 time must be a full path, or `spawn script` throws `RuntimeError`. Build one with `Core\Path::join`.
-`spawn script` can also start a static method, written `Class::method`.
+`spawn script` can also start a static method, written `Class::method`. It may not return a
+`secret` value.
 
 A static method and a file inside your application folder need no capability. Other files need the
 `script.spawn` capability. A second `await` of the same handle throws `LogicError`.

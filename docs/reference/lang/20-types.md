@@ -718,6 +718,10 @@ as a compile error, and pass a class to a function.
 A string is never a `callable`. `callable $f = "strlen";` is the error `E0418`. Write a method
 reference such as `Core\Str::length` instead.
 
+A plain `callable` does not say which parameters it takes, so each call of it is checked while the
+program runs. If a parameter has the type `callable(int): string`, the function you give it must fit
+that type. Another function throws a `LogicError`.
+
 Any class instance can be assigned to an `object` variable. You can read a property through it by
 name, and the result is `mixed`. A property the object does not have throws a `RuntimeError`.
 `$o is Cell` tests the class, and `$o as Cell` converts to it. If the object is another class, `as`
@@ -904,6 +908,13 @@ foreach ($settings as string $setting) {
     echo $setting, ' writes a .', $format::extension(), " file:\n";
     echo $report->render($rows), "\n";
 }
+
+// `is null` checks whether the name was a `Renders` class.
+string $name = $settings[1];
+?class<Renders> $wanted = $name as ?class<Renders>;
+if ($wanted is null) {
+    echo $name, " is not a report format\n";
+}
 ```
 
 ```output
@@ -912,6 +923,7 @@ north
 south
 PdfReport writes a .csv file:
 north,south
+PdfReport is not a report format
 ```
 
 ## Example 04: any object and its class
@@ -5116,7 +5128,8 @@ value does not compile with `echo`, in an error message, in a debug dump or in `
 `secret` can also go before `mixed`. `Core\Secret::reveal($value, "reason")` is the only method that
 gives a plain value from a secret one.
 
-Examples 04 to 07 show each kind of mistake, and none of them compiles.
+Examples 04 to 07 show each kind of mistake, and none of them compiles. Example 09 shows an array
+with keys from outside.
 
 You can write `tainted`, `secret` or both, in the order `secret tainted string`. They go before
 `string` and `bytes`, and `secret` also goes before `mixed`. `tainted int` and
@@ -5441,6 +5454,40 @@ echo Core\Secret::reveal($port, 'a port number is not confidential') as int, "\n
 ```output
 The key has 12 characters
 8080
+```
+
+## Example 09: keys from outside
+
+```nvs
+<?nvs
+// Shows an array whose keys come from outside the program.
+
+class Votes
+{
+    // The key type `tainted string` says that the keys are not safe text.
+    public static function count(array<tainted string> $votes): array<tainted string, int>
+    {
+        array<tainted string, int> $totals = [];
+        foreach ($votes as tainted string $color) {
+            $totals[$color] = ($totals[$color] ?? 0) + 1;
+        }
+        return $totals;
+    }
+}
+
+array<tainted string, int> $totals = Votes::count(['blue', 'red & gold', 'blue']);
+
+// The loop gives each key as a `tainted string`.
+foreach ($totals as tainted string $color => int $count) {
+    // `Core\Uri::encodeComponent` returns a plain string that is safe in a link.
+    string $link = '/votes?color=' . Core\Uri::encodeComponent($color);
+    echo $link, ' has ', $count, "\n";
+}
+```
+
+```output
+/votes?color=blue has 2
+/votes?color=red%20%26%20gold has 1
 ```
 
 # What does not exist

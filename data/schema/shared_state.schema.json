@@ -28,6 +28,18 @@
           },
           "reset": {
             "type": "string"
+          },
+          "set_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "used_by": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [

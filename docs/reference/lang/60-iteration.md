@@ -912,6 +912,13 @@ $stock->set('pears', 4);
 foreach ($stock as string $name) {
     echo $name, ' ', $stock->get($name), "\n";
 }
+
+// `as Iterable<mixed>` converts an `object` to a type that a loop can use.
+object $anything = $tags;
+var $items = $anything as Iterable<mixed>;
+foreach ($items as mixed $item) {
+    echo 'item ', $item, "\n";
+}
 ```
 
 ```output
@@ -919,6 +926,8 @@ blue
 green
 apples 12
 pears 4
+item blue
+item green
 ```
 
 ## Example 02: reading a heap without emptying it

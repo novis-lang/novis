@@ -1166,6 +1166,8 @@ is the error `E0471` in the subclass. `parent::` in a class with no parent is `E
 calls the grandparent's method.
 A default parameter value comes from the declared type of the variable. Say `A::f(int $x = 1)` is
 replaced by `B::f(int $x = 2)`. A call on an `A` variable uses `1`, even when it contains a `B`.
+A method that replaces a parent's method keeps the type of each `inout` parameter. The method also
+writes the variable of the caller, so a wider type is the error `E0404`.
 
 A class that does not write every `abstract` method of its parent is the error `E0449`. An
 `abstract` class that extends another one does not need to write them. `new` on an `abstract` class
@@ -1191,9 +1193,10 @@ there is the error `E0496`.
 A `class<T>` value works in three places: `new $cls(...)`, `$cls::f(...)` and `$x is $cls`. A
 `string` in any of them is the error `E0496`. `$obj->$name` with a string is the error `E0235`. A
 static call through a `class<T>` value runs the subclass's method, and `static::` in it is that
-subclass. `new $cls(...)` checks the arguments against the constructor of `T`. When a subclass of `T`
-has a constructor that cannot take those arguments, the `new` is the error `E0794`. Convert to the
-subclass, as in `as class<Strict>`, or give the subclass a constructor that fits.
+subclass. `new $cls(...)` checks the arguments against the constructor of `T`, and `new static(...)`
+against the constructor of the current class. Every subclass needs a constructor with the same number of
+parameters, and each must accept the same types. Otherwise, the `new` is the error `E0794`. Convert to
+the subclass, as in `as class<Strict>`, or give the subclass a constructor that fits.
 
 Where a `class<T>` is expected, write a class as `Strict::class`, with no `as`. A class name in a
 string needs `as class<T>`. A class name written in the code that is not a subclass of `T` is the
@@ -1656,7 +1659,7 @@ error[E0794]: `new` over `class<Formatter>` cannot check its arguments
    |
 21 | Formatter $made = new $cls('p: ');
    |                   ^^^^^^^^^^^^^^^ `Strict::constructor` is not compatible with `Formatter::constructor`
-   = help: a class reference may hold any implementor, so every one of them has to accept the arguments written here — give `Strict` a constructor compatible with `Formatter`'s, or narrow this to `as class<Strict>` and instantiate that
+   = help: the value can be any class that extends `Formatter`, so each of them needs a constructor with the same number of parameters, each accepting the same types. Change the constructor of `Strict`, or convert the value with `as class<Strict>` and use `new` on that
 
 error: aborting due to 1 error
 To read what a code means and how to fix it, run `nvs agent show <code>`.
@@ -1993,8 +1996,9 @@ The forward covers the methods without a body. A default method of the interface
 body, and calls the class's methods. The forward reads the property on every call, so assigning a
 new object to it changes where later calls go. A `lateinit` property that is not set yet throws
 `LogicError` on the first forwarded call. A `static` method, a method with a `...` parameter and a
-method with an `inout` parameter cannot be forwarded. Each is the error `E0721`, and the class must
-write that method itself. One `implements` list may mix interfaces with `by` and without it.
+method with an `inout` parameter cannot be forwarded. `compareTo` of `Comparable` cannot be
+forwarded either, because it compares two objects of the same class. Each is the error `E0721`, and
+the class must write that method itself. One `implements` list may mix interfaces with `by` and without it.
 
 `trait`, `use T;` in a class body and `insteadof` are all the error `E0227`.
 
