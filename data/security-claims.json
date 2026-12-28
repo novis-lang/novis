@@ -14686,6 +14686,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/csrf.rs",
+      "path": "the copies of a CSRF token and of its session are counted against the memory limit before they are made, and a token of a wrong length is not copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/csrf.rs::a_long_token_and_a_long_session_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/csv.rs",
       "path": "a field of a CSV document and the copy of a chunk are counted against the memory limit before they grow",
       "state": "guarded",

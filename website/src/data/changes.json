@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Csrf::issue",
+        "Core\\Csrf::verify"
+      ],
+      "text": "A token of a wrong length now returns `false` before it is decoded, and each copy of a token is counted against the `memory` limit. Before, a token of 3 MB from a visitor could use about 3.5 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtmlEach",
         "Core\\Markdown\\Live::push",
         "Core\\Markdown\\Live::finish"

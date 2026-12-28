@@ -291,8 +291,9 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
     ],
     ret: "`true` for a token made with this key for this session. `false` for any other text: \
           a changed token, a token made with an old key, a token for another session, or text \
-          that is not base64. The comparison takes the same time in every case. All four cases \
-          return the same `false`, so an attacker cannot learn which check failed.",
+          that is not base64. All four cases return the same `false`, so an attacker cannot \
+          learn which check failed. The comparison takes the same time for every token of the \
+          right length.",
     errors: &[ErrorDoc {
         error: "LogicError",
         desc: "`$key` is not 32 bytes long. A forged token returns `false` and never throws. \
@@ -423,6 +424,7 @@ nvs_runtime::nvs_helper! {
         let token = crate::string_arg(&args[0], format_args!("{NAME}::verify's $token"))?;
         let session = crate::string_arg(&args[1], format_args!("{NAME}::verify's $session"))?;
         let key = keyed(args, 2, "verify")?;
+        nvs_runtime::affordable(Some(Key::verify_room(session)), "Core\\Csrf::verify")?;
 
         Ok(Value::bool(key.verify(token, session)))
     }
@@ -430,8 +432,8 @@ nvs_runtime::nvs_helper! {
 
 #[cfg(test)]
 mod tests {
-    use nvs_runtime::NvsStr;
     use nvs_runtime::csrf::KEY_LEN;
+    use nvs_runtime::{NvsStr, OwnedValue};
 
     use super::*;
 
@@ -462,6 +464,46 @@ mod tests {
             !key.verify(&token, "sid-adam"),
             "a token is bound to one session, and an identifier that merely starts with \
              that one is another session"
+        );
+    }
+
+    /// `issue` and `verify` count each copy of the session and of the token. A visitor chooses how
+    /// long the token is, and a token of another length than the session's is `false` with no copy.
+    // covers: Core\Csrf::issue Core\Csrf::verify
+    #[test]
+    fn a_long_token_and_a_long_session_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        let key = OwnedValue::bytes(NvsStr::new(&[7_u8; KEY_LEN]));
+        let short = OwnedValue::text("sid-ada");
+        let long = OwnedValue::text(&"s".repeat(3 << 19));
+        let forged = OwnedValue::text(&"A".repeat(3 << 20));
+        let issued = nvs_runtime::call(
+            nvs_core_csrf_issue::HELPER,
+            &mut ctx,
+            &[long.get(), key.get()],
+        )
+        .expect("a context with no limit issues a token for a long session");
+        #[expect(unsafe_code, reason = "the call gave this case the one reference")]
+        let issued = unsafe { OwnedValue::from_raw(issued) };
+
+        let verify = nvs_core_csrf_verify::HELPER;
+        let own = [issued.get(), long.get(), key.get()];
+        let other = [forged.get(), short.get(), key.get()];
+        for (args, expected) in [(&own, true), (&other, false)] {
+            let answer = nvs_runtime::call(verify, &mut ctx, args).expect("the token is checked");
+            assert_eq!(answer.as_bool(), Some(expected));
+        }
+
+        let past = [
+            most_past_the_limit(nvs_core_csrf_issue::HELPER, &[long.get(), key.get()]),
+            most_past_the_limit(verify, &own),
+            most_past_the_limit(verify, &other),
+        ];
+        assert!(
+            past.iter().all(|most| *most < 256 << 10),
+            "bytes past the limit in `issue`, `verify` and `verify` of a forged token: {past:?}"
         );
     }
 

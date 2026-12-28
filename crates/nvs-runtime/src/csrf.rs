@@ -40,12 +40,13 @@
 //!
 //! # What it spends
 //!
-//! Per issued token, one buffer of the sealed message — the nonce, the tag,
-//! [`DOMAIN`] and the identifier — and its base64, charged to the request through
-//! [`crate::affordable`]. Per verification, the opened plaintext, which is
-//! shorter than the token the caller is already holding, so the answer costs the
-//! request nothing it has not already been charged for. Nothing is held past
-//! either call: a key is not cached and no expected token is ever materialized.
+//! Per issued token, the plaintext, the sealed text, the message with its nonce
+//! and the base64, which [`Key::issue`] asks the request's memory limit for.
+//! Per verification, three buffers of the sealed message's size
+//! ([`Key::verify_room`]). A token whose length is not the one of a token for
+//! this session makes no buffer, so a client's long text costs nothing. Nothing
+//! is held past either call: a key is not cached and no expected token is ever
+//! materialized.
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -117,11 +118,13 @@ impl Key {
         session: &str,
         who: &str,
     ) -> Result<String, Fault> {
-        let plain = bound(session);
-        // The seal's size is known exactly here, so the policy seam is asked
-        // once with the real number rather than twice with halves of it.
-        crate::affordable(Some(plain.len().saturating_add(NONCE_LEN + TAG_LEN)), who)?;
+        // The four buffers below are alive together when the last one is made:
+        // the plaintext, the sealed text, the message and its base64.
+        let sealed = sealed_len(session);
+        let text = base64::encoded_len(sealed, false).unwrap_or(usize::MAX);
+        crate::affordable(Some(sealed.saturating_mul(3).saturating_add(text)), who)?;
 
+        let plain = bound(session);
         let body = self
             .0
             .encrypt(
@@ -152,8 +155,19 @@ impl Key {
     /// session. A caller that could tell those apart would learn which half of a
     /// forgery attempt to fix, and the door would have a timing channel where the
     /// entry promises a comparison.
+    ///
+    /// A token of another length than a token for `session` is `false` before
+    /// anything is copied. The length tells a forger nothing, because every
+    /// token the program sends has it.
+    ///
+    /// It asks no memory limit, because the door calls it before the request
+    /// has one. A caller whose `session` may be long asks for
+    /// [`Key::verify_room`] first.
     #[must_use]
     pub fn verify(&self, token: &str, session: &str) -> bool {
+        if base64::encoded_len(sealed_len(session), false) != Some(token.len()) {
+            return false;
+        }
         let Ok(sealed) = URL_SAFE_NO_PAD.decode(token) else {
             return false;
         };
@@ -177,6 +191,21 @@ impl Key {
         };
         bool::from(plain.ct_eq(&bound(session)))
     }
+
+    /// The most bytes [`Key::verify`] has at once for `session`: the decoded
+    /// message, the opened plaintext and the plaintext it is compared with.
+    #[must_use]
+    pub fn verify_room(session: &str) -> usize {
+        sealed_len(session).saturating_mul(3)
+    }
+}
+
+/// The bytes of a sealed message for `session`: the nonce, [`DOMAIN`], the
+/// identifier and the tag.
+fn sealed_len(session: &str) -> usize {
+    session
+        .len()
+        .saturating_add(NONCE_LEN + DOMAIN.len() + TAG_LEN)
 }
 
 /// What a token for `session` seals: the domain tag, then the identifier.
