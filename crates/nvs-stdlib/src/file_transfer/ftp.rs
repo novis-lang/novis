@@ -30,8 +30,9 @@
 //! old download further throws `IOError`. So does a download or upload dropped before its end. A
 //! control connection whose socket failed is opened again by the next call too.
 //!
-//! **Bounds:** a reply line at most [`REPLY_LINE`], a whole reply at most [`REPLY_MAX`], a listing
-//! line at most [`LISTING_LINE`]. Every wait ends at the block's `timeout` after the call began.
+//! **Bounds:** a reply line at most [`REPLY_LINE`], a whole reply at most [`REPLY_MAX`] and
+//! [`REPLY_LINES`] lines, a listing line at most [`LISTING_LINE`]. Every wait ends at the block's
+//! `timeout` after the call began.
 //!
 //! **What it spends:** per connection, one socket, the [`Resuming`] configuration and its sessions,
 //! a line buffer up to [`REPLY_LINE`], and for FTPS one `rustls` client session. One FTPS
@@ -64,6 +65,10 @@ pub(crate) const REPLY_LINE: usize = 8 << 10;
 /// The longest whole reply, every line of a multi-line reply together: 1 MiB. `FEAT` and `HELP`
 /// are the longest a server sends, a few kilobytes.
 pub(crate) const REPLY_MAX: usize = 1 << 20;
+
+/// The most lines of one reply: 4,096. [`REPLY_MAX`] counts the text alone, and an empty line has
+/// none while its entry in the list still takes memory. `FEAT` and `HELP` send under 100 lines.
+pub(crate) const REPLY_LINES: usize = 4096;
 
 /// The longest listing line: 64 KiB. A listing line is a name and its facts, and a name on any
 /// file system is at most a few kilobytes.
@@ -249,11 +254,14 @@ enum ReplyError {
     Read(std::io::Error),
     /// The reply's lines together are longer than [`REPLY_MAX`].
     TooLong,
+    /// The reply has more than [`REPLY_LINES`] lines.
+    TooManyLines,
     /// The first line does not start with a three-digit code; it is the line, lossily decoded.
     NoCode(String),
 }
 
-/// The next reply of `from`, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`].
+/// The next reply of `from`, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`]
+/// and [`REPLY_LINES`].
 ///
 /// A reply whose first line has `-` after its code goes on to the line that starts with the same
 /// code and a space, or with the code alone.
@@ -270,6 +278,9 @@ fn read_reply(lines: &mut Lines, from: &mut impl Read) -> Result<Reply, ReplyErr
         total += line.len();
         if total > REPLY_MAX {
             return Err(ReplyError::TooLong);
+        }
+        if read.len() == REPLY_LINES {
+            return Err(ReplyError::TooManyLines);
         }
         let text = String::from_utf8_lossy(&line).into_owned();
         let starts = text
@@ -529,8 +540,8 @@ impl Session {
         }
     }
 
-    /// The next reply, its lines bounded by [`REPLY_LINE`] and the whole by [`REPLY_MAX`]. Every
-    /// error marks the connection [`Self::broken`].
+    /// The next reply, bounded as [`read_reply`] says. Every error marks the connection
+    /// [`Self::broken`].
     fn reply(&mut self, member: &str) -> Result<Reply, Fault> {
         match read_reply(&mut self.lines, &mut self.wire) {
             Ok(reply) => Ok(reply),
@@ -545,6 +556,12 @@ impl Session {
                 self.broken = true;
                 Err(io(format!(
                     "{member}: the server sent a reply longer than {REPLY_MAX} bytes"
+                )))
+            }
+            Err(ReplyError::TooManyLines) => {
+                self.broken = true;
+                Err(io(format!(
+                    "{member}: the server sent a reply with more than {REPLY_LINES} lines"
                 )))
             }
             Err(ReplyError::NoCode(text)) => {

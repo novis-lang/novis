@@ -1,4 +1,4 @@
-use nvs_stdlib::fuzz::{FTP_REPLY_LINE, FTP_REPLY_MAX, FtpReply};
+use nvs_stdlib::fuzz::{FTP_REPLY_LINE, FTP_REPLY_LINES, FTP_REPLY_MAX, FtpReply};
 
 /// The FTP control connection's reader of replies must not panic on any
 /// bytes, and every reply it accepts has the shape RFC 959 gives one.
@@ -6,9 +6,9 @@ use nvs_stdlib::fuzz::{FTP_REPLY_LINE, FTP_REPLY_MAX, FtpReply};
 /// A reply's first line starts with its three-digit code. A reply of one line
 /// has no `-` after the code; a reply of more lines has one, and its last line
 /// starts with the same code and a space or nothing. No line holds a line
-/// break or is longer than [`FTP_REPLY_LINE`], and a reply's lines together are
-/// at most [`FTP_REPLY_MAX`]. The replies written back with CR LF read as the
-/// same replies.
+/// break or is longer than [`FTP_REPLY_LINE`]. A reply has at most
+/// [`FTP_REPLY_LINES`] lines, which together are at most [`FTP_REPLY_MAX`]. The
+/// replies written back with CR LF read as the same replies.
 pub fn ftp_reply(data: &[u8]) {
     let (replies, _) = nvs_stdlib::fuzz::ftp_replies(data);
     for FtpReply { code, lines } in &replies {
@@ -29,6 +29,11 @@ pub fn ftp_reply(data: &[u8]) {
             assert!(last.starts_with(&digits));
             assert!(last.len() == 3 || last.as_bytes().get(3) == Some(&b' '));
         }
+        assert!(
+            lines.len() <= FTP_REPLY_LINES,
+            "a reply of {} lines",
+            lines.len()
+        );
         let mut total = 0;
         for line in lines {
             assert!(!line.contains('\n'), "a line holds a line break");

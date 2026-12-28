@@ -132,7 +132,7 @@ key file and `known_hosts_file` are read again for each new connection. The requ
 checked before each step of a transfer.
 
 **Bounds**, each a named constant with its reason, none an `nvs.toml` key: an FTP reply line at most
-8 KiB, a multi-line reply at most 1 MiB and a listing line at most 64 KiB; an SSH packet and an SFTP
+8 KiB, a multi-line reply at most 1 MiB and 4,096 lines, and a listing line at most 64 KiB; an SSH packet and an SFTP
 message at most 256 KiB, OpenSSH's own maximum; the SSH version line and banner at most 64 KiB, as
 `Core\Imap`'s greeting is; a `walk` at most 64 folders deep. A listing has no bound of its own. Its
 items are checked against the request's memory limit while they arrive, and past it the request ends

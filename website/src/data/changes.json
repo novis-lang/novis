@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\FileTransfer::open"
+      ],
+      "text": "One reply of an FTP server may now have at most 4,096 lines. A longer reply throws an `IOError`. Before, a server could send empty lines without end, and they could fill the memory of the whole process until the `timeout` of the block."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Queue::push"

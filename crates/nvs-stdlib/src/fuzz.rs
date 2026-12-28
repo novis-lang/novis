@@ -422,6 +422,9 @@ pub const FTP_REPLY_LINE: usize = crate::file_transfer::ftp::REPLY_LINE;
 /// The longest whole FTP reply, every line together.
 pub const FTP_REPLY_MAX: usize = crate::file_transfer::ftp::REPLY_MAX;
 
+/// The most lines of one FTP reply.
+pub const FTP_REPLY_LINES: usize = crate::file_transfer::ftp::REPLY_LINES;
+
 /// The longest FTP listing line, without its CR LF.
 pub const FTP_LISTING_LINE: usize = crate::file_transfer::ftp::LISTING_LINE;
 

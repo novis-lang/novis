@@ -57,7 +57,7 @@ pub(in crate::file_transfer) struct Fake {
     /// The address a `PASV` reply names.
     pasv_host: [u8; 4],
     require_reuse: bool,
-    /// The greeting line, after `220 `.
+    /// The whole greeting, without its last CR LF.
     greeting: String,
     /// The user and password it takes, `None` for any password with `anonymous`.
     account: Option<(&'static str, &'static str)>,
@@ -79,7 +79,7 @@ impl Default for Fake {
             epsv: true,
             pasv_host: [127, 0, 0, 1],
             require_reuse: false,
-            greeting: "fake ready".to_owned(),
+            greeting: "220 fake ready".to_owned(),
             account: None,
             connections: 1,
             flood: 0,
@@ -597,7 +597,7 @@ fn converse(fake: &Fake, socket: TcpStream, state: &Mutex<State>) {
         },
         _ => Wire::Plain(socket),
     };
-    if say(&mut wire, &format!("220 {}", fake.greeting)).is_none() {
+    if say(&mut wire, &fake.greeting).is_none() {
         return;
     }
     let mut conversation = Conversation {
@@ -1155,6 +1155,40 @@ fn a_reply_line_past_its_bound_is_an_error() {
     let fault = Ftp::over(block, MEMBER).expect_err("a greeting past the bound");
     assert!(
         said(&fault).contains("longer than 8192 bytes"),
+        "{}",
+        said(&fault)
+    );
+    thread.join().expect("the fake server");
+    assert!(locked(&state).heard.is_empty());
+}
+
+/// A reply may have [`super::REPLY_LINES`] lines and no more, also where the lines are empty.
+#[test]
+fn a_reply_of_many_empty_lines_is_an_error() {
+    let read = |empty: usize| {
+        let text = format!("220-a\r\n{}220 b\r\n", "\r\n".repeat(empty));
+        super::read_reply(&mut super::Lines::default(), &mut text.as_bytes())
+    };
+    let most = read(super::REPLY_LINES - 2).expect("a reply with the most lines");
+    assert_eq!(most.lines.len(), super::REPLY_LINES);
+    let refused = read(super::REPLY_LINES - 1);
+    assert!(
+        matches!(refused, Err(super::ReplyError::TooManyLines)),
+        "a reply with one line more was read"
+    );
+}
+
+/// A greeting with too many lines is an `IOError` that says so, and nothing is sent after it.
+#[test]
+fn a_greeting_of_many_empty_lines_is_an_error() {
+    let fake = Fake {
+        greeting: format!("220-a\r\n{}220 b", "\r\n".repeat(super::REPLY_LINES)),
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, None);
+    let fault = Ftp::over(block, MEMBER).expect_err("a greeting past the bound");
+    assert!(
+        said(&fault).contains("more than 4096 lines"),
         "{}",
         said(&fault)
     );
