@@ -806,7 +806,9 @@ pub struct Guest {
     pub(crate) wasi: wasi::Context,
 }
 
-/// A resource the request keeps: its number, its type's short name, and the resource.
+/// A resource the request keeps: its number, its type's short name, and the resource. A store has
+/// them in the order of their numbers, because [`Call::keep`] adds each with the next number and
+/// only the request's end removes them.
 struct Kept {
     id: u64,
     name: String,
@@ -1717,11 +1719,13 @@ impl Crossing for Call<'_> {
     }
 
     fn pass(&mut self, name: &str, id: u64) -> Result<Val, String> {
-        self.store
-            .data()
-            .kept
-            .iter()
-            .find(|kept| kept.id == id && kept.name == name)
+        // A list may pass as many resources as the request keeps, and nothing polls while it is
+        // converted, so each is found by a binary search.
+        let kept = &self.store.data().kept;
+        kept.binary_search_by_key(&id, |kept| kept.id)
+            .ok()
+            .map(|at| &kept[at])
+            .filter(|kept| kept.name == name)
             .map(|kept| Val::Resource(kept.resource))
             .ok_or_else(|| {
                 format!("the request keeps no `{name}` numbered {id} in this extension's instance")
@@ -1729,6 +1733,14 @@ impl Crossing for Call<'_> {
     }
 
     fn keep(&mut self, name: &str, resource: ResourceAny) -> Result<Value, String> {
+        let kept = &self.store.data().kept;
+        // A full list moves to a block of twice its size, and the name is copied twice.
+        let grown = if kept.len() == kept.capacity() {
+            kept.capacity().max(4) * 2 * size_of::<Kept>()
+        } else {
+            0
+        };
+        self.afford(grown.saturating_add(name.len().saturating_mul(2)))?;
         let id = self.ids.fetch_add(1, Ordering::Relaxed);
         self.store.data_mut().kept.push(Kept {
             id,

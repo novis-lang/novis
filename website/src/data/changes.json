@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "A resource that an extension returns now checks the `memory` limit before the request keeps it. A list with many resources is also passed to an extension faster. Before, a very long list of resources could use more memory and time than the limits allow."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "tools:config/extension-grants-what-a-component-may-reach"

@@ -950,24 +950,48 @@ impl Budget for Logged {
     }
 }
 
+/// The `TALLIES` guest on `host`, with `resources` as its manifest's declared resources.
+fn load_tallies(host: &Host, resources: &str) -> Result<Extension, Refused> {
+    let component = wat::parse_str(TALLIES).expect("the test component compiles");
+    let manifest = tallies_manifest(resources);
+    let bytes = append_section(component, MANIFEST, manifest.as_bytes());
+    let entry = Entry {
+        path: PathBuf::from("tallies.nvsx"),
+        sha256: pin(&bytes),
+        memory: None,
+        grants: nvs_config::extension::Granted::default(),
+    };
+    Loader::new(host.engine()).load_bytes(&entry, &bytes)
+}
+
+/// The request keeps an entry for each resource, so a resource it has no room for ends the call.
+/// The guest's one page of memory leaves 64 bytes.
+#[test]
+fn a_resource_that_a_request_keeps_stops_at_the_memory_limit() {
+    let host = Host::new(8, |_| Ok(())).expect("the host starts");
+    let extension = load_tallies(&host, r#"{"name": "Tally"}"#).expect("the guest loads");
+    let open = |memory| {
+        let meter = Meter::new(Duration::from_secs(30), Some(memory));
+        let request = host.request(Arc::new(meter) as Arc<dyn Budget>);
+        block_on(request.call_values(&extension, "open", vec![Value::Int(3)]))
+    };
+    assert_eq!(
+        open((64 << 10) + 64),
+        Err(Failure::Limit(nvs_ext::call::Limit::Memory))
+    );
+    assert!(matches!(
+        open((64 << 10) + 4096),
+        Ok(Some(Value::Resource { .. }))
+    ));
+}
+
 #[test]
 fn an_extension_resource_is_dropped_when_its_request_ends() {
     let host = Host::new(8, |_| Ok(())).expect("the host starts");
-    let component = wat::parse_str(TALLIES).expect("the test component compiles");
-    let load = |manifest: String| {
-        let bytes = append_section(component.clone(), MANIFEST, manifest.as_bytes());
-        let entry = Entry {
-            path: PathBuf::from("tallies.nvsx"),
-            sha256: pin(&bytes),
-            memory: None,
-            grants: nvs_config::extension::Granted::default(),
-        };
-        Loader::new(host.engine()).load_bytes(&entry, &bytes)
-    };
-    let refused = load(tallies_manifest(r#"{"name": "Count"}"#))
+    let refused = load_tallies(&host, r#"{"name": "Count"}"#)
         .expect_err("a manifest whose resource the interface does not export is refused");
     assert!(refused.reason.contains("`open`"), "{refused}");
-    let extension = load(tallies_manifest(r#"{"name": "Tally"}"#)).expect("the guest loads");
+    let extension = load_tallies(&host, r#"{"name": "Tally"}"#).expect("the guest loads");
 
     let budget = Arc::new(Logged {
         meter: Meter::new(Duration::from_secs(30), None),
