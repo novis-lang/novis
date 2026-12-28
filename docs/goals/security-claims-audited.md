@@ -2625,8 +2625,8 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Every stage is done, and the last `DONE` was refused by the floor check `ci-check` alone. The bug behind its one red, the example
-`docs/reference/novis/Image-Image.md:13`, is fixed. `bun nv ci --check` and `bun nv reference` did not run since. No decision is open.
+Every stage is done, and `DONE` is claimed again. The last claim's one red, `docs/reference/novis/Image-Image.md:13`, is green.
+`ci --check`, `close`, `security-claims --check --complete` and `site --check stale`, `changes` and `review` ran green after the fix. No decision is open.
 
 - **A program that uses a component starts again where the store lost its list and its manifest.** `Looked::take` (`crates/nvs-cli/src/main.rs:1440`) settles the session between the check and
   the lowering. It keeps files by canonical path, and a component's file has none, so `Graph::settled` freed its encoded facts. The settle now leaves them in `freed_facts` (`crates/nvs-lsp/src/graph.rs`) for
@@ -2649,9 +2649,6 @@ Every stage is done, and the last `DONE` was refused by the floor check `ci-chec
 
 ### Next
 
-- [ ] **Run the checks that the fix needs, then claim `DONE` again.** Start at `docs/reference/novis/Image-Image.md:13`. No test is expected to be red.
-  - `bun nv reference --only Image-Image` and `bun nv ci --check` are green.
-  - `bun nv close --goal security-claims-audited` and `bun nv site --check stale`, `changes` and `review` are green. The fix has no entry in `website/src/data/changes.json`, because `site --check changes` refuses one for a feature whose own behaviour did not move.
 - [ ] **If `floor-debt` refuses this `DONE` too, fix what it names.** Start at `docs/goals/README.md:10`. Run each red feature with `bun nv proofs --run --id '<feature>' --show`. No atom is expected to be red.
 - [ ] **Read the first nightly after the push.** Start at `.github/workflows/ci.yml:1767`. The hook `after_gate` pushes `main`. Expect no red of 52278288750 to come back. If one does, look first at the Miri inputs of
   `callable.rs`, `floor.rs`, `helpers.rs`, `json.rs` and `uri.rs`, and at the job `asan`. Then delete `.agent-tmp/ci`.
