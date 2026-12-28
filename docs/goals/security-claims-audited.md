@@ -2137,6 +2137,14 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - `a_resource_that_a_request_keeps_stops_at_the_memory_limit` (`crates/nvs-ext/tests/convert.rs`) was red and is green, and so are `an_extension_resource_is_dropped_when_its_request_ends` and Clippy.
 - The square in `pass` was read and not timed. No test counts its steps. The other tests of `convert.rs` and the resource test of `nvs-cli` did not run.
 
+**The listing of a folder.** It is judged a hole by reading, and its entry has a vector.
+
+- No loop of `read_dir` read the deadline, and neither did the listing of an extension or the `stat` per name of a `directory` block. How long a large folder ran past `cpu_time` was not measured.
+- The sort of 2 million names took 0.33 seconds in an optimized build, so it has no poll.
+- New and green: `a_listing_ends_at_the_first_entry_after_its_caller_stops_it` (`beneath.rs`), `a_listing_stops_at_an_expired_deadline` (`capability.rs`) and `the_items_of_a_directory_block_stop_at_an_expired_deadline` (`file_transfer/directory.rs`). None ran on the old code. Three older tests of listings are green.
+- No test covers the extension's part: `guest_files::list`, the `interrupted` answer, and `insufficient-memory` where the guest's list does not fit. The Linux and macOS code of `list` was not compiled.
+- Not run: `crates/nvs-stdlib/tests/file_scan.rs`, `crates/nvs-ext/tests/files.rs` and the conformance cases. None is expected to be red.
+
 Two older fixes, moved here from the handoff:
 
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
@@ -2148,6 +2156,7 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **A listing of a folder stops at the time limits**, for a program, an extension and a `directory` block of `Core\FileTransfer`.
 - **A path of an extension's file call has the bound of a door and stops at `cpu_time`** (547180d57a). `PATH_BYTES` is in `crates/nvs-config/src/capability.rs` now.
 - **A resource that an extension returns asks the memory limit, and passing it back is a binary search** (4292254b21).
 - **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
@@ -2155,8 +2164,7 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
 - **The key path of a property guard shares its text keys and copies none** (090c11d61b).
 - **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
-- **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls.
-- **A socket's read buffer is 16 KiB** (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`), and the flood ran again on that.
+- **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
   `crates/nvs-ext/src/section.rs`).
 
@@ -2178,11 +2186,15 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the listing of a folder, from `crates/nvs-runtime/src/capability.rs:1566`. Nothing is written for it yet.
+**Take first:** the time of `Core\Zip::extract` between two polls, from `crates/nvs-stdlib/src/zip.rs:1740`. Nothing is written for it.
 
-- [ ] **A listing resolves each link of a folder with no look at the deadline.** Start at `crates/nvs-runtime/src/capability.rs:1566` (the `retain` of the `read_dir` door). One `Explore` reported it. Not read by the session, not run.
-  - [ ] Read at `crates/nvs-runtime/src/capability.rs:1566` whether each link costs a `resolved` and an `allows_at`, and whether `cpu_time` or `wall_time` ends the loop. The size of the folder is the bound, and a visitor may fill a folder of uploads, but not with links.
-  - [ ] Read the listing itself (`list`, `crates/nvs-runtime/src/beneath.rs:378`) for the same: it asks the memory limit for each entry.
+- [ ] **`Core\Zip::extract` reads the deadline once per 256 entries.** Start at `crates/nvs-stdlib/src/zip.rs:1740` (`place`). Each level of an entry's folders costs a `create_dir` and a `canonicalize`, and an archive nests at most 64.
+  - [ ] Time 250 entries of 64 levels each (`crates/nvs-stdlib/src/zip.rs:1740`) under a `cpu_time` of one second. If it runs far past the limit, a `poll_deadline` per level in `place` is the fix. An archive of 400 levels is refused before `place`.
+- [x] **A listing of a folder had no look at the deadline.** Fixed for `read_dir`, `guest_files::list` and the `directory` block of `Core\FileTransfer`.
+  - One `Explore` searched for the cause, a loop with a file call per element and no poll. It named `place` above, and three that are left so.
+  - Read by the session: `spelled_through_links` (`crates/nvs-server/src/mount.rs:221`) runs only for a file that exists, and lists a folder per link that the operator made. It runs in the blocking pool.
+  - Not read by the session: `walk` (`crates/nvs-runtime/src/beneath.rs`) makes one call per folder of a path, which `PATH_BYTES` bounds. The default `Budget::read_dir` (`crates/nvs-ext/src/call.rs:283`) has no poll, and `Spent` of `nvs-cli` replaces it.
+  - The `Explore` did not open `cache`, `db/`, `http`, `mail/`, `process.rs`, `ctx/` of the runtime, or `load.rs` and `pack.rs` of `nvs-ext`.
 - [x] **A long path of an extension was resolved with no bound.** Fixed in 547180d57a. Every caller of `reach` in `wasi/files.rs` passes the budget, also both paths of a rename. `link-at` and `symlink-at` read no path.
 - [x] **The search for its cause: a loop in a host import that the guest makes long.** One `Explore` searched `crates/nvs-ext/src` and `crates/nvs-cli/src/extensions.rs`. It opened no file in full.
   - One hit was a hole, `pass` and `keep` of `crates/nvs-ext/src/call.rs`, fixed in 4292254b21.
