@@ -9,6 +9,16 @@ would let a thousand-frame file take a thousand frames. A lossy WebP frame also 
 and `image-webp` decodes it in full before it compares that size with the canvas, so each such frame
 is held to the cap by its own header too.
 
+**A PDF render holds each raster image the document shows to the same cap**, before it decodes: a PNG,
+GIF or WebP in an `<img>` or a background, any raster image inside an SVG or a nested SVG, and a PNG
+glyph of an `@font-face` font. A GIF's first frame and a WebP's lossy frame count with their own size.
+A JPEG in an `<img>` or a background is copied into the file compressed and is not checked. One inside
+an SVG is, because an SVG filter decodes it. An SVG compressed with gzip inside an SVG throws, because
+its reader expands it with no bound. The cap is per image and not per document: each picture is decoded
+and compressed again before the next one, and its pixels are freed then. The error is a `ParseError`
+that names the image and `[image] max_pixels`, as for every other asset a render cannot use. A render
+has no option for a lower cap, because its assets are the program's own choice.
+
 It is a throw rather than a resource-limit fatal, because a rejected upload is an ordinary outcome
 the application answers with a status code. A call may pass its own cap **only to lower** it, the
 same monotone rule extension manifests take.
@@ -33,4 +43,7 @@ The key is `nvs_config::image` (`crates/nvs-config/tests/directives.rs`), and th
 host sets every encoded source's `maxPixels` to the smaller of the call's and the key's value in the
 request's snapshot before the call crosses (`nvs_ext::builtin::cap_pixels`), so the `{maxPixels}`
 option of `Image::open` lowers the cap and never raises it
-(`tests/conformance/novis/image-a-bomb-is-refused-before-it-is-decoded.nvst`).
+(`tests/conformance/novis/image-a-bomb-is-refused-before-it-is-decoded.nvst`). It sets a render's
+`maxPixels` the same way. `extensions/pdf/src/pixels.rs` is the check, and `extensions/pdf/tests/images.rs`
+holds each way to a decoder to it
+(`tests/conformance/novis/pdf-an-image-over-the-pixel-cap-throws.nvst`).

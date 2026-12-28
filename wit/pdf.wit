@@ -31,13 +31,18 @@ interface engine {
     /// An `invoice-xml` without `pdf-a3b`, or a `password` with a PDF/A
     /// standard, returns `invalid`. `bound` is the decompression bound every
     /// placed PDF asset decodes under, while it is laid out and while it is
-    /// written. `none` is the shipped default.
+    /// written. `none` is the shipped default. `max-pixels` is the most
+    /// pixels one raster image the document shows may have
+    /// (`rule:core-classes/image-pixel-cap`). The host sets it to the
+    /// request's `[image] max_pixels`, and `none` is the shipped default. An
+    /// image over it returns `parse` before it is decoded.
     record render-options {
         standard: option<standard>,
         password: option<string>,
         invoice-xml: option<string>,
         created: option<instant>,
         bound: option<decompression-bound>,
+        max-pixels: option<u64>,
     }
 
     record document {

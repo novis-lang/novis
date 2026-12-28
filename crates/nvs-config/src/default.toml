@@ -408,7 +408,7 @@
 
 
 # ----------------------------------------------------------------------------------------------
-# [image] — the most pixels `Novis\Image` decodes in one image
+# [image] — the most pixels `Novis\Image` and `Novis\Pdf` decode in one image
 # (`rule:core-classes/image-pixel-cap`).
 # ----------------------------------------------------------------------------------------------
 
@@ -417,6 +417,7 @@
 # An image with more pixels than this throws a `RuntimeError`, and nothing is decoded. For an
 # animation, every frame counts. `M` means 1,048,576 pixels, as it does for sizes in this file.
 # A call may set a lower cap for itself, never a higher one. `false` and `0` are not allowed.
+# A PDF render checks each image that it decodes in the same way, and throws a `ParseError`.
 #max_pixels = "24M"                   # default
 
 

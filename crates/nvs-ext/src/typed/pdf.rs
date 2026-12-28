@@ -57,7 +57,7 @@ world! {
 
 records! {
     Asset { name, data }
-    RenderOptions { standard, password, invoice_xml, created, bound }
+    RenderOptions { standard, password, invoice_xml, created, bound, max_pixels }
     Document { html, assets, options }
     FirstPass { document, header_height, footer_height }
     NamedValue { name, value }

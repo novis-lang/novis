@@ -13,5 +13,9 @@ A render reads no file, no network and no clock. The same document always gives 
 render has the memory and time limits of its request. Tables, flex containers and grid containers
 may be nested 32 levels deep. A deeper document throws a `LogicError`.
 
+An image with more pixels than `max_pixels` in the block `[image]` of `nvs.toml` throws a
+`ParseError`. The default allows about 25 million pixels. A JPEG image in an `<img>` has no such
+limit.
+
 **The examples below** make a shipping label with a barcode, list what a render could not draw, and
 put a contract and its terms into one file.

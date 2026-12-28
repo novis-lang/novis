@@ -21,7 +21,9 @@ use std::sync::Arc;
 use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
-use nvs_ext::builtin::{Decompression, PDF_CLASS, PDF_SHA256, cap_decompression, expanded};
+use nvs_ext::builtin::{
+    Decompression, PDF_CLASS, PDF_SHA256, cap_decompression, cap_pixels, expanded,
+};
 use nvs_ext::call::{Error, Failure, Host, Limit, Meter, Request};
 use nvs_ext::convert::{Key, Value};
 use nvs_ext::load::{Builtin, Extension, Loader};
@@ -85,6 +87,7 @@ fn whole(html: &str, assets: &[(&str, &[u8])]) -> Value {
                 ("invoiceXml", Value::Null),
                 ("created", Value::Null),
                 ("bound", Value::Null),
+                ("maxPixels", Value::Null),
             ]),
         ),
     ])
@@ -765,6 +768,33 @@ fn base64(text: &str) -> Vec<u8> {
         }
     }
     out
+}
+
+/// A render's pixel cap is clamped as an image source's is: a missing one becomes the configured
+/// one, and an asked one can lower it and never raise it (`rule:core-classes/image-pixel-cap`).
+#[test]
+fn the_host_clamps_the_pixel_cap_of_a_render() {
+    let cap = |document: &Value| field(&field(document, "options"), "maxPixels");
+    let asking = |cap: Option<u64>| {
+        let mut options = Vec::new();
+        if let Some(cap) = cap {
+            options.push(("maxPixels", Value::Uint(cap)));
+        }
+        shape(vec![("options", shape(options))])
+    };
+    for (asked, sent) in [(None, 1000), (Some(10), 10), (Some(5000), 1000)] {
+        let mut args = vec![asking(asked)];
+        cap_pixels(PDF_CLASS, "render", &mut args, 1000);
+        assert_eq!(cap(&args[0]), Value::Uint(sent), "{asked:?}");
+
+        let mut args = vec![shape(vec![("document", asking(asked))])];
+        cap_pixels(PDF_CLASS, "renderFirst", &mut args, 1000);
+        let document = field(&args[0], "document");
+        assert_eq!(cap(&document), Value::Uint(sent), "{asked:?}");
+    }
+    let mut args = vec![whole("<p>Shop</p>", &[])];
+    cap_pixels(PDF_CLASS, "render", &mut args, 1000);
+    assert_eq!(cap(&args[0]), Value::Uint(1000));
 }
 
 /// The bound a render decodes a placed PDF under is clamped as a reader's is: a missing one

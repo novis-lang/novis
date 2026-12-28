@@ -58,6 +58,7 @@ pub mod layout;
 pub mod merge;
 pub mod paginate;
 pub mod parse;
+pub mod pixels;
 pub mod read;
 pub mod write;
 
@@ -94,6 +95,15 @@ pub struct Options {
     /// The decompression bound every placed PDF asset decodes under, when it is opened and
     /// when it is written.
     pub bound: read::Bound,
+    /// The most pixels one raster image may have ([`pixels`]), or `None` for the shipped cap.
+    pub max_pixels: Option<u64>,
+}
+
+impl Options {
+    /// The pixel cap in force.
+    pub fn pixel_cap(&self) -> u64 {
+        self.max_pixels.unwrap_or(pixels::DEFAULT)
+    }
 }
 
 /// The WIT `document`.
@@ -191,7 +201,8 @@ pub enum Error {
 ///
 /// The whole pass runs under the options' [`read::Bound`], so a placed PDF asset whose streams
 /// pass it returns `Parse` naming the half that stopped them, whether the layout or the writer
-/// decoded them (`rule:core-classes/decompression-bound`).
+/// decoded them (`rule:core-classes/decompression-bound`). A raster image with more pixels than
+/// [`Options::pixel_cap`] returns `Parse` before it is decoded ([`pixels`]).
 pub fn render(document: &Document) -> Result<Rendered, Error> {
     read::under(document.options.bound, || {
         let (kept, _) = lay_out(document, &Heights::default())?;
@@ -230,7 +241,7 @@ fn lay_out(document: &Document, heights: &Heights) -> Result<(Kept, Rendered), E
         .map(factur_x::check)
         .transpose()?;
     let dom = parse::parse(&document.html);
-    let assets = assets::Assets::new(&document.assets);
+    let assets = assets::Assets::new(&document.assets).with_pixel_cap(options.pixel_cap());
     assets::check(&dom, &assets)?;
     let mut styles = css::cascade(&dom, &document.html, &assets);
     for (side, height, what) in [
@@ -300,7 +311,7 @@ pub fn draw(kept: Kept, pages: &[Markup]) -> Result<(Kept, Vec<Overflow>), Error
         invoice,
         dropped,
     } = kept;
-    let assets = assets::Assets::new(&owned);
+    let assets = assets::Assets::new(&owned).with_pixel_cap(options.pixel_cap());
     let mut overflows = Vec::new();
     for (index, markup) in pages.iter().enumerate() {
         let geometry = laid.pages[index].geometry;
@@ -533,6 +544,7 @@ mod guest {
                 bound: options
                     .bound
                     .map_or_else(crate::read::Bound::default, decompression),
+                max_pixels: options.max_pixels,
             },
         }
     }

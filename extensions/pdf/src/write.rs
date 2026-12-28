@@ -62,6 +62,7 @@ use krilla::tagging::{
 use krilla::text::{Font, GlyphId, KrillaGlyph};
 use krilla::{Data, Document, SerializeSettings};
 use krilla_svg::{SurfaceExt, SvgSettings};
+use std::collections::BTreeSet;
 use std::num::NonZeroU16;
 
 use crate::css::Color;
@@ -70,7 +71,7 @@ use crate::factur_x::{self, Level};
 use crate::layout::{self, Bookmark, Href, Item, Laid, Paint, Picture, Role, Seg, Turn};
 use crate::paginate::PageBox;
 use crate::parse::{Dom, Space};
-use crate::{Error, Instant, Options, Standard};
+use crate::{Error, Instant, Options, Standard, pixels};
 
 /// The transform that changes nothing, as `[a, b, c, d, e, f]`.
 const IDENTITY: [f32; 6] = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
@@ -491,7 +492,8 @@ pub fn write(
     }
     // `krilla` leaves an empty outline out unless the standard needs one.
     document.set_outline(outline(&laid.bookmarks));
-    let mut faces: Vec<Option<Font>> = vec![None; laid.faces.len()];
+    // Each face in use, and the glyphs checked so far where it has pictures.
+    let mut faces: Vec<Option<(Font, Option<BTreeSet<u32>>)>> = vec![None; laid.faces.len()];
     let mut tags = Tags::default();
     for laid_page in &laid.pages {
         let mut links: Vec<Annotation> = Vec::new();
@@ -529,17 +531,25 @@ pub fn write(
                     if !(*size > 0.0 && size.is_finite()) {
                         continue;
                     }
-                    let font = match &faces[*face] {
-                        Some(font) => font.clone(),
-                        None => {
-                            let font = Font::new(Data::from(laid.faces[*face].clone()), 0)
-                                .ok_or_else(|| {
-                                    Error::Parse("a font of the document does not parse".to_owned())
-                                })?;
-                            faces[*face] = Some(font.clone());
-                            font
+                    let data = &laid.faces[*face];
+                    let (font, checked) = match &mut faces[*face] {
+                        Some(face) => face,
+                        empty => {
+                            let font = Font::new(Data::from(data.clone()), 0).ok_or_else(|| {
+                                Error::Parse("a font of the document does not parse".to_owned())
+                            })?;
+                            let pictures = pixels::has_pictures((**data).as_ref());
+                            empty.insert((font, pictures.then(BTreeSet::new)))
                         }
                     };
+                    if let Some(checked) = checked {
+                        for glyph in glyphs {
+                            if checked.insert(glyph.id) {
+                                pixels::glyph((**data).as_ref(), glyph.id, options.pixel_cap())?;
+                            }
+                        }
+                    }
+                    let font = font.clone();
                     let glyphs: Vec<KrillaGlyph> = glyphs
                         .iter()
                         .map(|g| KrillaGlyph {

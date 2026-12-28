@@ -3,6 +3,14 @@
     {
       "kind": "fixed",
       "features": [
+        "Novis\\Pdf\\Document::render",
+        "directive:image.max_pixels"
+      ],
+      "text": "`Novis\\Pdf\\Document::render` now checks the size of each image against `[image] max_pixels` before it decodes the image. An image over the limit throws a `ParseError`. Before, a small file with a huge image could use a lot of memory of its request. An SVG image inside another SVG image can no longer be compressed with gzip."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "directive:image.max_pixels"
       ],
       "text": "`Novis\\Image\\Image::open` now checks the size of each frame inside a WebP file against `[image] max_pixels`. Before, only the size of the whole image was checked. A small WebP file with a much larger frame could use a lot of memory of its request."

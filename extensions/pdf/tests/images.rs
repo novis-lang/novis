@@ -3,7 +3,8 @@
 //! JPEG's EXIF orientation (`rule:core-classes/pdf-css-subset`).
 
 use nvs_pdf::layout::{self, Item, Laid};
-use nvs_pdf::{Asset, Document, assets, css, fonts, parse, render};
+use nvs_pdf::{Asset, Document, Error, Options, assets, css, fonts, parse, render};
+use skrifa::MetadataProvider;
 
 fn lay_with(html: &str, list: &[Asset]) -> Laid {
     let dom = parse::parse(html);
@@ -297,6 +298,249 @@ fn jpeg(width: u16, height: u16, orientation: Option<u16>) -> Vec<u8> {
     out.extend(data);
     out.extend([0xff, 0xd9]);
     out
+}
+
+/// A black PNG `width` by `height` pixels, one bit each, so a large one is a small file.
+fn black_png(width: u32, height: u32) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, width, height);
+    encoder.set_color(png::ColorType::Grayscale);
+    encoder.set_depth(png::BitDepth::One);
+    let mut writer = encoder.write_header().unwrap();
+    let row = usize::try_from(width.div_ceil(8)).unwrap();
+    writer
+        .write_image_data(&vec![0; row * usize::try_from(height).unwrap()])
+        .unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+/// The error of a render of `html` with `files` under the pixel cap `cap`, which is `None` for
+/// the shipped one. The render must fail.
+fn over_the_cap(html: &str, files: &[(&str, Vec<u8>)], cap: Option<u64>) -> String {
+    let out = render(&Document {
+        html: html.to_owned(),
+        assets: files
+            .iter()
+            .map(|(name, data)| Asset {
+                name: (*name).to_owned(),
+                data: data.clone(),
+            })
+            .collect(),
+        options: Options {
+            max_pixels: cap,
+            ..Options::default()
+        },
+    });
+    match out {
+        Err(Error::Parse(why)) => why,
+        Err(other) => panic!("{html}: {other:?}"),
+        Ok(_) => panic!("{html}: the render drew an image over the cap"),
+    }
+}
+
+/// 5,000 by 5,100 pixels are 25,500,000, over the shipped cap of 25,165,824.
+const OVER: &str = "is 5000x5100, which is 25500000 pixels, over the cap of 25165824 pixels that \
+                    `[image] max_pixels` sets";
+
+#[test]
+fn an_image_over_the_pixel_cap_is_refused_before_it_is_decoded() {
+    let big = black_png(5000, 5100);
+    for html in [
+        "<img src='big.png'>",
+        "<p style='background-image: url(big.png)'>Shop</p>",
+    ] {
+        let why = over_the_cap(html, &[("big.png", big.clone())], None);
+        assert_eq!(why, format!("`big.png` {OVER}"));
+    }
+    // The cap itself is allowed, and one pixel less than the image is not.
+    let html = "<img src='tile.png'>";
+    let document = |cap| Document {
+        html: html.to_owned(),
+        assets: tile().to_vec(),
+        options: Options {
+            max_pixels: Some(cap),
+            ..Options::default()
+        },
+    };
+    render(&document(4)).unwrap();
+    assert!(matches!(render(&document(3)), Err(Error::Parse(_))));
+}
+
+/// A filter in an SVG draws through `resvg`, which decodes a JPEG too, so each JPEG inside an
+/// SVG is held to the cap. An `<img>` copies a JPEG compressed.
+#[test]
+fn an_image_inside_an_svg_meets_the_pixel_cap() {
+    let svg = |href: &str| {
+        format!(
+            "<svg xmlns='http://www.w3.org/2000/svg' width='10' height='10'>\
+             <image href='{href}' width='10' height='10'/></svg>"
+        )
+    };
+    let uri = |mime: &str, data: &[u8]| {
+        use base64::Engine as _;
+        let data = base64::engine::general_purpose::STANDARD.encode(data);
+        format!("data:{mime};base64,{data}")
+    };
+    let big = black_png(5000, 5100);
+    let photo = jpeg(5000, 5100, None);
+    let inside = |name: &str| format!("an image in `{name}` {OVER}");
+
+    let files = [("big.png", big.clone())];
+    assert_eq!(over_the_cap(&svg("big.png"), &files, None), inside("<svg>"));
+    for (mime, data) in [("image/png", &big), ("image/jpeg", &photo)] {
+        let drawing = svg(&uri(mime, data));
+        let nested = svg(&uri("image/svg+xml", drawing.as_bytes()));
+        for (html, name, file) in [
+            (drawing.as_str(), "<svg>", ""),
+            (nested.as_str(), "<svg>", ""),
+            ("<img src='a.svg'>", "a.svg", drawing.as_str()),
+        ] {
+            let files = [("a.svg", file.as_bytes().to_vec())];
+            assert_eq!(over_the_cap(html, &files, None), inside(name), "{mime}");
+        }
+    }
+    render(&Document {
+        html: "<img src='photo.jpg'>".to_owned(),
+        assets: vec![Asset {
+            name: "photo.jpg".to_owned(),
+            data: photo,
+        }],
+        ..Document::default()
+    })
+    .unwrap();
+}
+
+#[test]
+fn an_svg_compressed_with_gzip_inside_an_svg_is_refused() {
+    let why = over_the_cap(
+        "<svg width='10' height='10'><image href='a.svgz' width='10' height='10'/></svg>",
+        &[("a.svgz", vec![0x1f, 0x8b, 8, 0])],
+        None,
+    );
+    assert!(why.contains("`<svg>`") && why.contains("SVGZ"), "{why}");
+}
+
+/// A GIF states a screen and a WebP a canvas, and the first frame of either states its own size.
+#[test]
+fn a_frame_larger_than_its_image_meets_the_pixel_cap() {
+    let mut gif = Vec::new();
+    {
+        let mut encoder = gif::Encoder::new(&mut gif, 1, 1, &[0, 0, 0, 255, 255, 255]).unwrap();
+        encoder
+            .write_frame(&gif::Frame {
+                width: 100,
+                height: 50,
+                buffer: vec![0u8; 5000].into(),
+                ..gif::Frame::default()
+            })
+            .unwrap();
+    }
+    // The canvas is one pixel, and the header of the lossy frame says 100 by 50.
+    let mut webp = b"RIFF\x2c\0\0\0WEBPVP8X\x0a\0\0\0\0\0\0\0\0\0\0\0\0\0VP8 \x0a\0\0\0".to_vec();
+    webp.extend([0x10, 0, 0, 0x9d, 0x01, 0x2a, 100, 0, 50, 0]);
+    let size = u32::try_from(webp.len() - 8).unwrap();
+    webp[4..8].copy_from_slice(&size.to_le_bytes());
+    for (name, data) in [("a.gif", gif), ("a.webp", webp)] {
+        assert_eq!(
+            over_the_cap(&format!("<img src='{name}'>"), &[(name, data)], Some(1000)),
+            format!(
+                "`{name}` is 100x50, which is 5000 pixels, over the cap of 1000 pixels that \
+                 `[image] max_pixels` sets"
+            )
+        );
+    }
+}
+
+/// `font` with an `sbix` table whose one strike draws `picture`, a PNG, for `letter`.
+fn with_bitmap(font: &[u8], letter: char, picture: &[u8]) -> Vec<u8> {
+    let word = |at: usize| u16::from_be_bytes([font[at], font[at + 1]]);
+    let long = |at: usize| {
+        usize::try_from(u32::from_be_bytes(font[at..at + 4].try_into().unwrap())).unwrap()
+    };
+    let mut tables: Vec<([u8; 4], Vec<u8>)> = (0..usize::from(word(4)))
+        .map(|index| 12 + 16 * index)
+        .map(|at| {
+            let start = long(at + 8);
+            (
+                font[at..at + 4].try_into().unwrap(),
+                font[start..start + long(at + 12)].to_vec(),
+            )
+        })
+        .collect();
+    let glyphs = tables
+        .iter()
+        .find(|(tag, _)| tag == b"maxp")
+        .map(|(_, data)| u32::from(u16::from_be_bytes([data[4], data[5]])))
+        .unwrap();
+    let parsed = skrifa::FontRef::new(font).unwrap();
+    let chosen = parsed.charmap().map(letter).unwrap().to_u32();
+    // The table's header, then a strike: its size, one offset per glyph and one more, and the
+    // picture after its 8 bytes of origin and type.
+    let mut sbix = vec![0, 1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 12, 0, 20, 0, 72];
+    let first = 4 + 4 * (glyphs + 1);
+    let length = 8 + u32::try_from(picture.len()).unwrap();
+    for glyph in 0..=glyphs {
+        let at = first + if glyph > chosen { length } else { 0 };
+        sbix.extend(at.to_be_bytes());
+    }
+    sbix.extend(b"\0\0\0\0png ");
+    sbix.extend(picture);
+    tables.push((*b"sbix", sbix));
+    tables.sort_by_key(|(tag, _)| *tag);
+
+    let mut out = font[..4].to_vec();
+    out.extend(u16::try_from(tables.len()).unwrap().to_be_bytes());
+    out.extend([0; 6]);
+    let mut at = 12 + 16 * tables.len();
+    let mut body = Vec::new();
+    for (tag, data) in &tables {
+        out.extend(tag);
+        out.extend([0; 4]);
+        out.extend(u32::try_from(at).unwrap().to_be_bytes());
+        out.extend(u32::try_from(data.len()).unwrap().to_be_bytes());
+        body.extend(data);
+        body.resize(body.len().next_multiple_of(4), 0);
+        at = 12 + 16 * tables.len() + body.len();
+    }
+    out.extend(body);
+    out
+}
+
+#[test]
+fn a_picture_of_a_font_meets_the_pixel_cap() {
+    let font = with_bitmap(
+        fonts::face(fonts::Family::Sans, false, false),
+        'S',
+        &black_png(100, 50),
+    );
+    let html = |text: &str| {
+        format!(
+            "<style>@font-face {{ font-family: Brand; src: url(brand.ttf) }}</style>\
+             <p style='font-family: Brand'>{text}</p>"
+        )
+    };
+    let files = [("brand.ttf", font.clone())];
+    assert_eq!(
+        over_the_cap(&html("Shop"), &files, Some(4999)),
+        "a glyph of a font in the document is 100x50, which is 5000 pixels, over the cap of 4999 \
+         pixels that `[image] max_pixels` sets"
+    );
+    // The picture fits a cap of its size, and a text that does not use it needs no room for it.
+    for (text, cap) in [("Shop", 5000), ("hop", 1)] {
+        render(&Document {
+            html: html(text),
+            assets: vec![Asset {
+                name: "brand.ttf".to_owned(),
+                data: font.clone(),
+            }],
+            options: Options {
+                max_pixels: Some(cap),
+                ..Options::default()
+            },
+        })
+        .unwrap();
+    }
 }
 
 #[test]

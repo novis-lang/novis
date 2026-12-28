@@ -13,7 +13,7 @@
 //! no expanded bytes. The pin is the SHA-256 of the expanded `.nvsx`, so every cache key and
 //! `env_hash` are those of the plain bytes.
 //!
-//! [`cap_pixels`] is the host's half of the image component's pixel cap, and
+//! [`cap_pixels`] is the host's half of the image and PDF components' pixel cap, and
 //! [`cap_decompression`] of the spreadsheet and PDF components' decompression bound: each clamps a call's
 //! arguments to what the request's snapshot gives, before they cross.
 
@@ -148,11 +148,19 @@ pub fn expanded(name: &str) -> Result<Vec<u8>, Malformed> {
 /// arguments of a `Novis\Image\Codec::run` or `::variants` call — the source itself and each
 /// overlay's — gets `maxPixels` set to the smaller of its own and `in_force`, the `[image]
 /// max_pixels` of the calling request's snapshot. A source with none gets `in_force`, so a call can
-/// lower the cap and never raise it. Any other call is left as it is.
+/// lower the cap and never raise it. A `Novis\Pdf\Engine::render` or `::renderFirst` call gets the
+/// same in its options' `maxPixels`, the cap of every raster image the document shows. Any other
+/// call is left as it is.
 ///
 /// An encoded source is the `source` case whose required key is `data`; a value that is not one,
 /// or a `maxPixels` that is not a whole number, is left for the manifest's conversion to refuse.
 pub fn cap_pixels(class: &str, method: &str, args: &mut [Value], in_force: u64) {
+    if class == PDF_CLASS {
+        if let Some(options) = render_options(method, args) {
+            clamp(options, "maxPixels", in_force);
+        }
+        return;
+    }
     if class != IMAGE_CLASS || !matches!(method, "run" | "variants") {
         return;
     }
@@ -205,11 +213,7 @@ pub fn cap_decompression(class: &str, method: &str, args: &mut [Value], in_force
     let bound = match (class, method) {
         (SPREADSHEET_CLASS, "readerOpen" | "templateOpen")
         | (PDF_CLASS, "merge" | "read" | "readText") => args.get_mut(1),
-        (PDF_CLASS, "render") => render_bound(args.get_mut(0)),
-        (PDF_CLASS, "renderFirst") => match args.get_mut(0) {
-            Some(Value::Array(fields)) => render_bound(field(fields, "document")),
-            _ => None,
-        },
+        (PDF_CLASS, _) => render_options(method, args).and_then(render_bound),
         _ => None,
     };
     if let Some(Value::Array(fields)) = bound {
@@ -221,15 +225,27 @@ pub fn cap_decompression(class: &str, method: &str, args: &mut [Value], in_force
     }
 }
 
-/// The `bound` of a PDF `document`'s options, set to an empty shape first when it is missing or
+/// The options of the document that a `Novis\Pdf\Engine::render` or `::renderFirst` call passes,
+/// and `None` for any other `method`.
+fn render_options<'a>(method: &str, args: &'a mut [Value]) -> Option<&'a mut Vec<(Key, Value)>> {
+    let first = args.get_mut(0)?;
+    let document = match (method, first) {
+        ("render", document) => document,
+        ("renderFirst", Value::Array(pass)) => field(pass, "document")?,
+        _ => return None,
+    };
+    let Value::Array(fields) = document else {
+        return None;
+    };
+    match field(fields, "options")? {
+        Value::Array(options) => Some(options),
+        _ => None,
+    }
+}
+
+/// The `bound` of a render's `options`, set to an empty shape first when it is missing or
 /// `null`, so [`clamp`] fills both halves.
-fn render_bound(document: Option<&mut Value>) -> Option<&mut Value> {
-    let Some(Value::Array(fields)) = document else {
-        return None;
-    };
-    let Some(Value::Array(options)) = field(fields, "options") else {
-        return None;
-    };
+fn render_bound(options: &mut Vec<(Key, Value)>) -> Option<&mut Value> {
     if field(options, "bound").is_none() {
         options.push((Key::String("bound".to_owned()), Value::Null));
     }

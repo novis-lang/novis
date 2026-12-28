@@ -18,8 +18,10 @@ fetching, because there is no fetching. The guest needs no clock either: a date 
 the program wrote, and the file carries a creation time only when the program passes one
 (`rule:core-classes/pdf-output-is-inert`). HTML, CSS, fonts, images and SVG are still hostile bytes. The
 request's memory cap and deadline contain them, the HTML is held to the parser's element cap
-(`rule:core-classes/html-parsing`), and the component adds **no limit of its own**: a bulk or slow
-render belongs in `Core\Queue`.
+(`rule:core-classes/html-parsing`), each raster image to `[image] max_pixels`
+(`rule:core-classes/image-pixel-cap`), and each placed PDF to the decompression bound
+(`rule:core-classes/decompression-bound`). The component adds **no limit of its own** to these: a bulk
+or slow render belongs in `Core\Queue`.
 
 The component's fixtures hold it: a render with **no capability grants** that succeeds, so the no-I/O
 claim is demonstrated rather than asserted; a `file:///…` reference, an `http:` URL and a name absent

@@ -97,6 +97,8 @@ final class Document
     {
         // The server sets the decompression limits of a placed PDF file from its configuration.
         ?{ maxBytes: ?uint, maxRatio: ?uint } $bound = null;
+        // The server sets the largest number of pixels of an image from its configuration.
+        ?uint $maxPixels = null;
         var $document = {
             html: $this->html,
             assets: $this->assets,
@@ -106,6 +108,7 @@ final class Document
                 invoiceXml: $this->invoiceXml,
                 created: $this->created,
                 bound: $bound,
+                maxPixels: $maxPixels,
             },
         };
         if ($this->header == null && $this->footer == null && $this->slots == null) {

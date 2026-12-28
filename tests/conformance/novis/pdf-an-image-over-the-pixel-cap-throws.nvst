@@ -1,0 +1,39 @@
+--TEST--
+A PDF render throws `ParseError` for an image whose header declares more pixels than `[image] max_pixels`, in an `<img>` and inside an SVG, and it renders a small one: rule:core-classes/image-pixel-cap
+--FILE--
+<?nvs
+// covers: Novis\Pdf\Document::render
+use Novis\Pdf\Document;
+
+// This PNG header says the image is 16384 by 16384 pixels.
+// The file is 62 bytes long, so it has almost no pixel data.
+bytes $bomb = Core\Encoding::fromHex(
+    "89504e470d0a1a0a0000000d4948445200004000000040000806000000a9c81084"
+    . "000000044944415478010000456a05430000000049454e44ae426082"
+);
+
+// A PNG of 3 by 2 pixels.
+bytes $small = Core\Encoding::fromHex(
+    "89504e470d0a1a0a0000000d49484452000000030000000208060000009d74661a"
+    . "0000000b49444154789c6360c00500001a0001bc3ce0410000000049454e44ae426082"
+);
+
+// The default cap is 24M, which is 25165824 pixels. The header is over it.
+array<string> $pages = [
+    '<img src="photo.png">',
+    '<svg width="10" height="10"><image href="photo.png" width="10" height="10"/></svg>',
+];
+foreach ($pages as string $html) {
+    try {
+        Document::fromHtml($html)->withAsset("photo.png", $bomb)->render();
+    } catch (ParseError $error) {
+        echo $error->message, "\n";
+    }
+    var $rendered = Document::fromHtml($html)->withAsset("photo.png", $small)->render();
+    echo $rendered->pageCount, " page\n";
+}
+--EXPECT--
+`photo.png` is 16384x16384, which is 268435456 pixels, over the cap of 25165824 pixels that `[image] max_pixels` sets
+1 page
+an image in `<svg>` is 16384x16384, which is 268435456 pixels, over the cap of 25165824 pixels that `[image] max_pixels` sets
+1 page

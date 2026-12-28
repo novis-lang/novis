@@ -16,10 +16,12 @@ aes = "0.9"
 # HOLD (revisit 2027-01-07): 0.23 is out, and `krilla` 0.8.2, the latest, needs ^0.22.1, so 0.23 would build a second copy.
 base64 = "0.22"
 cssparser = "0.38"
+gif = "0.14"
 # HOLD (revisit 2027-01-07): 0.9 is out, and `krilla` 0.8.2, the latest, embeds a `hayro-syntax` 0.7 `Pdf` through `hayro-write` ^0.7, which `merge.rs` hands it.
 hayro-interpret = { version = "0.7", default-features = false, features = ["embed-cmaps"] }
 html5ever = "0.40"
 hypher = "0.1.8"
+image-webp = "0.2"
 krilla = { version = "0.8", default-features = false, features = ["pdf", "raster-images"] }
 krilla-svg = "0.8.1"
 kurbo = "0.13"
@@ -28,6 +30,8 @@ precomputed-hash = "0.1"
 roxmltree = "0.21"
 selectors = "0.43"
 sha2 = { version = "0.11", default-features = false }
+# HOLD (revisit 2027-01-07): newer ones are out, and `krilla` 0.8.2, the latest, needs ^0.42 and picks a font's bitmap with it, so `pixels.rs` must read the same one.
+skrifa = "0.42"
 taffy = { version = "0.16", default-features = false, features = ["std", "flexbox", "grid", "taffy_tree"] }
 # HOLD (revisit 2027-01-07): 0.50 is out, and `krilla-svg` 0.8.1, the latest, needs `usvg` and `resvg` ^0.47.
 usvg = { version = "0.47", default-features = false, features = ["text"] }

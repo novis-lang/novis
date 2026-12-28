@@ -92,7 +92,7 @@
 //! artifact cache of the configuration it runs under, and compiles that component, once per
 //! process. A tree with no `[[extension]]` is an empty set, so `nvs run` and `nvs test` always
 //! install a [`Calls`]. Before a call crosses, `nvs_ext::builtin::cap_pixels` clamps an image
-//! call's sources to the `[image] max_pixels` of the request's snapshot
+//! call's sources and a PDF render's images to the `[image] max_pixels` of the request's snapshot
 //! (`rule:core-classes/image-pixel-cap`), and `nvs_ext::builtin::cap_decompression` a spreadsheet
 //! reader's or template's bound, and a PDF read's or merge's, to its `[limits]` (`rule:core-classes/decompression-bound`).
 //!

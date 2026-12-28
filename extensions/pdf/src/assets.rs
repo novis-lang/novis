@@ -26,12 +26,15 @@ use cssparser::{Parser, Token};
 use crate::Error;
 use crate::parse::{Dom, Kind, Space};
 
-/// The document's assets by name. Two assets of one name keep the first.
+/// The document's assets by name, and the most pixels one raster image among them may have. Two
+/// assets of one name keep the first.
 pub struct Assets<'a> {
     by_name: BTreeMap<&'a str, &'a [u8]>,
+    pixel_cap: u64,
 }
 
 impl<'a> Assets<'a> {
+    /// The `assets` under the shipped pixel cap.
     pub fn new(assets: &'a [crate::Asset]) -> Self {
         let mut by_name = BTreeMap::new();
         for asset in assets {
@@ -39,7 +42,23 @@ impl<'a> Assets<'a> {
                 .entry(asset.name.as_str())
                 .or_insert(asset.data.as_slice());
         }
-        Assets { by_name }
+        Assets {
+            by_name,
+            pixel_cap: crate::pixels::DEFAULT,
+        }
+    }
+
+    /// The same assets under the pixel cap `cap`.
+    pub fn with_pixel_cap(self, cap: u64) -> Self {
+        Assets {
+            pixel_cap: cap,
+            ..self
+        }
+    }
+
+    /// The most pixels one raster image may have ([`crate::pixels`]).
+    pub fn pixel_cap(&self) -> u64 {
+        self.pixel_cap
     }
 
     /// The bytes `reference` names, or the error that refuses it.

@@ -30,6 +30,7 @@ use std::sync::{Arc, Mutex};
 use krilla::Data;
 use krilla::image::Image;
 use krilla::pdf::PdfDocument;
+use usvg::ImageKind;
 
 use super::block::sides;
 use super::inline::Builder;
@@ -40,6 +41,7 @@ use crate::assets::Assets;
 use crate::css::value::{self, Comp};
 use crate::css::{Style, Value};
 use crate::parse::{Dom, Kind, Space};
+use crate::pixels::Format;
 
 /// A picture an [`super::Item::Image`] or a background draws.
 pub enum Picture {
@@ -409,7 +411,8 @@ pub(super) fn layer(
 
 /// The picture `reference` names, decoded far enough to know its size, and the name an error
 /// about it gives. A raster image asks no viewer to smooth it, because PDF/A forbids that
-/// flag and a viewer smooths by its own setting either way.
+/// flag and a viewer smooths by its own setting either way. One over the pixel cap returns
+/// `Parse` ([`crate::pixels`]), except a JPEG, which the file gets as it is.
 fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Error> {
     let bytes = assets.resolve(reference)?.into_owned();
     let name = if reference.len() > 64 {
@@ -421,10 +424,10 @@ fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Err
         [0xff, 0xd8, 0xff, ..] => Turn::of_jpeg(&bytes),
         _ => Turn::UPRIGHT,
     };
-    let decoded = match bytes.as_slice() {
-        [0x89, b'P', b'N', b'G', ..] => Image::from_png(Data::from(bytes), false),
-        [0xff, 0xd8, 0xff, ..] => Image::from_jpeg(Data::from(bytes), false),
-        [b'G', b'I', b'F', b'8', ..] => Image::from_gif(Data::from(bytes), false),
+    let format = match bytes.as_slice() {
+        [0x89, b'P', b'N', b'G', ..] => Format::Png,
+        [0xff, 0xd8, 0xff, ..] => Format::Jpeg,
+        [b'G', b'I', b'F', b'8', ..] => Format::Gif,
         [
             b'R',
             b'I',
@@ -439,7 +442,7 @@ fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Err
             b'B',
             b'P',
             ..,
-        ] => Image::from_webp(Data::from(bytes), false),
+        ] => Format::Webp,
         _ if is_svg(&bytes) => return Ok((svg(assets, &bytes, &name)?, name)),
         _ if is_pdf(&bytes) => {
             let page = crate::assets::page_fragment(reference.trim()).1;
@@ -451,7 +454,12 @@ fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Err
             )));
         }
     };
-    let image = decoded
+    let data = Data::from(bytes);
+    if format != Format::Jpeg {
+        format.check(&data, assets.pixel_cap(), &format!("`{name}`"))?;
+    }
+    let image = format
+        .open(data)
         .map_err(|why| Error::Parse(format!("`{name}` does not decode as an image: {why}")))?;
     Ok((Picture::Raster(image, turn), name))
 }
@@ -459,25 +467,55 @@ fn decode(assets: &Assets<'_>, reference: &str) -> Result<(Picture, String), Err
 /// The SVG document `data` parsed. An `<image>` in it loads through the asset map, and one
 /// the map does not have returns the error the map gives. A document that does not parse
 /// returns `Parse` naming `name`.
+///
+/// Each raster `<image>`, also one of an SVG inside this one, returns `Parse` when it is over
+/// the pixel cap ([`crate::pixels`]). A JPEG is no exception here, because a filter decodes it.
+/// An SVG inside this one that is compressed with gzip returns `Parse`: `usvg` expands one with
+/// no bound.
 #[expect(
     clippy::disallowed_types,
     reason = "a component lock is in the guest's own linear memory, which no reading of the host's live heap counts"
 )]
 fn svg(assets: &Assets<'_>, data: &[u8], name: &str) -> Result<Picture, Error> {
     let refused: Mutex<Option<Error>> = Mutex::new(None);
+    let refuse = |err: Error| {
+        let mut first = refused.lock().unwrap_or_else(|p| p.into_inner());
+        first.get_or_insert(err);
+    };
+    let sniff = usvg::ImageHrefResolver::default_data_resolver();
+    let what = format!("an image in `{name}`");
+    let load = |mime: &str, data: Arc<Vec<u8>>, options: &usvg::Options<'_>| {
+        if data.starts_with(&[0x1f, 0x8b]) {
+            refuse(Error::Parse(format!(
+                "{what} is an SVG compressed with gzip (SVGZ), and a render reads only a plain SVG"
+            )));
+            return None;
+        }
+        let kind = sniff(mime, data, options)?;
+        let (format, data) = match &kind {
+            ImageKind::PNG(data) => (Format::Png, data),
+            ImageKind::JPEG(data) => (Format::Jpeg, data),
+            ImageKind::GIF(data) => (Format::Gif, data),
+            ImageKind::WEBP(data) => (Format::Webp, data),
+            ImageKind::SVG(_) => return Some(kind),
+        };
+        // One with no size here is not drawn, so no decoder that reads headers otherwise gets it.
+        match format.check(&Data::from(data.clone()), assets.pixel_cap(), &what) {
+            Ok(sized) => sized.then_some(kind),
+            Err(err) => {
+                refuse(err);
+                None
+            }
+        }
+    };
     let options = usvg::Options {
         resources_dir: None,
         image_href_resolver: usvg::ImageHrefResolver {
-            resolve_data: usvg::ImageHrefResolver::default_data_resolver(),
+            resolve_data: Box::new(&load),
             resolve_string: Box::new(|href, options| match assets.resolve(href) {
-                Ok(bytes) => (usvg::ImageHrefResolver::default_data_resolver())(
-                    "text/plain",
-                    Arc::new(bytes.into_owned()),
-                    options,
-                ),
+                Ok(bytes) => load("text/plain", Arc::new(bytes.into_owned()), options),
                 Err(err) => {
-                    let mut first = refused.lock().unwrap_or_else(|p| p.into_inner());
-                    first.get_or_insert(err);
+                    refuse(err);
                     None
                 }
             }),
