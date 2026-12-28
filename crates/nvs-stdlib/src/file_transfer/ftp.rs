@@ -730,6 +730,25 @@ impl Session {
         }
     }
 
+    /// The server's refusal behind `why`, a failed read of a data connection.
+    ///
+    /// A server that refuses an open data connection, such as one whose TLS session does not resume
+    /// the control connection's, closes it and says why in its next reply. That reply is the error
+    /// then. A `226` changes nothing: only `close_notify` says that the data is whole. The wait for
+    /// the reply ends at the control connection's deadline, which the caller has set.
+    fn refusal_behind(&mut self, why: &std::io::Error, path: &str, member: &str) -> Option<Fault> {
+        use std::io::ErrorKind::{ConnectionAborted, ConnectionReset, UnexpectedEof};
+
+        if !matches!(
+            why.kind(),
+            UnexpectedEof | ConnectionReset | ConnectionAborted
+        ) {
+            return None;
+        }
+        let reply = self.reply(member).ok()?;
+        (reply.code >= 400).then(|| refused("transfer", path, &reply, member))
+    }
+
     /// Gives `each` every line of the listing `command` sends, `Ok(Err(reply))` when it was refused.
     ///
     /// What `each` keeps is checked against the request's memory limit after every line
@@ -758,7 +777,11 @@ impl Session {
                     }
                 }
                 Ok(None) => break,
-                Err(why) => return Err(self.failed("reading a listing", &why, member)),
+                Err(why) => {
+                    let refusal = self.refusal_behind(&why, path, member);
+                    let failed = self.failed("reading a listing", &why, member);
+                    return Err(refusal.unwrap_or(failed));
+                }
             }
         }
         drop(data);
@@ -1391,11 +1414,17 @@ impl Download for FtpDownload {
                 Ok(read) => filled += read,
                 Err(err) if err.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(err) => {
+                    let refusal = control.session.as_mut().and_then(|session| {
+                        session.set_deadline(until);
+                        session.refusal_behind(&err, &self.path, member)
+                    });
                     control.end(self.id, false);
-                    return Err(io(format!(
-                        "{member}: reading {} failed: {err}",
-                        super::shown(&self.path)
-                    )));
+                    return Err(refusal.unwrap_or_else(|| {
+                        io(format!(
+                            "{member}: reading {} failed: {err}",
+                            super::shown(&self.path)
+                        ))
+                    }));
                 }
             }
         }
