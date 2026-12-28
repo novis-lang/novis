@@ -2621,19 +2621,151 @@ From the session of the three copies of `nvs-stdlib`:
   - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
 - The zone files are settled as no hole, and the module doc of `iso.rs` is corrected. The largest file there that is no zone is `tzdata.zi` with 111,579 bytes on Ubuntu in WSL, so one lookup reads that much at most. No time was measured.
 
+## The open findings of the website's texts
+
+Readers reported these, and no session has checked them all. Check each against the code or its test before the text changes, and skip one that is untrue.
+An item is deleted here once its text is fixed.
+
+### The reread of the stale texts
+
+Paths: tests under crates/nvs-stdlib/src/ or tests/conformance/. "about" = about.md, "help" = the card.
+
+#### Batch 1
+- Arr::column, help+about: a row without the `indexBy` cell goes under the next free integer key; when that key is taken after the largest int, LogicError. Test core/arr-column-refuses-where-the-next-integer-key-is-taken.nvst.
+- Attributes::all and ::get, about+help: the member name must be a string literal; a variable or tainted name gives the empty result / `null`. Source crates/nvs-types/src/retrieval.rs:540.
+- Cache\Store::put, help: a `Core\Task\Channel`, also in an array, throws LogicError; about names no rejected value.
+- Cache\Store::getSecret, about+help: on a shared store, an entry another application wrote returns `null`, even with the same key. Test cache.rs::a_shared_secret_of_another_application_is_a_miss.
+- Config::get, about: a secret setting returns `?secret string`; naming one with a non-literal throws LogicError (help has it).
+- Cli::write, about: in a request the text goes to the page and is HTML-escaped.
+- Command::run, about+help: an option written twice, the last value wins; a text parameter must be `tainted string` (or `array<tainted string>`), plain `string` does not compile.
+- Command::help, about: a `tainted string` parameter is shown as `string`.
+- Arr::shapeAs, about: a text field filled from form or query input must be declared `tainted`.
+- Crypto\PublicKey::write, about: the result is `tainted bytes`; how to use it as plain bytes. The card's signature line shows `: bytes`.
+#### Batch 2
+- Csv::rows, help+about: IOError also for the request's share of open files; LogicError for a source that calls `advance()` on the walk it feeds.
+- Db::connect, help: IOError for the per-request limit of files, connections and pipes (about has it). FileTransfer::open help: the same.
+- Db::open, help+about: `user`, `database`, `password` have at most 16 KiB (db/open.rs:673-688); a `path` starting with `file:` throws (:1079). Help: SQLite opens read-only without `fs.write`; the default 30 s timeout.
+- Db\Connection::query, help+about: RuntimeError for a zero date, `24:00:00` or a year out of range (db/bind.rs:386). About: "If its `time_zone` is not UTC, the method throws a LogicError" is only true when an `Instant` is bound.
+- Db\RolledBack, about+help: `reason` and the message are `tainted string`.
+- Fatal::onLimit, about: wall time stops the program too.
+- FileTransfer::open, help+about: the block's `timeout`, and `[file_transfer.<name>.pool] max` and `acquire`.
+- FileTransfer\Connection::readBytes, about+help: "It throws before it reads a byte." is untrue where the server gives no size or a wrong one (file_transfer/mod.rs:1793-1826).
+- Heap::pop and ::peek, about+help: a revoked object leaves the heap and is never returned.
+#### Batch 3
+- Http\Client::get, head, delete, post, put, patch, request, openStream, openSocket, help (shared text), and get about: `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` and `Upgrade` throw too, and a name that is no valid header name (http/transport.rs:2995). Help throws: a `tlsMinimumVersion` other than "1.2" or "1.3" is a LogicError (http.rs:3121-3132).
+- Http\Socket::protocol, about+help: the result is `tainted`.
+- Http\Part::file (about+help) and ::bytes (help): a `filename` or `contentType` with a quote or control character throws RuntimeError before anything is sent.
+- IO\File::read, about: RuntimeError when `$max` is smaller than the next character.
+- Imap::open, help: IOError when the request has too many files, connections and pipes open.
+- Imap\Folder::move, about+help: a `directory` block throws RuntimeError for a name not allowed there (imap/directory.rs:255-262). ::flag (about+help) and ::unflag (help): an empty flag and a control character throw too.
+- IO::within, help: RuntimeError for a `$path` over 98,301 bytes.
+#### Batch 4
+- Json::encode, help+about: a class with its own `toJson(): mixed` and no attribute encodes as what `toJson` returns.
+- Json::isValid, help+about: `false` also for an object with the same key twice. Json::decode and ::decodeAs, about: the repeated key throws too (help has it).
+- Json::decodeEach, help: with `mixed`, each string in an element is `tainted`; LogicError for a source that reads the walk it feeds. Json::encodeEach, help: the same LogicError.
+- Ldap::connect, about+help: "The connection is closed when the request ends." is untrue with the pool, which is on by default. `tls = "none"` also needs `ldap.cleartext` for the host; find the error class.
+- Imap\Mailbox::folder, about: an empty name and a control character throw too.
+- Log::write, about+help: how line breaks and control characters show in text and in JSON (tests core/log-write-keeps-a-tainted-message-*).
+#### Batch 5
+- Mail\Attachment::src: the result is `tainted`. Passkey\Credential::id and ::publicKey: `tainted bytes`. About+help each.
+- Mail::send, about+help: an HTML body with a `<style>` element that is nested too deep throws RuntimeError (mail/css.rs:79-83).
+- Process::run and ::spawn, help: a NUL in an argument, in `workingDirectory` or in an `env` name or value throws; find the class.
+- Markdown::toHtmlEach, help: LogicError for a source or callback that calls `advance()` on its own walk.
+#### Batch 6
+- Request::formField, ::formFields, ::formFieldsAs, help: only `bodyStream` blocks them, `body` does not (nvs-runtime ctx/inbound.rs:1252, request.rs:1993).
+- Request::body, about: "`post` and `json` still work after it": there is no `post`; name the form methods.
+- Request::formFieldsAs and ::queryParametersAs, about+help: a `name` that is not in the form or query throws ParseError, even when every field is optional.
+- Response::addCookie, help: an empty `path` or `domain` throws LogicError.
+- Router::url, help+about: with a variable route, a key that is no capture or `#[Query]` parameter throws RuntimeError, and so does a value the capture does not match (router.rs:2392-2416).
+- Router::urlSigned, help: "If you leave out `$params`, it is `[]`": it is required.
+- Reflect\ClassInfo::constant, about+help: `array<secret string>` and an alias of it are refused too.
+- Regex::replaceWith and SignedCookie::seal, help: passing the memory limit is a fatal stop that no `catch` sees, not a RuntimeError (regex.rs:2707, crypto.rs:1539, nvs-runtime abi.rs:698).
+#### Batch 7
+- Task::all, help: "Write them directly in the call." `$tasks` may also come from a typed property or variable.
+- Test::answerProcess, help+about: a connection is refused too; a request that `Core\Test::request` sends may call it (test.rs:3300).
+- Test::request, help: RuntimeError for a file name with a quote or control byte; `content-length` is added unless you give one, whatever the content type (inbound.rs:1893).
+- Test::double, about+help: a callable may take fewer parameters than the method; an interface with one method in two parameter counts is E0828.
+- Task::runAfterResponse, about: RuntimeError inside a task of `all`, `map` or `runAfterResponse`.
+- Test\Response::body and ::json, about: RuntimeError for a body that is not UTF-8. ::jsonAs, about: `maximumDepth` is 1 to 1024, else LogicError.
+- Str::format, about: a precision on `%s` cuts the text.
+#### Batch 8
+- Uuid::toBytes, about: `tainted bytes`. ParseError, about: an issue's `message` is `tainted string`.
+- Novis\Pdf\Document::render, help: ParseError for an image over `[image] max_pixels`.
+- Novis\Pdf\Reader::attachments, about+help: an attachment behind an image filter, or one that does not decode, is not in the list (commit 375b0b9917).
+- Zip::createForDownload, about: control characters, `"` and `\` in the name become `_` too (response.rs:2382).
+- directive debug.spool_max, about+help: `false` removes the limit.
+- directive opcache.file_cache_dir, help: "takes effect when the server starts again, not when it reloads" is wrong, it is `Apply::Reload` (nvs-config/src/directive.rs:268); no program or extension can use a file there.
+- directive session, about: "Every cookie this server writes is already secure" is wrong: `[http.cookies] secure = false` is allowed.
+- lang core-command, about: `array<tainted string>` takes every remaining word.
+- lang core-program-classes, about: an interface with type arguments is E0743.
+#### Batch 9 (about.md, details.md and pages under website/src/content/docs/)
+- tools server/the-server-block about: drain_timeout is backwards. It bounds work in progress, and idle connections close at once (nvs-config/src/server.rs:26-28).
+- tools config/limits-and-limits-hard about: 0 is an error for memory, max_output, request_body, upload_total, cpu_time and wall_time, and Core Config::set returns false for it.
+- lang types/qualifiers-tainted-and-secret details.md: a method call on a mixed value and a property write through mixed or object are E0895 too, and mixed counts as tainted (nvs-diagnostics/src/code/types_e08.rs:1223).
+- tools config/capabilities about: no program or extension can use cache/ and run/ of the data folder, or file_cache_dir, whatever its grants (nvs-runtime/src/reserved.rs).
+- syntax/values/tainted-and-secret.mdx: as int, float, bool and an enum remove tainted, and on a secret they are E0894. The page says as keeps both words.
+- tools/debug-viewer/index.mdx: on Linux the browser gets a one-time code. With [debug] url or in a container no browser starts and the link is printed.
+- tools/cli/index.mdx: after repairing the cache folder, run nvs cache clear. The cache is also trimmed by itself, 1 store in 100 by default.
+- guides/how-to-use/receiving-mail.mdx: delete on a server without UIDPLUS is an IOError and deletes nothing, and move needs MOVE or UIDPLUS (imap/session.rs:606, :641).
+- guides/how-to-use/sending-mail.mdx: the attachment list has no Attachment::inlineBytes.
+- lang classes/inheritance details.md: new static() called on the abstract class itself throws LogicError.
+
+### The newcomer review: tests, settings, language and PDF
+
+docs/examples/core/Test/: sentCli, sentHttp, sentSocket ("A command that threw a `LogicError` because it had no result"; "A package is code that a line of `[grants]` limits."; "it is the other way round"; over-long "**The examples below**" sentences) and their help cards ("A command with no result is in the list too."; "Only the code of the application may call it there."; "To check them apart, a test uses one peer at a time."; frame/peer). tlsSession: explain `CN=`, `O`, `OU`, `C`, `ST`, `L`, cipher; "this build". Test-PushedJob/key: "If an earlier job of the test..."; "A key that is too short joins jobs that should be separate."
+tests/hostile/core/Uri/buildQuery/02: "more than a billion paths through them"; steps 1, 2 ("too large for the memory cache"), 3 ("The output is cut short").
+docs/examples/config/: cache-memory ("the same missing secret"; "`fill_wait` is for a value that is missing"); cache-shared (the three TLS keys: say what is written where; "If one of the two is missing there"); debug-store ("So is the value of each..."; "so is a header such as `X-Api-Key`"); http ("With nothing written, every value is the safest choice."; "Any website can send the origin `null`."; "because the error page is sent before the program starts"; preflight); image-max_pixels ("because the PDF file gets it without decoding it") and its help ("in this file"); opcache-file_cache_dir ("whatever its grants say"); queue-workers (`0` before the count is introduced, name the default); session (REWRITE the whole about.md plainly: what the block sets, the keys for the store, the lifetime and the cookie name, what a program may not change; read the code and the block's examples).
+docs/examples/lang/:
+- attributes/core-command-...: the over-long parameter sentence; `inout`, `Parses`; "`--help` is not an option of its own".
+- attributes/core-json-derive.../details.md: "is an issue, such as `tags.1`"; "So is one that is `inout`"; "somebody reads the keys"; "They keep the instance properties"; inline shape.
+- attributes/core-route.../07 example (`refused` not introduced) and details.md: define capture; "A time capture is read as it arrived"; the `+` sentence; "`Shop::show` without brackets"; name the owner of `allows`/`refused`; "method reference written in the call".
+- classes/inheritance/details.md: "comes from the declared type of the variable"; "also writes the variable of the caller"; "calls the class the function is written in"; "Every subclass needs a constructor with the same number of parameters" (contradiction? check); `Strict` never introduced.
+- classes/interfaces/details.md: define forward and `by`. classes/parses/details.md: "declare the parameter as `string`" - a plain `string` capture is `E0752` now, so it must be `tainted string`: check and correct, also elsewhere in that file; "the time can show this".
+- concurrency/isolates...: "arrives as the receiver's own class with that name"; "It may not return"; introduce `arguments`.
+- errors/an-uncaught-throw/details.md ("Where the program is near"); errors/inspecting-a-value/details.md ("another value is `[elided...`").
+- iteration/core-collections-are-iterable/01 ("walk"); iteration/generators/details.md ("When a `mixed` variable `$m` has an `Iterator<int>` generator"; `iterate()`).
+- types/callable-classes-object-shapes/details.md ("Another function throws"; define shape; the "`T` is a class or an interface, and..." sentence) and tests/hostile/lang/types/callable-classes-object-shapes/04 ("writes one over another through a wider type"; "Every entry of the new list is one."; step 4).
+- types/qualifiers-tainted-and-secret/about.md: "is tainted, unless the method's documentation says where the text comes from" (check the real rule); "does not compile with `echo`".
+docs/examples/novis/Pdf-Document/render/about.md: the 27-word sentence; slot, margin box.
+help of `nvs debug`: "are deleted too"; "A line in a file can be impossible to read."; two sentences over 25 words.
+
+### The newcomer review: tools and guides
+
+about.md files / help sections under docs/examples/tools/ (Grep the quoted sentence for its home):
+- nvs-debug-open: "This is a service that `nvs debug list` tested, whose project folder is..." (tangled, tested how?); "When the service cannot check the account" (which check?).
+- nvs-ext-new-and-nvs-ext-build: "A method that returns text from outside is a source, and it cannot return a `Core\Uri`." (outside what?); WASI preview 1, tables, core instances need a few words or should go.
+- the-compile-cache: "The name of an entry is made from the code of the file's functions and the `nvs` program."; "`nvs run` after `nvs check` checks no file that did not change."; "The editor saves them when you save a file."
+- extension-grants...: "A path with `..` or a symbolic link never leaves a granted folder."; "A package that calls such an extension needs a line in `[grants]`." (which file?); explain manifest.
+- limits-and-limits-hard: "Server work never goes past `[limits.hard]`."; "A request cannot compute for longer than it runs. So `cpu_time` stops a request only when it is set below `wall_time`." seems to clash with all tasks sharing one `cpu_time`: check the code; explain heap and backtracking briefly or avoid them.
+- trust: "The server also checks the file with the sessions, ..."; capabilities undefined.
+- grants-what-each-namespace-may-do: "A capability in `required` must be on its line." (whose?); "Then the call throws a `RuntimeError`" (which call? against "A call compiles only if..."); "only what both `package.toml` and `nvs.toml` allow" (whose package.toml?).
+- nvs-serve: "On macOS, it sets at most 10,240." (what?).
+- nvs-service: "`install` and `status` check the owner of each `--config` file for the service's account."; "For a server on one, `install` on Linux also writes..."; explain unit.
+Pages under website/src/content/docs/:
+- guides/example-apps/chat.mdx: "It runs `Connection::run`" (It?); "so each connection only forwards it"; "... bound each connection"; "`limit_conn`, which counts each open room page as one connection"; "The proxy ends HTTPS"; define topic and `tainted` at first use.
+- guides/how-to-use/limits.mdx: "keeps `128M` for itself"/"fits in the rest"/"grow past the rest of the memory" (name the rest); "Don't catch a limit as an error." (no `catch` runs); "the most a request may raise itself to".
+- guides/how-to-use/sending-mail.mdx: "The `[capabilities.mail]` block allows the program to use the block."; the dense `starttls`/`none` sentence; "Let the `Core\Mail\SendError` leave the job"; "Then each core closes its connection after each message"; "Each limit counts back from now"; "Do grant ... only the blocks the program uses."; bounce and xoauth2 need a few words.
+- guides/how-to-use/transferring-files.mdx: "allows the program to open the block"; "Here, the provider is your partner, because they run the server."; "Do grant ... only the blocks"; `known_hosts` and `close_notify` need a few words.
+- guides/production/limits-and-logs.mdx: "can keep its request open for longer." (than what?).
+- tools/api-document/index.mdx: "do not allow that text" (no text shown); "Its schema is the return type when that is a simple type" (and otherwise?).
+- tools/debug-viewer/index.mdx: "A request keeps no header and no body, of the request or of the response."; "The address is `127.0.0.1:8137`." (the default); "deletes the oldest records of a long run first."; "counts of all recorded requests and runs added up"; "cannot send a debug connection on"; "The container uses the project folder of your computer"; "A capture can keep `requests`..."; "this request's own part of the work" for span id.
+
 ## Handoff
 
 ### State
 
-Stages 1 to 9 are done, and stage 10, the gate stage, is next. No decision is open.
+Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No decision is open. The full gate has not run.
 The register has no `unexamined` row.
 
-The last item of stage 9 is done: each raster image of a PDF render meets `[image] max_pixels` before it is decoded. What ran and what did not is the first item of
-§ *The record for the full gate* § *What may be red*, with the items of the earlier sessions. The pack does not print that section, and stage 10 reads it.
+The website's texts are not settled yet, and that comes before the gate:
 
-No new test is expected to be red.
+- **The newcomer review of 158 texts was read.** The findings of about 100 texts, under `docs/examples/core`, `tests/hostile` and the `Core` cards, are fixed. Those texts owe a second
+  review, because they changed. The findings of the other 57 are not fixed.
+- **All 549 features with a stale text were reread.** The texts of 728 keys with no finding are stamped. About 90 findings are not fixed. Only the ones that the review's writers met on the way are.
+- **`changes.json` is untouched.** `bun nv site --check changes` has 207 findings: texts that are too long, entries for a feature that did not move, and 136 features with no entry or an old `unseen` hash.
 
-`bun nv site --check changes` is red with older entries. The goal's end settles them.
+Clippy is green over the changed cards, and no test ran. A test that compares the text of a changed card may be red. No other new test is expected to be red.
+`bun nv site --check prose` is red with two old paragraphs, `sending-mail.mdx:34` and `debug-viewer/index.mdx:219`.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test,
 `every_malformed_wire_request_kind_grows_nothing`. The sweep names the run until a push.
@@ -2644,11 +2776,13 @@ CI's new `lint` step has run on no push. There it downloads the archives that th
 
 ### Next
 
-Stage 10, the gate stage.
+Stage 10, the gate stage. The first two items share no file, so writing subagents can do them side by side.
 
+- [ ] **Fix the open findings of the texts.** Start at `docs/goals/security-claims-audited.md:2624`. One writing subagent per part, and none of them builds. Parts that name the same card go one after another.
+- [ ] **Settle the changelog entries.** Start at `website/src/data/changes.json:3`. One writing subagent, with `bun nv site --check changes` as its list. A feature whose tests moved gets an entry where a user sees a
+  change, and an `unseen` record where nobody does.
+- [ ] **Render, review the changed texts again, and stamp.** Start at `docs/agent/prose.md:20`. `bun nv site --check stale`, `changes`, `review` and `prose` must be green.
 - [ ] **Read the record for the full gate.** Start at `docs/goals/security-claims-audited.md:450`. It names what may be red and what did not run.
-- [ ] **The newcomer review and the website's checks.** Start at `website/src/data/changes.json:3`. `bun nv site --check stale`, `changes` and `review` must be green. The pages `docs/examples/config/image-max_pixels/about.md` and
-  `docs/examples/novis/Pdf-Document/render/about.md` changed last.
 - [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. Only if it is red, fix every failure in one pass and run it once more.
 
 ### Backlog
