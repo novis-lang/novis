@@ -2145,6 +2145,17 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - No test covers the extension's part: `guest_files::list`, the `interrupted` answer, and `insufficient-memory` where the guest's list does not fit. The Linux and macOS code of `list` was not compiled.
 - Not run: `crates/nvs-stdlib/tests/file_scan.rs`, `crates/nvs-ext/tests/files.rs` and the conformance cases. None is expected to be red.
 
+**The folder levels of an extracted archive** (2175048f1d). It is a hole, and its entry has a vector.
+
+- On the old code and a debug build, an archive of 82 KB with 250 folders of 63 levels ran for 8 seconds with no look at the deadline. The probe is not in the tree.
+- `a_deep_entry_stops_at_an_expired_deadline_before_its_next_folder` (`zip.rs`) was red and is green. Three older tests of `zip.rs` and Clippy are green. Not run: the conformance cases and the attacks of `Core\Zip`. None is expected to be red.
+
+**The message of an error at the end of a request.** It is a hole, and its entry has a vector.
+
+- `Ctx::pending` copies the whole message of a thrown object, and seven places called it to ask whether there is one. `note_connection_ending` copied it for a record too, also where no connection is recorded.
+- `the_end_of_a_child_copies_no_long_message_past_the_memory_limit` (`crates/nvs-host/src/isolate.rs`) was red with 1.5 MB past the limit and is green. So are `an_uncaught_throw_in_a_child_leaves_the_parent_running` and Clippy.
+- Not run: the other tests of `nvs-host`, `script.rs` and `later.rs`, and the attacks. None is expected to be red. The places in `group.rs`, `script.rs` and `later.rs` have no test of their own.
+
 Two older fixes, moved here from the handoff:
 
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
@@ -2156,13 +2167,12 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **`Core\Zip::extract` reads the time limits before each folder level** (2175048f1d).
+- **The end of a request that threw copies only the start of a long message for its report.** `Ctx::has_pending` and `Ctx::pending_report` are new.
 - **A listing of a folder stops at the time limits**, for a program, an extension and a `directory` block of `Core\FileTransfer`.
 - **A path of an extension's file call has the bound of a door and stops at `cpu_time`** (547180d57a). `PATH_BYTES` is in `crates/nvs-config/src/capability.rs` now.
 - **A resource that an extension returns asks the memory limit, and passing it back is a binary search** (4292254b21).
 - **A long program name, the start folder of a walk and the paths of `Core\Zip::extract` and `createForFile` are refused before a copy.** One case may be red: the error of a relative path of `createForFile` names the written path now.
-- **An attribute name is compared with no copy, and the header readers ask before they copy a name or join lines** (e1a7febda6). No conformance case ran.
-- **The key path of a property guard shares its text keys and copies none** (090c11d61b).
-- **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`,
@@ -2173,7 +2183,7 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` is red with 183 problems now. Three lines name `body`, `method` and `url` of `Core\Test\SentRequest`, whose tests moved. Whether the new test of `header` moved them was not checked. No line names the two new entries. After the entry for the long paths it has 183 too, and no line names its members.
+`bun nv site --check changes` is red with 183 problems now. Three lines name `body`, `method` and `url` of `Core\Test\SentRequest`, whose tests moved. Whether the new test of `header` moved them was not checked. No line names the two new entries. After the entry for the long paths it has 183 too, and no line names its members. It has 183 after the entry of `Core\Zip::extract` too. The entry of the error message left it at 183.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
@@ -2186,15 +2196,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the time of `Core\Zip::extract` between two polls, from `crates/nvs-stdlib/src/zip.rs:1740`. Nothing is written for it.
+**Take first:** the rest of the allocations of the crates below `nvs-stdlib`, from `crates/nvs-host/src/debug.rs:869`. Nothing is written for it.
 
-- [ ] **`Core\Zip::extract` reads the deadline once per 256 entries.** Start at `crates/nvs-stdlib/src/zip.rs:1740` (`place`). Each level of an entry's folders costs a `create_dir` and a `canonicalize`, and an archive nests at most 64.
-  - [ ] Time 250 entries of 64 levels each (`crates/nvs-stdlib/src/zip.rs:1740`) under a `cpu_time` of one second. If it runs far past the limit, a `poll_deadline` per level in `place` is the fix. An archive of 400 levels is refused before `place`.
+- [ ] **The search for the cause of the copied message.** Start at `crates/nvs-host/src/debug.rs:869`. The cause is a getter that copies a whole value, called for a yes or no or for a short part of it.
+  - The callers of `pending()` in `src` are listed by a text search, and all but one are fixed. `debug.rs:869` is left: it copies the message where a debugger stops.
+  - Not read: `Thrown::message()` in `crates/nvs-cli/src/runner.rs`, which is the test runner, and `take_pending()` at `crates/nvs-stdlib/src/command.rs:807`. Other getters of `Ctx` and `Thrown` were not searched.
+- [x] **`Core\Zip::extract` read the deadline once per 256 entries.** Fixed in 2175048f1d. A file entry polls once more, in its decode.
+  - One `Explore` searched for the cause, a file call per element and no poll, in the files that the search before did not open. Four hits, none a hole.
+  - Read by the session: `load_set` (`crates/nvs-ext/src/load.rs`) reads the extensions that the operator wrote. `copy_pending` (`ctx/profile.rs`) runs for a profile alone. `end_abandoned_children` (`ctx/held.rs`) runs once per task, for the children that the program started. The hit in `read_manifests_with` has two callers, and neither was opened.
+  - It read `ctx/` and `mail/` by text search alone.
 - [x] **A listing of a folder had no look at the deadline.** Fixed for `read_dir`, `guest_files::list` and the `directory` block of `Core\FileTransfer`.
   - One `Explore` searched for the cause, a loop with a file call per element and no poll. It named `place` above, and three that are left so.
   - Read by the session: `spelled_through_links` (`crates/nvs-server/src/mount.rs:221`) runs only for a file that exists, and lists a folder per link that the operator made. It runs in the blocking pool.
   - Not read by the session: `walk` (`crates/nvs-runtime/src/beneath.rs`) makes one call per folder of a path, which `PATH_BYTES` bounds. The default `Budget::read_dir` (`crates/nvs-ext/src/call.rs:283`) has no poll, and `Spent` of `nvs-cli` replaces it.
-  - The `Explore` did not open `cache`, `db/`, `http`, `mail/`, `process.rs`, `ctx/` of the runtime, or `load.rs` and `pack.rs` of `nvs-ext`.
 - [x] **A long path of an extension was resolved with no bound.** Fixed in 547180d57a. Every caller of `reach` in `wasi/files.rs` passes the budget, also both paths of a rename. `link-at` and `symlink-at` read no path.
 - [x] **The search for its cause: a loop in a host import that the guest makes long.** One `Explore` searched `crates/nvs-ext/src` and `crates/nvs-cli/src/extensions.rs`. It opened no file in full.
   - One hit was a hole, `pass` and `keep` of `crates/nvs-ext/src/call.rs`, fixed in 4292254b21.
@@ -2214,11 +2228,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `Body::bytes` is called by the debug viewer's reader alone (`crates/nvs-cli/src/debug/ingest.rs`), and never in a request.
   - Every caller of `escape_planned` asks before the text is built. `Out` of `nvs-render` asks at each growth.
   - Not read: the case mapping of `str.rs`.
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-host/src/isolate.rs:691`. The session reads it alone, by a text search for each growth and then the function.
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-db/src/schema.rs:1`. The session reads it alone, by a text search for each growth and then the function.
   - Read by the last session and safe, with no second reader: `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs` of `nvs-ssh`. `ssh-encoding` 0.4.1 refuses a number past 2,048 bytes, and `ssh-key` 0.7.0 refuses more than 1,048,576 bcrypt rounds. The key file is the operator's.
   - Also read and safe: most growths of `routes.rs`, `logfile.rs` and `dispatch.rs` that the search named, the runs of a group in `group.rs` and `endpoint.rs` of `nvs-host`, and the cut of the SQL in `span.rs` of `nvs-db`.
   - The text of `ddl.rs` is counted by `Drafted::step` (`crates/nvs-db/src/plan.rs`) before each step, also for a rebuild of SQLite. `Schema::table` and `Table::column` are binary searches.
-  - Seen in the list of a text search alone: `isolate.rs`, `string.rs`, `maria.rs` and most of `endpoint/windows.rs`.
+  - Read at the places that a text search named, with no second reader: `isolate.rs`, `string.rs`, `maria.rs` and `endpoint/windows.rs`. One was a hole, the message at the end of a request. In `string.rs`, a fresh string and `StrWriter::grow` ask for the whole block first.
   - `graph.rs` of `nvs-runtime` is read and safe: each list, table and object asks first, and a payload's count is checked against its bytes. Nobody doubted it.
   - Read at the places that the text search named, and bounded or asked for: `with_array_entries` and `Fixtures` of `dispatch.rs`, the messages and the paths of `helpers.rs`, and `frame` of `sse.rs`, whose comment tells the caller to ask. Its callers were not checked again. `send_all` of `stream.rs` copies one chunk at a time.
   - A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth of the other files of `nvs-ssh`. Nobody doubted it.
