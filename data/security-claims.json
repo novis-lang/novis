@@ -15074,6 +15074,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/markdown/autolink.rs",
+      "path": "the address of a link that is found in plain text asks the memory limit before it is copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_long_address_in_plain_text_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/markdown/callbacks.rs",
       "path": "each answer of a Markdown callback, and the output they are written into, is counted against the memory limit before it is copied",
       "state": "guarded",

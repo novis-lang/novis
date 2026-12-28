@@ -1313,6 +1313,26 @@ fn a_long_text_the_parser_copies_stops_at_the_memory_limit() {
     );
 }
 
+/// The address of a link that is found in plain text is copied, and it asks the memory limit first.
+// covers: Core\Markdown::toHtml
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn a_long_address_in_plain_text_stops_at_the_memory_limit() {
+    let long = "a".repeat(1 << 20);
+    let documents = [
+        ("a URL", format!("https://example.com/{long}")),
+        ("a www address", format!("www.example.com/{long}")),
+        ("an email address", format!("{long}@example.com")),
+    ];
+    let past = past_the_limit_by_name(&documents, |markdown| {
+        drop(rendered(markdown, "member"));
+    });
+    assert!(
+        past.iter().all(|(_, past)| *past < 256 << 10),
+        "bytes past the limit: {past:?}"
+    );
+}
+
 /// The text of a group that is still open is kept, and so is the URL of each definition.
 // covers: Core\Markdown::live
 #[test]

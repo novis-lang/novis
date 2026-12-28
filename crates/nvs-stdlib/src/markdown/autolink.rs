@@ -227,8 +227,18 @@ fn link(text: &str, start: usize, scheme: usize) -> Option<Span> {
     };
     (end > start + least).then(|| Span {
         range: start..end,
-        url: format!("{before}{}", &text[start..end]),
+        url: address(before, &text[start..end]),
     })
+}
+
+/// `before` and `written` as one text, once the request can afford it. Like
+/// [`spans`]' list, it runs under [`crate::html::caught`].
+fn address(before: &str, written: &str) -> String {
+    let mut url = String::new();
+    crate::html::roomy(&mut url, before.len() + written.len());
+    url.push_str(before);
+    url.push_str(written);
+    url
 }
 
 /// The email autolink whose `@` is at `at`, its local part starting no
@@ -255,7 +265,7 @@ fn email(text: &str, done: usize, at: usize) -> Option<Span> {
     let end = at + 1 + host.len();
     Some(Span {
         range: start..end,
-        url: format!("mailto:{}", &text[start..end]),
+        url: address("mailto:", &text[start..end]),
     })
 }
 

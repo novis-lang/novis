@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Markdown::toHtml"
+      ],
+      "text": "The `memory` limit now counts the copy of a web or email address that `Core\\Markdown` finds in plain text. Before, a very long address could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Uri::decodeComponent",
         "Core\\Uri::decodeFormValue",
         "Core\\Uri::resolved",
