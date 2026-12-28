@@ -2460,15 +2460,17 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **A client could keep a server core busy, and it is fixed.** `block_on` gives the core up after four polls in a row that ended with its own wake. `accept_or_woken` had the same cause, found while the fix was written: a backlog that never runs dry kept the core. It gives the core up after 16 accepts with no park. The scrape listener answers one request per connection.
-  - The four new tests were red on the old code and are green: `a_drive_that_always_wakes_itself_gives_the_core_to_a_waiting_task`, `a_backlog_that_never_runs_dry_gives_the_core_to_a_waiting_task`, `a_client_that_pipelines_preflights_gives_the_core_to_a_waiting_task` and `a_scrape_connection_answers_one_request_and_closes`. `a_drive_that_wakes_itself_on_its_own_core_writes_no_wake` is green too.
-  - Not run: the other tests of `nvs-host`, `nvs-server` and `nvs-cli`. None is known to be red. A test that counts wake pokes, or that sends two scrapes on one connection, may be.
-  - `bun nv site --check changes` names the new entry of `directive:metrics` too, because its behaviour "has not moved". The goal's end settles it with the others.
-  - The search of the tree for more places with this cause did not run. It is the first item of `### Next`.
+- **A client that sends without a pause kept its core, in two more ways, and both are fixed.** The search for the cause is done.
+  - The check after 16 busy reads (`check_streak`, `crates/nvs-host/src/net.rs`) yielded to the run queue alone, so the reactor was never polled. It goes behind the reactor now, through `yield_behind_readiness`.
+  - A connection that reads after its last response runs no published request, so the slice clock asked nobody. The check reads the age of the turn too (`turn_is_old`, `crates/nvs-host/src/slice.rs`). Before, such a client kept the core for up to `LINGER`, two seconds per connection.
+  - `a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task` was changed and `a_stream_read_for_no_request_gives_the_core_back_after_a_slice` is new. Both were red on the old code and are green. The other tests of `nvs-host` whose names have `a_stream_`, `a_turn_`, `a_read_that_parks` or `a_backlog_that` are green too.
+  - One `Explore` listed each loop over a poll, an accept and a `try_recv`. By its report, each other one parks, has a count or runs on a thread of its own. The debug viewer runs on its own threads. Nobody doubted it, and it did not read the bodies of `arm_only` and `wait_for_client`.
+  - Not run: the other tests of `nvs-host`, `nvs-server`, `nvs-stdlib` and `nvs-cli`. None is known to be red. A test that counts wake pokes, resumes or thread-local reads may be, and so may one that sends two scrapes on one connection.
+- The commit before (5bac6a9296) fixed the same cause in `block_on` (four own wakes in a row) and `accept_or_woken` (16 accepts). The scrape listener answers one request per connection. `bun nv site --check changes` names its entry of `directive:metrics`, because its behaviour "has not moved".
 - **The depth of a JWT header is settled** (6426cd78fb). `the_deepest_header_is_read_on_a_small_stack` (`crates/nvs-stdlib/src/jwt.rs`) covers `Core\Jwt::verify` and `verifyIssued`. It is a guard of the row "a panic, an index or a recursion on input of a request ends that request alone". No bug was found, and no shipped code changed.
   - What ran: this test by name, which also ran the one of `jwe.rs` with the same name, clippy over the whole tree, `rustfmt --check` on the file, and `bun nv security-claims --check`. All are green. Not run: the other tests of `nvs-stdlib`.
-- One reader read the places outside `nvs-stdlib`. The session checked its two suspects in the code, and the rest is its report alone. The second item of `### Next` has both.
-- The reader of `vendor/mail-parser` was stopped at the hand-off with no report, so nothing of it is settled.
+- The zone files are settled as no hole, and the module doc of `iso.rs` is corrected. The largest file there that is no zone is `tzdata.zi` with 111,579 bytes on Ubuntu in WSL, so one lookup reads that much at most. No time was measured.
+- The reader of `vendor/mail-parser` was stopped at the hand-off again with no report, so nothing of it is settled.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
@@ -2487,23 +2489,22 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the search for the cause of the kept core. Then the row of `crates/nvs-stdlib/src`, the last one of stage 7. Judge whether it can be `guarded`, because most of its items are settled.
+**Take first:** the guard of the row of `crates/nvs-stdlib/src`, the last one of stage 7. Start the reader of the mail parser in the same call, because two sessions stopped it at their end.
 
-- [ ] **The search for the cause of the kept core.** Start at `crates/nvs-host/src/scheduler.rs:1310`.
-  - The cause: a loop of a task that goes on while a peer keeps work ready, with no turn for the reactor. `Scheduler::run` returns to the reactor only when the run queue is empty. So a loop that suspends as `Waiting::Yielded` for ever keeps every task that waits for a socket from its wake. By reading, not run.
-  - Look at each `Waiting::Yielded` in a loop outside tests. One is the check after 16 busy reads (`check_streak`, `crates/nvs-host/src/net.rs`). Another is a request that computes and yields at its safepoint, which may keep the reactor waiting until `cpu_time`. Judge first whether the slice clock or `Reactor::turn` covers these.
-  - `yield_behind_readiness` (`crates/nvs-host/src/block_on.rs`) is the turn that lets the reactor run.
-  - Look also at loops over `poll_read`, `poll_accept` and a channel's `try_recv` in `nvs-server`, `nvs-host`, `nvs-stdlib` and `nvs-cli`. One `Explore` can list them.
-  - Left so: a client that connects to the scrape listener and sends nothing keeps the other collectors out until `header_timeout` or `keepalive_timeout`.
-  - Not checked: whether the debug viewer (`crates/nvs-cli/src/debug/listen.rs:541`) runs on a thread of its own.
-- [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-runtime/src/iso.rs:365`.
-  - Read by the session: on Linux and macOS `jiff` 1.1.0 reads the system's zone files, and not a bundled database as the module doc of `iso.rs` says. Correct that sentence. Known names are cached once each. An unknown name is not cached, and it lists the folder again at most once per TTL, which the reader gives as 5 minutes.
-  - Read by the session: a name of a file there that is no zone, such as `tzdata.zi`, is opened and read at each lookup, under the lock of all zones and on the core. The size of the file bounds each read. No test or measurement was made, so judge whether it is a hole.
-  - Its report alone: a mount that does not compile is not compiled again while its files are the same. Each request reads and hashes the entry file and checks the files of the failed compile. It did not read `describes_the_disk` and `looks` (`crates/nvs-cli/src/script.rs`), so a failure that compiles again each time is not ruled out.
-  - Its report alone: `reactor.rs`, `timer.rs` and `watchdog.rs` have no panic that a client reaches, and each table is emptied. `withdraw`, `ask_to_yield` and `sweep_and_wait` of `watchdog.rs` walk every running request of a core, which `max_in_flight` bounds.
-- [ ] **What nobody has read for the row of `crates/nvs-stdlib/src`.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader, and read each suspect before a test.
-  - The work of `vendor/mail-parser`: `src/parser`, `src/fields`, `src/view` and `src/decoders/html`, with `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`. Ask whether a scan of the rest runs once per part, header, line or token with no charge to `failed_scans`.
-  - For the row itself: about 160 rows of the claim name one file of `nvs-stdlib` each, and all are `guarded`. `crates/nvs-stdlib/tests/allocation_policy.rs` and `deadline_poll.rs` are candidates for guards of the whole folder. Only their heads were read.
+- [ ] **The guard of the row of `crates/nvs-stdlib/src`.** Start at `crates/nvs-stdlib/tests/capability.rs:685`.
+  - The row says that a loop or an allocation that grows with its input is counted. No test of the whole folder exists. `allocation_policy.rs` and `deadline_poll.rs` cover single shapes, and `sources()` of the first reads the top files alone.
+  - The plan: a test in `allocation_policy.rs` like `every_reach_past_std_is_in_a_file_this_list_names`. Each shipped file that grows a list, a table or a text and never asks the memory limit is on a list, with the bound that makes it safe. So a new file fails until somebody reads it.
+  - `test_module_files` and `shipped_lines` of `capability.rs` leave out the tests. The two test binaries are separate crates, so copy them or move them to one place.
+  - A text search of this session found 46 such files. An ask was one of: `affords*`, `affordable*`, `afford_*`, `room_in`, `room_for*`, `table_growth`, `has_room`, `text_copy_of`, `copy_of`, `StrWriter` and `bounded_loop`.
+  - Those with the most growth sites: `command.rs` (93), `mail/smtp.rs` (71), `instance.rs` (27), `tls_fix.rs` (26), `mail/shared.rs` (21), `db/row.rs` (20), `mail/oauth.rs` (19), `mail/account.rs` (18) and `registry.rs` (18).
+  - The other 37: `bus`, `cap`, `channel`, `config`, `env`, `ext_record`, `fatal`, `identity_store`, `issue`, `keyring`, `lib`, `metrics`, `ordering`, `os`, `program`, `ratelimit`, `scratch`, `signal`, `site`, `uuid`, `db/check`, `db/column`, `db/plan`, `db/span`, `db/stream`, `file_transfer/ftp/list`, `http/pool`, `http/span`, `http/stream`, `json/pieces`, `ldap/value`, `mail/send_error`, `markdown/autolink`, `path/joined`, `queue/bell`, `test/*` and `xml/selector`.
+  - Most of their bounds are in the settled items below. Read the code of each before its line is written. `identity_store.rs` and `json/pieces.rs` may ask through a helper that the search does not know.
+- [ ] **The work of `vendor/mail-parser`.** Start at `vendor/mail-parser/src/parser/builder.rs:720`. Send one reader, and read each suspect before a test.
+  - `src/parser`, `src/fields`, `src/view` and `src/decoders/html`, with `crates/nvs-stdlib/src/mail/receive.rs` and `mail/receive/classify.rs`. Ask whether a scan of the rest runs once per part, header, line or token with no charge to `failed_scans`.
+- [ ] **What the reader outside `nvs-stdlib` reported.** Start at `crates/nvs-cli/src/script.rs:1`. Its report alone:
+  - A mount that does not compile is not compiled again while its files are the same. Each request reads and hashes the entry file and checks the files of the failed compile. It did not read `describes_the_disk` and `looks`, so a failure that compiles again each time is not ruled out.
+  - `reactor.rs`, `timer.rs` and `watchdog.rs` have no panic that a client reaches, and each table is emptied. `withdraw`, `ask_to_yield` and `sweep_and_wait` of `watchdog.rs` walk every running request of a core, which `max_in_flight` bounds.
+- [x] **The search for the cause of the kept core.** Done, as `### State` says. Left so: a client that connects to the scrape listener and sends nothing keeps the other collectors out until `header_timeout` or `keepalive_timeout`.
 - [x] **The deepest JSON of `Core\Jwt::verify` on a small stack.** Done, as `### State` says.
   - In `queue.rs`, `last_error`, `narrowing` and `last_attempt_error` read columns that Novis writes. A nested one needs somebody who writes to the program's database. By reading, not run.
 
