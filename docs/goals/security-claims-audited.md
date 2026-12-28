@@ -443,7 +443,7 @@ It costs a cold build of each leg, and a security update of a base image needs a
 ### 10. the goal is verified once, and every failure is fixed
 
 - [ ] Read § *The record for the full gate* in this file. It names the tests that may be red and why.
-- [ ] The newcomer review of every changed text, so `bun nv site --check review` is green.
+- [x] The newcomer review of every changed text, so `bun nv site --check review` is green.
 - [ ] Run the check the pack names for this stage. At a full gate it is `looper verify`, and at a close a build and this goal's tests, by name.
 - [ ] Only if it is red: fix every failure it names in one pass, never deleting or loosening a test. Then run it once more, and it is green.
 
@@ -2640,29 +2640,25 @@ Stages 1 to 9 are done, and stage 10, the gate stage, is in its first half. No d
 
 **The website's texts:**
 
-- **The newcomer review of the 122 texts is done (f97029288d).** Nine readers read them, and eight writing subagents fixed the real findings from the code. 119 texts are stamped. Clippy over the whole tree, `cargo fmt`, both renders and `bun nv site --check changes` are green. No test ran.
-  - The session checked these claims in the code itself: the retries, `idle` and the connect time of the HTTP client, a stopped queue worker, a cancelled job, and the write right of one account on Windows. The rest rests on the writers' reports.
-  - All 75 abouts over 200 words are cut, so the goal proofs name none for its length. The cuts and the shared card texts changed 97 more texts, which have no review yet.
-  - `bun nv proofs --gate --goal security-claims-audited` names the missing reviews and 75 stale perf proofs, and nothing else.
-  - These may be red: `crates/nvs-cli/tests/agent.rs`, which compares sentences of the `[capabilities]` card, and any test that quotes a card. The writers searched for the main sentences and found none.
+- **Every review and stamp is done.** `bun nv site --check stale`, `review`, `changes` and `questions` are green. So are clippy over the whole tree and `cargo fmt`. No test ran.
+  - Five readers read the last 101 texts, and corrections went into 24 files. The session checked these claims in the code: the header names that a record redacts, the keys that `Core\Router::url` refuses, `W1007`, and what `nvs debug list` prints for an address with no test. The other corrections remove a contradiction between two sentences of the same text, or an unclear word.
+  - Six readers compared the questions of 234 pages with the page. Seven questions had no answer on their page any more and are replaced. About ten more were found in an example or a card by a text search, and were kept. Six were kept with no answer found: two on `E0810`, one on `E0658`, and the ones on a JSON endpoint, the keys of `[debug]` and a conditional CSS class.
+  - 554 stale texts and pages are stamped on the reading of the last session, and nobody doubted those readers.
+  - These may be red: `crates/nvs-cli/tests/agent.rs`, and any test that quotes a card. The cards of `Core\FileTransfer\Connection::metadata` and `Core\Test\Response::jsonAs` changed, and so did three chapters of `docs/reference/tools/`.
+  - `bun nv prose` over the chapters of `docs/reference/` names many old sentences over 25 words. They were there before, and this session left them. Whether the gate reads those files was not checked.
 - **A second `Core\Test::answerHttp` or `answerSocket` with the same full URL replaces the first one now** (`selected`, `crates/nvs-runtime/src/ctx/answers.rs`). Before, the first reply stayed, against the comment of the function. The new test `a_later_row_for_one_exact_url_replaces_the_earlier_one` is green by name. It was not shown red, and no other test ran. A test that answers one URL twice and expects the first reply may be red. The changelog has an entry for it. `bun nv site --check changes` is green after the last edit of an entry. Give `bun nv prose` no `.json` file: a run with `changes.json` and `core.json` did not end within minutes and was stopped.
-- **All 294 stale features and all 38 pages were reread by nine readers**, each against what its tests and examples changed since its stamp. `bun nv site --check stale` has 589 lines now, and nothing of it is stamped. A feature with no finding has a text that its reader found right. Nobody doubted the readers.
+- **All 294 stale features and all 38 pages were reread by nine readers** of the session before, and their stamps rest on that.
   - The markers of `Core\IO::readText`, `Core\Storage::put`, `Core\Db\Schema::applySafe`, `applyIncludingRisky`, `Core\Ldap\Connection::searchChanges`, `Core\Session::setLongLived`, `setShortLived` and `Core\Random\Seeded::*` are on tests of the shared function below them, and not of a call of the member. That was judged by reading.
 - All tests of `crates/nvs-cli/tests/agent.rs` were green before the last cards changed, and did not run again. Not run: the other tests that compare the text of a card, and any changed example or attack. Only comments changed in those, and some gained a line, so an `.out` file with a line number may be red. Not compiled after its change: `extensions/spreadsheet/tests/format.rs`. The TypeScript tests of the editor extension did not run. `extensions/pdf/nvs/Document.nvs` has new doc comments, so a built copy of the PDF extension may be stale.
 
 ### Next
 
-Stage 10, the gate stage. The order matters: the reviews come before the page stamps, and both before the gate.
+Stage 10, the gate stage. Change no text before the perf run, because a render of a chapter makes its perf proofs stale again.
 
-- [ ] **Review the 100 texts that the cuts changed, and stamp them.** Start at `tools/nv/cmd/site.ts:2643`. `bun nv site --review` lists them.
-  - Write each batch's brief to a file under `.agent-tmp/`, all at once in one call, and give each `reader` its file. A brief is larger than a shell's output. Five batches of 20 keys, with `MSYS2_ARG_CONV_EXCL='*'`.
-  - Three texts are written from scratch and need the most care: `help:tools:config/trust`, `help:tools:editor/the-vs-code-extension` and `docs/examples/config/log-handler/about.md`.
-  - Ask each reader for wrong, contradictory or unreadable sentences alone. Keep each `about.md` at 200 words or fewer. A new round of cuts makes a new round of reviews, so change only what is really wrong.
-  - Then build, `bun nv render`, build, `bun nv render --website`, and `--review --stamp <key>...`.
-- [ ] **Measure the 75 stale perf proofs.** Start at `docs/agent/commands.md:642`. `bun nv proofs --gate --goal security-claims-audited --limit 0` names them. 72 are of the chapters `docs/reference/lang/`, which a
-  render wrote again, and three are of `packages/rest/src/`. Do it after the last render, with `bun nv proofs --record-perf` over those features, and with nothing else running, because it measures time.
-- [ ] **The page stamps.** Start at `tools/nv/cmd/site.ts:521`. Every stale text and page was read, so after the two items above `bun nv site --stamp <key>...` takes them all, with no new reading. Then the questions: `bun nv site --check questions`. `stale`, `changes`, `review`, `questions` and `prose` must be green after it. Give `bun nv prose` the paths, and no `.json` file.
-- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit of this session or later, so it needs a push. The newest run is still 52278288750 on `fe0556b4b9`. Compare its red jobs with `### State`. If none exists, go on, and the gate names the item as open.
+- [ ] **Measure the stale perf proofs.** Start at `docs/agent/commands.md:642`. `bun nv proofs --gate --goal security-claims-audited --limit 0` named 100 of them, 97 of the chapters `docs/reference/lang/` and three of `packages/rest/src/`.
+  They should be all that the gate names now. It did not run again after the stamps.
+  - Run `bun nv proofs --record-perf --goal security-claims-audited` in the background, with nothing else running, because it measures time. It builds the release binary first, which is of December 27.
+- [ ] **Read the next nightly.** Start at `.github/workflows/ci.yml:1767`. It must be a run on a commit after `e7dc92dcea`, so it needs a push. `main` was 73 commits ahead of `origin/main` before this session. The newest run is still 52278288750 on `fe0556b4b9`. Compare its red jobs with `### State`. If none exists, go on, and the gate names the item as open.
 - [ ] **The check the pack names, once.** Start at `docs/goals/security-claims-audited.md:443`. At a full gate it is `looper verify`. The record for the full gate is read up to the first session of stage 8, and names nothing that must be fixed before the run. Only if verify is red, fix every failure in one pass and run it once more. A build of all test binaries needs `-j 8` with about 9 GB free. `E:` had 44 GB free at the end of the last session. Other projects build on that drive too, so run `bun nv disk` first.
 
 ### Backlog
