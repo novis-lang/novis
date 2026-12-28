@@ -15008,6 +15008,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/parts.rs",
+      "path": "the path and the name of an attachment or a request part from a file are judged with no copy of the text",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_long_path_or_name_of_a_file_part_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/mail/receive.rs",
       "path": "a long delimiter line of a mail is read once and not once per part",
       "state": "guarded",

@@ -485,8 +485,8 @@ nvs_runtime::nvs_helper! {
         {
             attributes.push("isDeleted");
         }
-        let sorted = args[7].as_text().map(str::to_owned);
-        if let Some(name) = &sorted
+        let sorted = args[7].as_text();
+        if let Some(name) = sorted
             && !nvs_ldap::is_attribute_description(name)
         {
             return Err(not_an_attribute(SEARCH, name));
@@ -503,7 +503,7 @@ nvs_runtime::nvs_helper! {
             page_size: count_option(&args[5], "pageSize", 1)?,
             size_limit: count_option(&args[6], "sizeLimit", 0)?,
             time_limit: 0,
-            sort: sorted.as_deref().map(|attribute| nvs_ldap::Sort {
+            sort: sorted.map(|attribute| nvs_ldap::Sort {
                 attribute,
                 descending,
             }),

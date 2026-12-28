@@ -5,6 +5,17 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Http\\Part::file",
+        "Core\\Mail\\Attachment::fromFile",
+        "Core\\Mail\\Attachment::inlineFile"
+      ],
+      "text": "A very long path or file name for an attachment or a request part now stays within the `memory` limit. Before, one call could use almost the size of that text past the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Imap::open",
         "Core\\Imap\\Folder::flag",
         "Core\\Imap\\Folder::move",
@@ -4489,10 +4500,7 @@
       "hash": "4deb15fa78b8cc5a",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Http\\Part::file": {
-      "hash": "f50ff536b84a8d2c",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Http\\Socket::close": {
       "hash": "dedce3e54b85437d",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -4566,18 +4574,12 @@
       "hash": "acda7024c9453fea",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Mail\\Attachment::fromFile": {
-      "hash": "551435e1f89ff432",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Mail\\Attachment::inlineBytes": {
       "hash": "6d0e46b5b9b85e03",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-    "Core\\Mail\\Attachment::inlineFile": {
-      "hash": "be019977a7ca3f2b",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
+
     "Core\\Mail\\Message::header": {
       "hash": "164c4bcc6211165a",
       "why": "A new test passes outside text to the member. Its behaviour is the same."

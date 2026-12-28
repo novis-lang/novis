@@ -1438,18 +1438,18 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_http_part_file(ctx, args: [PART_ARITY]) {
         const MEMBER: &str = r"Core\Http\Part::file";
 
-        let path = text_of(args, "file")?.to_owned();
-        nvs_runtime::capability::metadata(ctx, std::path::Path::new(&path), MEMBER)?;
+        let path = text_of(args, "file")?;
+        nvs_runtime::capability::metadata(ctx, std::path::Path::new(path), MEMBER)?;
 
-        let filename = args[1].as_text().map(str::to_owned).or_else(|| {
-            std::path::Path::new(&path)
+        let filename = args[1].as_text().map(std::borrow::Cow::Borrowed).or_else(|| {
+            std::path::Path::new(path)
                 .file_name()
-                .map(|name| name.to_string_lossy().into_owned())
+                .map(|name| name.to_string_lossy())
         });
         Ok(crate::instance::build(
             &PART,
             [
-                Value::text(&path),
+                Value::text(path),
                 Value::null(),
                 text_slot(filename.as_deref()),
                 text_slot(args[2].as_text()),

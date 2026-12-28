@@ -603,10 +603,10 @@ fn from_file(
 ) -> Result<Value, Fault> {
     let data = crate::io::slurp(ctx, std::path::Path::new(path), member)?;
     let name = match name {
-        Some(name) => name.to_owned(),
+        Some(name) => std::borrow::Cow::Borrowed(name),
         None => std::path::Path::new(path)
             .file_name()
-            .map(|name| name.to_string_lossy().into_owned())
+            .map(|name| name.to_string_lossy())
             .unwrap_or_default(),
     };
     let name = name_of(&name, member)?;
@@ -628,9 +628,8 @@ nvs_runtime::nvs_helper! {
     /// `Core\Mail\Attachment::fromFile(path $path, {name?, type?}): Core\Mail\Attachment`.
     fn nvs_core_mail_attachment_from_file(ctx, args: [3]) {
         let member = format!("{ATTACHMENT_NAME}::fromFile");
-        let path = text_of(&args[0], "path", &member)?.to_owned();
-        let name = args[1].as_text().map(str::to_owned);
-        from_file(ctx, &path, name.as_deref(), args[2], false, &member)
+        let path = text_of(&args[0], "path", &member)?;
+        from_file(ctx, path, args[1].as_text(), args[2], false, &member)
     }
 }
 
@@ -646,8 +645,8 @@ nvs_runtime::nvs_helper! {
     /// `Core\Mail\Attachment::inlineFile(path $path, {type?}): Core\Mail\Attachment`.
     fn nvs_core_mail_attachment_inline_file(ctx, args: [2]) {
         let member = format!("{ATTACHMENT_NAME}::inlineFile");
-        let path = text_of(&args[0], "path", &member)?.to_owned();
-        from_file(ctx, &path, None, args[1], true, &member)
+        let path = text_of(&args[0], "path", &member)?;
+        from_file(ctx, path, None, args[1], true, &member)
     }
 }
 
@@ -1355,5 +1354,49 @@ mod tests {
         );
         assert!(type_of("text/csv; charset=utf-8", "m").is_err());
         assert!(type_of("csv", "m").is_err());
+    }
+
+    /// A path and a name of 8 MiB are judged where they are, and not in a copy.
+    // covers: Core\Mail\Attachment::fromFile, Core\Mail\Attachment::inlineFile, Core\Http\Part::file
+    #[cfg_attr(miri, ignore = "reads a file, which Miri does not emulate")]
+    #[test]
+    fn a_long_path_or_name_of_a_file_part_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_each_limit;
+        use nvs_runtime::{Helper, OwnedValue, call};
+
+        /// What a call allocates beside the text, such as its error.
+        const SLACK: usize = 64 << 10;
+
+        let root = nvs_repo::scratch("file-part-long-text");
+        let file = root.join("a.txt");
+        std::fs::write(&file, "hi").expect("a file the test owns");
+        let config = crate::tests::granting(&format!(
+            "[capabilities.fs]\nread = ['{}']\n",
+            root.display()
+        ));
+        let file = OwnedValue::text(&file.display().to_string());
+        let long = OwnedValue::text(&"n".repeat(8 << 20));
+        let (file, long, null) = (file.get(), long.get(), Value::null());
+        let part = crate::http::nvs_core_http_part_file::HELPER;
+        let attached = nvs_core_mail_attachment_from_file::HELPER;
+        let inlined = nvs_core_mail_attachment_inline_file::HELPER;
+
+        let calls: [(&str, Helper, &[Value]); 5] = [
+            ("the path of a part", part, &[long, null, null]),
+            ("the name of a part", part, &[file, long, null]),
+            ("the path of an attachment", attached, &[long, null, null]),
+            ("the name of an attachment", attached, &[file, long, null]),
+            ("the path of an inline file", inlined, &[long, null]),
+        ];
+        let past = calls.map(|(what, helper, args)| {
+            let most = most_past_each_limit(Some(&config), |ctx| {
+                if let Ok(answer) = call(helper, ctx, args) {
+                    #[expect(unsafe_code, reason = "the call gave this test the one reference")]
+                    drop(unsafe { OwnedValue::from_raw(answer) });
+                }
+            });
+            (what, most)
+        });
+        assert!(past.iter().all(|(_, most)| *most <= SLACK), "{past:?}");
     }
 }
