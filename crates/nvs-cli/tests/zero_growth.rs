@@ -47,6 +47,9 @@ const BOUND: Duration = Duration::from_secs(60);
 /// The time between two readings of the heap.
 const POLL: Duration = Duration::from_millis(100);
 
+/// The bytes of a comment that makes a pass of the compile check longer than one reading.
+const LONG_PASS: usize = 8 << 20;
+
 /// How many readings at rest [`Served::at_rest`] takes before two in a row must have been equal.
 const REREADS: usize = 20;
 
@@ -754,10 +757,13 @@ fn an_idle_line_that_moves_nothing_counts_no_core_with_a_request_as_resting() {
 /// A `heap 1` reading says whether a pass of the compile check ran beside it, and one with no
 /// pass is the heap at rest. A reading in a pass was up to 2322 bytes above the rest, which is
 /// more than [`nvs_test::growth::OFFSET`]. Each `idle 1 0` line wakes the check, and the readings
-/// go on until one falls in a pass.
+/// go on until one falls in a pass. A pass compares the content of each file, so the program ends
+/// with a comment of [`LONG_PASS`] bytes. Over a small program a pass on a loaded host ended before
+/// the first reading arrived, each time.
 #[test]
 fn a_heap_reading_says_whether_a_pass_of_the_compile_check_ran() {
-    let served = Served::start("passes", "", &[]);
+    let program = format!("{}// {}\n", app("v0"), "x".repeat(LONG_PASS));
+    let served = Served::start("passes", "", &[("app.nvs", &program)]);
     served.past_the_long_idle();
     let rest = served.at_rest();
     let start = Instant::now();
