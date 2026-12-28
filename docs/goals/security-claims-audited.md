@@ -2614,12 +2614,16 @@ Stages 1 to 8 are done. In stage 9, one item about the images placed in a PDF re
 The register has no `unexamined` row, and `bun nv security-claims --check --complete` and `bun nv vendored --check` are green.
 No new test is expected to be red.
 
+- **Done, a WebP frame larger than its canvas, in the image component.** A WebP states a canvas, and each lossy frame states its own size. `image-webp` 0.2.5 decodes the frame before it compares the two,
+  so the canvas alone met `[image] max_pixels`. `webp_lossy_frame` (`extensions/image/src/info.rs`) reads each frame's header now, and `decode_frames` holds it to the cap.
+  - The new test `a_webp_frame_larger_than_its_canvas_is_held_to_the_cap` was red first. Before the fix the decoder's own error came back. The memory it took was read in the code and not measured.
+  - Ran and green: the 65 unit tests of `extensions/image`, and its clippy. Not run: `crates/nvs-ext/tests/image_decode.rs`, the image conformance cases, and a build of the tree with the changed component.
+  - Only the request itself is affected, so its entry has no vector. No separate search for the same cause was made. The PDF render has it, and `### Next` names it.
 - **Done, the image filters of the PDF reader.** The component is built without them now (the `images` feature of `hayro-syntax`), because no member returns a pixel. A chain of filters gets the ratio once.
   - Two bytes of fax data gave 8 million bytes before. Both new tests were red first. Only the request that reads the file was affected, so `SECURITY.md` calls it a normal bug, and its entry has no vector.
   - Ran and green: all of `extensions/pdf/tests/read.rs`, the new case `pdf-reader-decodes-no-image-attachment.nvst`, and clippy of the component and of the tree.
   - Not run: the other tests of `extensions/pdf`, `crates/nvs-ext/tests/pdf_read.rs`, the older PDF cases, and the fuzz target `pdf_read`, whose `fuzz/Cargo.lock` changed.
   - The search for the same cause, by one `Explore`, found the item in `### Next`. What it did not read is in `### Backlog`.
-- **Done, the six statics.** Each has its row, and `bun nv shared-state --check` is green.
 - CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
@@ -2644,10 +2648,17 @@ The rest of stage 9. A hole needs its search for the same cause, its test, its f
       Both resolvers of `svg` (`image.rs:467`) see each such image, and a nested SVG goes through the outer `resolve_data`. Build the `krilla` `Image` there for its size, and put the error into `refused`.
     - A GIF whose first frame is larger than its screen. `Image::size()` reads the screen alone. `gif` ends a frame at 50 MB of RGBA, about 12.5 million pixels, so this passes only a lower cap.
       `gif::Decoder::next_frame_info` gives the frame's size with no pixels. `gif` is in the lockfile already.
+    - A WebP whose lossy frame is larger than its canvas. `Image::size()` is the canvas alone. Do what `webp_lossy_frame` (`extensions/image/src/info.rs`) does. The two components share no crate, so it is a copy.
+    - Not a decoder: `krilla-svg` draws a filter on a canvas of at most 5,000 by 5,000 pixels, which is below the default cap and may pass a lower one. Read in `src/filter.rs`.
+    - An SVGZ inside an SVG. `usvg` expands it with no bound (`decompress_svgz`), and only the memory limit ends it. `is_svg` accepts no SVGZ as a picture of its own, so refuse bytes that start with `1f 8b` in the resolver.
+      No page names SVGZ, by a text search.
     - A PNG glyph of an `@font-face` font (`src/text/glyph/bitmap.rs` of `krilla`). Check it where `extensions/pdf/src/write.rs:535` makes the `Font`, for the faces that are not the defaults:
       `skrifa` 0.42 (`bitmap_strikes().glyph_for_size(Size::unscaled(), id)`), and only where the font has strikes, so an ordinary font pays nothing. An SVG's text uses the default fonts alone.
   - The design: `max-pixels: option<u64>` in the `render-options` of `wit/pdf.wit`, beside `bound` and not in it, because `merge` and `read` share that record and place no image. `None` is the shipped `24 << 20`.
     `Assets` (`extensions/pdf/src/assets.rs:28`) carries the cap, because `decode` and both passes have it already. The error is `Parse`, as for the other bounds of the component, and names `[image] max_pixels`.
+    Keep `Assets::new(list)` with the shipped cap and add a method that sets another, because ten test files call it. `Options` derives `Default`, so its field is an `Option<u64>` too.
+    In the SVG resolver, an image whose `Image::from_*` fails returns `None`. `krilla-svg` skips it anyway, and `resvg` might still decode it. `Data` takes the resolver's `Arc<Vec<u8>>` with no copy.
+    In `write.rs`, check each distinct glyph of such a font once, just before `draw_glyphs`.
   - [ ] The field goes through `wit/pdf.wit`, `extensions/pdf/manifest.json` (`render`, `renderFirst` and their help), `extensions/pdf/nvs/Document.nvs:99`, `crates/nvs-ext/src/typed/pdf.rs` (`RenderOptions`) and `extensions/pdf/src/lib.rs` (`Options`, `lay_out`, `draw`, `document`).
   - [ ] The host sets it: `cap_pixels` (`crates/nvs-ext/src/builtin.rs:155`) returns early for a class that is not the image component. Give it the PDF class, with one helper that finds the options for it and for `render_bound`. Its test goes beside
     `the_host_clamps_the_bound_a_render_decodes_a_placed_pdf_under` (`crates/nvs-ext/tests/pdf.rs:774`).
