@@ -2247,9 +2247,9 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **One confirmed hole is open: `Core\Ast::parse` passes the memory limit.** It is the first item of `### Next`, with its numbers and its plan. Its register row is `unexamined`. No code of it is in the tree.
-- **The last session fixed a hole in `Core\Crypto\KeyPair::read`** (3e6b2b06b9). To name the format of a refused file, it listed each element of the outer DER sequence. So 1 MB of data went 15.7 MB past the limit, and a PEM body of 2 MB went 0.5 MB past it.
-  - The new test was red before. It and the other tests of `crypto.rs` are green (42), and so are clippy and `security-claims --check`. No line of `bun nv site --check changes` names `KeyPair`.
+- **The last session fixed the hole of `Core\Ast::parse`.** A probe of 52 source shapes went up to 117 MB past the limit before, for constants of one declaration that each copy a long type. Each shape is 0 bytes past it now.
+  - Its new test has six of the shapes. Not run since: the other tests of `ast.rs`, `nvs-syntax` and `source.rs`, and the fuzz target of the member. None is known to be red. `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` runs with a small limit under Miri, and it did not run there.
+- **An earlier session fixed a hole in `Core\Crypto\KeyPair::read`** (3e6b2b06b9), 15.7 MB past the limit. The tests of `crypto.rs` are green.
 - **An earlier session fixed two holes in the scan of a recorded request body** (11a6e6e6d2, `crates/nvs-runtime/src/spool/credentials.rs`). A boundary past 70 characters is not scanned for, and the replaced body is one copy of the exact size.
   - Not run since: the other tests of `spool.rs`, and the tests of `serve.rs` that record a body. None is known to be red.
 - **An earlier session fixed five holes in the writers of the debug spool.** With `[debug] store` on, a long name passed the memory limit in `Core\FileTransfer::open` (15.7 MB), `Core\Ldap::connect` (13.6 MB), `Core\Mail::send` (12.6 MB) and the queue of `Core\Queue::push` (19.9 MB), and a long URL in `Core\Http\Client::get` (1 MB). The events have the first 1,024 bytes now.
@@ -2267,7 +2267,7 @@ A build of all test binaries ended twice with "memory allocation failed" in `rus
 `bun nv site --check changes` is red with about 180 problems. No line names an entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 116 `unexamined` rows, and four of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
+The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2277,16 +2277,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the first open item, the open hole. Then the search for the cause of `Core\BigInt`.
+**Take first:** the first open item, which is small. Then the search for the cause of `Core\BigInt`.
 
-- [ ] **`Core\Ast::parse` passes the memory limit.** Start at `crates/nvs-syntax/src/walk.rs:505` (`located_within`), then `shaped` in `crates/nvs-stdlib/src/ast.rs:631`.
-  - Measured with `most_past_the_limit` on `nvs_core_ast_parse::HELPER`, bytes past the limit: `"1;"` 131,072 times 26.5 MB, one array literal with 131,073 elements 23.9 MB, 1 MiB of line feeds 4.2 MB, 262,144 empty comments 1,775 bytes.
-  - By reading, the parser polls, and what follows it does not ask. The line table takes 4 bytes per line (`SourceFile::new`, `crates/nvs-diagnostics/src/source.rs:133`). The open list of the walk doubles, and `close` copies it. `positions()` makes a list of starts and those of `line_cols_in`, about 40 bytes per node together.
-  - The plan: `keep_going` takes the bytes that come next, with 0 for a poll alone, and `shaped` gives them to `nvs_runtime::affordable`. Ask for the copy of the source and its line table before `map.add`.
-  - Then walk once with a third `Sink` that only counts: the nodes, and the longest open list. Ask for both, reserve the open list once, and ask again before `positions()`. That costs one more walk without an allocation.
-  - The test has the four shapes above and a bound of 1 MiB past the limit. Measure again after the plan, because the parser's own lists of statements and items may double between two polls. That was not checked.
-  - `Node::nodes` was read and is safe: `flatten` has one entry per level, and the array asks.
-  - Then its entry with a vector, its register row, and the *Memory* part of `rule:core-classes/ast-is-inert`.
+- [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
+- [ ] **`Core\Ast::parse` refuses large sources that would fit.** Start at `crates/nvs-stdlib/src/ast.rs:637` (`shaped`), then `located_within` in `crates/nvs-syntax/src/walk.rs`.
+  - Measured on the debug build: most shapes need 1.1 to 3 times the old limit, and some small ones more. With the limit of 128 MB, 131,072 times `1;` fitted before (112 MB) and is refused now.
+  - Each question asks for twice what the parse has taken, also in the walk, which has asked for its exact size already. So the callback should tell the two apart, and the walk should ask for its size alone.
+  - One of the 13 parts of the probe took 96 seconds and the others under 9. Which of its shapes is slow was not looked at: `match`, `match conds`, `consts` and their neighbours are candidates, by no evidence. Look for work that grows faster than the source.
+  - No `Explore` searched for the cause in other callers of the parser. By a text search, `located_within` has this one caller.
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
