@@ -514,25 +514,25 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The server cannot be reached or does not accept the sign-in, or the \
-                   `directory` of the block does not exist. It is also thrown when the server \
-                   does not answer within the `timeout` of the block. \
+                   `directory` of the block does not exist. Or the server does not answer within \
+                   the `timeout` of the block. \
                    `[file_transfer.<endpoint>.pool] max` limits the open connections for each \
-                   CPU core. It is also thrown when all of them stay busy for as long as \
-                   `[file_transfer.<endpoint>.pool] acquire` allows. On a server, it is also \
-                   thrown when the request already has too many files, connections and pipes open.",
+                   CPU core. The error is thrown when all of them stay busy for as long as \
+                   `[file_transfer.<endpoint>.pool] acquire` allows. On a server, the error is also thrown when the request already has too many files, connections and pipes open.",
         },
     ],
 };
 
 const CONNECTION_CARD: ClassDoc = ClassDoc {
-    short: "An open connection that `Core\\FileTransfer::open` returns. Every path is relative \
-            to the block's `root` and uses `/` between folders.",
+    short: "An open connection that `Core\\FileTransfer::open` returns. Every path is relative to the block's `root`, or to its `directory`, and uses \
+                   `/` between folders.",
 };
 
 /// The `path` parameter of every member that takes one.
 const PATH_PARAM: ParamDoc = ParamDoc {
     name: "path",
-    desc: "The path, relative to the block's `root`, such as `in/orders.csv`.",
+    desc: "The path, relative to the block's `root`, such as `in/orders.csv`. In a block \
+                   with a `directory`, the path is relative to that folder.",
     shape: &[],
 };
 

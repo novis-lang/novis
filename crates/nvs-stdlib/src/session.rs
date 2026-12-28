@@ -437,7 +437,9 @@ const SET_ERRORS: &[ErrorDoc] = &[
 const SET_SHORT_LIVED_DOC: MethodDoc = MethodDoc {
     short: "Saves a short-lived value under one key in the session of this request. Use it for \
             a login. The value is deleted when the browser closes, or when the visitor is \
-            inactive for `[session] short_lived`, which is 2 hours by default.",
+            inactive for `[session] short_lived`, which is 2 hours by default. A session \
+                   opened with `openWithIdentifier` has no cookie, so a closed browser does not \
+                   delete its values.",
     params: &[SET_KEY, SET_VALUE],
     ret: "Nothing. When the request ends, the keys it changed are saved to the store. If that \
           save fails, the visitor gets your error page with status `500`. The first \
@@ -669,8 +671,9 @@ const OPEN_WITH_IDENTIFIER_DOC: MethodDoc = MethodDoc {
                made it up.",
         shape: &[],
     }],
-    ret: "Nothing. No cookie is read for this session. The identifier alone is enough to read \
-          its short-lived values. They are not deleted when a browser closes.",
+    ret: "Nothing. This session has no cookie, so the identifier alone is enough to read \
+                   its short-lived values. A closed browser does not delete them. They are deleted \
+                   when nobody uses the session for the time in `[session] short_lived`.",
     errors: &[
         ErrorDoc {
             error: "LogicError",

@@ -286,8 +286,8 @@ The browser sends the header `Origin: https://chat.example.com` with each WebSoc
 compares it with the scheme and the host of the request. The browser connects to the proxy with HTTPS,
 but the proxy connects to Novis with plain HTTP.
 
-Novis reads `X-Forwarded-Proto: https` only from an address in `trusted_proxies`. Without that
-line, Novis sees `http`. The two do not match, and every WebSocket gets the status `403`. The proxy
+Novis reads `X-Forwarded-Proto: https` only from an address in `trusted_proxies`. Without the
+proxy in `trusted_proxies`, Novis sees `http`. The two do not match, and every WebSocket gets the status `403`. The proxy
 must also send the `Host` header unchanged. Both proxy files do this.
 
 ## Limits and security

@@ -485,11 +485,13 @@ const URL_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Router::urlAbsolute`'s reference card — `rule:core-api/reference-card`.
 const URL_ABSOLUTE_DOC: MethodDoc = MethodDoc {
-    short: "Builds the same link as `url`, with the origin of your site in front. The origin \
-            is the `origin` setting of the `[[app]]` block in `nvs.toml`. It never comes from \
-            the `Host` or `X-Forwarded-Host` header of a request. For a route of another \
-            module, the link uses the origin of that module's mount. A mount is the path at \
-            which the server runs a module.",
+    short: "Builds the same link as `url`, with the origin of your site in front. An origin \
+                   is a scheme and a host, such as `https://example.test`. It is the `origin` \
+                   setting of the `[[server.mount]]` block that serves the request. Without that \
+                   setting, it is the `origin` of the `[[app]]` block in `nvs.toml`. It never \
+                   comes from the `Host` or `X-Forwarded-Host` header of a request. A link to a \
+                   module on another host starts with the `origin` of that module's \
+                   `[[server.mount]]` block.",
     params: &[ROUTE_DOC, PARAMS_DOC],
     ret: "The full URL, for example `https://example.test/users/42?page=2`. There is exactly \
           one `/` between the origin and the path.",

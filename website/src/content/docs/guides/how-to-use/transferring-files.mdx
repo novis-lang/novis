@@ -169,10 +169,10 @@ The examples on this page use the `partner` folder beside them. Their output com
 
 ## Connections
 
-The connection closes when the request or the script ends. `close` closes it earlier.
+Your program can use its connection until the request or the script ends. `close` ends it earlier.
 
-A new sign-in takes time. So after a request, Novis keeps the connection open, and a later request
-can use it. Novis keeps it only when no download or upload is still open on it. Before a later
+A new sign-in takes time. So after a request, Novis keeps the network connection to the server open, and
+a later request can use it. Novis keeps it only when no download or upload is still open on it. Before a later
 request uses the connection, Novis checks that the connection still works. `pool = false` in the
 block opens a new connection for each `open`.
 

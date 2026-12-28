@@ -14,7 +14,8 @@ The filters are:
 - `declares: 'render'`: the class itself declares a method with this name. An inherited method does
   not count.
 - `withAttribute: Route::class`: the attribute is written on the class, on one of its methods or on
-  one of its properties. A promoted constructor parameter is a property. An inherited method or
+  one of its properties. A promoted constructor parameter (one that also declares a property,
+  such as `public string $name`) is a property. An inherited method or
   property counts. An attribute on a parent class does not count. A name that is not an attribute
   declaration is `E1008`. An attribute that can never be written on a class, a method or a property
   is `E1029`.

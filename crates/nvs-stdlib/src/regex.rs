@@ -308,7 +308,8 @@ const MATCHES_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string does not compile here.",
+                   no options. A `tainted` string (text from outside the program, \
+                   such as from a request) does not compile here.",
             shape: &[],
         },
     ],
@@ -334,7 +335,8 @@ const MATCH_ALL_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string does not compile here.",
+                   no options. A `tainted` string (text from outside the program, \
+                   such as from a request) does not compile here.",
             shape: &[],
         },
     ],
@@ -361,7 +363,8 @@ const REPLACE_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string does not compile here.",
+                   no options. A `tainted` string (text from outside the program, \
+                   such as from a request) does not compile here.",
             shape: &[],
         },
         ParamDoc {
@@ -447,7 +450,8 @@ const SPLIT_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string does not compile here.",
+                   no options. A `tainted` string (text from outside the program, \
+                   such as from a request) does not compile here.",
             shape: &[],
         },
         ParamDoc {
@@ -773,7 +777,8 @@ const MATCH_DOC: MethodDoc = MethodDoc {
         ParamDoc {
             name: "pattern",
             desc: "A `Core\\Regex\\Pattern` from `Core\\Regex::compile`, or a pattern string with \
-                   no options. A `tainted` string does not compile here.",
+                   no options. A `tainted` string (text from outside the program, \
+                   such as from a request) does not compile here.",
             shape: &[],
         },
         ParamDoc {

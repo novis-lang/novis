@@ -140,8 +140,8 @@ Check the log to see the result. Each reload writes one `configuration reloaded`
   restarts.
 - `invalidated` is the number of program files that the server compiles again.
 
-Four keys need a restart: `[server] listen`, `socket_mode`, `workers` and `watchdog_margin`. The last
-one sets how late a request may be before the server reports that a worker has stopped.
+Four keys need a restart: `[server] listen`, `socket_mode`, `workers` and `watchdog_margin`. `watchdog_margin`
+is how long a request may run past its time limit before the server reports that its worker has stopped.
 
 `nvs config dump --origin` prints every key in force, and the file that set it. A key that no file
 sets shows its default value and the word `default`.

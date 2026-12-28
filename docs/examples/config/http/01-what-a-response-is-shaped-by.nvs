@@ -1,7 +1,7 @@
 <?nvs
 // `[http]` configures every response: security headers, calls from pages of other websites,
 // cookie defaults and how much an error page shows. This file sets nothing, so each value
-// is the built-in default. This default shows a visitor no details of an error:
+// is the built-in default. In production, this default shows no details of an error:
 //
 //     [http.errors]
 //     detail = "generic"

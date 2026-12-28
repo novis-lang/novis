@@ -505,10 +505,10 @@ const ARGUMENTS_DOC: MethodDoc = MethodDoc {
 /// `Core\Cli::write`'s reference card — `rule:core-api/reference-card`.
 const WRITE_DOC: MethodDoc = MethodDoc {
     short: "Writes `$value` to a standard stream. In a `string`, every control byte is replaced by \
-            the visible symbol that `Core\\Cli::escape` gives it. A `Core\\Cli\\Text` is written \
-            unchanged, because its control bytes were already made safe. In a web request, the \
-            text becomes part of the page. Both kinds of value are then escaped as HTML, the \
-            same as with `echo`.",
+            the visible symbol that `Core\\Cli::escape` gives it. On the command line, a `Core\\Cli\\Text` is written unchanged, because its \
+                   control bytes were already made safe. In a web request, the text becomes part \
+                   of the page. Both kinds of value are then escaped as HTML, the same as with \
+                   `echo`.",
     params: &[
         ParamDoc {
             name: "value",

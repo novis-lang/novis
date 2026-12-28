@@ -3,8 +3,8 @@ such as `{id}` in `/users/{id}`. It takes the text at that place of the address,
 parameter with the same name. A segment is the text between two `/`. `{name?}` matches one segment or
 none, and `{name...}` matches all segments that are left.
 
-`Core\Router::url` needs a method reference: the method's name without parentheses, such as
-`Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
+`Core\Router::url` needs a method reference. This is the class and the method without parentheses, such
+as `Shop::show`. An unknown method, a method with no route or a missing capture is a compile error. The
 server matches each request to a route before your program runs. A program can read the match with
 `Core\Request::route()`.
 
@@ -30,7 +30,8 @@ Use an `Instant` in the path instead.
 
 A time value in the path must be written without percent-encoding. `/at/08:30` matches a `TimeOfDay`
 capture, and `/at/08%3A30` does not. A capture that does not convert is a `404`, and a query value
-that does not convert is a `400`.
+that does not convert is a `400`. A capture of a class that implements `Parses` is different. If its
+`parse` method throws an error, the request is a `400`.
 
 In a query string, a `+` means a space. So `?from=2026-01-05T07:30:00+01:00` is a `400`. Write the `+`
 as `%2B`, or build the link with `Core\Router::url`.
@@ -70,7 +71,8 @@ are a `400`, and the route method does not run:
 - a key with brackets, such as `page[]=1`.
 
 For each `400`, the gate's `refused` gets `Core\Router\Refusal::BadCapture` and the match. A path capture that
-does not convert is a `404`, because then no route matches the request.
+does not convert is a `404`, because then no route matches the request. Only a capture of a class that
+implements `Parses` matches first and converts later, so an error in `parse` is a `400` too.
 
 Sometimes a wrong link should still show a page. For this, declare the parameter as a `tainted string`
 with a default, such as `tainted string $page = ''`. Any valid UTF-8 text is allowed there, so the
@@ -107,8 +109,9 @@ A capture of a class that implements `Parses` matches any segment. The class's `
 inside `Core\Router::match`, before it returns. If `parse` throws an error, `Core\Router::match`
 throws the same error.
 
-`$match->parameter("id")` returns `uint|int|null|decimal|tainted string|Core\Uuid|Parses`, so you convert
-it with `as`. A text capture gives a `tainted string`. A name that is not a capture gives `null`.
+`$match->parameter("id")` returns the value with the type of the parameter `$id`. The compiler does not
+know this type here, so convert the value with `as`. A text capture gives a `tainted string`. A time
+capture gives an object, such as a `Core\Time\Date`. An enum capture gives the number of the case. A name that is not a capture gives `null`.
 Inside `Core\Router::dispatch`, the match also has each `#[Core\Query]` value under its parameter's
 name, so the gate's `allows` can read it. The match from `Core\Request::route()` has no query values.
 `access()` returns the full name of the `allow:` value, such as `Role::Staff` or `Users::ADMIN`.
@@ -116,7 +119,8 @@ name, so the gate's `allows` can read it. The match from `Core\Request::route()`
 case of that enum, the result is `null`.
 
 `Core\Router::url` with a method that has no `#[Core\Route]` is `E0754`. A method the class does not
-have is `E0309`. A params array that leaves out a capture is `E0755`. A key that is neither a capture
+have is `E0309`. The second argument of `url` is the params array. Its keys are the names of the captures and the
+query parameters. A params array that leaves out a capture is `E0755`. A key that is neither a capture
 nor a `#[Core\Query]` parameter is `E0759`. A value that is not in a set of allowed values, such as
 `"fr"` for `"en"|"de"`, is `E0772`. The compiler makes these checks only when you write the method reference and
 the array directly in the call.
@@ -124,7 +128,8 @@ the array directly in the call.
 You can write `Core\Router::url(Shop::show)` for a static method and for an instance method. `url` does
 not call the method. You can also put a method reference in a variable, such as an `array<callable>`
 for a menu. Write a static method as `Shop::products` there, and an instance method as
-`$shop->order(...)`. A `callable` with no route throws a `RuntimeError` when the program runs. A params
+`$shop->order(...)`, where `$shop` is an object of the class. The `(...)` makes a reference and does not
+call the method. A `callable` with no route throws a `RuntimeError` when the program runs. A params
 array in a variable that leaves out a capture throws a `RuntimeError` too.
 
 The compiler checks the type of each value written in the params array. A value whose type the

@@ -16,6 +16,7 @@ A request that needs longer is stopped. A connection with no running request clo
 turn a timeout off: `false` and `0` are errors.
 
 **Good to know:** a running server applies a change to this block without a restart. Only `listen`,
-`socket_mode`, `workers` and `watchdog_margin` need a restart.
+`socket_mode`, `workers` and `watchdog_margin` need a restart. `watchdog_margin` is how long a request may
+run past its time limit before the server reports that its worker has stopped.
 
 **The example below** reads two keys that the file sets and one key that it does not set.

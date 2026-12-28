@@ -3,6 +3,14 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Test::answerHttp",
+        "Core\\Test::answerSocket"
+      ],
+      "text": "A second call of `Core\\Test::answerHttp` or `Core\\Test::answerSocket` with the same full URL now replaces the first reply. Before, the second call had no effect. It already worked for a URL that ends in `*`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "Novis\\Pdf\\Document::render",
         "directive:image.max_pixels"
       ],
@@ -55,7 +63,7 @@
       "features": [
         "Core\\Jwt::verify"
       ],
-      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token whose header has `crit` throws too."
+      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token that starts more than 60 seconds in the future throws a `RuntimeError`. A token whose header has the field `crit` throws too. That field names extensions of the token format, and Novis supports none."
     },
     {
       "kind": "changed",
@@ -96,8 +104,8 @@
       "features": [
         "directive:session"
       ],
-      "text": "The session cookie is now named `__Host-nvsid` over HTTPS when `[session] cookie` is not written. A browser accepts such a name only from the host itself. Before, another subdomain could give a visitor its own session, and the visitor's data was then saved in that session.",
-      "instead": "The update ends every session that started over HTTPS before it, so your users log in again one time. If other code reads the cookie `nvsid`, write `cookie = \"nvsid\"` under `[session]`, or read the new name."
+      "text": "The session cookie is now named `__Host-nvsid` over HTTPS when `[session] cookie` is not written. A browser accepts such a name only from the host itself. Before, another subdomain could set this cookie to a session that its owner had opened. The visitor's data was then saved in that session.",
+      "instead": "After the update, visitors over HTTPS get a new session, so your users log in again one time. To keep the old sessions, write `cookie = \"nvsid\"` under `[session]`. Write it too if other code reads the cookie `nvsid`."
     },
     {
       "kind": "fixed",
@@ -230,7 +238,7 @@
       "features": [
         "lang:types/callable-classes-object-shapes"
       ],
-      "text": "The compiler now reports the error `E1037` for a value whose type has more than 10,000 parts or 128 levels. Before, a few anonymous objects, each used twice inside the next one, could keep the compiler busy without end. Comparing two deeply nested object types is also fast now."
+      "text": "The compiler now reports the error `E1037` for a value whose type has more than 10,000 parts or 128 levels. Before, a short program could keep the compiler busy without end. An example is an anonymous object that contains another one two times, with many such levels. Comparing two deeply nested object types is also fast now."
     },
     {
       "kind": "fixed",
@@ -246,7 +254,7 @@
       "features": [
         "Novis\\Spreadsheet\\Reader::rows"
       ],
-      "text": "The option `text` of `Novis\\Spreadsheet\\Reader::rows` can now read a cell whose format has a very long part, such as `[h]` with 70,000 letters. Before, reading that cell failed."
+      "text": "The option `text` of `Novis\\Spreadsheet\\Reader::rows` can now read a cell whose format has a very long part, such as the hour format `[h]` written with 70,000 `h`. Before, reading that cell failed."
     },
     {
       "kind": "fixed",
@@ -274,7 +282,7 @@
       "features": [
         "lang:expressions/arrays-in-expressions"
       ],
-      "text": "A statement that starts with `[` now compiles faster when it contains many nested functions with statements of the same kind. The error for an array that is nested too deeply now says so."
+      "text": "A statement that starts with `[` now compiles faster when it contains many nested functions with statements of the same kind. When an array is nested too deeply, the error message now says that."
     },
     {
       "kind": "fixed",
@@ -525,7 +533,7 @@
       "features": [
         "Core\\Mail::send"
       ],
-      "text": "A message of a block with `capture = true` is now fully counted against the `memory` limit when `[debug] store` is on. Before, a text of 1 MB could use about 4 MB more than the limit."
+      "text": "A mail sent through a `[mail.<name>]` block with `capture = true` is now fully counted against the `memory` limit when `[debug] store` is on. Before, a text of 1 MB could use about 4 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -889,7 +897,7 @@
         "Core\\ObjectMap::set",
         "lang:classes/revocable-objects"
       ],
-      "text": "You can now revoke an object that a `Core\\ObjectMap` had under an array key, also after `set` replaced it at the memory limit. Before, `revoke()` could read memory that was already free, and the server could stop."
+      "text": "`revoke()` is now safe for an object that `set` replaced in a `Core\\ObjectMap` when the request reached its memory limit. Before, `revoke()` could read memory that was already free, and the server could stop."
     },
     {
       "kind": "fixed",
@@ -1094,7 +1102,7 @@
       "features": [
         "PropertyGuard"
       ],
-      "text": "A write to an array element of a class with a `PropertyGuard` no longer copies the key. Before, one key of 3 MB could use 2 MB more than the `memory` limit."
+      "text": "A write to an array element such as `$object->items[$key]` no longer copies the key when the class implements `PropertyGuard`. Before, one key of 3 MB could use 2 MB more than the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -1116,7 +1124,7 @@
         "Core\\Db\\Schema::applySafe",
         "Core\\Db\\Schema::applyIncludingRisky"
       ],
-      "text": "The methods of `Core\\Db\\Schema` now read the default value of a column quickly, also when it has many parentheses. Before, a database server that sent 400,000 pairs could keep a server core busy after the `cpu_time` limit."
+      "text": "The methods of `Core\\Db\\Schema` now read the default value of a column quickly, also when it has many parentheses. Before, a database server that sent a default value with 400,000 pairs of parentheses could keep a server core busy after the `cpu_time` limit."
     },
     {
       "kind": "fixed",
@@ -1171,7 +1179,7 @@
         "Core\\Ldap\\Dn::isWithin",
         "Core\\Ldap\\Dn::parent"
       ],
-      "text": "A long value in a DN (the name of an entry in a directory) is now counted against the `memory` limit before it is copied. Before, a value of 3 MB could use up to 3 MB more than the limit. `isWithin` now also treats the two small forms of the Greek letter sigma as the same letter."
+      "text": "A long value in a DN (the name of an entry in a directory) is now counted against the `memory` limit before it is copied. Before, a value of 3 MB could use up to 3 MB more than the limit. `isWithin` now also treats `σ` and `ς`, the two lowercase forms of the Greek letter sigma, as the same letter."
     },
     {
       "kind": "fixed",
@@ -1181,7 +1189,7 @@
         "Core\\FileTransfer\\Connection::readBytes",
         "Core\\FileTransfer\\Connection::write"
       ],
-      "text": "What an SFTP server sends is now counted against the `memory` limit while a transfer waits for a reply. A file handle from the server has at most 256 bytes. Before, a hostile server could make one transfer use about 28 MB more than the limit."
+      "text": "What an SFTP server sends is now counted against the `memory` limit while a transfer waits for a reply. A file handle, the short name that the server gives an open file, may have at most 256 bytes. Before, a hostile server could make one transfer use about 28 MB more than the limit."
     },
     {
       "kind": "fixed",
@@ -1405,7 +1413,7 @@
         "Core\\Db::connect",
         "Core\\FileTransfer::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 connections open also where the block sets `pool = false`. One more throws an `IOError`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
+      "text": "On a server, one request can now have at most 4,096 connections open. This limit now also applies to a `[db.<name>]` or `[file_transfer.<name>]` block with `pool = false`. One more throws an `IOError`. Before, a request that opened many connections and closed none could stop the server from accepting connections."
     },
     {
       "kind": "changed",
@@ -1421,7 +1429,7 @@
       "features": [
         "Core\\IO::open"
       ],
-      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open, or a quarter of the operating system's limit. One more throws an `IOError`. Before, one request could stop the server from accepting connections for all others."
+      "text": "On a server, one request can now have at most 4,096 files, connections and pipes open. The limit is lower if a quarter of the operating system's limit is less than 4,096. One more throws an `IOError`. Before, one request could stop the server from accepting connections for all others."
     },
     {
       "kind": "fixed",
@@ -1543,7 +1551,7 @@
         "Core\\Html::later",
         "Core\\Router::url"
       ],
-      "text": "`Core\\Html::later`, `Core\\Router::url`, `Core\\Cache\\Store::getSecret` and `Core\\Session::openWithIdentifier` now check the `memory` limit before they copy a long text, or do not copy it. Before, a request could use more memory than its limit. A `placeholder` of 3 MB in `Core\\Html::later` used 9 MB more."
+      "text": "`Core\\Html::later`, `Core\\Router::url`, `Core\\Cache\\Store::getSecret` and `Core\\Session::openWithIdentifier` now check the `memory` limit before they copy a long text. Some of them no longer copy the text. Before, a request could use more memory than its limit. A `placeholder` of 3 MB in `Core\\Html::later` used 9 MB more."
     },
     {
       "kind": "fixed",
@@ -1579,7 +1587,7 @@
       "features": [
         "Core\\Response::startStream"
       ],
-      "text": "A connection now starts its next request after the program of a streamed response has ended. Before, the next request could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
+      "text": "A client can send several requests over one connection. After a streamed response, the next request now starts only when your program for that response has ended. Before, the next request could start earlier, for example after a `HEAD` request. The debug record of the streamed response could then be missing."
     },
     {
       "kind": "fixed",
@@ -1651,7 +1659,7 @@
       "features": [
         "Core\\Mail\\Message::parse"
       ],
-      "text": "A mail with a very long line after a part no longer makes the parser read that line once for each part. Before, such a mail could keep a CPU core busy for much longer than its size needs."
+      "text": "The parser no longer reads a very long line once for each part of a mail. Before, such a mail could keep a CPU core busy for much longer than its size needs."
     },
     {
       "kind": "fixed",
@@ -1685,7 +1693,7 @@
       "features": [
         "Core\\FileTransfer\\Connection::readBytes"
       ],
-      "text": "`Core\\FileTransfer\\Connection::readBytes` now has the file in memory once. Before, it made a second copy at the end, so a file could use twice its size."
+      "text": "`Core\\FileTransfer\\Connection::readBytes` now keeps only one copy of the file in memory. Before, it made a second copy at the end, so a file could use twice its size."
     },
     {
       "kind": "fixed",
@@ -1706,7 +1714,7 @@
       "features": [
         "Core\\Zip::createForDownload"
       ],
-      "text": "A ZIP download can now contain a large file with compression level 0, which means no compression. The file is sent in small pieces. Before, it was sent as one message, and `add` threw an error if it was larger than `max_message`."
+      "text": "A ZIP download can now contain a large file with compression level 0, which means no compression. The file is sent in small pieces. Before, the whole file was sent as one piece, and `add` threw an error for a file larger than `[server.connection] max_message`."
     },
     {
       "kind": "fixed",
@@ -1810,7 +1818,7 @@
         "Core\\Cap::has",
         "lang:types/array-t"
       ],
-      "text": "Every method that uses a file now throws an error for a path with more than 98,301 bytes. The error of a missing array key shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
+      "text": "Every `Core` method that takes the path of a file now throws an error for a path with more than 98,301 bytes. The error of a missing array key shows at most 64 bytes of the key. Before, a long path or key from a visitor could make a request use several times its size in memory, past the `memory` limit."
     },
     {
       "kind": "fixed",
@@ -2352,7 +2360,7 @@
         "Core\\Metrics::setGauge"
       ],
       "text": "One call of `increment`, `observe` or `setGauge` of `Core\\Metrics` can now have at most 64 labels. A call with more labels throws a `LogicError`. Before, there was no limit, and the server kept every label until it stopped.",
-      "instead": "Use fewer labels, or split the metric into several metrics with their own names."
+      "instead": "Give each call at most 64 labels, or split the metric into several metrics with their own names."
     },
     {
       "kind": "fixed",
@@ -2765,7 +2773,7 @@
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. A part is now also shown when the `placeholder` text of another part contains the same part."
+      "text": "A long page with many `Core\\Html::later` parts is now put together much faster. You can use one part in the page and also in the `placeholder` text of another part. The part is now shown in that case too."
     },
     {
       "kind": "fixed",
@@ -2874,7 +2882,7 @@
         "Core\\Arr::difference",
         "Core\\Arr::intersection"
       ],
-      "text": "`==` and `flattenDeep`, `unique`, `difference` and `intersection` of `Core\\Arr` are now quick for an array that has the same nested array in many places. `Core\\Arr::flattenDeep` now stops at `cpu_time` and `wall_time`. Before, thirty steps of `$a = [$a, $a]` could keep a server core busy long after the limit."
+      "text": "`==` is now quick for an array that contains the same nested array in many places. The methods `flattenDeep`, `unique`, `difference` and `intersection` of `Core\\Arr` are quick for it too. `Core\\Arr::flattenDeep` now stops at `cpu_time` and `wall_time`. Before, thirty steps of `$a = [$a, $a]` could keep a server core busy long after the limit."
     },
     {
       "kind": "fixed",
@@ -2905,7 +2913,7 @@
         "directive:schedule",
         "Core\\Queue::push"
       ],
-      "text": "`cpu_time` and `wall_time` now stop a scheduled script and a queue job. Before, a script or job that never ended could stop a server core."
+      "text": "`cpu_time` and `wall_time` now stop a scheduled script and a queue job. Before, a script or job that never ended could block one CPU core of the server for all requests."
     },
     {
       "kind": "fixed",
@@ -2922,7 +2930,7 @@
         "directive:log.handler",
         "directive:log.handler_reserve_time"
       ],
-      "text": "The script in `[log] handler` now stops at `handler_reserve_time`. Before, a script that never ended could stop a server core. On a server, the script now also runs to its end after a request that `cpu_time` or `wall_time` stopped."
+      "text": "The script in `[log] handler` now stops at `handler_reserve_time`. Before, a script that never ended could block one CPU core of the server for all requests. On a server, the script now also runs to its end after a request that `cpu_time` or `wall_time` stopped."
     },
     {
       "kind": "fixed",
@@ -2968,7 +2976,7 @@
         "Core\\Queue::push",
         "Core\\Queue\\Stats::deadAttempts"
       ],
-      "text": "A background job that ends the server process now stops after its last attempt and moves to the dead-letter table. For such a job, `Core\\Queue\\Stats::deadAttempts` never counts more attempts than the job was allowed to have. Before, a worker started it again after each `[queue] visibility`, with no end."
+      "text": "A background job that ends the server process now stops after its last attempt and moves to the dead-letter table. For such a job, `Core\\Queue\\Stats::deadAttempts` never counts more attempts than the job was allowed to have. Before, a worker started it again each time the `[queue] visibility` time had passed, without end."
     },
     {
       "kind": "fixed",
@@ -3125,7 +3133,7 @@
       "features": [
         "Core\\Html::later"
       ],
-      "text": "A `Core\\Html::later` function that throws, calls `exit` or passes its `deadline` now shows only its `error` text. Before, the text it wrote first appeared at the end of the page."
+      "text": "A `Core\\Html::later` function that throws, calls `exit` or passes its `deadline` now shows only its `error` text. Before, the text that the function wrote before the error was added to the end of the page."
     },
     {
       "kind": "fixed",
@@ -3196,7 +3204,7 @@
       "features": [
         "Core\\Router::dispatch"
       ],
-      "text": "`Core\\Router::dispatch` no longer calls a `static` route method that returns a `secret` value. The `failed` method of your `Core\\Router\\Gate` class gets a `LogicError`. Before, your `respond` function got the value as plain text and could send it to the client."
+      "text": "`Core\\Router::dispatch` no longer calls a `static` route method that returns a `secret` value. It passes a `LogicError` to the method `failed` of your `Core\\Router\\Gate` class. Before, your `respond` function got the value as plain text and could send it to the client."
     },
     {
       "kind": "fixed",
@@ -3291,7 +3299,7 @@
       "features": [
         "lang:errors/throw"
       ],
-      "text": "A `throw` of an `object` now checks the class of the value. If the class does not extend `Throwable`, the result is a `LogicError`. Before, the program wrote text into a property of another type."
+      "text": "A `throw` of an `object` now checks the class of the value. If the class does not extend `Throwable`, the result is a `LogicError`. Before, Novis wrote the text of the error into a property of that object, also when the property had another type."
     },
     {
       "kind": "fixed",
@@ -3381,7 +3389,7 @@
       "features": [
         "lang:classes/interfaces"
       ],
-      "text": "A method that `implements I by $property` forwards now checks its arguments when you call it through `mixed`. It also passes a `covariant` argument on, so the object in `$property` checks its type. Before, the program could read an object as another class, or text as a number."
+      "text": "With `implements I by $property`, a class passes each call of a method of `I` to the object in `$property`. Such a call through `mixed` now checks its arguments. The object in `$property` now also checks the type of a `covariant` argument. Before, the program could read an object as another class, or text as a number."
     },
     {
       "kind": "fixed",
@@ -3476,7 +3484,7 @@
         "Core\\Heap::pop",
         "Core\\Heap::push"
       ],
-      "text": "A `Core\\Heap` keeps every entry when a request reaches its memory limit inside `pop` or `push`. Before, the heap could lose an entry. If your program later called `revoke()` on the object of that entry, it could read memory that was already free."
+      "text": "A `Core\\Heap` keeps every entry when a request reaches its memory limit inside `pop` or `push`. Before, the heap could lose an entry. If your program later called `revoke()` on the object in the lost entry, it could read memory that was already free."
     },
     {
       "kind": "fixed",
@@ -3493,7 +3501,7 @@
         "lang:types/array-t",
         "lang:iteration/generators"
       ],
-      "text": "Limit handlers, signal handlers and other tasks now wait while Novis frees a waiting generator and runs its `finally` block. If an error leaves the block, its log record no longer has the properties that your error class adds. Before, both could read memory that was already free."
+      "text": "Limit handlers, signal handlers and other tasks now wait while Novis frees a waiting generator and runs its `finally` block. If an error leaves the block, its log record no longer has the properties that your error class adds. Before, such a handler, task or log record could read memory that was already free."
     },
     {
       "kind": "fixed",
@@ -3650,7 +3658,7 @@
         "lang:types/narrowing"
       ],
       "text": "A write to an anonymous object after a test such as `$m is {n: string|int}` can no longer store a value of the wrong type. It throws a `RuntimeError` when the new value has another type than the current one. Before, a number could be read as a string, and the server could crash.",
-      "instead": "Create a new anonymous object with the new value, or write to `clone $m`."
+      "instead": "Create a new anonymous object with the new value, or make a copy with `clone` and write to the copy."
     },
     {
       "kind": "fixed",
@@ -4031,7 +4039,7 @@
       "features": [
         "lang:types/qualifiers-tainted-and-secret"
       ],
-      "text": "`==` now also compares a `?secret string` with a `mixed` or a `?string` in constant time, and two arrays of `secret` values. Before, the time of these comparisons depended on how many characters at the start were correct."
+      "text": "`==` now always takes the same time to compare a `?secret string` with a `mixed` or a `?string`. The same is true for two arrays of `secret` values. Before, the time of these comparisons depended on how many characters at the start were correct."
     },
     {
       "kind": "fixed",
@@ -4150,7 +4158,7 @@
         "Core\\Test::double",
         "Core\\Test::partial"
       ],
-      "text": "The functions of a test double are now written in the call, as `{ name: fn() => ... }`. A variable or a plain `callable` does not compile there. Before, a function with a wrong return type was accepted, and the test read a string as a number.",
+      "text": "The functions of a test double are now written in the call, as `{ name: fn() => ... }`. A variable in place of the `{ ... }` does not compile, and neither does a function whose type is only `callable`. Before, a function with a wrong return type was accepted, and the test read a string as a number.",
       "instead": "Write the anonymous object in the call. For a function in a variable, declare the full type, such as `callable(): int`."
     },
     {
@@ -4514,7 +4522,7 @@
       "features": [
         "directive:limits"
       ],
-      "text": "A request now counts only its own output and CPU time against its `[limits]`. Before, the output of another request, or the CPU time to clean up a canceled one, could stop it. When a canceled task frees its memory, the memory limit of its request now sees that too."
+      "text": "A request now counts only its own output and CPU time against its `[limits]`. Before, the output of another request, or the CPU time to clean up a canceled one, could stop it. When a canceled task frees its memory, its request can now use that memory again."
     },
     {
       "kind": "fixed",
@@ -4684,7 +4692,7 @@
         "Core\\Zip::extract",
         "Core\\Zip::stream"
       ],
-      "text": "`Core\\Zip` now throws a `ParseError` when two files in a zip archive use the same bytes. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, a small archive could have huge content this way until the limit on the total output stopped it, and `entries` returned such a name."
+      "text": "`Core\\Zip` now throws a `ParseError` when two files in a zip archive use the same bytes. A name with a drive and no slash after it, such as `C:a.txt`, throws a `ParseError` too. Before, a small archive could give a huge amount of data this way, until the limit on the total output stopped it. `entries` also returned a name such as `C:a.txt`."
     },
     {
       "kind": "fixed",
@@ -5069,7 +5077,7 @@
         "lang:types/qualifiers-tainted-and-secret"
       ],
       "text": "A parameter of a route or a command that gets text from outside must be a `tainted string`. A plain `string` is now the error `E0752` or `E0746`. Before, a visitor's text could go into a file path or a query without a check.",
-      "instead": "Write `tainted string $slug`, or `array<tainted string>` for the last words of a command. `nvs check --fix` adds the word for you."
+      "instead": "Write `tainted string $slug`, or `array<tainted string>` for the remaining words of the command line. `nvs check --fix` adds the word for you."
     },
     {
       "kind": "fixed",
@@ -5154,7 +5162,7 @@
         "Core\\Process::run",
         "Core\\Process::spawn"
       ],
-      "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` no longer takes a name that starts with `LD_` or `DYLD_`. The call throws a `RuntimeError`. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
+      "text": "`env` of `Core\\Process::run` and `Core\\Process::spawn` no longer takes a name that starts with `LD_` or `DYLD_`. Such a variable can load a library into the program. The call throws a `RuntimeError`. Before, code with a permission for one program could load its own library into that program with `LD_PRELOAD`.",
       "instead": "Leave the variable out. If the program needs it, write `exec = true` under `[capabilities.process]`, which allows every program."
     },
     {
@@ -5164,14 +5172,14 @@
       "features": [
         "Core\\Sse::send"
       ],
-      "text": "An event of `Core\\Sse::send` is now escaped inside `Core\\Out::capture` and in a script that `spawn script` started, in the same way as the output of `echo`. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
+      "text": "`Core\\Sse::send` inside `Core\\Out::capture` now escapes the event, in the same way as `echo`. It does the same in a script that `spawn script` started. Before, a page that printed such an output could send a visitor's script to the browser. An event stream to a client does not change."
     },
     {
       "kind": "fixed",
       "features": [
         "tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor"
       ],
-      "text": "A package from git with two files or folders whose names differ only in case now stops with an error. Before, Windows and macOS kept only one of two such files and showed no error."
+      "text": "Installing a package from git now stops with an error when two of its files or folders have the same name except for upper and lower case. Before, Windows and macOS kept only one of two such files and showed no error."
     },
     {
       "kind": "fixed",

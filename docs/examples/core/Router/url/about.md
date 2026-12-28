@@ -5,8 +5,9 @@ with the same name. The other values become the query string. The result is a st
 `/articles/42?page=2`.
 
 Every value is percent-encoded, so a visitor's text cannot change where the link goes. A method
-written in the call must have a `#[Route]`, or the program does not compile. When `autoload` loads
-its class from a folder, the `autoload` line of that folder needs the option `links: true`.
+written in the call must have a `#[Route]`, or the program does not compile. The method can also belong
+to another module, which is another program on the same server. Then the `autoload` line for the folder
+of that module needs the option `links: true`.
 
 The method can also be a variable, such as an item of an `array<callable>` menu. For an instance
 method, write `$shop->order(...)`. With a variable, `url` checks the call when it runs. It throws a

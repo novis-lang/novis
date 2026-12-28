@@ -2016,8 +2016,7 @@ const UNJOINABLE_FIELD: &str = "set-cookie";
 const STATUS_DOC: MethodDoc = MethodDoc {
     short: "Returns the reply's HTTP status code, exactly as the server sent it.",
     params: &[],
-    ret: "The three-digit code from the status line. A `404` or a `500` is a normal reply and is \
-          returned here. Only a request that gets no reply at all throws an error.",
+    ret: "The three-digit code from the status line. A `404` or a `500` is a normal reply and is returned here. No status code throws an error.",
     errors: &[],
 };
 
@@ -2737,8 +2736,8 @@ const METHOD_PARAM: ParamDoc = ParamDoc {
 /// [`REQUEST_RET`] and [`HEAD_RET`]. A macro, so `concat!` can join it.
 macro_rules! request_ret_tail {
     () => {
-        " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only \
-         a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is \
+        " A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does \
+                   a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is \
          checked against the certificate authorities in `[tls.client] roots`."
     };
 }
@@ -2844,9 +2843,8 @@ macro_rules! verb_check {
 const REQUEST_ERRORS: &[ErrorDoc] = request_errors!([][request_size!()][request_timeout!()]);
 
 /// What `head` throws: its reply has no body, so only the headers have a size limit.
-const HEAD_ERRORS: &[ErrorDoc] = request_errors!(
-    [][" Or the headers of the reply are larger than 64 KiB."][request_timeout!()]
-);
+const HEAD_ERRORS: &[ErrorDoc] =
+    request_errors!([][" Or the headers of the reply are larger than 64 KiB."][request_timeout!()]);
 
 /// What `request` throws: [`REQUEST_ERRORS`] and the run-time verb check.
 const DYNAMIC_ERRORS: &[ErrorDoc] =

@@ -36939,7 +36939,7 @@ Returns the one attribute `T` of `$target`, or of its property or parameter `$me
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$target` | `callable` | The method whose attributes are read, as its name without a call, such as `User::save`. `User::constructor` reads the attributes of the class `User`. |
-| `$member` | `string` (default `""`, neutral) | The name of a method, property or parameter of `$target`. Its attributes are read instead of the attributes of `$target`. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads `$target` itself. |
+| `$member` | `string` (default `""`, neutral) | The name of a parameter of the method `$target`. When `$target` is a constructor, such as `User::constructor`, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of `$target`. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads `$target` itself. |
 
 **Returns** `?T` — An object with the fields of the attribute, such as `seconds`. The result is `null` when there is no attribute `T`. When there is more than one, the code does not compile. Use `all<T>` to get all of them. Another attribute with the same fields does not match.
 
@@ -36955,7 +36955,7 @@ Returns every attribute `T` of `$target`, or of its property or parameter `$memb
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$target` | `callable` | The method whose attributes are read, as its name without a call, such as `User::save`. `User::constructor` reads the attributes of the class `User`. |
-| `$member` | `string` (default `""`, neutral) | The name of a method, property or parameter of `$target`. Its attributes are read instead of the attributes of `$target`. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads `$target` itself. |
+| `$member` | `string` (default `""`, neutral) | The name of a parameter of the method `$target`. When `$target` is a constructor, such as `User::constructor`, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of `$target`. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads `$target` itself. |
 
 **Returns** `array<T>` — An array with one object for each attribute, in the order they are written. Each object has the fields of the attribute, such as `name`. The array is empty when there is no attribute `T`. Another attribute with the same fields does not match.
 
@@ -38466,7 +38466,7 @@ Checks whether `$pattern` matches anywhere in `$subject`. The match can be at an
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$subject` | `string` (neutral) | The text to search. |
-| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string does not compile here. |
+| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string (text from outside the program, such as from a request) does not compile here. |
 
 **Returns** `bool` — `true` if the text contains at least one match, and `false` if it does not.
 
@@ -38484,7 +38484,7 @@ Finds the first match of `$pattern` in `$subject` and returns it as a `Core\Rege
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$subject` | `string` | The text to search. |
-| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string does not compile here. |
+| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string (text from outside the program, such as from a request) does not compile here. |
 | `{ from: … }` | `int` (default `0`) | The character position where the search starts. The default is `0`. A negative position counts from the end of `$subject`. |
 
 **Returns** `?Core\Regex\Match` — The first `Core\Regex\Match` at or after `from`, or `null` if there is no match.
@@ -38503,7 +38503,7 @@ Finds every match of `$pattern` in `$subject` and returns them as an array of `C
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$subject` | `string` | The text to search. |
-| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string does not compile here. |
+| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string (text from outside the program, such as from a request) does not compile here. |
 
 **Returns** `array<Core\Regex\Match>` — One `Core\Regex\Match` for each match, from left to right. The array is empty if there is no match.
 
@@ -38521,7 +38521,7 @@ Replaces every match of `$pattern` in `$subject` with `$replacement`, and return
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$subject` | `string` | The text to search. |
-| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string does not compile here. |
+| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string (text from outside the program, such as from a request) does not compile here. |
 | `$replacement` | `string` (sink) | The text that replaces each match. `$1` to `$99` insert a numbered group, and `${name}` inserts a named group. Write `${1}0` when a digit follows the group. `$$` is one `$`. A group the pattern does not have inserts nothing. `\1` is not a group. A `tainted` string does not compile here. To insert text from outside, return it from the function of `replaceWith`. |
 | `{ limit: … }` | `uint` (default `18446744073709551615`) | How many matches to replace, counted from the start of the text. The default is every match. `0` replaces nothing. |
 
@@ -38561,7 +38561,7 @@ Splits `$subject` at every match of `$pattern`, and returns the pieces as an arr
 | Parameter | Type | Meaning |
 |---|---|---|
 | `$subject` | `string` | The text to split. |
-| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string does not compile here. |
+| `$pattern` | `Core\Regex\Pattern\|string` (sink) | A `Core\Regex\Pattern` from `Core\Regex::compile`, or a pattern string with no options. A `tainted` string (text from outside the program, such as from a request) does not compile here. |
 | `{ limit: … }` | `int` (default `9223372036854775807`) | The largest number of pieces. The last piece contains the rest of the text. A negative number removes that many pieces from the end. `0` returns the whole text as one piece. The default is no limit. |
 | `{ keepEmpty: … }` | `bool` (default `true`) | Whether empty pieces are kept. The default is `true`. With `false`, empty pieces are removed after `limit` is applied. |
 
@@ -40887,7 +40887,7 @@ Runs the program at `$path` with the arguments in `$argv`, and waits until it en
 | `$path` | `string` (sink) | The program to start. A name with no folder in it, such as `git`, is looked up in the folders of `PATH`. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. |
 | `$argv` | `array<string>` | The arguments, one in each element: `["-n", "1", $host]`. An element with a space, a quote or a `;` in it is still one argument, on every platform. |
 | `{ workingDirectory: … }` | `string` (default `null`, sink) | The folder the program starts in. Give an absolute path, or a relative path written directly in the code. A relative path is joined to the folder of the file that contains it. Without this option, the program starts in the folder that your Novis program runs in. |
-| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without `env`, the started program gets a copy of only these variables of your Novis program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A `secret` value (a value the program must keep hidden, such as a password) is not allowed either. Call `Core\Secret::reveal` on it first. A name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program. |
+| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without `env`, the started program gets a copy of only a few variables of your Novis program. These are `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A `secret` value (a value the program must keep hidden, such as a password) is not allowed either. Call `Core\Secret::reveal` on it first. A name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program. |
 | `{ timeout: … }` | `Core\Time\Duration` (default `null`) | The longest time the program may run, counted from the start. When it passes, the program is stopped, and this call throws a `TimeoutError`. |
 
 **Returns** `Core\Process\Result` — A `Core\Process\Result` with the exit code and everything the program wrote to its output and to its error output. The program you start does not write to the output of your Novis program, so the two outputs never mix.
@@ -40908,7 +40908,7 @@ Starts the program at `$path` with the arguments in `$argv`, and returns at once
 | `$path` | `string` (sink) | The program to start. A name with no folder in it, such as `git`, is looked up in the folders of `PATH`. Any other relative path must be a string written directly in the code. It is joined to the folder of the file that contains it. |
 | `$argv` | `array<string>` | The arguments, one in each element. An element with a space, a quote or a `;` in it is still one argument, on every platform. |
 | `{ workingDirectory: … }` | `string` (default `null`, sink) | The folder the program starts in. Give an absolute path, or a relative path written directly in the code. A relative path is joined to the folder of the file that contains it. Without this option, the program starts in the folder that your Novis program runs in. |
-| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without `env`, the started program gets a copy of only these variables of your Novis program: `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A `secret` value (a value the program must keep hidden, such as a password) is not allowed either. Call `Core\Secret::reveal` on it first. A name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program. |
+| `{ env: … }` | `array<string>` (default `null`) | The environment variables of the program, as name => value. This replaces all of them, so a variable that is not in the array is not set. Without `env`, the started program gets a copy of only a few variables of your Novis program. These are `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A `secret` value (a value the program must keep hidden, such as a password) is not allowed either. Call `Core\Secret::reveal` on it first. A name that starts with `LD_` or `DYLD_` throws a `RuntimeError`, unless `process.exec` allows every program. |
 | `{ timeout: … }` | `Core\Time\Duration` (default `null`) | The longest time the program may run, counted from the start. When it passes, the program is stopped. The next call on the handle, such as `wait`, then throws a `TimeoutError`. `spawn` itself does not throw it. |
 
 **Returns** `Core\Process\Handle` — A `Core\Process\Handle` for the running program. Other requests keep running while this one waits on the handle. Call `wait` or `kill` on it before your script or request ends. If the program is still running when the script or request ends, it is stopped and Novis reports an error.
@@ -44904,7 +44904,7 @@ Builds the link to the route of the method `$route`. Each value in `$params` fil
 Core\Router::urlAbsolute(callable $route, array<mixed> $params = []): string
 ```
 
-Builds the same link as `url`, with the origin of your site in front. The origin is the `origin` setting of the `[[app]]` block in `nvs.toml`. It never comes from the `Host` or `X-Forwarded-Host` header of a request. For a route of another module, the link uses the origin of that module's mount. A mount is the path at which the server runs a module.
+Builds the same link as `url`, with the origin of your site in front. An origin is a scheme and a host, such as `https://example.test`. It is the `origin` setting of the `[[server.mount]]` block that serves the request. Without that setting, it is the `origin` of the `[[app]]` block in `nvs.toml`. It never comes from the `Host` or `X-Forwarded-Host` header of a request. A link to a module on another host starts with the `origin` of that module's `[[server.mount]]` block.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -45217,7 +45217,7 @@ Parses the whole CSV document `$text` into records, with the grammar of RFC 4180
 
 **Returns** `array<array<string>>` — One array per record, and every field is a `string`. The keys are the column numbers. With `header`, the keys are the names from the header. A field after the last header name keeps its column number. The header row is not in the result. The document never fails to parse, and an empty document gives an empty array.
 
-**Throws** `RuntimeError` — An option for the CSV format is empty, longer than one ASCII character, or `CR` or `LF`. It is also thrown when two of `separator`, `quote` and `escape` are the same character.
+**Throws** `RuntimeError` — `separator` or `quote` is empty. Or one of `separator`, `quote` and `escape` is longer than one ASCII character, or is `CR` or `LF`. It is also thrown when two of these three options are the same character.
 
 <a id="core-core-csv-format"></a>
 #### `Core\Csv::format`
@@ -45260,7 +45260,7 @@ Reads CSV one record at a time, in a `foreach` loop. It reads an open file, `byt
 
 **Returns** `Core\Csv\Rows<string>` — The records, one at a time. Each record is an array of `string` fields with the same keys that `parse` gives. The fields are `tainted string` when the bytes come from the request. Nothing is read until the loop starts.
 
-**Throws** `RuntimeError` — An option for the CSV format is empty, longer than one ASCII character, or `CR` or `LF`. It is also thrown when two of `separator`, `quote` and `escape` are the same character, or the file was closed before or during the loop.; `IOError` — The operating system could not read the file during the loop. It is also thrown by the call when the request already has too many files, connections and pipes open.; `LogicError` — `$source` is a loop of your program that gives `bytes` pieces, and it calls `advance()` on the result of `rows`. `advance()` reads the next record, and that needs the next piece of the same loop.; `ParseError` — A field is not valid UTF-8. The message gives the line where the field ends, and the loop stops there. With another `charset`, the bytes are not text in that charset. Then the message gives the position of the first wrong byte.
+**Throws** `RuntimeError` — `separator` or `quote` is empty. Or one of `separator`, `quote` and `escape` is longer than one ASCII character, or is `CR` or `LF`. It is also thrown when two of these three options are the same character, or the file was closed before or during the loop.; `IOError` — The operating system could not read the file during the loop. It is also thrown by the call when the request already has too many files, connections and pipes open.; `LogicError` — `$source` is a loop of your program that gives `bytes` pieces, and it calls `advance()` on the result of `rows`. `advance()` reads the next record, and that needs the next piece of the same loop.; `ParseError` — A field is not valid UTF-8. The message gives the line where the field ends, and the loop stops there. With another `charset`, the bytes are not text in that charset. Then the message gives the position of the first wrong byte.
 
 <a id="core-core-csv-rows"></a>
 ### `Core\Csv\Rows<T>`
@@ -46468,7 +46468,7 @@ Sends one request to your own program and returns the response. It opens no netw
 
 **Returns** `Core\Test\Response` — A `Core\Test\Response`. `status()` returns the status the program set, or `200` if it set none. `body()` returns the text the program wrote. `json()` and `jsonAs()` decode it as JSON. `html()` reads it as an HTML page. `header()`, `headers()` and `cookies()` return the headers and cookies the program set. If no route matches the path, your program still runs, and you get its response. Your program may send a body that is not text, such as a PDF file. Then `body()`, `json()`, `jsonAs()` and `html()` throw an error, and the other methods still work. A `HEAD` request gets no body, the same as from the server. The program may start work with `Core\Task::runAfterResponse`. `request` then waits until that work ends.
 
-**Throws** `LogicError` — You give `captures` or `mountName`, and `mount` is `""`. The call also throws when `captures` is not a list, which is an array with the keys 0, 1, 2 and so on.; `RuntimeError` — When the call runs outside `nvs test` and `nvs run`. The call also throws inside a request that `request` sent, because a request cannot send another request. In `multipart`, a `"` or a control character, such as a line break, is not allowed in a field name, a file name or a media type.
+**Throws** `LogicError` — You give `captures` or `mountName`, and `mount` is `""`. The call also throws when `captures` is not a list, which is an array with the keys 0, 1, 2 and so on.; `RuntimeError` — When the call runs outside `nvs test` and `nvs run`. The call also throws inside a request that `request` sent, because a request cannot send another request. In `multipart`, a field name, a file name and a media type cannot contain a `"` or a control character, such as a line break.
 
 <a id="core-core-test-run"></a>
 #### `Core\Test::run`
@@ -46557,9 +46557,9 @@ Gives a fake reply for one URL that your program calls. After the first call to 
 | `{ headers: … }` | `array<string\|array<string>>` (default `[]`, neutral) | The headers of the reply, with the header name as the key. Each value is a string, or an array of strings. With an array, the reply has that header once for each string, and `Core\Http\Response::headers` returns them as an array. Upper and lower case do not matter in a header name. |
 | `{ tls: … }` | `Core\Http\TlsInfo` (default `null`) | The TLS session the reply reports. A TLS session is the details of an encrypted `https://` connection. Build one with `Core\Test::tlsSession`. `Core\Http\Response::tls` returns it for every call this answer serves. Without it, `tls()` returns `null`. |
 
-**Returns** `void` — Nothing. Each call adds one more reply, so a test can give a reply for each call it makes. An exact URL wins over a prefix, and the longest prefix wins among prefixes.
+**Returns** `void` — Nothing. Each call adds a reply for its URL, and every request to that URL gets this reply. A second call with the same URL replaces the first reply. When a request matches an exact URL and a prefix, it gets the reply of the exact URL. When it matches several prefixes, it gets the reply of the longest one.
 
-**Throws** `LogicError` — The call gives both `json` and `body`, which are two ways to write one body. It is also thrown when the status is not from `100` to `999`, and when a `tls` session is given for an `http://` URL. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. The error is also thrown for a call that runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
+**Throws** `LogicError` — The call gives both `json` and `body`, which are two ways to write one body. It is also thrown when the status is not from `100` to `999`, and when a `tls` session is given for an `http://` URL. A package that calls it outside `nvs test` gets this error too. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
 
 <a id="core-core-test-tlssession"></a>
 #### `Core\Test::tlsSession`
@@ -46611,7 +46611,7 @@ Sets a fake WebSocket server for one URL. After the first call, no `Core\Http\Cl
 | `$frames` | `array<string\|bytes>` | The messages the peer sends, in order. Each message is one frame. A `string` is a text message, and `bytes` is a binary message. The socket's `send` and `sendBytes` methods write the same two kinds. After the last frame, `receive` returns `null`, which means the peer closed the socket. |
 | `{ protocol: … }` | `string` (default `null`, neutral) | The subprotocol the peer chooses. A subprotocol is a name that both sides agree on when the socket opens. It must be one of the names your program gives to `openSocket` in the option `protocols`. If the peer chooses a name that was never offered, `openSocket` throws an error, as it does with a real server. If you leave it out, the peer chooses no subprotocol. |
 
-**Returns** `void` — Nothing. Each call adds one more peer, so a test can give a peer for each socket it opens. An exact URL wins over a prefix, and the longest prefix wins among prefixes. Two sockets opened to one URL each receive all of that peer's frames, from the first one.
+**Returns** `void` — Nothing. Each call adds a peer for its URL. Every socket opened to that URL receives all of the peer's frames, from the first one. A second call with the same URL replaces the first peer. When a socket matches an exact URL and a prefix, it gets the peer of the exact URL. When it matches several prefixes, it gets the peer of the longest one.
 
 **Throws** `LogicError` — When a package calls it outside `nvs test`. A package here is code that has its own line in the `[grants]` block of `nvs.toml`. It is also thrown when the call runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with `Core\Test::request` may call it.
 
@@ -48128,7 +48128,7 @@ Returns the arguments this program was started with, without the program name. A
 Core\Cli::write(string|Core\Cli\Text $value, { stream?: Core\Cli::Stream, newline?: bool }): void
 ```
 
-Writes `$value` to a standard stream. In a `string`, every control byte is replaced by the visible symbol that `Core\Cli::escape` gives it. A `Core\Cli\Text` is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with `echo`.
+Writes `$value` to a standard stream. In a `string`, every control byte is replaced by the visible symbol that `Core\Cli::escape` gives it. On the command line, a `Core\Cli\Text` is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with `echo`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -48604,7 +48604,7 @@ Reads the command line of this process and finds the `#[Core\Command]` method th
 
 **Returns** `uint` — The `uint` that the method returns, or `0` when the method returns `void`. A command line that matches no command is a **usage error**. Then the help page is printed to standard error, and the status is `2`.
 
-**Throws** `LogicError` — The program does not contain the method of the command. Nothing the user types can cause this error.
+**Throws** `LogicError` — Novis cannot find the method of the command in the program. This is an error inside Novis. Nothing the user types can cause it.
 
 <a id="core-core-command-completions"></a>
 #### `Core\Command::completions`
@@ -50010,7 +50010,7 @@ Sends `$body` exactly as it is, with `$contentType` as the `Content-Type` header
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$body` | `bytes` (neutral) | The bytes to send. Nothing is escaped or changed. A `tainted` body (bytes from outside the program, such as from a request) does not compile with a content type that a browser runs, such as `text/html`, `image/svg+xml` or `text/javascript`. With a `tainted` body, write the content type directly in the call, such as `'image/png'`. The compiler has to know it to check the body. |
+| `$body` | `bytes` (neutral) | The bytes to send. Nothing is escaped or changed. A `tainted` body (bytes from outside the program, such as from a request) does not compile with some content types. These are the types that a browser runs, such as `text/html`, `image/svg+xml` or `text/javascript`. With a `tainted` body, write the content type directly in the call, such as `'image/png'`. The compiler has to know it to check the body. |
 | `$contentType` | `string` (sink) | The content type, such as `image/png` or `text/csv; charset=utf-8`. A `tainted` value does not compile, because the browser obeys this header. |
 
 **Returns** `void` — Nothing. Using this and `echo` in one response does not compile.
@@ -50237,7 +50237,7 @@ Keywords: setShortLived, setLongLived, get, remove, clearShortLived, clearLongLi
 Core\Session::setShortLived(string $key, mixed $value): void
 ```
 
-Saves a short-lived value under one key in the session of this request. Use it for a login. The value is deleted when the browser closes, or when the visitor is inactive for `[session] short_lived`, which is 2 hours by default.
+Saves a short-lived value under one key in the session of this request. Use it for a login. The value is deleted when the browser closes, or when the visitor is inactive for `[session] short_lived`, which is 2 hours by default. A session opened with `openWithIdentifier` has no cookie, so a closed browser does not delete its values.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -50421,7 +50421,7 @@ Opens the session of this request under an identifier that your program read, fo
 |---|---|---|
 | `$id` | `string` (neutral) | The session identifier. If the store has no session under it, a new, empty session is opened. This happens when the identifier expired, and when somebody made it up. |
 
-**Returns** `void` — Nothing. No cookie is read for this session. The identifier alone is enough to read its short-lived values. They are not deleted when a browser closes.
+**Returns** `void` — Nothing. This session has no cookie, so the identifier alone is enough to read its short-lived values. A closed browser does not delete them. They are deleted when nobody uses the session for the time in `[session] short_lived`.
 
 **Throws** `LogicError` — Another method of this class was already called in this request, so the session is already open. The message names that method. It is also thrown when the program is not handling a request.; `RuntimeError` — The session store, where the server keeps session data, cannot be opened. This happens only at the first call in the request that uses the session. With the default store, the cause is that the server has no data folder. With `[session] backend = "shared"`, there are two possible causes. Either `[cache.shared] url` is not set, or the program does not have the `cache.shared` capability. A capability is a permission that the server configuration gives your program.; `IOError` — The store cannot be reached. The user may still have a session there, so do not treat them as signed out.
 
@@ -50865,7 +50865,7 @@ Keywords: write
 Core\Log::write(Core\Log::Level $level, string $message, array<mixed> $fields = []): void
 ```
 
-Writes one log record. Novis writes its own records about a stopped program in the same format, so every record in the log has the same shape. When `[log] target` is not set, the record goes to standard error. A server that runs as a service then writes it to `logs/nvs.log` in its data folder. A record never appears in the program's output or in a web response. `[log] format` sets the format. `"json"` writes one JSON object per line, and `"text"` writes plain text. The default is `"json"` in production and `"text"` in development.
+Writes one log record. Novis writes its own records about a stopped program in the same format, so every record in the log has the same shape. When `[log] target` is not set, the record goes to standard error. There is one exception. A server that runs as a service writes it only to `logs/nvs.log` in its data folder. A record never appears in the program's output or in a web response. `[log] format` sets the format. `"json"` writes one JSON object per line, and `"text"` writes plain text. The default is `"json"` in production and `"text"` in development.
 
 | Parameter | Type | Meaning |
 |---|---|---|
@@ -52032,7 +52032,7 @@ Connects to the server of the block `[file_transfer.<endpoint>]`. The connection
 
 **Returns** `Core\FileTransfer\Connection` — The open connection.
 
-**Throws** `RuntimeError` — The name is not listed in `[capabilities.file_transfer] connect`, no block has that name, or the block sets no `protocol` and no `directory`.; `IOError` — The server cannot be reached or does not accept the sign-in, or the `directory` of the block does not exist. It is also thrown when the server does not answer within the `timeout` of the block. `[file_transfer.<endpoint>.pool] max` limits the open connections for each CPU core. It is also thrown when all of them stay busy for as long as `[file_transfer.<endpoint>.pool] acquire` allows. On a server, it is also thrown when the request already has too many files, connections and pipes open.
+**Throws** `RuntimeError` — The name is not listed in `[capabilities.file_transfer] connect`, no block has that name, or the block sets no `protocol` and no `directory`.; `IOError` — The server cannot be reached or does not accept the sign-in, or the `directory` of the block does not exist. Or the server does not answer within the `timeout` of the block. `[file_transfer.<endpoint>.pool] max` limits the open connections for each CPU core. The error is thrown when all of them stay busy for as long as `[file_transfer.<endpoint>.pool] acquire` allows. On a server, the error is also thrown when the request already has too many files, connections and pipes open.
 
 <a id="core-core-filetransfer-connection"></a>
 ### `Core\FileTransfer\Connection`
@@ -52102,7 +52102,7 @@ Checks whether a file, folder or link exists at `$path`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 
 **Returns** `bool` — `true` when something exists at the path, else `false`.
 
@@ -52119,7 +52119,7 @@ Reads the size, the modified time, the permissions and the kind of `$path`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 
 **Returns** `Core\FileTransfer\Entry` — The entry. Its `relativePath()` is the same as its `path()`.
 
@@ -52136,7 +52136,7 @@ Reads the whole file `$path`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 
 **Returns** `tainted bytes` — The content. The server sent it, so it is `tainted` (data from outside your program).
 
@@ -52153,7 +52153,7 @@ Reads the file `$path` in chunks of at most 64 KiB. Use it in a `foreach` loop, 
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 | `$offset` | `uint` (default `0`) | The first byte to read. Use it to continue a download that stopped. |
 
 **Returns** `Core\FileTransfer\Chunks` — The chunks. The server sent them, so they are `tainted`.
@@ -52171,7 +52171,7 @@ Writes `$content` to the file `$path`. A file that is there already is replaced.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 | `$content` | `Core\Bytes::Source\|Core\Bytes::Chunks` (neutral) | The bytes to write. It can be a `bytes` value, an open `Core\IO\File` or an uploaded file. It can also be the request body, or chunks such as an array of `bytes` values. |
 | `$atomic` | `bool` (default `true`) | With `true`, the content is written to a file `<name>.<16 hex digits>.part` in the same folder first. When all of it is written, that file is renamed to `$path`. So nobody reads half a file. If the write fails, the part file is deleted. With `false`, the content is written to `$path` directly. |
 
@@ -52190,7 +52190,7 @@ Writes `$content` at the end of the file `$path`. A file that is not there yet i
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 | `$content` | `Core\Bytes::Source\|Core\Bytes::Chunks` (neutral) | The bytes to write. It can be a `bytes` value, an open `Core\IO\File` or an uploaded file. It can also be the request body, or chunks such as an array of `bytes` values. |
 
 **Returns** `uint` — The number of bytes written.
@@ -52226,7 +52226,7 @@ Deletes the file `$path`. To delete a folder, call `removeDirectory`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 
 **Returns** `void` — Nothing.
 
@@ -52277,7 +52277,7 @@ Sets the permissions of the file `$path`, such as `0o644`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 | `$mode` | `uint` | The Unix permission bits, such as `0o644` for a file everybody can read and only the owner can write. The mode goes from `0o0` to `0o7777`, and a larger mode throws a `RuntimeError`. On Windows, a `directory` block uses only the bit `0o200`, which lets the owner write the file. When this bit is not set, the file is read-only. |
 
 **Returns** `void` — Nothing.
@@ -52295,7 +52295,7 @@ Sets the modified time of the file `$path`.
 
 | Parameter | Type | Meaning |
 |---|---|---|
-| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. |
+| `$path` | `string` (sink) | The path, relative to the block's `root`, such as `in/orders.csv`. In a block with a `directory`, the path is relative to that folder. |
 | `$at` | `Core\Time\Instant` | The new modified time. |
 
 **Returns** `void` — Nothing.
@@ -55547,7 +55547,7 @@ Sends a `GET` request to `$url`, with a time limit. A `GET` sends no body, so th
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55584,7 +55584,7 @@ Sends a `POST` request to `$url`, with a time limit. Retries need `retryIdempote
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55621,7 +55621,7 @@ Sends a `PUT` request to `$url`, with a time limit. A `PUT` is idempotent (sendi
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55658,7 +55658,7 @@ Sends a `PATCH` request to `$url`, with a time limit. A `PATCH` is not idempoten
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55695,7 +55695,7 @@ Sends a `DELETE` request to `$url`, with a time limit.
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55732,7 +55732,7 @@ Sends a `HEAD` request to `$url`, with a time limit. The reply has the status an
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status and the headers of the reply. Its body is empty. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status and the headers of the reply. Its body is empty. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55770,7 +55770,7 @@ Sends a request with `$method` to `$url`, with a time limit. Use it when the HTT
 | `{ connectTo: … }` | `string` (default `null`, sink) | The IP address to connect to. The URL's host is not looked up in DNS. The certificate is still checked against the URL's host. The host must be in the `net.connect_to` grant. This grant lists the hosts whose address a call may choose. A private or loopback address must also be listed in `net.internal`, as for a looked-up address. With a `Core\Http\Target` as the URL, this option throws an error. The target already has its approved addresses. |
 | `{ redirectToHttp: … }` | `bool` (default `false`) | If it is `true`, a redirect from `https` to plain `http` may be followed. The redirect's host must also be in the `net.downgrade` grant. This grant lists the hosts that may be reached over plain `http` after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain `http` URL that you request directly. |
 
-**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. Only a request that gets no reply at all throws an error. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
+**Returns** `Core\Http\Response` — A `Core\Http\Response` with the status, the headers and the body of the reply. A `404` or a `500` is a normal reply, and this method returns it as a `Response`. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An `https` URL is fetched over TLS. The certificate is checked against the certificate authorities in `[tls.client] roots`.
 
 **Throws** `RuntimeError` — Before anything is sent, this error means that the call is not allowed. The URL is not valid, its scheme is not `http` or `https`, or it has no host. Or `net.connect` is set and does not list the host. Or the host has a loopback, private, link-local or unspecified address that `net.internal` does not allow. Or a `deadline`, `connectTimeout` or `retryBackoff` is not a positive duration. Or `retryAttempts` is zero. Or a header value contains a control character, such as a line break. Or a header name is not valid, or it is a header that the runtime controls. Or a `Get` or a `Head` has an option that sends a body, such as `json`. Or a `Post` or a `Patch` has `retryAttempts` without `retryIdempotencyKey`. The last two mistakes do not compile in a call to `get`, `head`, `post` or `patch`. Later, the same error means that the server or its reply is not accepted. An `https` server sent a certificate that does not verify against `[tls.client] roots`, or against `tlsCa` when it is given. Or the certificate is not valid for the host name. For these two certificate errors, the message names the setting that fixes it. Or a redirect goes to a URL that is not allowed. Or the reply is not HTTP. Or the headers of the reply are larger than 64 KiB, or its body is larger than 8 MiB. Use `openStream` to read a larger body.; `LogicError` — `tlsMinimumVersion` is not `"1.2"` or `"1.3"`, or it is lower than `[tls.client] min_version`. Or the grant that a TLS option needs does not list the host. `tlsCa` needs `tls.anchors`, `tlsPin` needs `tls.pin`, `tlsVerifyHost: false` needs `tls.any_name` and `tlsVerify: false` needs `tls.insecure`. Or `connectTo` is given together with a `Core\Http\Target`. Nothing is sent.; `TimeoutError` — The `deadline` passed before the reply arrived. It covers the connection, every redirect, every retry and every wait between retries. If a wait would end after the deadline, the error is thrown at once, without waiting.; `IOError` — The last attempt could not connect to any allowed address of the host. Or the connection failed while the request was sent or the reply was read.
 
@@ -55872,7 +55872,7 @@ $response->status(): int
 
 Returns the reply's HTTP status code, exactly as the server sent it.
 
-**Returns** `int` — The three-digit code from the status line. A `404` or a `500` is a normal reply and is returned here. Only a request that gets no reply at all throws an error.
+**Returns** `int` — The three-digit code from the status line. A `404` or a `500` is a normal reply and is returned here. No status code throws an error.
 
 <a id="core-core-http-response-text"></a>
 #### `Core\Http\Response->text`
@@ -61052,7 +61052,7 @@ Returns what is known about one job: its state, its attempts, when it runs next 
 |---|---|---|
 | `$job` | `Core\Queue\Id` | The `Core\Queue\Id` that `push` returned. It identifies the job and its queue. |
 
-**Returns** `Core\Queue\JobStatus` — A `Core\Queue\JobStatus`. Its `state()` is `Pending` while the job waits, `Claimed` while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its attempts, and `Cancelled` after `cancel` stopped it. `nextRunAt()` and `lastError()` say when a failed job tries again and why it failed.
+**Returns** `Core\Queue\JobStatus` — A `Core\Queue\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all its attempts. It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and `lastError()` say when a failed job tries again and why it failed.
 
 **Throws** `RuntimeError` — The configuration has no `[queue]` block. It is also thrown when the database has no job with this id, for example because `delete` deleted it.; `IOError` — The connection to the database failed, or the database rejected the query. The most common cause is that `nvs queue migrate` has not created the tables yet.
 
@@ -68114,7 +68114,8 @@ is the working directory unless you name one.
 - `nvsx.toml` describes the class: its name, the WIT interface it exports, the path of the wasm
   file, and each method's signature and help. A signature is written in Novis, such as
   `distanceKm(string $from, string $to): float`.
-- The wasm file may be a core module or a component. Compile it for the target `wasm32-wasip2`. A
+- The wasm file may be a component, or a core module (a wasm file with no description of its
+  interface). Compile it for the target `wasm32-wasip2`. A
   file for the older target `wasm32-wasip1` gives an error.
 - The `.nvs` files in the project's `source` folder go into the `.nvsx` file too. One `sha256`
   covers the code and the source.

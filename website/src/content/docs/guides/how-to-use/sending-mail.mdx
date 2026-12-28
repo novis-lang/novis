@@ -65,8 +65,8 @@ These keys also change how Novis connects:
   Otherwise the default is `login`. `xoauth2` signs in with an OAuth token and no password. The
   token is a key that the provider gives your program for a short time.
 
-Novis checks the certificate of the mail server against the trusted certificate authorities. Only
-`tls_ca_file` and the three keys above change how it checks. Read every key in
+Novis checks the certificate of the mail server against the trusted certificate authorities. `tls_ca_file`,
+`[tls.client] roots` and the keys `tls_pin`, `tls_verify_host` and `tls_verify` change this check. Read every key in
 [Reference: configuration](/reference/config/the-blocks-the-binary-accepts/).
 
 ## Sending a message
@@ -139,9 +139,9 @@ that is part of the mail and shows inside the HTML.
 
 <Snippet src="guides/how-to-use/sending-mail/attachments.nvs" />
 
-The media type is detected from the first bytes of the file. The `type` option sets it yourself.
+Novis detects the media type from the first bytes of the file. To set another one, use the `type` option.
 Each inline image must be used in the HTML, and each `cid:` URL in the HTML needs its inline image.
-Otherwise `send` throws a `RuntimeError` that names the missing one.
+Otherwise `send` throws a `RuntimeError` that names the image or the URL.
 
 ## Styling an HTML mail
 

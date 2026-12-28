@@ -14,5 +14,6 @@ with a byte order mark, which is a few bytes that name the charset. It sets the 
 
 **Good to know:** `Core\Csv::rows` does not close the file. Close it yourself when the loop is done.
 One request may have only a limited number of files open, and the loop counts as one more open file.
-At the limit, the call throws an `IOError`. If you write the loop that gives the `bytes` pieces, it
-must not read records from the result of `Core\Csv::rows`. That throws a `LogicError`.
+At the limit, the call throws an `IOError`. The function that gives the
+`bytes` pieces must not read records from the result of the same `Core\Csv::rows` call. That throws a
+`LogicError`.

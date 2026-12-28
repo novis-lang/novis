@@ -107,8 +107,10 @@ const TARGET_DOC: ParamDoc = ParamDoc {
 /// See [`TARGET_DOC`].
 const MEMBER_DOC: ParamDoc = ParamDoc {
     name: "member",
-    desc: "The name of a method, property or parameter of `$target`. Its attributes are read \
-           instead of the attributes of `$target`. Write it as a string literal. With any other \
+    desc: "The name of a parameter of the method `$target`. When `$target` is a \
+                   constructor, such as `User::constructor`, it can also be the name of a property \
+                   of the class. The attributes of that parameter or property are read instead of \
+                   the attributes of `$target`. Write it as a string literal. With any other \
            expression, such as a variable, no attribute matches. The default is the empty \
            string, which reads `$target` itself.",
     shape: &[],

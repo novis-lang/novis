@@ -106,9 +106,9 @@ The **Stream** page lists every record of every kind in one list, newest first. 
 the file and line of the dump. Click the row to see the whole value below the list.
 
 The bar at the top has the search box, the live state and the theme button. The live state shows
-the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when no
-`nvs serve` started it, for example when you started `nvs debug` yourself. A server that runs at that
-time still records its requests. The theme button changes between the system's theme, dark and light.
+the text **Live** when `nvs serve` started `nvs debug`. It shows **Recording stopped** when you started
+`nvs debug` yourself. A server that runs at that time still records its requests. When you look at
+another server, the live state shows the name of that server. The theme button changes between the system's theme, dark and light.
 
 Press `Ctrl+K` (`Cmd+K` on macOS) to open a list of every page and action. Type a few letters to
 find one. Press `?` to see every key.
@@ -265,8 +265,8 @@ outcome, a minimum duration and a minimum memory peak.
 
 Press `Enter` to open a run. A run's page has the same boxes and tabs as a request's page. It has no
 **Request** and **Response** tabs, because a run has no HTTP request. The **Timeline** tab also
-lists the profiles the run wrote, and the lines where a value was copied. A run has three more tabs,
-and each one shows only when the run has something for it:
+lists the profiles the run wrote, and the lines where a value was copied. A run has two more tabs, **Tests** and
+**Output**. These two and **Coverage** show only when the run has something for them:
 
 | Tab | What it shows |
 |---|---|
@@ -349,8 +349,8 @@ the message and a link to the request or run. You can show one cause only, such 
 The **Logs** page lists the log lines, newest first. Filter them by level, by route and by
 request. The **Server** filter shows the lines that the server wrote about itself. These are, for
 example, its start, a reload, a compile error, a scheduled job that did not start, or a sign-in to
-the viewer. Each such line names the part of the server that wrote it. You see these
-lines without the option `--tail` of `nvs debug`, which reads a log file.
+the viewer. Each such line names the part of the server that wrote it. The viewer always
+shows these lines. The option `--tail` of `nvs debug` is only for reading a log file.
 
 ## Outbound
 
@@ -567,7 +567,7 @@ session or a header value, or of a named point in your code.
 
 Choose what the capture records, and for how long. There are five choices: requests, headers, bodies,
 dumps and queries. The server's `[debug.remote] allow` lists the ones that are allowed, such as
-`allow = ["requests", "queries"]`. `max_window` is the longest time that a capture may run. The
+`allow = ["requests", "queries"]`. `[debug.remote] max_window` is the longest time that a capture may run. The
 capture ends on its own at the time you chose.
 
 Passwords and tokens in headers and in JSON and form bodies are replaced with `[redacted]`, as

@@ -7,7 +7,7 @@ namespace. `'Shop\Catalog\*'` also matches every namespace below it. An empty li
 capability.
 
 The check happens when the program compiles. A call compiles only if the calling namespace has the
-capability it needs. When several keys match, the longest key wins. A namespace that no key matches
+capability it needs. An `optional` capability of a package is the one exception, explained below. When several keys match, the longest key wins. A namespace that no key matches
 has every capability of the application.
 
 `Core\Env::get` needs `env`. `spawn script`, `Core\Queue::push` and methods such as

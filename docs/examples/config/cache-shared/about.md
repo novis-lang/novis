@@ -3,11 +3,12 @@ the same values.
 
 `url` is the address of the store. It has no default. A server that sets no `url` has no shared cache. The
 other keys say how the server connects. `password` is the password, or `password_file` names a file that
-contains it. `database` is the database in the store that the values use. `timeout` limits the connect
-and each command, so a store that stops responding cannot block a request.
+contains it. `database` is the database in the store that the values use. `timeout` limits the time to
+connect and the time of each command, so a store that stops responding cannot block a request.
 
 A `rediss://` address uses TLS, and the store's certificate is checked. Three keys of `[cache.shared]`
-make that check less strict. Each one works only when you also write the store's host in a list in the
+change that check. `tls_pin` replaces it with a check of the server's public key. The other two make it
+less strict. Each one works only when you also write the store's host in a list in the
 block `[capabilities.tls]`. Without that entry, the server does not start.
 
 | Key in `[cache.shared]` | What it does | List in `[capabilities.tls]` |
@@ -26,5 +27,5 @@ missing for such a store, the server prints the warning `W1041` at each start.
 
 A program also needs the capability `cache.shared` before it can use the store.
 
-**Good to know:** you can change this block while the server runs. The next request uses the new store,
-and so does the next scheduled job with `scope = "fleet"`.
+**Good to know:** you can change this block while the server runs. The next request uses the new store.
+So does the next scheduled job with `scope = "fleet"`, which runs once for all servers together.

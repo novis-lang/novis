@@ -9,8 +9,8 @@ seconds in the future. The 60 seconds are allowed because two clocks can differ.
 If one check fails, `verify` throws a `RuntimeError`. It never returns an empty or false value, so
 you cannot forget to check the result.
 
-The result is an array of strings, with the name of each claim as the key. It also has `exp` and `iat`,
-the time the token was signed. A token with a claim that is not a string throws a `RuntimeError`. Each
+The result is an array of strings, with the name of each claim as the key. It also has `exp`,
+the time the token expires, and `iat`, the time the token was signed. A token with a claim that is not a string throws a `RuntimeError`. Each
 value is `tainted`, because it came from outside your program. A valid signature proves who wrote a claim, not that it
 is safe to use in HTML or SQL.
 

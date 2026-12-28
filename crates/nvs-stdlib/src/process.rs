@@ -275,9 +275,9 @@ const WORKING_DIRECTORY_DOC: ParamDoc = ParamDoc {
 const ENV_DOC: ParamDoc = ParamDoc {
     name: "env",
     desc: "The environment variables of the program, as name => value. This replaces all of them, \
-           so a variable that is not in the array is not set. Without `env`, the started program \
-           gets a copy of only these variables of your Novis program: `PATH`, `HOME` or \
-           `USERPROFILE`, `TEMP`, `TMP`, `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value \
+           so a variable that is not in the array is not set. Without `env`, the started program gets a copy of only a few variables of your \
+                   Novis program. These are `PATH`, `HOME` or `USERPROFILE`, `TEMP`, `TMP`, \
+                   `LANG`, and `SYSTEMROOT` on Windows. A `tainted` value \
            (text from outside the program, such as from a request) is not allowed in this array, so \
            the call does not compile. A `secret` value (a value the program must keep hidden, such \
            as a password) is not allowed either. Call `Core\\Secret::reveal` on it first. A name \

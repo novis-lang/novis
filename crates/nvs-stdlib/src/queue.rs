@@ -3176,9 +3176,9 @@ const STATUS_DOC: MethodDoc = MethodDoc {
         desc: "The `Core\\Queue\\Id` that `push` returned. It identifies the job and its queue.",
         shape: &[],
     }],
-    ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, `Claimed` \
-          while a worker runs it, `Succeeded` after it ran, `Dead` after it used all its attempts, \
-          and `Cancelled` after `cancel` stopped it. `nextRunAt()` and `lastError()` say when a \
+    ret: "A `Core\\Queue\\JobStatus`. Its `state()` is `Pending` while the job waits, and `Claimed` while a worker \
+                   runs it. It is `Succeeded` after the job ran, and `Dead` after the job used all \
+                   its attempts. It is `Cancelled` after `cancel` removed the waiting job. `nextRunAt()` and `lastError()` say when a \
           failed job tries again and why it failed.",
     errors: &[
         ErrorDoc {

@@ -202,8 +202,8 @@ const RUN_DOC: MethodDoc = MethodDoc {
           standard error, and the status is `2`.",
     errors: &[ErrorDoc {
         error: "LogicError",
-        desc: "The program does not contain the method of the command. Nothing the user types can \
-               cause this error.",
+        desc: "Novis cannot find the method of the command in the program. This is an error \
+                   inside Novis. Nothing the user types can cause it.",
     }],
 };
 

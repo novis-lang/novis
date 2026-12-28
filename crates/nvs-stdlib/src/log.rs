@@ -174,9 +174,9 @@ const CARD: ClassDoc = ClassDoc {
 /// `Core\Log::write`'s reference card — `rule:core-api/reference-card`.
 const WRITE_DOC: MethodDoc = MethodDoc {
     short: "Writes one log record. Novis writes its own records about a stopped program in the \
-            same format, so every record in the log has the same shape. When `[log] target` is \
-            not set, the record goes to standard error. A server that runs as a service then \
-            writes it to `logs/nvs.log` in its data folder. A record never appears in the program's \
+            same format, so every record in the log has the same shape. When `[log] target` is not set, the record goes to standard error. There is one \
+                   exception. A server that runs as a service writes it only to `logs/nvs.log` in \
+                   its data folder. A record never appears in the program's \
             output or in a web response. `[log] format` sets the format. `\"json\"` writes one \
             JSON object per line, and `\"text\"` writes plain text. The default is `\"json\"` \
             in production and `\"text\"` in development.",

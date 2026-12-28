@@ -1122,7 +1122,8 @@ is the working directory unless you name one.
 - `nvsx.toml` describes the class: its name, the WIT interface it exports, the path of the wasm
   file, and each method's signature and help. A signature is written in Novis, such as
   `distanceKm(string $from, string $to): float`.
-- The wasm file may be a core module or a component. Compile it for the target `wasm32-wasip2`. A
+- The wasm file may be a component, or a core module (a wasm file with no description of its
+  interface). Compile it for the target `wasm32-wasip2`. A
   file for the older target `wasm32-wasip1` gives an error.
 - The `.nvs` files in the project's `source` folder go into the `.nvsx` file too. One `sha256`
   covers the code and the source.

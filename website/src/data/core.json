@@ -2896,7 +2896,7 @@
               },
               {
                 "name": "member",
-                "descHtml": "The name of a method, property or parameter of <code>$target</code>. Its attributes are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
+                "descHtml": "The name of a parameter of the method <code>$target</code>. When <code>$target</code> is a constructor, such as <code>User::constructor</code>, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
               }
             ],
             "returnHtml": "An object with the fields of the attribute, such as <code>seconds</code>. The result is <code>null</code> when there is no attribute <code>T</code>. When there is more than one, the code does not compile. Use <code>all&lt;T&gt;</code> to get all of them. Another attribute with the same fields does not match."
@@ -2941,7 +2941,7 @@
               },
               {
                 "name": "member",
-                "descHtml": "The name of a method, property or parameter of <code>$target</code>. Its attributes are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
+                "descHtml": "The name of a parameter of the method <code>$target</code>. When <code>$target</code> is a constructor, such as <code>User::constructor</code>, it can also be the name of a property of the class. The attributes of that parameter or property are read instead of the attributes of <code>$target</code>. Write it as a string literal. With any other expression, such as a variable, no attribute matches. The default is the empty string, which reads <code>$target</code> itself."
               }
             ],
             "returnHtml": "An array with one object for each attribute, in the order they are written. Each object has the fields of the attribute, such as <code>name</code>. The array is empty when there is no attribute <code>T</code>. Another attribute with the same fields does not match."
@@ -5222,7 +5222,7 @@
           ],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. A <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with <code>echo</code>.",
+            "shortHtml": "Writes <code>$value</code> to a standard stream. In a <code>string</code>, every control byte is replaced by the visible symbol that <code>Core\\Cli::escape</code> gives it. On the command line, a <code>Core\\Cli\\Text</code> is written unchanged, because its control bytes were already made safe. In a web request, the text becomes part of the page. Both kinds of value are then escaped as HTML, the same as with <code>echo</code>.",
             "params": [
               {
                 "name": "value",
@@ -6381,7 +6381,7 @@
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The program does not contain the method of the command. Nothing the user types can cause this error."
+                "descHtml": "Novis cannot find the method of the command in the program. This is an error inside Novis. Nothing the user types can cause it."
               }
             ]
           },
@@ -8185,7 +8185,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "An option for the CSV format is empty, longer than one ASCII character, or <code>CR</code> or <code>LF</code>. It is also thrown when two of <code>separator</code>, <code>quote</code> and <code>escape</code> are the same character."
+                "descHtml": "<code>separator</code> or <code>quote</code> is empty. Or one of <code>separator</code>, <code>quote</code> and <code>escape</code> is longer than one ASCII character, or is <code>CR</code> or <code>LF</code>. It is also thrown when two of these three options are the same character."
               }
             ]
           },
@@ -8337,7 +8337,7 @@
             "errors": [
               {
                 "error": "RuntimeError",
-                "descHtml": "An option for the CSV format is empty, longer than one ASCII character, or <code>CR</code> or <code>LF</code>. It is also thrown when two of <code>separator</code>, <code>quote</code> and <code>escape</code> are the same character, or the file was closed before or during the loop."
+                "descHtml": "<code>separator</code> or <code>quote</code> is empty. Or one of <code>separator</code>, <code>quote</code> and <code>escape</code> is longer than one ASCII character, or is <code>CR</code> or <code>LF</code>. It is also thrown when two of these three options are the same character, or the file was closed before or during the loop."
               },
               {
                 "error": "IOError",
@@ -12779,7 +12779,7 @@
               },
               {
                 "error": "IOError",
-                "descHtml": "The server cannot be reached or does not accept the sign-in, or the <code>directory</code> of the block does not exist. It is also thrown when the server does not answer within the <code>timeout</code> of the block. <code>[file_transfer.&lt;endpoint&gt;.pool] max</code> limits the open connections for each CPU core. It is also thrown when all of them stay busy for as long as <code>[file_transfer.&lt;endpoint&gt;.pool] acquire</code> allows. On a server, it is also thrown when the request already has too many files, connections and pipes open."
+                "descHtml": "The server cannot be reached or does not accept the sign-in, or the <code>directory</code> of the block does not exist. Or the server does not answer within the <code>timeout</code> of the block. <code>[file_transfer.&lt;endpoint&gt;.pool] max</code> limits the open connections for each CPU core. The error is thrown when all of them stay busy for as long as <code>[file_transfer.&lt;endpoint&gt;.pool] acquire</code> allows. On a server, the error is also thrown when the request already has too many files, connections and pipes open."
               }
             ]
           },
@@ -12823,7 +12823,7 @@
     {
       "id": "FileTransfer.Connection",
       "name": "Core\\FileTransfer\\Connection",
-      "summary": "An open connection that `Core\\FileTransfer::open` returns. Every path is relative to the block's `root` and uses `/` between folders.",
+      "summary": "An open connection that `Core\\FileTransfer::open` returns. Every path is relative to the block's `root`, or to its `directory`, and uses `/` between folders.",
       "enums": [],
       "types": [],
       "constants": [],
@@ -12947,7 +12947,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "<code>true</code> when something exists at the path, else <code>false</code>.",
@@ -12994,7 +12994,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "The entry. Its <code>relativePath()</code> is the same as its <code>path()</code>.",
@@ -13041,7 +13041,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "The content. The server sent it, so it is <code>tainted</code> (data from outside your program).",
@@ -13096,7 +13096,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "offset",
@@ -13163,7 +13163,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "content",
@@ -13226,7 +13226,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "content",
@@ -13336,7 +13336,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               }
             ],
             "returnHtml": "Nothing.",
@@ -13485,7 +13485,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "mode",
@@ -13544,7 +13544,7 @@
             "params": [
               {
                 "name": "path",
-                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>."
+                "descHtml": "The path, relative to the block's <code>root</code>, such as <code>in/orders.csv</code>. In a block with a <code>directory</code>, the path is relative to that folder."
               },
               {
                 "name": "at",
@@ -13594,7 +13594,7 @@
       "url": "/reference/core/filetransfer-connection/",
       "summaryBlocks": [
         {
-          "html": "<p>An open connection that <code>Core\\FileTransfer::open</code> returns. Every path is relative to the block's <code>root</code> and uses <code>/</code> between folders.</p>"
+          "html": "<p>An open connection that <code>Core\\FileTransfer::open</code> returns. Every path is relative to the block's <code>root</code>, or to its <code>directory</code>, and uses <code>/</code> between folders.</p>"
         }
       ],
       "returnedBy": [
@@ -15122,7 +15122,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -15334,7 +15334,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -15546,7 +15546,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -15758,7 +15758,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -15970,7 +15970,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -16182,7 +16182,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status and the headers of the reply. Its body is empty. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -16406,7 +16406,7 @@
                 "descHtml": "If it is <code>true</code>, a redirect from <code>https</code> to plain <code>http</code> may be followed. The redirect's host must also be in the <code>net.downgrade</code> grant. This grant lists the hosts that may be reached over plain <code>http</code> after such a redirect. If the option is not given, such a redirect throws an error. So a server cannot make your call stop using TLS by sending a redirect. This option does not affect a plain <code>http</code> URL that you request directly."
               }
             ],
-            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. Only a request that gets no reply at all throws an error. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
+            "returnHtml": "A <code>Core\\Http\\Response</code> with the status, the headers and the body of the reply. A <code>404</code> or a <code>500</code> is a normal reply, and this method returns it as a <code>Response</code>. No status code throws an error. A server that sends no reply does, and so does a redirect that is not allowed. An <code>https</code> URL is fetched over TLS. The certificate is checked against the certificate authorities in <code>[tls.client] roots</code>.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -17219,7 +17219,7 @@
           "returnType": "int",
           "doc": {
             "shortHtml": "Returns the reply's HTTP status code, exactly as the server sent it.",
-            "returnHtml": "The three-digit code from the status line. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. Only a request that gets no reply at all throws an error."
+            "returnHtml": "The three-digit code from the status line. A <code>404</code> or a <code>500</code> is a normal reply and is returned here. No status code throws an error."
           },
           "slug": "status",
           "url": "/reference/core/http-response/status/",
@@ -25955,7 +25955,7 @@
           "options": [],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Writes one log record. Novis writes its own records about a stopped program in the same format, so every record in the log has the same shape. When <code>[log] target</code> is not set, the record goes to standard error. A server that runs as a service then writes it to <code>logs/nvs.log</code> in its data folder. A record never appears in the program's output or in a web response. <code>[log] format</code> sets the format. <code>&quot;json&quot;</code> writes one JSON object per line, and <code>&quot;text&quot;</code> writes plain text. The default is <code>&quot;json&quot;</code> in production and <code>&quot;text&quot;</code> in development.",
+            "shortHtml": "Writes one log record. Novis writes its own records about a stopped program in the same format, so every record in the log has the same shape. When <code>[log] target</code> is not set, the record goes to standard error. There is one exception. A server that runs as a service writes it only to <code>logs/nvs.log</code> in its data folder. A record never appears in the program's output or in a web response. <code>[log] format</code> sets the format. <code>&quot;json&quot;</code> writes one JSON object per line, and <code>&quot;text&quot;</code> writes plain text. The default is <code>&quot;json&quot;</code> in production and <code>&quot;text&quot;</code> in development.",
             "params": [
               {
                 "name": "level",
@@ -39145,7 +39145,7 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only these variables of your Novis program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39229,7 +39229,7 @@
               },
               {
                 "name": "env",
-                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only these variables of your Novis program: <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
+                "descHtml": "The environment variables of the program, as name =&gt; value. This replaces all of them, so a variable that is not in the array is not set. Without <code>env</code>, the started program gets a copy of only a few variables of your Novis program. These are <code>PATH</code>, <code>HOME</code> or <code>USERPROFILE</code>, <code>TEMP</code>, <code>TMP</code>, <code>LANG</code>, and <code>SYSTEMROOT</code> on Windows. A <code>tainted</code> value (text from outside the program, such as from a request) is not allowed in this array, so the call does not compile. A <code>secret</code> value (a value the program must keep hidden, such as a password) is not allowed either. Call <code>Core\\Secret::reveal</code> on it first. A name that starts with <code>LD_</code> or <code>DYLD_</code> throws a <code>RuntimeError</code>, unless <code>process.exec</code> allows every program."
               },
               {
                 "name": "timeout",
@@ -39879,7 +39879,7 @@
                 "descHtml": "The <code>Core\\Queue\\Id</code> that <code>push</code> returned. It identifies the job and its queue."
               }
             ],
-            "returnHtml": "A <code>Core\\Queue\\JobStatus</code>. Its <code>state()</code> is <code>Pending</code> while the job waits, <code>Claimed</code> while a worker runs it, <code>Succeeded</code> after it ran, <code>Dead</code> after it used all its attempts, and <code>Cancelled</code> after <code>cancel</code> stopped it. <code>nextRunAt()</code> and <code>lastError()</code> say when a failed job tries again and why it failed.",
+            "returnHtml": "A <code>Core\\Queue\\JobStatus</code>. Its <code>state()</code> is <code>Pending</code> while the job waits, and <code>Claimed</code> while a worker runs it. It is <code>Succeeded</code> after the job ran, and <code>Dead</code> after the job used all its attempts. It is <code>Cancelled</code> after <code>cancel</code> removed the waiting job. <code>nextRunAt()</code> and <code>lastError()</code> say when a failed job tries again and why it failed.",
             "errors": [
               {
                 "error": "RuntimeError",
@@ -43081,7 +43081,7 @@
               },
               {
                 "name": "pattern",
-                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string does not compile here."
+                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string (text from outside the program, such as from a request) does not compile here."
               }
             ],
             "returnHtml": "<code>true</code> if the text contains at least one match, and <code>false</code> if it does not.",
@@ -43137,7 +43137,7 @@
               },
               {
                 "name": "pattern",
-                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string does not compile here."
+                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string (text from outside the program, such as from a request) does not compile here."
               },
               {
                 "name": "from",
@@ -43192,7 +43192,7 @@
               },
               {
                 "name": "pattern",
-                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string does not compile here."
+                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string (text from outside the program, such as from a request) does not compile here."
               }
             ],
             "returnHtml": "One <code>Core\\Regex\\Match</code> for each match, from left to right. The array is empty if there is no match.",
@@ -43256,7 +43256,7 @@
               },
               {
                 "name": "pattern",
-                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string does not compile here."
+                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string (text from outside the program, such as from a request) does not compile here."
               },
               {
                 "name": "replacement",
@@ -43396,7 +43396,7 @@
               },
               {
                 "name": "pattern",
-                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string does not compile here."
+                "descHtml": "A <code>Core\\Regex\\Pattern</code> from <code>Core\\Regex::compile</code>, or a pattern string with no options. A <code>tainted</code> string (text from outside the program, such as from a request) does not compile here."
               },
               {
                 "name": "limit",
@@ -45202,7 +45202,7 @@
             "params": [
               {
                 "name": "body",
-                "descHtml": "The bytes to send. Nothing is escaped or changed. A <code>tainted</code> body (bytes from outside the program, such as from a request) does not compile with a content type that a browser runs, such as <code>text/html</code>, <code>image/svg+xml</code> or <code>text/javascript</code>. With a <code>tainted</code> body, write the content type directly in the call, such as <code>'image/png'</code>. The compiler has to know it to check the body."
+                "descHtml": "The bytes to send. Nothing is escaped or changed. A <code>tainted</code> body (bytes from outside the program, such as from a request) does not compile with some content types. These are the types that a browser runs, such as <code>text/html</code>, <code>image/svg+xml</code> or <code>text/javascript</code>. With a <code>tainted</code> body, write the content type directly in the call, such as <code>'image/png'</code>. The compiler has to know it to check the body."
               },
               {
                 "name": "contentType",
@@ -45839,7 +45839,7 @@
           "options": [],
           "returnType": "string",
           "doc": {
-            "shortHtml": "Builds the same link as <code>url</code>, with the origin of your site in front. The origin is the <code>origin</code> setting of the <code>[[app]]</code> block in <code>nvs.toml</code>. It never comes from the <code>Host</code> or <code>X-Forwarded-Host</code> header of a request. For a route of another module, the link uses the origin of that module's mount. A mount is the path at which the server runs a module.",
+            "shortHtml": "Builds the same link as <code>url</code>, with the origin of your site in front. An origin is a scheme and a host, such as <code>https://example.test</code>. It is the <code>origin</code> setting of the <code>[[server.mount]]</code> block that serves the request. Without that setting, it is the <code>origin</code> of the <code>[[app]]</code> block in <code>nvs.toml</code>. It never comes from the <code>Host</code> or <code>X-Forwarded-Host</code> header of a request. A link to a module on another host starts with the <code>origin</code> of that module's <code>[[server.mount]]</code> block.",
             "params": [
               {
                 "name": "route",
@@ -46874,7 +46874,7 @@
           "options": [],
           "returnType": "void",
           "doc": {
-            "shortHtml": "Saves a short-lived value under one key in the session of this request. Use it for a login. The value is deleted when the browser closes, or when the visitor is inactive for <code>[session] short_lived</code>, which is 2 hours by default.",
+            "shortHtml": "Saves a short-lived value under one key in the session of this request. Use it for a login. The value is deleted when the browser closes, or when the visitor is inactive for <code>[session] short_lived</code>, which is 2 hours by default. A session opened with <code>openWithIdentifier</code> has no cookie, so a closed browser does not delete its values.",
             "params": [
               {
                 "name": "key",
@@ -47486,7 +47486,7 @@
                 "descHtml": "The session identifier. If the store has no session under it, a new, empty session is opened. This happens when the identifier expired, and when somebody made it up."
               }
             ],
-            "returnHtml": "Nothing. No cookie is read for this session. The identifier alone is enough to read its short-lived values. They are not deleted when a browser closes.",
+            "returnHtml": "Nothing. This session has no cookie, so the identifier alone is enough to read its short-lived values. A closed browser does not delete them. They are deleted when nobody uses the session for the time in <code>[session] short_lived</code>.",
             "errors": [
               {
                 "error": "LogicError",
@@ -53136,7 +53136,7 @@
               },
               {
                 "error": "RuntimeError",
-                "descHtml": "When the call runs outside <code>nvs test</code> and <code>nvs run</code>. The call also throws inside a request that <code>request</code> sent, because a request cannot send another request. In <code>multipart</code>, a <code>&quot;</code> or a control character, such as a line break, is not allowed in a field name, a file name or a media type."
+                "descHtml": "When the call runs outside <code>nvs test</code> and <code>nvs run</code>. The call also throws inside a request that <code>request</code> sent, because a request cannot send another request. In <code>multipart</code>, a field name, a file name and a media type cannot contain a <code>&quot;</code> or a control character, such as a line break."
               }
             ]
           },
@@ -53366,11 +53366,11 @@
                 "descHtml": "The TLS session the reply reports. A TLS session is the details of an encrypted <code>https://</code> connection. Build one with <code>Core\\Test::tlsSession</code>. <code>Core\\Http\\Response::tls</code> returns it for every call this answer serves. Without it, <code>tls()</code> returns <code>null</code>."
               }
             ],
-            "returnHtml": "Nothing. Each call adds one more reply, so a test can give a reply for each call it makes. An exact URL wins over a prefix, and the longest prefix wins among prefixes.",
+            "returnHtml": "Nothing. Each call adds a reply for its URL, and every request to that URL gets this reply. A second call with the same URL replaces the first reply. When a request matches an exact URL and a prefix, it gets the reply of the exact URL. When it matches several prefixes, it gets the reply of the longest one.",
             "errors": [
               {
                 "error": "LogicError",
-                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. It is also thrown when the status is not from <code>100</code> to <code>999</code>, and when a <code>tls</code> session is given for an <code>http://</code> URL. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>. The error is also thrown for a call that runs in a server, such as in a request, a connection, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
+                "descHtml": "The call gives both <code>json</code> and <code>body</code>, which are two ways to write one body. It is also thrown when the status is not from <code>100</code> to <code>999</code>, and when a <code>tls</code> session is given for an <code>http://</code> URL. A package that calls it outside <code>nvs test</code> gets this error too. A package here is code that has its own line in the <code>[grants]</code> block of <code>nvs.toml</code>. The error is also thrown for a call in a server, such as in a request, a scheduled task or a queued job. There is one exception for server code: a request that a test sends with <code>Core\\Test::request</code> may call it."
               }
             ]
           },
@@ -53525,7 +53525,7 @@
                 "descHtml": "The subprotocol the peer chooses. A subprotocol is a name that both sides agree on when the socket opens. It must be one of the names your program gives to <code>openSocket</code> in the option <code>protocols</code>. If the peer chooses a name that was never offered, <code>openSocket</code> throws an error, as it does with a real server. If you leave it out, the peer chooses no subprotocol."
               }
             ],
-            "returnHtml": "Nothing. Each call adds one more peer, so a test can give a peer for each socket it opens. An exact URL wins over a prefix, and the longest prefix wins among prefixes. Two sockets opened to one URL each receive all of that peer's frames, from the first one.",
+            "returnHtml": "Nothing. Each call adds a peer for its URL. Every socket opened to that URL receives all of the peer's frames, from the first one. A second call with the same URL replaces the first peer. When a socket matches an exact URL and a prefix, it gets the peer of the exact URL. When it matches several prefixes, it gets the peer of the longest one.",
             "errors": [
               {
                 "error": "LogicError",

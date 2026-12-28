@@ -19,7 +19,7 @@ Core\Cache::memory()->put('shared', $shared);
 echo "step 2\n";
 
 // 3. Print a second array. It has eight levels, and each level has one hundred entries.
-// `render` returns text for only a part of it.
+// `Core\Debug::render` returns text for only a part of it.
 array<mixed> $wide = [];
 for (int $level = 0; $level < 8; $level++) {
     $wide = Core\Arr::fill(100, $wide);

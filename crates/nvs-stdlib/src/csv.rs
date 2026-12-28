@@ -420,9 +420,9 @@ const PARSE_DOC: MethodDoc = MethodDoc {
           fails to parse, and an empty document gives an empty array.",
     errors: &[ErrorDoc {
         error: "RuntimeError",
-        desc: "An option for the CSV format is empty, longer than one ASCII character, or `CR` \
-               or `LF`. It is also thrown when two of `separator`, `quote` and `escape` are the \
-               same character.",
+        desc: "`separator` or `quote` is empty. Or one of `separator`, `quote` and `escape` is \
+                   longer than one ASCII character, or is `CR` or `LF`. It is also thrown when two \
+                   of these three options are the same character.",
     }],
 };
 
@@ -525,9 +525,9 @@ const ROWS_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "RuntimeError",
-            desc: "An option for the CSV format is empty, longer than one ASCII character, or `CR` \
-                   or `LF`. It is also thrown when two of `separator`, `quote` and `escape` are the \
-                   same character, or the file was closed before or during the loop.",
+            desc: "`separator` or `quote` is empty. Or one of `separator`, `quote` and `escape` is \
+                   longer than one ASCII character, or is `CR` or `LF`. It is also thrown when two \
+                   of these three options are the same character, or the file was closed before or during the loop.",
         },
         ErrorDoc {
             error: "IOError",

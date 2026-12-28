@@ -8,8 +8,8 @@
 //     long_lived  = "180d"
 //     cookie      = "nvs_session"
 
-// This file does not write `[session]`, so every key has its default. For `backend`,
-// `get` returns `null`, and sessions are saved in a SQLite file.
+// This file does not write `[session]`, so every key has its default. The default of
+// `backend` is `"db"`, a SQLite file. `get` returns `null` when no file sets `backend`.
 echo 'records live in: ', Core\Config::get('session.backend') ?? '(not set, so it is the SQLite file)', "\n";
 echo 'short-lived for: ', Core\Config::get('session.short_lived') ?? '(no value)', "\n";
 echo 'long-lived for:  ', Core\Config::get('session.long_lived') ?? '(no value)', "\n";
