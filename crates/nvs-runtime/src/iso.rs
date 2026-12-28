@@ -20,8 +20,12 @@
 //!
 //! **What it spends:** a fixed grammar over at most about 50 bytes, and no
 //! allocation but the error sentence. A `DateTime` text looks its zone up in
-//! the bundled database once, and a name longer than [`ZONE_NAME_MAX`] is
-//! refused before the lookup, so a long bracket costs one length check.
+//! the zone database once, and a name longer than [`ZONE_NAME_MAX`] is
+//! refused before the lookup, so a long bracket costs one length check. The
+//! database is the system's zone files on Linux and macOS, and a bundled copy
+//! on Windows. `jiff` keeps each zone it has read. The name of a file there
+//! that is no zone, such as `tzdata.zi`, reads that file at each lookup, which
+//! is about 110 KB at most.
 
 use jiff::civil;
 use jiff::tz::{Offset, TimeZone};

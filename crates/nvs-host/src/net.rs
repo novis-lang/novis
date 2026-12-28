@@ -1857,8 +1857,11 @@ impl<S: Source> NvsStream<S> {
     ///
     /// A passed deadline, and a tree stopped for its wall time or its CPU time,
     /// end the call with `TimedOut`, the error a wait past its deadline gives.
-    /// When the slice clock asks, the task gives the core back and goes on.
-    /// One thread-local read, one load and one clock read
+    /// When the slice clock asks, or the turn is a slice old, the task gives the
+    /// core up for one turn, behind the readiness the reactor collects, and goes
+    /// on. The age is read too because a task that runs no published request,
+    /// such as a connection that closes, is asked by nobody. Two thread-local
+    /// reads, three loads and one clock read
     /// (`rule:http-server/time-is-bounded-inside-a-helper`).
     fn check_streak(&mut self) -> io::Result<()> {
         #[cfg(debug_assertions)]
@@ -1867,21 +1870,20 @@ impl<S: Source> NvsStream<S> {
         if self.deadline.is_some_and(|at| now >= at) {
             return Err(timed_out());
         }
-        match nvs_runtime::budget::busy_asks(now) {
-            nvs_runtime::budget::BusyAsks::Nothing => Ok(()),
-            nvs_runtime::budget::BusyAsks::Stop => Err(timed_out()),
-            nvs_runtime::budget::BusyAsks::Yield => {
-                if current_task().is_some() && suspend_current(Waiting::Yielded).cancelled() {
-                    // A yield past the park bound ends this way, and so does a
-                    // cancellation. Both end the call, as a park's does.
-                    return Err(io::Error::new(
-                        io::ErrorKind::ConnectionAborted,
-                        "the task was cancelled",
-                    ));
-                }
-                Ok(())
-            }
+        let gives_up = match nvs_runtime::budget::busy_asks(now) {
+            nvs_runtime::budget::BusyAsks::Stop => return Err(timed_out()),
+            nvs_runtime::budget::BusyAsks::Yield => true,
+            nvs_runtime::budget::BusyAsks::Nothing => crate::slice::turn_is_old(),
+        };
+        if gives_up && !crate::block_on::yield_behind_readiness() {
+            // A turn past the park bound ends this way, and so does a
+            // cancellation. Both end the call, as a park's does.
+            return Err(io::Error::new(
+                io::ErrorKind::ConnectionAborted,
+                "the task was cancelled",
+            ));
         }
+        Ok(())
     }
 
     /// Counts a call that returned `moved` bytes toward [`Self::streak`].
@@ -3844,28 +3846,28 @@ mod tests {
         }
     }
 
-    /// The slice clock's yield reaches a read loop that never parks: the task
-    /// waiting beside it runs at the streak check and at no read before it.
+    /// The slice clock's yield reaches a read loop that never parks: a task
+    /// whose wake the reactor collects runs at the streak check and at no read
+    /// before it.
     #[test]
     fn a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task() {
         for size in [1, 7] {
             let (mut server, client) = a_pair_with_bytes_waiting(4096);
             let mut sched = Scheduler::new();
             let _installed = install(Reactor::new().expect("the OS refused a poll"));
-            let ran = Rc::new(Cell::new(false));
+            let (ran, wake) = a_task_the_reactor_wakes(&mut sched);
             let seen = Rc::new(RefCell::new(Vec::new()));
-            let (asked, into) = (Rc::clone(&ran), Rc::clone(&seen));
+            let into = Rc::clone(&seen);
             sched.spawn(ctx(), TaskRoot::Request, move |ctx| {
+                drop(wake.borrow_mut().take());
                 ctx.request_safepoint(nvs_runtime::SafepointFlags::YIELD);
                 let mut buf = vec![0_u8; size];
                 for _ in 0..=STREAK {
                     let read = server.read(&mut buf).expect("the read failed");
                     assert!(read > 0, "the peer closed before the reads ended");
-                    into.borrow_mut().push(asked.get());
+                    into.borrow_mut().push(ran.get());
                 }
             });
-            let neighbour = Rc::clone(&ran);
-            sched.spawn(ctx(), TaskRoot::Request, move |_ctx| neighbour.set(true));
             run_until_idle(&mut sched).expect("the loop failed");
             let mut want = vec![false; usize::from(STREAK)];
             want.push(true);
@@ -3876,6 +3878,63 @@ mod tests {
             );
             drop(client);
         }
+    }
+
+    /// Nobody asks a task that runs no published request to yield, and a
+    /// connection that closes is one. Its read loop gives the core up at the
+    /// first streak check of a turn that is a slice old, and not before.
+    #[test]
+    fn a_stream_read_for_no_request_gives_the_core_back_after_a_slice() {
+        for old in [false, true] {
+            let clock = crate::slice::SliceClock::ticking_every(if old {
+                Duration::from_millis(1)
+            } else {
+                Duration::from_secs(3600)
+            });
+            let _seat = clock.handle().seat(Box::new(|| {}));
+            let (mut server, client) = a_pair_with_bytes_waiting(4096);
+            let mut sched = Scheduler::new();
+            let _installed = install(Reactor::new().expect("the OS refused a poll"));
+            let (ran, wake) = a_task_the_reactor_wakes(&mut sched);
+            let seen = Rc::new(Cell::new(false));
+            let into = Rc::clone(&seen);
+            sched.spawn(ctx(), TaskRoot::Worker, move |_ctx| {
+                drop(wake.borrow_mut().take());
+                while old && !crate::slice::turn_is_old() {
+                    std::thread::yield_now();
+                }
+                let mut buf = [0_u8; 1];
+                for _ in 0..=STREAK {
+                    assert_eq!(server.read(&mut buf).expect("the read failed"), 1);
+                }
+                into.set(ran.get());
+            });
+            run_until_idle(&mut sched).expect("the loop failed");
+            assert_eq!(
+                seen.get(),
+                old,
+                "the neighbour's turn did not follow the age of the turn (old: {old})"
+            );
+            drop(client);
+        }
+    }
+
+    /// The wake of a parked task, which a test fires by dropping it.
+    type HeldWake = Rc<RefCell<Option<crate::reactor::RemoteWake>>>;
+
+    /// Spawns a task that parks for a wake only the reactor delivers, and gives
+    /// whether it ran again and that wake.
+    fn a_task_the_reactor_wakes(sched: &mut Scheduler) -> (Rc<Cell<bool>>, HeldWake) {
+        let ran = Rc::new(Cell::new(false));
+        let wake: HeldWake = Rc::new(RefCell::new(None));
+        let (neighbour, arranged) = (Rc::clone(&ran), Rc::clone(&wake));
+        sched.spawn(ctx(), TaskRoot::Request, move |_ctx| {
+            let me = current_task().expect("the neighbour is a task");
+            *arranged.borrow_mut() = with_current(|reactor| reactor.remote_wake(me));
+            let _ = suspend_current(Waiting::Parked);
+            neighbour.set(true);
+        });
+        (ran, wake)
     }
 
     /// A read that parks starts its streak again, so a peer that sends one

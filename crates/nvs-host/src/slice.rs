@@ -167,7 +167,7 @@ impl Clock {
                     continue;
                 }
                 busy = true;
-                if epoch.saturating_sub(turn) >= 2 {
+                if is_old(turn, epoch) {
                     old.push(Arc::clone(slot));
                 }
             }
@@ -334,6 +334,29 @@ pub(crate) fn current_turn() -> u64 {
         seat.as_ref()
             .map_or(0, |seat| seat.slot.turn.load(Ordering::Relaxed))
     })
+}
+
+/// Whether the task on this thread has run for a slice, by the epoch its slot
+/// holds. `false` on a thread with no seat or in no turn.
+///
+/// It is for a loop of a task that runs no published request, such as a
+/// connection that closes. The slice thread has nobody to ask there, so the
+/// loop asks. **What it costs:** one thread-local read and two relaxed loads.
+pub(crate) fn turn_is_old() -> bool {
+    SEAT.with_borrow(|seat| {
+        seat.as_ref().is_some_and(|seat| {
+            is_old(
+                seat.slot.turn.load(Ordering::Relaxed),
+                seat.clock.epoch.load(Ordering::Relaxed),
+            )
+        })
+    })
+}
+
+/// Whether a turn that began in epoch `turn` has run a slice at `epoch`. A
+/// `turn` of `0` is no turn.
+fn is_old(turn: u64, epoch: u64) -> bool {
+    turn != 0 && epoch.saturating_sub(turn) >= 2
 }
 
 /// A task on this thread starts running: its slot holds the epoch from now on.

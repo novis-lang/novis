@@ -13881,11 +13881,13 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-host/src/block_on.rs",
-      "path": "a client that keeps sending requests or opening connections gives the core back to the other tasks",
+      "path": "a client that keeps sending bytes or requests, or keeps opening connections, gives the core back to the other tasks",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-host/src/block_on.rs::a_drive_that_always_wakes_itself_gives_the_core_to_a_waiting_task",
         "test:crates/nvs-host/src/net.rs::a_backlog_that_never_runs_dry_gives_the_core_to_a_waiting_task",
+        "test:crates/nvs-host/src/net.rs::a_stream_that_never_runs_dry_gives_the_core_to_a_waiting_task",
+        "test:crates/nvs-host/src/net.rs::a_stream_read_for_no_request_gives_the_core_back_after_a_slice",
         "test:crates/nvs-server/src/serve.rs::a_client_that_pipelines_preflights_gives_the_core_to_a_waiting_task",
         "test:crates/nvs-server/src/prometheus.rs::a_scrape_connection_answers_one_request_and_closes"
       ]
