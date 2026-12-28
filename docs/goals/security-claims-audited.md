@@ -2245,9 +2245,9 @@ Two older fixes, moved here from the handoff:
 
 ### State
 
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again. **The last session read code and changed none.** It found suspects in `Core\Html::later`, which are the first item of `### Next`. Nothing was built or run.
 
-- **`Core\Ast::parse` stops at the limit and takes a source that fits.** The last session ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
+- **`Core\Ast::parse` stops at the limit and takes a source that fits.** The session before ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
   - The tests of `ast.rs` and all 432 unit tests of `nvs-syntax` are green. Not run: the tests of `source.rs`, the fuzz target of the member, and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` under Miri. None is known to be red.
 - **An earlier session fixed a hole in `Core\Crypto\KeyPair::read`** (3e6b2b06b9), 15.7 MB past the limit. The tests of `crypto.rs` are green.
 - **An earlier session fixed two holes in the scan of a recorded request body** (11a6e6e6d2, `crates/nvs-runtime/src/spool/credentials.rs`). A boundary past 70 characters is not scanned for, and the replaced body is one copy of the exact size.
@@ -2277,7 +2277,21 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the search for the cause of `Core\BigInt`, the first open item.
+**Take first:** the suspects in `Core\Html::later`, the first open item. The plan below is complete, so start with the tests.
+
+- [ ] **`Core\Html::later` copies whole texts with no ask.** Start at `crates/nvs-runtime/src/later.rs:338`. Read by the last session, and not run. No code was changed, and no test exists yet. Write each test red first.
+  - `run_later` (`:256`) runs after the program's last poll, and `finish` (`crates/nvs-host/src/isolate.rs:1612`) does not ask `memory_breach()`. So a refusal in the pass must call `ctx.set_pending_fatal` with the message of `ctx.memory_breach()`, as `refusal_message` (`crates/nvs-host/src/group.rs:574`) reads it.
+  - `filled_in` (`:338`) builds the page a second time, beside the old page and each answer. Ask for `body.len() + added` first. By reading, this is the largest one.
+  - `render` (`:734`) adds the returned `Markup` to what was echoed. `append_asked` (`crates/nvs-runtime/src/ctx/output.rs:1660`) does that with an ask, and is private to its module now.
+  - The path with no page (`crates/nvs-stdlib/src/html.rs:840`) makes the same copy. `crate::regex::grow_bytes` asks for it.
+  - `post` (`:565`) copies each fill of a slotted page. Its job has the child's context, which can ask. After a failure (`:535`), each `error` is copied into the queue, although all tasks are over. There, send the opening, the error in pieces and the closing directly through `emit`, so no whole copy is made.
+  - `assemble` (`:284`) and `deliver` (`:502`) copy each slot's `error` once more. An `Rc<[u8]>` in `Slot` needs no copy.
+  - `deliver` (`:484`) copies the page from its last `</body` on with `split_off`. Ask before `open_slotted`, because the status can still change there.
+  - `register_later` (`:191`) adds one entry per call with `push`. Use `crate::budget::push_asked`, release the callable of a refused entry, and raise `slots.next` only for a kept one, because `claim` needs numbers with no gap.
+  - `claim` (`:408`) moves the slots to a second list, and the pass makes several lists with one entry per slot. One ask in front of `ctx.later.take()` can cover them all. The slots then stay on the context, which frees them.
+  - `Ctx::take_buffered_output` (`crates/nvs-runtime/src/ctx/output.rs:1429`) joins the chunks of a body, such as a large `sendJson`, with no ask. Its callers with chunks are `run_later` and perhaps the group (`crates/nvs-host/src/group.rs:496`). A refused join gives an empty body, so `run_later` must check `budget::refused()` after it. If it does not, it reports placeholders that were never written.
+  - Tests: with no host, `run_later` calls each slot on the test's own stack, so the tests of `later.rs` reach `filled_in` with `native_callable`. The function `most_past_the_limit` of `crates/nvs-runtime/src/ctx/output.rs:1853` is the shape. A native callable returns `null`, so a returned `Markup` needs a `callable_of`, as in `crates/nvs-stdlib/src/out.rs:276`.
+  - After the fix: a row per path in `data/security-claims.json` beside the one of `the_fragments_of_a_later_slot_stop_at_the_memory_limit`, an entry in `website/src/data/changes.json` with its vector, and one search for the cause, which is work after the last poll that nobody asks for.
 
 - [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.
@@ -2290,7 +2304,9 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
     - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
     - By reading, `sent_headers` of the viewer (`crates/nvs-cli/src/debug/to_test.rs:457`) compares each header with each one before, and a head has at most 100 lines.
-  - **Take first: the files of `nvs-stdlib` and `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at the sites of `crates/nvs-stdlib/src/queue.rs` and at `parameter` (`crates/nvs-stdlib/src/mail/parts.rs:722`), then `nvs-runtime`. The points below say what is done.
+  - **Then: the files of `nvs-runtime` that no session searched for the cause of `Core\BigInt`.** Start at `crates/nvs-runtime/src/dispatch.rs:879`, then `capability.rs`, `spool.rs`, `routes.rs`, `blocks.rs`, `source.rs`, `metrics.rs` and `ctx/trace.rs`. The points below say what is done.
+  - Read by the last session, and nobody doubted it: `queue.rs` 4085 to 4860 has an ask (`afford_names`) or a bound (`ID_TEXT_MAX`), and `last_error` runs for `nvs` commands and the debug snapshot alone. `parameter` of `mail/parts.rs` gets at most `LONGEST_NAME` bytes, and `compose` asks for them.
+  - Also read in `nvs-runtime`: the property paths and the errors of `helpers.rs` 3530 to 3990 borrow or cut a text, `reclaim` of `object.rs` counts its lists against `room`, `paint` of `terminal.rs` asks, and `prompt` copies its question once, at a terminal alone. The other growth sites of these files, and those of `callable.rs`, `throwable.rs`, `deferred.rs`, `script.rs`, `sse.rs` and `csrf.rs`, were seen as a list alone.
   - Read by the last session at the sites that a text search named, and nobody doubted it: `crypto.rs`, `jwe.rs` (the header's bound limits the salt of `pbes2_key`), `passkey.rs`, `webpush.rs`, `metrics.rs`, `totp.rs`, `password.rs`, `storage.rs`, `env.rs`, `sort.rs`, `random.rs`, `scratch.rs`, and the number format of `math.rs`. They ask, or have a bound.
   - Seen as a list of hits alone: `heap.rs`, `decimal.rs`, `ratelimit.rs`, `site.rs`, `cursor.rs` and most of `script.rs`.
   - One `Explore` searched the top files of `nvs-stdlib` that have no ask at all. By its report, each growth there is bounded by a setting, by the running tasks or by the environment. It did not read `instance.rs` and `registry.rs` line by line.
@@ -2475,7 +2491,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
   - The last session printed most `with_capacity` and hash table sites of `nvs-stdlib` outside tests, with the lines around each. `bigint.rs` is fixed. The others that it judged ask first, or a class, a route or a setting bounds them. Nobody doubted it.
   - Read by the last session and safe, with no second reader: the `values` of an `inList`, which `afford_markers` counts, `url_allowed` of `markdown.rs`, and the `with_capacity` sites of `encoding.rs`, `signature.rs`, `jwt.rs` and `cli.rs`.
-  - Not judged: the sites of `queue.rs`, and `parameter` (`mail/parts.rs:722`). `body_of` (`mail/oauth.rs:231`) copies what the grant of a mail block has. Hash tables in the other crates were not searched.
+  - `body_of` (`mail/oauth.rs:231`) copies what the grant of a mail block has. Hash tables in the other crates were not searched.
   - `make_unique` (`array.rs`) has no ask of its own. The second item of this list says which callers were read.
 - [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
