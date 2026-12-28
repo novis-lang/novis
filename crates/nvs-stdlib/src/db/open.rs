@@ -1495,6 +1495,43 @@ mod tests {
     use super::*;
     use nvs_runtime::{Ctx, OutputSink};
 
+    /// `rule:security/net-address-policy`: the host of a settings object is
+    /// refused by its length before the lookup or an error copies it.
+    // covers: Core\Db::open
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    #[test]
+    fn a_host_of_any_length_stops_at_the_memory_limit() {
+        nvs_runtime::capability::install_resolver(|host, _| {
+            // The copy that the pool's lookup makes.
+            drop(std::hint::black_box(host.to_owned()));
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+        let config = crate::tests::granting("[capabilities.db]\nopen = true\n");
+        let host = OwnedValue::text(&"a".repeat(1 << 20));
+        let text = OwnedValue::text("shop");
+        let mut args = [Value::null(); 17];
+        args[1 + DRIVER_ARG] = driver_value(nvs_db::Driver::Postgres);
+        args[1 + HOST_ARG] = host.get();
+        args[1 + DATABASE_ARG] = text.get();
+        args[1 + USER_ARG] = text.get();
+        args[1 + PASSWORD_ARG] = text.get();
+        args[1 + OPEN_SHARED_ARG] = Value::bool(true);
+
+        let mut ctx = Ctx::buffered();
+        ctx.set_config(std::sync::Arc::clone(&config));
+        nvs_runtime::call(nvs_core_db_open::HELPER, &mut ctx, &args)
+            .expect_err("no host has this name");
+        let refused = ctx.take_pending().unwrap_or_default().into_owned();
+        assert!(refused.contains("host name"), "{:.200}", refused);
+
+        let past = crate::tests::limit::most_past_the_limit_under(
+            &config,
+            nvs_core_db_open::HELPER,
+            &args,
+        );
+        assert!(past < 64 << 10, "{past} bytes past the limit");
+    }
+
     /// `rule:security/db-pool-reset-is-a-boundary`'s key for `open` is the memo key of
     /// `rule:core-classes/db-connection-is-named`, so what that hash
     /// separates is what two requests are refused a shared connection over.

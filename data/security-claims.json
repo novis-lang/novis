@@ -14039,6 +14039,16 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/capability.rs",
+      "path": "a host longer than any name is refused before the lookup or an error copies it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/open.rs::a_host_of_any_length_stops_at_the_memory_limit",
+        "test:crates/nvs-stdlib/src/net.rs::a_host_of_any_length_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/capability.rs",
       "path": "a listing of a folder with many entries stops at the time limits of the request",
       "state": "guarded",
       "guards": [

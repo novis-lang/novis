@@ -53,7 +53,13 @@ asked at the connect. What the table does **not** govern is a *bind*, whose term
 `rule:security/net-listen-is-a-separate-grant-from-net-connect` is that grant and says why it carries
 no policy of its own.
 
+A host has at most 254 bytes: a DNS name has at most 253 characters and a dot at its end, and an
+address is shorter. A longer one is refused after the grant and before the lookup, because the lookup
+and each error copy the host, and no ask of the memory limit counts those copies.
+
 **Declined:**
+- **An ask of the memory limit in front of each copy of a host.** Every later door would have to
+  repeat it, and no longer text can be a host.
 - **Reading `64:ff9b:1::/48` as the IPv4 address in its low 32 bits**, as the well-known prefix is
   read. A translator set to a `/64` layout puts the address elsewhere, so a private address written
   that way reads as a public one. Denying the prefix costs an IPv6-only network that uses it one

@@ -591,6 +591,28 @@ pub fn resolve_host(
 /// rather than a sample of it.
 pub const PINNED_ADDRESSES: usize = 8;
 
+/// The most bytes a host may have. A DNS name has at most 253 characters and a dot at its end
+/// (RFC 1035 § 2.3.4), and an address is shorter.
+pub const HOST_BYTES: usize = 254;
+
+/// The refusal of a host past [`HOST_BYTES`], before anything copies it.
+///
+/// The lookup copies the host for its own thread, and each error about it has the whole text. No ask
+/// of the memory limit sees those copies, so the length is judged first and the error has no part of
+/// the host.
+///
+/// **Cost:** one length comparison per lookup.
+fn long_host(host: &str, member: &str) -> Result<(), Fault> {
+    let bytes = host.len();
+    if bytes <= HOST_BYTES {
+        return Ok(());
+    }
+    Err(Fault::thrown(format!(
+        "{member} cannot use a host with {bytes} bytes. A host name or an address has at most \
+         {HOST_BYTES} bytes."
+    )))
+}
+
 /// How a name becomes addresses, for the crate that has a pool to hand the lookup to.
 ///
 /// `rule:http-server/a-core-is-never-blocked-on-a-syscall` sends name resolution to the blocking
@@ -662,10 +684,10 @@ fn lookup_inline(
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when the name answers no address, which is also what a resolver's own failure
-/// looks like from here. It is one too when the resolver started no lookup, because too many earlier
-/// ones still run past their time limit. A `TimeoutError` when the lookup is still running at
-/// `deadline`.
+/// A `RuntimeError` for a host past [`HOST_BYTES`]. A `RuntimeError` when the name answers no
+/// address, which is also what a resolver's own failure looks like from here. It is one too when the
+/// resolver started no lookup, because too many earlier ones still run past their time limit. A
+/// `TimeoutError` when the lookup is still running at `deadline`.
 pub fn resolve_addresses(
     host: &str,
     member: &str,
@@ -673,6 +695,7 @@ pub fn resolve_addresses(
 ) -> Result<Vec<std::net::IpAddr>, Fault> {
     use std::net::IpAddr;
 
+    long_host(host, member)?;
     // A bracketed IPv6 address is written `[::1]` inside an authority and is not one anywhere else,
     // so the brackets come off before the address is read and stay off afterwards.
     let bare = host
@@ -751,7 +774,8 @@ fn unresolved(host: &str, member: &str) -> Fault {
 ///
 /// # Errors
 ///
-/// A `RuntimeError` when `host` is a socket path, which is a target this door cannot authorize
+/// A `RuntimeError` for a host past [`HOST_BYTES`]; a
+/// `RuntimeError` when `host` is a socket path, which is a target this door cannot authorize
 /// whatever the roster holds — the grant over one is `Cap::NetLocal`, asked of a path by the member
 /// that takes a path; a `RuntimeError` when the name resolves to no address at all; and a
 /// `RuntimeError` naming the range when the address it resolves to is one the address policy denies
@@ -763,6 +787,8 @@ pub fn pinned_addresses(
     member: &str,
     deadline: Option<std::time::Instant>,
 ) -> Result<Vec<std::net::IpAddr>, Fault> {
+    // The refusal of a socket path quotes it, so the length comes first.
+    long_host(host, member)?;
     // `rule:config/a-unix-socket-is-admitted-only-where-an-operator-wrote-it`: a socket path is a
     // way onto the local machine that the denied-range table cannot see, because there is no address for it to
     // match. It is refused here, in front of the resolution and of every caller's socket, so the

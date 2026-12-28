@@ -2,6 +2,17 @@
   "entries": [
     {
       "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Net::connect",
+        "Core\\Net\\Datagram::send",
+        "Core\\Db::open"
+      ],
+      "text": "`Core\\Net::connect`, `Core\\Net\\Datagram::send` and `Core\\Db::open` now throw an error for a host with more than 254 bytes. No host name is that long. Before, a host of 1 MB could use about 2 MB more than the `memory` limit."
+    },
+    {
+      "kind": "fixed",
       "features": [
         "Core\\Fatal::onLimit"
       ],
@@ -4759,10 +4770,6 @@
     },
     "Core\\Mail\\Message::header": {
       "hash": "164c4bcc6211165a",
-      "why": "A new test passes outside text to the member. Its behaviour is the same."
-    },
-    "Core\\Net\\Datagram::send": {
-      "hash": "b54e899b5502b7fe",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
     "Core\\Net\\Stream::write": {

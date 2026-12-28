@@ -128,6 +128,7 @@ use fluent_uri::UriRef;
 use fluent_uri::component::{Authority, Scheme};
 use nvs_config::capability::{Cap, Scope};
 use nvs_host::tls::CallPolicy;
+use nvs_runtime::capability::HOST_BYTES;
 use nvs_runtime::{Ctx, Fault, NvsArray, NvsStr, OwnedValue, Tag, ThrownClass, Value};
 use nvs_syntax::duration;
 use rand::RngExt;
@@ -513,11 +514,6 @@ fn pin(
     nvs_runtime::capability::pin_host_addresses(ctx, &host, member, Some(until))
 }
 
-/// The most bytes the host of a URL may have. A DNS name has at most 253
-/// characters and a dot at its end (RFC 1035 § 2.3.4), and an address is
-/// shorter.
-const LONGEST_HOST: usize = 254;
-
 /// How many bytes of a refused scheme the error quotes.
 const QUOTED_SCHEME: usize = 64;
 
@@ -566,7 +562,7 @@ impl Roster {
 /// # Errors
 ///
 /// A thrown `RuntimeError` for a text that is not a URL, a scheme outside the
-/// roster, a URL that names no host or one past [`LONGEST_HOST`], or a port
+/// roster, a URL that names no host or one past [`HOST_BYTES`], or a port
 /// past `65535`.
 fn judged_host(text: &str, member: &str, roster: Roster) -> Result<String, Fault> {
     let reference = UriRef::parse(text).map_err(|_| {
@@ -616,9 +612,9 @@ fn judged_host(text: &str, member: &str, roster: Roster) -> Result<String, Fault
     }
     // Every step after this one copies the host, and so does each refusal. No
     // name or address is this long, so the lookup is not asked either.
-    if host.len() > LONGEST_HOST {
+    if host.len() > HOST_BYTES {
         return Err(Fault::thrown(format!(
-            "{member}: the URL's host is longer than {LONGEST_HOST} bytes, so it is no host name \
+            "{member}: the URL's host is longer than {HOST_BYTES} bytes, so it is no host name \
              and no address"
         )));
     }

@@ -2155,6 +2155,46 @@ mod tests {
         released([host, payload, within, socket]);
     }
 
+    /// `rule:security/net-address-policy`: no host name has 255 bytes, so a
+    /// longer text is refused before the lookup or an error copies it. The
+    /// resolver here fails each lookup, so nothing reaches the network.
+    // covers: Core\Net::connect, Core\Net\Datagram::send
+    #[cfg_attr(miri, ignore = "opens a UDP socket and reads many megabytes")]
+    #[test]
+    fn a_host_of_any_length_stops_at_the_memory_limit() {
+        nvs_runtime::capability::install_resolver(|host, _| {
+            // The copy that the pool's lookup makes.
+            drop(std::hint::black_box(host.to_owned()));
+            Err(std::io::ErrorKind::NotFound.into())
+        });
+        let config = crate::tests::granting("[capabilities.net]\nlisten = true\nconnect = true\n");
+        let local = OwnedValue::text("127.0.0.1");
+        let payload = OwnedValue::bytes(NvsStr::new(b"ping"));
+        let within = a_second();
+        for host in ["a".repeat(1 << 20), format!("/{}", "a".repeat(1 << 20))] {
+            let host = OwnedValue::text(&host);
+            let connect = [host.get(), Value::uint(9), within];
+            let past = crate::tests::limit::most_past_the_limit_under(
+                &config,
+                nvs_core_net_connect::HELPER,
+                &connect,
+            );
+            assert!(past < 64 << 10, "connect: {past} bytes past the limit");
+
+            let past = crate::tests::limit::most_past_each_limit(Some(&config), |ctx| {
+                let bind = [local.get(), Value::uint(0)];
+                let socket = nvs_runtime::call(nvs_core_net_bind_datagram::HELPER, ctx, &bind)
+                    .expect("the bind is granted");
+                let send = [socket, host.get(), Value::uint(9), payload.get(), within];
+                nvs_runtime::call(nvs_core_net_datagram_send::HELPER, ctx, &send)
+                    .expect_err("no host has this name");
+                released([socket]);
+            });
+            assert!(past < 64 << 10, "send: {past} bytes past the limit");
+        }
+        released([within]);
+    }
+
     /// `rule:security/net-listen-is-a-separate-grant-from-net-connect`: which
     /// capability an opening asks is decided by what the program is doing, so a
     /// bind asks `net.listen` and the widest possible `net.connect` buys it
