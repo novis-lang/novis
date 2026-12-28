@@ -16986,6 +16986,15 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-cli/src/worker.rs",
+      "path": "after a reload that no longer trusts the queue's database server, no worker claims a job on the connection it kept",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/worker.rs::a_worker_leaves_a_server_whose_certificate_is_no_longer_trusted"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-host/src/tls.rs",
       "path": "the operator's `[tls.client] min_version` and `roots` hold under every option of a call, every block and every client identity",
       "state": "guarded",

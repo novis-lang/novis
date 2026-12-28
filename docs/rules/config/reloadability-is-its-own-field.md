@@ -53,7 +53,9 @@ the running client's. It reads every `tls_ca_file` in use again too, and `nvs re
 key changed, because a file may have other certificates under the same name. The next connection is
 judged by the new content. Every pool files a connection under one number for the process, which rises
 with each such change (`nvs_runtime::pool::trust_generation`), so no pooled socket the old anchors
-accepted serves a later call. A block that
+accepted serves a later call. A queue worker compares the same number before each claim and opens its
+connection again where it changed. A job it has already claimed is written back on the old connection,
+because the job would otherwise run twice. A block that
 does not build keeps the running client and is named the same way. A `tls_ca_file` that does not parse
 any more is not replaced by its old content: the next connection of its block throws an error that names
 the file. A request dials the

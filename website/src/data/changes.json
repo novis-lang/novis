@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Queue::push"
+      ],
+      "text": "A reload that changes the trusted certificates now also applies to the database connection of each queue worker. Before, a worker could take jobs from a server whose certificate was no longer trusted. The worker now opens a new connection before it takes the next job."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Db::open",
         "Core\\Db::connect",
         "Core\\Cache::shared",

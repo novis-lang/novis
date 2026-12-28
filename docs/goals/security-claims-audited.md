@@ -2359,6 +2359,10 @@ From the session of the three copies of `nvs-stdlib`:
   - `owned_statement` (`sqlite.rs`) asks for the SQL text that goes to the pool thread. Its case and the test of the walk were not seen red without the fix.
 - Green by name on Windows, on the last code: `a_result_with_many_long_column_names_stops_at_the_memory_limit` and `a_walk_with_many_long_column_names_stops_at_the_memory_limit`. `a_buffered_read_stops_at_the_memory_ceiling_before_its_last_row` was green before two last small edits in `execute.rs`. Clippy and `bun nv security-claims --check` are green.
 - Not run: the other tests of `sqlite.rs`, `execute.rs` and `stream.rs`, and the tests of the wire drivers against a server. None is known to be red.
+- **The operator's TLS floor and roots hold for every session now.** `config_for` (`crates/nvs-host/src/tls.rs`) built each session that had an option, a pin, a `tls_ca_file` or a client identity with TLS 1.2 allowed, also under `[tls.client] min_version = "1.3"`. An identity call trusted the compiled-in roots and not `[tls.client] roots`. `crates/nvs-host/tests/tls_floor.rs` was red for 12 pairs and is green.
+- **A `tlsMinimumVersion` with spaces around it** passed the check and then allowed TLS 1.2. It is fixed in `trusted_policy` (`crates/nvs-stdlib/src/http.rs`). One `Explore` searched for its cause, a trimmed check and a raw use, and named no other site. Its search of `nvs-stdlib` stopped at 200 lines, so the files after `request.rs` were not seen.
+- **The suspect `policy_key` was a hole and is fixed.** 65,536 pins went 4.4 MB past the limit. The decoded pins had no ask either.
+- **What ran for these fixes:** the new tests, `an_identity*` of `tls.rs` and `client_identity_is_presented*` by name, all green, and clippy. Not run: the other tests of `nvs-host` and `nvs-stdlib` on the last code, the conformance cases of `tlsMinimumVersion`, and every other platform. None is known to be red.
 
 ## Handoff
 
@@ -2366,14 +2370,16 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **A queue worker's connection no longer outlives a change of the trusted CAs.** The worker compares `trust_generation` before
+  each claim and opens its connection again where it changed (`Wire::still_trusted`, `crates/nvs-cli/src/worker.rs`). A job it has
+  already claimed is written back on the old connection, because it would run twice otherwise. SQLite has no certificate, so it is left out.
+  - `a_worker_leaves_a_server_whose_certificate_is_no_longer_trusted` was red without the check and is green on Windows. The changed
+    test of `worker/snapshot.rs` is green too, and so is clippy. Not run: the other tests of `worker.rs`, and any live database. None is known to be red.
+  - The test changes the content of a `tls_ca_file` for PostgreSQL. A change of `[tls.client] roots` raises the same number, and no test covers it for the worker.
 - **The four holes of a reload that changes the trusted CAs are fixed.** One number for the process, `nvs_runtime::pool::trust_generation`, rises when the TLS client or a `tls_ca_file` bundle changes. `Ticket` puts it into each pool key, the HTTP client reads it once before it dials, and the Redis connection closes itself before a command where it changed. `nvs reload` reads the CA files again also for an equal tree (`retrusted`, `crates/nvs-cli/src/reload.rs`).
   - `a_connection_of_the_old_trust_serves_no_call_after_a_reload` was red before for each hole and is green on Windows, in 42 seconds. The cache's refused first answer during a handshake is explained by reading: the session tickets of the store count as waiting bytes, so the first command closes the connection and dials again.
   - Run by name and green after the fix: that test, `changed_anchors_judge_the_next_outbound_connection`, the test of `tls_floor.rs`, `pool::tests` of `nvs-runtime`, three tests of `tls.rs` and four of `http/transport.rs`. Clippy is green. Not run: the other tests of the changed crates, `pool_reuse.rs`, `db_stream.rs` and the live database tests. None is known to be red. A test that writes a pool key as a literal text would be.
-  - The search for the cause found one more place, which is the first item of `### Next`. It is not run, so it is a suspect.
-- **The operator's TLS floor and roots hold for every session now.** `config_for` (`crates/nvs-host/src/tls.rs`) built each session that had an option, a pin, a `tls_ca_file` or a client identity with TLS 1.2 allowed, also under `[tls.client] min_version = "1.3"`. An identity call trusted the compiled-in roots and not `[tls.client] roots`. `crates/nvs-host/tests/tls_floor.rs` was red for 12 pairs and is green.
-- **A `tlsMinimumVersion` with spaces around it** passed the check and then allowed TLS 1.2. It is fixed in `trusted_policy` (`crates/nvs-stdlib/src/http.rs`). One `Explore` searched for its cause, a trimmed check and a raw use, and named no other site. Its search of `nvs-stdlib` stopped at 200 lines, so the files after `request.rs` were not seen.
-- **The suspect `policy_key` was a hole and is fixed.** 65,536 pins went 4.4 MB past the limit. The decoded pins had no ask either.
-- **What ran for these fixes:** the new tests, `an_identity*` of `tls.rs` and `client_identity_is_presented*` by name, all green, and clippy. Not run: the other tests of `nvs-host` and `nvs-stdlib` on the last code, the conformance cases of `tlsMinimumVersion`, and every other platform. None is known to be red.
+  - The search for the cause is done. By a text search, each pool gets its key from `Ticket`, which has the number. `Core\Imap` has no pool, and `queue/bell.rs` has no connection.
 - **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
@@ -2394,18 +2400,14 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the last connection that may outlive a change of the trusted CAs.
+**Take first:** the sites of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left, from
+`crates/nvs-stdlib/src/db/stream.rs:350` on. By reading, its `labels` has one entry per column.
 
-- [ ] **A queue worker's database connection may stay open after its CA is no longer trusted.** Start at `crates/nvs-cli/src/worker.rs:639`.
-  - One `Explore` reported it, and nobody ran it or doubted it. The worker keeps its connection (`Wire`, `worker.rs:2431`) until a statement fails. `Crew::follow` replaces it only where the `[db.<name>]` block or the connection's name changes. So a change of `[tls.client] roots`, or of the content of a `tls_ca_file`, leaves it open.
-  - Fix idea: the worker reads `nvs_runtime::pool::trust_generation()` before it dials, and opens again before its next claim where the number is another one. A job that runs then finishes first. `Crew::follow` alone is not enough, because `nvs reload` publishes nothing for an equal tree.
-  - The test can use `Lasting` of `crates/nvs-cli/tests/live_config.rs`, a TLS peer that keeps connections. It answers no query of PostgreSQL yet.
-  - By the same report, the fleet lease was the other place. It uses the Redis connection that is fixed, so its next command dials again. By reading, not run. The exporters and the debug forwarder keep no TLS connection. The report did not read IMAP, `queue/bell.rs` and the insides of the mail and LDAP pools.
+- [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as `### State` says. By an earlier
+  report, the exporters and the debug forwarder keep no TLS connection, and the fleet lease uses the Redis connection that is fixed.
 - For the tests: `crates/nvs-cli/tests/client_relax.rs` has a TLS peer that answers PostgreSQL's startup (`Opening::PostgresStartup`), and it does not answer the pool's reset. `changed_anchors_judge_the_next_outbound_connection` (`crates/nvs-cli/tests/live_config.rs:2412`) changes the roots of a running server. A test that calls `nvs_host::tls::install` needs a test binary of its own, as `tls_floor.rs` has.
 - Settled by reading, with no second reader: the pools of `[db]`, `[ldap]`, `[mail]` and `[file_transfer]` blocks are keyed by the configuration snapshot, and by the docs of its module a connection of `Core\Ldap::open` is not pooled. `[http.client.proxy]` is for `Core\Http\Client` alone by its rule. `[tls.client] keylog` is left out for a session with a policy of its own, so less is logged.
 - Not looked at: the other settings of `[http.client]`, `[mail]` and `[ldap]`, and whether the token call of `mail/oauth.rs` leaves one out.
-
-Then take the sites of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left, from `crates/nvs-stdlib/src/db/stream.rs:350` on. By reading, its `labels` has one entry per column.
 
 - [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
   - The four suspects are safe:

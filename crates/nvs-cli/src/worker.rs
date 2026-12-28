@@ -84,6 +84,10 @@
 //! `nvs queue migrate`. Only a `[db.<name>]` block that names nothing to open ends the worker, because
 //! no wait changes a block and a reload starts new workers.
 //!
+//! A change of the trusted certificates ends a connection too, with no wait and no warning
+//! ([`Wire::still_trusted`]). The worker opens the next one under the new trust before it claims
+//! again.
+//!
 //! ## What a job's grants are
 //!
 //! A claimed job is `rule:concurrency/a-job-runs-as-a-root-isolate`'s root isolate, and an
@@ -106,7 +110,7 @@
 //! ## What it spends
 //!
 //! One connection per worker in whichever driver `[db.<name>]` names, held until a statement on it
-//! fails, plus one roster statement each time an idle worker asks and nothing beyond it, since a
+//! fails or the trusted certificates change, plus one roster statement each time an idle worker asks and nothing beyond it, since a
 //! roster with no due work claims nothing. An idle worker asks once per [`IDLE_WAIT`] and once
 //! per ring, and holds a wake registration on the bell, and one on the drain under `nvs serve`,
 //! for as long as it waits. A turn that *does* claim costs a transaction's worth of round trips on
@@ -775,6 +779,7 @@ fn claim_until_stopped(
             Ok(mut conn) => {
                 let mut hot = Hot::default();
                 let ended = take_turns(workers, || {
+                    conn.still_trusted()?;
                     // The debug viewer's queue snapshot, at most once a minute, before the turn's
                     // claims.
                     snapshot::write_if_due(&mut conn, name);
@@ -787,6 +792,8 @@ fn claim_until_stopped(
                 });
                 match ended {
                     Ok(()) => return,
+                    // No failure, so there is no wait and no warning.
+                    Err(refused) if is_trust_changed(&refused) => continue,
                     Err(refused) => {
                         format!("the queue worker on `[db.{name}]` stopped: {refused}")
                     }
@@ -896,6 +903,7 @@ fn turn(
     hot.turns = 0;
     #[cfg(test)]
     tests::ROSTERS_ASKED.with(|asked| asked.set(asked.get() + 1));
+    conn.still_trusted()?;
     conn.bound_next_exchange();
     let queues = roster(conn, now, cutoff)?;
     hot.queues = round(ctx, conn, current, events, seat, queues, now, cutoff)?;
@@ -941,6 +949,8 @@ fn round(
 ) -> io::Result<Vec<String>> {
     let mut gave = Vec::new();
     for queue in queues {
+        // Asked for each claim, because the job of the queue before it may have run for long.
+        conn.still_trusted()?;
         conn.bound_next_exchange();
         if let Some(job) = claim(conn, &queue, now, cutoff)? {
             // The job counts in this core's load from its claim to its write-back, so a core
@@ -2300,7 +2310,7 @@ fn pause(length: Duration) -> Woken {
 }
 
 /// One driver's half of [`open`]: resolve the block as that driver's target, open it, and hand back
-/// the arm of [`Wire`] it belongs to.
+/// the arm of [`Driven`] it belongs to.
 ///
 /// **A macro for [`crate::queue`]'s `open_and_apply` reason** — the arms differ in names and
 /// not in shape, and `rule:core-classes/db-drivers-are-an-enum` makes the drivers an enum rather than a trait, so there is no type parameter to write this as
@@ -2348,6 +2358,13 @@ enum Unopened {
 /// asked about a block written for another one refuses over the `driver` field rather than over
 /// anything a worker could act on.
 fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
+    // Read before the dial, so a change during the handshake makes the worker open again.
+    let trust = nvs_runtime::pool::trust_generation();
+    dial(name, block).map(|driver| Wire { driver, trust })
+}
+
+/// [`open`]'s connection, in the driver the block names.
+fn dial(name: &str, block: &Database) -> Result<Driven, Unopened> {
     let Some(written) = block.driver.as_deref() else {
         return Err(Unopened::Block(format!(
             "`[db.{name}]` names no `driver`, so it is not openable at all"
@@ -2363,7 +2380,7 @@ fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
             nvs_db::PgTarget<'_>,
             nvs_db::PgConn,
             nvs_db::pg::DEFAULT_PORT,
-            Wire::Postgres,
+            Driven::Postgres,
             name,
             block
         ),
@@ -2371,7 +2388,7 @@ fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
             nvs_db::MySqlTarget<'_>,
             nvs_db::MySqlConn,
             nvs_db::mysql::DEFAULT_PORT,
-            Wire::MySql,
+            Driven::MySql,
             name,
             block
         ),
@@ -2379,7 +2396,7 @@ fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
             nvs_db::MariaTarget<'_>,
             nvs_db::MariaConn,
             nvs_db::maria::DEFAULT_PORT,
-            Wire::MariaDb,
+            Driven::MariaDb,
             name,
             block
         ),
@@ -2387,7 +2404,7 @@ fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
             nvs_db::TdsTarget<'_>,
             nvs_db::TdsConn,
             nvs_db::tds::DEFAULT_PORT,
-            Wire::SqlServer,
+            Driven::SqlServer,
             name,
             block
         ),
@@ -2404,11 +2421,11 @@ fn open(name: &str, block: &Database) -> Result<Wire, Unopened> {
 /// [`CONNECT_DEADLINE`]; a SQLite block names a path this process opens, so there is no address to
 /// fail to resolve and no handshake to time out. What survives of that shape is the two refusals
 /// below.
-fn sqlite_wire(name: &str, block: &Database) -> Result<Wire, Unopened> {
+fn sqlite_wire(name: &str, block: &Database) -> Result<Driven, Unopened> {
     let target = nvs_db::SqliteTarget::resolve(block)
         .map_err(|refused| Unopened::Block(refused.refusal(name).to_string()))?;
     nvs_db::sqlite::open(&target)
-        .map(Wire::Sqlite)
+        .map(Driven::Sqlite)
         .map_err(|err| {
             Unopened::Server(format!(
                 "`[db.{name}]` at `{}` did not open: {err}",
@@ -2417,7 +2434,38 @@ fn sqlite_wire(name: &str, block: &Database) -> Result<Wire, Unopened> {
         })
 }
 
-/// The worker's connection, in the driver `[db.<name>]` named.
+/// The worker's connection, and the trust it was opened under.
+///
+/// A worker keeps its connection for as long as it works, so [`Wire::still_trusted`] is asked before
+/// each claim. **What it spends:** one number per worker, and one atomic load per claim.
+struct Wire {
+    /// The connection itself.
+    driver: Driven,
+    /// [`nvs_runtime::pool::trust_generation`] before the connection was dialled.
+    trust: u64,
+}
+
+/// What [`Wire::still_trusted`] refuses with. [`claim_until_stopped`] opens a new connection for
+/// it at once.
+#[derive(Debug)]
+struct TrustChanged;
+
+impl std::fmt::Display for TrustChanged {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("the trusted certificates changed after this connection opened")
+    }
+}
+
+impl std::error::Error for TrustChanged {}
+
+/// Whether `refused` is [`TrustChanged`].
+fn is_trust_changed(refused: &io::Error) -> bool {
+    refused
+        .get_ref()
+        .is_some_and(|inner| inner.is::<TrustChanged>())
+}
+
+/// A connection in the driver `[db.<name>]` named.
 ///
 /// **Owned, with an arm per driver, where [`Dialect`] is borrowed and narrower.** A worker holds
 /// its connection until a statement fails — the module doc's *What it spends* section owns why it is not
@@ -2425,10 +2473,10 @@ fn sqlite_wire(name: &str, block: &Database) -> Result<Wire, Unopened> {
 /// per driver this can open. What every statement below then branches on is the dialect instead,
 /// and [`Wire::dialect`] is the one place a driver narrows to one.
 ///
-/// Every driver `nvs_stdlib::queue::runs` answers for has an arm, so a `Wire` that exists is one
+/// Every driver `nvs_stdlib::queue::runs` answers for has an arm, so a `Driven` that exists is one
 /// the claim's statements can run on, and a driver gaining a send path arrives here as a build failure
 /// rather than as a refusal that has quietly stopped being true.
-enum Wire {
+enum Driven {
     /// The claim's and the write-back's statements as PostgreSQL's single texts.
     Postgres(nvs_db::PgConn),
     /// The same statements as MySQL's dialect, some of them
@@ -2446,6 +2494,25 @@ enum Wire {
 }
 
 impl Wire {
+    /// Refuses a connection that opened before the trusted certificates or the TLS version floor
+    /// changed, so no claim is sent to a server that only the old trust accepted
+    /// (`rule:config/reloadability-is-its-own-field`).
+    ///
+    /// A job that was already claimed is still written back on its own connection. Without that,
+    /// the job would run a second time. SQLite is a file, so no certificate vouches for it.
+    ///
+    /// # Errors
+    ///
+    /// [`TrustChanged`].
+    fn still_trusted(&self) -> io::Result<()> {
+        if self.trust == nvs_runtime::pool::trust_generation()
+            || matches!(self.driver, Driven::Sqlite(_))
+        {
+            return Ok(());
+        }
+        Err(io::Error::other(TrustChanged))
+    }
+
     /// Gives the next exchange on this connection [`STATEMENT_DEADLINE`] to finish in.
     ///
     /// The four wire drivers file it on the socket they are waiting on. SQLite is a file this
@@ -2454,23 +2521,23 @@ impl Wire {
     /// `nvs_db::sqlite`'s to answer.
     fn bound_next_exchange(&mut self) {
         let at = Some(Instant::now() + STATEMENT_DEADLINE);
-        match self {
-            Wire::Postgres(postgres) => postgres.set_deadline(at),
-            Wire::MySql(mysql) => mysql.set_deadline(at),
-            Wire::MariaDb(maria) => maria.set_deadline(at),
-            Wire::SqlServer(tds) => tds.set_deadline(at),
-            Wire::Sqlite(_) => {}
+        match &mut self.driver {
+            Driven::Postgres(postgres) => postgres.set_deadline(at),
+            Driven::MySql(mysql) => mysql.set_deadline(at),
+            Driven::MariaDb(maria) => maria.set_deadline(at),
+            Driven::SqlServer(tds) => tds.set_deadline(at),
+            Driven::Sqlite(_) => {}
         }
     }
 
     /// This connection borrowed as the dialect its statements are written in.
     fn dialect(&mut self) -> Dialect<'_> {
-        match self {
-            Wire::Postgres(postgres) => Dialect::Postgres(postgres),
-            Wire::MySql(mysql) => Dialect::Framed(Framed::MySql(mysql)),
-            Wire::MariaDb(maria) => Dialect::Framed(Framed::MariaDb(maria)),
-            Wire::SqlServer(tds) => Dialect::SqlServer(tds),
-            Wire::Sqlite(sqlite) => Dialect::Sqlite(sqlite),
+        match &mut self.driver {
+            Driven::Postgres(postgres) => Dialect::Postgres(postgres),
+            Driven::MySql(mysql) => Dialect::Framed(Framed::MySql(mysql)),
+            Driven::MariaDb(maria) => Dialect::Framed(Framed::MariaDb(maria)),
+            Driven::SqlServer(tds) => Dialect::SqlServer(tds),
+            Driven::Sqlite(sqlite) => Dialect::Sqlite(sqlite),
         }
     }
 }
@@ -2568,8 +2635,10 @@ impl Framed<'_> {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
+    use std::io::{Read, Write};
     use std::rc::Rc;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::time::{Duration, Instant};
 
     use nvs_stdlib::queue::Bell;
@@ -3131,6 +3200,145 @@ mod tests {
             "the job pushed after the failed statement did not run"
         );
         drop(dir);
+    }
+
+    /// A self-signed certificate for `127.0.0.1`.
+    fn certificate() -> rcgen::CertifiedKey<rcgen::KeyPair> {
+        rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()])
+            .expect("the certificate is issued")
+    }
+
+    /// Serves one connection as a PostgreSQL server whose every statement returns no row, and
+    /// counts each statement in `statements`.
+    fn an_empty_postgres(
+        mut stream: std::net::TcpStream,
+        config: Arc<rustls::ServerConfig>,
+        statements: &AtomicUsize,
+    ) -> std::io::Result<()> {
+        let mut buffer = [0_u8; 4096];
+        // The request for TLS, and the server's yes.
+        stream.read_exact(&mut buffer[..8])?;
+        stream.write_all(b"S")?;
+        let conn = rustls::ServerConnection::new(config).map_err(std::io::Error::other)?;
+        let mut tls = rustls::StreamOwned::new(conn, stream);
+        let mut len = [0_u8; 4];
+        tls.read_exact(&mut len)?;
+        let rest = usize::try_from(u32::from_be_bytes(len)).map_err(std::io::Error::other)?;
+        tls.read_exact(&mut buffer[..rest - 4])?;
+        // The login is accepted, and the server names its version, its process and its idle state.
+        tls.write_all(b"R\0\0\0\x08\0\0\0\0S\0\0\0\x18server_version\x0016.0\0")?;
+        tls.write_all(b"K\0\0\0\x0c\0\0\0\x01\0\0\0\x02Z\0\0\0\x05I")?;
+        tls.flush()?;
+        let mut asked = Vec::new();
+        loop {
+            let read = tls.read(&mut buffer)?;
+            if read == 0 {
+                return Ok(());
+            }
+            asked.extend_from_slice(&buffer[..read]);
+            // A statement ends with a `Sync`.
+            if asked.ends_with(b"S\0\0\0\x04") {
+                asked.clear();
+                statements.fetch_add(1, Ordering::AcqRel);
+                // Parsed, bound, no columns, done, and idle again.
+                tls.write_all(b"1\0\0\0\x042\0\0\0\x04n\0\0\0\x04")?;
+                tls.write_all(b"C\0\0\0\x0dSELECT 0\0Z\0\0\0\x05I")?;
+                tls.flush()?;
+            }
+        }
+    }
+
+    /// A worker closes its connection and opens a new one once the certificate that vouched for the
+    /// database is no longer trusted (`rule:config/reloadability-is-its-own-field`).
+    ///
+    /// The worker takes turns on a TLS server. Then the block's `tls_ca_file` gets another
+    /// certificate, and the file is read again as a reload does. The worker must dial again, and the
+    /// new trust refuses the server, so the worker waits to open its next connection.
+    #[test]
+    fn a_worker_leaves_a_server_whose_certificate_is_no_longer_trusted() {
+        let (dials_before, dials_after, refused) = run_to_its_end(|| {
+            let issued = certificate();
+            let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
+                rustls::pki_types::PrivatePkcs8KeyDer::from(issued.signing_key.serialize_der()),
+            );
+            let config = Arc::new(
+                rustls::ServerConfig::builder_with_provider(Arc::new(
+                    nvs_host::tls::classical_provider(),
+                ))
+                .with_safe_default_protocol_versions()
+                .expect("the provider speaks the default versions")
+                .with_no_client_auth()
+                .with_single_cert(vec![issued.cert.der().clone()], key)
+                .expect("the certificate and its key match"),
+            );
+            let listener =
+                std::net::TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+            let port = listener.local_addr().expect("a bound address").port();
+            let dials = Arc::new(AtomicUsize::new(0));
+            let statements = Arc::new(AtomicUsize::new(0));
+            {
+                let (dials, statements) = (Arc::clone(&dials), Arc::clone(&statements));
+                std::thread::spawn(move || {
+                    for stream in listener.incoming().map_while(Result::ok) {
+                        dials.fetch_add(1, Ordering::AcqRel);
+                        let (config, statements) = (Arc::clone(&config), Arc::clone(&statements));
+                        // An error is a worker that left.
+                        std::thread::spawn(move || {
+                            drop(an_empty_postgres(stream, config, &statements));
+                        });
+                    }
+                });
+            }
+
+            let dir = nvs_repo::scratch_private("worker-leaves-an-untrusted-server");
+            let ca = dir.join("ca.pem");
+            std::fs::write(&ca, issued.cert.pem()).expect("the trusted file is written");
+            let block = nvs_config::tree::Database {
+                driver: Some("postgres".to_owned()),
+                host: Some("127.0.0.1".to_owned()),
+                port: Some(port),
+                user: Some("app".to_owned()),
+                password: Some("Example-Pw1".to_owned()),
+                database: Some("app".to_owned()),
+                tls_ca_file: Some(ca.display().to_string()),
+                ..Default::default()
+            };
+
+            let drain = nvs_server::Draining::detached();
+            let (mut workers, _bell) = switch(Some(drain.clone()), Duration::from_millis(10));
+            workers.reopen = Duration::from_millis(50);
+            let mut sched = nvs_host::Scheduler::new();
+            super::start(&mut sched, &workers, &bounds(1), &block, &granting());
+            let seen = Rc::new(Cell::new((0, 0, false)));
+            let answer = Rc::clone(&seen);
+            sched.spawn(
+                nvs_runtime::Ctx::stdout(),
+                nvs_runtime::TaskRoot::Request,
+                move |_| {
+                    until(|| statements.load(Ordering::Acquire) > 0);
+                    // A slow machine may have needed more than one dial to get here.
+                    REOPEN_WAITS.with(|waits| waits.set(0));
+                    let before = dials.load(Ordering::Acquire);
+                    std::fs::write(&ca, certificate().cert.pem()).expect("the file is replaced");
+                    assert!(
+                        nvs_host::tls::reread_bundles(),
+                        "the file's new certificate was not seen"
+                    );
+                    until(waits_to_reopen);
+                    answer.set((before, dials.load(Ordering::Acquire), waits_to_reopen()));
+                    drain.begin();
+                },
+            );
+            served(&mut sched);
+            drop(dir);
+            seen.get()
+        });
+        assert!(dials_before > 0, "the worker never reached its server");
+        assert!(
+            dials_after > dials_before,
+            "the worker went on with the connection that only the old certificate vouched for"
+        );
+        assert!(refused, "the new trust accepted the server");
     }
 
     /// `rule:http-server/containment-does-not-end-at-the-helper`: a worker that panics outside its

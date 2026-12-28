@@ -351,6 +351,7 @@ fn framed_cells(
 mod tests {
     use nvs_db::SqliteValue as V;
 
+    use super::super::Driven;
     use super::{Wire, read};
 
     /// Runs one statement on `conn` and drops its rows.
@@ -416,7 +417,10 @@ mod tests {
         }
         dead(&conn, "old", 99, now - 5);
 
-        let mut wire = Wire::Sqlite(conn);
+        let mut wire = Wire {
+            driver: Driven::Sqlite(conn),
+            trust: 0, // A file is not judged by it.
+        };
         let queues = read(&mut wire, now, None)
             .expect("the snapshot reads")
             .expect("a first read is always written");
