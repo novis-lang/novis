@@ -2405,11 +2405,7 @@ From the session of the three copies of `nvs-stdlib`:
   about 19 older tests of heredocs and arrays before a last edit of one test. All are green, and so is clippy. The new tests were not run on the old code. The heredoc and nesting errors were seen on the release binary.
   Not run: the other tests of `nvs-syntax`, `nvs-fmt` and the conformance cases of destructuring. None is known to be red. The two entries in `changes.json` name no feature, and `bun nv site --check changes` did not run.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+**What the session of the parameter list and the format width left:**
 
 - **A name in a parameter list is looked up in a table past 16 parameters.** Before, each one was compared with all before it. On the release binary of December 27, `nvs ast` took 0.5 s for 20,000 parameters,
   2.1 s for 40,000 and 8.5 s for 80,000. An array of 80,000 variables took 0.08 s. By reading, `cpu_time` ends it in `Core\Ast::parse`, so it is a bug and no hole. No time was measured after the fix.
@@ -2420,6 +2416,17 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   `the_flags_width_and_precision_answer_what_php_answers`, by name. All are green, and so is clippy. The new tests were not run on the old code. The two panics were seen on the release binary.
   Not run: the other tests of `nvs-syntax`, `nvs-diagnostics` and `format.rs`, and `bun nv site --check changes`. None is known to be red.
 
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **An elapsed-time part of a spreadsheet's format code shows at most 255 digits** (da1006ae6c, `padded`, `extensions/spreadsheet/src/format/date.rs`). A longer one than 65,535 letters made Rust's formatter panic.
+  The sandbox contains it, so it is a bug and no hole. `an_elapsed_part_of_any_length_shows_at_most_255_digits` was red on the old code and is green, and so are `elapsed_time_and_both_epochs_render` and clippy of the extension.
+  Not run: the other tests of the extension, a read of such a file through `Reader::rows`, and `bun nv site --check changes`. None is known to be red.
+- **The row "a panic, an index or a recursion on input of a request ends that request alone" is `guarded`**, by tests that were there. They did not run after the change. The item in `### Next` says what was read.
+
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time. With about 7 GB free, `-j 8` and `-j 12` ended well and were faster, so look at the free memory first.
@@ -2427,7 +2434,7 @@ A build of all test binaries ended twice with "memory allocation failed" in `rus
 `bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
+The register has 114 `unexamined` rows, and two of them are of stage 7: the loops and allocations of `crates/nvs-stdlib/src`, and the compiler's work and depth. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2437,21 +2444,20 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the format code of a spreadsheet, below. Then the row of `nvs-server`, whose items are further down.
+**Take first:** the row of `crates/nvs-syntax/src`, further down. Its open question is the depth of a chain in parentheses. Then judge whether the row of `crates/nvs-stdlib/src` can be `guarded`, because most of its items are settled.
 
-- [ ] **A long elapsed-time format code may end the call of the spreadsheet extension.** Start at `extensions/spreadsheet/src/format/date.rs:149`.
-  - `[hhh…]` with more than 65,535 letters gives `padded` (`:59`) that width, and Rust's formatter panics past `u16::MAX`. The code comes from the file. By reading, not run. The sandbox contains the panic, so it is no hole.
-  - Plan: a bound on the width in `padded`, such as 255, and a case in `extensions/spreadsheet/tests/format.rs`. Its other callers pass at most 4.
+- [x] **A long elapsed-time format code ends the call of the spreadsheet extension.** Fixed, as `### State` says. A text search found no other width or precision that is a variable in the extensions.
 - [x] **The loops of the parser of `nvs-syntax` that were seen as one line each.** Read by the last session, and nobody doubted it. The parameter list was the one loop that grew faster than its input, and it is fixed.
   - The copy of a doc comment per constant (`decl.rs:1545`) asks `has_room` for all copies first. The copies of attributes and types ask before each one, and the caller keeps room for twice what the parse has.
   - The modifiers, hooks and enum members are bounded or linear. `Core\Ast::parse` keeps one diagnostic, so many errors use no memory there.
 - [x] **The search for the cause of the panic, a format width or precision from the input.** A text search of `crates` and `extensions`. Nobody doubted it.
   - Bounded: `math.rs` (100 decimals), `tds/value.rs` (a `u8`) and `fmt.rs`.
   - Left so, each a table of an `nvs` command or of `Core\Command`'s help: `crates/nvs-config/src/audit.rs:191`, `crates/nvs-hir/src/autoload.rs:1579`, `crates/nvs-stdlib/src/command.rs:899` and `crates/nvs-cli/src/code.rs`. A text past 65,535 bytes in the operator's or the developer's own files panics there. By reading.
-- [ ] **What a probe of the compiler's work showed.** `nvs check` of the release binary, one function of N statements. Each is a compile cost and no hole. Start at `crates/nvs-ir/src/ownership.rs:1`, a guess, because no profile was made.
-  - N anonymous functions took 0.41 s for 1,000 and 5.6 s for 4,000. N `try`/`finally` took 0.26 s and 2.8 s. N `while` took 0.07 s and 0.5 s.
-  - 4,000 fields, arms, cases, methods, properties, constants, classes or locals each ended in under 0.4 s.
-  - One unresolved `use X\Y0;` took 12 s in this repository, for 1,000 and for 4,000 imports alike. Why was not looked at. A search of the whole folder is a guess.
+- [x] **What a probe of the compiler's work showed.** Settled as a compile cost of the developer's own source, and no hole. It is in `### Backlog`.
+  - The release binary checked one method of N statements. 1,000, 2,000 and 4,000 anonymous functions took 0.7 s, 2.6 s and 10.8 s. 2,000 `string` locals took 13.6 s, and 2,000 `int` locals 0.05 s.
+  - By reading, the cause is `landing_block` (`crates/nvs-ir/src/lower/mod.rs:5114`). Each call that may fail has an exit of its own, which releases every counted local. So the code grows with the locals times the calls. No profile was made.
+  - 4,000 `try`/`finally` took 0.26 s and 4,000 `while` 0.12 s this time, less than the 2.8 s and 0.5 s of the session before. Why was not looked at. The programs may differ.
+  - The 12 s of an unresolved `use` fit the search for a program that lends its `autoload` map (`first_lender`, `crates/nvs-hir/src/lenders.rs`), which reads the files of the project. By its module doc, `nvs check` and the editor alone make it. By reading, not measured.
 
 - [x] **The lines of one FTP reply have no bound.** Fixed, as § *The record for the full gate* says.
 
@@ -2808,11 +2814,12 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - A chain in parentheses nests the tree up to about 700 levels deep, and the compiler has no stack of its own for it. The accepted ones overflowed 1 MiB on a debug build. A server compiles on a pool thread with no written stack size (`crates/nvs-host/src/blocking.rs:368`).
   - 5,000 constants that each use the one before, 5,000 `elseif` and 20,000 `.` in one expression end in under a second.
   - Not read: `crates/nvs-ir`, `crates/nvs-codegen`, the `match` checks past one enum, and constants that name each other (`crates/nvs-types/src/defaults.rs:697`).
-- [ ] **The row "a panic, an index or a recursion on input of a request ends that request alone"** (`crates/nvs-server/src/serve.rs:3756` is one entry). One reader reported. Nothing was run, and a second reader has not doubted it.
-  - A panic is caught under each helper (`crates/nvs-runtime/src/abi.rs:1043`, `:1215`), at the root of each coroutine (`abi.rs:1899`, `crates/nvs-host/src/scheduler.rs:1106`), in a placed job (`crates/nvs-host/src/worker.rs:1413`) and in the blocking pool (`crates/nvs-host/src/blocking.rs:878`). A connection is a coroutine of its own, so a panic there ends that connection.
-  - Not settled: what a panic in the scheduler outside a task does to its core. By reading, it ends the thread. An accept loop starts again after a panic.
-  - A stack overflow ends the process. The item with the two recursions above has what was found.
-  - No index, `unwrap` or allocation of `nvs-server` on a client's bytes was found unsafe. That was mostly a search by text, and most of `serve.rs` was not read.
+- [x] **The row "a panic, an index or a recursion on input of a request ends that request alone".** It is `guarded`. Two new readers read the code, and nothing was run.
+  - A panic is caught under each helper, at the root of each coroutine, in a placed job and in the blocking pool. A connection is a coroutine of its own.
+  - One reader read the files of `nvs-server` that no session had read, outside their tests, and named no suspect. The session read what they call: `folded_host`, the parser of `traceparent`, the route matcher with its redirects, and `Key::verify` of the CSRF check. Each is safe.
+  - The other reader read `scheduler.rs`, `worker.rs`, `quiet.rs`, `blocking.rs`, `isolate.rs` and `group.rs` of `nvs-host`. It found no panic outside a task that a client or a program reaches. The session did not open its anchors, except `group.rs`. It did not read `reactor.rs`, `timer.rs` and `watchdog.rs` for panics.
+  - An `Instant` plus a duration does not overflow: a program's duration has at most 2^63 nanoseconds, and one of `nvs.toml` at most 2^64 (`scale`, `crates/nvs-config/src/value.rs`). By reading.
+  - What such a panic would do is in `### Backlog`.
 - [ ] Judge these gaps of the readers, from `crates/nvs-runtime/src/spool.rs:1833` on. Each was read in the code and not run:
   - Settled: a slow client that keeps sending or reading a few bytes keeps its request in flight. `rule:http-server/four-idle-waits-all-finite` leaves size and rate to the proxy, and `SECURITY.md` puts a deployment without one out of scope.
   - `debug.spool_max` starts its count at 0 at each start, and the server log has a share of its own (`crates/nvs-runtime/src/spool.rs:1833`, `:2627`). `debug.index_age` deletes only when data arrives (`crates/nvs-cli/src/debug.rs:483`).
@@ -2834,6 +2841,11 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 
 ### Backlog
 
+- A panic in the scheduler outside a task ends the thread of its core, and nothing starts it again. No way to one is known. Reported by a reader, not run:
+  - The other cores go on. The dead core's requests that stand in compiled code are leaked, and their `finally` never runs.
+  - Its seat stays counted (`crates/nvs-server/src/share.rs:198`), so the other cores may each stop to accept at their share while connections are long. The message for the operator may come only at the drain.
+  - A placed job on it is never answered (`crates/nvs-host/src/worker.rs:397`), so its asker waits.
+- A method with thousands of counted locals compiles slowly, because each exit after a failed call releases every local (`landing_block`, `crates/nvs-ir/src/lower/mod.rs:5114`). Exits that share their releases would make it linear. The settled item of the probe has the numbers.
 - On Windows, one socket's poll request that the system refuses, for example at a shortage of kernel memory, fails the whole poll of its core (`update_sockets_events`, `src/sys/windows/selector.rs` of `mio`). `nvs serve` then ends that core with "the scheduler stopped" (`crates/nvs-cli/src/serve.rs:1962`). A second poll would panic, because `mio` leaves `is_polling` set. So a retry needs a change in `mio`. Read in the code of 1.2.6, while `Cargo.lock` has 1.2.5. Not run, and no way for a client to cause it is known.
 
 - A client that pipelines may take two places of `max_in_flight` for a moment: the next request asks for its place (`crates/nvs-server/src/serve.rs:2414`) before `sending` gives back the last one's. With a very small `max_in_flight` it may get a `503`. It depends on whether `hyper` starts the next request in the same poll. Read in the code, not run.

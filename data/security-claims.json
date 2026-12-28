@@ -13649,7 +13649,20 @@
       "claim": "Process-wide impact from one request",
       "at": "crates",
       "path": "a panic, an index or a recursion on input of a request ends that request alone",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/abi.rs::a_panic_is_contained_as_fatal_and_keeps_its_message",
+        "test:crates/nvs-runtime/src/abi.rs::a_panic_with_no_helper_beneath_it_is_contained_at_the_task_root",
+        "test:crates/nvs-host/src/scheduler.rs::a_panic_in_one_task_is_contained_and_its_neighbours_still_run",
+        "test:crates/nvs-host/src/blocking.rs::a_panicking_job_leaves_the_pool_its_thread",
+        "test:crates/nvs-host/src/worker.rs::a_receptionist_that_panics_starts_again_and_keeps_its_children",
+        "test:crates/nvs-server/src/serve.rs::a_connection_whose_isolate_panics_is_contained",
+        "test:crates/nvs-server/src/serve.rs::a_request_that_panics_or_fails_gives_its_place_in_flight_back",
+        "test:crates/nvs-host/src/scheduler.rs::a_task_s_recursion_limit_is_armed_from_its_own_stack",
+        "test:crates/nvs-runtime/src/object.rs::a_deep_chain_is_freed_without_recursing",
+        "test:crates/nvs-stdlib/src/json/reader/tests.rs::the_reader_reads_the_deepest_document_on_a_small_stack",
+        "test:crates/nvs-stdlib/src/html.rs::the_deepest_tree_is_built_and_sanitized_on_a_small_stack"
+      ]
     },
     {
       "claim": "Process-wide impact from one request",
