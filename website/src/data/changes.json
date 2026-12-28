@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Uri::parseQuery",
+        "Core\\Request::queryParameters"
+      ],
+      "text": "A list in a query or a form, such as `a[]=1&a[]=2`, now checks the `memory` limit before it grows. Before, a request with a very long list could use more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "lang:statements/echo-print-unset-exit-yield"
       ],
       "text": "An `unset($a[$key])` now checks the `memory` limit before it copies an array that another variable also has. Before, a request with a very large array could use more memory than the limit allows."

@@ -15398,9 +15398,10 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/uri.rs",
-      "path": "the names and the values of a query are counted against the memory limit while it is built",
+      "path": "the names and the values of a query are counted against the memory limit while it is built, and a list of a query that is read asks before it grows",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-stdlib/src/uri.rs::a_list_of_a_query_stops_at_the_memory_limit",
         "test:crates/nvs-stdlib/src/uri.rs::a_built_query_stops_at_the_memory_limit"
       ]
     },

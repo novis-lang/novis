@@ -2500,6 +2500,11 @@ fn insert(
     match last.key() {
         Some(key) => current.set(NvsStr::new(key), value),
         None => {
+            // `try_append` asks nothing itself, so a long list is stopped here.
+            if !current.affords_write() {
+                discard(value);
+                return Err(OverMemory);
+            }
             if let Err(value) = current.try_append(value) {
                 discard(value);
             }
@@ -4147,6 +4152,24 @@ mod tests {
             octets(super::nvs_core_uri_decode_form_value::HELPER, "caf%C3%A9+x"),
             "café x".as_bytes()
         );
+    }
+
+    /// `a[]&a[]&…` appends to one list. The list asks the memory limit before it grows, so the
+    /// request ends in front of the block that would cross it. The bound has room for the old
+    /// block, which is there until its entries have moved and is not asked for.
+    // covers: Core\Uri::parseQuery, Core\Request::queryParameters
+    #[test]
+    fn a_list_of_a_query_stops_at_the_memory_limit() {
+        let query = "a[]&".repeat(if cfg!(miri) { 1 << 10 } else { 1 << 20 });
+        let past = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(super::parse_query(
+                &query,
+                "Core\\Uri",
+                "parseQuery",
+                super::Values::Octets,
+            ));
+        });
+        assert!(past < 2 << 20, "the list went {past} bytes past the limit");
     }
 
     /// A name that opens one array per `[]` stops at the memory limit inside
