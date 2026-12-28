@@ -2216,18 +2216,25 @@ Two older fixes, moved here from the handoff:
   - Its new unit test was red at the plain cursor, where it stopped, so the keyed half was not seen red. It is green now, and clippy is green.
   - Not run: the older tests of `cursor.rs`, `objmap.rs` and `objset.rs`. None is known to be red. `bun nv site --check changes` names no problem of the new entry.
 
+**The length bound of `Core\Imap` and the parts from a file** (37f4f6ad00, 47fd80bbe4). The notes of that session:
+
+- `Core\Imap` (37f4f6ad00): a block name, a folder name and a search text have at most 8 KiB (`text_of` and `MAX_TEXT_BYTES`, `crates/nvs-stdlib/src/imap/mod.rs`). A longer one is a `RuntimeError`. The reference cards, three `about.md` files and `rule:core-classes/imap` say it.
+- `Core\Http\Part::file`, `Core\Mail\Attachment::fromFile` and `inlineFile` borrow the path and the name now. The new test is in `crates/nvs-stdlib/src/mail/parts.rs`. The `sort` of an LDAP search borrows too, and it was not measured.
+- The search for the cause was a text search of `nvs-stdlib` by the session, for `as_text()` near a copy, without the files of the next search. `push` of `queue.rs` asks first.
+- Not run: the older tests of `imap/`, except those named `a_long_`, the attacks, the examples and the conformance cases of `Core\Imap`, and the tests of `ldap/search.rs`. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed two holes of one cause, a member that copies its text argument before anything bounds it.** Both new tests were red first and are green, and clippy is green.
-  - `Core\Imap` (37f4f6ad00): a block name, a folder name and a search text have at most 8 KiB (`text_of` and `MAX_TEXT_BYTES`, `crates/nvs-stdlib/src/imap/mod.rs`). A longer one is a `RuntimeError`. The reference cards, three `about.md` files and `rule:core-classes/imap` say it.
-  - `Core\Http\Part::file`, `Core\Mail\Attachment::fromFile` and `inlineFile` borrow the path and the name now. The new test is in `crates/nvs-stdlib/src/mail/parts.rs`. The `sort` of an LDAP search borrows too, and it was not measured.
-  - The search for the cause was a text search of `nvs-stdlib` by the session, for `as_text()` near a copy, without the files of the next search. `push` of `queue.rs` asks first.
-  - Not run: the older tests of `imap/`, except those named `a_long_`, the attacks, the examples and the conformance cases of `Core\Imap`, and the tests of `ldap/search.rs`. None is known to be red.
-- **No confirmed hole is open.** Three suspects in `uri.rs` were read by an `Explore` alone. They are the first item of `### Next`.
+- **The last session fixed two holes of one cause, a copy with no ask of the memory limit.** Both new tests were red first and are green, and clippy is green.
+  - `Core\Uri` (6b3a6ec32b): `decodeComponent`, `decodeFormValue`, `with`, `withQueryParameter`, `signed` and `resolved` ask before the text exists (`decoded` and `recompose`, `crates/nvs-stdlib/src/uri.rs`). `signed` shares the code of `withQueryParameter` and was not measured alone.
+  - `Core\Markdown` (178957b7f4): a web, `www.` or email address in plain text is copied after an ask (`address`, `crates/nvs-stdlib/src/markdown/autolink.rs`).
+  - Left so: `form_pairs` (`uri.rs`) copies each name of a client's form with no ask, and `secret_form_spans` (`json.rs`) keeps a list. By reading, both run only while the debug viewer records the request.
+  - Not run: the other tests of `uri.rs` and `markdown/`, except four of `uri.rs` that are about recomposing and resolving, and the attacks, the examples and the conformance cases of both classes. None is known to be red.
+- **No confirmed hole is open.**
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2254,14 +2261,13 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **Three members of `Core\Uri` copy their text with no ask.** Start at `crates/nvs-stdlib/src/uri.rs:1358`. An `Explore` reported them. The session read only the start of `decode` and of `recompose`, and nothing was run.
-  - `decode` makes a buffer as long as its text. By the report, `decodeComponent` (`:3464`) and `decodeFormValue` (`:3510`) call it with no ask, and the other callers ask first.
-  - `recompose` (`:1788`) builds the whole URI by pushes, for the edits (`:1937`) and `with` (`:3026`). `resolved` (`:3231`) calls `resolve_against` of `fluent-uri`.
-  - The plan: one test over the members with `most_past_the_limit`, red first. Then `nvs_runtime::affordable` in front of each, with the sum of the lengths, or `regex::grow`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/xml.rs:3255`.
-  - One `Explore` searched `decimal.rs`, `math.rs`, `bytes.rs`, `format.rs`, `time.rs`, `cldr.rs`, `html.rs`, `uri.rs`, `csv.rs`, `xml.rs`, `markdown.rs`, `reflect.rs`, `debug.rs`, `compress.rs` and `hash.rs`. Most of `time.rs`, `reflect.rs`, `debug.rs`, `hash.rs`, `csv.rs`, the writer of `xml.rs` and the parser of `cldr.rs` were searched by text alone. Nobody doubted it.
-  - Beside `uri.rs` it named three that the session did not open: `inherited` (`xml.rs:3255`), whose list has 8 bytes per node below its node, `reparent_children` (`html.rs:1656`), with 8 bytes per moved node, and `live_in` (`markdown.rs:1905`), which only the fuzz code calls.
-  - It did not open the folder `markdown/`. It did not confirm that `append_str_to_text_slot` (used at `xml.rs:4157`) and `add_chunk` (`compress.rs:1767`) ask. The rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/cldr.rs:1`.
+  - Left: `time.rs`, `reflect.rs`, `debug.rs`, `hash.rs`, `csv.rs`, the writer of `xml.rs` and the parser of `cldr.rs`, which one `Explore` searched by text alone. The rest of `nvs-stdlib` and `nvs-runtime` is not searched for this cause.
+  - **A test of a limit proves something only where one of its calls succeeds.** The harness tries limits up to 16 MiB. A text of 3 MiB that is copied five times is refused at each of them before it reaches the last copy. So use 1 MiB, and print `is_ok()` once when a test is green without a fix.
+  - Settled by a run: `inherited` (`crates/nvs-stdlib/src/xml.rs:3255`) copies a long prefix with no ask, and the peak stayed under the limit, because the larger asks before it are refused first. A streamed node has no children, so it makes no list.
+  - Settled by reading, with no second reader: `reparent_children` (`crates/nvs-stdlib/src/html.rs:1649`) adds 8 bytes per moved node, less than the old block of the node list that the last growth freed. A test with 98,304 children was green, but it may have stopped before the move. `live_in` is for the fuzz code alone. `append_str_to_text_slot` appends through `NvsStr::append`, and `add_chunk` through an array, which ask themselves.
+  - The folder `markdown/` was searched by the session, by a text search for growth and then the functions that it named. One hole was found and fixed (178957b7f4). `groups.rs` and `each.rs` were seen as a list alone.
+- [x] **Members of `Core\Uri` copy their text with no ask.** Fixed in 6b3a6ec32b, as `### State` says.
 - [x] **The folder name of `Core\Imap` is encoded with no ask.** Fixed, as `### State` says.
 - [x] **The text of a `Core\BigInt` is made before the memory limit is asked.** Fixed, with the arithmetic, as `### State` says. `raisedTo` and `shiftedLeft` have `MAX_BITS` and stay without an ask of their own. `built` asks for the answer.
 - [ ] **The search for the causes of the fixes of the heap and the queues.** Start at `crates/nvs-runtime/src/ctx/answers.rs:1`. Only the queues' part is left.
