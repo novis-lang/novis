@@ -210,16 +210,19 @@ fn formatted(files: &[PathBuf], mode: Mode) -> Vec<Outcome> {
     let mut done: Vec<(usize, Outcome)> = std::thread::scope(|scope| {
         let workers: Vec<_> = (0..cores)
             .map(|_| {
-                scope.spawn(|| {
-                    let mut mine = Vec::new();
-                    loop {
-                        let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-                        let Some(file) = files.get(at) else {
-                            return mine;
-                        };
-                        mine.push((at, one(file, mode)));
-                    }
-                })
+                std::thread::Builder::new()
+                    .stack_size(nvs_syntax::TREE_STACK)
+                    .spawn_scoped(scope, || {
+                        let mut mine = Vec::new();
+                        loop {
+                            let at = next.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            let Some(file) = files.get(at) else {
+                                return mine;
+                            };
+                            mine.push((at, one(file, mode)));
+                        }
+                    })
+                    .expect("the system starts a thread for the formatter")
             })
             .collect();
         workers

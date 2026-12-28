@@ -417,6 +417,7 @@ impl Pool {
             let done = self.done.clone();
             let started = std::thread::Builder::new()
                 .name("nvs-lsp-index".to_owned())
+                .stack_size(nvs_syntax::TREE_STACK)
                 .spawn(move || work(&receiver, &done));
             // A thread the system would not start leaves the job in the
             // channel for the workers that run. With none, the entry is

@@ -562,9 +562,8 @@ impl Session {
         set_env(&launch.env);
         let spawned = std::thread::Builder::new()
             .name("nvs dap program".to_owned())
-            // The main thread's own size (`build.rs`'s `main_thread_stack`), because the
-            // program is compiled on this thread as `nvs run` compiles it on the main one.
-            .stack_size(8 << 20)
+            // The program is compiled on this thread, as `nvs run` compiles it on the main one.
+            .stack_size(nvs_syntax::TREE_STACK)
             .spawn(move || {
                 let code = run(&launch, &config, init, &debugger);
                 pipes.close();

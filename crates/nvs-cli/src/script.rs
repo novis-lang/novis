@@ -4974,6 +4974,7 @@ fn start(
     let mut quiet = CompileQuiet::new();
     let spawned = std::thread::Builder::new()
         .name("nvs-revalidate".to_owned())
+        .stack_size(nvs_syntax::TREE_STACK)
         .spawn(move || {
             let (state, wakes) = &*stopping;
             loop {

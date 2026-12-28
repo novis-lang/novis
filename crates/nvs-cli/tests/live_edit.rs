@@ -365,6 +365,27 @@ fn an_edit_to_the_entry_file_reaches_the_next_request_in_production() {
     server.awaits_body("/", "after");
 }
 
+/// An edit that nests about as high as the parser allows is compiled on a thread
+/// of the server, and that thread's stack is large enough for it.
+#[test]
+fn an_edit_with_a_tall_expression_does_not_end_the_server() {
+    let server = Server::start(
+        "tall",
+        &[("nvs.toml", PRODUCTION), ("app.nvs", &printing("before"))],
+    );
+    server.awaits_body("/", "before");
+
+    let mut tall = "$a".to_owned();
+    for links in (1..13).map(|level| level * 5) {
+        tall = format!("({tall}{})", " + 1".repeat(links));
+    }
+    server.write(
+        "app.nvs",
+        &format!("<?nvs\nint $a = 0;\nint $x = {tall};\necho $x;\n"),
+    );
+    server.awaits_body("/", "390");
+}
+
 /// A broken entry file fails every request that reaches it, and the fix that
 /// follows is served without a restart.
 #[test]

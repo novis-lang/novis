@@ -120,6 +120,14 @@ pub mod written;
 pub use casing::{check_declarations, strip_sigil};
 pub use index::{IndexNode, NodePath, SyntaxIndex};
 pub use lexer::{Lexer, OPEN_TAGS, first_open_tag, tokenize};
+/// The stack a thread needs to parse, check or compile the tallest tree the
+/// parser takes, also on a debug build.
+///
+/// It is the size of `nvs`'s own main thread. A thread has 2 MiB by default,
+/// which such a tree overflows. It spends address space alone, because a page
+/// is committed when it is touched.
+pub const TREE_STACK: usize = 8 << 20;
+
 pub use parser::{
     DOC_MARKER, Parsed, Parser, by_reference_assignment, parse, parse_expression, parse_file,
     parse_file_within, parse_with_trivia,

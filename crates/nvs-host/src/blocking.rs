@@ -389,6 +389,10 @@ fn start_thread(shared: &Arc<Shared>, bound: usize) {
     let of_pool = Arc::clone(shared);
     let started = std::thread::Builder::new()
         .name("nvs-blocking".to_owned())
+        // A server compiles on this pool, and the tallest tree the parser takes
+        // needs more than the 2 MiB that a thread has by default. It spends
+        // address space alone, because a page is committed when it is touched.
+        .stack_size(crate::stack::DEEP_STACK_SIZE)
         // A pool ends at a core's rest, so a thread ends before the process
         // does, and hands its cached blocks back as it ends.
         .spawn(move || {

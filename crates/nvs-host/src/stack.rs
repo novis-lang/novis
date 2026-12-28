@@ -427,7 +427,7 @@ pub fn suspendable<I: 'static, Y: 'static, R: 'static>(
 /// `the_deepest_tree_is_written_as_markdown_on_a_small_stack` in `nvs-stdlib`
 /// run the deepest ones on a debug build, whose frames are several times a
 /// release build's.
-const DEEP_STACK_SIZE: usize = 8 << 20;
+pub(crate) const DEEP_STACK_SIZE: usize = 8 << 20;
 
 /// Runs `f` on a stack of its own, wide enough for a native recursion whose
 /// depth is bounded but does not fit what is left of a task's stack.
