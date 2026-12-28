@@ -13661,7 +13661,8 @@
         "test:crates/nvs-host/src/scheduler.rs::a_task_s_recursion_limit_is_armed_from_its_own_stack",
         "test:crates/nvs-runtime/src/object.rs::a_deep_chain_is_freed_without_recursing",
         "test:crates/nvs-stdlib/src/json/reader/tests.rs::the_reader_reads_the_deepest_document_on_a_small_stack",
-        "test:crates/nvs-stdlib/src/html.rs::the_deepest_tree_is_built_and_sanitized_on_a_small_stack"
+        "test:crates/nvs-stdlib/src/html.rs::the_deepest_tree_is_built_and_sanitized_on_a_small_stack",
+        "test:crates/nvs-stdlib/src/jwt.rs::the_deepest_header_is_read_on_a_small_stack"
       ]
     },
     {

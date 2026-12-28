@@ -3909,6 +3909,69 @@ mod tests {
         );
     }
 
+    /// The header's reader recurses, and the sender of the token chooses the
+    /// depth before any signature is checked. The deepest header `serde_json`
+    /// reads runs here on the stack that a member may start with, for both
+    /// members. One level more is the ordinary refusal.
+    #[test]
+    fn the_deepest_header_is_read_on_a_small_stack() {
+        const NOW: i64 = 1_700_000_000;
+        const KEY: [u8; 32] = [7; 32];
+        // The header itself is one more level than `levels`.
+        let token = |levels: usize| {
+            let mut deep = "7".to_owned();
+            for level in 0..levels {
+                deep = if level % 2 == 0 {
+                    format!("[{deep}]")
+                } else {
+                    format!(r#"{{"k":{deep}}}"#)
+                };
+            }
+            let header = format!(r#"{{"alg":"{ALG}","x":{deep}}}"#);
+            assert!(header.len() <= MAX_HEADER, "the cap is not what refuses");
+            let payload = format!(r#"{{"sub":"ada","exp":{}}}"#, NOW + 60);
+            token_of(&header, &payload, &KEY, true)
+        };
+        let (deepest, past) = (token(126), token(127));
+
+        crate::tests::on_the_reserve(move || {
+            let mut ctx = nvs_runtime::Ctx::buffered();
+            ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
+            assert_eq!(
+                verified(&mut ctx, &deepest, &KEY, &["sub"]),
+                Ok((2, vec![Some("ada".to_owned())])),
+                "the limit itself is read"
+            );
+            let refused = verified(&mut ctx, &past, &KEY, &[])
+                .expect_err("one level more is refused, although its signature is right");
+            let forged = verified(&mut ctx, &deepest, &[8; 32], &[]).expect_err("a wrong key");
+            assert_eq!(refused, forged, "it is the sentence of every forgery");
+
+            // `verifyIssued` asks for the key only after it has read the header.
+            for (token, reads) in [(&deepest, true), (&past, false)] {
+                let asked_for_a_key = std::cell::Cell::new(false);
+                let answer = issued_claims(
+                    &Issued {
+                        token,
+                        issuer: "https://issuer.example",
+                        audience: "app",
+                        leeway: 0,
+                        typ: None,
+                        nonce: None,
+                        max_age: None,
+                        now: NOW,
+                    },
+                    |_| {
+                        asked_for_a_key.set(true);
+                        Err(not_issued())
+                    },
+                );
+                assert!(answer.is_err(), "no key was given");
+                assert_eq!(asked_for_a_key.get(), reads);
+            }
+        });
+    }
+
     /// The one-field shape `{ sub: string }` at the ABI a compiled call site
     /// hands `verifyIssued<T>()`: a descriptor and the wire contract. The table
     /// is built once per thread and freed when the thread ends, because a
