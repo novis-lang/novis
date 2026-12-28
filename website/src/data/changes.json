@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Html::later"
+      ],
+      "text": "A page with `Core\\Html::later` parts no longer passes the `memory` limit while it is put together. Before, a page with 3 MB of text could use about 2 MB more than the limit. A page that does not fit now ends with an error. Before, a visitor could get a page with missing text."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Ast::parse"

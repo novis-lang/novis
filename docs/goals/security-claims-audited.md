@@ -2241,20 +2241,25 @@ Two older fixes, moved here from the handoff:
 - Green: all tests of `db/row.rs`, `db/bind.rs`, `jwt.rs` and `ldap/`. `db/row.rs` ran alone on the last build. The others ran on the build before it, and only tests of `db/row.rs` changed after that.
 - Not run: the attacks, the examples and the conformance cases of these classes, and `bun nv site --check changes` for the new entry. None is known to be red.
 
-## Handoff
-
-### State
-
-Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again. **The last session read code and changed none.** It found suspects in `Core\Html::later`, which are the first item of `### Next`. Nothing was built or run.
-
-- **`Core\Ast::parse` stops at the limit and takes a source that fits.** The session before ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
-  - The tests of `ast.rs` and all 432 unit tests of `nvs-syntax` are green. Not run: the tests of `source.rs`, the fuzz target of the member, and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` under Miri. None is known to be red.
 - **An earlier session fixed a hole in `Core\Crypto\KeyPair::read`** (3e6b2b06b9), 15.7 MB past the limit. The tests of `crypto.rs` are green.
 - **An earlier session fixed two holes in the scan of a recorded request body** (11a6e6e6d2, `crates/nvs-runtime/src/spool/credentials.rs`). A boundary past 70 characters is not scanned for, and the replaced body is one copy of the exact size.
   - Not run since: the other tests of `spool.rs`, and the tests of `serve.rs` that record a body. None is known to be red.
 - **An earlier session fixed five holes in the writers of the debug spool.** With `[debug] store` on, a long name passed the memory limit in `Core\FileTransfer::open` (15.7 MB), `Core\Ldap::connect` (13.6 MB), `Core\Mail::send` (12.6 MB) and the queue of `Core\Queue::push` (19.9 MB), and a long URL in `Core\Http\Client::get` (1 MB). The events have the first 1,024 bytes now.
   - After the request, where no limit counts, the line had the whole message of a failure and every header of a response. The message has 16 KiB now (`Exception::of`), and the headers 512 KiB (`recorded_headers`, `crates/nvs-server/src/spooled.rs`).
-- Not run since these changes: the other tests of `http.rs`, `http/span.rs`, `queue.rs`, `mail/mod.rs`, `ldap/`, `file_transfer/`, `capability.rs`, `floor.rs` and `spooled.rs`, and the tests of the debug viewer. A test that expects a whole long name in an error of `Core\FileTransfer::open`, or a whole message in a `request` line, may be red. None is known to be.
+
+## Handoff
+
+### State
+
+Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
+
+- **`Core\Html::later` stops at the memory limit.** Its pass runs after the program's last poll, so a refusal there ended nothing. `over_limit` (`crates/nvs-runtime/src/later.rs`) reads each refusal now and leaves the `FATAL` pending. The page, each part's output, the list of parts, the fills and the end of a slotted page ask first.
+  - On the old code the new tests were up to 2 MB past the limit, and many refusals gave a page with missing text. The slotted test was red on the old code for such a short page, and it stopped there. So the size that a slotted page went past the limit is not known.
+  - `take_buffered_output` asks before it joins the chunks of a body, and a refusal gives an empty body. `send_all` (`crates/nvs-runtime/src/stream.rs`) copies a text past the message bound in pieces of 64 KiB now, and not of 4 MiB. A slotted page sends its shell in more pieces for that.
+  - Green by name on Windows: all of `tests/html_later.rs`, the `slotted` tests of `nvs-server`, the tests of `later.rs` and `the_fragments_of_a_later_slot_stop_at_the_memory_limit`. Clippy is green. Not run: the other tests of `stream.rs`, `output.rs`, `group.rs`, `deferred.rs` and `serve.rs`. None is known to be red.
+- **`Core\Ast::parse` stops at the limit and takes a source that fits.** The session before ran 56 source shapes under ten limits each. One went 6 MB past the limit, a long list of constants in one declaration, because they move to the member list with no ask. It asks now, and each shape is 0 bytes past it. The walk asks for its own size alone, and the parser no longer copies its list of statements. So 32,768 times `1;` needs 27 MB, and it needed 40. Most shapes need 1.0 to 2.2 times what the call reaches. Each shape takes twice as long for twice the source, so no work there grows faster than the source.
+  - The tests of `ast.rs` and all 432 unit tests of `nvs-syntax` are green. Not run: the tests of `source.rs`, the fuzz target of the member, and `a_tree_past_the_memory_limit_stops_the_parse_at_the_limit` under Miri. None is known to be red.
+- Not run since the fixes of the spool, which the record has: the other tests of `http.rs`, `http/span.rs`, `queue.rs`, `mail/mod.rs`, `ldap/`, `file_transfer/`, `capability.rs`, `floor.rs` and `spooled.rs`, and the tests of the debug viewer. A test that expects a whole long name in an error of `Core\FileTransfer::open`, or a whole message in a `request` line, may be red. None is known to be.
 - Not run since 2fa221ac5a: the other tests of `debug.rs`, `log.rs`, `site.rs`, `cache.rs`, `spool.rs` and `output.rs`, and `bun nv site --check changes` for its two entries and the three new ones. None is known to be red.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
@@ -2277,22 +2282,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the suspects in `Core\Html::later`, the first open item. The plan below is complete, so start with the tests.
+**Take first:** the search for the cause of the fix of `Core\Html::later`, the first open item.
 
-- [ ] **`Core\Html::later` copies whole texts with no ask.** Start at `crates/nvs-runtime/src/later.rs:338`. Read by the last session, and not run. No code was changed, and no test exists yet. Write each test red first.
-  - `run_later` (`:256`) runs after the program's last poll, and `finish` (`crates/nvs-host/src/isolate.rs:1612`) does not ask `memory_breach()`. So a refusal in the pass must call `ctx.set_pending_fatal` with the message of `ctx.memory_breach()`, as `refusal_message` (`crates/nvs-host/src/group.rs:574`) reads it.
-  - `filled_in` (`:338`) builds the page a second time, beside the old page and each answer. Ask for `body.len() + added` first. By reading, this is the largest one.
-  - `render` (`:734`) adds the returned `Markup` to what was echoed. `append_asked` (`crates/nvs-runtime/src/ctx/output.rs:1660`) does that with an ask, and is private to its module now.
-  - The path with no page (`crates/nvs-stdlib/src/html.rs:840`) makes the same copy. `crate::regex::grow_bytes` asks for it.
-  - `post` (`:565`) copies each fill of a slotted page. Its job has the child's context, which can ask. After a failure (`:535`), each `error` is copied into the queue, although all tasks are over. There, send the opening, the error in pieces and the closing directly through `emit`, so no whole copy is made.
-  - `assemble` (`:284`) and `deliver` (`:502`) copy each slot's `error` once more. An `Rc<[u8]>` in `Slot` needs no copy.
-  - `deliver` (`:484`) copies the page from its last `</body` on with `split_off`. Ask before `open_slotted`, because the status can still change there.
-  - `register_later` (`:191`) adds one entry per call with `push`. Use `crate::budget::push_asked`, release the callable of a refused entry, and raise `slots.next` only for a kept one, because `claim` needs numbers with no gap.
-  - `claim` (`:408`) moves the slots to a second list, and the pass makes several lists with one entry per slot. One ask in front of `ctx.later.take()` can cover them all. The slots then stay on the context, which frees them.
-  - `Ctx::take_buffered_output` (`crates/nvs-runtime/src/ctx/output.rs:1429`) joins the chunks of a body, such as a large `sendJson`, with no ask. Its callers with chunks are `run_later` and perhaps the group (`crates/nvs-host/src/group.rs:496`). A refused join gives an empty body, so `run_later` must check `budget::refused()` after it. If it does not, it reports placeholders that were never written.
-  - Tests: with no host, `run_later` calls each slot on the test's own stack, so the tests of `later.rs` reach `filled_in` with `native_callable`. The function `most_past_the_limit` of `crates/nvs-runtime/src/ctx/output.rs:1853` is the shape. A native callable returns `null`, so a returned `Markup` needs a `callable_of`, as in `crates/nvs-stdlib/src/out.rs:276`.
-  - After the fix: a row per path in `data/security-claims.json` beside the one of `the_fragments_of_a_later_slot_stop_at_the_memory_limit`, an entry in `website/src/data/changes.json` with its vector, and one search for the cause, which is work after the last poll that nobody asks for.
-
+- [ ] **Work after a program's last poll that nobody asks for.** Start at `crates/nvs-host/src/isolate.rs:1612` (`finish`). An `Explore` was started for it and stopped before it reported, so nothing is known yet.
+  - Look for a copy whose size the program or a client controls, with no ask, or with an ask whose refusal nobody reads. Follow what `finish` calls: the handlers, `drain_exit_hooks`, `end_session`, `flush_inline_debug` and the copy of the answer.
+  - Then the deferred work (`crates/nvs-runtime/src/deferred.rs:297`), the end of a child (`crates/nvs-host/src/group.rs:496`) and what `crates/nvs-server/src/serve.rs` does with a `Completion`.
+  - The two callers of `take_buffered_output` there, `group.rs:496` and `isolate.rs:1566`, get an empty body for a refused join. By reading, the parent of a group reads the refusal at its next poll. For the deferred work it was not checked.
+- [x] **`Core\Html::later` copies whole texts with no ask.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` passes the memory limit.** Fixed, as `### State` says.
 - [x] **`Core\Ast::parse` refuses large sources that would fit.** Fixed, as `### State` says. A list with very many entries, such as `[1, 1, ...]`, still needs 1.8 times what the call reaches, because the parser does not say which of its lists is full.
   - The cause of the hole, a loop that moves a list into another one with no token read, was searched by text in `crates/nvs-syntax/src/parser`. No other such loop was found. Nobody doubted it.

@@ -837,7 +837,9 @@ nvs_runtime::nvs_helper! {
         if answer.get().obj_ptr().is_some() {
             let slot = markup_slot(answer.get(), "the `Markup` `Core\\Html::later`'s callable returned");
             if let Ok(slot) = slot {
-                bytes.extend_from_slice(slot.as_text().unwrap_or_default().as_bytes());
+                let slot = slot.as_text().unwrap_or_default().as_bytes();
+                crate::regex::grow_bytes(&mut bytes, slot.len(), "Core\\Html::later")?;
+                bytes.extend_from_slice(slot);
             }
         }
         drop(answer);

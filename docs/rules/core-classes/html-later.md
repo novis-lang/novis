@@ -63,7 +63,8 @@ the slowest slot ends. A browser without JavaScript shows the placeholders.
 
 - **Memory:** each `later` task's output is held until it is sent, and a slotted shell from the end
   of the main script until it is written: per request, O(in-flight), under the request's `memory`
-  cap. While the slots run, they share one copy of the request without its body. The head inside it
+  cap. Each copy asks that cap first, and a refusal fails the request also after the main script's last
+  poll. While the slots run, they share one copy of the request without its body. The head inside it
   is shared with the request, so the copy is one small struct, the mount strings and the route's
   captures.
 

@@ -74,6 +74,10 @@
 //! shell is written once and freed, each fill is held from its slot's end
 //! until it is written, and the held-back end until the last fill. All of it
 //! is the request's, under its memory cap, and freed with it.
+//!
+//! **Each copy asks the memory limit before it is made, and the pass reads the
+//! verdict itself.** It runs after the program's last poll, so nothing else
+//! would stop a request that was refused here ([`over_limit`]).
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -91,6 +95,11 @@ use crate::value::Value;
 
 /// What every placeholder begins with, up to its name.
 const START: &[u8] = b"<?start name=\"";
+
+/// What the lists of one pass take for each slot, at most: the second list of
+/// slots, the counts, the jobs with what they captured, the answers, the fills
+/// and the queue of a slotted page.
+const PER_SLOT: usize = 2 * size_of::<Slot>() + 384;
 
 /// The URL-safe base64 alphabet a token is written in.
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
@@ -114,7 +123,8 @@ struct Slot {
     /// Where the placeholder starts in the page, once [`claim`] found it.
     at: usize,
     /// What the slot shows when its callable throws or passes its deadline.
-    error: Vec<u8>,
+    /// Shared with the slot's job, so running the slot copies nothing.
+    error: Rc<[u8]>,
     deadline: Option<Duration>,
 }
 
@@ -170,7 +180,9 @@ impl Ctx {
     /// writes where its output belongs.
     ///
     /// The caller passes an **owned** reference, which the slot keeps until it
-    /// runs or the request ends.
+    /// runs or the request ends. Where the memory limit refuses a longer list,
+    /// nothing is registered and the reference is given back at once: the
+    /// request ends at its next poll.
     pub fn register_later(
         &mut self,
         callable: Value,
@@ -180,7 +192,6 @@ impl Ctx {
     ) -> Vec<u8> {
         let slots = self.later.get_or_insert_with(|| Box::new(Slots::drawn()));
         let number = slots.next;
-        slots.next += 1;
         let mut marker = Vec::with_capacity(placeholder.len() + 48);
         marker.extend_from_slice(START);
         marker.extend_from_slice(b"nvs-");
@@ -188,13 +199,18 @@ impl Ctx {
         marker.extend_from_slice(format!("-{number}\">").as_bytes());
         marker.extend_from_slice(placeholder);
         marker.extend_from_slice(b"<?end>");
-        slots.entries.push(Slot {
+        let slot = Slot {
             callable,
             marker: marker.clone(),
             at: 0,
-            error: error.to_vec(),
+            error: Rc::from(error),
             deadline,
-        });
+        };
+        match crate::budget::push_asked(&mut slots.entries, slot) {
+            // Only a kept slot takes its number, so the numbers have no gap.
+            Ok(()) => slots.next += 1,
+            Err(refused) => release(refused.callable),
+        }
         marker
     }
 
@@ -263,12 +279,31 @@ pub fn run_later(ctx: &mut Ctx) {
     let Some(mut body) = ctx.take_buffered_output() else {
         return;
     };
+    // The body may be without a part that the limit refused.
+    if over_limit(ctx) {
+        return;
+    }
     if let Some((cell, scripts)) = slotted_cell(ctx) {
         deliver(ctx, body, &cell, scripts);
         return;
     }
     assemble(ctx, &mut body);
     ctx.restore_body(body);
+}
+
+/// Whether the request is past its memory limit, with the limit's `FATAL` left
+/// pending where it is.
+///
+/// The pass runs after the program's last poll and `nvs_host` asks no limit
+/// after it, so each refused ask of this module is read here.
+fn over_limit(ctx: &mut Ctx) -> bool {
+    let message = match ctx.memory_breach() {
+        None => return false,
+        Some(crate::Fault::Fatal(message)) => message.into_cow(),
+        Some(_) => "the request's memory limit refused a `Core\\Html::later` page".into(),
+    };
+    ctx.set_pending_fatal(message);
+    true
 }
 
 /// The pass itself, over `body`, for the slots `ctx` registered.
@@ -281,7 +316,7 @@ fn assemble(ctx: &mut Ctx, body: &mut Vec<u8>) {
         .map(|slot| {
             let callable = slot.callable;
             let deadline = slot.deadline;
-            let error = slot.error.clone();
+            let error = Rc::clone(&slot.error);
             Box::new(move |child: &mut Ctx| fill(child, callable, deadline, &error)) as Job
         })
         .collect();
@@ -320,7 +355,14 @@ fn assemble(ctx: &mut Ctx, body: &mut Vec<u8>) {
         }
     };
     if let Some(answers) = filled {
-        *body = filled_in(body, &running, &answers);
+        if !over_limit(ctx) {
+            match filled_in(body, &running, &answers) {
+                Some(page) => *body = page,
+                None => {
+                    over_limit(ctx);
+                }
+            }
+        }
         for answer in answers {
             release(answer);
         }
@@ -334,8 +376,9 @@ fn assemble(ctx: &mut Ctx, body: &mut Vec<u8>) {
 /// to back, so each byte of the page is copied once however many slots it has.
 ///
 /// A placeholder inside another slot's placeholder goes away with that one. The
-/// page is held twice until this returns, under the request's memory cap.
-fn filled_in(body: &[u8], running: &[Slot], answers: &[Value]) -> Vec<u8> {
+/// page is held twice until this returns. The second one is asked of the memory
+/// limit first, and a refused one is `None`.
+fn filled_in(body: &[u8], running: &[Slot], answers: &[Value]) -> Option<Vec<u8>> {
     let mut fills: Vec<(&Slot, &[u8])> = running
         .iter()
         .zip(answers)
@@ -343,7 +386,11 @@ fn filled_in(body: &[u8], running: &[Slot], answers: &[Value]) -> Vec<u8> {
         .collect();
     fills.sort_unstable_by_key(|(slot, _)| slot.at);
     let added: usize = fills.iter().map(|(_, fill)| fill.len()).sum();
-    let mut page = Vec::with_capacity(body.len() + added);
+    let room = body.len().saturating_add(added);
+    if !crate::budget::affords(room) {
+        return None;
+    }
+    let mut page = Vec::with_capacity(room);
     let mut read = 0;
     for (slot, fill) in fills {
         if slot.at < read {
@@ -354,7 +401,7 @@ fn filled_in(body: &[u8], running: &[Slot], answers: &[Value]) -> Vec<u8> {
         read = slot.at + slot.marker.len();
     }
     page.extend_from_slice(&body[read..]);
-    page
+    Some(page)
 }
 
 /// How often `body` has the placeholder of each slot of `entries`, in their
@@ -405,7 +452,15 @@ fn number_at(text: &[u8], token: &[u8; 16]) -> Option<u32> {
 ///
 /// A placeholder written nowhere cancels its slot with a `Warn`. One written
 /// twice cancels every slot and leaves `LogicError` pending.
+///
+/// The one ask here covers every list of the pass. Where it is refused, the
+/// slots stay on the context, which frees them.
 fn claim(ctx: &mut Ctx, body: &[u8]) -> Option<Vec<Slot>> {
+    let count = ctx.later.as_ref()?.entries.len();
+    if !crate::budget::affords(count.saturating_mul(PER_SLOT)) {
+        over_limit(ctx);
+        return None;
+    }
     let mut slots = ctx.later.take()?;
     // Kept on the context with no entries, so a slot started below still
     // inherits the token through `Ctx::child`.
@@ -414,7 +469,7 @@ fn claim(ctx: &mut Ctx, body: &[u8]) -> Option<Vec<Slot>> {
     let counts = locate(body, &mut entries, &slots.token, first);
     ctx.later = Some(slots);
 
-    let mut running = Vec::new();
+    let mut running = Vec::with_capacity(entries.len());
     let mut doubled = false;
     for (slot, count) in entries.into_iter().zip(counts) {
         match count {
@@ -469,6 +524,16 @@ fn deliver(ctx: &mut Ctx, mut body: Vec<u8>, cell: &BodySlot, scripts: Scripts) 
         ctx.restore_body(body);
         return;
     };
+    // Asked while the status can still say that the request failed.
+    let held = held_back(&body);
+    if !crate::budget::affords(body.len() - held) {
+        over_limit(ctx);
+        for slot in running {
+            release(slot.callable);
+        }
+        ctx.restore_body(body);
+        return;
+    }
     let content_type = ctx.take_content_type();
     let media_type = content_type
         .as_deref()
@@ -481,7 +546,7 @@ fn deliver(ctx: &mut Ctx, mut body: Vec<u8>, cell: &BodySlot, scripts: Scripts) 
         ctx.restore_body(body);
         return;
     };
-    let end = body.split_off(held_back(&body));
+    let end = body.split_off(held);
     // A client that has gone is not the program's error, and the slots run on
     // all the same (`rule:http-server/a-request-outlives-a-client-that-goes-away`).
     let _ = emit.send_all(body);
@@ -499,7 +564,7 @@ fn deliver(ctx: &mut Ctx, mut body: Vec<u8>, cell: &BodySlot, scripts: Scripts) 
         .map(|(index, slot)| {
             let callable = slot.callable;
             let deadline = slot.deadline;
-            let error = slot.error.clone();
+            let error = Rc::clone(&slot.error);
             let name = name_of(&slot.marker).to_vec();
             let outbox = Rc::clone(&outbox);
             Box::new(move |child: &mut Ctx| {
@@ -507,7 +572,9 @@ fn deliver(ctx: &mut Ctx, mut body: Vec<u8>, cell: &BodySlot, scripts: Scripts) 
                 // A string is a finished slot. `null` is a slot stopped by a
                 // limit or cancelled, which the pass below fills instead.
                 if let Some(bytes) = answer.as_str_bytes() {
-                    post(&outbox, index, &name, bytes);
+                    if !post(&outbox, index, &name, bytes) {
+                        over_limit(child);
+                    }
                     pump(&outbox);
                 }
                 release(answer);
@@ -528,16 +595,16 @@ fn deliver(ctx: &mut Ctx, mut body: Vec<u8>, cell: &BodySlot, scripts: Scripts) 
             ctx.raise(thrown);
             true
         }
-        _ => false,
+        _ => over_limit(ctx),
     };
+    pump(&outbox);
     // The head is already out, so a limit breach cannot change the status.
     // Every slot still open shows its `error` fragment, and the page ends.
     if failed {
         for (index, slot) in running.iter().enumerate() {
-            post(&outbox, index, name_of(&slot.marker), &slot.error);
+            send_error(&outbox, index, slot);
         }
     }
-    pump(&outbox);
     if let Some(mut emit) = outbox.borrow_mut().emit.take() {
         let _ = emit.send_all(end);
         emit.finish();
@@ -561,26 +628,82 @@ struct Outbox {
     trigger: &'static str,
 }
 
-/// Queues the fill for slot `index`, unless it already has one.
-fn post(outbox: &RefCell<Outbox>, index: usize, name: &[u8], content: &[u8]) {
+impl Outbox {
+    /// What a fill has in front of its content. The first one carries the
+    /// polyfill.
+    fn opening(&mut self, name: &[u8]) -> Vec<u8> {
+        let polyfill = self.polyfill.take();
+        let (before, script, after): (&[u8], &str, &[u8]) = match polyfill {
+            Some(script) => (b"<script>", script, b"</script>"),
+            None => (b"", "", b""),
+        };
+        [
+            before,
+            script.as_bytes(),
+            after,
+            b"<template for=\"",
+            name,
+            b"\">",
+        ]
+        .concat()
+    }
+
+    /// What a fill has after its content.
+    fn closing(&self) -> Vec<u8> {
+        [
+            b"</template><script>".as_slice(),
+            self.trigger.as_bytes(),
+            b"</script>",
+        ]
+        .concat()
+    }
+}
+
+/// Queues the fill for slot `index`, unless it already has one. `false` where
+/// the memory limit refused the copy, and the slot has no fill then.
+fn post(outbox: &RefCell<Outbox>, index: usize, name: &[u8], content: &[u8]) -> bool {
     let mut outbox = outbox.borrow_mut();
-    if std::mem::replace(&mut outbox.filled[index], true) {
-        return;
+    if outbox.filled[index] {
+        return true;
     }
-    let mut chunk = Vec::with_capacity(content.len() + 96);
-    if let Some(polyfill) = outbox.polyfill.take() {
-        chunk.extend_from_slice(b"<script>");
-        chunk.extend_from_slice(polyfill.as_bytes());
-        chunk.extend_from_slice(b"</script>");
+    // The scripts and the tags are smaller than one page of memory.
+    if !crate::budget::affords(content.len()) {
+        return false;
     }
-    chunk.extend_from_slice(b"<template for=\"");
-    chunk.extend_from_slice(name);
-    chunk.extend_from_slice(b"\">");
-    chunk.extend_from_slice(content);
-    chunk.extend_from_slice(b"</template><script>");
-    chunk.extend_from_slice(outbox.trigger.as_bytes());
-    chunk.extend_from_slice(b"</script>");
-    outbox.queue.push_back(chunk);
+    outbox.filled[index] = true;
+    let opening = outbox.opening(name);
+    let closing = outbox.closing();
+    outbox
+        .queue
+        .push_back([opening.as_slice(), content, &closing].concat());
+    true
+}
+
+/// Sends the `error` fragment of `slot` as its fill, unless it already has one.
+///
+/// Every task is over, so nothing else writes. The request may be past its
+/// memory limit, so the fragment is sent in pieces and never copied whole.
+fn send_error(outbox: &RefCell<Outbox>, index: usize, slot: &Slot) {
+    let (mut emit, opening, closing) = {
+        let mut outbox = outbox.borrow_mut();
+        if std::mem::replace(&mut outbox.filled[index], true) {
+            return;
+        }
+        let Some(emit) = outbox.emit.take() else {
+            return;
+        };
+        (
+            emit,
+            outbox.opening(name_of(&slot.marker)),
+            outbox.closing(),
+        )
+    };
+    // A client that has gone: the rest of the page is dropped.
+    let _ = emit
+        .send(opening)
+        .and_then(|()| emit.send_pieces(&slot.error))
+        .and_then(|()| emit.send(closing));
+    outbox.borrow_mut().emit = Some(emit);
 }
 
 /// Writes every queued fill, unless another task is already writing: that
@@ -638,7 +761,7 @@ fn fill(child: &mut Ctx, callable: Value, deadline: Option<Duration>, error: &[u
         let job: Job = Box::new(move |inner: &mut Ctx| render(inner, callable));
         host.run_group(child, vec![job], bounds)
     });
-    match outcome {
+    let answer = match outcome {
         Some(Outcome::Completed(mut answers)) => answers.pop().unwrap_or_default(),
         Some(Outcome::Threw(thrown)) => {
             let mut record = crate::floor::uncaught(&thrown);
@@ -679,11 +802,17 @@ fn fill(child: &mut Ctx, callable: Value, deadline: Option<Duration>, error: &[u
         // group stops every sibling and the request fails.
         Some(Outcome::Fatal(message)) => {
             child.set_pending_fatal(message);
-            Value::null()
+            return Value::null();
         }
-        Some(Outcome::Cancelled) => Value::null(),
-        None => render(child, callable),
+        Some(Outcome::Cancelled) => return Value::null(),
+        None => return render(child, callable),
+    };
+    // The copy of `error` may be refused, and it is empty then.
+    if over_limit(child) {
+        release(answer);
+        return Value::null();
     }
+    answer
 }
 
 /// Calls the slot's callable and answers its output: what it echoed, then the
@@ -731,9 +860,15 @@ fn render(ctx: &mut Ctx, callable: Value) -> Value {
         )]
         // SAFETY: as above.
         let text = unsafe { crate::object::nvs_object_field_get(ptr, crate::CARRIER_TEXT_SLOT) };
-        bytes.extend_from_slice(text.as_str_bytes().unwrap_or_default());
+        let text = text.as_str_bytes().unwrap_or_default();
+        if crate::budget::affords_growth(bytes.len(), bytes.capacity(), text.len(), 1) {
+            bytes.extend_from_slice(text);
+        }
     }
     release(answer);
+    if over_limit(ctx) {
+        return Value::null();
+    }
     assemble(ctx, &mut bytes);
     // The slot becomes a `string`, so output that is not UTF-8 fails the slot
     // as a throw in its callable does (`rule:types/string-is-utf8`).
@@ -744,7 +879,13 @@ fn render(ctx: &mut Ctx, callable: Value) -> Value {
         );
         return Value::null();
     };
-    Value::text(text)
+    let answer = Value::text(text);
+    // A refused copy is an empty string.
+    if over_limit(ctx) {
+        release(answer);
+        return Value::null();
+    }
+    answer
 }
 
 fn release(value: Value) {

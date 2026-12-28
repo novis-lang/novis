@@ -593,6 +593,79 @@ fn a_limit_breach_on_a_slotted_route_fills_every_unfilled_slot_with_its_error_an
     assert!(body.ends_with(END), "the page did not end: {body}");
 }
 
+/// The bytes [`WritesMuch`] and the end of the page have. They are static, so no
+/// copy of the test's own counts against the limit.
+static LARGE: [u8; 1 << 20] = [b'x'; 1 << 20];
+
+/// A slot that writes [`LARGE`].
+struct WritesMuch;
+impl NativeBody for WritesMuch {
+    fn run(ctx: &mut Ctx) {
+        write(ctx, &LARGE);
+    }
+}
+
+/// The fill of a slot is a copy of its output, and the end of the page is cut
+/// off into a buffer of its own. Both ask the memory limit first. After a
+/// refusal, each open slot shows its `error` with no whole copy of it.
+#[test]
+fn a_slotted_page_stops_at_the_memory_limit() {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    // An entry of a list, a script and the like are too small to ask for.
+    const SLACK: usize = 128 << 10;
+    let mut past = Vec::new();
+    // Which part of the page is large beside the fill.
+    for large in ["nothing", "the end", "the error"] {
+        let (mut filled, mut failed) = (0, 0);
+        for step in 4..=20_usize {
+            // A page needs two task stacks, of 1 MiB each, beside its texts.
+            let limit = step * (LARGE.len() / 2);
+            let seen: Rc<RefCell<(usize, bool)>> = Rc::default();
+            let into = Rc::clone(&seen);
+            let answer = served_page(
+                move |ctx| {
+                    ctx.make_slotted().expect("the main script is running");
+                    ctx.set_memory_limit(limit);
+                    let error = if large == "the error" { &LARGE } else { FAILED };
+                    write(ctx, TOP.as_bytes());
+                    let slot = nvs_runtime::native_callable::<WritesMuch>();
+                    let marker = ctx.register_later(slot, LOADING, error, None);
+                    write(ctx, &marker);
+                    write(ctx, END.as_bytes());
+                    if large == "the end" {
+                        write(ctx, &LARGE);
+                    }
+                    // Run here and not after the page, to read the peak.
+                    nvs_runtime::later::run_later(ctx);
+                    let peak = ctx.memory_peak();
+                    *into.borrow_mut() = (peak, ctx.take_fatal().is_some());
+                },
+                None,
+                whole,
+            );
+            let (peak, refused) = *seen.borrow();
+            if peak > limit + SLACK {
+                past.push((large, limit, peak - limit));
+            }
+            let (_, body) = split(&answer);
+            if refused {
+                failed += 1;
+            } else {
+                filled += 1;
+                assert!(body.len() > LARGE.len(), "{large}, {limit}: a short page");
+            }
+            assert!(
+                fills(&body).len() <= 1,
+                "{large}, {limit}: the slot was filled twice"
+            );
+        }
+        assert!(filled > 0 && failed > 0, "{large}: {filled} {failed}");
+    }
+    assert!(past.is_empty(), "bytes past the limit: {past:?}");
+}
+
 #[test]
 fn a_slotted_response_holds_its_admission_place_until_its_last_fill() {
     let answer = served_page(

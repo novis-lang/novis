@@ -648,6 +648,132 @@ fn after_response_work_runs_after_the_last_later() {
     );
 }
 
+/// A text that the parts of the limit cases write. It is static, so no copy of
+/// the test's own counts against the limit.
+static LARGE: [u8; 1 << 20] = [b'x'; 1 << 20];
+
+slot_fn!(echoes_much, |ctx| {
+    ctx.write_output(&LARGE).expect("a buffer");
+    Ok(Value::null())
+});
+
+slot_fn!(returns_much, |ctx| {
+    ctx.write_output(&LARGE).expect("a buffer");
+    let text = Value::text(std::str::from_utf8(&LARGE).expect("ASCII"));
+    let markup = nvs_runtime::call(nvs_core_html_escape::HELPER, ctx, &[text]);
+    release(text);
+    markup
+});
+
+/// The page is built a second time beside the old one, a part's `Markup` is
+/// added to what the part echoed, and the chunks of a body are joined. Each copy
+/// asks the memory limit first, also after the last poll of the program, and a
+/// refusal fails the request.
+#[test]
+#[cfg_attr(miri, ignore = "it copies many megabytes")]
+fn the_assembled_page_stops_at_the_memory_limit() {
+    // An entry of a list and the like are too small to ask for.
+    const SLACK: usize = 64 << 10;
+    let mut past = Vec::new();
+    let mut wrong = Vec::new();
+    for (what, page, chunks, callable) in [
+        ("a large page", 3, 0, echoes_comments as nvs_runtime::NvsFn),
+        ("a large part", 0, 0, echoes_much),
+        ("a large page and a large part", 3, 0, echoes_much),
+        ("a returned Markup", 0, 0, returns_much),
+        ("a body of chunks", 0, 3, echoes_comments),
+    ] {
+        let mut whole = 0;
+        for limit in (1..=16).map(|step: usize| step << 20) {
+            // The chunks are the program's, which asked for them.
+            if limit <= chunks * LARGE.len() {
+                continue;
+            }
+            let mut ctx = Ctx::new(OutputSink::Body(Vec::new()));
+            ctx.set_core_classes(nvs_stdlib::core_class_desc);
+            let slot = later(&mut ctx, callable_of(callable), None, None, None);
+            let marker = text(slot);
+            ctx.set_memory_limit(limit);
+            if chunks == 0 {
+                ctx.write_output(&marker).expect("a buffer");
+                for _ in 0..page {
+                    ctx.write_output(&LARGE).expect("a buffer");
+                }
+            } else {
+                let mut body = vec![marker];
+                body.extend((0..chunks).map(|_| LARGE.to_vec()));
+                ctx.write_body_chunks(body).expect("a buffer");
+            }
+            nvs_runtime::later::run_later(&mut ctx);
+            let over = ctx.memory_peak().saturating_sub(limit);
+            if over > SLACK {
+                past.push((what, limit, over));
+            }
+            let failed = ctx.take_fatal().is_some();
+            if failed != ctx.memory_breach().is_some() {
+                wrong.push((what, limit, failed));
+            }
+            whole += usize::from(!failed);
+        }
+        assert!(whole > 0, "{what}: no limit had room for the page");
+    }
+    // Where there is no page, the function runs inside the call.
+    for limit in (1..=16).map(|step: usize| step << 20) {
+        let mut ctx = Ctx::buffered();
+        ctx.set_core_classes(nvs_stdlib::core_class_desc);
+        let callable = callable_of(returns_much);
+        ctx.set_memory_limit(limit);
+        let null = Value::null();
+        let args = [callable, null, null, null];
+        if let Ok(markup) = nvs_runtime::call(nvs_core_html_later::HELPER, &mut ctx, &args) {
+            release(markup);
+        }
+        release(callable);
+        let over = ctx.memory_peak().saturating_sub(limit);
+        if over > SLACK {
+            past.push(("no page", limit, over));
+        }
+    }
+    assert!(
+        past.is_empty() && wrong.is_empty(),
+        "bytes past the limit: {past:?}\nno `FATAL` for a refusal: {wrong:?}"
+    );
+}
+
+/// A registration is one entry of a list that doubles. A refused one gives its
+/// callable back, and the parts before it keep their numbers.
+#[test]
+#[cfg_attr(miri, ignore = "it registers many parts")]
+fn the_list_of_parts_stops_at_the_memory_limit() {
+    const LIMIT: usize = 4 << 20;
+    let mut ctx = Ctx::new(OutputSink::Body(Vec::new()));
+    let callable = callable_of(echoes_comments);
+    ctx.set_memory_limit(LIMIT);
+    let mut parts = 0;
+    while ctx.memory_breach().is_none() {
+        let marker = ctx.register_later(clone_of(callable), b"", b"", None);
+        drop(marker);
+        parts += 1;
+        assert!(parts < 1 << 20, "no registration was refused");
+    }
+    let over = ctx.memory_peak().saturating_sub(LIMIT);
+    assert!(over <= 64 << 10, "{over} bytes past the limit");
+    nvs_runtime::later::run_later(&mut ctx);
+    assert!(ctx.take_fatal().is_some(), "the refusal is no `FATAL`");
+    drop(ctx);
+    release(callable);
+}
+
+/// One more reference to `value`, which the caller owns.
+fn clone_of(value: Value) -> Value {
+    #[expect(
+        unsafe_code,
+        reason = "every caller passes a value it has a reference to"
+    )]
+    // SAFETY: as above.
+    unsafe { OwnedValue::retained(value) }.into_raw()
+}
+
 /// Calls a member found by its symbol. A symbol carries no arity for
 /// `nvs_runtime::call` to check, so each caller passes the member's whole
 /// argument list.

@@ -14192,6 +14192,33 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/later.rs",
+      "path": "each fill and the end of a slotted page are counted against the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/slotted/tests.rs::a_slotted_page_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/later.rs",
+      "path": "the list of the parts that `Core\\Html::later` registered is counted against the memory limit before it grows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/html_later.rs::the_list_of_parts_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/later.rs",
+      "path": "the page of `Core\\Html::later` and the output of each part are counted against the memory limit before they are copied, and a refusal after the last poll ends the request",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/tests/html_later.rs::the_assembled_page_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/object.rs",
       "path": "the pairs and the open levels of the comparison before a write to a field of an anonymous object ask the memory limit before they grow",
       "state": "guarded",

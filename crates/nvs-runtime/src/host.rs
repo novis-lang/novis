@@ -567,6 +567,12 @@ impl Written {
         self.head.is_empty()
     }
 
+    /// Whether the body has more than one chunk, so one buffer of it is a copy.
+    #[must_use]
+    pub const fn is_chunked(&self) -> bool {
+        !self.rest.is_empty()
+    }
+
     /// The body as one buffer. A body of one chunk is that chunk, with no copy.
     #[must_use]
     pub fn into_bytes(self) -> Vec<u8> {

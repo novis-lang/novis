@@ -103,6 +103,9 @@ pub fn open(send_timeout: Duration, largest_chunk: usize) -> (Emit, Drain) {
     (emit, Drain { wire })
 }
 
+/// The most bytes [`Emit::send_pieces`] copies at once.
+const PIECE: usize = 64 << 10;
+
 /// The cell both halves read, and the two wakes that drive it.
 #[derive(Default)]
 struct Wire {
@@ -273,8 +276,21 @@ impl Emit {
         if bytes.len() <= self.largest_chunk {
             return self.send(bytes);
         }
-        for chunk in bytes.chunks(self.largest_chunk.max(1)) {
-            self.send(chunk.to_vec())?;
+        self.send_pieces(&bytes)
+    }
+
+    /// [`Self::send_all`] for borrowed bytes, copied one piece at a time.
+    ///
+    /// No piece asks the memory limit, because the head is sent by then and a
+    /// refusal could only cut the body off. **What it spends:** one copy of at
+    /// most [`PIECE`] bytes.
+    ///
+    /// # Errors
+    ///
+    /// The first refusal [`Self::send`] gives. Nothing after it is written.
+    pub fn send_pieces(&mut self, bytes: &[u8]) -> Result<(), Box<str>> {
+        for piece in bytes.chunks(self.largest_chunk.clamp(1, PIECE)) {
+            self.send(piece.to_vec())?;
         }
         Ok(())
     }

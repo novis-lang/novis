@@ -1425,10 +1425,17 @@ impl Ctx {
     /// The body as one buffer: a chunked body ([`Self::write_body_chunks`]) is
     /// joined here, once. The finish path, which hands the chunks on to whoever
     /// answers, takes them unjoined with [`Self::take_buffered_body`].
+    ///
+    /// The join asks the memory limit for the whole body first. A refused one
+    /// gives an empty body and records the breach, so a caller after the last
+    /// poll reads [`Self::memory_breach`].
     #[must_use]
     pub fn take_buffered_output(&mut self) -> Option<Vec<u8>> {
-        self.take_buffered_body()
-            .map(crate::host::Written::into_bytes)
+        let body = self.take_buffered_body()?;
+        if body.is_chunked() && !crate::budget::affords(body.len()) {
+            return Some(Vec::new());
+        }
+        Some(body.into_bytes())
     }
 
     /// [`Self::take_buffered_output`] as the chunks the body was written in,
