@@ -2307,15 +2307,21 @@ From the session of the captured message:
 - `bun nv site --check changes` is red with 190 problems, and no line names one of the three new entries by its feature.
 - `bun nv site --check changes` names stale hashes in `unseen` for `Core\Ldap::open` and `Core\Ldap\Connection::authenticate`. Whether they were stale before this session was not looked at. The goal's end settles them.
 
+From the session of the paths of a typed JSON decode:
+
+- **The paths of a typed JSON decode are fixed.** `decode_object` (`crates/nvs-stdlib/src/json.rs`) wrote the path of each issue with no ask. A document chooses how deep a class that contains itself nests, and up to 65 issues share that depth. With 500 levels under a key of 64 bytes it was 1,077,570 bytes past the limit. It asks for both copies of each path and for the messages now.
+- **The media type of `Core\Test::request` is copied once.** `described` (`crates/nvs-stdlib/src/test.rs`) copied `contentType` again with no ask, and 1.5 MiB was 1 MB past. It moves the text now. It is judged no hole, because only a test calls the member, so its entry has no vector.
+- Green by name on Windows: `the_paths_of_deep_issues_stop_at_the_memory_limit`, `a_described_exchange_stops_at_the_memory_limit` and each `--lib` test with `issue` in its name. Both were red without the fix. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `json.rs` and `test.rs`. None is known to be red.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The paths of a typed JSON decode are fixed by the last session.** `decode_object` (`crates/nvs-stdlib/src/json.rs`) wrote the path of each issue with no ask. A document chooses how deep a class that contains itself nests, and up to 65 issues share that depth. With 500 levels under a key of 64 bytes it was 1,077,570 bytes past the limit. It asks for both copies of each path and for the messages now.
-- **The media type of `Core\Test::request` is copied once.** `described` (`crates/nvs-stdlib/src/test.rs`) copied `contentType` again with no ask, and 1.5 MiB was 1 MB past. It moves the text now. It is judged no hole, because only a test calls the member, so its entry has no vector.
-- Green by name on Windows: `the_paths_of_deep_issues_stop_at_the_memory_limit`, `a_described_exchange_stops_at_the_memory_limit` and each `--lib` test with `issue` in its name. Both were red without the fix. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `json.rs` and `test.rs`. None is known to be red.
+- **The lists of what a callback returned are fixed by the last session.** `room_in` (`crates/nvs-stdlib/src/arr.rs`) asked for the new block of a list, and `by` ran before the push made it. A text of 1.5 MiB from `by` used that room, and `Core\Arr::unique` was 1,310,864 bytes past the limit, `difference` 1,179,792. `intersection` has the same code and was not run. `room_in` makes the block at once now.
+- **The list of the results of `code` asks now.** `Trusted::token` (`crates/nvs-stdlib/src/markdown/callbacks.rs`) pushed with no ask, and a document of 65,536 blocks was 1,135,445 bytes past.
+- Green by name on Windows, on the last code: `a_long_answer_beside_a_full_list_stops_at_the_memory_limit`, `the_answers_of_a_code_callback_stop_at_the_memory_limit`, `a_set_member_stops_at_the_memory_limit` and `a_table_beside_the_result_stops_at_the_memory_limit`. The first two were red without the fix. `groupBy` in the first one was not. Clippy and `bun nv security-claims --check` are green. Not run: the other tests of `arr.rs` and `markdown`. None is known to be red.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
 The fixes of the sessions before are there too.
@@ -2335,7 +2341,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the four queue sites that no session opened (`session.rs`, `cache.rs`, `late_init.rs` and `metrics.rs`), at `crates/nvs-stdlib/src/session.rs:1`. Then go on with the search for the cause of the fix of `Core\BigInt`, at `crates/nvs-stdlib/src/arr.rs:1`. Write each test before any other read.
+**Take first:** the search for the causes of the two last fixes, at `crates/nvs-stdlib/src/html.rs:1`. Then go on with the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Write each test before any other read.
+
+- [ ] **The search for the causes of the fixes of `room_in` and `Trusted::token`.** Start at `crates/nvs-stdlib/src/html.rs:1`. An `Explore` was started for it and stopped before it reported, so nothing of it counts.
+  - The first cause is an ask for a new block, and then a callback or a copy that takes memory before the push makes the block. The second is a list with one entry per part of a document and no ask, although the texts are asked for.
+  - Read by the session at each hit of a text search for `affords_growth`, `table_growth` and `room_in`, and nobody doubted it: `json.rs`, `cldr.rs`, `html/attributes.rs`, `mail/receive/`, `zip.rs`, `zip/write.rs`, `cache/redis.rs`, `imap/session.rs`, `test.rs` and `graph.rs`. Two asks beside each other overlap there by a short text alone. Asks through `affords` and `affordable` were not searched.
+  - The callbacks of `regex.rs` (`replacement_for`), `task.rs` (`map`) and `cli.rs` (`label_of`) were read at the call. Whether the list around `label_of` asks was not looked at.
+  - A callback of a test that builds its text with `repeat` passes the limit by itself. Use a `static` text.
 
 - [x] **An ask that leaves out one of the texts it is for.** The first suspect was a hole and is fixed, as `### State` says. The rest is settled by reading, and nobody doubted it.
   - `credential_ids` (`passkey.rs`) is no hole: `MAX_ID` bounds an id at 1,023 bytes. The part in `later.rs` asks for its one copy, and the message in `floor.rs` has at most 4 KiB. `answered` in `process.rs` copies the arguments with no ask, under `nvs test` alone, and was left so.
@@ -2374,7 +2386,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/arr.rs:1`.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/site.rs:1`.
+  - `arr.rs` is read by the last session at each list and table beside a result. One was a hole and is fixed, as `### State` says. The others ask first. Nobody doubted it.
   - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
   - The search for the cause of these six is done. It found the two holes that `### State` names first. The session read the recorder, `spooled.rs`, `spool/connection.rs` and the run lines, and one `Explore` read the exporters and the log. Nobody doubted it.
     - The `Explore` found no other search for bytes of a client with a slow scan. It did not open `schedule.rs`, `logfile.rs`, `reload.rs` and most of `serve.rs` in `nvs-server`, most of the debug viewer in `nvs-cli`, and `nvs-host`.
@@ -2411,10 +2424,10 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **Members of `Core\Uri` copy their text with no ask.** Fixed in 6b3a6ec32b, as `### State` says.
 - [x] **The folder name of `Core\Imap` is encoded with no ask.** Fixed, as `### State` says.
 - [x] **The text of a `Core\BigInt` is made before the memory limit is asked.** Fixed, with the arithmetic, as `### State` says. `raisedTo` and `shiftedLeft` have `MAX_BITS` and stay without an ask of their own. `built` asks for the answer.
-- [ ] **The search for the causes of the fixes of the heap and the queues.** Start at `crates/nvs-stdlib/src/session.rs:1`. Only the queues' part is left.
+- [x] **The search for the causes of the fixes of the heap and the queues.**
   - The heap's part is done: the two loops of `cursor.rs` were the hole that `### State` names.
   - `revoke()` (`crates/nvs-runtime/src/revoke.rs:614`) was left so. By reading, it does for each entry a constant multiple of the work that the link of that entry did, which the program paid for under its limits. A shared store is copied once per collection, and each copy asks. An array key is compared by its address, and its hash reads at most 65,536 entries. Nobody doubted it.
-  - For the queues, a list with one more entry per call of a member: one `Explore` searched `nvs-stdlib` and `nvs-runtime`, and nobody doubted it. It named eight sites with no ask. By its report, a setting or the running tasks bound those of `topic.rs`, `cache.rs`, `channel.rs`, `late_init.rs`, `metrics.rs` and `session.rs`. `topic.rs` is read: 1,024 topics per connection with names of at most 256 bytes. `channel.rs` is read too: one waiter per parked task. The other four were not opened.
+  - For the queues, a list with one more entry per call of a member: one `Explore` searched `nvs-stdlib` and `nvs-runtime`, and nobody doubted it. It named eight sites with no ask. By its report, a setting or the running tasks bound those of `topic.rs`, `cache.rs`, `channel.rs`, `late_init.rs`, `metrics.rs` and `session.rs`. `topic.rs` is read: 1,024 topics per connection with names of at most 256 bytes. `channel.rs` is read too: one waiter per parked task. The other four are read by the last session at each growth site, and nobody doubted it: a call has at most `MAX_LABELS` labels, a core keeps `IDLE_CAP` connections, `FILLS` has one key per running fill and asks for it, and `late_init.rs` has one entry per running call or waiting task.
   - The lists of `ctx/answers.rs` have no bound and no ask. The session read them: they fill only after a test registered an answer. The memory tier of `cache.rs` is settled: `memory_put_at` counts its copies on the process and not on the request, on purpose, and `max_size` bounds them.
 - [x] **The search for a question asked twice, where a refusal changes the second answer.** No memory error was found.
   - The callers of `value_identical` in `arr.rs`, `object.rs:8572` and `identity_store.rs:236` are read by the session, and `time.rs` has none. A refusal there keeps one entry more or calls an observer, and the request is over by then. Nobody doubted it.
