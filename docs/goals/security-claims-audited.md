@@ -2107,15 +2107,19 @@ On the old code, 64 replies that arrived before the awaited one passed the limit
 - Not run: `crates/nvs-ldap/tests/samba.rs`, the other tests of `ldap.rs`, the fuzz check `ldap` (`new_level` and `name` changed), the conformance cases and the attacks of `Core\Ldap`. None is expected to be red.
 - One `Explore` searched `nvs-ldap`, `nvs-stdlib`, `nvs-runtime` and `nvs-server` for a comparison or a `&self` method that copies. What it named and nobody read is in the handoff.
 
+**The rows of a database's catalog** (904bbb3d86). Two tests of the limit were red on the old code. The test of the parentheses did not end in 40 seconds there. All are green, and so is Clippy. The older tests of `nvs-db` and of `Core\Db\Schema` did not run, except `a_default_is_read_in_the_servers_words_and_not_the_emitters`.
+
+**The key path of a property guard** (090c11d61b). On the old code one key of 3 MiB held 2,097,312 bytes past the limit. `the_key_path_of_a_guard_does_not_copy_the_keys` (`helpers.rs`) is green, and so are the build and Clippy. The conformance cases of `PropertyGuard` did not run on the new code.
+
 ## Handoff
 
 ### State
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **The key path of a property guard shares its text keys and copies none** (090c11d61b).
+  Its test was red with 2 MB past the limit and is green, as Clippy is. The conformance cases of `PropertyGuard` did not run.
 - **The rows of a database's catalog ask the memory limit before each copy, and a default is read in one pass** (904bbb3d86).
-  Two tests of the limit were red on the old code. The test of the parentheses did not end in 40 seconds there. All are green, and so is Clippy.
-  The older tests of `nvs-db` and of `Core\Db\Schema` did not run, except `a_default_is_read_in_the_servers_words_and_not_the_emitters`.
 - **The output of a child script asks the memory limit before `await` joins it** (2cc4c57798).
 - **The name of a tag in Markdown's HTML asks before it is copied** (290b784c11).
 - **The cookie and the selected names of an LDAP sync ask before they are copied** (8f570fa74c).
@@ -2130,7 +2134,7 @@ The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time, so start with it.
 
-`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
+`bun nv site --check changes` was red with 180 problems before the last session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
 The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
@@ -2142,29 +2146,35 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the key that a property guard copies, from `crates/nvs-runtime/src/helpers.rs:643`. Nothing is written for it yet.
+**Take first:** the name of an attribute, from `crates/nvs-stdlib/src/html/attributes.rs:407`. Nothing is written for it yet.
 
-- [ ] **A property guard copies each key of a write with no ask.** Start at `crates/nvs-runtime/src/helpers.rs:643` (`nvs_guard_key_path`). Read, not run.
-  - [ ] Show it red at `crates/nvs-runtime/src/helpers.rs:643` with one key of 3 MB. `bytes.to_vec()` is the copy with no ask, and `NvsStr::new` after it asks.
-  - [ ] At `crates/nvs-runtime/src/helpers.rs:643`, read the key where it is, so that `bytes.to_vec()` goes away. `undefined_key` in the same file shows how a key's bytes are borrowed.
+- [ ] **`Core\Html::attributes` copies each name with no ask.** Start at `crates/nvs-stdlib/src/html/attributes.rs:407`. Read, not run.
+  - [ ] Show it red at `crates/nvs-stdlib/src/html/attributes.rs:591` with one name of 3 MB and `most_past_the_limit`. `checked_name` makes a lowercase copy, and `attribute` (`:407`) makes a second one before the first ask.
+  - [ ] At `crates/nvs-stdlib/src/html/attributes.rs:407`, compare with no copy (`eq_ignore_ascii_case`), so that both copies go away. `literal_checked` (`:126`) runs in the compiler alone.
+  - [ ] Read the other lowercase copies, from `crates/nvs-stdlib/src/http.rs:584` on. A text search named them, and no function was read: `http.rs:5077`, `jwt.rs:2004`, `mail/parts.rs:515`, `webpush.rs:672`, `request.rs:3099` and `imap/directory.rs:464`.
+  - The rest of `html/attributes.rs` is read and safe: each text and list asks before it grows, and each loop over values polls. Nobody doubted it.
+- [x] **A property guard copied each key of a write with no ask.** Fixed in 090c11d61b.
 - [x] **The names and defaults of a database's columns were copied twice with no ask.** Fixed in 904bbb3d86. The session read `diff_on` of `crates/nvs-db/src/plan.rs` too, and it asks before each step.
   - Bounded by SQLite itself: it refuses 100,000 pairs of parentheses. So only the server of another driver can send them.
 - [x] **The copies that the search before named.** Three were holes, as `### State` says. The session read the others alone, and nobody doubted them.
   - Bounded: a line of an FTP listing has at most 64 KiB (`LISTING_LINE`), a media type has `LONGEST_TYPE`, and `webpush.rs` asks first.
   - `Body::bytes` is called by the debug viewer's reader alone (`crates/nvs-cli/src/debug/ingest.rs`), and never in a request.
   - Every caller of `escape_planned` asks before the text is built. `Out` of `nvs-render` asks at each growth.
-  - Not read: `html/attributes.rs`, except by a text search, and the case mapping of `str.rs`.
-- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-ssh/src/key.rs:283`. The session reads it alone, by a text search for each growth and then the function.
+  - Not read: the case mapping of `str.rs`.
+- [ ] **The allocations of the crates below `nvs-stdlib`.** Start at `crates/nvs-host/src/isolate.rs:691`. The session reads it alone, by a text search for each growth and then the function.
+  - Read by the last session and safe, with no second reader: `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs` of `nvs-ssh`. `ssh-encoding` 0.4.1 refuses a number past 2,048 bytes, and `ssh-key` 0.7.0 refuses more than 1,048,576 bcrypt rounds. The key file is the operator's.
+  - Also read and safe: most growths of `routes.rs`, `logfile.rs` and `dispatch.rs` that the search named, the runs of a group in `group.rs` and `endpoint.rs` of `nvs-host`, and the cut of the SQL in `span.rs` of `nvs-db`.
+  - The text of `ddl.rs` is counted by `Drafted::step` (`crates/nvs-db/src/plan.rs`) before each step, also for a rebuild of SQLite. `Schema::table` and `Table::column` are binary searches.
+  - Seen in the list of a text search alone: `isolate.rs`, `string.rs`, `maria.rs` and most of `endpoint/windows.rs`.
   - `graph.rs` of `nvs-runtime` is read and safe: each list, table and object asks first, and a payload's count is checked against its bytes. Nobody doubted it.
   - Read at the places that the text search named, and bounded or asked for: `with_array_entries` and `Fixtures` of `dispatch.rs`, the messages and the paths of `helpers.rs`, and `frame` of `sse.rs`, whose comment tells the caller to ask. Its callers were not checked again. `send_all` of `stream.rs` copies one chunk at a time.
-  - Seen in the list of that search alone, with no function read: `routes.rs`, `string.rs`, `logfile.rs`, the rest of `dispatch.rs`, `maria.rs`, and `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs` of `nvs-ssh`.
-  - `nvs-ssh` is read, except `kex.rs`, `key.rs`, `hostkey.rs` and `cipher.rs`. A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth. Nobody doubted it.
+  - A packet (256 KiB), the window (2 MiB) or 256 waiting replies bound each growth of the other files of `nvs-ssh`. Nobody doubted it.
   - `nvs-ldap`: `Cursor` (`conn.rs`) and the controls of `proto.rs` (985 to 1113) are read. The page asks after each entry, and a cookie is a part of a message that was asked for.
-  - `nvs-db` is read where the wire's bytes are copied. `catalog.rs` is read, and so is `diff_on` of `plan.rs`. `direct.rs` runs for `nvs` commands alone. Not read there: most of `ddl.rs`, the array form of `schema.rs`, `maria.rs` and `span.rs`.
+  - `nvs-db` is read where the wire's bytes are copied. `catalog.rs` is read, and so is `diff_on` of `plan.rs`. `direct.rs` runs for `nvs` commands alone. Not read there: the array form of `schema.rs`.
   - Left so in `nvs-db`: `describe` (`sqlite.rs`) copies the names of the columns with no ask, which the program's SQL bounds. `decode_row` (`mysql.rs`) and `row` (`tds/rows.rs`) make one entry per column.
   - `encode` of each driver copies a value, and `afford_values` (`crates/nvs-stdlib/src/db/bind.rs:598`) is the ask in front of it. Only its call was seen.
   - The header copies: `DeclaredHeaders` (`crates/nvs-runtime/src/ctx/output.rs:1531`) has the name twice and the value once. Every caller is read: those in `response.rs` and `zip/write.rs` ask, and those in `sse.rs` and `router.rs` are bounded.
-  - `nvs-host`, `nvs-render` and `nvs-runtime` were searched by one `Explore`, by text. It did not open the endpoint, isolate and group files of `nvs-host`.
+  - `nvs-host`, `nvs-render` and `nvs-runtime` were searched by one `Explore`, by text.
 - [x] **The files of `nvs-stdlib` that no session had read for a missing ask.** Read by the session alone. No hole was found, and nothing was run or changed. Nobody doubted it.
   - Safe where each function that allocates was read: `file_transfer/pool.rs`, `file_transfer/directory.rs`, the listings of `ftp.rs` and `sftp.rs`, `net.rs`, `markdown/live.rs`, `db/check.rs`, `db/bind.rs` and `db/column.rs`.
   - Safe at each place that a text search named: `process.rs`, `cli.rs`, `sse.rs`, `reflect.rs` and the option readers of `test.rs` (3140 to 4150).
