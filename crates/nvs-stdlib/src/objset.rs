@@ -11,7 +11,7 @@
 //! `==`, so an equal `Core\Time` value is the same member.
 
 use nvs_runtime::revoke::{self, MembershipKind};
-use nvs_runtime::{Fault, NvsArray, ObjHeader, OwnedValue, Value};
+use nvs_runtime::{Ctx, Fault, NvsArray, ObjHeader, OwnedValue, Value};
 
 use crate::identity_store as store;
 use crate::registry::{ClassDoc, CoreClass, CoreMethod, CoreTy, MethodDoc, ParamDoc, TextOrigin};
@@ -359,10 +359,25 @@ impl Building {
 /// because a chain ordinal is a property of what is *already* in the store it
 /// belongs to, and two stores do not agree about it. A member is the value
 /// under its key in every keying, so the walk reads the values.
-fn collect_into(out: &mut Building, source: &nvs_runtime::NvsArray, keep: impl Fn(Value) -> bool) {
+///
+/// It polls the deadline once per member. Equal hashes share one chain, and
+/// `NaN` equals nothing, so a set of many `NaN` is one long chain and each
+/// member's lookup walks it. Cost: one relaxed load per member.
+///
+/// # Errors
+///
+/// [`nvs_runtime::poll_deadline`]'s, naming `member`.
+fn collect_into(
+    ctx: &Ctx,
+    member: &str,
+    out: &mut Building,
+    source: &nvs_runtime::NvsArray,
+    keep: impl Fn(Value) -> bool,
+) -> Result<(), Fault> {
     let mut from = 0usize;
     while let Some(slot) = source.next_slot(from) {
         from = slot + 1;
+        nvs_runtime::poll_deadline(ctx, member)?;
         let Some(value) = source.value_at(slot) else {
             continue;
         };
@@ -370,21 +385,29 @@ fn collect_into(out: &mut Building, source: &nvs_runtime::NvsArray, keep: impl F
             out.add(value);
         }
     }
+    Ok(())
 }
 
 /// A fresh set built from the receiver's keying, whose store `fill` writes —
 /// the result every algebra member hands back.
-fn built_from(keying: store::Keying, fill: impl FnOnce(&mut Building)) -> Value {
+///
+/// # Errors
+///
+/// `fill`'s, unchanged. What it had built is freed.
+fn built_from(
+    keying: store::Keying,
+    fill: impl FnOnce(&mut Building) -> Result<(), Fault>,
+) -> Result<Value, Fault> {
     let mut out = Building {
         store: nvs_runtime::NvsArray::new(),
         keying,
     };
-    fill(&mut out);
+    fill(&mut out)?;
     let set = crate::instance::build(&CLASS, [Value::array(out.store), out.keying.value()]);
     if revoke::in_use() {
         (HOOKS.link_all)(set);
     }
-    set
+    Ok(set)
 }
 
 /// Calls `visit` with each member `set` holds, borrowed. A set whose store is
@@ -668,23 +691,26 @@ nvs_runtime::nvs_helper! {
     /// the three algebra members composable and is how the `Core\Arr`
     /// counterparts already read. The receiver's values come first, so the
     /// result's iteration order is this side then the other's newcomers.
-    fn nvs_core_object_set_union(_ctx, args: [2]) {
+    fn nvs_core_object_set_union(ctx, args: [2]) {
         let ((mine, keying), (theirs, _)) = both(args, "union")?;
-        Ok(built_from(keying, |out| {
-            collect_into(out, &mine, |_| true);
-            collect_into(out, &theirs, |_| true);
-        }))
+        let member = r"Core\ObjectSet::union";
+        built_from(keying, |out| {
+            collect_into(ctx, member, out, &mine, |_| true)?;
+            collect_into(ctx, member, out, &theirs, |_| true)
+        })
     }
 }
 
 nvs_runtime::nvs_helper! {
     /// `Core\ObjectSet<T>::intersection(ObjectSet<T> $other): ObjectSet<T>` — a
     /// new set holding the values both sides hold.
-    fn nvs_core_object_set_intersection(_ctx, args: [2]) {
+    fn nvs_core_object_set_intersection(ctx, args: [2]) {
         let ((mine, keying), (theirs, their_keying)) = both(args, "intersection")?;
-        Ok(built_from(keying, |out| {
-            collect_into(out, &mine, |value| store::contains(&theirs, their_keying, value));
-        }))
+        built_from(keying, |out| {
+            collect_into(ctx, r"Core\ObjectSet::intersection", out, &mine, |value| {
+                store::contains(&theirs, their_keying, value)
+            })
+        })
     }
 }
 
@@ -694,11 +720,13 @@ nvs_runtime::nvs_helper! {
     ///
     /// Named `difference` because `Core\Arr` names it that way and one
     /// operation gets one name.
-    fn nvs_core_object_set_difference(_ctx, args: [2]) {
+    fn nvs_core_object_set_difference(ctx, args: [2]) {
         let ((mine, keying), (theirs, their_keying)) = both(args, "difference")?;
-        Ok(built_from(keying, |out| {
-            collect_into(out, &mine, |value| !store::contains(&theirs, their_keying, value));
-        }))
+        built_from(keying, |out| {
+            collect_into(ctx, r"Core\ObjectSet::difference", out, &mine, |value| {
+                !store::contains(&theirs, their_keying, value)
+            })
+        })
     }
 }
 
@@ -736,7 +764,7 @@ nvs_runtime::nvs_helper! {
 mod tests {
     use super::*;
 
-    use nvs_runtime::{Ctx, NvsStr, call};
+    use nvs_runtime::{NvsStr, call};
 
     /// Runs `member` with `set` as the receiver and `rest` past it.
     fn on(set: Value, member: nvs_runtime::Helper, rest: &[Value]) -> Value {
@@ -788,6 +816,44 @@ mod tests {
         });
         drop_set(set);
         assert!(past < 256 << 10, "bytes past the limit: {past}");
+    }
+
+    /// Each algebra member polls the deadline per member it reads. A set may
+    /// have `NaN` many times, all in one chain, and a result then takes the
+    /// square of that count to build.
+    // covers: Core\ObjectSet::union, Core\ObjectSet::intersection, Core\ObjectSet::difference
+    #[test]
+    fn the_algebra_ends_at_the_deadline() {
+        let set = empty();
+        for _ in 0..3 {
+            on(
+                set,
+                nvs_core_object_set_add::HELPER,
+                &[Value::float(f64::NAN)],
+            );
+        }
+        for (member, named) in [
+            (nvs_core_object_set_union::HELPER, r"Core\ObjectSet::union"),
+            (
+                nvs_core_object_set_intersection::HELPER,
+                r"Core\ObjectSet::intersection",
+            ),
+            (
+                nvs_core_object_set_difference::HELPER,
+                r"Core\ObjectSet::difference",
+            ),
+        ] {
+            let mut ctx = Ctx::buffered();
+            ctx.expire_deadline();
+            let stopped = call(member, &mut ctx, &[set, set]);
+            assert!(stopped.is_err(), "{named} went on past the deadline");
+            let error = format!("{:?}", ctx.take_pending());
+            assert!(
+                error.contains(&named.replace('\\', r"\\")) || error.contains(named),
+                "the error does not name {named}: {error}"
+            );
+        }
+        drop_set(set);
     }
 
     /// A graph copy that moves a collection leaves no membership of it on an

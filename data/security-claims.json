@@ -14108,6 +14108,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/drain.rs",
+      "path": "a connection that ends finds its own wake for the drain and walks no other connection's",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/drain.rs::a_registration_ends_without_a_walk_of_the_others"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/floor.rs",
       "path": "the report of an uncaught error has a bounded message, and a small form where the memory limit has no room for the rest",
       "state": "guarded",
@@ -15087,6 +15096,15 @@
       "guards": [
         "test:crates/nvs-stdlib/src/objmap.rs::a_set_that_the_memory_limit_stops_leaves_no_freed_map_on_a_list",
         "test:crates/nvs-stdlib/src/objmap.rs::a_value_replaced_under_an_equal_key_of_another_kind_is_unlinked"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/objset.rs",
+      "path": "a union, an intersection or a difference of two sets reads the deadline once per member",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/objset.rs::the_algebra_ends_at_the_deadline"
       ]
     },
     {
