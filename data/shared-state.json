@@ -662,6 +662,13 @@
     },
     {
       "file": "crates/nvs-host/src/scheduler.rs",
+      "name": "REFUSALS",
+      "has": "Count of tasks this core ended because it had no stack for them, for the operator's warning. It has nothing of a request.",
+      "life": "core",
+      "reset": "`take_refused_tasks` (scheduler.rs) zeroes it when the server's accept loop reads it on each pass."
+    },
+    {
+      "file": "crates/nvs-host/src/scheduler.rs",
       "name": "REFUSED",
       "has": "Error message of a task refused a stack, set while its unrun body is dropped.",
       "life": "request",
@@ -720,6 +727,12 @@
       "has": "Parsed CA bundles and their TLS configurations, with session tickets, keyed by configured file path.",
       "life": "request",
       "reset": "No reset per request: `rustls` resumes a session only under the configuration that stored it. The long idle empties the map (`anchors_from`, tls.rs)."
+    },
+    {
+      "file": "crates/nvs-host/src/tls.rs",
+      "name": "EMPTIED",
+      "has": "Latch so the function that empties `BUNDLES` at a long idle is registered once per process.",
+      "life": "process"
     },
     {
       "file": "crates/nvs-host/src/tls.rs",
@@ -1099,6 +1112,13 @@
     },
     {
       "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "GROWN",
+      "has": "Bytes the running task's stack grew since the task was resumed.",
+      "life": "request",
+      "reset": "`Task::resume` (crates/nvs-host/src/scheduler.rs) puts 0 before each resume, and the outer task's figure back after it."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
       "name": "IDLE",
       "has": "Sum of bytes held by this core's connections between requests.",
       "life": "request",
@@ -1143,6 +1163,20 @@
       "name": "SPAN",
       "has": "Highest number of gauges ever claimed.",
       "life": "process"
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "STACKS",
+      "has": "Bytes the stacks of this core's running programs take, a fixed figure for each and what each grew.",
+      "life": "request",
+      "reset": "`program_stack_given_back` (crates/nvs-runtime/src/budget/gauge.rs), which `Stacks::give` (crates/nvs-host/src/stack.rs) calls as the task ends, takes one program's bytes back."
+    },
+    {
+      "file": "crates/nvs-runtime/src/budget/gauge.rs",
+      "name": "STACKS_MARK",
+      "has": "STACKS as of the last publish.",
+      "life": "core",
+      "reset": "gauge::report overwrites it at each publish."
     },
     {
       "file": "crates/nvs-runtime/src/budget/registry.rs",
@@ -1471,6 +1505,13 @@
       "name": "TICKETS",
       "has": "Counter for pool waiter ids.",
       "life": "core"
+    },
+    {
+      "file": "crates/nvs-runtime/src/pool.rs",
+      "name": "TRUST",
+      "has": "Number that rises each time the trusted certificates or the TLS version floor change. Each pool key starts with it.",
+      "life": "process",
+      "reset": "None. `raise_trust_generation` (crates/nvs-runtime/src/pool.rs) only adds one, so no old number comes back."
     },
     {
       "file": "crates/nvs-runtime/src/pool.rs",
