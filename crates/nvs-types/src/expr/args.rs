@@ -2700,9 +2700,14 @@ pub(crate) fn check_generic_args(
         // path (`check_arg_admitting_quals`): `Core\Str::parts`' `string<K>`
         // is generic and contagious at once.
         let mut compared = actual;
+        // The declared type with its elements `tainted`, where the parameter
+        // admits them. A set of `Core\Html::mergeAttributes` has a list in a
+        // union, which `untainted_entries` does not reach.
+        let mut walks = declared;
         if let ArgSlot::Param(param) = slots[index] {
             if admits_tainted_argument_at(&sig, param, env.interner) {
                 compared = untainted_entries(compared, declared, env.interner);
+                walks = tainted_walks(declared, env.interner);
             }
             if admits_secret_argument(sig.qual_at(param)) {
                 compared = unsecret(compared, env.interner);
@@ -2730,7 +2735,9 @@ pub(crate) fn check_generic_args(
             {
                 env.exprs.record_proven_callback(written.span);
             }
-        } else {
+        } else if walks == declared
+            || !is_assignable(compared, walks, env.interner, env.graph, env.signatures)
+        {
             report_mismatch(arg.value.span, declared, actual, env);
         }
     }
