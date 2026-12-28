@@ -14971,6 +14971,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/mail/parts.rs",
+      "path": "each character that the plain text of an HTML mail adds to a full line is counted against the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/mail/parts.rs::a_character_after_a_full_line_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
       "path": "the attribute names of a repeated `<html>` or `<body>` tag are counted against the memory limit before they are copied",
       "state": "guarded",

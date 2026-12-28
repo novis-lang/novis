@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Mail::send",
+        "Core\\Mail::preview"
+      ],
+      "text": "The plain text that is built from an HTML body is now fully counted against the `memory` limit. Before, a table cell or a link with a text of 3 MB could use about 5 MB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Html::parse",
         "Core\\Html::sanitize"
       ],

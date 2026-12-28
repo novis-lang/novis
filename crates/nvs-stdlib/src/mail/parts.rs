@@ -966,7 +966,11 @@ impl Plain {
             }
             "li" => {
                 self.finish(false);
-                self.line = format!("{}- ", "  ".repeat(self.lists.saturating_sub(1)));
+                let depth = self.lists.saturating_sub(1);
+                self.line.clear();
+                roomy(&mut self.line, 2 * depth + 2);
+                self.line.extend(std::iter::repeat_n("  ", depth));
+                self.line.push_str("- ");
                 self.hang = self.line.len();
             }
             "tr" => {
@@ -978,7 +982,7 @@ impl Plain {
                     if *count > 0 {
                         let kept = self.line.trim_end().len();
                         self.line.truncate(kept);
-                        self.line.push('\t');
+                        appended(&mut self.line, "\t");
                     }
                     *count += 1;
                 }
@@ -1055,11 +1059,11 @@ impl Plain {
             return;
         }
         if !self.line.is_empty() && !self.line.ends_with([' ', '\t']) {
-            self.line.push(' ');
+            appended(&mut self.line, " ");
         }
-        self.line.push('(');
+        appended(&mut self.line, "(");
         appended(&mut self.line, href);
-        self.line.push(')');
+        appended(&mut self.line, ")");
     }
 
     /// The lines, each wrapped at [`WIDTH`], joined with `\n`, and ending with one.
@@ -1085,7 +1089,9 @@ fn wrap(line: &Line, out: &mut String) {
     // Where the line being written starts in `out`.
     let mut start = out.len();
     let mut width = 0;
-    let indent = " ".repeat(line.hang);
+    let mut indent = String::new();
+    roomy(&mut indent, line.hang);
+    indent.extend(std::iter::repeat_n(' ', line.hang));
     for word in line.text.split(' ').filter(|word| !word.is_empty()) {
         let size = word.chars().count();
         if width > 0 && width + 1 + size > WIDTH && out[start..].trim().len() > line.hang {
@@ -1354,6 +1360,53 @@ mod tests {
         );
         assert!(type_of("text/csv; charset=utf-8", "m").is_err());
         assert!(type_of("csv", "m").is_err());
+    }
+
+    /// A tab after a cell and a bracket around a URL make a full line longer. The new block asks
+    /// the memory limit, as the text's own block does.
+    // covers: Core\Mail::send, Core\Mail::preview
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_character_after_a_full_line_stops_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit_in;
+
+        /// What a call allocates beside the text, such as its error.
+        const SLACK: usize = 64 << 10;
+
+        type Shape = (&'static str, fn(&str) -> String);
+        let shapes: [Shape; 3] = [
+            ("a second cell", |text| {
+                format!("<table><tr><td>{text}</td><td></td></tr></table>")
+            }),
+            ("the space before a URL", |text| {
+                format!("<a href='/x'>{text}</a>")
+            }),
+            ("the bracket after a URL", |text| {
+                format!("<a href='{text}'></a>")
+            }),
+        ];
+        // The length moves the moment of the growth between two limits.
+        let mut past: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = shapes
+                .into_iter()
+                .flat_map(|shape| (4..12).map(move |quarters: usize| (shape, quarters)))
+                .map(|((what, document), quarters)| {
+                    scope.spawn(move || {
+                        let document = document(&"x".repeat(quarters << 18));
+                        let past = most_past_the_limit_in(|ctx| {
+                            drop(super::read_html(ctx, &document, "a test"));
+                        });
+                        (what, quarters, past)
+                    })
+                })
+                .collect();
+            threads
+                .into_iter()
+                .map(|thread| thread.join().expect("the document is read"))
+                .collect()
+        });
+        past.retain(|(.., past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
     /// A path and a name of 8 MiB are judged where they are, and not in a copy.
