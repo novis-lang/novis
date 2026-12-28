@@ -1991,6 +1991,28 @@ mod tests {
             assert_eq!(what(path), entry, "{path} was sent");
         }
         assert_eq!(what("/style.css"), What::Static(root.join("style.css")));
+        // Windows opens each of these files for a name with a dot, a space or a stream after it,
+        // and for the short name a volume may give it.
+        for path in [
+            "/nvs.toml.",
+            "/nvs.toml%20",
+            "/nvs.toml::$DATA",
+            "/NVS~1.TOM",
+            "/.env.",
+            "/.env%2e",
+            "/.env%20",
+            "/ENV~1",
+            "/data.sqlite.",
+            "/DATA~1.SQL",
+            "/index.nvs%20",
+            "/index.nvs::$DATA",
+            "/INDEX~1.NVS",
+            "/style.css.",
+            "/style.css%20",
+            "/STYLE~1.CSS",
+        ] {
+            assert_eq!(what(path), entry, "{path} was sent");
+        }
         // A file link needs a right on Windows that most accounts lack, so the
         // link step runs where one can be planted.
         if plant_file_link(&root.join(".env"), &root.join("env.txt")) {

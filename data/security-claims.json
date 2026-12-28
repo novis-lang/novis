@@ -17155,6 +17155,16 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-server/src/mount.rs",
+      "path": "a name that Windows opens as another file, such as one with a dot after it, is a file that is not there",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/mount.rs::the_disk_answers_only_for_the_name_it_holds",
+        "test:crates/nvs-server/src/mount.rs::a_project_file_on_disk_is_never_served_through_a_link"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/secure.rs",
       "path": "every response has the safe headers",
       "state": "guarded",
