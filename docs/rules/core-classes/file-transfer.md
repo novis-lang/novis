@@ -104,7 +104,11 @@ is the server's own access control, and the client does not resolve it.
 `explicit` sends `AUTH TLS`, `PBSZ 0` and `PROT P`; `implicit` is TLS from the first byte; both are
 verified, and a data connection is never `PROT C`. Every data connection resumes the control
 connection's TLS session, because vsftpd's `require_ssl_reuse` and FileZilla Server refuse one that
-does not; that is a per-connection resumption store in this caller's rustls config. Passive mode only,
+does not; that is a per-connection resumption store in this caller's rustls config. **A TLS data connection
+ends with `close_notify`**, and a download or a listing that ends without it throws `IOError`: FTP
+sends no length, anyone on the network can end a TCP connection early, and the server's `226` says
+what it sent and not what arrived. An upload needs none from the server, because the last reply says
+what the server received. Passive mode only,
 `EPSV` first, then `PASV`. **The address a `PASV` reply names is ignored**: the data connection goes to
 the control connection's peer address with the reply's port, because a server that names another
 address is how FTP bounce and server-side request forgery work, and curl does the same. Listings use
@@ -179,6 +183,9 @@ opens no block pays nothing.
 
 **Declined:**
 - **Plain FTP with a password.** It sends the password in clear text. Anonymous plain FTP is allowed.
+- **A `SIZE` check in place of `close_notify`.** A listing has no size, a file may grow while it is
+  read, and `SIZE` is optional. It costs a program every download from a server that never sends
+  `close_notify`, and uploads to that server still work.
 - **Active-mode FTP (`PORT`, `EPRT`).** The server would connect in to the program, which needs an open
   inbound port and breaks behind NAT. Passive mode reaches every server a web host can reach.
 - **ASCII transfer mode.** Changing line endings corrupts binary files, and a program converts text

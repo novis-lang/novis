@@ -17055,6 +17055,15 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-cli/src/debug/list.rs",
+      "path": "the token of a debug service is sent over the hybrid key exchange and a TLS version that the operator allows",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/src/debug/list.rs::the_token_travels_over_the_hybrid_key_exchange_and_the_configured_version"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-cli/src/worker.rs",
       "path": "after a reload that no longer trusts the queue's database server, no worker claims a job on the connection it kept",
       "state": "guarded",
@@ -17150,6 +17159,15 @@
       "at": "crates/nvs-stdlib/src/csrf.rs",
       "path": "a request with an unsafe verb needs its token",
       "state": "unexamined"
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/file_transfer/ftp.rs",
+      "path": "a download or a listing over FTPS that ends without `close_notify` is an error",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/file_transfer/ftp/tests.rs::a_transfer_cut_without_close_notify_is_an_error"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

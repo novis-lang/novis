@@ -112,6 +112,8 @@ struct Named {
     url: PublicUrl,
     token_file: Option<PathBuf>,
     cert: Option<PathBuf>,
+    /// `[tls.client] min_version` is `1.3`.
+    lowest_is_1_3: bool,
 }
 
 impl Args {
@@ -196,6 +198,7 @@ fn named(config: &[PathBuf]) -> Option<Named> {
         url,
         token_file: path("debug.token_file"),
         cert: path("debug.tls_cert_file"),
+        lowest_is_1_3: request.get("tls.client.min_version").as_deref() == Some("1.3"),
     })
 }
 
@@ -268,7 +271,8 @@ fn configured(named: &Named) -> Option<Service> {
         .map_or(origin.as_str(), |(_, rest)| rest);
     let request = service_request(authority, &token);
     let answer = if named.url.tls {
-        let Some(tls) = web_client(&named.url.host, named.cert.as_deref()) else {
+        let Some(tls) = web_client(&named.url.host, named.cert.as_deref(), named.lowest_is_1_3)
+        else {
             return Some(unchecked());
         };
         let mut tls = rustls::StreamOwned::new(tls, stream);
@@ -367,19 +371,22 @@ fn exchange(mut stream: impl std::io::Read + std::io::Write, request: &str) -> O
     Some(answer)
 }
 
-/// A TLS client config that trusts `roots`.
-fn config(roots: rustls::RootCertStore) -> Option<Arc<rustls::ClientConfig>> {
-    let config =
-        rustls::ClientConfig::builder_with_provider(Arc::new(nvs_host::tls::classical_provider()))
-            .with_safe_default_protocol_versions()
-            .ok()?
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+/// A TLS client config that trusts `roots` and speaks `versions`.
+fn config(
+    roots: rustls::RootCertStore,
+    versions: &[&'static rustls::SupportedProtocolVersion],
+) -> Option<Arc<rustls::ClientConfig>> {
+    let config = rustls::ClientConfig::builder_with_provider(nvs_host::tls::provider())
+        .with_protocol_versions(versions)
+        .ok()?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
     Some(Arc::new(config))
 }
 
 /// A TLS client that trusts the certificate at `cert` alone, for a service bound to `ip`: named
-/// `localhost` when `ip` is unspecified, and by its address otherwise.
+/// `localhost` when `ip` is unspecified, and by its address otherwise. Both ends are Novis, so it
+/// speaks TLS 1.3 alone.
 fn client(cert: &Path, ip: IpAddr) -> Option<rustls::ClientConnection> {
     use rustls::pki_types::pem::PemObject as _;
     use rustls::pki_types::{CertificateDer, ServerName};
@@ -390,12 +397,17 @@ fn client(cert: &Path, ip: IpAddr) -> Option<rustls::ClientConnection> {
     } else {
         ServerName::IpAddress(ip.into())
     };
-    rustls::ClientConnection::new(config(roots)?, name).ok()
+    rustls::ClientConnection::new(config(roots, &[&rustls::version::TLS13])?, name).ok()
 }
 
 /// A TLS client for the host `host` that trusts the web's certificate authorities and the
-/// certificate at `cert` when it names a readable file.
-fn web_client(host: &str, cert: Option<&Path>) -> Option<rustls::ClientConnection> {
+/// certificate at `cert` when it names a readable file. The host may be a proxy, so it speaks
+/// TLS 1.2 too, unless `lowest_is_1_3`.
+fn web_client(
+    host: &str,
+    cert: Option<&Path>,
+    lowest_is_1_3: bool,
+) -> Option<rustls::ClientConnection> {
     use rustls::pki_types::pem::PemObject as _;
     use rustls::pki_types::{CertificateDer, ServerName};
     let mut roots = rustls::RootCertStore {
@@ -405,5 +417,89 @@ fn web_client(host: &str, cert: Option<&Path>) -> Option<rustls::ClientConnectio
         roots.add(own).ok()?;
     }
     let name = ServerName::try_from(host.to_owned()).ok()?;
-    rustls::ClientConnection::new(config(roots)?, name).ok()
+    let versions: &[&rustls::SupportedProtocolVersion] = if lowest_is_1_3 {
+        &[&rustls::version::TLS13]
+    } else {
+        rustls::ALL_VERSIONS
+    };
+    rustls::ClientConnection::new(config(roots, versions)?, name).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The TLS version and the key exchange group of a handshake in memory between `client` and a
+    /// server for `localhost` that speaks `versions` and has the certificate and key given. `None`
+    /// when it failed.
+    fn agreed(
+        mut client: rustls::ClientConnection,
+        versions: &[&'static rustls::SupportedProtocolVersion],
+        cert: &rcgen::Certificate,
+        key: &rcgen::KeyPair,
+    ) -> Option<(rustls::ProtocolVersion, rustls::NamedGroup)> {
+        use rustls::pki_types::{PrivateKeyDer, PrivatePkcs8KeyDer};
+        let config = rustls::ServerConfig::builder_with_provider(nvs_host::tls::provider())
+            .with_protocol_versions(versions)
+            .expect("the versions")
+            .with_no_client_auth()
+            .with_single_cert(
+                vec![cert.der().clone()],
+                PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(key.serialize_der())),
+            )
+            .expect("the certificate and its key");
+        let mut server = rustls::ServerConnection::new(Arc::new(config)).expect("a server");
+        while client.is_handshaking() || server.is_handshaking() {
+            let mut sent = Vec::new();
+            while client.wants_write() {
+                client.write_tls(&mut sent).ok()?;
+            }
+            let mut sent = sent.as_slice();
+            while !sent.is_empty() {
+                server.read_tls(&mut sent).ok()?;
+                server.process_new_packets().ok()?;
+            }
+            let mut back = Vec::new();
+            while server.wants_write() {
+                server.write_tls(&mut back).ok()?;
+            }
+            let mut back = back.as_slice();
+            while !back.is_empty() {
+                client.read_tls(&mut back).ok()?;
+                client.process_new_packets().ok()?;
+            }
+        }
+        Some((
+            client.protocol_version()?,
+            client.negotiated_key_exchange_group()?.name(),
+        ))
+    }
+
+    /// The request to a debug service carries its token, so its key exchange is the hybrid one, as
+    /// on every other connection. The service itself is reached over TLS 1.3 alone, and a proxy at
+    /// `[debug] url` over TLS 1.2 only where `[tls.client] min_version` allows it.
+    #[test]
+    fn the_token_travels_over_the_hybrid_key_exchange_and_the_configured_version() {
+        use rustls::version::{TLS12, TLS13};
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256).expect("a key");
+        let cert = rcgen::CertificateParams::new(vec!["localhost".to_owned()])
+            .expect("a name")
+            .self_signed(&key)
+            .expect("a certificate");
+        let dir = nvs_repo::scratch("debug-list-tls");
+        let path = dir.join("cert.pem");
+        std::fs::write(&path, cert.pem()).expect("the certificate is written");
+        let service = || client(&path, IpAddr::V4(Ipv4Addr::UNSPECIFIED)).expect("a client");
+        let web = |lowest| web_client("localhost", Some(&path), lowest).expect("a client");
+        let hybrid = Some((
+            rustls::ProtocolVersion::TLSv1_3,
+            rustls::NamedGroup::X25519MLKEM768,
+        ));
+
+        assert_eq!(agreed(service(), rustls::ALL_VERSIONS, &cert, &key), hybrid);
+        assert_eq!(agreed(service(), &[&TLS12], &cert, &key), None);
+        assert_eq!(agreed(web(false), &[&TLS13], &cert, &key), hybrid);
+        assert!(agreed(web(false), &[&TLS12], &cert, &key).is_some());
+        assert_eq!(agreed(web(true), &[&TLS12], &cert, &key), None);
+    }
 }

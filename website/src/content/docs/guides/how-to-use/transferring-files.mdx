@@ -80,6 +80,8 @@ password_file = "/run/secrets/partner-ftp"
 - `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
   strict. Each one needs the host in a list under `[capabilities.tls]`. The keys work as in a mail
   block, which [Sending mail](/guides/how-to-use/sending-mail/) explains.
+- An FTPS server must end each download and each listing with the TLS message `close_notify`. If the
+  message is missing, the end of the data may be missing too. Then the method throws an `IOError`.
 - When the TLS connection fails, the error says why and who can fix it.
   [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 

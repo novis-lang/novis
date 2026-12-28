@@ -3,6 +3,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\FileTransfer\\Connection::list",
+        "Core\\FileTransfer\\Connection::readBytes",
+        "Core\\FileTransfer\\Connection::readStream",
+        "Core\\FileTransfer\\Connection::walk"
+      ],
+      "text": "A download or a listing over FTPS now throws an `IOError` when the TLS connection ends too early. Before, an attacker on the network could cut the end of a file or a listing, and your program got no error."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:P/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Sse::upgrade"

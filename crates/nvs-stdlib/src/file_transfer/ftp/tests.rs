@@ -68,6 +68,10 @@ pub(in crate::file_transfer) struct Fake {
     flood: usize,
     /// Whether an `MLST` reply names no size.
     unsized_files: bool,
+    /// Whether a TLS data connection ends with no `close_notify`, as one that an attacker cut does.
+    cuts: bool,
+    /// What it sends in one write with its agreement to `AUTH TLS`, from its CR LF on.
+    injected: &'static str,
 }
 
 impl Default for Fake {
@@ -84,6 +88,8 @@ impl Default for Fake {
             connections: 1,
             flood: 0,
             unsized_files: false,
+            cuts: false,
+            injected: "",
         }
     }
 }
@@ -223,7 +229,10 @@ impl Conversation<'_> {
         } else if self.fake.require_reuse {
             return None;
         }
-        Some(Box::new(Closing(stream)))
+        Some(Box::new(Closing {
+            stream,
+            says_so: !self.fake.cuts,
+        }))
     }
 
     /// Sends `body` over a data connection, between `150` and `226`.
@@ -528,29 +537,34 @@ impl Conversation<'_> {
     }
 }
 
-/// A TLS data connection that sends `close_notify` when it is dropped.
-struct Closing(rustls::StreamOwned<rustls::ServerConnection, TcpStream>);
+/// A TLS data connection that sends `close_notify` when it is dropped, unless `says_so` is `false`.
+struct Closing {
+    stream: rustls::StreamOwned<rustls::ServerConnection, TcpStream>,
+    says_so: bool,
+}
 
 impl Read for Closing {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
-        self.0.read(buf)
+        self.stream.read(buf)
     }
 }
 
 impl Write for Closing {
     fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
-        self.0.write(buf)
+        self.stream.write(buf)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        self.0.flush()
+        self.stream.flush()
     }
 }
 
 impl Drop for Closing {
     fn drop(&mut self) {
-        self.0.conn.send_close_notify();
-        drop(self.0.conn.complete_io(&mut self.0.sock));
+        if self.says_so {
+            self.stream.conn.send_close_notify();
+            drop(self.stream.conn.complete_io(&mut self.stream.sock));
+        }
     }
 }
 
@@ -616,7 +630,12 @@ fn converse(fake: &Fake, socket: TcpStream, state: &Mutex<State>) {
                 return;
             };
             let mut plain = plain;
-            if say(&mut plain, "234 Proceed with negotiation").is_none() {
+            if say(
+                &mut plain,
+                &format!("234 Proceed with negotiation{}", fake.injected),
+            )
+            .is_none()
+            {
                 return;
             }
             wire = match secured(plain, config) {
@@ -920,6 +939,26 @@ fn ftp_no_tls_offered_names_both_fixes() {
     assert_eq!(locked(&state).heard, ["AUTH TLS"]);
 }
 
+/// Bytes that arrive with the agreement to `AUTH TLS` are not encrypted, so an attacker on the
+/// network may have written them. The sign-in stops before the handshake.
+// covers: Core\FileTransfer::open
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_reply_sent_with_the_agreement_to_auth_tls_is_an_error() {
+    let fake = Fake {
+        injected: "\r\n200 injected",
+        ..Fake::default()
+    };
+    let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Explicit));
+    let fault = Ftp::over(block, MEMBER).expect_err("a reply from before the handshake");
+    assert!(said(&fault).contains("more byte(s)"), "{}", said(&fault));
+    thread.join().expect("the fake server");
+    assert_eq!(locked(&state).heard, ["AUTH TLS"]);
+}
+
 /// `tls = "implicit"` starts TLS on the first byte and sends no `AUTH TLS`.
 #[cfg_attr(
     miri,
@@ -1105,6 +1144,49 @@ fn a_listing_and_a_file_of_no_known_size_ask_before_they_grow() {
         past.iter().all(|past| *past < 256 << 10),
         "bytes past the limit for a listing and a file: {past:?}"
     );
+}
+
+/// A TLS data connection that ends with no `close_notify` may have lost its tail to an attacker on
+/// the network, also where the server's `226` says that it sent everything. So a download and both
+/// listing forms throw `IOError`, and the next call works over a new connection. An upload is
+/// complete, because the server's reply says what the server received.
+// covers: Core\FileTransfer\Connection::readStream, Core\FileTransfer\Connection::list
+#[cfg_attr(
+    miri,
+    ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+)]
+#[test]
+fn a_transfer_cut_without_close_notify_is_an_error() {
+    for features in [MODERN, CLASSIC] {
+        let fake = Fake {
+            features,
+            cuts: true,
+            // Each error closes the control connection, so the next call opens another.
+            connections: 3,
+            ..Fake::default()
+        };
+        let (block, state, thread, _dir) = started(fake, Some(FtpsTls::Explicit));
+        locked(&state).files.insert(
+            "a.txt".to_owned(),
+            File {
+                bytes: b"hello".to_vec(),
+                modified: "20240102030405".to_owned(),
+                mode: 0o644,
+            },
+        );
+        let ftp = Ftp::over(block, MEMBER).expect("the connection opens");
+        let (mut ctx, key) = filed(ftp);
+        let cut = read(&mut ctx, key, "a.txt", 0).expect_err("a download with no end");
+        assert!(said(&cut).contains("close_notify"), "{}", said(&cut));
+        let cut = on(&mut ctx, key, |transport, ctx| {
+            transport.list(ctx, "", MEMBER)
+        })
+        .expect_err("a listing with no end");
+        assert!(said(&cut).contains("close_notify"), "{}", said(&cut));
+        sent(&mut ctx, key, "b.txt", b"up", WriteMode::Replace, false).expect("the upload");
+        finish(ctx, thread);
+        assert_eq!(locked(&state).files["b.txt"].bytes, b"up");
+    }
 }
 
 /// A data connection that does not resume the control connection's TLS session is refused by a

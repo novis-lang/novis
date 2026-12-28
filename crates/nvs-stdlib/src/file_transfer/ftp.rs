@@ -9,6 +9,10 @@
 //! `OPTS UTF8 ON` is sent when it is offered, and `TYPE I` is sent once: no command this backend
 //! sends changes the type again.
 //!
+//! **The end of a TLS data connection is its `close_notify`.** FTP sends no length, so a download or
+//! a listing that ends without it throws `IOError` ([`CUT`]). An upload does not need the server's:
+//! the last reply says what the server received.
+//!
 //! **Every data connection resumes the control connection's TLS session.** vsftpd's
 //! `require_ssl_reuse` and `FileZilla` Server refuse one that does not. The connection holds one
 //! [`Resuming`] configuration for its control and data connections, and no other connection
@@ -77,6 +81,10 @@ pub(crate) const LISTING_LINE: usize = 64 << 10;
 /// The password an anonymous sign-in sends, as browsers and `curl` send one.
 const ANONYMOUS_PASSWORD: &str = "anonymous@";
 
+/// Why a read failed at the end of a TLS connection that sent no `close_notify`.
+const CUT: &str = "the TLS connection ended without the closing message `close_notify`, so the end \
+                   of the data may be missing";
+
 /// What a block said about its server, once [`Ftp::open`] read it.
 #[derive(Clone)]
 pub(super) struct Server {
@@ -132,12 +140,15 @@ impl Read for Wire {
     fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
         match self {
             Self::Plain(stream) => stream.read(buf),
-            // A server that closes a data connection without `close_notify` has still ended it:
-            // the reply on the control connection, which is TLS, says whether every byte came.
-            Self::Secured(stream) => match stream.read(buf) {
-                Err(err) if err.kind() == std::io::ErrorKind::UnexpectedEof => Ok(0),
-                other => other,
-            },
+            // Only `close_notify` says that the data is whole. Anyone on the network can end the TCP
+            // connection early, and the server's `226` says what it sent and not what arrived.
+            Self::Secured(stream) => stream.read(buf).map_err(|err| {
+                if err.kind() == std::io::ErrorKind::UnexpectedEof {
+                    std::io::Error::new(err.kind(), CUT)
+                } else {
+                    err
+                }
+            }),
         }
     }
 }
@@ -1490,7 +1501,7 @@ impl Drop for FtpUpload {
 }
 
 /// Reads `stream` to its end and keeps nothing: at most [`CHUNK`] bytes, since a server sends
-/// nothing on an upload's data connection.
+/// nothing on an upload's data connection. So an end with no `close_notify` loses nothing here.
 fn drain(stream: &mut NvsTls) -> std::io::Result<()> {
     let mut buffer = [0_u8; 4096];
     let mut total = 0;
