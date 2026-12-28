@@ -2366,6 +2366,7 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
+- **The last session read code alone.** It changed no code, ran no build and no test, and found no confirmed hole. It has one suspect, `policy_key`, which `### Next` takes first. What it read is in the item of `Core\BigInt`.
 - **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
 
 The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
@@ -2386,7 +2387,8 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the files of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left. Start at `crates/nvs-stdlib/src/db/bind.rs:209`, and then at `crates/nvs-stdlib/src/db/schema.rs:71`, `webpush.rs` and `session.rs`. After them, take the sites that the item calls seen as a list alone. Write each test before any other read.
+**Take first:** the suspect `policy_key` (`crates/nvs-stdlib/src/http/transport.rs:2562`). It joins the text of every pin of a call into one `String` with no ask, and `pins_of` (`crates/nvs-stdlib/src/http.rs:3252`) asks for its own copies alone. Read in the code, not run. Whether a pin's length or the number of pins has a bound was not checked. Write the test first, with many pins and `most_past_the_limit_in`. A fix may feed each pin to the digest and build no text, but the digest must stay the same for equal lists and differ for two lists that flatten alike.
+Then take the sites of `nvs-stdlib` and `nvs-runtime` that the item of `Core\BigInt` names as left, from `crates/nvs-stdlib/src/db/stream.rs:350` on.
 
 - [x] **The search for the cause of the CSRF hole.** The cause is a decode or a seal of a text of any length with no ask, or with an ask for fewer copies than are alive. No hole was found. The last session settled it by reading alone, ran nothing, and nobody doubted it.
   - The four suspects are safe:
@@ -2455,11 +2457,17 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/db/bind.rs:209`.
+- [ ] **The rest of the search for the cause of the fix of `Core\BigInt`.** The cause is a member that asks for its answer after it exists, or a library that does large work with no ask. Start at `crates/nvs-stdlib/src/http/transport.rs:2562`.
   - `db/open.rs` is done from line 655 on, outside its tests, and nobody doubted it. `CREDENTIAL_BYTES`, the host's bound or the resolved path bounds each copy. The lines before 655 were seen as a list alone, and `Core\Db::connect` there was read before.
   - `db/execute.rs` is read at each growth site. One was a hole in the count and is fixed, as `### State` says. The wire drivers ask for the SQL text (`afford_statement`). The four copies of columns in `queue.rs` are of its own statements, which bound them.
   - `db/row.rs` is read at the sites that a text search named: the class, the columns or an ask bounds each.
-  - The growth sites of `db/bind.rs`, `db/schema.rs`, `db/transaction.rs`, `db/stream.rs` and `db/span.rs` were listed by the last session and not read again.
+  - Read by the last session at the growth sites that a text search named, with no hole found, and nobody doubted it:
+    - `db/bind.rs`, `db/schema.rs`, `db/plan.rs` and `rewrite` of `crates/nvs-db/src/sql.rs` ask first or have a bound. The errors of the rewriter and of the schema cut the names that they quote. The list `bounds` of `statement_in` has no ask of its own, and by reading it fits in what the rewrite freed before.
+    - `db/span.rs` copies the rendered span, and that its SQL is cut was taken from the item on `nvs-db`. In `db/transaction.rs` the search named only texts of errors.
+    - `session.rs`: the write, the load, the issue and the save ask first. `webpush.rs`: the token asks, and a subscription has at most 8 KiB.
+    - `encoding.rs`: each conversion works in pieces of a fixed size or after an ask. `sign` of `mail/dkim.rs` asks for four times the head. The keys of `mail/shared.rs` have a fixed size.
+    - `regex.rs`, `cache.rs` and `http/transport.rs` at some sites alone. `parts` and `compose` ask, and `policy_key` is the suspect above.
+  - Not read: the list of labels in `db/stream.rs` (line 350), and `compile` of `cldr.rs` in this session. The rest of `http/transport.rs` was seen as one line per site.
   - Left so: SQLite itself has one copy of each column name while a statement is prepared, and no request counts SQLite's memory. At most 2,000 columns by SQLite's default, from memory and not looked up.
   - `arr.rs` is read by the last session at each list and table beside a result. One was a hole and is fixed, as `### State` says. The others ask first. Nobody doubted it.
   - **The six suspects in the writers of the debug spool are done.** Five were red in a test and are fixed, as `### State` says. The script of `Core\Queue::push` alone (4 MiB) was within the limit before the fix too, because `afford_names` asks for six copies. Its event is cut all the same.
