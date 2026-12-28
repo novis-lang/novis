@@ -2810,7 +2810,10 @@ nvs_runtime::nvs_helper! {
             let spans = unsafe {
                 crate::json::secret_form_spans(class, shape, Some(inbound.query()), name, list)
             };
-            recorded.redact(spans.unwrap_or_default());
+            match spans {
+                Some(spans) => recorded.redact(spans),
+                None => recorded.withhold(),
+            }
         }
         let parsed = parsed?;
         let subject = shaped_subject(parsed, &args[3]);

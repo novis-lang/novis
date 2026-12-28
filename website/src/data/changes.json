@@ -5,6 +5,15 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "directive:debug.store"
+      ],
+      "text": "With `[debug] store = true`, the record of a request now replaces at most 4,096 `secret` values in a body or a query string. With more of them, the record does not contain that body or query string. Before, a form with many `secret` values could use several times its size, and the `memory` limit did not check that first."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Net::connect",
         "Core\\Net\\Datagram::send",
         "Core\\Db::open"

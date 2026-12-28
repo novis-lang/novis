@@ -3627,24 +3627,25 @@ pub(crate) fn parse_query(
 }
 
 /// Each `name=value` pair of a urlencoded `form`: the byte range its value takes in `form`, and
-/// its decoded name. A pair with no `=` has no value, and is skipped.
+/// its name as it is written, for [`decoded_name`]. A pair with no `=` has no value, and is skipped.
 ///
 /// `crate::json::secret_form_spans` reads it, to find each value a `postAs` puts in a `secret`
 /// property, and [`name_steps`] splits the name as [`parse_query`] does.
-pub(crate) fn form_pairs(
-    form: &str,
-) -> impl Iterator<Item = (std::ops::Range<usize>, Vec<u8>)> + '_ {
+pub(crate) fn form_pairs(form: &str) -> impl Iterator<Item = (std::ops::Range<usize>, &str)> + '_ {
     let mut start = 0;
     form.split('&').filter_map(move |pair| {
         let at = start;
         start += pair.len() + 1;
         let (written_name, written_value) = pair.split_once('=')?;
         let value = at + written_name.len() + 1;
-        Some((
-            value..value + written_value.len(),
-            decode(written_name, Form::FormValue).into_owned(),
-        ))
+        Some((value..value + written_value.len(), written_name))
     })
+}
+
+/// The octets of a parameter's name as `written` in a form, or `None` where the running request
+/// cannot afford the copy. A name with nothing to decode is borrowed.
+pub(crate) fn decoded_name(written: &str) -> Option<Cow<'_, [u8]>> {
+    nvs_runtime::budget::affords(written.len()).then(|| decode(written, Form::FormValue))
 }
 
 /// The decoded base key of every pair in a raw `query`, one per pair and in order: `page` for

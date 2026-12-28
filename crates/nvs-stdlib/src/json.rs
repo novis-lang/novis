@@ -4643,6 +4643,8 @@ pub(crate) const REDACTED_JSON: &[u8] = b"\"[redacted]\"";
 /// What replaces a `secret` value in a recorded urlencoded form: `[redacted]`, percent-encoded.
 pub(crate) const REDACTED_FORM: &[u8] = b"%5Bredacted%5D";
 
+use nvs_runtime::spool::SECRETS_MAX;
+
 /// How deep [`secret_spans`] walks a document. A deeper one is withheld whole.
 const SECRET_DEPTH: u32 = 128;
 
@@ -4651,14 +4653,14 @@ const SECRET_DEPTH: u32 = 128;
 ///
 /// `None` where they cannot be found and `class` can reach a `secret` property, and the caller
 /// then withholds the whole body: `text` is `None` because the body is not UTF-8 or was not read
-/// whole, it is not one JSON document, it nests deeper than [`SECRET_DEPTH`], or it reaches a class
-/// that writes its own decoder.
+/// whole, it is not one JSON document, it nests deeper than [`SECRET_DEPTH`], it reaches a class
+/// that writes its own decoder, or it has more than [`SECRETS_MAX`] such values.
 ///
 /// The walk follows the document and the field list together, as the decoder does, and it runs
 /// whether or not the decode succeeds, since the bytes are recorded either way. A value under a
 /// key written twice is replaced both times. **What it spends:** one read of the document, and
 /// one [`Walked`] per open level the walk reads against a contract, at most [`SECRET_DEPTH`],
-/// freed with the call. Only a body the spool records is read, which is `development`.
+/// freed with the call. The ranges take at most 128 KiB. Only a body the spool records is read, which is `development`.
 ///
 /// # Safety
 ///
@@ -4692,7 +4694,8 @@ pub(crate) unsafe fn secret_spans(
 ///
 /// A multipart body passes no `form`, and neither does a form that is not UTF-8 or was not read
 /// whole: its values are not found here, so it is `None` where `class` can reach a `secret`
-/// property at all.
+/// property at all. It is `None` too for a form with more than [`SECRETS_MAX`] such values, or
+/// with a name whose decoded copy the memory limit refuses.
 ///
 /// # Safety
 ///
@@ -4717,7 +4720,8 @@ pub(crate) unsafe fn secret_form_spans(
         return (!reaches_secret(contract)).then(Vec::new);
     };
     let mut spans = Vec::new();
-    for (span, decoded) in crate::uri::form_pairs(form) {
+    for (span, written) in crate::uri::form_pairs(form) {
+        let decoded = crate::uri::decoded_name(written)?;
         let mut steps = crate::uri::name_steps(&decoded).peekable();
         if let Some(name) = name
             && steps.next() != Some(Some(name))
@@ -4728,10 +4732,15 @@ pub(crate) unsafe fn secret_form_spans(
             skip_indexes(&mut steps);
         }
         if lands_secret(contract, steps) {
-            spans.push(span);
+            add_secret(&mut spans, span)?;
         }
     }
     Some(spans)
+}
+
+/// Adds `span` to `spans`, or gives `None` where they are [`SECRETS_MAX`] already.
+fn add_secret(spans: &mut Vec<std::ops::Range<usize>>, span: std::ops::Range<usize>) -> Option<()> {
+    (spans.len() < SECRETS_MAX).then(|| spans.push(span))
 }
 
 /// One container [`secret_values`] reads against a contract.
@@ -4756,8 +4765,8 @@ enum Lands<'a> {
 
 /// [`secret_spans`]' walk over the document `text`, read against `contract`, in one loop over
 /// [`reader::Reader`]'s events. `None` where `text` is not one document, nests deeper than
-/// [`SECRET_DEPTH`], or reaches a class that writes its own decoder and can reach a `secret`
-/// property.
+/// [`SECRET_DEPTH`], reaches a class that writes its own decoder and can reach a `secret`
+/// property, or has more than [`SECRETS_MAX`] values of one.
 fn secret_values(contract: Contract<'_>, text: &str) -> Option<Vec<std::ops::Range<usize>>> {
     use reader::Event;
     let mut reader = reader::Reader::new(reader::Text(text.as_bytes()), SECRET_DEPTH + 1);
@@ -4797,13 +4806,13 @@ fn secret_values(contract: Contract<'_>, text: &str) -> Option<Vec<std::ops::Ran
                     Lands::Secret => {
                         let start = reader.start();
                         skip_value(&mut reader)?;
-                        spans.push(start..reader.end());
+                        add_secret(&mut spans, start..reader.end())?;
                     }
                 }
             }
             Event::Null | Event::Bool(_) | Event::Number(_) | Event::Str(_) => {
                 if let Lands::Secret = lands {
-                    spans.push(reader.start()..reader.end());
+                    add_secret(&mut spans, reader.start()..reader.end())?;
                 }
             }
         }
@@ -10595,6 +10604,66 @@ pub(crate) mod tests {
             "a multipart body with a secret is not withheld"
         );
         assert_eq!(plain_multipart, Some(Vec::new()));
+    }
+
+    /// The ranges of a recorded body stop at the memory limit: a form and a document with a `secret`
+    /// value every few bytes, and a form with one long name that is decoded.
+    #[test]
+    fn the_secret_ranges_of_a_recorded_body_stop_at_the_memory_limit() {
+        let (login, _) = secret_classes();
+        let many = "password=x&".repeat(100_000);
+        let long = format!("{}=x", "%41".repeat(1 << 20));
+        let document = format!("{{{}\"user\":\"ann\"}}", "\"password\":1,".repeat(100_000));
+        let past = [
+            (
+                "many values",
+                crate::tests::limit::most_past_the_limit_in(|_| {
+                    #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
+                    drop(unsafe { secret_form_spans(login, None, Some(&many), None, false) });
+                }),
+            ),
+            (
+                "a long name",
+                crate::tests::limit::most_past_the_limit_in(|_| {
+                    #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
+                    drop(unsafe { secret_form_spans(login, None, Some(&long), None, false) });
+                }),
+            ),
+            (
+                "a document",
+                crate::tests::limit::most_past_the_limit_in(|_| {
+                    #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
+                    drop(unsafe { secret_spans(login, None, Some(&document)) });
+                }),
+            ),
+        ];
+        assert!(
+            past.iter().all(|(_, most)| *most < 64 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// A body with [`super::SECRETS_MAX`] `secret` values has each of them replaced, and one with
+    /// one more is withheld.
+    #[test]
+    fn a_body_with_more_secret_values_than_the_bound_is_withheld() {
+        let (login, _) = secret_classes();
+        for (count, found) in [
+            (super::SECRETS_MAX, Some(super::SECRETS_MAX)),
+            (super::SECRETS_MAX + 1, None),
+        ] {
+            let form = "password=x&".repeat(count);
+            let document = format!("{{{}\"user\":1}}", "\"password\":1,".repeat(count));
+            #[expect(unsafe_code, reason = "`secret_classes` keeps its table")]
+            let (form, document) = unsafe {
+                (
+                    secret_form_spans(login, None, Some(&form), None, false),
+                    secret_spans(login, None, Some(&document)),
+                )
+            };
+            assert_eq!(form.map(|spans| spans.len()), found);
+            assert_eq!(document.map(|spans| spans.len()), found);
+        }
     }
 
     /// The document sizes the size ladders measure, 1 KiB to 32 MiB.

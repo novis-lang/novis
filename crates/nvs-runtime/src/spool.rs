@@ -834,6 +834,22 @@ pub struct Input {
     pub body: Body,
 }
 
+/// The most `secret` values that one recorded body, or one recorded query string, has replaced.
+///
+/// A client writes a value in a few bytes, and the replacement is made after the request, where no
+/// memory limit counts. So text with more of them is left out of the record whole.
+pub const SECRETS_MAX: usize = 4096;
+
+/// Whether `kept` has at most [`SECRETS_MAX`] entries, once those of one range count as one.
+/// Two readers of one body name the same ranges. `range` is the start and the end of an entry.
+fn within_secrets_max<T>(kept: &mut Vec<T>, range: impl Fn(&T) -> (usize, usize)) -> bool {
+    if kept.len() > SECRETS_MAX {
+        kept.sort_by_key(&range);
+        kept.dedup_by_key(|entry| range(entry));
+    }
+    kept.len() <= SECRETS_MAX
+}
+
 /// The `secret` values of a query string that a door records, as byte ranges of it.
 ///
 /// The door makes one on the request's head (`Head::record_query`) and keeps a handle.
@@ -842,20 +858,41 @@ pub struct Input {
 /// lose their `secret` values too.
 ///
 /// **What it spends:** one small allocation per recorded request, and one range per `secret` value
-/// each call reads.
+/// each call reads, at most [`SECRETS_MAX`] between two calls.
 #[derive(Debug, Default)]
-pub struct RecordedQuery(RefCell<Vec<std::ops::Range<usize>>>);
+pub struct RecordedQuery {
+    spans: RefCell<Vec<std::ops::Range<usize>>>,
+    /// Whether the line has no byte of the query.
+    withheld: std::cell::Cell<bool>,
+}
 
 impl RecordedQuery {
-    /// Replaces each of `spans`, byte ranges of the query string, when the line is written.
+    /// Replaces each of `spans`, byte ranges of the query string, when the line is written. With
+    /// more than [`SECRETS_MAX`] ranges, the query is withheld.
     pub fn redact(&self, spans: Vec<std::ops::Range<usize>>) {
-        self.0.borrow_mut().extend(spans);
+        if self.withheld.get() {
+            return;
+        }
+        let mut kept = self.spans.borrow_mut();
+        kept.extend(spans);
+        if !within_secrets_max(&mut kept, |span| (span.start, span.end)) {
+            *kept = Vec::new();
+            self.withheld.set(true);
+        }
+    }
+
+    /// Leaves the query out of the line, which has [`REDACTED`] in its place.
+    pub fn withhold(&self) {
+        self.withheld.set(true);
     }
 
     /// `query` as the line records it.
     #[must_use]
     pub fn written(&self, query: &str) -> String {
-        credentials::redacted_query(query, &self.0.borrow())
+        if self.withheld.get() {
+            return REDACTED.to_owned();
+        }
+        credentials::redacted_query(query, &self.spans.borrow())
     }
 }
 
@@ -1068,10 +1105,18 @@ impl Recorder {
 
     /// Replaces each of `spans`, byte ranges of the request body, with `with` when the body is
     /// written. A range past the bytes recorded is cut to them, so a value the cap cut in two is
-    /// replaced as well. Ranges that overlap are replaced once.
+    /// replaced as well. Ranges that overlap are replaced once. With more than [`SECRETS_MAX`]
+    /// ranges, the body is withheld.
     pub fn redact(&mut self, spans: &[std::ops::Range<usize>], with: &'static [u8]) {
+        if self.withheld {
+            return;
+        }
         self.redactions
             .extend(spans.iter().map(|span| (span.clone(), with)));
+        if !within_secrets_max(&mut self.redactions, |(span, _)| (span.start, span.end)) {
+            self.redactions = Vec::new();
+            self.withheld = true;
+        }
     }
 
     /// Reads a request body's credential fields as `content_type` says it is written, when
@@ -3744,6 +3789,50 @@ mod tests {
                 ..Body::default()
             }
         );
+    }
+
+    /// A body and a query string have at most [`super::SECRETS_MAX`] values replaced, and one more
+    /// withholds them. The same ranges named by many calls count once.
+    #[test]
+    fn a_record_with_more_secret_values_than_the_bound_is_withheld() {
+        let store = Store {
+            spool_max: u64::MAX,
+            development: true,
+            body_max: 1 << 20,
+            capture: None,
+        };
+        let sent = "p=v&".repeat(super::SECRETS_MAX + 1);
+        let spans: Vec<std::ops::Range<usize>> = (0..=super::SECRETS_MAX)
+            .map(|at| at * 4 + 2..at * 4 + 3)
+            .collect();
+        let (last, most) = spans.split_last().expect("a range");
+        let written = |more: bool| {
+            let mut recorder =
+                Recorder::new(BodyOf::Request, store, crate::TraceContext::started());
+            let query = super::RecordedQuery::default();
+            recorder.push(sent.as_bytes());
+            for _ in 0..3 {
+                recorder.redact(most, b"x");
+                query.redact(most.to_vec());
+            }
+            if more {
+                recorder.redact(std::slice::from_ref(last), b"x");
+                query.redact(vec![last.clone()]);
+                recorder.redact(most, b"x");
+                assert_eq!(
+                    recorder.redactions.capacity(),
+                    0,
+                    "a withheld body keeps ranges"
+                );
+            }
+            (recorder.finish(None), query.written(&sent))
+        };
+        let (body, query) = written(false);
+        assert!(!body.withheld, "the same ranges count more than once");
+        assert_eq!(query.matches(super::REDACTED).count(), super::SECRETS_MAX);
+        let (body, query) = written(true);
+        assert!(body.withheld && body.text.is_none() && body.chunks.is_none());
+        assert_eq!(query, super::REDACTED);
     }
 
     /// `rule:testing/a-recorded-request-keeps-its-input-with-credentials-replaced`: a JSON body's

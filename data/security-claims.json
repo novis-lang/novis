@@ -14282,6 +14282,17 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-runtime/src/spool.rs",
+      "path": "a recorded body or query with more secret values than a bound is withheld, and the search for them stops at the memory limit",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-runtime/src/spool.rs::a_record_with_more_secret_values_than_the_bound_is_withheld",
+        "test:crates/nvs-stdlib/src/json.rs::a_body_with_more_secret_values_than_the_bound_is_withheld",
+        "test:crates/nvs-stdlib/src/json.rs::the_secret_ranges_of_a_recorded_body_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-runtime/src/spool.rs",
       "path": "the credential fields of a recorded body are replaced in the size of the body, after the request",
       "state": "guarded",
       "guards": [
