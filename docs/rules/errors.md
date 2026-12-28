@@ -1414,6 +1414,8 @@ before anything copies it. Its resolution has one entry per folder and several c
 a path of 2 MiB took more than 50 MiB that no ask of the memory limit saw. The length is judged as
 written. `Core\Cap::has` answers `false` for such a path. The bare name of a program, such as `git`,
 has the same bound before it is looked up, because the lookup copies it for each folder of `PATH`.
+A file call of an extension answers `name-too-long` for such a path
+([`security/extension-grants-are-an-intersection`](security.md#security-extension-grants-are-an-intersection)).
 
 **On every platform, not only Windows.** A component's spelling and its resolution come apart on
 Windows by design: `foo.` opens `foo`, `CON` is a device in every directory, `file.txt::$DATA` opens

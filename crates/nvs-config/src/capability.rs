@@ -1773,6 +1773,11 @@ pub fn own_file_word(resolved: &Path) -> i64 {
     OWN_FILE_WORD | bits
 }
 
+/// The longest path a door or an extension's file call accepts, in bytes. Windows opens at most
+/// 32,767 UTF-16 units, which are at most three bytes of UTF-8 each. No other system opens a longer
+/// path.
+pub const PATH_BYTES: usize = 3 * 32_767;
+
 /// `rule:security/path-scope-canonicalise-then-prefix`'s argument side: `path` canonicalized, or its
 /// **deepest existing ancestor** canonicalized with the rest re-appended.
 ///

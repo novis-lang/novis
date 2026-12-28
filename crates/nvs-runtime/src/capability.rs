@@ -64,7 +64,7 @@ pub use crate::beneath::{Entry, Kind};
 #[cfg(unix)]
 pub use crate::beneath::{bind_local, connect_local};
 
-use nvs_config::capability::{Cap, Scope};
+use nvs_config::capability::{Cap, PATH_BYTES, Scope};
 
 use crate::ctx::Ctx;
 use crate::{Fault, ThrownClass};
@@ -209,10 +209,6 @@ pub fn alias_refusal(path: &Path, member: &str) -> Result<(), Fault> {
         None => Ok(()),
     }
 }
-
-/// The longest path a door accepts, in bytes. Windows opens at most 32,767 UTF-16 units, which are
-/// at most three bytes of UTF-8 each. No other system opens a longer path.
-const PATH_BYTES: usize = 3 * 32_767;
 
 /// The refusal of a path past [`PATH_BYTES`], before anything copies it.
 ///

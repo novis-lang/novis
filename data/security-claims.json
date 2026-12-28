@@ -14000,6 +14000,9 @@
       "path": "a path longer than any system opens is refused before a door copies it",
       "state": "guarded",
       "guards": [
+        "test:crates/nvs-ext/src/wasi/files.rs::a_long_path_of_a_guest_is_refused_before_it_is_split",
+        "test:crates/nvs-ext/src/wasi/files.rs::a_path_of_a_guest_stops_at_the_cpu_deadline",
+        "test:crates/nvs-ext/src/wasi/files.rs::the_names_below_a_missing_folder_are_not_looked_up",
         "test:crates/nvs-stdlib/src/io.rs::a_long_path_stops_before_it_is_copied",
         "test:crates/nvs-stdlib/src/process.rs::a_long_program_name_stops_before_it_is_copied",
         "test:crates/nvs-stdlib/src/zip/write.rs::a_long_path_of_an_archive_stops_before_it_is_copied"

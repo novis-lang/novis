@@ -3,6 +3,15 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "tools:config/extension-grants-what-a-component-may-reach"
+      ],
+      "text": "A path that an extension opens can now have at most 98,301 bytes. The `cpu_time` limit now also stops a file call with many folders in its path. Before, an extension that opened a very long path from a visitor could block other requests for a long time."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Process::run",

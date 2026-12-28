@@ -13,6 +13,12 @@
 //! target, wherever that is. An absolute path is refused, and so is a name with a `\` or a NUL in
 //! it, and on Windows one with a `:`.
 //!
+//! **The length and the time of that walk are bounded.** A path longer than any system opens
+//! ([`PATH_BYTES`]) answers `name-too-long` before it is split. A name below a folder that is not
+//! there is added with no system call, and each other name asks the request's limits first, because
+//! no epoch tick reaches a guest inside a host call. A spent request answers `interrupted`, and the
+//! next tick ends the guest.
+//!
 //! The last name of a path an operation acts on itself — `unlink-file-at`, `remove-directory-at`,
 //! `rename-at`, `create-directory-at` and `stat-at` without `symlink-follow` — is not resolved, so
 //! removing a link removes the link. A root itself is never removed or renamed.
@@ -47,7 +53,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use nvs_config::resolve::Disk;
+use nvs_config::capability::PATH_BYTES;
+use nvs_config::resolve::{Disk, Files};
 use wasmtime::component::Resource;
 use wasmtime_wasi_io::async_trait;
 use wasmtime_wasi_io::bytes::Bytes;
@@ -163,10 +170,14 @@ impl Descriptor {
         }
     }
 
-    /// Where `path`, written relative to this directory, leads.
-    fn reach(&self, path: &str, last: Last) -> Result<PathBuf, ErrorCode> {
+    /// Where `path`, written relative to this directory, leads. The module's documentation says
+    /// how the walk is bounded.
+    fn reach(&self, budget: &dyn Budget, path: &str, last: Last) -> Result<PathBuf, ErrorCode> {
         if self.file.is_some() {
             return Err(ErrorCode::NotDirectory);
+        }
+        if path.len() > PATH_BYTES {
+            return Err(ErrorCode::NameTooLong);
         }
         if path.is_empty() {
             return Err(ErrorCode::NoEntry);
@@ -174,39 +185,46 @@ impl Descriptor {
         if path.starts_with('/') {
             return Err(ErrorCode::NotPermitted);
         }
-        let mut names: Vec<&str> = path
+        let written = path
             .split('/')
-            .filter(|name| !name.is_empty() && *name != ".")
-            .collect();
-        if names.iter().any(|name| refused_name(name)) {
+            .filter(|name| !name.is_empty() && *name != ".");
+        if written.clone().any(refused_name) {
             return Err(ErrorCode::Invalid);
         }
-        let kept = match names.last() {
-            Some(&name) if last == Last::Keep && name != ".." => names.pop(),
-            _ => None,
-        };
+        let mut names = written.peekable();
         let mut at = self.path.clone();
-        for name in names {
+        // How many of the last names of `at` are not there. Nothing is below a missing one, so no
+        // link can be either.
+        let mut missing = 0_usize;
+        while let Some(name) = names.next() {
             if name == ".." {
                 at.pop();
+                missing = missing.saturating_sub(1);
+            } else if missing > 0 {
+                at.push(name);
+                missing += 1;
+            } else if last == Last::Keep && names.peek().is_none() {
+                at.push(name);
+                break;
             } else {
+                if budget.cpu_spent() || budget.memory_spent() {
+                    return Err(ErrorCode::Interrupted);
+                }
                 at = step(&at.join(name))?;
+                missing = usize::from(Disk.missing(&at));
             }
             if !at.starts_with(&self.root.path) {
                 return Err(ErrorCode::NotPermitted);
             }
-        }
-        if let Some(name) = kept {
-            at.push(name);
         }
         Ok(at)
     }
 
     /// Where `path` leads, for an operation that changes the entry it names: under a root that
     /// may be written, and never the root itself.
-    fn reach_entry(&self, path: &str) -> Result<PathBuf, ErrorCode> {
+    fn reach_entry(&self, budget: &dyn Budget, path: &str) -> Result<PathBuf, ErrorCode> {
         self.writable()?;
-        let at = self.reach(path, Last::Keep)?;
+        let at = self.reach(budget, path, Last::Keep)?;
         if at == self.root.path {
             return Err(ErrorCode::NotPermitted);
         }
@@ -227,7 +245,7 @@ impl Descriptor {
         if creates || writes || flags.contains(DescriptorFlags::MUTATE_DIRECTORY) {
             self.writable()?;
         }
-        let at = self.reach(path, Last::Follow)?;
+        let at = self.reach(budget, path, Last::Follow)?;
         match fs::metadata(&at) {
             Ok(meta) if meta.is_dir() => {
                 if how.contains(OpenFlags::CREATE | OpenFlags::EXCLUSIVE) {
@@ -622,7 +640,7 @@ impl types::HostDescriptor for Context {
     }
 
     fn create_directory_at(&mut self, fd: Resource<Descriptor>, path: String) -> Answer<()> {
-        let at = check!(self.descriptor(&fd)?.reach_entry(&path));
+        let at = check!(self.descriptor(&fd)?.reach_entry(&*self.budget, &path));
         Ok(self.budget.create_dir(&at).map_err(|err| code(&err)))
     }
 
@@ -642,7 +660,8 @@ impl types::HostDescriptor for Context {
     ) -> Answer<DescriptorStat> {
         let descriptor = self.descriptor(&fd)?;
         let follow = flags.contains(PathFlags::SYMLINK_FOLLOW);
-        let at = check!(descriptor.reach(&path, if follow { Last::Follow } else { Last::Keep }));
+        let last = if follow { Last::Follow } else { Last::Keep };
+        let at = check!(descriptor.reach(&*self.budget, &path, last));
         Ok(self
             .budget
             .metadata(&at, follow)
@@ -689,7 +708,7 @@ impl types::HostDescriptor for Context {
     }
 
     fn remove_directory_at(&mut self, fd: Resource<Descriptor>, path: String) -> Answer<()> {
-        let at = check!(self.descriptor(&fd)?.reach_entry(&path));
+        let at = check!(self.descriptor(&fd)?.reach_entry(&*self.budget, &path));
         Ok(self.budget.remove_dir(&at).map_err(|err| code(&err)))
     }
 
@@ -700,8 +719,8 @@ impl types::HostDescriptor for Context {
         to_fd: Resource<Descriptor>,
         to: String,
     ) -> Answer<()> {
-        let from = check!(self.descriptor(&fd)?.reach_entry(&from));
-        let to = check!(self.descriptor(&to_fd)?.reach_entry(&to));
+        let from = check!(self.descriptor(&fd)?.reach_entry(&*self.budget, &from));
+        let to = check!(self.descriptor(&to_fd)?.reach_entry(&*self.budget, &to));
         Ok(self.budget.rename(&from, &to).map_err(|err| code(&err)))
     }
 
@@ -710,7 +729,7 @@ impl types::HostDescriptor for Context {
     }
 
     fn unlink_file_at(&mut self, fd: Resource<Descriptor>, path: String) -> Answer<()> {
-        let at = check!(self.descriptor(&fd)?.reach_entry(&path));
+        let at = check!(self.descriptor(&fd)?.reach_entry(&*self.budget, &path));
         Ok(self.budget.remove_file(&at).map_err(|err| code(&err)))
     }
 
@@ -738,7 +757,8 @@ impl types::HostDescriptor for Context {
     ) -> Answer<MetadataHashValue> {
         let descriptor = self.descriptor(&fd)?;
         let follow = flags.contains(PathFlags::SYMLINK_FOLLOW);
-        let at = check!(descriptor.reach(&path, if follow { Last::Follow } else { Last::Keep }));
+        let last = if follow { Last::Follow } else { Last::Keep };
+        let at = check!(descriptor.reach(&*self.budget, &path, last));
         Ok(self
             .budget
             .metadata(&at, follow)
@@ -768,7 +788,15 @@ impl types::HostDirectoryEntryStream for Context {
 
 #[cfg(test)]
 mod tests {
-    use super::refused_name;
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    use nvs_config::capability::PATH_BYTES;
+    use nvs_config::resolve::Disk;
+
+    use super::{Descriptor, ErrorCode, Last, Root, refused_name};
+    use crate::call::Meter;
 
     /// EXT-10's names: a guest's path component that is a device, a stream, a trailing dot or
     /// space, or an 8.3 short name is refused by its text on every platform, as a door refuses it.
@@ -790,5 +818,75 @@ mod tests {
         for name in ["a.txt", "..", ".hidden", "notes~", "console"] {
             assert!(!refused_name(name), "`{name}` is a name");
         }
+    }
+
+    /// A directory descriptor of this crate's folder, whose root may be written under.
+    fn here() -> Descriptor {
+        let path = nvs_config::capability::resolved(Path::new("."), &Disk).expect("it resolves");
+        let root = Root {
+            path: path.clone(),
+            writable: true,
+        };
+        Descriptor::dir(Arc::new(root), path)
+    }
+
+    /// A budget whose deadline no test reaches.
+    fn meter() -> Meter {
+        Meter::new(Duration::from_secs(3600), None)
+    }
+
+    /// The path, or the name of the error.
+    fn led(at: Result<PathBuf, ErrorCode>) -> Result<PathBuf, &'static str> {
+        at.map_err(|err| err.name())
+    }
+
+    #[test]
+    fn a_long_path_of_a_guest_is_refused_before_it_is_split() {
+        let meter = meter();
+        // A step would answer `interrupted`.
+        meter.set_memory_spent(true);
+        for path in [
+            "a".repeat(PATH_BYTES + 1),
+            "a/".repeat(PATH_BYTES / 2 + 1),
+            "../".repeat(PATH_BYTES),
+        ] {
+            for last in [Last::Follow, Last::Keep] {
+                let at = here().reach(&meter, &path, last);
+                assert_eq!(led(at), Err("name-too-long"));
+            }
+        }
+    }
+
+    /// The names below a folder that is not there cost no system call. The meter counts the steps,
+    /// because each one asks it first.
+    #[test]
+    fn the_names_below_a_missing_folder_are_not_looked_up() {
+        let meter = meter();
+        meter.set_memory_spent_after(1);
+        let names = PATH_BYTES / 2;
+        let at = here().reach(&meter, &"q/".repeat(names), Last::Follow);
+        let count = led(at).map(|at| at.components().count());
+        assert_eq!(count, Ok(here().path.components().count() + names));
+    }
+
+    /// After a `..` returns to a folder that is there, the next name is a step again, so a link is
+    /// resolved.
+    #[test]
+    fn a_name_after_a_climb_out_of_a_missing_folder_is_looked_up() {
+        let meter = meter();
+        meter.set_memory_spent_after(2);
+        let at = here().reach(&meter, "q/r/../../src", Last::Follow);
+        assert_eq!(led(at), Ok(here().path.join("src")));
+        meter.set_memory_spent_after(1);
+        let at = here().reach(&meter, "q/r/../../src", Last::Follow);
+        assert_eq!(led(at), Err("interrupted"));
+    }
+
+    #[test]
+    fn a_path_of_a_guest_stops_at_the_cpu_deadline() {
+        let meter = Meter::new(Duration::ZERO, None);
+        let path = "src/../".repeat(PATH_BYTES / 7);
+        let at = here().reach(&meter, &path, Last::Follow);
+        assert_eq!(led(at), Err("interrupted"));
     }
 }

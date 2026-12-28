@@ -3538,7 +3538,10 @@ and the caller `nvs_ext::call::Budget::caller` names, which `nvs run` and `nvs s
 request's snapshot and its isolate's `grants:` list. `nvs-cli`'s `Calls` keeps one
 `nvs_ext::call::Request` per narrowing (`crates/nvs-cli/tests/live_config.rs`). Each root of it is a preopen, and
 `nvs_ext::wasi`'s filesystem resolves a guest's path under it one name at a time
-(`crates/nvs-ext/tests/files.rs`). `nvs_ext::wasi`'s outgoing handler refuses a host outside the
+(`crates/nvs-ext/tests/files.rs`). A path past 98,301 bytes answers `name-too-long`, each name that is
+looked up asks the request's limits first, and the names below a missing folder are not looked up. No
+epoch tick reaches a guest inside a host call, so a path of many names would otherwise hold its core past
+`cpu_time`. `nvs_ext::wasi`'s outgoing handler refuses a host outside the
 `connect` set before anything is sent, and the caller's `net.connect` is asked again by the client
 that sends it, so the address policy, TLS trust and the proxy apply (`crates/nvs-ext/tests/http.rs`).
 The `connect` set travels with the request (`nvs_ext::call::Outgoing::connect`), and
