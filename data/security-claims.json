@@ -14583,12 +14583,30 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/bind.rs",
+      "path": "the error for a date with no value in Novis has only the start of a long column name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/bind.rs::a_long_name_of_a_column_with_a_zero_date_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/db/open.rs",
       "path": "connections of a block with no pool, which no `max` bounds, stop at the request's share of the process's descriptors",
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/db/open.rs::a_block_with_no_pool_stops_at_the_requests_share",
         "test:crates/nvs-stdlib/src/file_transfer/pool.rs::a_request_that_closes_no_connection_stops_at_its_share"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/db/row.rs",
+      "path": "the error for a column of another type has only the start of a long column name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/db/row.rs::a_long_name_of_a_column_of_another_type_stops_at_the_memory_limit"
       ]
     },
     {
@@ -14966,6 +14984,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/ldap/value.rs::a_reader_of_a_wide_entry_copies_no_attribute_name"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/ldap/value.rs",
+      "path": "a reader of an LDAP entry does not copy a long attribute name, and its error has only the start of it",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/ldap/value.rs::a_long_attribute_name_stops_at_the_memory_limit"
       ]
     },
     {

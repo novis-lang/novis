@@ -1806,7 +1806,8 @@ nvs_runtime::nvs_helper! {
                 Fault::thrown(format!(
                     "{NAME}::verify(): the claim `{name}` is not a string, a number or a \
                      boolean. Every claim is returned as a `tainted string`. A null, an \
-                     object or an array has no text form, so this token is not accepted."
+                     object or an array has no text form, so this token is not accepted.",
+                    name = nvs_runtime::quoted(name)
                 ))
             })?;
             out.set(
@@ -2909,6 +2910,12 @@ mod tests {
         };
         let plain = honest(&"a".repeat(4 << 20));
         let escaped = honest(&format!("\\n{}", "a".repeat(4 << 20)));
+        let no_text = OwnedValue::text(&token_of(
+            HEADER,
+            &format!(r#"{{"{}":null,"exp":4102444800}}"#, "a".repeat(4 << 20)),
+            &octets,
+            true,
+        ));
         let forged = OwnedValue::text(&format!(
             "{}{}",
             token_of(HEADER, "{}", &octets, false),
@@ -2928,7 +2935,7 @@ mod tests {
         let sign_object = nvs_core_jwt_sign_object::HELPER;
         let verify = nvs_core_jwt_verify::HELPER;
         let read = nvs_core_jwt_key_set_read::HELPER;
-        let cases: [(&str, nvs_runtime::Helper, &[Value]); 9] = [
+        let cases: [(&str, nvs_runtime::Helper, &[Value]); 10] = [
             (
                 "a long claim",
                 sign,
@@ -2952,6 +2959,7 @@ mod tests {
             ("a forged signature", verify, &[forged.get(), key]),
             ("a long claim read", verify, &[plain.get(), key]),
             ("an escaped claim read", verify, &[escaped.get(), key]),
+            ("a long name with no text", verify, &[no_text.get(), key]),
             ("a set with a long kid", read, &[named.get(), none]),
             ("a set with many objects", read, &[objects.get(), none]),
         ];

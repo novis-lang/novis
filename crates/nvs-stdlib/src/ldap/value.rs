@@ -24,18 +24,21 @@ use super::{ACCOUNT_TYPE, ENTRY_NAME};
 fn not_the_form(member: &str, name: &str, error: impl std::fmt::Display) -> Fault {
     Fault::thrown_as(
         ThrownClass::Logic,
-        format!("{ENTRY_NAME}::{member}: a value of `{name}` {error}"),
+        format!(
+            "{ENTRY_NAME}::{member}: a value of `{name}` {error}",
+            name = nvs_runtime::quoted(name)
+        ),
     )
 }
 
 /// The one value of the attribute a single-value reader was given, as
 /// bytes, or `None` when the entry has none.
-fn one_value(args: &[Value], member: &str) -> Result<Option<(String, Value)>, Fault> {
+fn one_value<'a>(args: &'a [Value], member: &str) -> Result<Option<(&'a str, Value)>, Fault> {
     let (name, values) = values_named(args, member)?;
     let Some(values) = values else {
         return Ok(None);
     };
-    Ok(Some((name.to_owned(), only_value(&values, member, name)?)))
+    Ok(Some((name, only_value(&values, member, name)?)))
 }
 
 /// An `Instant` at `nanos` past 1970-01-01 UTC, or `None` for one no
@@ -91,7 +94,7 @@ nvs_runtime::nvs_helper! {
             return Ok(Value::null());
         };
         let octets = nvs_ldap::value::uuid_from_guid(value.as_bytes().unwrap_or_default())
-            .map_err(|error| not_the_form(member, &name, error))?;
+            .map_err(|error| not_the_form(member, name, error))?;
         Ok(crate::uuid::of_octets(octets))
     }
 }
@@ -105,7 +108,7 @@ nvs_runtime::nvs_helper! {
             return Ok(Value::null());
         };
         let sid = nvs_ldap::Sid::from_bytes(value.as_bytes().unwrap_or_default())
-            .map_err(|error| not_the_form(member, &name, error))?;
+            .map_err(|error| not_the_form(member, name, error))?;
         Ok(sid_value(&sid))
     }
 }
@@ -142,7 +145,7 @@ nvs_runtime::nvs_helper! {
         };
         nvs_ldap::value::int(value.as_bytes().unwrap_or_default())
             .map(Value::int)
-            .map_err(|error| not_the_form(member, &name, error))
+            .map_err(|error| not_the_form(member, name, error))
     }
 }
 
@@ -156,7 +159,7 @@ nvs_runtime::nvs_helper! {
         };
         nvs_ldap::value::boolean(value.as_bytes().unwrap_or_default())
             .map(Value::bool)
-            .map_err(|error| not_the_form(member, &name, error))
+            .map_err(|error| not_the_form(member, name, error))
     }
 }
 
@@ -168,7 +171,7 @@ nvs_runtime::nvs_helper! {
         let Some((name, value)) = one_value(args, member)? else {
             return Ok(Value::null());
         };
-        instant_of(value.as_bytes().unwrap_or_default(), member, &name)
+        instant_of(value.as_bytes().unwrap_or_default(), member, name)
     }
 }
 
@@ -181,7 +184,7 @@ nvs_runtime::nvs_helper! {
             return Ok(Value::null());
         };
         let nanos = nvs_ldap::value::interval(value.as_bytes().unwrap_or_default())
-            .map_err(|error| not_the_form(member, &name, error))?;
+            .map_err(|error| not_the_form(member, name, error))?;
         Ok(nanos.map_or_else(Value::null, crate::time::duration_of))
     }
 }
@@ -386,6 +389,50 @@ mod tests {
             drop(unsafe { nvs_runtime::OwnedValue::from_raw(value) });
         }
         assert!(past < 1 << 20, "{past} bytes past the limit");
+    }
+
+    /// A reader finds its attribute by the name the program gave, and an error shows only the
+    /// start of that name. No reader copies it.
+    // covers: Core\Ldap\Entry::int, Core\Ldap\Entry::string
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_attribute_name_stops_at_the_memory_limit() {
+        let long = "a".repeat(4 << 20);
+        let owned = |value: Value| {
+            #[expect(unsafe_code, reason = "this test made the value and frees it once")]
+            unsafe {
+                nvs_runtime::OwnedValue::from_raw(value)
+            }
+        };
+        let entry = |values: &[&[u8]]| {
+            owned(entry_value(nvs_ldap::Entry {
+                dn: DN.to_owned(),
+                attributes: vec![nvs_ldap::Attribute {
+                    name: long.clone(),
+                    values: values.iter().map(|value| value.to_vec()).collect(),
+                }],
+            }))
+        };
+        let name = owned(named(&long));
+        let int = nvs_core_ldap_entry_int::HELPER;
+        let string = nvs_core_ldap_entry_string::HELPER;
+        let cases = [
+            ("a value that is read", int, entry(&[b"7"])),
+            ("a value that is no number", int, entry(&[b"x"])),
+            ("two values", string, entry(&[b"x", b"y"])),
+            ("a value that is no text", string, entry(&[b"\xff"])),
+        ];
+        let past = cases.map(|(case, reader, entry)| {
+            let args = [entry.get(), name.get()];
+            (
+                case,
+                crate::tests::limit::most_past_the_limit(reader, &args),
+            )
+        });
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
     }
 
     fn read(

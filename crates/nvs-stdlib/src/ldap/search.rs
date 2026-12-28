@@ -218,7 +218,8 @@ pub(super) fn only_value(values: &NvsArray, member: &str, name: &str) -> Result<
             ThrownClass::Logic,
             format!(
                 "{ENTRY_NAME}::{member}: `{name}` has {count} values. `strings` returns all \
-                 of them"
+                 of them",
+                name = nvs_runtime::quoted(name)
             ),
         )),
     }
@@ -232,7 +233,8 @@ fn text_value(value: Value, member: &str, name: &str) -> Result<Value, Fault> {
             ThrownClass::Logic,
             format!(
                 "{ENTRY_NAME}::{member}: a value of `{name}` is not text. `bytes` returns it \
-                 as it is"
+                 as it is",
+                name = nvs_runtime::quoted(name)
             ),
         ));
     };

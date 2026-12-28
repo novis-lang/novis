@@ -765,7 +765,7 @@ pub(super) fn wrong_column_type(member: &str, name: &[u8], value: Value, want: &
         format!(
             "{ROW_NAME}::{member}: the column `{}` came back as {}, and this method returns \
              {want} only. Use `->get()` with `as` to convert it yourself",
-            String::from_utf8_lossy(name),
+            nvs_runtime::quoted(&String::from_utf8_lossy(name)),
             value.tag().map_or("an unknown type", Tag::describe)
         ),
     )
@@ -779,7 +779,7 @@ pub(super) fn column_out_of_range(member: &str, name: &[u8], holds: &str) -> Fau
         format!(
             "{ROW_NAME}::{member}: the column `{}` holds {holds}, so reading it as `{member}` \
              would change the value",
-            String::from_utf8_lossy(name)
+            nvs_runtime::quoted(&String::from_utf8_lossy(name))
         ),
     )
 }
@@ -1400,6 +1400,28 @@ mod tests {
         }
         let most = crate::tests::limit::most_past_the_limit_in(|_| {
             drop(unknown_column(ROW_NAME, "get", b"missing", &columns));
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
+    }
+
+    /// The error for a column of another type has the name of the column, and a statement may give
+    /// it a very long alias.
+    // covers: Core\Db\Row::int
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_name_of_a_column_of_another_type_stops_at_the_memory_limit() {
+        let name = "c".repeat(4 << 20);
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(wrong_column_type(
+                "int",
+                name.as_bytes(),
+                Value::null(),
+                "an integer",
+            ));
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(column_out_of_range("int", name.as_bytes(), "7"));
         });
         assert!(most < 256 << 10, "{most} bytes past the limit");
     }
@@ -3200,7 +3222,12 @@ mod tests {
         );
         let id = columns.get(b"id").expect("the row carries an `id` column");
         let id = unsafe { nvs_runtime::OwnedValue::retained(id) }.into_raw();
-        unsafe { *out = id };
+        let class = unsafe { *args }
+            .as_class_desc()
+            .expect("slot 0 is the called class");
+        let account = unsafe { nvs_runtime::NvsObj::new(class) };
+        account.set_field(0, id);
+        unsafe { *out = Value::object(account) };
         unsafe { drop(nvs_runtime::OwnedValue::from_raw(row)) };
         nvs_runtime::OK
     }
@@ -3233,11 +3260,9 @@ mod tests {
                     name: FROM_ROW.into(),
                     code: from_row_stub as nvs_runtime::NvsFn as *const u8,
                     arity: 1,
-                    // Nothing on this route reads either of the two: an argument
-                    // list a native member built is checked where it is built, and
-                    // `nvs_runtime::call_static_bound`'s tag comparison is for the
-                    // other caller, whose list came out of a program's own map.
-                    param_tags: 0,
+                    // The call compares each argument with its tag, and a tag of `0`
+                    // is a parameter of type `null`.
+                    param_tags: u64::from(nvs_runtime::CALLABLE_PARAM_TAG_ANY),
                     param_names: Default::default(),
                     param_types: Default::default(),
                     public: true,
@@ -3262,11 +3287,13 @@ mod tests {
         )]
         let built = unsafe { hydrate(&mut Ctx::new(OutputSink::Sink), class, &row) }
             .expect("a class declaring `fromRow` hydrates through it");
+        let account = built.obj_ptr().expect("`fromRow` returns an object");
         assert_eq!(
-            built.as_int(),
+            crate::instance::slot(account, 0).as_int(),
             Some(7),
             "the member answered out of the row it was handed"
         );
+        released(built);
 
         // The class that took neither door is still the backstop refusal, and
         // it now names both of them.

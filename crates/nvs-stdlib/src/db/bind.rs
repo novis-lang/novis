@@ -388,7 +388,8 @@ pub(super) fn unrepresentable_column(named: &str, column: &str, row: &str) -> Fa
         "{named}: the column `{column}` holds a {row} that no `Core\\Time` type has a value for \
          — PostgreSQL's `24:00:00`, MySQL's zero date and a year outside the calendar \
          `Core\\Time\\Date` counts are the three — and a cast to text in the statement reads one \
-         back as the server rendered it"
+         back as the server rendered it",
+        column = nvs_runtime::quoted(column)
     ))
 }
 
@@ -1004,6 +1005,19 @@ pub(super) fn batch_of(
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    /// The error for a date that no `Core\Time` type has names its column, and a statement may
+    /// give the column a very long alias.
+    // covers: Core\Db\Connection::query
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_long_name_of_a_column_with_a_zero_date_stops_at_the_memory_limit() {
+        let column = "c".repeat(4 << 20);
+        let most = crate::tests::limit::most_past_the_limit_in(|_| {
+            drop(unrepresentable_column("query", &column, "date"));
+        });
+        assert!(most < 256 << 10, "{most} bytes past the limit");
+    }
 
     /// The same agreement for `rule:core-classes/db-error`'s `ErrorKind`, and it fails the same
     /// two ways: a case [`error_kind_case`] never names is a condition a
