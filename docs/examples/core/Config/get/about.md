@@ -11,3 +11,7 @@ and `max_regex_steps` gives `"1000000"`.
 
 **Good to know:** the result is `null` for a setting that has no default, such as `wall_time`. It is
 also `null` for a name that has a group of settings or a list, because neither of those is one value.
+
+A secret setting, such as `db.main.password`, gives a `?secret string`. Your program cannot print it.
+Write the name of such a setting in quotes in the call. With the name in a variable, the call throws
+a `LogicError`.

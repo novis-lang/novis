@@ -192,7 +192,10 @@ const HELP_DOC: MethodDoc = MethodDoc {
 /// `Core\Command::run`'s reference card — `rule:core-api/reference-card`.
 const RUN_DOC: MethodDoc = MethodDoc {
     short: "Reads the command line of this process and finds the `#[Command]` method that its \
-            first word names. It calls that method and returns the exit status for the process.",
+            first word names. It calls that method and returns the exit status for the process. \
+            When an option is written twice, the last value is used. A parameter for text must be \
+            a `tainted string`, or an `array<tainted string>` for the remaining words. A plain \
+            `string` does not compile.",
     params: &[],
     ret: "The `uint` that the method returns, or `0` when the method returns `void`. A command \
           line that matches no command is a **usage error**. Then the help page is printed to \

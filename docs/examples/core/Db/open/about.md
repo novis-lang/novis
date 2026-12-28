@@ -7,6 +7,9 @@ while it runs, such as one database per customer.
 The settings are one of two shapes, and `driver` decides which. MySQL, MariaDB, PostgreSQL and SQL
 Server take a host, a user and a password. SQLite takes a file path instead.
 
+`user`, `database` and `password` can each have at most 16 KiB. A longer one throws a `RuntimeError`.
+So does a SQLite `path` that starts with `file:`. Write the path of the file only.
+
 Two calls with the same settings give you the same connection. With `shared: false`, every call
 opens a new one. Without a `timeout`, opening a connection to a server may take 30 seconds.
 

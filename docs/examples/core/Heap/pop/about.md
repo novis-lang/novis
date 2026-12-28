@@ -9,4 +9,5 @@ compares the other way round.
 next, whatever order the patients arrived in.
 
 **Good to know:** `pop` on an empty heap throws a `RuntimeError`. Call `isEmpty` first when the heap
-can be empty.
+can be empty. An object leaves the heap when your program calls its `revoke()` method (see
+`Revocable`). `pop` never returns it.

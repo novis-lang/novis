@@ -107,8 +107,9 @@ const TARGET_DOC: ParamDoc = ParamDoc {
 const MEMBER_DOC: ParamDoc = ParamDoc {
     name: "member",
     desc: "The name of a method, property or parameter of `$target`. Its attributes are read \
-           instead of the attributes of `$target`. The default is the empty string, which \
-           reads `$target` itself.",
+           instead of the attributes of `$target`. Write it as a string literal. With any other \
+           expression, such as a variable, no attribute matches. The default is the empty \
+           string, which reads `$target` itself.",
     shape: &[],
 };
 

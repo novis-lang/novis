@@ -219,7 +219,8 @@ const PUSH_DOC: MethodDoc = MethodDoc {
 /// `Core\Heap::peek`'s reference card — `rule:core-api/reference-card`.
 const PEEK_DOC: MethodDoc = MethodDoc {
     short: "Returns the element that `pop` would return, which is the smallest in the heap's \
-            order. The element stays in the heap.",
+            order. The element stays in the heap. A revoked object leaves the heap and is never \
+            returned.",
     params: &[],
     ret: "The first element. The heap does not change.",
     errors: &[ErrorDoc {
@@ -230,7 +231,8 @@ const PEEK_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Heap::pop`'s reference card — `rule:core-api/reference-card`.
 const POP_DOC: MethodDoc = MethodDoc {
-    short: "Removes the smallest element in the heap's order and returns it, in O(log n).",
+    short: "Removes the smallest element in the heap's order and returns it, in O(log n). A \
+            revoked object leaves the heap and is never returned.",
     params: &[],
     ret: "The smallest element. If the comparator throws an error, `pop` throws the same error.",
     errors: &[

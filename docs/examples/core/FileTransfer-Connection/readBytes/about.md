@@ -9,8 +9,8 @@ part is the text between two `/`. A NUL, CR or LF character in the path also thr
 
 `readBytes` gets the size of the file first. Each request has a memory limit. When the file is
 larger than the memory the request can still use under this limit, `readBytes` throws an `IOError`.
-It throws before it reads a byte. Use `readStream` for such a file. It reads the file in small
-chunks.
+Some servers give no size or a wrong size. Then `readBytes` throws the error during the download. Use
+`readStream` for such a file. It reads the file in small chunks.
 
 This works the same way over SFTP, FTPS, FTP and a `directory` block (a folder on disk that replaces
 the server). Every transfer over FTP and FTPS is binary, so the bytes are exactly the bytes on the

@@ -514,7 +514,12 @@ const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "IOError",
             desc: "The server cannot be reached or does not accept the sign-in, or the \
-                   `directory` of the block does not exist.",
+                   `directory` of the block does not exist. It is also thrown when the server \
+                   does not answer within the `timeout` of the block. \
+                   `[file_transfer.<endpoint>.pool] max` is the limit of connections for each \
+                   CPU core. At that limit, the call waits as long as `acquire` in the same table \
+                   allows, and then throws. On a server, it is also thrown when the request \
+                   already has too many files, connections and pipes open.",
         },
     ],
 };
@@ -624,8 +629,9 @@ const READ_BYTES_DOC: MethodDoc = MethodDoc {
             error: "IOError",
             desc: "The file does not exist, or the server does not answer. `readBytes` also \
                    throws this error when the file is larger than the memory the request can \
-                   still use under its memory limit. It throws before it reads any byte. Use \
-                   `readStream` for such a file.",
+                   still use under its memory limit. It throws before it reads any byte when the \
+                   server gives the correct size. Without a correct size, it throws during the \
+                   download. Use `readStream` for such a file.",
         },
         CLOSED_ERROR,
     ],

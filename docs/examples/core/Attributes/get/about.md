@@ -7,7 +7,8 @@ as `#[Cache(…)]` match. Test the result against `null` before you read a field
 
 Name the declaration with a method reference, which is the method's name without a call.
 `User::constructor` names the class `User` itself, and `User::save` names its method `save`. For a
-property or a parameter, add its name as a second argument.
+property or a parameter, add its name as a second argument. Write that name as a string in quotes.
+With a variable there, the result is `null`.
 
 **Good to know:** two matching attributes on one declaration do not compile. The error names
 `Core\Attributes::all` as the method that returns both. Novis reads the attributes while it compiles

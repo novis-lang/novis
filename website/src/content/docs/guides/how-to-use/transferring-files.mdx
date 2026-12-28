@@ -36,8 +36,8 @@ root = "exchange"                            # every path starts in this folder 
 connect = ["partner"]                        # the blocks this program may open
 ```
 
-The `[capabilities.file_transfer]` block allows the program to open the block. Without it,
-`Core\FileTransfer::open` throws a `RuntimeError`. Your code gives only the name of the block. So a
+The list `connect` in `[capabilities.file_transfer]` names the servers that the program may use. If
+`partner` is not in this list, `Core\FileTransfer::open` throws a `RuntimeError`. Your code gives only the name of the block. So a
 program cannot connect to another server.
 
 A host key identifies an SSH server. Novis connects only when the server's key has the fingerprint in
@@ -50,13 +50,14 @@ nvs config host-key sftp.example.com
 ```
 
 It prints the fingerprint of each host key of the server, and the `host_key` line for the block.
-Compare each fingerprint with the one your provider publishes. Here, the provider is your partner,
-because they run the server. Use the key only when the fingerprints are the same.
+Ask your partner for the fingerprint of their server, and compare it with the output. Use the key
+only when the fingerprints are the same.
 
 - `key_file` is the private key the program signs in with. An encrypted key also needs
   `key_passphrase_file`.
 - `password_file` signs in with a password instead. The file contains the password.
-- `known_hosts_file` is an OpenSSH `known_hosts` file. You can use it in place of `host_key`.
+- `known_hosts_file` is an OpenSSH `known_hosts` file, a text file with the host keys of servers.
+  The `ssh` program writes one when you first connect. You can use it in place of `host_key`.
 - `timeout` is how long one operation may wait for the server. The default is `30s`.
 
 ## An FTPS server
@@ -80,8 +81,9 @@ password_file = "/run/secrets/partner-ftp"
 - `tls_pin`, `tls_verify_host = false` and `tls_verify = false` make the certificate check less
   strict. Each one needs the host in a list under `[capabilities.tls]`. The keys work as in a mail
   block, which [Sending mail](/guides/how-to-use/sending-mail/) explains.
-- An FTPS server must end each download and each listing with the TLS message `close_notify`. If the
-  message is missing, the end of the data may be missing too. Then the method throws an `IOError`.
+- An FTPS server must end each download and each listing with the TLS message `close_notify`. This
+  message says that all data was sent. Without it, the end of the data may be missing. Then the
+  method throws an `IOError`.
 - When the TLS connection fails, the error says why and who can fix it.
   [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 
@@ -177,8 +179,8 @@ block opens a new connection for each `open`.
 ## Do and don't
 
 - Do keep the password or the key in a file, and name it with `password_file` or `key_file`.
-- Do compare the fingerprints of `nvs config host-key` with the ones your provider publishes.
-- Do grant `[capabilities.file_transfer] connect` only the blocks the program uses.
+- Do compare the fingerprint that `nvs config host-key` prints with the one your partner gives you.
+- Do list only the servers the program uses in `[capabilities.file_transfer] connect`.
 - Do check a name from the server before you use it in a path.
 - Don't use plain FTP for anything that needs a password. Use SFTP or FTPS.
 - Don't test against your partner's server. Use a `directory` block.

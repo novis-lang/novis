@@ -1,6 +1,6 @@
 ---
 title: Sending mail
-covers: ['Core\Mail::send', 'Core\Mail::preview', 'Core\Mail\Preview::html', 'Core\Mail\Preview::keptCss', 'Core\Mail\Preview::unusedCss', 'Core\Mail\Address::of', 'Core\Mail\Attachment::fromFile', 'Core\Mail\Attachment::fromBytes', 'Core\Mail\Attachment::inlineFile', 'Core\Mail\Attachment::src', 'Core\Test::sentMail', 'Core\Mail\SendError', 'Core\Mail\SendError::Kind', 'Core\Test::answerMail']
+covers: ['Core\Mail::send', 'Core\Mail::preview', 'Core\Mail\Preview::html', 'Core\Mail\Preview::keptCss', 'Core\Mail\Preview::unusedCss', 'Core\Mail\Address::of', 'Core\Mail\Attachment::fromFile', 'Core\Mail\Attachment::fromBytes', 'Core\Mail\Attachment::inlineFile', 'Core\Mail\Attachment::inlineBytes', 'Core\Mail\Attachment::src', 'Core\Test::sentMail', 'Core\Mail\SendError', 'Core\Mail\SendError::Kind', 'Core\Test::answerMail']
 description: How to set up a mail server in nvs.toml, send text and HTML mail with attachments, and test it.
 ---
 
@@ -28,15 +28,26 @@ send = ["shop"]                              # the blocks this program may send 
 ```
 
 A capability is a permission that the person who runs the server gives the program in `nvs.toml`.
-The `[capabilities.mail]` block allows the program to use the block. Without it, `send` throws a
-`RuntimeError`. These keys change how Novis connects:
+The list `send` in `[capabilities.mail]` names the mail blocks that the program may use. If `shop` is
+not in this list, `Core\Mail::send` throws a `RuntimeError`.
 
-- `tls` is `implicit`, `starttls` or `none`. TLS encrypts the connection to the mail server. The
-  default is `implicit` on port 465. On another port, it is `starttls` when the block has a
-  password or uses `auth = "xoauth2"`, and `none` otherwise. A block with a password or a token
-  cannot use `none`, and this is an error at startup. So Novis never sends a password without TLS.
-  If a block sends to another machine without TLS and has no `tls` key, Novis prints the warning
-  `W1042` at each start. Write `tls = "starttls"`. In a private network, you can write `tls = "none"`.
+TLS encrypts the connection to the mail server. The key `tls` sets how the connection uses it:
+
+- `implicit`: the connection is encrypted from the first byte. This is the default on port 465.
+- `starttls`: the connection starts without encryption and is encrypted before the sign-in. On other
+  ports, this is the default when the block has a password or uses `auth = "xoauth2"`.
+- `none`: the connection is not encrypted. On other ports, this is the default when the block has no
+  password and no token.
+
+A block with a password or a token cannot use `none`. This is an error at startup, so Novis never
+sends a password without TLS.
+
+A block without a `tls` key can also send to another machine without TLS. Then Novis prints the
+warning `W1042` at each start. Write `tls = "starttls"` to encrypt the connection. In a private
+network, you can write `tls = "none"`.
+
+These keys also change how Novis connects:
+
 - `tls_ca_file` is a PEM file (a text file with certificates). It contains the certificate of your
   own certificate authority, which is the service that signs your server certificates. Use it for a
   mail server inside your company. Without `tls_ca_file`, Novis uses the certificate authorities in
@@ -51,7 +62,8 @@ The `[capabilities.mail]` block allows the program to use the block. Without it,
 - When the TLS connection fails, the error says why and who can fix it.
   [TLS connection errors](/guides/how-to-use/tls-connections/) explains each message.
 - `auth` is `plain`, `login` or `xoauth2`. The default is `plain` when the server offers it.
-  Otherwise the default is `login`.
+  Otherwise the default is `login`. `xoauth2` signs in with an OAuth token and no password. The
+  token is a key that the provider gives your program for a short time.
 
 Novis checks the certificate of the mail server against the trusted certificate authorities. Only
 `tls_ca_file` and the three keys above change how it checks. Read every key in
@@ -66,7 +78,7 @@ sent as plain text:
 
 `send` returns when the mail server has accepted the message. It returns the message id, such as
 `2271a1bb6fceb73304da92a00081d6d0@example.com`. Store it if you want to match a reply or a bounce
-to the message. [Reading bounces and replies](/guides/how-to-use/receiving-mail/) shows how.
+to the message. A bounce is a mail that says your message could not be delivered. [Reading bounces and replies](/guides/how-to-use/receiving-mail/) shows how.
 
 The snippets on this page use a block with `capture = true`, so they send no mail. The section
 [Testing](#testing) explains this setting.
@@ -122,6 +134,8 @@ that is part of the mail and shows inside the HTML.
 - `Attachment::fromBytes` makes a file from a value in your program, such as a CSV export.
 - `Attachment::inlineFile` reads an inline image. Its `src()` returns a `cid:` URL. A `cid:` URL
   points at an image inside the same mail. Write it in an `<img src>`.
+- `Attachment::inlineBytes` makes an inline image from a value in your program, such as a photo from
+  a database. Its `src()` works in the same way.
 
 <Snippet src="guides/how-to-use/sending-mail/attachments.nvs" />
 
@@ -189,7 +203,8 @@ To try again when the mail server is down, use `Core\Queue`. Write the `send` ca
 [`Core\Queue::push`](/reference/core/queue/push/) saves the job in the database. A worker, the part
 of the server that runs queued jobs, runs it later. If the job throws, the worker runs it again.
 
-Let the `Core\Mail\SendError` leave the job, and do not catch it. The worker reads its `kind`:
+Do not catch the `Core\Mail\SendError` in the job. The worker then gets the error and reads its
+`kind`:
 
 - After `TryLater`, such as a `451` reply, the worker waits at least `retryAfter`, five minutes.
   Each new failure doubles the wait, up to one hour.
@@ -237,12 +252,12 @@ connections = 3
 - `connections` limits the open connections to the mail server. A connection that waits for the
   next message counts too. Without `connections`, each server process opens at most 4.
 
-A server process can run on more processor cores than `connections`. Then each core closes its
-connection after each message, and the next message opens a new one. Raise `connections` to keep
-a connection open on every core.
+A server process can use more processor cores than the number in `connections`. Then Novis closes a
+connection after each message, and the next message opens a new one. Set a higher `connections`
+value to keep the connections open.
 
-Each limit counts back from now: the last second, minute, hour or 24 hours. It does not count a
-calendar day. So with `messages_per_day = 10000`, any 24 hours in a row have at most 10,000
+Each limit covers the time up to now: the last second, minute, hour or 24 hours. It does not use
+calendar days. So with `messages_per_day = 10000`, any 24 hours in a row have at most 10,000
 messages.
 
 When a limit is full, `send` waits up to five seconds until it can send. If the wait is longer,
@@ -335,7 +350,7 @@ and shows one message at a time.
 ## Do and don't
 
 - Do keep the password in a file, and name it with `password_file`.
-- Do grant `[capabilities.mail] send` only the blocks the program uses.
+- Do list only the mail blocks the program uses in `[capabilities.mail] send`.
 - Do build an HTML body with an `html` template, so every value is escaped.
 - Do put CSS in a `<style>` element, and check the result with `Core\Mail::preview`.
 - Don't make a visitor wait for the mail server. Send after the response, or with `Core\Queue`.

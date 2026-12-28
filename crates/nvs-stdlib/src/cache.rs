@@ -532,8 +532,8 @@ const PUT_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "value",
-            desc: "The value to copy in. It cannot be a callable or a `secret`. The same rule \
-                   applies to a value sent to an isolate.",
+            desc: "The value to copy in. It cannot be a callable, a `secret` or a \
+                   `Core\\Task\\Channel`. The same rule applies to a value sent to an isolate.",
             shape: &[],
         },
         ParamDoc {
@@ -550,8 +550,9 @@ const PUT_DOC: MethodDoc = MethodDoc {
     errors: &[
         ErrorDoc {
             error: "LogicError",
-            desc: "The value cannot be stored. It is or contains a callable, or an object with a \
-                   `secret` property that was not revealed.",
+            desc: "The value cannot be stored. It is or contains a callable, a \
+                   `Core\\Task\\Channel`, or an object with a `secret` property that was not \
+                   revealed.",
         },
         ErrorDoc {
             error: "IOError",
@@ -693,7 +694,9 @@ const GET_SECRET_DOC: MethodDoc = MethodDoc {
     ret: "The secret, or `null`. It is `tainted`, because `putSecret` accepts a `tainted` secret. \
           An entry that no key in `$keys` can decrypt returns `null`. An \
           expired entry also returns `null`. Neither is an error, so after a key change the \
-          secret is fetched again. A plain `get` on the same name also returns `null`, because \
+          secret is fetched again. On a `shared` cache, an entry that another application wrote \
+          returns `null`, even with the same key. \
+          A plain `get` on the same name also returns `null`, because \
           `getSecret` is the only way to read a secret.",
     errors: &[
         ErrorDoc {

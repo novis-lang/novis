@@ -9,5 +9,8 @@ therefore has one spelling per encoding, however it was read. A `Jwk` holds the 
 requires, sorted by name, and nothing else. Members such as `ext` and `key_ops` are left out, even
 when the key was read from a document that had them.
 
+The result is `tainted bytes`, because somebody else may have made the key. For a method that needs
+plain `bytes`, check the key first. Then call `Core\Taint::assertTrustedBytes`.
+
 **Good to know:** an RSA key has no `Raw` form, so asking for one is an error in your program.
 `Spki` and `Jwk` are the encodings it has.

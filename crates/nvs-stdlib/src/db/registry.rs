@@ -2123,8 +2123,9 @@ pub(super) const CONNECT_DOC: MethodDoc = MethodDoc {
                    login failed. It is also thrown when too many connections are in use. \
                    `[db.<name>.pool] max` is the limit for each CPU core. When the limit is \
                    reached, the call waits as long as `[db.<name>.pool] acquire` allows, and \
-                   then throws. When the server sends its own error message, the error \
-                   includes it.",
+                   then throws. On a server, it is also thrown when the request already has too \
+                   many files, connections and pipes open. When the server sends its own error \
+                   message, the error includes it.",
         },
     ],
 };
@@ -2266,8 +2267,9 @@ pub(super) const OPEN_DOC: MethodDoc = MethodDoc {
         ErrorDoc {
             error: "RuntimeError",
             desc: "`db.open` does not grant the host, or the host's address is in a private range \
-                   that `net.internal` does not allow. It is also thrown when this build cannot \
-                   open a connection with these settings.",
+                   that `net.internal` does not allow. It is also thrown when `user`, `database` \
+                   or `password` has more than 16 KiB, or when `path` starts with `file:`. The \
+                   last case is a build that cannot open a connection with these settings.",
         },
         ErrorDoc {
             error: "LogicError",
@@ -2382,6 +2384,12 @@ pub(super) const QUERY_DOC: MethodDoc = MethodDoc {
                    that is not an `inList`. A statement already streaming on this connection \
                    throws it too. A `Core\\Time\\Instant` throws it when the connection's \
                    `time_zone` is not `UTC`.",
+        },
+        ErrorDoc {
+            error: "RuntimeError",
+            desc: "A date or a time in the result has no `Core\\Time` value. Examples are the \
+                   zero date of MySQL, `24:00:00` of PostgreSQL and a year out of range. Cast \
+                   the column to text in the statement to read it.",
         },
         ErrorDoc {
             error: "Core\\Db\\DbError",
@@ -2763,7 +2771,8 @@ pub(super) const ROLL_BACK_DOC: MethodDoc = MethodDoc {
     params: &[ParamDoc {
         name: "reason",
         desc: "Why the work is stopped. It becomes the `reason` property and the message of the \
-               thrown `RolledBack`, so write it for the person who reads the error.",
+               thrown `RolledBack`, so write it for the person who reads the error. Both are a \
+               `tainted string`.",
         shape: &[],
     }],
     ret: "Nothing. This method always throws.",

@@ -12,7 +12,8 @@ by a visible character that does nothing, the same replacement `Core\Cli::escape
 `Core\Cli\Text` is written as it is, because its styling is there on purpose.
 
 **Good to know:** standard input is not a stream a program writes to. `Core\Cli::Stream::In` throws an
-error.
+error. In a web request, standard output is the page. The text is then escaped as HTML, as `echo`
+does it.
 
 **The examples below** build a line from pieces, send progress to standard error, and print a report
 whose columns line up.

@@ -14,7 +14,12 @@ value.
 
 A value can be a `Core\Time\Instant`. It is sent in UTC, with microseconds. SQLite stores it as
 text, such as `2026-03-01 09:30:00.000000+00:00`. The `[db.<name>]` block in `nvs.toml` configures
-the connection. If its `time_zone` is not UTC, the method throws a `LogicError` that tells you to set `time_zone = "UTC"`.
+the connection. If its `time_zone` is not UTC, a call with an `Instant` value throws a `LogicError`.
+The message tells you to set `time_zone = "UTC"`.
+
+**Good to know:** some dates and times in a database have no `Core\Time` value. Examples are
+`0000-00-00` in MySQL and `24:00:00` in PostgreSQL. A result with such a value throws a
+`RuntimeError`. Cast the column to text in the statement to read it.
 
 The examples read rows one at a time, read a result without a loop, and build a report from
 named values that include `Instant` values.

@@ -12,5 +12,7 @@ The `separator`, `quote` and `escape` options are the same as for `Core\Csv::par
 for a file that is not UTF-8, such as `Core\Charset::Windows1252`. A byte order mark at the start
 sets the charset for you.
 
-**Good to know:** `Core\Csv::rows` does not open or close a file. Close it yourself when the loop is
-done.
+**Good to know:** `Core\Csv::rows` does not close the file. Close it yourself when the loop is done.
+The loop uses one more of the files that one request may have open. At the limit, the call throws an
+`IOError`. A source of your own must not call `advance()` on the result it feeds. That throws a
+`LogicError`.

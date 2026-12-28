@@ -1610,7 +1610,11 @@ const COLUMN_DOC: MethodDoc = MethodDoc {
     ret: "The cells in row order. A row without the column is skipped. A row without the \
           `indexBy` cell goes under the next free integer key. When two rows have the same \
           `indexBy` value, the last one is kept.",
-    errors: &[],
+    errors: &[ErrorDoc {
+        error: "LogicError",
+        desc: "A row has no `indexBy` cell, and the largest integer key is already used. Then \
+               there is no next free integer key.",
+    }],
 };
 
 /// `Core\Arr::sort`'s reference card — `rule:core-api/reference-card`.

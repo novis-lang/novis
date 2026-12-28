@@ -24,4 +24,9 @@ When your program runs as a web server, one request can have at most 4,096 files
 pipes open. The limit is lower where the operating system allows only a small number of open files.
 If the request is at the limit, `open` throws an `IOError`.
 
+The `timeout` of the block limits how long one operation waits for the server, including the sign-in.
+The default is 30 seconds. `[file_transfer.<name>.pool] max` limits the open connections for each CPU
+core, and its default is 4. When all of them are busy, `open` waits as long as `acquire` in the same
+table allows, which is 5 seconds by default. Then it throws an `IOError`.
+
 **Good to know:** the connection closes when the request or the script ends.

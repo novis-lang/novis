@@ -29,8 +29,8 @@ The document has one entry in `paths` for each route. Each entry has these parts
   is `App.Orders.show`.
 - `parameters` lists the parameters in the path and the query. A `uint` is an `integer` with a
   `minimum` of `0`.
-- `responses` has the `200` response. Its schema is the return type when that is a simple type, such
-  as `string` or `int`.
+- `responses` has the `200` response. Its schema describes the return type, such as `string` or
+  `int`. For a class, the schema lists its properties. A `void` method has no schema.
 - `summary` is the first sentence of the `///` comment above the method.
 
 Some parameter types have their own schema:

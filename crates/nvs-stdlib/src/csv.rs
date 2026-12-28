@@ -531,7 +531,13 @@ const ROWS_DOC: MethodDoc = MethodDoc {
         },
         ErrorDoc {
             error: "IOError",
-            desc: "The operating system could not read the file during the loop.",
+            desc: "The operating system could not read the file during the loop. It is also thrown \
+                   by the call when the request already has too many files, connections and pipes \
+                   open.",
+        },
+        ErrorDoc {
+            error: "LogicError",
+            desc: "The source calls `advance()` on the result that it feeds.",
         },
         ErrorDoc {
             error: "ParseError",

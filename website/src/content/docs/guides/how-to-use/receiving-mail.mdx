@@ -169,6 +169,10 @@ A `Core\Imap\Folder` changes messages on the server:
   message, such as `\Seen` or `\Flagged`.
 - `delete($uid)` deletes this one message. Other messages stay.
 
+`delete` and `move` need an IMAP extension on the server, which most mail servers have. `delete`
+needs `UIDPLUS`. `move` needs `MOVE` or `UIDPLUS`. Without it, the method throws an `IOError` and
+changes nothing.
+
 `flag` does not accept `\Deleted`. Call `delete` to delete a message. This program sorts the new
 messages of a folder by their kind:
 

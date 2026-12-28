@@ -4,6 +4,9 @@ Writes a value into a cache store under a key.
 the write does not change what is stored. If the key already has a value, the new value replaces it.
 The old value then uses no space in the store.
 
+Some values cannot be stored: a function, a `secret` and a `Core\Task\Channel`. An array that contains
+one of them cannot be stored either.
+
 You can give the value a lifetime with the `ttl` option, for example `{ ttl: 10m }`. After that time
 the key returns `null` again. Without a lifetime the value stays until the store needs the room or
 your program removes it.
