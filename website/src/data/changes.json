@@ -3,6 +3,20 @@
     {
       "kind": "fixed",
       "features": [
+        "Core\\Str::format"
+      ],
+      "text": "A precision above 65,535, such as `%.70000f`, now writes that many digits. Before, it ended the request with a `FATAL`."
+    },
+    {
+      "kind": "fixed",
+      "features": [
+        "lang:types/parameters"
+      ],
+      "text": "A function with many thousands of parameters now compiles faster. Before, the time grew with the square of the number of parameters."
+    },
+    {
+      "kind": "fixed",
+      "features": [
         "lang:types/values-written-in-the-code"
       ],
       "text": "The label of a heredoc now ends the text only at the start of a line, after optional spaces. Before, a label directly after a variable in the middle of a line also ended the text."

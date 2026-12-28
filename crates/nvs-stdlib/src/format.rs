@@ -858,12 +858,20 @@ fn floating(argument: &Value, conversion: char) -> Result<f64, Fault> {
     }
 }
 
+/// The digits after the point that Rust's formatter writes here. An `f64` has
+/// at most 1,074 of them, so every later digit is a zero. The formatter panics
+/// for a precision past `u16::MAX`.
+const FRACTION_DIGITS: usize = 1_100;
+
 /// `%f`: fixed point, with `precision` digits after the point.
 fn fixed(value: f64, precision: usize) -> String {
-    match value.is_finite() {
-        true => format!("{value:.precision$}"),
-        false => nonfinite(value),
+    if !value.is_finite() {
+        return nonfinite(value);
     }
+    let written = precision.min(FRACTION_DIGITS);
+    let mut out = format!("{value:.written$}");
+    out.extend(std::iter::repeat_n('0', precision - written));
+    out
 }
 
 /// `%e`: one digit, a point, `precision` digits, then `e` and a signed
@@ -873,14 +881,19 @@ fn scientific(value: f64, precision: usize) -> String {
     if !value.is_finite() {
         return nonfinite(value);
     }
-    let rendered = format!("{value:.precision$e}");
+    let written = precision.min(FRACTION_DIGITS);
+    let rendered = format!("{value:.written$e}");
+    let (mantissa, exponent) = rendered.split_once('e').unwrap_or((&rendered, "0"));
     // Rust writes the exponent without a `+`; everything else already agrees.
-    match rendered.split_once('e') {
-        Some((mantissa, exponent)) if !exponent.starts_with('-') => {
-            format!("{mantissa}e+{exponent}")
-        }
-        _ => rendered,
-    }
+    let sign = if exponent.starts_with('-') { "" } else { "+" };
+    let zeros = precision - written;
+    let mut out = String::with_capacity(rendered.len() + zeros + 1);
+    out.push_str(mantissa);
+    out.extend(std::iter::repeat_n('0', zeros));
+    out.push('e');
+    out.push_str(sign);
+    out.push_str(exponent);
+    out
 }
 
 /// `%g`: `precision` *significant* digits, rendered as `%f` or `%e` by C's own
@@ -893,7 +906,8 @@ fn shortest(value: f64, precision: usize) -> String {
     if !value.is_finite() {
         return nonfinite(value);
     }
-    let significant = precision.max(1);
+    // The zeros past these digits are removed below.
+    let significant = precision.clamp(1, FRACTION_DIGITS);
     // The decimal exponent *after* rounding to `significant` digits, read back
     // off the scientific form so that 999999.5 at six digits reports 6.
     let scientific = format!("{value:.*e}", significant - 1);
@@ -1124,6 +1138,33 @@ mod tests {
         );
         same("%08.3f|", vec![Value::float(-1.23456)], "-001.235|");
         same("%.2s|%5.2s|", vec![s("abcdef"), s("abcdef")], "ab|   ab|");
+    }
+
+    /// Rust's formatter panics for a precision past 65,535, and the digits past
+    /// the last one an `f64` has are zeros.
+    // covers: Core\Str::format
+    #[test]
+    fn a_precision_past_the_formatters_own_limit_writes_zeros() {
+        let zeros = "0".repeat(69_999);
+        same("%.70000f", vec![Value::float(1.5)], &format!("1.5{zeros}"));
+        same(
+            "%.70000e",
+            vec![Value::float(1.5)],
+            &format!("1.5{zeros}e+0"),
+        );
+        same(
+            "%.70000e",
+            vec![Value::float(0.5)],
+            &format!("5.0{zeros}e-1"),
+        );
+        same("%.70000g", vec![Value::float(1.5)], "1.5");
+        let least = f64::from_bits(1);
+        let exact = format!("{least:.1074}");
+        same(
+            "%.1200f",
+            vec![Value::float(least)],
+            &format!("{exact}{}", "0".repeat(126)),
+        );
     }
 
     /// `%1$s` names an argument rather than consuming the next one, so it can

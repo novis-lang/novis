@@ -203,7 +203,8 @@ impl Renderer {
                 };
 
                 self.write_gutter_prefix(width, out)?;
-                write!(out, "{:start$}", "", start = start_col)?;
+                // Not a format width, which panics past column 65,535.
+                out.write_all(" ".repeat(start_col).as_bytes())?;
                 self.paint(style, &mark.repeat(len), out)?;
 
                 if multiline {
@@ -512,6 +513,17 @@ mod tests {
         let out = render_to_string(&d, &map);
         let caret_line = out.lines().nth(4).unwrap();
         assert_eq!(caret_line, "  |     ^^^", "tab expanded to 4 columns");
+    }
+
+    #[test]
+    fn a_span_past_column_65535_is_underlined() {
+        let mut map = SourceMap::new();
+        let before = " ".repeat(70_000);
+        let f = map.add("t.nvs", format!("{before}bad\n"));
+        let d = Diagnostic::error(code::E_EVAL_UNSUPPORTED, "nope")
+            .with_primary(Span::new(f, 70_000, 70_003), "");
+        let out = render_to_string(&d, &map);
+        assert_eq!(out.lines().nth(4), Some(&*format!("  | {before}^^^")));
     }
 
     #[test]
