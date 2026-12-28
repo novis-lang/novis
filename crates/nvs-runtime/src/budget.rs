@@ -2419,15 +2419,20 @@ impl ChunkWriter {
                 self.open.reserve_exact(grown - self.open.len());
                 continue;
             }
-            let list = if self.full.len() == self.full.capacity() {
-                self.full.capacity().max(4) * size_of::<Vec<u8>>()
+            // The list has room for this chunk and for the one being opened, so
+            // [`Self::finish`] moves no list. The old list is there beside the
+            // new one, so the ask is for the whole new list.
+            let list = if self.full.len() + 2 > self.full.capacity() {
+                (self.full.capacity() * 2).max(4)
             } else {
                 0
             };
-            if !affords(CHUNK + list) {
+            if !affords(CHUNK + list * size_of::<Vec<u8>>()) {
                 self.stopped = Some(Stopped::Refused);
                 return;
             }
+            self.full
+                .reserve_exact(list.saturating_sub(self.full.len()));
             let next = Vec::with_capacity(CHUNK);
             self.full.push(std::mem::replace(&mut self.open, next));
         }
@@ -3239,6 +3244,31 @@ mod tests {
                 "the refused growth recorded no breach"
             );
             drop(out);
+        }
+
+        /// The list of chunks doubles while the old list is still there, so the
+        /// ask is for the whole new list. The limits are 1 KiB apart, so one of
+        /// them ends between the old size of the list and the new one.
+        #[test]
+        fn a_chunk_writer_and_its_list_stay_under_the_ceiling() {
+            use crate::budget::{CHUNK, ChunkWriter};
+
+            let chunk = vec![7_u8; CHUNK];
+            let past: Vec<(usize, usize)> = (0..192)
+                .map(|step| 64 * CHUNK + step * 1024)
+                .filter_map(|ceiling| {
+                    let mut ctx = crate::Ctx::buffered();
+                    ctx.set_memory_limit(ceiling);
+                    let mut out = ChunkWriter::new();
+                    for _ in 0..70 {
+                        out.put(&chunk);
+                    }
+                    assert_eq!(out.stopped(), Some(Stopped::Refused));
+                    let peak = ctx.memory_peak();
+                    (peak > ceiling).then(|| (ceiling, peak - ceiling))
+                })
+                .collect();
+            assert!(past.is_empty(), "limits and the bytes past them: {past:?}");
         }
 
         #[test]
