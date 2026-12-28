@@ -2377,7 +2377,9 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **One hole is found and not fixed: the reply of an FTP server.** It is the first item of `### Next`, and its row in the register is `unexamined`. The last session changed no code and ran no test.
+- **The reply of an FTP server has a bound on its lines now**, 4,096 (9a2a3f7b79). It was a hole: empty lines counted as nothing. The entry has a vector, 8.2, and the row is `guarded`.
+  - The two new tests, `a_reply_line_past_its_bound_is_an_error`, `a_long_reply_is_cut_in_a_message` and `every_saved_fuzz_input_passes_its_targets_check` ran by name and are green. The first new test was red before the check. Clippy is green. Not run: the other tests of `file_transfer`. The fake server's `greeting` is its whole greeting now, with the `220`.
+  - The search for the cause is done, by one `Explore` and by text. It named two more sites, and neither is a hole. `recorded_headers` (`crates/nvs-server/src/spooled.rs:265`) has at most one entry per header line of a response, and `crates/nvs-cli/src/cache.rs:1184` lists the operator's own cache folder. It looked 25 lines past a loop's head in `nvs-stdlib`, `nvs-server`, `nvs-db` and `nvs-ssh`, and 8 lines in the other crates.
 - **The one-shot Markdown and HTML members showed no work in the square of the input.** 478 runs on the release binary of December 27, 131,072 characters each: about 100 Markdown shapes through `toHtml` and `Live`, and about 95 HTML shapes through `Core\Html::parse`, `sanitize` and `Core\Markdown::fromHtml`.
   - Each run of 100 ms or more was measured at a quarter of the size too, and the time grew 3 to 6 times. The slowest took 784 ms, 131,072 `>` in `toHtml`. Six ran side by side, so the times are rough.
   - `<b a=1><p><b a=2><p>` and so on ended `parse` and `fromHtml` with the memory `FATAL`.
@@ -2389,15 +2391,14 @@ Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No deci
   - The search for the cause is done. By a text search, each pool gets its key from `Ticket`, which has the number. `Core\Imap` has no pool, and `queue/bell.rs` has no connection.
 - **The column names of a database result, and the SQL text that SQLite runs, ask for their memory now** (5bf7b8a4c8). It is no security fix. What ran and what did not is in § *The record for the full gate*.
 
-The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print.
-The fixes of the sessions before are there too.
+The numbers, what ran and what did not are at the end of § *The record for the full gate*, which the pack does not print. The fixes of the sessions before are there too.
 
 A build of all test binaries ended twice with "memory allocation failed" in `rustc`, because other programs had most of the memory. `-j 5` was enough each time. With about 7 GB free, `-j 8` and `-j 12` ended well and were faster, so look at the free memory first.
 
 `bun nv site --check changes` is red with about 190 lines of output. No line names the entry of the last session. `Core\Imap\Folder::delete` has a stale hash in `unseen`. Two of the ones before say that `Core\Session::setLongLived` and `setShortLived` have not moved, for the entry of the failed sweep. An older entry has the same two lines. The rest are of older entries, such as three for `body`, `method` and `url` of `Core\Test\SentRequest`.
 It was red with 180 problems before an earlier session named `Live::push` and `Live::finish` in its entry. They are of older entries: long texts, stale hashes, and features whose tests moved with no entry. It had 181 then, and none names the entry of the unknown member name. The new one was not looked for. The entry of `PropertyGuard` (090c11d61b) is named by no line either. It is still red after the SFTP entry, and no line names `Core\FileTransfer`. The goal's end settles them. One of them says that the behaviour of `Core\Session::setLongLived` and `setShortLived` has not moved, for an older entry. The entry of 439c9056af names the same two, so the goal's end settles both. What older changes may turn red is in § *The record for the full gate*.
 
-The register has 116 `unexamined` rows, and four of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
+The register has 115 `unexamined` rows, and three of them are of stage 7. Stages 1 to 6 are done, and stage 7 is open.
 
 The nightly run 51927159047 is on `7d05d59a4c`, and its one red job is `test / linux-x86_64 (tests)`. 8f5b2cbd63 is recorded to fix its test, `every_malformed_wire_request_kind_grows_nothing`. An earlier session looked, and that commit was not on `origin/main`. So the sweep names the run until a push.
 
@@ -2407,14 +2408,9 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 Stage 7, the limits. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the reply of an FTP server, from `crates/nvs-stdlib/src/file_transfer/ftp.rs:260` on.
+**Take first:** `crates/nvs-render`, which no session read for work that grows faster than its input. Start at `render_nodes_within` of its `plain` and `html` modules, which `crates/nvs-stdlib/src/debug.rs:868` calls. Then the rows of `nvs-server` and `nvs-syntax`, whose items are further down.
 
-- [ ] **The lines of one FTP reply have no bound.** Start at `crates/nvs-stdlib/src/file_transfer/ftp.rs:260`. `read_reply` adds `line.len()` to `total` and compares it with `REPLY_MAX`. An empty line adds 0, and its `String` still takes 24 bytes in the list. Nothing asks the memory limit.
-  - So a server that sends `220-a` and then empty lines fills the process until the block's `timeout`. Read in the code, not run.
-  - The test: `Fake { greeting, .. }` in `file_transfer/ftp/tests.rs`, as `a_reply_line_past_its_bound_is_an_error` does. `super::read_reply(&mut Lines::default(), &mut bytes)` is shorter still. See it red first.
-  - The fix that the session chose: a bound on the number of lines, as `REPLY_LINES` of `mail/smtp.rs:518` is, with an error of its own in `ReplyError` and in `Session::reply`. 4,096 lines leave room for each `FEAT` and `HELP`. The *Bounds* of the module doc names it then. `crates/nvs-fuzz-checks/src/ftp_reply.rs` checks `FTP_REPLY_MAX` and can check the lines too.
-  - The entry names `Core\FileTransfer::open`. A proposal for its vector: `CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N`, because the memory of the whole process may run out.
-  - The cause is a bound that counts the text and not the entries. A text search for `+= x.len()` in ten crates and `vendor/mail-parser` named about 15 sites, seen as one line each. None was opened except this one. By their names, look at `crates/nvs-db/src/mysql.rs:3132` and `crates/nvs-stdlib/src/mail/receive/uuencode.rs:82`. `Lines` of the listings asks after each line (`listing_fits`).
+- [x] **The lines of one FTP reply have no bound.** Fixed, as `### State` says.
 
 - [x] **A queue worker's database connection stays open after its CA is no longer trusted.** Fixed, as § *The record for the full gate* says. By an earlier
   report, the exporters and the debug forwarder keep no TLS connection, and the fleet lease uses the Redis connection that is fixed.
@@ -2761,7 +2757,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
   - Two readers searched `queue.rs`, `cache*`, `db/`, `ldap/`, `net.rs`, `file_transfer/`, `topic.rs`, `session.rs`, `time.rs`, `cldr.rs`, `io.rs`, `cli.rs`, `process.rs`, `reflect.rs`, `markdown.rs`, `markdown/`, `log.rs`, `validate.rs` and `router.rs`, by text and then in parts. They read no file whole, and nobody doubted them.
     - They named no work without a bound, except the FTP reply above, and `Core\Time\Date::range`, which is settled below.
     - Settled by reading: a download over SFTP sends its 63 later reads again after each short reply, so an endless row of replies with 0 bytes lasts until the `timeout`. `Wire::wait` asks the memory limit before each read of the socket.
-    - Not opened by them: `crate::debug::node` for the fields of `Core\Log::write`, `uri::build`, `match_request` of `routes.rs`, `path/pattern.rs`, `nvs-render`, `nvs_db::rewrite`, the merge of ranged attributes in `nvs-ldap` and the `feed` of `nvs-ssh`.
+    - Read by the last session, and nobody doubted it. No hole was found: `uri::build` (it polls, and asks before each pair), `match_request` and `methods_for` of `routes.rs` (the table's rows bound them), `simulate` and `run` of `path/pattern.rs` (each step is metered), `rewrite` and `skip_dollar` of `crates/nvs-db/src/sql.rs` (one pass), the merge in `crates/nvs-ldap/src/ranged.rs` (a table by name, and an ask per block), and the `feed` of `transport.rs` and `sftp.rs` in `nvs-ssh`.
+    - `crate::debug::node` only calls `nvs_runtime::record::node`, which an earlier session read. Not read: `nvs-render`.
   - `pulldown-cmark` and `html5ever` were run and not read, as `### State` says. Not looked at: `test.rs`.
 - [ ] **The row of `crates/nvs-syntax/src` (`crates/nvs-syntax/src/parser/mod.rs:258`), the compiler's work and depth.** Each is a bug and no hole, as `### State` says.
   - A long chain of classes still costs its square, and most walks call themselves once per ancestor (`visit`, `crates/nvs-hir/src/hierarchy.rs`).
