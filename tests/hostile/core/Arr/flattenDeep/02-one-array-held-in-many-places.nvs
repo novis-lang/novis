@@ -20,6 +20,7 @@ echo Core\Arr::count(Core\Arr::unique([$left, $right])), "\n";
 echo Core\Arr::count(Core\Arr::difference([$left], [$right])), "\n";
 
 // 3. Flatten one of them. The program stops with a fatal error.
+echo "step 3\n";
 Core\Config::set('limits.cpu_time', '200ms');
 echo Core\Arr::count(Core\Arr::flattenDeep($left)), "\n";
 echo "the walk ran to its end\n";
