@@ -325,6 +325,7 @@ fn label(member: &str) -> &'static str {
     match member {
         "push" => r"Core\Heap::push",
         "pop" => r"Core\Heap::pop",
+        "peek" => r"Core\Heap::peek",
         nvs_runtime::sequence::ITERATE => r"Core\Heap::iterate",
         _ => NAME,
     }
@@ -739,11 +740,15 @@ fn take_root(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<()
 /// this heap or clones it. Inside [`take_root`]'s edit that would leave a hole in
 /// the store, or free the array the edit has borrowed.
 ///
+/// It reads the deadline once per entry, because the entries may be many and no
+/// program code runs that would. Cost: one relaxed load per dropped entry.
+///
 /// # Errors
 ///
-/// [`take_root`]'s, unchanged.
+/// [`take_root`]'s, unchanged, and the `FATAL` of the deadline.
 fn settle(ctx: &mut Ctx, receiver: *mut ObjHeader, member: &str) -> Result<(), Fault> {
     while revoked_count(receiver) > 0 && revoked_at(receiver, member, 0) {
+        nvs_runtime::poll_deadline(ctx, label(member))?;
         #[expect(
             unsafe_code,
             reason = "`root` retained the value for this frame, which owns \
@@ -1089,6 +1094,51 @@ mod tests {
         let walked = sorted(&mut ctx, heap.obj_ptr().expect("a heap is an object"));
         release(heap);
         assert!(matches!(walked, Err(Fault::Fatal(_))), "the walk went on");
+    }
+
+    /// `pop` and `peek` remove each revoked entry at the root first. That calls
+    /// no program code, so the loop reads the deadline itself, and a stop leaves
+    /// the count of the revoked entries right.
+    // covers: Core\Heap::pop, Core\Heap::peek
+    #[test]
+    fn the_removal_of_revoked_entries_ends_at_the_deadline() {
+        let mut table = ClassTable::new();
+        let post = table.define("Blog\\Post", &["", "title"], &[]);
+        table.set_revocable(post);
+        #[expect(unsafe_code, reason = "the table outlives the object")]
+        let object = Value::object(unsafe { NvsObj::new(table.desc(post)) });
+
+        let heap = natural();
+        let receiver = heap.obj_ptr().expect("a heap is an object");
+        store::edit(receiver, ENTRIES, &CLASS, "push", |entries| {
+            for _ in 0..64 {
+                #[expect(unsafe_code, reason = "the test holds the object")]
+                let held = unsafe { OwnedValue::retained(object) };
+                entries.append(held.into_raw());
+            }
+        })
+        .expect("the heap has a store");
+        (HOOKS.link_all)(heap);
+        #[expect(unsafe_code, reason = "the test holds the object")]
+        unsafe {
+            revoke::revoke(
+                object.obj_ptr().expect("a post is an object"),
+                std::ptr::null(),
+            );
+        }
+
+        let mut ctx = Ctx::buffered();
+        ctx.expire_deadline();
+        let settled = settle(&mut ctx, receiver, "pop");
+        let left = (len(receiver, "pop"), revoked_count(receiver));
+        release(heap);
+        release(object);
+        assert!(
+            matches!(settled, Err(Fault::Fatal(_))),
+            "the removal went on"
+        );
+        assert_eq!(left.0.expect("the heap has a store"), 64);
+        assert_eq!(left.1, 64);
     }
 
     /// Pushing in the worst order still pops in ascending order — the whole

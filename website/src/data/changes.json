@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Heap::pop",
+        "Core\\Heap::peek"
+      ],
+      "text": "The `cpu_time` limit now stops `pop` and `peek` of `Core\\Heap` while they remove revoked objects. Before, a call on a heap with very many revoked objects could run for a long time after the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\ObjectSet::union",
         "Core\\ObjectSet::intersection",
         "Core\\ObjectSet::difference"

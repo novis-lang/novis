@@ -14701,6 +14701,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/heap.rs",
+      "path": "the removal of revoked entries by `pop` and `peek` reads the deadline once per entry",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/heap.rs::the_removal_of_revoked_entries_ends_at_the_deadline"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/heap.rs",
       "path": "the sort of a loop over a heap reads the deadline once per entry",
       "state": "guarded",
       "guards": [
