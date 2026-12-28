@@ -135,6 +135,8 @@ test("build.yml and image.yml check out the commit their caller names, in every 
     const wf = workflow(file);
     expect(Object.keys(wf.on.workflow_call?.inputs ?? {})).toContain("ref");
     for (const [name, job] of Object.entries(wf.jobs)) {
+      // It attests the artifacts of the other jobs, and runs no code of the repository.
+      if (file === "build.yml" && name === "attest") continue;
       const checkout = (job.steps ?? []).find((step) => step.uses?.startsWith("actions/checkout@"));
       expect(`${file} ${name}: ${checkout?.with?.ref}`).toBe(`${file} ${name}: \${{ inputs.ref }}`);
     }

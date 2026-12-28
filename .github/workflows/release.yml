@@ -282,12 +282,8 @@ jobs:
           # The one checkout that keeps the token: this job pushes.
           persist-credentials: true
 
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version-file: package.json
-      - name: Install tool dependencies
-        run: bun install --frozen-lockfile
-
+      # The archives are checked and their digests attested before any code of the checkout runs. The
+      # checkout is the newest `main`, and the approval was given for `github.sha`.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: dist-*
@@ -314,6 +310,39 @@ jobs:
             exit 1
           fi
           ls -la dist/
+
+      - name: Every archive is one that build.yml attested for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BUILT: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          for file in dist/nvs-*.tar.gz dist/nvs-*.zip dist/nvs-*.vsix; do
+            gh attestation verify "$file" --repo "$REPO" \
+              --signer-workflow "$REPO/.github/workflows/build.yml" --source-digest "$BUILT"
+          done
+
+      - name: Checksums
+        working-directory: dist
+        run: |
+          set -euo pipefail
+          rm -f ./*.sha256
+          sha256sum nvs-* > SHA256SUMS
+          cat SHA256SUMS
+
+      # `build` attests each archive, and this attests the list of their digests, so a user
+      # checks `SHA256SUMS` with the same `gh attestation verify` as an archive.
+      - name: Attest the checksums
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: dist/SHA256SUMS
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+      - name: Install tool dependencies
+        run: bun install --frozen-lockfile
 
       # The tip may have moved while the matrix built — `main` takes commits from an unattended
       # loop. Rebasing is not enough: the notes must describe what is
@@ -398,21 +427,6 @@ jobs:
           # --atomic: the commit and the tag land together or neither does. Without it a push
           # that half-succeeds leaves a tag pointing at a commit the branch does not have.
           git push --atomic origin main "refs/tags/$TAG"
-
-      - name: Checksums
-        working-directory: dist
-        run: |
-          set -euo pipefail
-          rm -f ./*.sha256
-          sha256sum nvs-* > SHA256SUMS
-          cat SHA256SUMS
-
-      # `build` attests each archive, and this attests the list of their digests, so a user
-      # checks `SHA256SUMS` with the same `gh attestation verify` as an archive.
-      - name: Attest the checksums
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: dist/SHA256SUMS
 
       - name: Draft the release
         env:

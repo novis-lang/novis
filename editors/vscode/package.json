@@ -42,6 +42,22 @@
     "onUri"
   ],
   "main": "./out/extension.js",
+  "files": [
+    "CHANGELOG.md",
+    "LICENSE",
+    "README.md",
+    "THIRD-PARTY-NOTICES.txt",
+    "language-configuration.json",
+    "data/*.json",
+    "media/*.png",
+    "media/*.svg",
+    "media/*.woff",
+    "out/extension.js",
+    "out/speedscope/**",
+    "schemas/*.json",
+    "syntaxes/*.json",
+    "themes/*.json"
+  ],
   "contributes": {
     "html": {
       "customData": [

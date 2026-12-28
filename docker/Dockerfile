@@ -1,5 +1,3 @@
-# syntax=docker/dockerfile:1.7
-#
 # The published Novis images. **Nothing is compiled here.** The binary this file copies is the
 # one `release.yml`'s build matrix produced, attested and uploaded, so the bytes in
 # `ghcr.io/novis-lang/novis:X.Y.Z` are the bytes in `nvs-X.Y.Z-linux-x86_64.tar.gz` and one
@@ -18,14 +16,9 @@
 # reach if a request ever escapes the runtime, and `debian` exists because sometimes you have to
 # get inside a container to find out what is wrong.
 
-ARG DISTROLESS_BASE=gcr.io/distroless/cc-debian13:nonroot
-ARG DEBIAN_BASE=debian:trixie-slim
-
-# Neither base is pinned by digest yet, because a digest cannot be written down honestly until
-# Dependabot is resolving it — `.github/dependabot.yml` has the `docker` ecosystem pointed here,
-# so the first PR it opens is the one that adds them. A floating `:nonroot` is the safer of the
-# two mistakes in the meantime: it takes the base's security updates, where a digest written by
-# hand and never revisited stops taking them silently.
+# Each base is pinned by digest, so an image has only bytes that a commit names. The digest stands in
+# the `FROM` line, where Dependabot reads it (`.github/dependabot.yml`), and `bun nv deps` lists one
+# that is behind its tag. Cost: a security update of a base arrives with that bump and not by itself.
 
 # ---------------------------------------------------------------------------------------------
 # Stage `nvsdata` — one empty directory, and nothing else.
@@ -62,7 +55,7 @@ WORKDIR /.nvsdata
 # anywhere in this file: `nvs_host::tls` verifies against Mozilla's set compiled into the binary
 # (`webpki-roots`), so outbound TLS works in an image with no trust store at all. That is also
 # why the `debian` stage below runs no `apt-get` — there is nothing it would install.
-FROM ${DISTROLESS_BASE} AS distroless
+FROM gcr.io/distroless/cc-debian13:nonroot@sha256:147226966a55b5d45e282d5c504872f2b0abcc2ef2a3a7eba44f8e175f872bdd AS distroless
 
 # BuildKit fills this per platform, which is the whole reason one `docker buildx build` can emit
 # a manifest list for two architectures without QEMU running a single foreign instruction: no
@@ -113,7 +106,7 @@ CMD ["--help"]
 # Identical in every respect except the base, on purpose: a debugging image that differs from
 # the one in production in some second way is evidence about the wrong container. The whole
 # difference is that this one has a shell, `apt`, and the ~90 packages that come with them.
-FROM ${DEBIAN_BASE} AS debian
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS debian
 
 ARG TARGETARCH
 

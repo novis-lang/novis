@@ -18025,13 +18025,19 @@
       "claim": "Supply chain",
       "at": "Cargo.lock",
       "path": "each crate a build reads is the pinned one",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "at": "bun.lock",
       "path": "each package a tool reads is the pinned one",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
@@ -18068,13 +18074,19 @@
       "claim": "Supply chain",
       "at": "docker/Dockerfile",
       "path": "the container image has only the released binary and pinned parts",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "at": "editors/vscode",
       "path": "the editor extension has only its sources and pinned parts",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
@@ -18198,37 +18210,55 @@
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/build.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/ci.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/image.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/pages.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/release-promote.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     },
     {
       "claim": "Supply chain",
       "table": "workflows",
       "path": ".github/workflows/release.yml",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "check:pinned --check"
+      ]
     }
   ]
 }

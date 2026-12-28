@@ -16,7 +16,8 @@
 // - `image`      `FROM`, `ARG *_BASE=` and compose `image:` lines. The registry's tag list: the newest
 //                tag of the same shape (`8.5.11-fpm` is compared with `8.5.12-fpm`, never `8.5.12-cli`).
 //                A tag with no number in it, such as `trixie-slim`, is `floating` and not compared. A
-//                digest pin is compared with the digest the registry gives for `latest`.
+//                digest pin is compared with the digest the registry gives for its newest tag, or for `latest`
+//                where it names no tag. An image with a digest in a workflow's step is a pin too.
 // - `toolchain`  `rust-toolchain.toml`'s channel. rust-lang/rust's latest release.
 // - `wasi-sdk`   CI's `WASI_SDK_VERSION` and the libwebp build's `SOURCE.json`. WebAssembly/wasi-sdk's
 //                latest release.
@@ -461,10 +462,12 @@ function imageTags(host: string, repo: string): Promise<string[]> {
 async function latestImage(pin: Pin): Promise<{ latest: string; status?: "floating" }> {
   const ref = parseImage(pin.pinned);
   if (ref.digest) {
-    const r = await registry(ref.registry, ref.repo, `/v2/${ref.repo}/manifests/latest`, MANIFESTS, "HEAD");
+    const tag = ref.tag === undefined ? "latest" : (newestTag(ref.tag, await imageTags(ref.registry, ref.repo)) ?? ref.tag);
+    const r = await registry(ref.registry, ref.repo, `/v2/${ref.repo}/manifests/${tag}`, MANIFESTS, "HEAD");
     const digest = r.headers.get("docker-content-digest");
-    if (!r.ok || !digest) throw new Error(`${ref.registry} has no digest for ${ref.repo}:latest (${r.status})`);
-    return { latest: `${pin.pinned.split("@")[0]}@${digest}` };
+    if (!r.ok || !digest) throw new Error(`${ref.registry} has no digest for ${ref.repo}:${tag} (${r.status})`);
+    const name = pin.pinned.split("@")[0]!;
+    return { latest: `${ref.tag === undefined ? name : name.slice(0, name.length - ref.tag.length) + tag}@${digest}` };
   }
   const tag = ref.tag ?? "latest";
   const newest = newestTag(tag, await imageTags(ref.registry, ref.repo));
@@ -550,6 +553,8 @@ export function filePins(f: string, read: (f: string) => string): Pin[] {
     out.push(...actionPins(text, f), ...cargoInstallPins(text, f));
     const lines = text.split(/\r?\n/);
     lines.forEach((l, i) => {
+      const image = /^\s*(?:image:\s*|driver-opts:\s*image=|sbom:\s*generator=)(\S+@sha256:\S+)/.exec(l)?.[1];
+      if (image) out.push({ kind: "image", name: image, pinned: image, file: f, line: i + 1, hold: holdAbove(lines, i) });
       const m = /^\s*WASI_SDK_VERSION:\s*['"]?(\d+)/.exec(l);
       if (m) out.push({ kind: "wasi-sdk", name: "WebAssembly/wasi-sdk", pinned: m[1]!, file: f, line: i + 1, hold: holdAbove(lines, i) });
     });

@@ -15,8 +15,10 @@
 #   * The artifacts stay 30 days rather than 7, so the last push's binaries are still there when
 #     the next push is a week or more away. Each run's are a few hundred MB, deleted on expiry.
 #
-# No job here declares `permissions:`, so each takes what its caller's job grants. `release.yml`
-# grants the attestation's two; `ci.yml` grants nothing beyond reading the repository.
+# `build` and `vsix` may only read the repository, because they run code of every dependency. `attest`
+# runs none, and it alone takes what the caller's job grants: `release.yml` grants the attestation's
+# two writes, and `ci.yml` grants nothing beyond reading. It declares no `permissions:`, because GitHub
+# refuses a called job that asks for more than its caller has, also where its `if` skips it.
 #
 # `release.yml`'s header owns the release side: why the version bump happens here and again in
 # `publish`, and why no `${{ }}` appears inside a `run:` block.
@@ -64,6 +66,8 @@ jobs:
     name: build ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     continue-on-error: ${{ matrix.optional == true }}
+    permissions:
+      contents: read
     # A bound on a cold `lto` build with one codegen unit, which a push always is. No run has
     # measured one yet; tighten this to twice the slowest leg once one has.
     timeout-minutes: 120
@@ -125,8 +129,10 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends musl-tools
 
-      # A dev build saves the entry, and the next dev build and a release read it.
+      # A dev build alone. Any job on `main` may write the cache, and it has compiled code in it, so a
+      # release builds everything from the sources. That costs a release a cold build of each leg.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        if: inputs.version == ''
         with:
           key: release-${{ matrix.name }}
 
@@ -238,14 +244,6 @@ jobs:
             --version "$LABEL" --target "$TARGET" --name "$NAME" \
             --archive "$ARCHIVE" --out dist
 
-      # Signs a statement that *this* runner, from *this* commit, produced these bytes. Keyless:
-      # the signing identity is the run's OIDC token, so there is no key to store or leak, and
-      # `gh attestation verify` checks it against Sigstore's public log.
-      - if: inputs.version != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: dist/nvs-*.${{ matrix.archive }}
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-${{ matrix.name }}
@@ -265,6 +263,8 @@ jobs:
     name: build the VS Code extension
     if: ${{ !inputs.musl-only }}
     runs-on: ubuntu-26.04
+    permissions:
+      contents: read
     timeout-minutes: 20
     env:
       LABEL: ${{ inputs.version || 'dev' }}
@@ -318,14 +318,38 @@ jobs:
           mkdir -p ../../dist
           mv nvs.vsix "../../dist/nvs-$LABEL.vsix"
 
-      - if: inputs.version != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
-        with:
-          subject-path: dist/nvs-*.vsix
-
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: dist-vsix
           path: dist/
           if-no-files-found: error
           retention-days: ${{ inputs.version && 7 || 30 }}
+
+  # ---------------------------------------------------------------------------
+  # The provenance of a release's archives and extension.
+  #
+  # Signs a statement that this run, from this commit, produced these bytes. Keyless: the signing
+  # identity is the run's OIDC token, so there is no key to store or leak, and
+  # `gh attestation verify` checks it against Sigstore's public log. It is a job of its own, so no
+  # build script of a dependency runs where that token can be had. It checks out nothing and runs no
+  # code of the repository.
+  # ---------------------------------------------------------------------------
+  attest:
+    name: attest the binaries and the extension
+    if: inputs.version != ''
+    needs: [build, vsix]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: dist-*
+          merge-multiple: true
+          path: dist
+
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4
+        with:
+          subject-path: |
+            dist/nvs-*.tar.gz
+            dist/nvs-*.zip
+            dist/nvs-*.vsix

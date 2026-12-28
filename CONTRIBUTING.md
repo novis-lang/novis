@@ -167,7 +167,7 @@ crates/             the Cargo workspace
   nvs-runtime       values, arrays, strings, refcounting  [audited unsafe]
   nvs-host          thread-per-core scheduler, reactor, coroutines, the Isolate boundary  [audited unsafe]
   nvs-stdlib        every `Core` member, and the registry a call resolves against  [audited unsafe]
-  nvs-db            the five SQL drivers: sans-IO codecs over nvs-host's streams
+  nvs-db            the five SQL drivers: sans-IO codecs over nvs-host's streams  [audited unsafe]
   nvs-ldap          the LDAP wire: a BER codec and a connection over nvs-host's streams
   nvs-ssh           the SSH client and SFTP codec `Core\FileTransfer` drives, sans-IO over nvs-host's streams
   nvs-zip-frame     how a zip is framed as a stream, for `Core\Zip\Writer` and the spreadsheet component

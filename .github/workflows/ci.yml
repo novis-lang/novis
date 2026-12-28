@@ -1271,6 +1271,10 @@ jobs:
       # (`rule:packaging/a-dependency-move-proves-two-things`).
       - name: Each vendored crate is its release and the recorded patch
         run: bun nv vendored --check
+      # Each action, image and locked package names one content, each write permission is on the
+      # list in `tools/nv/cmd/pinned.ts`, and a release restores no compiled cache.
+      - name: The workflows, the lockfiles and the container file are pinned
+        run: bun nv pinned --check
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       # Every `[`Foo::bar`]` in a doc comment resolves. This crate set states its

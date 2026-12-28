@@ -127,11 +127,17 @@ it is reachable, report it privately as above; if it isn't reachable, an issue i
 
 ## How the claims are checked
 
+[`data/security-claims.json`](data/security-claims.json) is a register of the claims above. It has one
+row for each path that could break a claim, such as a sink, a permission, a file with `unsafe` code or a
+workflow. Each row names the test or the check that fails when the claim breaks there. CI runs
+`bun nv security-claims --check`, which fails when a path has no row or when a named guard does not exist.
+Each confirmed finding was also searched for in the rest of the code, by its cause, before it was fixed.
+
 CI runs on four platforms: Linux on x86_64 and aarch64, Windows on x86_64 and macOS on aarch64. On
 top of the tests it runs Miri over the front end and the runtime and standard library's unit tests,
 ASAN over the JIT-bearing crates, libFuzzer targets, `cargo deny`, and an audit that keeps `unsafe`
-out of every crate but the eight that are allowed it: `nvs-runtime`, `nvs-stdlib`, `nvs-codegen`,
-`nvs-host`, `nvs-config`, `nvs-cli`, `nvs-ext` and the `abi-probe` bench, which no shipped crate
+out of every crate but the nine that are allowed it: `nvs-runtime`, `nvs-stdlib`, `nvs-codegen`,
+`nvs-host`, `nvs-config`, `nvs-cli`, `nvs-db`, `nvs-ext` and the `abi-probe` bench, which no shipped crate
 depends on. The roster and each crate's reason are `UNSAFE_CRATES` in
 [`tools/nv/cmd/lints.ts`](tools/nv/cmd/lints.ts). The conformance suite also runs many
 cases on one shared worker and compares each with its fresh run, and a nightly soak fails when the

@@ -82,6 +82,7 @@ const COMMANDS: Record<string, () => Promise<Command>> = {
   selftest: () => import("./cmd/selftest.ts"),
   "security-claims": () => import("./cmd/security-claims.ts"),
   vendored: () => import("./cmd/vendored.ts"),
+  pinned: () => import("./cmd/pinned.ts"),
   "shared-state": () => import("./cmd/shared-state.ts"),
   side: () => import("./cmd/side.ts"),
   site: () => import("./cmd/site.ts"),

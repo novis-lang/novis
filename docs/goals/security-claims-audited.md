@@ -272,6 +272,11 @@ network is private. `tls = "none"` says that the operator chose it, so it ends t
 the runtime hides such a name there. A tree with `secure = false` or another `path` keeps `nvsid`, and a written name is used as it is. It costs
 each HTTPS visitor one new session at the update. `rule:security/a-session-id-the-store-did-not-issue-is-rejected` has the declined ways.
 
+**A release restores no compiled cache, and it takes each image by its digest.** Any job on `main` may write the cache, and a floating tag takes whatever is pushed there.
+It costs a cold build of each leg, and a security update of a base image needs a commit. `rule:packaging/a-dependency-move-proves-two-things` has the declined way.
+
+**The editor extension packs a written list.** `files` of its manifest replaced `.vscodeignore`, because a list of what is left out ships each new file. It costs one line for a new kind of file.
+
 ## Stages
 
 ### 1. a register has each claim's paths, and a check reads it
@@ -421,13 +426,13 @@ each HTTPS visitor one new session at the update. `rule:security/a-session-id-th
 
 ### 9. a build, a release and a package contain only their sources
 
-- [ ] `.github/workflows/release.yml:1`, `build.yml`, `image.yml` and `release-promote.yml`: permissions, pinned
+- [x] `.github/workflows/release.yml:1`, `build.yml`, `image.yml` and `release-promote.yml`: permissions, pinned
   actions, secrets a pull request can read, and caches a pull request can write.
 - [x] The registry client: signatures, the log's proofs, an older index, and a name that looks like another one.
-- [ ] `nvs` updates, install scripts, the container image and the editor extension.
+- [x] `nvs` updates, install scripts, the container image and the editor extension.
 - [ ] `vendor/:1`: each patched crate differs from its release by the named patch only.
-- [ ] `bun nv security-claims --check --complete` is green.
-- [ ] `SECURITY.md:128`, § *How the claims are checked*, names the register and the searches.
+- [x] `bun nv security-claims --check --complete` is green.
+- [x] `SECURITY.md:128`, § *How the claims are checked*, names the register and the searches.
 - [ ] Each fix that changes a feature has its `website/src/data/changes.json` entry, with `security: true` and its
   vector where it is a security fix.
 
@@ -2584,20 +2589,20 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 8 are done, and stage 9 has started. No decision is open. The register has 10 `unexamined` rows, all of stage 9.
+Stages 1 to 8 are done. In stage 9, the patches of `vendor/` are left to read. No decision is open. The register has no `unexamined` row, and `bun nv security-claims --check --complete` is green.
 No new test is expected to be red.
 
-- **Done:** the mail warning `W1042` and the card of `followRedirects`, which close stage 8. `bun nv vendored --check` compares each crate under `vendor/` with its release, and it guards the 12
-  rows of `vendor`. A stray file there made it red, and it is green again. Its 6 tests are green.
-- **Not done for `vendor/`:** nobody read whether each hunk of a patch fits its stated reason. The check proves only that the tree is the release and the recorded files, and `--write` recorded the files
+- **Done, the workflows, the lockfiles, the container file and the editor extension.** `bun nv pinned --check` guards their 10 rows, in CI's `lint` job and in `bun nv ci --check`. Its tests are green,
+  and so are those of `ci-push-builds`, `supply-chain`, `deps`, `release`, `ci` and `attribution-vscode`, the extension's `test:headless` and the type check of the tools.
+  - **The changed workflows have run nowhere.** They are only read and parsed. A dry run of the release proves the new job `attest` of `build.yml`, the pinned images of `image.yml` and a build with no cache.
+    A dry run skips `publish`, so its new step with `gh attestation verify` first runs in a real release. It runs before anything is written.
+  - Fixed: a release restored a cache that any job on `main` may write, the jobs that run build scripts could sign, and `publish` checked no attestation. Five images had no digest, and so had the
+    `syntax` line of the container file. No CVSS vector: each needs somebody who may push to `main` or to the image's registry, and none was shown to be used.
+  - The extension's package had `out/scripts/customData.js` of a test build. The new list leaves it out, and the other 36 files are the same.
+  - Left so: `publish` runs the tools of the newest `main` after the approval. Whoever may push there may already write what that job writes. The archives are checked and their digests signed before that code runs.
+  - `docker build --check` is green for `docker/Dockerfile`. No image was built.
+- **Not done for `vendor/`:** nobody read whether each hunk of a patch fits its stated reason. `bun nv vendored --check` guards its 12 rows and proves only that the tree is the release and the recorded files, and `--write` recorded the files
   as they were. A reader was started on it and stopped with no result.
-- **Done, the registry client, the update check and `install.ts` of the editor extension.** Their three rows are `guarded`. Each new test ran by name and is green, and so are clippy and the
-  extension's `test:headless`. The older guards of `tests/package_client.rs`, `tests/package_fetch.rs` and `tests/update_check.rs` did not run. The fixes below were not shown red before.
-  - Fixed: a git package with two paths that differ only in case is refused, and a root file outside the archive is not written. The device names are `is_reserved_device`'s now. No CVSS vector: the
-    digest in the lock refuses the differing archive on another platform, and on this Windows 11 a full path to `CONOUT$`, `COM1` or `nul` made an ordinary file. Older versions were not tried.
-  - Left so: with no data folder the client keeps no checkpoint and says nothing. A signed file older than seven days is refused there too, which bounds an old log.
-  - Left so: `Acme` and `Acme_` are two packages. No rule promises more than case, so the row now names what is checked. The rule of the extension's install has the reason why it checks no attestation.
-- Two readers listed the paths of the 10 rows that are left. Their findings are in `### Next`. No second reader doubted them, and nothing of them was run.
 - CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
@@ -2615,28 +2620,26 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-**Take first:** the check of the workflows, because it closes 9 of the 10 rows.
+**Take first:** the patches of `vendor/`, the last open item.
 
-- [ ] **The row `editors/vscode`.** Start at `editors/vscode/.vscodeignore:1`. It is a list of what is left out, and nothing checks the packed files. So a new file ships until somebody names it.
-  Compare the packed files with a written list, in `editors/vscode/scripts/` or in the new `bun nv` check. CI packs the extension at `.github/workflows/ci.yml:1123`.
-- [ ] **The six workflows, `Cargo.lock`, `bun.lock` and `docker/Dockerfile`.** Start at `.github/workflows/release.yml:107`. By the reader, all of this holds today and no check in CI has it. So write one `bun nv` check, run by CI's
-  `lint` job, with the shape of `tools/nv/cmd/vendored.ts`:
-  - each `uses:` is a full commit id, and there is no `pull_request_target` and no `workflow_run`
-  - no `github.event`, `inputs` or ref name stands inside a `run:` text
-  - each workflow has top-level `permissions`, and each write permission is on a written list
-  - `cargo fetch`, `cargo install`, `bun install` and `npm` read the lockfile
-  - Suspects to judge or fix:
-    - `extensions/*` get `cargo deny check advisories` alone (`ci.yml:1361`), and those crates are in every binary. So a git or foreign source passes there. `check advisories sources` closes it. Change `PRE_PUSH` in
-      `tools/nv/cmd/ci.ts`, `tools/nv/test/supply-chain.test.ts` and `docs/rules/packaging/a-dependency-move-proves-two-things.md` with it.
-    - A release build restores the cargo cache that any job on `main` may write (`build.yml:129`).
-    - Every job of `build.yml` may attest (`release.yml:253`), also while build scripts run.
-    - `publish` checks no digest or attestation of the archives it downloads (`release.yml:291`), and it runs the newest `main` after the approval (`release.yml:281`).
-    - The base images of `docker/Dockerfile:21` have no digest. The file says why.
 - [ ] **Read the patches of `vendor/`.** Start at `Cargo.toml:1500`. `bun nv vendored --diff <crate>` prints each one, about 11,000 lines in all, so give them to two `reader` subagents: does each hunk fit the reason in the
   comment of its `[patch.crates-io]` row? For `hayro-*` the reason is at `extensions/pdf/Cargo.toml:59`. Then tick the item of `vendor/`.
-- [ ] **Close stage 9.** Start at `SECURITY.md:128`. `bun nv security-claims --check --complete` is green, and § *How the claims are checked* names the register and the searches.
+- [ ] **Six statics have no row in `data/shared-state.json`.** Start at `crates/nvs-host/src/scheduler.rs:2042`. `bun nv shared-state --check` is red for `REFUSALS`, `EMPTIED`
+  (`crates/nvs-host/src/tls.rs:1664`), `STACKS`, `STACKS_MARK` and `GROWN` (`crates/nvs-runtime/src/budget/gauge.rs:198`) and `TRUST` (`crates/nvs-runtime/src/pool.rs:134`). Earlier sessions
+  added them. Read each: what it has, how long it lives and what resets it. CI's `lint` job runs this check, so it is red until then.
+- [ ] **Close stage 9.** Start at `docs/goals/security-claims-audited.md:422`. Once the patches are read, tick the items of `vendor/` and of `changes.json`, and set the stage's status to `done`.
+  So far no fix of this stage changed a feature of `nvs`, except the refusal of the git package.
 
 ### Backlog
+
+From the registry client, which stage 9 closed:
+
+- **Done, the registry client, the update check and `install.ts` of the editor extension.** Their three rows are `guarded`. Each new test ran by name and is green, and so are clippy and the
+  extension's `test:headless`. The older guards of `tests/package_client.rs`, `tests/package_fetch.rs` and `tests/update_check.rs` did not run. The fixes below were not shown red before.
+  - Fixed: a git package with two paths that differ only in case is refused, and a root file outside the archive is not written. The device names are `is_reserved_device`'s now. No CVSS vector: the
+    digest in the lock refuses the differing archive on another platform, and on this Windows 11 a full path to `CONOUT$`, `COM1` or `nul` made an ordinary file. Older versions were not tried.
+  - Left so: with no data folder the client keeps no checkpoint and says nothing. A signed file older than seven days is refused there too, which bounds an old log.
+  - Left so: `Acme` and `Acme_` are two packages. No rule promises more than case, so the row now names what is checked. The rule of the extension's install has the reason why it checks no attestation.
 
 From stage 8, by the session, not run:
 

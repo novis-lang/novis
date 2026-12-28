@@ -101,10 +101,6 @@ test("src/ imports only vscode, node: modules and the manifest's dependencies", 
 
 test("the .vsix packs the notice", () => {
   expect(existsSync(join(DIR, NOTICE_NAME))).toBe(true);
-  const patterns = readFileSync(join(DIR, ".vscodeignore"), "utf8")
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l !== "" && !l.startsWith("#") && !l.startsWith("!"));
-  expect(patterns.length).toBeGreaterThan(0);
-  expect(patterns.filter((p) => new Glob(p).match(NOTICE_NAME))).toEqual([]);
+  const { files } = JSON.parse(readFileSync(join(DIR, "package.json"), "utf8")) as { files: string[] };
+  expect(files.some((p) => new Glob(p).match(NOTICE_NAME))).toBe(true);
 });

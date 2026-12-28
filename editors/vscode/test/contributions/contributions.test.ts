@@ -249,7 +249,7 @@ describe("the extension's identity", () => {
   it("ships the Novis logo as its icon", () => {
     // The one asset in the `.vsix`, and the only place the extension is branded. It is a copy of
     // `website/media/novis-logo.png` rather than a reference to it: an extension package carries
-    // no path out of its own directory. A `.vscodeignore` entry that swept `media/` away would
+    // no path out of its own directory. A `files` list of the manifest without `media/` would
     // leave the manifest naming a file the package does not hold, which `vsce package` refuses,
     // so the existence check here is what fails first and says why.
     assert.equal(manifest.icon, "media/novis-logo.png");

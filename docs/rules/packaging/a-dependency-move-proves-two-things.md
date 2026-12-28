@@ -21,6 +21,18 @@ file with the release, in CI's `lint` job and in `bun nv ci --check`. `--diff <c
 for a reader, and `--write` records it. Cost: a new edit under `vendor/` needs one `--write`, and a
 machine without the archives downloads them once per run.
 
+**What a release downloads is named by its content.** `bun nv pinned --check` reads the workflows, every
+lockfile, `docker/Dockerfile` and the manifest of the editor extension, in CI's `lint` job and in `bun nv
+ci --check`. Each action is a full commit id, each image has a digest, and each locked package is from
+crates.io or the npm registry and has its hash. So no extension's crate comes from a git address either.
+Each write permission of a job is on the list `WRITES` in `tools/nv/cmd/pinned.ts`, with its reason. A
+release restores no compiled cache, because any job on `main` may write one. `attest` of `build.yml` is
+the one job that signs the archives, and it runs no code of the repository or of a dependency. `publish`
+checks those attestations against the commit it was approved for, before it runs any code of the newest
+`main`. The extension packs the `files` of its manifest and nothing else. Cost: a release compiles every
+crate again on each platform, and a security update of a base image needs a commit. Declined: a floating
+tag for the bases, which takes such an update by itself and also anything else that is pushed there.
+
 **`cargo deny` reads every lockfile in the tree, not the root's alone.** The root `Cargo.lock` gets
 the whole check: advisories, licences, bans and sources. The eight others get `check advisories`
 under the root's `deny.toml`: `extensions/image`, `extensions/intl`, `extensions/pdf`,
