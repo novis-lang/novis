@@ -1737,6 +1737,13 @@ impl Inflater {
 /// The components are [`crate::path::parse`]'s, which is the grammar
 /// [`refuse_hostile`] judged the name under; splitting the name a second way
 /// here is how the two end up disagreeing about what a component is.
+///
+/// The deadline is read before each level, because a level costs two calls to the disk and the
+/// caller's own poll is once per batch of entries. Cost: one relaxed load per level.
+///
+/// # Errors
+///
+/// The deadline's `FATAL`, the door's for a folder it cannot create or resolve, and [`escapes`].
 fn place(ctx: &Ctx, root: &Path, entry: &Entry) -> Result<Option<PathBuf>, Fault> {
     let is_dir = entry.name.ends_with('/');
     let mut parts = crate::path::parse(&entry.name).names().peekable();
@@ -1745,6 +1752,7 @@ fn place(ctx: &Ctx, root: &Path, entry: &Entry) -> Result<Option<PathBuf>, Fault
         if parts.peek().is_none() && !is_dir {
             return Ok(Some(at.join(part)));
         }
+        nvs_runtime::poll_deadline(ctx, EXTRACT)?;
         at.push(part);
         nvs_runtime::capability::create_dir(ctx, &at, EXTRACT)?;
         at = nvs_runtime::capability::canonicalize(ctx, &at, EXTRACT)?;
@@ -2037,8 +2045,8 @@ nvs_runtime::nvs_helper! {
         let root = nvs_runtime::capability::canonicalize(ctx, named, EXTRACT)?;
 
         // The entries are placed through `bounded_loop`, so the walk polls the
-        // request's deadline once every 256 entries. An archive of many empty
-        // entries creates one directory or file for each.
+        // request's deadline once every 256 entries. `place` reads it once more
+        // per folder level, and a file's decode once per block.
         let mut written = 0_u64;
         nvs_runtime::bounded_loop(ctx, EXTRACT, &entries, |ctx, entry| {
             let Some(target) = place(ctx, &root, entry)? else {
@@ -3545,6 +3553,28 @@ mod tests {
             "nothing is created outside the destination"
         );
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// Each level of an entry's folders costs a call to the disk, and an archive may nest 64 of
+    /// them. So the deadline is read before each level, and not only once per batch of entries.
+    #[cfg_attr(
+        miri,
+        ignore = "opens a file with `openat`, which Miri does not emulate"
+    )]
+    #[test]
+    fn a_deep_entry_stops_at_an_expired_deadline_before_its_next_folder() {
+        let (_dir, root) = temp_root("levels");
+        std::fs::create_dir_all(&root).expect("the scratch root is this test's to create");
+        let ctx = granting(&root);
+        let raw = archive(&[Written::plain("a/b/c/", "")]);
+        let entries = directory(&raw).expect("the archive reads");
+        let resolved = nvs_runtime::capability::canonicalize(&ctx, &root, EXTRACT)
+            .expect("the destination resolves");
+
+        ctx.expire_deadline();
+        let stopped = place(&ctx, &resolved, &entries[0]);
+        assert!(matches!(stopped, Err(Fault::Fatal(_))), "{stopped:?}");
+        assert!(!root.join("a").exists(), "no folder is created");
     }
 
     /// What `extract` returns for `raw` written under `destination` with the

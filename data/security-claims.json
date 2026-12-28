@@ -15419,6 +15419,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/zip.rs",
+      "path": "an extraction reads the time limits before each folder level of an entry",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/zip.rs::a_deep_entry_stops_at_an_expired_deadline_before_its_next_folder"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/zip/write.rs",
       "path": "a stored entry of a zip writer is not copied, and its names and its central directory ask the memory limit first",
       "state": "guarded",
