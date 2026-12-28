@@ -351,6 +351,26 @@ fn every_view_path_is_the_page_with_the_rules_headers() {
     assert!(script.has("content-type: text/javascript"));
 }
 
+/// A connection answers one request and closes. So a request that a proxy in front did not see as one
+/// gets no answer, and no answer can reach the wrong client.
+#[test]
+fn a_connection_answers_one_request() {
+    let service = Service::start("127.0.0.1:0");
+    let request = format!(
+        "GET / HTTP/1.1\r\nHost: {}\r\n{}\r\n",
+        service.addr,
+        service.cookie()
+    );
+    let page = service.plain(&request.repeat(2));
+    assert_eq!(page.status, 200, "{}", page.head);
+    assert!(page.has("connection: close"), "{}", page.head);
+    assert!(
+        !page.body.contains("HTTP/1.1 "),
+        "a second request was answered: {}",
+        page.body
+    );
+}
+
 /// `rule:testing/the-viewer-is-framed-only-by-the-editor-under-a-token-path`: a token that sets
 /// the cookie is a sign-in, logged with its time, address and user agent, and never the token.
 /// `GET /api/sign-ins` lists it once the service has read its own line.

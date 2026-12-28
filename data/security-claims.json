@@ -6704,6 +6704,7 @@
         "test:crates/nvs-cli/tests/debug_api.rs::coverage_reads_only_the_files_it_names_under_the_project_root",
         "test:crates/nvs-cli/tests/debug_remote.rs::remote_debug_listed_keys_only_another_key_and_no_key_end_in_the_handshake",
         "test:crates/nvs-cli/tests/debug_viewer.rs::a_changing_request_needs_the_own_origin_and_a_json_body",
+        "test:crates/nvs-cli/tests/debug_viewer.rs::a_connection_answers_one_request",
         "test:crates/nvs-cli/tests/debug_viewer.rs::a_rebinding_host_is_refused",
         "test:crates/nvs-cli/tests/debug_viewer.rs::an_editor_frames_the_page_under_the_token_path_and_nothing_else",
         "test:crates/nvs-cli/tests/debug_viewer.rs::nvs_debug_list_sends_no_token_to_an_address_a_project_names",

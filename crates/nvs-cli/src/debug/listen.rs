@@ -11,6 +11,12 @@
 //! connection is the price, bought for no scheduler in `nvs debug` and no `Pending` path to get
 //! right.
 //!
+//! **A connection answers one request and closes.** This listener has no
+//! `nvs_server::heads::Scanner`, so a proxy in front may read the end of a request elsewhere than
+//! `hyper` does. With no second request on a connection, the bytes after the first one get no answer,
+//! and no answer reaches another client of the proxy. It costs a browser one connection per request,
+//! and off loopback a TLS handshake each. Every client in this crate sends `Connection: close`.
+//!
 //! **Who is served.** On loopback, a `Host` must name a loopback address or `localhost` with the
 //! bound port, or `[debug] url`'s host and port, which turns away a page that rebinds its own name
 //! to this address. An `Origin` equal to `[debug] url`'s is the page's own too, because a proxy
@@ -502,7 +508,7 @@ impl Drop for Slot {
     }
 }
 
-/// Serves one connection until the browser closes it, a wait runs out, or `hyper` ends it.
+/// Serves the one request of a connection, until its response ends or a wait runs out.
 fn connection(stream: TcpStream, site: &Site) {
     if stream.set_read_timeout(Some(IDLE)).is_err()
         || stream.set_write_timeout(Some(STALLED)).is_err()
@@ -541,6 +547,7 @@ fn connection(stream: TcpStream, site: &Site) {
     let _ = nvs_host::block_on(
         http1::Builder::new()
             .half_close(true)
+            .keep_alive(false)
             .serve_connection(Blocking(transport), service),
     );
 }

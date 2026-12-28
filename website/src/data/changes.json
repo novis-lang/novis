@@ -1,6 +1,13 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "tools:cli/the-debug-viewer"
+      ],
+      "text": "The debug viewer now closes each connection after one response. This protects a viewer behind a proxy that shares its connections between users. A response cannot reach the wrong user there."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
