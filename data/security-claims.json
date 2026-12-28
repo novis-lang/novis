@@ -14972,6 +14972,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/html.rs",
+      "path": "the attribute names of a repeated `<html>` or `<body>` tag are counted against the memory limit before they are copied",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/html.rs::the_names_of_a_body_opened_twice_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/html.rs",
       "path": "the placeholder and the error of a part of `Core\\Html::later` are counted against the memory limit before they are copied",
       "state": "guarded",
       "guards": [

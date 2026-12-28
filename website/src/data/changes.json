@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Html::parse",
+        "Core\\Html::sanitize"
+      ],
+      "text": "The attribute names of a repeated `<body>` or `<html>` tag are now counted against the `memory` limit before they are copied. Before, a document with 24,000 attributes on one tag could use about 600 KB more than the limit."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Arr::unique",
         "Core\\Arr::difference",
         "Core\\Arr::intersection"

@@ -1622,6 +1622,10 @@ impl TreeSink for Sink {
         let node = &mut nodes[*target];
         let mut index = self.attribute_names.borrow_mut();
         let had = index.entry(*target).or_insert_with(|| {
+            let names = node.attributes.iter().map(|(name, _)| name.len());
+            let table =
+                nvs_runtime::budget::table_bytes(node.attributes.len(), size_of::<String>());
+            afford(names.fold(table, usize::saturating_add));
             node.attributes
                 .iter()
                 .map(|(name, _)| name.clone())
@@ -1629,10 +1633,13 @@ impl TreeSink for Sink {
         });
         for attr in attrs {
             let name = written(&attr.name);
+            let table =
+                nvs_runtime::budget::table_growth(had.len(), had.capacity(), size_of::<String>());
             let bytes = name
                 .len()
                 .saturating_mul(2)
-                .saturating_add(attr.value.len());
+                .saturating_add(attr.value.len())
+                .saturating_add(table);
             afford(room(&node.attributes, bytes));
             if had.insert(name.clone()) {
                 node.attributes.push((name, attr.value.to_string()));
@@ -4886,6 +4893,56 @@ mod tests {
             ));
         }
         past.retain(|(_, past)| *past > SLACK);
+        assert!(past.is_empty(), "bytes past the limit: {past:?}");
+    }
+
+    /// The names of a `<body>` that a document opens twice ask the memory limit
+    /// before they are copied, and so does the table they are in.
+    // covers: Core\Html::parse
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn the_names_of_a_body_opened_twice_stop_at_the_memory_limit() {
+        use std::fmt::Write as _;
+
+        use crate::tests::limit::most_past_the_limit_in;
+
+        // The heap rounds the size of each small name up.
+        const SLACK: usize = 256 << 10;
+        let mut attributes = String::new();
+        for at in 0..3 << 13 {
+            write!(attributes, " a{at}").expect("a string takes every write");
+        }
+        let attributes = &attributes;
+        // The tokenizer frees its copy of the document at its last few bytes,
+        // so there is text after the second tag.
+        let rest = &"y".repeat(1 << 10);
+        // The texts take the room that the first tag's lists gave back. Each is
+        // short, because a long one frees a second copy of itself. Their
+        // number moves the moment of the copy between two limits.
+        let mut past: Vec<_> = std::thread::scope(|scope| {
+            let threads: Vec<_> = (18..24)
+                .flat_map(|quarters: usize| [(quarters, true), (quarters, false)])
+                .map(|(quarters, first)| {
+                    scope.spawn(move || {
+                        let text = format!("{}<br>", "x".repeat(1 << 14)).repeat(quarters << 4);
+                        let document = if first {
+                            format!("<body{attributes}>{text}<body z>{rest}")
+                        } else {
+                            format!("<body z>{text}<body{attributes}>{rest}")
+                        };
+                        let past = most_past_the_limit_in(|ctx| {
+                            drop(bounded_polled(ctx, &document, "a test"));
+                        });
+                        (quarters, first, past)
+                    })
+                })
+                .collect();
+            threads
+                .into_iter()
+                .map(|thread| thread.join().expect("the document is read"))
+                .collect()
+        });
+        past.retain(|(.., past)| *past > SLACK);
         assert!(past.is_empty(), "bytes past the limit: {past:?}");
     }
 
