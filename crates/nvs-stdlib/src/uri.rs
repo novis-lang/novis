@@ -1448,13 +1448,19 @@ fn text_from<'a>(
     })
 }
 
-/// `octets` as a `bytes` value.
+/// `text` percent-decoded under `form`, as a `bytes` value.
 ///
-/// Total, and that is the point: percent-decoding is defined over octets and a
-/// `bytes` holds every one of them, so a decoder has nothing left to refuse.
-/// The module docs' *A decoder answers `bytes`* owns the rule.
-fn decoded(octets: &[u8]) -> HelperResult {
-    Ok(Value::bytes(NvsStr::new(octets)))
+/// Percent-decoding is defined over octets and a `bytes` holds every one of
+/// them, so no text is refused. The module docs' *A decoder answers `bytes`*
+/// owns the rule.
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for [`decode`]'s buffer, which is as long as
+/// `text`. `name` is the whole name of the member.
+fn decoded(text: &str, form: Form, name: &str) -> HelperResult {
+    nvs_runtime::affordable(Some(text.len()), name)?;
+    Ok(Value::bytes(NvsStr::new(&decode(text, form))))
 }
 
 /// The route capture `name`'s segment text, percent-decoded, or a throw where
@@ -1785,8 +1791,25 @@ struct Composed<'a> {
 
 /// RFC 3986 § 5.3's recomposition of `composed`, with no delimiter written for
 /// a component that is not there.
-fn recompose(composed: &Composed<'_>) -> String {
-    let mut text = String::new();
+///
+/// # Errors
+///
+/// [`nvs_runtime::affordable`]'s for the text, which is allocated once.
+fn recompose(composed: &Composed<'_>, member: &str) -> Result<String, Fault> {
+    let room = [
+        composed.scheme,
+        composed.user_info,
+        composed.host,
+        composed.port,
+        Some(composed.path),
+        composed.query,
+        composed.fragment,
+    ]
+    .into_iter()
+    .flatten()
+    .fold("://@:?#".len(), |sum, part| sum.saturating_add(part.len()));
+    nvs_runtime::affordable(Some(room), &format!("Core\\Uri::{member}"))?;
+    let mut text = String::with_capacity(room);
     if let Some(scheme) = composed.scheme {
         text.push_str(scheme);
         text.push(':');
@@ -1812,7 +1835,7 @@ fn recompose(composed: &Composed<'_>) -> String {
         text.push('#');
         text.push_str(fragment);
     }
-    text
+    Ok(text)
 }
 
 /// That `reference` still holds every component [`recompose`] put into it.
@@ -1934,7 +1957,7 @@ fn with_parameter(
         query: query.as_deref(),
         fragment: held(slots, FRAGMENT_SLOT, member)?,
     };
-    let text = recompose(&composed);
+    let text = recompose(&composed, member)?;
     let reference = read(&text, member)?;
     unmoved(&composed, &reference)?;
 
@@ -3023,7 +3046,7 @@ nvs_runtime::nvs_helper! {
                 None => held(&slots, FRAGMENT_SLOT, "with")?,
             },
         };
-        let text = recompose(&composed);
+        let text = recompose(&composed, "with")?;
         let reference = read(&text, "with")?;
         unmoved(&composed, &reference)?;
 
@@ -3228,6 +3251,10 @@ nvs_runtime::nvs_helper! {
             ))
         })?;
         let reference = read(text, "resolved")?;
+        // The result is one text, no longer than both together and the `/` that an empty base
+        // path stands for. `resolve_against` allocates it once.
+        let room = base_text.len().saturating_add(text.len()).saturating_add(1);
+        nvs_runtime::affordable(Some(room), "Core\\Uri::resolved")?;
         let resolved = reference
             .resolve_against(&base.strip_fragment())
             .map_err(|error| {
@@ -3461,7 +3488,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_uri_decode_component(_ctx, args: [1]) {
         let text = text_of(args, "decodeComponent")?;
 
-        decoded(&decode(text, Form::Component))
+        decoded(text, Form::Component, "Core\\Uri::decodeComponent")
     }
 }
 
@@ -3507,7 +3534,7 @@ nvs_runtime::nvs_helper! {
     fn nvs_core_uri_decode_form_value(_ctx, args: [1]) {
         let text = text_of(args, "decodeFormValue")?;
 
-        decoded(&decode(text, Form::FormValue))
+        decoded(text, Form::FormValue, "Core\\Uri::decodeFormValue")
     }
 }
 
@@ -4479,7 +4506,8 @@ mod tests {
                 query: reference.query().map(super::EStr::as_str),
                 fragment: reference.fragment().map(super::EStr::as_str),
             };
-            assert_eq!(super::recompose(&composed), subject);
+            let text = super::recompose(&composed, "with").expect("the test has no memory limit");
+            assert_eq!(text, subject);
         }
     }
 
@@ -4530,7 +4558,7 @@ mod tests {
             ),
         ];
         for (composed, moved) in rows {
-            let text = super::recompose(&composed);
+            let text = super::recompose(&composed, "with").expect("the test has no memory limit");
             let reference = super::read(&text, "with").expect("the recomposition still parses");
             let refused = super::unmoved(&composed, &reference).expect_err("the component moved");
             let nvs_runtime::Fault::Thrown(_, message) = refused else {
@@ -4807,7 +4835,8 @@ mod tests {
                 query: reference.query().map(super::EStr::as_str),
                 fragment: reference.fragment().map(super::EStr::as_str),
             };
-            let recomposed = super::recompose(&composed);
+            let recomposed =
+                super::recompose(&composed, "with").expect("the test has no memory limit");
             assert_eq!(
                 compared(subject, &recomposed),
                 0,
@@ -5593,6 +5622,57 @@ mod tests {
         for value in [slashes, long, pairs, tokens, keys] {
             dropped(value);
         }
+        assert!(
+            past.iter().all(|(_, most)| *most < 256 << 10),
+            "bytes past the limit: {past:?}"
+        );
+    }
+
+    /// A decoder's buffer and the text of a URI that is put together are as long as their
+    /// arguments, so each asks the memory limit before it exists.
+    // covers: Core\Uri::decodeComponent, Core\Uri::decodeFormValue, Core\Uri::with
+    // covers: Core\Uri::withQueryParameter, Core\Uri::resolved
+    #[test]
+    #[cfg_attr(miri, ignore = "it reads many megabytes")]
+    fn a_decoded_text_and_a_composed_uri_stop_at_the_memory_limit() {
+        use crate::tests::limit::most_past_the_limit;
+
+        let plain = "a".repeat(4 << 20);
+        let escaped = OwnedValue::text(&format!("%41{plain}"));
+        let query = OwnedValue::text(&plain);
+        let reference = OwnedValue::text(&format!("/{plain}"));
+        let name = OwnedValue::text("q");
+        let base = uri_of("http://h/");
+        let long = uri_of(&format!("http://h/{plain}"));
+        let mut options = omitting();
+        options[QUERY] = query.get();
+        let with: Vec<Value> = std::iter::once(base).chain(options).collect();
+        let past = [
+            (
+                "decodeComponent",
+                super::nvs_core_uri_decode_component::HELPER,
+                vec![escaped.get()],
+            ),
+            (
+                "decodeFormValue",
+                super::nvs_core_uri_decode_form_value::HELPER,
+                vec![escaped.get()],
+            ),
+            ("with", super::nvs_core_uri_with::HELPER, with),
+            (
+                "withQueryParameter",
+                super::nvs_core_uri_with_query_parameter::HELPER,
+                vec![long, name.get(), name.get()],
+            ),
+            (
+                "resolved",
+                super::nvs_core_uri_resolved::HELPER,
+                vec![base, reference.get()],
+            ),
+        ]
+        .map(|(name, helper, args)| (name, most_past_the_limit(helper, &args)));
+        dropped(base);
+        dropped(long);
         assert!(
             past.iter().all(|(_, most)| *most < 256 << 10),
             "bytes past the limit: {past:?}"

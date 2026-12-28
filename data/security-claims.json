@@ -15527,6 +15527,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/uri.rs",
+      "path": "the buffer of a percent-decoder and the text of a changed or a resolved URI ask the memory limit before they exist",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/uri.rs::a_decoded_text_and_a_composed_uri_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/uri.rs",
       "path": "the names and the values of a query are counted against the memory limit while it is built, and a list of a query that is read asks before it grows",
       "state": "guarded",
       "guards": [

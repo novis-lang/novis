@@ -5,6 +5,20 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Uri::decodeComponent",
+        "Core\\Uri::decodeFormValue",
+        "Core\\Uri::resolved",
+        "Core\\Uri::signed",
+        "Core\\Uri::with",
+        "Core\\Uri::withQueryParameter"
+      ],
+      "text": "The `memory` limit now counts the text that `Core\\Uri` needs to decode, change or resolve a URI before the call starts that work. Before, one call with a very long text could use much more memory than the limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Http\\Part::file",
         "Core\\Mail\\Attachment::fromFile",
         "Core\\Mail\\Attachment::inlineFile"
@@ -4500,7 +4514,6 @@
       "hash": "4deb15fa78b8cc5a",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Http\\Socket::close": {
       "hash": "dedce3e54b85437d",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -4525,7 +4538,6 @@
       "hash": "fffb10c271302447",
       "why": "New tests cover how a server's responses are read. Deleting a message did not change."
     },
-
     "Core\\Jwe\\Key::password": {
       "hash": "db74c6ffa25447a9",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -4574,12 +4586,10 @@
       "hash": "acda7024c9453fea",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Mail\\Attachment::inlineBytes": {
       "hash": "6d0e46b5b9b85e03",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
     "Core\\Mail\\Message::header": {
       "hash": "164c4bcc6211165a",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
@@ -4744,7 +4754,10 @@
       "hash": "64246e99f0c9a9f7",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
     },
-
+    "Core\\Uri::toString": {
+      "hash": "d239092cda1736fd",
+      "why": "A test calls the helper that writes the text in a new way. Its behaviour is the same."
+    },
     "Core\\WebPush::send": {
       "hash": "cfc4b738046c49db",
       "why": "A new test passes outside text to the member. Its behaviour is the same."
