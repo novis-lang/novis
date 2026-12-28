@@ -1774,16 +1774,26 @@ fn one(
     // door approved its host and stopped there, so there is one connection to
     // look for and it is filed under the name the `CONNECT` below carries.
     let by_name = through.is_some_and(|proxy| proxy.by_name);
+    // Read once, before anything is drawn or dialled. A reload may replace the client during the
+    // dial, and a connection the old client accepted is then not filed as the new one's.
+    let trusted = nvs_host::tls::generation();
     // A connection to *any* approved address serves the call, since each of
     // them was approved and each is filed under the address it actually goes
     // to: one lookup per address rather than one on the set's first
     // (`rule:http-server/an-outbound-connection-is-pooled-per-core-and-stays-pinned`).
     let drawn = if by_name {
-        let key = pool_key(&parts, None, fingerprint, &call.policy, through);
+        let key = pool_key(&parts, None, fingerprint, &call.policy, through, trusted);
         pool::take(&key, Instant::now()).map(|held| (None, key, held))
     } else {
         approved.iter().find_map(|&address| {
-            let key = pool_key(&parts, Some(address), fingerprint, &call.policy, through);
+            let key = pool_key(
+                &parts,
+                Some(address),
+                fingerprint,
+                &call.policy,
+                through,
+                trusted,
+            );
             pool::take(&key, Instant::now()).map(|held| (Some(address), key, held))
         })
     };
@@ -1821,7 +1831,7 @@ fn one(
         Dialled::Failed(why) => return Ok(Attempt::Failed(why)),
     };
     let reached = reached_at(&parts, socket);
-    let key = pool_key(&parts, socket, fingerprint, &call.policy, through);
+    let key = pool_key(&parts, socket, fingerprint, &call.policy, through, trusted);
 
     Ok(
         match exchange(call, hop.body, connection, &request, &reached, bounds, &key)? {
@@ -2495,7 +2505,8 @@ fn tunnel_head(stream: &mut NvsTcp) -> Result<Vec<u8>, String> {
 /// digest and never the text, so no key contains a password. It costs one hash
 /// per call through a proxy with a credential, and nothing on any other call.
 ///
-/// **And so is the process's client** ([`nvs_host::tls::generation`]): a
+/// **And so is the process's client**, as `trusted`, the
+/// [`nvs_host::tls::generation`] the caller read before it dialled: a
 /// reload that replaced `[tls.client]` has said which anchors the next
 /// connection is judged by, and a socket opened under the old ones never
 /// serves a call made after it. The old sockets stay idle until the pool's own
@@ -2513,10 +2524,11 @@ fn pool_key(
     identity: Option<&str>,
     policy: &CallPolicy,
     through: Option<&Proxy>,
+    trusted: u64,
 ) -> String {
     let scheme = if parts.tls { "https" } else { "http" };
     format!(
-        "{scheme}|{host}|{socket}|{identity}|{policy}|{proxy}|{credential}|{client}",
+        "{scheme}|{host}|{socket}|{identity}|{policy}|{proxy}|{credential}|{trusted}",
         host = parts.host,
         socket = reached_at(parts, at),
         identity = identity.unwrap_or_default(),
@@ -2526,7 +2538,6 @@ fn pool_key(
             .and_then(|proxy| proxy.authorization.as_deref())
             .map(|credential| super::fingerprint_of(credential.as_bytes()))
             .unwrap_or_default(),
-        client = nvs_host::tls::generation()
     )
 }
 
@@ -6481,6 +6492,7 @@ pub(crate) mod tests {
                 None,
                 &CallPolicy::default(),
                 None,
+                nvs_host::tls::generation(),
             ),
             Box::new(Retired),
             asking.pool,
@@ -6545,8 +6557,14 @@ pub(crate) mod tests {
             super::parts("https://api.example/v1", "test").expect("the URL this case wrote");
         let socket = SocketAddr::new(IpAddr::from([203, 0, 113, 7]), parts.port);
         let strict = CallPolicy::default();
-        let under_mine =
-            super::pool_key(&parts, Some(socket), Some(&mine.fingerprint), &strict, None);
+        let under_mine = super::pool_key(
+            &parts,
+            Some(socket),
+            Some(&mine.fingerprint),
+            &strict,
+            None,
+            nvs_host::tls::generation(),
+        );
 
         assert!(
             under_mine.contains(&mine.fingerprint),
@@ -6559,13 +6577,21 @@ pub(crate) mod tests {
                 Some(socket),
                 Some(&theirs.fingerprint),
                 &strict,
-                None
+                None,
+                nvs_host::tls::generation()
             ),
             "two identities never share a connection"
         );
         assert_ne!(
             under_mine,
-            super::pool_key(&parts, Some(socket), None, &strict, None),
+            super::pool_key(
+                &parts,
+                Some(socket),
+                None,
+                &strict,
+                None,
+                nvs_host::tls::generation()
+            ),
             "an identity is not the absence of one"
         );
     }
@@ -7086,6 +7112,7 @@ pub(crate) mod tests {
             Some(&identity.fingerprint),
             &CallPolicy::default(),
             None,
+            nvs_host::tls::generation(),
         );
         super::pool::release(
             theirs.clone(),
@@ -7139,6 +7166,7 @@ pub(crate) mod tests {
                 ..CallPolicy::default()
             },
             None,
+            nvs_host::tls::generation(),
         );
         super::pool::release(
             relaxed.clone(),
@@ -7205,6 +7233,7 @@ pub(crate) mod tests {
             None,
             &CallPolicy::default(),
             Some(&with("Basic b2xk")),
+            nvs_host::tls::generation(),
         );
         assert!(!old.contains("b2xk"), "a key has no credential: {old}");
         super::pool::release(old.clone(), Box::new(Retired), asking.pool, Instant::now());

@@ -557,6 +557,7 @@ impl Process {
         if let Retrust::Swap(client) = retrust {
             nvs_host::tls::install(client);
         }
+        nvs_host::tls::reread_bundles();
         self.compiler.reconfigure(&serving.config);
         // The mount rescan on the watch thread holds the tree it last folded. Its pass now reads
         // the new tree's `[server] root`, `[[server.mount]]` and `[[app]] origin`, and frees the
@@ -662,14 +663,21 @@ impl Process {
     }
 
     /// Resolves the tree from the files and publishes it, under the reload
-    /// lock the caller holds. `None` is a tree equal to the one serving, which
-    /// publishes nothing and clears the pending restart keys: every one of
-    /// them is back at its running value.
+    /// lock the caller holds. A tree equal to the one serving publishes nothing
+    /// and clears the pending restart keys: every one of them is back at its
+    /// running value. It is `None`, except where a file of trusted certificates
+    /// has other content now ([`Process::retrusted`]).
     fn reread(&self) -> Option<Result<Report, String>> {
         match self.resolved() {
             Ok(tree) if same_tree(&tree.next, &self.current.load()) => {
                 self.pending.lock().clear();
-                None
+                let applied = self.retrusted(&tree.next);
+                (!applied.is_empty()).then(|| {
+                    Ok(Report {
+                        applied,
+                        ..Report::default()
+                    })
+                })
             }
             Ok(tree) => {
                 self.notify.state(State::Reloading);
@@ -679,6 +687,25 @@ impl Process {
             }
             Err(refusal) => Some(Err(refusal)),
         }
+    }
+
+    /// Reads the files of trusted certificates again for a tree equal to the one
+    /// serving, and returns the keys whose files have other content now. The tree
+    /// names the files and does not have their content, so an equal tree says
+    /// nothing about them. The next connection is judged by the new content.
+    ///
+    /// A `[tls.client]` that does not build is logged, and the running client stays.
+    fn retrusted(&self, next: &Snapshot) -> Vec<String> {
+        let mut applied = Vec::new();
+        if let Retrust::Swap(client) = self.trusting(next)
+            && nvs_host::tls::install(client)
+        {
+            applied.push("tls.client.roots".to_owned());
+        }
+        if nvs_host::tls::reread_bundles() {
+            applied.push("tls_ca_file".to_owned());
+        }
+        applied
     }
 
     /// Logs `outcome`, except a refusal that is the same rendered diagnostic

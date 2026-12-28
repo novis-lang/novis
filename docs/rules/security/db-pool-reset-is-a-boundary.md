@@ -19,9 +19,10 @@ is therefore two pools, and the superseded generation's connections retire again
 **The key of a `Core\Db::open` includes the address that call approved.** The host is a name, and the
 address policy (`rule:security/net-address-policy`) judges the address it leads to at each call. A
 connection pooled under the settings alone could lead to an address that a reload or a changed DNS
-record no longer allows. A reload does not split this pool, because the settings and the address say
-everything the connection is. **What it spends:** a pool, with its own `max`, per address a name leads
-to.
+record no longer allows. A reload splits this pool only where it changes the certificates the host
+trusts or its TLS version floor, because the settings and the address say everything else the
+connection is. **What it spends:** a pool, with its own `max`, per address a name leads
+to, and one per change of that trust.
 
 The pool is **per core and never shared between cores**: a task never migrates, so the acquire path
 takes no lock, which is the reason to prefer it over one process-wide pool. Per backend, PostgreSQL

@@ -3,6 +3,18 @@
     {
       "kind": "fixed",
       "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:H/VI:H/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Db::open",
+        "Core\\Db::connect",
+        "Core\\Cache::shared",
+        "Core\\Http\\Client::get"
+      ],
+      "text": "A reload that changes the trusted certificates now also applies to open connections that Novis kept for later requests. Before, such a connection could still be used after its certificate was no longer trusted. `nvs reload` now also reads the files in `[tls.client] roots` and `tls_ca_file` again if only their content changed."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:H/AT:P/PR:N/UI:N/VC:L/VI:N/VA:N/SC:N/SI:N/SA:N",
       "features": [
         "Core\\Http\\Client::get",

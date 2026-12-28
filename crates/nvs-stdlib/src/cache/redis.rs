@@ -166,6 +166,8 @@ pub(crate) struct Connection {
     timeout: Duration,
     /// Absent before the first dial and after a failed command.
     stream: Option<Transport>,
+    /// The [`nvs_host::tls::generation`] read before the last dial.
+    trusted: u64,
 }
 
 impl Connection {
@@ -175,6 +177,20 @@ impl Connection {
             dial,
             timeout,
             stream: None,
+            trusted: 0,
+        }
+    }
+
+    /// Closes a TLS session that was opened before the host's trusted certificates or its version
+    /// floor changed. The next step then dials again, and the new trust judges the store.
+    ///
+    /// Every command starts here. So it holds for a connection a core kept, for one a request uses
+    /// again, and for the fleet lease's. It costs one atomic load per command.
+    fn close_old_trust(&mut self) {
+        if matches!(self.dial.target, Target::Tls { .. })
+            && self.trusted != nvs_host::tls::generation()
+        {
+            self.stream = None;
         }
     }
 
@@ -218,9 +234,11 @@ impl Connection {
     /// failed is dropped rather than held: what is left of it is a socket the
     /// store refuses every command on.
     pub(crate) fn ensure(&mut self) -> Result<(), String> {
+        self.close_old_trust();
         if self.stream.is_some() {
             return Ok(());
         }
+        self.trusted = nvs_host::tls::generation();
         let budget = self.until().saturating_duration_since(Instant::now());
         let stream =
             Transport::dial(&self.dial.target, &self.dial.trust, budget).map_err(|err| {
@@ -558,6 +576,7 @@ impl Connection {
     /// [`wire_command`]'s, before anything is sent.
     fn command(&mut self, parts: &[&[u8]], replay: Replay) -> Result<Reply, String> {
         let request = wire_command(parts)?;
+        self.close_old_trust();
         if self.stream.is_some() {
             match self.exchange(&request) {
                 Ok(reply) => return Ok(reply),

@@ -160,7 +160,7 @@ use std::collections::HashMap;
 use std::io::{self, Read, Write};
 use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, LazyLock, Once, OnceLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use base64::Engine as _;
@@ -1093,25 +1093,16 @@ fn upgraded<T: Read + Write>(
 /// lock for one `Arc` clone and nothing after it, so a session that started
 /// before a reload finishes on the client it started with, and the old client
 /// is freed when the last such session ends.
-static INSTALLED: RwLock<Option<Installed>> = RwLock::new(None);
+static INSTALLED: RwLock<Option<Client>> = RwLock::new(None);
 
 /// The configuration built from the compiled-in anchors on first use, in a
 /// process nothing configured — which is what makes a program with no
 /// `nvs.toml`, and every test in the tree, still get a verifying client.
 static FALLBACK: OnceLock<Arc<ClientConfig>> = OnceLock::new();
 
-/// [`INSTALLED`]'s value: the client, and which one it is.
-struct Installed {
-    client: Client,
-    /// `1` for the client a boot installed, one more for each replacement
-    /// that changed something, and `0` is [`FALLBACK`]. [`generation`] is
-    /// the reader.
-    generation: u64,
-}
-
 /// [`INSTALLED`], read whether or not a writer panicked: every write is one
 /// assignment, so no holder can leave it half written.
-fn installed() -> RwLockReadGuard<'static, Option<Installed>> {
+fn installed() -> RwLockReadGuard<'static, Option<Client>> {
     INSTALLED.read()
 }
 
@@ -1128,8 +1119,8 @@ fn anchors() -> (Arc<ClientConfig>, &'static str) {
     let held = installed();
     match held.as_ref() {
         Some(installed) => (
-            Arc::clone(&installed.client.config),
-            floor_of(installed.client.min_version.as_deref()),
+            Arc::clone(&installed.config),
+            floor_of(installed.min_version.as_deref()),
         ),
         None => (
             Arc::clone(FALLBACK.get_or_init(|| Arc::new(config_over(root_store())))),
@@ -1144,9 +1135,9 @@ fn anchors() -> (Arc<ClientConfig>, &'static str) {
 /// Every session that is not the installed client's own reads its floor here, so no option of a
 /// call and no key of a block lowers what the operator wrote for every connection.
 fn floor_in_force(asked: Option<&str>) -> &'static str {
-    let configured = installed().as_ref().map_or(floor_of(None), |held| {
-        floor_of(held.client.min_version.as_deref())
-    });
+    let configured = installed()
+        .as_ref()
+        .map_or(floor_of(None), |held| floor_of(held.min_version.as_deref()));
     // The texts order as the versions do.
     configured.max(floor_of(asked))
 }
@@ -1171,20 +1162,20 @@ fn floor_of(min_version: Option<&str>) -> &'static str {
 fn configured_store() -> Arc<RootCertStore> {
     installed()
         .as_ref()
-        .map_or_else(root_store, |installed| Arc::clone(&installed.client.roots))
+        .map_or_else(root_store, |installed| Arc::clone(&installed.roots))
 }
 
-/// Which client a handshake starting now is built from: `0` before anything
-/// was installed, and a larger number after each [`install`] that changed the
-/// anchors, the version floor or the key log.
+/// Which trust a handshake starting now is judged by: a larger number after
+/// each [`install`] that changed the anchors, the version floor or the key log,
+/// and after each `tls_ca_file` bundle that left [`BUNDLES`].
 ///
 /// A connection pool files a connection under this, so a socket opened under
 /// the old anchors never serves a call made after a reload replaced them.
+/// [`nvs_runtime::pool::trust_generation`] is the number itself, and says when
+/// to read it.
 #[must_use]
 pub fn generation() -> u64 {
-    installed()
-        .as_ref()
-        .map_or(0, |installed| installed.generation)
+    nvs_runtime::pool::trust_generation()
 }
 
 /// The `roots` entry naming the compiled-in Mozilla set rather than a file.
@@ -1453,10 +1444,8 @@ pub fn configure(policy: &ClientPolicy) -> io::Result<()> {
              configuration did not choose",
         ));
     }
-    *held = Some(Installed {
-        client,
-        generation: 1,
-    });
+    *held = Some(client);
+    nvs_runtime::pool::raise_trust_generation();
     Ok(())
 }
 
@@ -1464,16 +1453,19 @@ pub fn configure(policy: &ClientPolicy) -> io::Result<()> {
 /// after this verifies against it, and answers whether anything changed.
 ///
 /// A client judged the same as the running one ([`Client::same_as`]) is
-/// dropped and the running one stays, with its generation, so a reload that
+/// dropped and the running one stays, with its [`generation`], so a reload that
 /// did not touch `[tls.client]` leaves every pooled connection usable.
 pub fn install(client: Client) -> bool {
     let mut held = INSTALLED.write();
-    let generation = match held.as_ref() {
-        Some(running) if running.client.same_as(&client) => return false,
-        Some(running) => running.generation + 1,
-        None => 1,
-    };
-    *held = Some(Installed { client, generation });
+    if held
+        .as_ref()
+        .is_some_and(|running| running.same_as(&client))
+    {
+        return false;
+    }
+    *held = Some(client);
+    // Under the write lock, so a handshake that read the new number waits for the new client.
+    nvs_runtime::pool::raise_trust_generation();
     true
 }
 
@@ -1662,20 +1654,26 @@ fn root_store() -> Arc<RootCertStore> {
 /// The long idle empties the map (`nvs_runtime::long_idle`), so a path a
 /// reload no longer names does not stay for the process. A connection that
 /// holds a bundle keeps its own `Arc`s. The next handshake after a long idle
-/// parses its bundle again.
+/// parses its bundle again. [`generation`] rises then, because
+/// [`reread_bundles`] has no old content left to compare a file with.
+///
+/// **The lock is held while the file is read.** Every bundle a handshake read
+/// before a reload is then in the map when [`reread_bundles`] looks at it. It
+/// costs that handshakes under other bundles wait for the first read of a new one.
 fn anchors_from(path: &Path) -> io::Result<Bundle> {
-    static BUNDLES: OnceLock<Mutex<HashMap<PathBuf, Bundle>>> = OnceLock::new();
-    let cache = BUNDLES.get_or_init(|| {
+    static EMPTIED: Once = Once::new();
+    EMPTIED.call_once(|| {
         nvs_runtime::long_idle::register(|| {
-            if let Some(cache) = BUNDLES.get() {
-                let emptied = std::mem::take(&mut *cache.lock());
-                drop(emptied);
+            let mut cache = BUNDLES.lock();
+            if !cache.is_empty() {
+                *cache = HashMap::new();
+                nvs_runtime::pool::raise_trust_generation();
             }
         });
-        Mutex::new(HashMap::new())
     });
 
-    if let Some(hit) = cache.lock().get(path) {
+    let mut cache = BUNDLES.lock();
+    if let Some(hit) = cache.get(path) {
         return Ok(hit.clone());
     }
 
@@ -1687,8 +1685,52 @@ fn anchors_from(path: &Path) -> io::Result<Bundle> {
         config: Arc::new(config_over(Arc::clone(&roots))),
         roots,
     };
-    cache.lock().insert(path.to_path_buf(), bundle.clone());
+    cache.insert(path.to_path_buf(), bundle.clone());
     Ok(bundle)
+}
+
+/// Each bundle [`anchors_from`] parsed, by its path.
+static BUNDLES: LazyLock<Mutex<HashMap<PathBuf, Bundle>>> = LazyLock::new(Mutex::default);
+
+/// Reads the file of every bundle in [`BUNDLES`] again, and removes each bundle
+/// whose file has other certificates now or none that can be read. It returns
+/// whether it removed one.
+///
+/// A reload calls it, so the next connection is judged by a `tls_ca_file` that
+/// was replaced in place. [`generation`] rises, so no kept connection of the old
+/// content is used again. A file that no longer parses makes the next connection
+/// of its block throw an error that names the file.
+///
+/// The files are read with no lock, so no handshake waits for them.
+pub fn reread_bundles() -> bool {
+    let held: Vec<(PathBuf, Arc<RootCertStore>)> = BUNDLES
+        .lock()
+        .iter()
+        .map(|(path, bundle)| (path.clone(), Arc::clone(&bundle.roots)))
+        .collect();
+    let moved: Vec<(PathBuf, Arc<RootCertStore>)> = held
+        .into_iter()
+        .filter(|(path, old)| {
+            let mut now = RootCertStore::empty();
+            read_anchors(path, &mut now).is_err() || now.roots != old.roots
+        })
+        .collect();
+    if moved.is_empty() {
+        return false;
+    }
+    let mut cache = BUNDLES.lock();
+    for (path, old) in &moved {
+        // A long idle may have emptied the map since, and a handshake then read the new content.
+        if cache
+            .get(path)
+            .is_some_and(|bundle| Arc::ptr_eq(&bundle.roots, old))
+        {
+            cache.remove(path);
+        }
+    }
+    // Under the lock, so a handshake that read the new number finds no old bundle.
+    nvs_runtime::pool::raise_trust_generation();
+    true
 }
 
 /// One operator-named bundle, parsed: its anchors, and the strict
@@ -2565,6 +2607,29 @@ mod tests {
             "the same anchors are not a change"
         );
         assert_eq!(generation(), after);
+
+        // A `tls_ca_file` that has other certificates now, and one with none, leave the cache.
+        let (_dir, bundle) = scratch("replaced");
+        drop(issued_at(&bundle));
+        let first = anchors_from(&bundle).expect("the bundle was refused");
+        super::reread_bundles();
+        let again = anchors_from(&bundle).expect("the bundle was refused");
+        assert!(
+            Arc::ptr_eq(&first.roots, &again.roots),
+            "a bundle with the same content was parsed again"
+        );
+        let before = generation();
+        drop(issued_at(&bundle));
+        assert!(super::reread_bundles(), "the new content was not seen");
+        assert!(generation() > before, "the generation did not rise");
+        let second = anchors_from(&bundle).expect("the new bundle was refused");
+        assert!(
+            first.roots.roots != second.roots.roots,
+            "the old content is still trusted"
+        );
+        std::fs::write(&bundle, "not a certificate\n").expect("the bundle could not be written");
+        assert!(super::reread_bundles(), "the broken bundle was not seen");
+        anchors_from(&bundle).expect_err("the content before the broken one is still trusted");
     }
 
     /// A policy naming `roots` and nothing else.

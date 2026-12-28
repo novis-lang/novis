@@ -17007,6 +17007,15 @@
     },
     {
       "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-runtime/src/pool.rs",
+      "path": "after a reload that no longer trusts a server, no kept connection that the old certificates accepted is used",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/live_config.rs::a_connection_of_the_old_trust_serves_no_call_after_a_reload"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-server/src/cors.rs",
       "path": "another origin reads nothing without a setting",
       "state": "unexamined"

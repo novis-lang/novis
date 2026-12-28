@@ -120,6 +120,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use nvs_config::db::PoolBounds;
@@ -128,6 +129,31 @@ use nvs_config::snapshot::Snapshot;
 use crate::host::Waker;
 
 use crate::ctx::HeldConnection;
+
+/// The number [`trust_generation`] reads.
+static TRUST: AtomicU64 = AtomicU64::new(0);
+
+/// Which trusted certificates and which TLS version floor a connection opened now is judged by,
+/// as one number for the process. It is larger after each change of them.
+///
+/// Every store that keeps a connection for a later request reads this **before** it dials, and
+/// files the connection under it. A request that comes after the change then never uses a
+/// connection that only the old trust accepted (`rule:config/reloadability-is-its-own-field`).
+/// A dial that runs during the change may already use the new trust, and its connection is filed
+/// under the old number. That one is dialled again, which is the safe side.
+///
+/// It is here and not in `nvs_host::tls`, which raises it, because [`Ticket`] puts it into every
+/// key itself, so no caller can leave it out.
+#[must_use]
+pub fn trust_generation() -> u64 {
+    TRUST.load(Ordering::Acquire)
+}
+
+/// Raises [`trust_generation`]. The caller has put the new trust in place first, so a reader of
+/// the new number never dials under the old one.
+pub fn raise_trust_generation() {
+    TRUST.fetch_add(1, Ordering::AcqRel);
+}
 
 /// What a held connection needs to rejoin the pool: the key it is pooled
 /// under, and the bounds that key resolved to at boot.
@@ -142,7 +168,8 @@ pub struct Ticket {
     /// The memoization key of `rule:core-classes/db-connection-is-named`: a
     /// block's name scoped to its generation for
     /// [`Ticket::for_block`], and the settings hash with the approved address for
-    /// [`Ticket::for_settings`]. Two requests share a pooled connection exactly
+    /// [`Ticket::for_settings`], each behind the [`trust_generation`] the ticket
+    /// was made in. Two requests share a pooled connection exactly
     /// when this string matches, so it must carry every credential.
     pub key: String,
     /// The bounds `nvs_config::db::pool_for` resolved for that key at boot.
@@ -190,7 +217,7 @@ impl Ticket {
     /// `settings_key`, which owns which fields those are and why the hash
     /// cannot collide with a block's name.
     ///
-    /// **This key is deliberately not generation-scoped**, where
+    /// **This key is deliberately not scoped to a configuration generation**, where
     /// [`Ticket::for_block`]'s is. The two answer the same question — may these
     /// two requests share one connection? — from opposite sides. A block's name
     /// is an *indirection* an operator can repoint, so a configuration reload can publish
@@ -203,6 +230,11 @@ impl Ticket {
     /// changes about an `open` — whether `db.open` still grants that host, and
     /// whether the address policy still approves its address — is asked again on
     /// every call, ahead of the draw.
+    ///
+    /// **Which certificates the host trusts is not in the settings either**, and it
+    /// was judged once, when the connection opened. So the key has the
+    /// [`trust_generation`]. A reload that changes the trust starts a new pool, with
+    /// a `max` of its own.
     ///
     /// **`address` is the address that call approved, and it is part of the key.**
     /// The host in the settings is a name, and a name can lead to another address
@@ -218,8 +250,8 @@ impl Ticket {
     ) -> Ticket {
         Ticket {
             key: match address {
-                Some(address) => format!("{key}@{address}"),
-                None => key,
+                Some(address) => format!("{}:{key}@{address}", trust_generation()),
+                None => format!("{}:{key}", trust_generation()),
             },
             bounds,
             generation: None,
@@ -247,9 +279,18 @@ impl Ticket {
     /// **What it spends:** the superseded [`Snapshot`] stays alive while any of
     /// its connections is still pooled — one allocation per generation, not per
     /// connection, and freed when the last of them retires.
+    ///
+    /// **The [`trust_generation`] is in it too.** A reload publishes its snapshot
+    /// before it replaces the TLS client, so a request of the new configuration may
+    /// still dial under the old trust for a moment. A `tls_ca_file` may also change
+    /// its content under one configuration.
     #[must_use]
-    pub fn key_for(generation: &Arc<Snapshot>, name: &str) -> String {
-        format!("{:p}:{name}", Arc::as_ptr(generation))
+    fn key_for(generation: &Arc<Snapshot>, name: &str) -> String {
+        format!(
+            "{}:{:p}:{name}",
+            trust_generation(),
+            Arc::as_ptr(generation)
+        )
     }
 }
 
@@ -921,7 +962,7 @@ mod tests {
     // to clean up after itself.
 
     /// The pool's other key: the hash `Core\Db::open` computes over its settings,
-    /// carried verbatim.
+    /// carried behind the trust it is judged under.
     ///
     /// Two claims in one case because they are one property — the settings key
     /// space and the block key space do not meet, in either direction. The
@@ -929,7 +970,7 @@ mod tests {
     /// a `[db.<name>]` block can get to one and still be a name; the settings
     /// half is the same hash asked for twice, which is what a request in a
     /// reloaded generation does, since [`Ticket::for_settings`] has no
-    /// generation to differ in and the literal it hashed named the same
+    /// configuration to differ in and the literal it hashed named the same
     /// credentials either way.
     #[test]
     fn a_settings_key_is_its_own_pool_and_survives_a_reload() {

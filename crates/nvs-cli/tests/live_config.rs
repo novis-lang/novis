@@ -18,6 +18,7 @@ use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -2450,6 +2451,306 @@ fn changed_anchors_judge_the_next_outbound_connection() {
         "the call answered under the anchors in force",
         |answer| answer.status == 200 && answer.body == "ok",
     );
+}
+
+/// What a [`Lasting`] peer speaks inside its TLS session.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Wire {
+    /// PostgreSQL's `SSLRequest` first, and then the startup of a `trust` server.
+    Postgres,
+    /// A Redis store that has no entry.
+    Redis,
+    /// HTTP/1.1 that keeps the connection open.
+    Http,
+}
+
+/// A loopback TLS peer that keeps every connection open, so a client may use one again.
+struct Lasting {
+    addr: SocketAddr,
+    pem: String,
+    /// How many requests the peer read, on all its connections together. PostgreSQL's startup and
+    /// its goodbye are not counted.
+    requests: Arc<AtomicUsize>,
+    /// Gets one message per connection whose client has started its TLS handshake.
+    started: crossbeam_channel::Receiver<()>,
+    /// Each handshake waits for one message here before the peer answers it.
+    answer: crossbeam_channel::Sender<()>,
+}
+
+impl Lasting {
+    /// Issues a certificate for `127.0.0.1`, binds a free port and serves each connection on a
+    /// thread of its own.
+    fn start(wire: Wire) -> Self {
+        let issued = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()])
+            .expect("the certificate is issued");
+        let key = rustls::pki_types::PrivateKeyDer::Pkcs8(
+            rustls::pki_types::PrivatePkcs8KeyDer::from(issued.signing_key.serialize_der()),
+        );
+        let config = Arc::new(
+            rustls::ServerConfig::builder_with_provider(Arc::new(
+                nvs_host::tls::classical_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .expect("the provider speaks the default versions")
+            .with_no_client_auth()
+            .with_single_cert(vec![issued.cert.der().clone()], key)
+            .expect("the certificate and its key match"),
+        );
+        let listener = TcpListener::bind("127.0.0.1:0").expect("a loopback port is free");
+        let addr = listener
+            .local_addr()
+            .expect("a bound socket has an address");
+        let requests = Arc::new(AtomicUsize::new(0));
+        let (starting, started) = crossbeam_channel::unbounded();
+        let (answer, answering) = crossbeam_channel::unbounded();
+        let counted = Arc::clone(&requests);
+        thread::spawn(move || {
+            for stream in listener.incoming().map_while(Result::ok) {
+                let (config, counted) = (Arc::clone(&config), Arc::clone(&counted));
+                let (starting, answering) = (starting.clone(), answering.clone());
+                thread::spawn(move || {
+                    // An error is a client that left, which the case sees in its answer.
+                    drop(lasting(
+                        stream, config, wire, &starting, &answering, &counted,
+                    ));
+                });
+            }
+        });
+        Self {
+            addr,
+            pem: issued.cert.pem(),
+            requests,
+            started,
+            answer,
+        }
+    }
+
+    /// How many requests the peer has read.
+    fn requests(&self) -> usize {
+        self.requests.load(Ordering::Acquire)
+    }
+}
+
+/// Serves one connection of a [`Lasting`] peer until the client leaves.
+fn lasting(
+    mut stream: TcpStream,
+    config: Arc<rustls::ServerConfig>,
+    wire: Wire,
+    starting: &crossbeam_channel::Sender<()>,
+    answering: &crossbeam_channel::Receiver<()>,
+    requests: &AtomicUsize,
+) -> std::io::Result<()> {
+    let mut buffer = [0_u8; 4096];
+    if wire == Wire::Postgres {
+        stream.read_exact(&mut buffer[..8])?;
+        stream.write_all(b"S")?;
+    }
+    stream.peek(&mut buffer[..1])?;
+    starting.send(()).map_err(std::io::Error::other)?;
+    answering.recv().map_err(std::io::Error::other)?;
+    let conn = rustls::ServerConnection::new(config).map_err(std::io::Error::other)?;
+    let mut tls = rustls::StreamOwned::new(conn, stream);
+    if wire == Wire::Postgres {
+        let mut len = [0_u8; 4];
+        tls.read_exact(&mut len)?;
+        let rest = usize::try_from(u32::from_be_bytes(len)).map_err(std::io::Error::other)?;
+        tls.read_exact(&mut buffer[..rest - 4])?;
+        // The login is accepted, and the server names its version, its process and its idle state.
+        tls.write_all(b"R\0\0\0\x08\0\0\0\0S\0\0\0\x18server_version\x0016.0\0")?;
+        tls.write_all(b"K\0\0\0\x0c\0\0\0\x01\0\0\0\x02Z\0\0\0\x05I")?;
+        tls.flush()?;
+    }
+    let mut request = Vec::new();
+    loop {
+        let read = tls.read(&mut buffer)?;
+        request.extend_from_slice(&buffer[..read]);
+        if read == 0 || (wire == Wire::Postgres && request[0] == b'X') {
+            return Ok(());
+        }
+        if wire == Wire::Http && !request.ends_with(b"\r\n\r\n") {
+            continue;
+        }
+        request.clear();
+        requests.fetch_add(1, Ordering::AcqRel);
+        tls.write_all(match wire {
+            // The reset of a pooled connection needs answers that no case here waits for.
+            Wire::Postgres => return Ok(()),
+            Wire::Redis => b"$-1\r\n",
+            Wire::Http => b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+        })?;
+        tls.flush()?;
+    }
+}
+
+/// How [`a_connection_of_the_old_trust_serves_no_call_after_a_reload`] takes the peer's
+/// certificate out of what the operator trusts.
+#[derive(Clone, Copy, Debug)]
+enum Distrust {
+    /// The key names another file.
+    Key,
+    /// The key stays, and the file it names gets another certificate.
+    File,
+    /// [`Distrust::Key`], while the first call is inside its TLS handshake.
+    KeyDuringTheHandshake,
+}
+
+/// The settings of one client for a peer on a port, which trust the certificate in a file.
+type Settings = fn(u16, &Path) -> String;
+
+/// `[tls.client]` trusting the certificate in `ca` alone.
+fn trusting(ca: &Path) -> String {
+    format!("[tls.client]\nroots = ['{}']\n", ca.display())
+}
+
+/// `[db.main]` for a PostgreSQL peer on `port` with the line `more`, and the grants for it and for
+/// `Core\Db::open`.
+fn postgres(port: u16, more: &str) -> String {
+    format!(
+        "[db.main]\ndriver = \"postgres\"\nhost = \"127.0.0.1\"\nport = {port}\nuser = \"app\"\n\
+         password = \"Example-Pw1\"\ndatabase = \"app\"\n{more}\n\
+         [capabilities.db]\nconnect = [\"main\"]\nopen = [\"127.0.0.1\"]\n"
+    )
+}
+
+/// One client that keeps connections, as [`KEEPERS`] lists it.
+type Keeper = (&'static str, Wire, Settings, fn(u16) -> String);
+
+/// Each client that keeps connections: its name, what its peer speaks, its settings and its call.
+const KEEPERS: [Keeper; 5] = [
+    (
+        "Db::open",
+        Wire::Postgres,
+        |port, ca| format!("{}{}", trusting(ca), postgres(port, "")),
+        |port| {
+            format!(
+                "Core\\Db::open({{ driver: Core\\Db\\Driver::Postgres, host: '127.0.0.1', \
+                 port: {port}, database: 'app', user: 'app', password: 'Example-Pw1' }});"
+            )
+        },
+    ),
+    (
+        "Db::connect",
+        Wire::Postgres,
+        |port, ca| format!("{}{}", trusting(ca), postgres(port, "")),
+        |_| "Core\\Db::connect('main');".to_owned(),
+    ),
+    (
+        "Db::connect with `tls_ca_file`",
+        Wire::Postgres,
+        |port, ca| postgres(port, &format!("tls_ca_file = '{}'", ca.display())),
+        |_| "Core\\Db::connect('main');".to_owned(),
+    ),
+    (
+        "Cache::shared",
+        Wire::Redis,
+        |port, ca| {
+            format!(
+                "{}[cache.shared]\nurl = \"rediss://127.0.0.1:{port}\"\ntimeout = \"30s\"\n\
+                 [capabilities.cache]\nshared = true\n",
+                trusting(ca)
+            )
+        },
+        |_| "Core\\Cache::shared()->get('key');".to_owned(),
+    ),
+    (
+        "Http\\Client",
+        Wire::Http,
+        |_, ca| trusting(ca),
+        |port| format!("Core\\Http\\Client::get('https://127.0.0.1:{port}/');"),
+    ),
+];
+
+/// After a reload that no longer trusts a peer, no call uses a connection that the old trust
+/// accepted. That holds for each client that keeps connections, also where only the content of
+/// the trusted file changed, and where the connection opened while the reload ran.
+#[test]
+fn a_connection_of_the_old_trust_serves_no_call_after_a_reload() {
+    let other = rcgen::generate_simple_self_signed(vec!["127.0.0.1".to_owned()])
+        .expect("the certificate is issued")
+        .cert
+        .pem();
+    let mut wrong = Vec::new();
+    for (at, (name, wire, settings, call)) in KEEPERS.iter().enumerate() {
+        for how in [
+            Distrust::Key,
+            Distrust::File,
+            Distrust::KeyDuringTheHandshake,
+        ] {
+            let peer = Lasting::start(*wire);
+            let port = peer.addr.port();
+            let program = format!(
+                "<?nvs\ntry {{\n    {}\n    echo \"reached\";\n}} catch (Throwable $refused) {{\n\
+                 \x20   echo \"refused: \", $refused->message;\n}}\n",
+                call(port)
+            );
+            // One core, so the second request finds what the first one released.
+            let config = |ca: &Path| {
+                format!(
+                    "[server]\nworkers = 1\n[capabilities.net]\nconnect = [\"127.0.0.1\"]\n\
+                     internal = [\"127.0.0.1\"]\n{}",
+                    settings(port, ca)
+                )
+            };
+            let case = format!("old-trust-{at}-{how:?}");
+            let files = nvs_repo::scratch_private(&case);
+            let (trusted, untrusted) = (files.join("peer.pem"), files.join("other.pem"));
+            write_file(&trusted, &peer.pem);
+            write_file(&untrusted, &other);
+            let server = Server::start(&case, &config(&trusted), &[("app.nvs", &program)]);
+
+            let first = thread::scope(|scope| {
+                let first = scope.spawn(|| server.get("/"));
+                peer.started
+                    .recv_timeout(BOUND)
+                    .expect("the first call starts a handshake");
+                if let Distrust::KeyDuringTheHandshake = how {
+                    server.reload(&config(&untrusted));
+                }
+                // One message for each handshake of both requests, and some to spare.
+                for _ in 0..8 {
+                    peer.answer.send(()).expect("the peer listens");
+                }
+                first.join().expect("the first request is answered")
+            });
+            // The store's session tickets wait unread after its handshake, so the first command
+            // closes that connection and dials again. The new trust then refuses the store.
+            if matches!(how, Distrust::KeyDuringTheHandshake)
+                && *wire == Wire::Redis
+                && first.body.starts_with("refused: ")
+            {
+                continue;
+            }
+            if first.body != "reached" {
+                wrong.push(format!("{name}, {how:?}: the first call: {}", first.body));
+                continue;
+            }
+            match how {
+                Distrust::Key => {
+                    server.reload(&config(&untrusted));
+                }
+                Distrust::File => {
+                    write_file(&trusted, &other);
+                    serve::succeeds(
+                        Command::new(env!("CARGO_BIN_EXE_nvs"))
+                            .arg("--data")
+                            .arg(&*server.data)
+                            .arg("reload"),
+                    );
+                }
+                Distrust::KeyDuringTheHandshake => {}
+            }
+
+            let before = peer.requests();
+            let second = server.get("/");
+            if peer.requests() != before {
+                wrong.push(format!("{name}, {how:?}: an old connection was used"));
+            }
+            if !second.body.starts_with("refused: ") {
+                wrong.push(format!("{name}, {how:?}: the second call: {}", second.body));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{wrong:#?}");
 }
 
 /// A program with one `POST` route, which the door checks for a CSRF token.
