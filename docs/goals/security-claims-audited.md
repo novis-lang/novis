@@ -433,8 +433,10 @@ It costs a cold build of each leg, and a security update of a base image needs a
 - [x] `vendor/:1`: each patched crate differs from its release by the named patch only.
 - [x] `bun nv security-claims --check --complete` is green.
 - [x] `SECURITY.md:128`, § *How the claims are checked*, names the register and the searches.
-- [ ] The image filters of the PDF reader are bounded, or the rule says what ends them
-  (`vendor/hayro-syntax/src/filter/mod.rs:129`).
+- [x] The image filters of the PDF reader are bounded, or the rule says what ends them
+  (`vendor/hayro-syntax/src/filter/mod.rs:127`).
+- [ ] A PNG, GIF or WebP placed in a PDF render meets `[image] max_pixels` before it decodes
+  (`extensions/pdf/src/layout/image.rs:413`).
 - [x] Each fix that changes a feature has its `website/src/data/changes.json` entry, with `security: true` and its
   vector where it is a security fix.
 
@@ -533,6 +535,13 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **Done, the patches of `vendor/`.** Three readers and the session read each hunk of the 12 diffs. No hunk is malicious, none adds file, network or process access, and none removes a check.
+  Hunks that the comments of `Cargo.toml` did not name were found in 7 crates, and the comments name them now.
+  - Fixed, a hole: `Core\Markdown::toHtml` took 7 seconds for 1 MB of `~a `, many `*b ` and many `c~~ `, and `cpu_time` did not stop it. The time was measured on the release binary of December 27.
+    The entry of `changes.json` has its vector, and the search for the same cause found no second place. The new code was not timed. Its test counts steps.
+  - Fixed, no hole shown: a CSS selector in a mail body and a long lookbehind of a fixed length did more work between two polls than they counted. The program writes both.
+  - Ran by name and green: the three new cost tests, the test of nested `~`, all tests of `mail::css`, the two specs of Markdown, the slow inputs of its catalogue and the tests of the backtracking engine. Clippy is green.
+  - Not run: the other tests of Markdown, the fuzz targets `markdown` and `mail_parse`, upstream's own tests of `fancy-regex`, and the build of `extensions/pdf`, where a comment alone changed.
 - **Done, the workflows, the lockfiles, the container file and the editor extension.** `bun nv pinned --check` guards their 10 rows, in CI's `lint` job and in `bun nv ci --check`. Its tests are green,
   and so are those of `ci-push-builds`, `supply-chain`, `deps`, `release`, `ci` and `attribution-vscode`, the extension's `test:headless` and the type check of the tools.
   - **The changed workflows have run nowhere.** They are only read and parsed. A dry run of the release proves the new job `attest` of `build.yml`, the pinned images of `image.yml` and a build with no cache.
@@ -2601,17 +2610,15 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 8 are done. In stage 9, the patches of `vendor/` are read, and one item about the PDF reader's images is left. No decision is open.
+Stages 1 to 8 are done. In stage 9, one item about the images placed in a PDF render is left. No decision is open.
 The register has no `unexamined` row, and `bun nv security-claims --check --complete` and `bun nv vendored --check` are green.
 No new test is expected to be red.
 
-- **Done, the patches of `vendor/`.** Three readers and the session read each hunk of the 12 diffs. No hunk is malicious, none adds file, network or process access, and none removes a check.
-  Hunks that the comments of `Cargo.toml` did not name were found in 7 crates, and the comments name them now.
-  - Fixed, a hole: `Core\Markdown::toHtml` took 7 seconds for 1 MB of `~a `, many `*b ` and many `c~~ `, and `cpu_time` did not stop it. The time was measured on the release binary of December 27.
-    The entry of `changes.json` has its vector, and the search for the same cause found no second place. The new code was not timed. Its test counts steps.
-  - Fixed, no hole shown: a CSS selector in a mail body and a long lookbehind of a fixed length did more work between two polls than they counted. The program writes both.
-  - Ran by name and green: the three new cost tests, the test of nested `~`, all tests of `mail::css`, the two specs of Markdown, the slow inputs of its catalogue and the tests of the backtracking engine. Clippy is green.
-  - Not run: the other tests of Markdown, the fuzz targets `markdown` and `mail_parse`, upstream's own tests of `fancy-regex`, and the build of `extensions/pdf`, where a comment alone changed.
+- **Done, the image filters of the PDF reader.** The component is built without them now (the `images` feature of `hayro-syntax`), because no member returns a pixel. A chain of filters gets the ratio once.
+  - Two bytes of fax data gave 8 million bytes before. Both new tests were red first. Only the request that reads the file was affected, so `SECURITY.md` calls it a normal bug, and its entry has no vector.
+  - Ran and green: all of `extensions/pdf/tests/read.rs`, the new case `pdf-reader-decodes-no-image-attachment.nvst`, and clippy of the component and of the tree.
+  - Not run: the other tests of `extensions/pdf`, `crates/nvs-ext/tests/pdf_read.rs`, the older PDF cases, and the fuzz target `pdf_read`, whose `fuzz/Cargo.lock` changed.
+  - The search for the same cause, by one `Explore`, found the item in `### Next`. What it did not read is in `### Backlog`.
 - **Done, the six statics.** Each has its row, and `bun nv shared-state --check` is green.
 - CI's new `lint` step has run on no push. There it downloads the archives that the runner's cache does not have. `verify` does not run the check, and `bun nv ci --check` does.
 
@@ -2630,15 +2637,23 @@ What earlier sessions did and did not run is in § *The record for the full gate
 
 The rest of stage 9. A hole needs its search for the same cause, its test, its fix, and an entry with a CVSS 4.0 vector.
 
-- [ ] **The image filters of the PDF reader have no bound of their own.** Start at `vendor/hayro-syntax/src/filter/mod.rs:129`. Read by a reader, and by the session in `mod.rs` and `ccitt.rs` alone. Not run.
-  - CCITT, JBIG2, JPX and DCT skip `bound::passed`, and `Stream::decoded()` applies them to every stream, also to an attachment (`extensions/pdf/src/read.rs:290`). The file states `/Columns` and `/Rows` itself.
-    So `rule:core-classes/decompression-bound` is not true where it says that an image's dimensions bound its pixels. The sandbox's memory limit seems to end such a decode, with a trap and no `ParseError`.
-  - Write the test first: a small attachment with `/CCITTFaxDecode` and a large `/Columns`, through `Reader::open`. Then decide between the ceiling for these filters too and a corrected rule. A large scan is a correct image, so the ratio does not fit them.
-  - In the same function, each filter of a chain compares with its own input, so two `FlateDecode` allow the ratio twice. The ceiling still holds.
-  - An edit under `vendor/` needs `bun nv vendored --write`.
+- [ ] **A raster image placed in a PDF render has no pixel cap.** Start at `extensions/pdf/src/layout/image.rs:413`. Found by an `Explore`, read by the session, not run.
+  - `krilla` 0.8.2 allocates a PNG's and a WebP's buffer from the size in the header (`decode_png`, `decode_webp` in its `src/graphics/image.rs`), and a GIF decodes to RGBA. A JPEG is copied compressed, so it needs no cap.
+    The decode is deferred until the file is written, and `Image::size()` is known before it. So a check after `from_png`, `from_gif` and `from_webp` in `decode` is early enough.
+  - The cap to use is `[image] max_pixels`, which `rule:core-classes/image-pixel-cap` has for the image component. `max_decompressed` does not fit, because its 64 MiB would refuse an image of 17 million pixels.
+  - Its way: a `maxPixels` in the options' `bound` (`wit/pdf.wit`, `extensions/pdf/manifest.json:11` and `:19`, `extensions/pdf/nvs/Document.nvs:99`, `crates/nvs-ext/src/typed/pdf.rs:73`, `extensions/pdf/src/lib.rs:634`),
+    set by the host for `render` and `renderFirst` (`crates/nvs-ext/src/builtin.rs:203`, called at `crates/nvs-cli/src/extensions.rs:1170`). `merge`, `read` and `readText` place no image.
+  - Write the test first, in `extensions/pdf/tests/images.rs`: a PNG whose header states 20,000 by 20,000 pixels ends with `Parse`, and the message names the key. Then one for the clamp in `crates/nvs-ext/tests/builtin.rs`.
+  - Then the two rules, the help, a conformance case, and an entry in `changes.json` with no vector, because only the request itself is affected.
 - [ ] **Close stage 9.** Start at `docs/goals/security-claims-audited.md:427`. Once the item above is done, set the stage's status to `done` in the front matter. Stage 10 is next.
 
 ### Backlog
+
+From the search for the cause of the PDF images, by one `Explore` that nobody doubted. Each was not read to its end:
+
+- `cmyk_jpeg` (`extensions/image/src/decode.rs:367`) sets the limits of `zune` to none. The check before it reads the size with the `image` crate, so a file on which the two disagree would pass the cap.
+- `with_capacity(count)` in `crates/nvs-ext/src/convert.rs:185` and `:206`, and `crates/nvs-ext/src/wasi/http.rs:582`: whether the count is bounded was not checked.
+- The counts that `extensions/spreadsheet/src/read/binary.rs:162`, `:266` and `:598` and `read/xls.rs:119` read were not followed to an allocation.
 
 From the patches of `vendor/`, by the readers, read in the code and not run:
 
