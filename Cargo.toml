@@ -1516,8 +1516,8 @@ debug-assertions = false
 # switches on, a hash set for duplicate attribute names, a cached
 # fingerprint for the active formatting elements' attribute comparison, a
 # question the tokenizer and the tree builder ask before their own buffers
-# and copies grow, and a switch that keeps a document in no-quirks mode, which the sanitizer's parse
-# turns on (`rule:core-classes/html-sanitize`). No
+# and copies grow, a switch that keeps a document in no-quirks mode, which the sanitizer's parse
+# turns on, and a bound on the bytes that the tree builder copies (both `rule:core-classes/html-sanitize`). No
 # html5ever release has them, and without them a small hostile document costs
 # time in the square of its size. The version stays 0.40.1, so the `html5ever`
 # row above resolves to this copy unchanged, and upgrading means carrying the
@@ -1525,7 +1525,8 @@ debug-assertions = false
 html5ever = { path = "vendor/html5ever" }
 # The published 0.13.6 with the patches `rule:core-classes/markdown-to-html`'s
 # engine paragraph lists, each pinned by an entry of
-# `tests/data/markdown/known-bugs.toml`. The version stays 0.13.6, so the
+# `tests/data/markdown/known-bugs.toml`, and with the count of steps of
+# `rule:core-classes/markdown-cost`. The version stays 0.13.6, so the
 # `pulldown-cmark` row above resolves to this copy unchanged, and upgrading
 # means carrying the patches onto the new release.
 pulldown-cmark = { path = "vendor/pulldown-cmark" }
@@ -1534,7 +1535,8 @@ pulldown-cmark = { path = "vendor/pulldown-cmark" }
 # them, and a condition on a group the pattern does not have, as `(?(7))`, is
 # an error, where upstream's search panics. The third is for
 # `rule:http-server/time-is-bounded-inside-a-helper`: the backtracking VM counts
-# its work, one unit per instruction and one per 64 bytes of a delegated
+# its work, one unit per instruction, one per character a lookbehind of a
+# fixed length walks back over, and one per 64 bytes of a delegated
 # search's span or a hard lookbehind's reverse scan, and calls a poll function
 # set on the builder every 4,096 units. A poll that returns `true` ends the
 # search with `RuntimeError::Interrupted`. `crates/nvs-stdlib/src/regex.rs` sets
@@ -1566,7 +1568,8 @@ regex-automata = { path = "vendor/regex-automata" }
 # thread. The loops whose length is rules times elements call it once per 4,096 units of work, and
 # the call ends with an error once it returns `true`. A second function gets the size of each block
 # before the inliner allocates it, and unwinds past the memory limit. A selector deeper than `MAX_SELECTOR_DEPTH`
-# is an error too, because the matcher calls itself once per combinator. Two searches of a list
+# is an error too, because the matcher calls itself once per combinator, and so is a tree deeper than
+# `MAX_TREE_DEPTH`. A search for a part of an attribute with no regard to case is linear. Two searches of a list
 # are a hash set and a binary search. The indexes of a document's names hash with a random key. `crates/nvs-stdlib/src/mail/css.rs` has the tests. The
 # version stays 0.27.0, and upgrading means carrying the patches onto the new release. Upstream's
 # binary, benches and dev-dependencies are not copied, so its unit tests do not build here.
@@ -1588,8 +1591,10 @@ cfb = { path = "vendor/cfb" }
 # A parameter of a `Content-Type` gives one language per written name, where upstream copied a long name
 # up to 1,000 times. A multipart whose
 # boundary is longer than 256 bytes is one text part. So is each multipart after the ones with no
-# delimiter scanned 32 times the message's length, or 64 MiB for a short one. The changes are in
-# `src/fields/content_type.rs` and `src/parser/builder.rs`, and `crates/nvs-stdlib/src/mail/receive/tests.rs`
+# delimiter scanned 32 times the message's length, or 64 MiB for a short one. Two smaller changes keep the
+# scan linear: a delimiter line is read once and not once per part, and the end of a header field is
+# searched only once its name is found. The changes are in `src/fields/content_type.rs`,
+# `src/parser/builder.rs` and `src/parser/header_block.rs`, and `crates/nvs-stdlib/src/mail/receive/tests.rs`
 # has the tests. The version stays 1.0.4, and upgrading means carrying the patches onto the new release.
 # Upstream's tests, resources, examples and benches are not copied, so its unit tests do not build here.
 mail-parser = { path = "vendor/mail-parser" }
@@ -1602,23 +1607,28 @@ mail-parser = { path = "vendor/mail-parser" }
 # carrying the patch onto the new release. Upstream's test and example are not copied. The PDF
 # component stays on upstream's, because its sandbox ends a long call.
 string_cache = { path = "vendor/string_cache" }
-# The published 0.5.17 with one patch: the lock in each channel's waker is a
-# `parking_lot` mutex. Upstream's is `std`'s, which on macOS allocates its
-# pthread object at the first blocking receive, so a channel's first wait after
-# a reading at rest moved the live heap
-# (`rule:programs/memory-comes-back-to-its-baseline`). Every channel in the
+# The published 0.5.17 with two patches, both because a channel's first wait
+# after a reading at rest moved the live heap
+# (`rule:programs/memory-comes-back-to-its-baseline`). The lock in each
+# channel's waker is a `parking_lot` mutex, where upstream's is `std`'s, which
+# on macOS allocates its pthread object at the first blocking receive. And a
+# waker makes its two lists when the channel is made, with room for 4 entries
+# each, where upstream makes each at its first blocking call. Every channel in the
 # workspace is this crate's, `lsp-server`'s among them, and `clippy.toml` bans
 # `std`'s. The version stays 0.5.17, so every row that names the crate resolves
 # to this copy unchanged, and upgrading means carrying the patch onto the new
 # release. Upstream's tests, benches and examples are not copied.
 crossbeam-channel = { path = "vendor/crossbeam-channel" }
 # The published 0.9.12, which `parking_lot` 0.12 parks its threads through, with
-# one patch: its table of parked threads is made at the first park sized for 256
-# threads, 64 KiB once per process. Upstream sizes it for 3 and makes a larger
-# table at each new peak of threads that ever parked, keeping the old one, so a
-# server whose peak rose by one thread after a reading at rest kept 4 KiB more
-# at the next (`rule:programs/memory-comes-back-to-its-baseline`). The version
-# stays 0.9.12, and upgrading means carrying the patch onto the new release.
+# two patches. The first: its table of parked threads is made at the first park
+# sized for 256 threads, in 64 KiB of static storage. Upstream puts it on the
+# heap, sizes it for 3 and makes a larger table at each new peak of threads that
+# ever parked, keeping the old one, so a server whose peak rose by one thread
+# after a reading at rest kept 4 KiB more at the next
+# (`rule:programs/memory-comes-back-to-its-baseline`). The second: on Linux each
+# futex call passes its arguments with the types that the kernel reads, because
+# Miri rejects upstream's as undefined behaviour. The version stays 0.9.12, and
+# upgrading means carrying the patches onto the new release.
 parking_lot_core = { path = "vendor/parking_lot_core" }
 # The published 0.7.2 with the patches `extensions/pdf/Cargo.toml` names, for `nvs-pdf`, which the
 # fuzz checks build for the host. The 0.9 row above is another version and stays upstream's.

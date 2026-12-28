@@ -118,7 +118,9 @@ impl<'a> Element<'a> {
 /// Upstream's search for a part of a value with the `i` flag compares the whole part again at each
 /// byte of the value. Two lower-case copies and one linear search give the same result.
 fn evaluate(operation: &AttrSelectorOperation<&AttrValue>, value: &str) -> bool {
-    poll::step(value.len());
+    if poll::step(value.len()) {
+        return false;
+    }
     if let AttrSelectorOperation::WithValue {
         operator: AttrSelectorOperator::Substring,
         case_sensitivity: CaseSensitivity::AsciiCaseInsensitive,
@@ -126,11 +128,13 @@ fn evaluate(operation: &AttrSelectorOperation<&AttrValue>, value: &str) -> bool 
     } = operation
     {
         let part: &str = AsRef::<str>::as_ref(*part);
-        return !part.is_empty()
-            && part.len() <= value.len()
-            && value
-                .to_ascii_lowercase()
-                .contains(&part.to_ascii_lowercase());
+        if part.is_empty() || part.len() > value.len() {
+            return false;
+        }
+        poll::ask(value.len().saturating_add(part.len()));
+        return value
+            .to_ascii_lowercase()
+            .contains(&part.to_ascii_lowercase());
     }
     operation.eval_str(value)
 }
@@ -212,10 +216,12 @@ impl selectors::Element for Element<'_> {
             };
         }
         match *ns {
-            NamespaceConstraint::Any => attrs
-                .attributes
-                .iter()
-                .any(|attr| attr.name.local == *local_name && evaluate(operation, &attr.value)),
+            NamespaceConstraint::Any => {
+                !poll::step(attrs.attributes.len())
+                    && attrs.attributes.iter().any(|attr| {
+                        attr.name.local == *local_name && evaluate(operation, &attr.value)
+                    })
+            }
             NamespaceConstraint::Specific(_) if attrs.attributes.is_empty() => false,
             NamespaceConstraint::Specific(ns_url) => attrs
                 .find(&QualName::new(

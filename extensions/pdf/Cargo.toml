@@ -63,7 +63,8 @@ html5ever = { path = "../../vendor/html5ever" }
 # page tree once and 256 levels deep, where upstream doubles its work at each level of nodes
 # that list the next one twice. A page's decodes share one allowance, and a broken cross-reference
 # entry is looked up in a rebuilt table beside the first one, where upstream replaces the table in
-# the middle of a read. The version stays
+# the middle of a read. The predictors of Flate and LZW take any numbers from the file with no
+# overflow and no division by zero. The version stays
 # 0.7.2, so every crate that names 0.7 resolves to this copy, and upgrading means
 # carrying the patch onto the new release. Each patched line says `Novis:`.
 hayro-syntax = { path = "../../vendor/hayro-syntax" }

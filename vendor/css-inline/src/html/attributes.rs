@@ -162,7 +162,9 @@ impl Attributes {
     }
 
     pub(crate) fn find(&self, needle: &QualName) -> Option<&str> {
-        crate::poll::step(self.attributes.len());
+        if crate::poll::step(self.attributes.len()) {
+            return None;
+        }
         self.attributes.iter().find_map(|probe| {
             if probe.name == *needle {
                 Some(&*probe.value)

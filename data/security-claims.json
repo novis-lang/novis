@@ -16114,6 +16114,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "vendor/pulldown-cmark/src/parse.rs",
+      "path": "a `~` closer that matches nothing does not walk over the other open delimiters again",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/markdown/tests.rs::a_run_of_refused_tildes_costs_linear_work"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "table": "limits",
       "path": "cache.memory.fill_wait",
       "state": "guarded",

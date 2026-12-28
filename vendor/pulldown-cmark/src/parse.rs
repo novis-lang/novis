@@ -1873,6 +1873,10 @@ struct InlineStack {
     // Novis: whether the last `find_match` was a `~` closer whose nearest `~`
     // opener has the other length. Such a closer is text, as in cmark-gfm.
     refused: bool,
+    // Novis: the index in `stack` of each `~`, in order. A refused closer
+    // changes neither the stack nor a bound, so a search over the whole stack
+    // would walk over the same `*` and `_` again for each one.
+    tildes: Vec<usize>,
 }
 
 impl InlineStack {
@@ -1909,6 +1913,7 @@ impl InlineStack {
                 };
             }
         }
+        self.tildes.clear();
         self.lower_bounds = [0; 12];
     }
 
@@ -1956,6 +1961,10 @@ impl InlineStack {
 
     fn truncate(&mut self, new_bound: usize) {
         self.stack.truncate(new_bound);
+        while self.tildes.last().is_some_and(|&at| at >= new_bound) {
+            crate::steps::add(1);
+            self.tildes.pop();
+        }
         for lower_bound in &mut self.lower_bounds {
             crate::steps::add(1);
             if *lower_bound > new_bound {
@@ -1978,14 +1987,15 @@ impl InlineStack {
         // published 0.13.6 looked past it.
         self.refused = false;
         if c == b'~' {
-            let nearest = self.stack[lowerbound..].iter().rposition(|el| {
-                el.c == b'~'
-                    && (!both && !el.both
-                        || (run_length + el.run_length) % 3 != 0
-                        || run_length % 3 == 0)
+            let above = self.tildes.iter().rev().take_while(|&&at| at >= lowerbound);
+            let nearest = above.map(|&at| &self.stack[at]).find(|el| {
+                crate::steps::add(1);
+                !both && !el.both
+                    || (run_length + el.run_length) % 3 != 0
+                    || run_length % 3 == 0
             });
-            if let Some(at) = nearest {
-                if self.stack[lowerbound + at].run_length != run_length {
+            if let Some(el) = nearest {
+                if el.run_length != run_length {
                     self.refused = true;
                     return None;
                 }
@@ -2034,6 +2044,8 @@ impl InlineStack {
             for ix in [InlineStack::TILDE_BASE, rest, rest + 1, rest + 2] {
                 self.trim_lower_bound(ix);
             }
+            before_push(&self.tildes, afford);
+            self.tildes.push(self.stack.len());
         }
         before_push(&self.stack, afford);
         self.stack.push(el)

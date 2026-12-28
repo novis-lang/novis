@@ -1,6 +1,16 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:H/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Markdown::toHtml",
+        "Core\\Markdown::toHtmlEach"
+      ],
+      "text": "A long Markdown text with many `*` and many `~~` is now quick to convert. Before, a text of 1 MB could keep a server core busy for seconds, and `cpu_time` did not stop it."
+    },
+    {
       "kind": "changed",
       "features": [
         "Core\\Mail::send"

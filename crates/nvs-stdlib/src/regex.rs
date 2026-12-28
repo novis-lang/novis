@@ -4284,6 +4284,23 @@ mod tests {
         );
     }
 
+    /// A lookbehind of a fixed length walks back over that many characters at
+    /// each position, and each one is work.
+    #[test]
+    #[cfg_attr(miri, ignore = "walks over millions of characters")]
+    fn a_long_lookbehind_polls_in_step_with_the_characters_it_walks() {
+        const BACK: usize = 4000;
+        let re = fancy_regex::RegexBuilder::new(&format!("(?<=b.{{{BACK}}})a"))
+            .backtrack_limit(STEPS)
+            .poll(counted)
+            .build()
+            .expect("compiles");
+        POLLS.with(|polls| polls.set(0));
+        assert!(!re.is_match(&"a".repeat(2 * BACK)).expect("within budget"));
+        let polls = POLLS.with(std::cell::Cell::get);
+        assert!(polls >= BACK * BACK / 4096 / 2, "{polls} polls");
+    }
+
     /// A text of `a` and `-` in no order, so the lazy automaton meets new
     /// states for as long as it reads.
     fn mixed_text(length: usize) -> String {

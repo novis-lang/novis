@@ -791,6 +791,34 @@ mod tests {
         }
     }
 
+    /// One selector may test every attribute of an element many times. The engine counts each
+    /// attribute that it reads, so such a selector polls too.
+    #[test]
+    #[cfg_attr(miri, ignore = "reads 250,000 attributes")]
+    fn a_selector_polls_in_step_with_the_attributes_it_reads() {
+        thread_local! {
+            static POLLS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+        }
+        fn counted() -> bool {
+            POLLS.set(POLLS.get() + 1);
+            false
+        }
+        const N: usize = 500;
+        for part in ["[*|a499]", "[a499]"] {
+            let attributes: String = (0..N).map(|at| format!(" a{at}")).collect();
+            let html = format!(
+                "<style>p{}{{color:red}}</style><p{attributes}>Hi</p>",
+                part.repeat(N)
+            );
+            POLLS.set(0);
+            let inlined =
+                css_inline::poll::with(counted, |_| {}, || css_inline::inline(&html)).expect("CSS");
+            assert!(inlined.contains("color: red"), "{part}: the rule matches");
+            let polls = POLLS.get();
+            assert!(polls >= N * N / 4096 / 2, "{part}: {polls} polls");
+        }
+    }
+
     /// The longest selector that is allowed, over the deepest tree, fits a task's stack of 1 MiB
     /// with a quarter of it left. One combinator more throws, in every nesting.
     #[test]

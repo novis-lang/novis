@@ -1559,6 +1559,8 @@ fn run_with<S: HaystackInput + ?Sized, T>(
                     }
                 }
                 Insn::GoBack(count) => {
+                    // Novis patch: each character it walks over is a unit.
+                    work += count.min(ix);
                     for _ in 0..count {
                         if ix == 0 {
                             break 'fail;

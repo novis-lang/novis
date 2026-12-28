@@ -473,6 +473,42 @@ fn a_run_of_unclosed_raw_tags_costs_linear_work() {
     );
 }
 
+/// A `~~` whose nearest open `~` has the other length is text, and the `~` stays
+/// open. Each such `~~` once walked over every `*` opened after the `~`, so 1 MB
+/// took seven seconds. This is our patch's own cause, so it is here and not in
+/// the catalogue.
+#[test]
+fn a_run_of_refused_tildes_costs_linear_work() {
+    const N: usize = if cfg!(miri) { 8 } else { 1000 };
+    let steps = |text: &str| {
+        crate::fuzz::markdown_counting_steps(text)
+            .1
+            .expect("a build with debug assertions counts steps")
+    };
+    for (open, close) in [("*b ", "c~~ "), ("_b ", "c~~ "), ("**b ", "c~~~~ c~~ ")] {
+        let text = |n: usize| format!("~a {}{}", open.repeat(n), close.repeat(n));
+        let (small, large) = (steps(&text(N)), steps(&text(4 * N)));
+        assert!(
+            large > small && large <= 5 * small,
+            "{open}{close}: {small} steps at n = {N}, {large} at 4n"
+        );
+    }
+}
+
+/// Which `~` a closer matches after the openers over it are gone, or while they
+/// are still there.
+#[test]
+fn a_tilde_matches_its_opener_below_other_openers() {
+    for (markdown, html) in [
+        ("~a *b c~~ d~", "<p><del>a *b c~~ d</del></p>\n"),
+        ("~a *b* c~~ d~", "<p><del>a <em>b</em> c~~ d</del></p>\n"),
+        ("*a ~b* c~ ~d~", "<p><em>a ~b</em> c~ <del>d</del></p>\n"),
+        ("~~a *b ~c* d~ e~~", "<p><del>a <em>b ~c</em> d~ e</del></p>\n"),
+    ] {
+        assert_eq!(rendered(markdown, "toHtml").expect("no limit"), html, "{markdown}");
+    }
+}
+
 type UrlHook = Box<dyn Fn(&str) -> Answer>;
 type HeadingHook = Box<dyn Fn(usize, &str) -> Answer>;
 type CodeHook = Box<dyn Fn(&str, &str) -> Answer>;
