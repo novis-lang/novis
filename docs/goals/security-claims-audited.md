@@ -514,6 +514,11 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, FTPS and the start of TLS.** These ran by name and are green: `a_transfer_cut_without_close_notify_is_an_error`,
+  `the_token_travels_over_the_hybrid_key_exchange_and_the_configured_version`, the four tests of the bytes sent with the agreement to start TLS, and the three `vsftpd` cases
+  of `file_transfer_interop.rs` on Linux.
+  - Not run: the other tests of `ftp/tests.rs`, `smtp.rs`, `imap/session/tests.rs` and `nvs-ldap`, whose fakes have a new field, and `debug_viewer.rs`. None is known to be red.
+
 From the third session of stage 8:
 
 - **The response headers, CORS and cookies.** These ran by name: `a_requests_own_header_settings_reach_its_event_stream` (`serve.rs`),
@@ -2536,15 +2541,12 @@ From the session of the three copies of `nvs-stdlib`:
 
 Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 71 `unexamined` rows of stage 8 and 25 of stage 9.
 
-- **Done:** the response headers, CORS and cookies. An event stream, a `101` and the `503` past `max_open` are answered under the request's own
-  `[http]` settings. Its entry has a vector. The test was red on the old code for the event stream.
-- **Done:** `origins = ["null"]` with `credentials = true` is refused at boot and by `set`. Beside `*` or `null` no response allows credentials, also after
-  `Core\Config::restore`. `[http.cookies] path` is checked at boot and by `set`. The metrics listener sends the shipped headers.
-- 16 rows are `guarded`: `cors.rs`, `secure.rs`, and the defaults of `[http.headers]`, `[http.cors]` and `[http.cookies]`. The older tests among their guards
-  were read and did not run.
-- TLS and SSH have both readers. No test is written yet, and the session read none of that code. The findings are below.
-- One `Explore` searched for the event stream's cause. A refused run (`empty(status)`) and a malformed body (`malformed_head()`) also replace the response
-  after the program ran (`crates/nvs-server/src/serve.rs`, before the upgrade doors). Each has an empty body, so nothing is read. It was left so.
+- **Done:** FTPS. A download or a listing that ends without `close_notify` is an `IOError`. Its entry has a vector, and the test was red on the old code.
+  An upload needs no `close_notify` of the server. `vsftpd` over explicit and implicit FTPS works with it, run in WSL.
+- **Done:** `nvs debug list` uses `provider()`. It speaks TLS 1.3 alone to a service, and follows `[tls.client] min_version` for `[debug] url`.
+- **Done:** a test for the bytes that arrive with the agreement to STARTTLS, for SMTP, IMAP, FTP and LDAP. Each was safe already.
+- One `Explore` searched for the FTPS cause. The session read `mail/oauth.rs` (it needs a length), `debug/remote.rs` (a length or chunks where the reply has them) and
+  `debug/list.rs` (the reply must parse as JSON), and left them so. The other sites that it named give an error, and nobody doubted that.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
@@ -2562,21 +2564,13 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 8, the defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
 a CVSS 4.0 vector.
 
-**Take first:** FTPS, the first point of TLS and SSH. It is the one suspect with an attacker on the wire.
+**Take first:** what is left of TLS and SSH, because both readers have read it.
 
 - [ ] **The session cookie's name.** Start at `crates/nvs-config/src/defaults.rs:229`. A sibling subdomain can plant its own live session, because `nvsid` has no
   `__Host-` prefix. The rule on session ids states that bound now. The recommendation is the default `__Host-nvsid`, because security comes first. Such a name
   needs `Secure` and `Path=/`, so decide what a tree with `secure = false` or another `path` gets: `nvsid`, or an error at boot. About 25 files name `nvsid`.
 - [ ] **Names of static files on Windows.** Start at `crates/nvs-server/src/statics.rs:1`. No test asks for a file with a trailing dot or by its short name.
-- [ ] **TLS and SSH.** Start at `crates/nvs-stdlib/src/file_transfer/ftp.rs:135`. Both readers agree on each point. Nothing was run.
-  - **A download or a listing over FTPS may be cut with no error.** An end with no `close_notify` counts as the end of the data (`:137`), and the final `226`
-    (`:713`) says only that the server sent everything. An attacker on the path can drop the tail and end the connection. The fake's `Closing`
-    (`ftp/tests.rs:548`) always sends `close_notify`, so the test needs one that does not. Some servers never send it, so decide between an error and a check of `SIZE`.
-    Then search for the same cause in the other TLS readers.
-  - **`crates/nvs-cli/src/debug/list.rs:373` uses `classical_provider`**, so it offers no ML-KEM, and it ignores `[tls.client] min_version`. It carries the service
-    token to a host that may be remote. Use `provider()`, as `debug/remote.rs:535` does. The doc at `crates/nvs-host/src/tls.rs:1937` is then true.
-  - Bytes before the handshake of STARTTLS: safe on all four, with no test. Put the extra bytes in the same write as the agreement: `mail/smtp.rs` (`"220 go ahead"`),
-    `imap/session/tests.rs:188`, `file_transfer/ftp/tests.rs:614`, and `open()` in the tests of `crates/nvs-ldap/src/conn.rs`.
+- [ ] **TLS and SSH.** Start at `crates/nvs-ssh/src/transport.rs:596`. Both readers agree on each point. The points below were not run.
   - A wrong signature of the exchange hash in SSH: safe (`crates/nvs-ssh/src/transport.rs:596`), with no test. `tests/ssh_transport.rs:195` forges another value.
   - The pools of LDAP and mail are split by a fingerprint of the trust settings (`crates/nvs-host/src/tls.rs:1348`), with no test. The key of LDAP has no `ldap.cleartext`
     grant (`ldap/mod.rs:439`, `:549`). Whether grants can differ between two requests of one configuration was not checked.
@@ -2613,6 +2607,12 @@ a CVSS 4.0 vector.
   signatures, random values, `Core\Process`, and the headers of mail and HTTP.
 
 ### Backlog
+
+From the search for the FTPS cause, read by the session and not run:
+
+- `Framed::pull` (`crates/nvs-stdlib/src/http/transport.rs:984`) takes a normal end of the connection inside a body with a `Content-Length` as the end of the body, so a short reply is no
+  error there. Over TLS an attacker cannot send that end, because it needs `close_notify`. A chunked body is an error. A fix is an error for `Frame::Sized` with
+  octets left. `fuzz_door::reply_body` and its check may expect the present behaviour. Whether a caller checks the length was not read.
 
 From stage 8, by a reader, not run:
 
