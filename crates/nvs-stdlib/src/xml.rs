@@ -2676,8 +2676,8 @@ pub(crate) fn instance_polled(
     deadline.finish(ctx, member)?;
     // `built_tree` answers `None` where the batch found the deadline passed,
     // which `finish` has just thrown for, and where the memory limit refused a
-    // node, which is the recorded breach. So the last message is unreachable
-    // from source, with no diagnostic to name.
+    // node, which is the recorded breach. So the last message is
+    // unreachable from source, with no diagnostic to name.
     built.map(OwnedValue::into_raw).ok_or_else(|| {
         ctx.memory_breach().unwrap_or_else(|| {
             Fault::fatal(format!(

@@ -113,6 +113,7 @@ fn render_with(
         ("invoiceXml", Value::Null),
         ("created", Value::Null),
         ("bound", Value::Null),
+        ("maxPixels", Value::Null),
     ];
     for (name, value) in options {
         all.iter_mut().find(|(each, _)| *each == name).unwrap().1 = value;

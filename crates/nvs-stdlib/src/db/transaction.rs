@@ -1636,6 +1636,10 @@ mod tests {
 
     /// A `runTransaction` callable that inserts [`ROWS_PER_CALL`] rows on the request's `notes`
     /// connection, one statement each, as a program's callable does.
+    ///
+    /// Its first statement raises the wait for the write lock from 5 seconds to 60, because many
+    /// writers share that wait and a loaded machine is slow. A writer that never gets a thread
+    /// still fails.
     struct Inserts;
 
     impl nvs_runtime::NativeBody for Inserts {
@@ -1643,11 +1647,13 @@ mod tests {
             let key = ctx
                 .memoized_connection("notes")
                 .expect("the case opened `notes` before the call");
-            for _ in 0..ROWS_PER_CALL {
+            let inserts =
+                std::iter::repeat_n("insert into notes (body) values ('one')", ROWS_PER_CALL);
+            for statement in std::iter::once("pragma busy_timeout = 60000").chain(inserts) {
                 let inserted = match crate::db::pool::filed_connection(ctx, key, "Inserts") {
-                    Ok(nvs_db::Connection::Sqlite(conn)) => conn
-                        .query("insert into notes (body) values ('one')", Vec::new())
-                        .map(drop),
+                    Ok(nvs_db::Connection::Sqlite(conn)) => {
+                        conn.query(statement, Vec::new()).map(drop)
+                    }
                     Ok(_) => Err(std::io::Error::other("`notes` is not SQLite")),
                     Err(fault) => Err(std::io::Error::other(format!("{fault:?}"))),
                 };

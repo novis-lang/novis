@@ -776,8 +776,9 @@ fn form_cells(position: ErasingPosition) -> [FormCell; 2] {
                 code: code::E_SECRET_ARRAY_KEY,
             },
             FormCell {
+                // The values are trusted here, and the keys still come from outside.
                 params: "array<tainted string> $xs",
-                form: "array<string> $plain = Core\\Arr::map($xs, \
+                form: "array<tainted string, string> $plain = Core\\Arr::map($xs, \
                        fn(tainted string $s): string => Core\\Taint::assertTrusted($s, \"reason\")); \
                        array<uint> $c = Core\\Arr::groupCounts($plain); SINK",
                 sink: "array<uint> $d = Core\\Arr::groupCounts($xs);",

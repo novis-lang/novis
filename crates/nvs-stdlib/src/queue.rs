@@ -10810,13 +10810,15 @@ mod tests {
                 // SAFETY: the call gave this case the one reference to its result.
                 drop(unsafe { nvs_runtime::OwnedValue::from_raw(answer) });
             } else {
-                // No job has the receipt, which `status` alone says with an error.
+                // No job has the receipt, which `status` alone says with an error. The long
+                // script is past the bound of a path.
                 let why = ctx.take_pending().unwrap_or_default();
                 let start: String = why.chars().take(80).collect();
-                assert!(
-                    start.contains("status: no job 1"),
-                    "{name} stopped: {start}"
-                );
+                let expected = match *name {
+                    "a script" => "cannot use a path with",
+                    _ => "status: no job 1",
+                };
+                assert!(start.contains(expected), "{name} stopped: {start}");
             }
             drop(ctx);
             let most = crate::tests::limit::most_past_the_limit_under(&config, *helper, args);

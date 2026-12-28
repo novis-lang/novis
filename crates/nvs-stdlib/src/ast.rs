@@ -619,6 +619,8 @@ nvs_runtime::nvs_helper! {
         // their own, whatever is left of the task's. None of them calls
         // compiled code or parks.
         nvs_host::on_deep_stack(|| shaped(ctx, source)).map_err(|why| {
+            // Unreachable from source: only the operating system refuses a stack, and nothing a
+            // program writes makes it do so.
             Fault::thrown(format!(
                 "Core\\Ast::parse(): the parse could not reserve its stack: {why}"
             ))

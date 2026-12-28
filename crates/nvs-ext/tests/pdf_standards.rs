@@ -119,6 +119,7 @@ fn render_locked(
                     }),
                 ),
                 ("bound", Value::Null),
+                ("maxPixels", Value::Null),
             ]),
         ),
     ]);

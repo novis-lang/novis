@@ -420,6 +420,7 @@ server#links-between-modules  section: Links between modules
 packages#the-rules-for-a-package-s-files  section: The rules for a package's files
 packages#nvs-pkg-fetch-and-nvs-pkg-vendor  section: nvs pkg fetch and nvs pkg vendor
 editor#what-it-answers  section: What it answers
+editor#the-settings-it-contributes  section: The settings it contributes
 agents#nvs-agent  section: nvs agent
 $ nvs agent show 'programs#autoload-find-a-class-by-its-namespace'
 programs#autoload-find-a-class-by-its-namespace  section: `autoload`: find a class by its namespace

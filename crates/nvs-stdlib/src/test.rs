@@ -3301,6 +3301,8 @@ fn from_the_application(ctx: &Ctx, word: Value, member: &str) -> Result<(), Faul
     if ctx.test_records().is_some() || word.as_int() == Some(crate::config::PREPARED_APPLICATION) {
         return Ok(());
     }
+    // A case is a test, so no case can reach this:
+    // `the_members_that_replace_the_outside_world_throw_in_a_served_request` asserts it.
     Err(Fault::thrown_as(
         ThrownClass::Logic,
         format!(
@@ -6955,6 +6957,7 @@ fn rows_of(given: &[Given], counts: Value, member: &str) -> Result<Vec<Answer>, 
                 .and_then(|(_, count)| count.parse::<u32>().ok())
                 .filter(|&count| count >= taken)
                 .ok_or_else(|| {
+                    // Unreachable from source: the checker refuses such a callable (`E0828`).
                     Fault::fatal(format!(
                         "internal error: `{NAME}::{member}` was called with no parameter count \
                          that fits `{name}`"
@@ -7407,8 +7410,6 @@ fn delegated(
              real implementation"
         )));
     }
-    // Unreachable from source, for the second half of the same reason: the row
-    // this is delegating was copied from `$real`'s own method table.
     #[expect(
         unsafe_code,
         reason = "the double's `$real` slot keeps the object, and the call's own slot 0 \
@@ -7421,6 +7422,8 @@ fn delegated(
         nvs_runtime::call_typed_method(ctx, real, method, args, "a `Core\\Test` partial")
     };
     called?.ok_or_else(|| {
+        // Unreachable from source: the row this delegates was copied from `$real`'s own method
+        // table, so its class has the method.
         Fault::fatal(format!(
             "internal error: a `{NAME}` partial delegates `{method}`, and the class behind it \
              declares no such method"

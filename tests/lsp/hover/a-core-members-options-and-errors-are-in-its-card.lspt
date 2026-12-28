@@ -11,11 +11,11 @@ hover
 Core\Json::encode(mixed $value, { pretty?: bool, escapeUnicode?: bool } $options): string
 ```
 
-Converts `$value` to JSON text. It can be a scalar, an array, an anonymous object or an instance of a class with `#[Json\Derive]`. The text is on one line unless `pretty` is set. In every string, `<`, `>`, `&`, `'`, U+2028 and U+2029 are written as `\u` escapes, so the text is safe inside an HTML page.
+Converts `$value` to JSON text. It can be a scalar, an array, an anonymous object or an instance of a class with `#[Core\Json\Derive]` or with its own method `toJson(): mixed`. The text is on one line unless `pretty` is set. In every string, `<`, `>`, `&`, `'`, U+2028 and U+2029 are written as `\u` escapes, so the text is safe inside an HTML page.
 
 **Parameters**
 
-- `$value` — The value to encode: `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, an array, a `{ name: value }` shape, or an instance of a class with `#[Json\Derive]`. A `Core\Time\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or `Core\Uuid` is written as a JSON string. A date or a time is its ISO text, a `Zone` is its name, such as `"Europe/Vienna"`, and a `Duration` is text such as `"1h30m"`.
+- `$value` — The value to encode: `null`, `bool`, `int`, `uint`, `float`, `decimal`, `string`, an array, an anonymous object such as `{ name: "Kim" }`, or an instance of a class with `#[Core\Json\Derive]`. A class with its own method `toJson(): mixed` needs no attribute. The value that the method returns is written in place of the object. A `Core\Time\Date`, `TimeOfDay`, `DateTime`, `Instant`, `Duration`, `Zone` or `Core\Uuid` is written as a JSON string. A date or a time is its ISO text, a `Zone` is its name, such as `"Europe/Vienna"`, and a `Duration` is text such as `"1h30m"`.
 - `pretty` — Writes the output across several lines, with indentation. By default, the output is on one line.
 - `escapeUnicode` — Writes every non-ASCII character as a `\uXXXX` escape. By default, UTF-8 text is written as it is.
 
@@ -23,4 +23,4 @@ Converts `$value` to JSON text. It can be a scalar, an array, an anonymous objec
 
 **Throws**
 
-- `LogicError` — `$value` contains something that JSON cannot represent. This is a `NaN` or infinite `float`, a value of a type with no JSON form, an instance of a class without `#[Json\Derive]`, or more than 1024 levels of nesting.
+- `LogicError` — `$value` contains something that JSON cannot represent. This is a `NaN` or infinite `float`, a value of a type with no JSON form, or more than 1024 levels of nesting. It is also an instance of a class that has neither `#[Core\Json\Derive]` nor its own `toJson` method.

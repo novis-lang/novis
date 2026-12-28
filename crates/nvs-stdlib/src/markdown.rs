@@ -439,7 +439,7 @@ const TO_HTML_EACH_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "link",
-            desc: "The same `link` function as in `Core\\Markdown::toHtml`. It runs before the \
+            desc: "The same `link:` function as in `Core\\Markdown::toHtml`. It runs before the \
                    loop receives the part with the link.",
             shape: &[],
         },

@@ -1945,6 +1945,8 @@ fn template<'a>(replacement: &'a str, names: &[Option<&str>]) -> Result<Vec<Piec
             1,
             size_of::<Piece<'_>>(),
         ) {
+            // A case has no request with so small a limit, so no case can reach this:
+            // `a_replacement_and_a_quoted_text_stop_at_the_memory_limit` asserts it.
             return Err(Fault::fatal(
                 "Core\\Regex::replace: the replacement does not fit in the request's memory limit",
             ));

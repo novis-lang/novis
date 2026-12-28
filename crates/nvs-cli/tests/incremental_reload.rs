@@ -813,22 +813,54 @@ fn first_compile_after(served: &Served, before: usize) -> String {
     }
 }
 
+/// The digest `program` of a `program reloaded` record in JSON.
+fn program(record: &str) -> &str {
+    let (_, rest) = record
+        .split_once("\"program\":\"")
+        .unwrap_or_else(|| panic!("the record has no `program`: {record}"));
+    rest.split('"').next().unwrap_or_default()
+}
+
+/// The first `program reloaded` record after `before` that compiled a function or serves another
+/// program than the record in front of it.
+fn first_swap_after(served: &Served, before: usize) -> String {
+    let mut seen = before;
+    loop {
+        served.record_after(seen);
+        let records = served.records();
+        for at in seen..records.len() {
+            let moved = at == 0 || program(&records[at]) != program(&records[at - 1]);
+            if moved || count(&records[at], "compiled") > 0 {
+                return records[at].clone();
+            }
+        }
+        seen = records.len();
+    }
+}
+
 /// The `stat` count of the round a watched save of `c7.nvs` starts, in a program of `size` files
 /// and its entry.
 ///
 /// The first request wakes a check of every file, which can find a save made right after it and
 /// then takes one more `stat` per file. So a first save is served before the measured one: the
 /// check that serves it takes that wake too, and only an event starts a check from then on.
+///
+/// A second event of one save can stop the compile the first one started. The next round then
+/// takes the finished code over and compiles nothing, so it is not the round to measure, and
+/// another value is saved.
 fn watched_edit_stats(case: &str, size: usize) -> usize {
     let served = Served::start_over(case, &watching("1h"), &generated_program(size));
     let _ = served.get();
-    let mut record = String::new();
-    for value in [8, 9] {
+    let mut compiled = (8..40).filter_map(|value| {
         let before = served.records().len();
         write_file(&served.dir.join("c7.nvs"), &generated_class(7, value));
-        record = first_compile_after(&served, before);
-    }
-    count(&record, "stat")
+        let record = first_swap_after(&served, before);
+        (count(&record, "compiled") > 0).then_some(record)
+    });
+    let measured = compiled
+        .nth(1)
+        .expect("two of many saves are each compiled in one round");
+    count(&measured, "stat")
 }
 
 /// A watched edit takes one `stat` of each file the program read, in the compare before the swap,
