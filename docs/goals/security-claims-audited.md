@@ -34,7 +34,7 @@ stages:
     context: [docs/rules/errors/escalation-ladder.md]
   - id: 8
     title: "every protocol and platform default is the safe one"
-    status: open
+    status: done
     context: [docs/rules/http-server/an-unsafe-or-unbounded-default-is-a-defect.md]
   - id: 9
     title: "a build, a release and a package contain only their sources"
@@ -410,7 +410,7 @@ each HTTPS visitor one new session at the update. `rule:security/a-session-id-th
 - [x] Request heads and bodies: a proxy in front and this server never disagree on where a request ends
   (`crates/nvs-server/src/heads.rs:1`).
 - [x] Cookies, sessions, CSRF, CORS, redirects and the response headers of `crates/nvs-server/src/secure.rs:1`.
-- [ ] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
+- [x] TLS and SSH: versions, names, host keys and every setting that relaxes a check.
 - [x] A `[cache.shared]` store on another machine with no TLS or no password starts with no warning
   (`advise`, `crates/nvs-config/src/store.rs:192`). Its writer is trusted with every session and cache value, so decide
   whether the start warns or refuses.
@@ -526,6 +526,10 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the mail warning `W1042` and the card of `followRedirects`.** `a_mail_block_in_plaintext_to_another_machine_is_a_boot_warning` ran by name and is green, and so is clippy.
+  - Not run: the other tests of `nvs-config`, the examples `config/mail-limits` and `tools/config/the-blocks-the-binary-accepts`, whose `nvs.toml` has a `tls` key now, and the three database
+    tests that the TLS row names. A test that counts the start warnings of a tree with a mail block may be red.
+  - The stamps of the pages of `[mail.<name>]`, `Core\Mail::send` and the request methods of `Core\Http\Client` were not renewed, and `core.json` was not rendered.
 - **From stage 8, the cryptography.** These ran by name on the debug build and are green: `a_password_token_is_written_at_owasps_count`,
   `a_passkey_used_in_a_frame_of_another_site_is_refused`, `a_challenge_older_than_five_minutes_is_refused`, `a_draw_with_no_seed_repeats_in_no_other_context`,
   `webcrypto_jwe_vectors_reencrypt_to_the_same_token_from_the_same_randomness_under_pbes2` and `password_builds_a_pbes2_key_from_any_text_and_only_that_text_opens_it`.

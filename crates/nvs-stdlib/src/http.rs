@@ -2458,7 +2458,10 @@ macro_rules! request_params {
         name: "followRedirects",
         desc: "How many redirects to follow. If it is not given, the runtime's `[http.client] \
                max_redirects` is used, and its default is `0`. Each redirect is checked again, in \
-               the same way as `$url`.",
+               the same way as `$url`. A redirect to another host also needs a grant for that host \
+               if the call uses `tlsCa`, `tlsPin`, `tlsVerifyHost` or `tlsVerify`. The certificate \
+               of `identity` is not sent to another origin. An origin is the scheme, the host and \
+               the port of a URL.",
         shape: &[],
     },
     ParamDoc {
