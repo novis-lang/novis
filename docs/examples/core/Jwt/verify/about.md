@@ -1,8 +1,10 @@
 Checks a JSON Web Token (JWT) that your own program signed with `Core\Jwt::sign`, and returns its
 claims. You give the token and the same secret key that signed it.
 
-`verify` checks two things. First, the signature: the token must be signed with this key, and
+`verify` checks three things. First, the signature: the token must be signed with this key, and
 nobody may have changed it. Second, the expiry: the time in the `exp` claim must not have passed.
+Third, the start: if the token has an `nbf` claim, that time must have come. `nbf` may be up to 60
+seconds in the future, because two clocks can differ.
 If one check fails, `verify` throws a `RuntimeError`. It never returns an empty or false value, so
 you cannot forget to check the result.
 

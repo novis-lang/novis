@@ -724,3 +724,37 @@ fn eviction_removes_entries_no_program_list_names() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// With neither `[io] temp_root` nor `[opcache] file_cache_dir` written, a temporary directory is
+/// under `tmp` of the data folder and the compiled program is under its `cache`.
+#[test]
+fn a_temporary_directory_and_the_cache_are_in_the_data_folder_by_default() {
+    let dir = private_scratch("default-folders");
+    let data = dir.join("data");
+    let program = dir.join("main.nvs");
+    std::fs::write(
+        &program,
+        "<?nvs\necho Core\\IO::createTemporaryDirectory();\n",
+    )
+    .expect("the program");
+    let out = Command::new(env!("CARGO_BIN_EXE_nvs"))
+        .arg("--data")
+        .arg(&data)
+        .arg("--no-init")
+        .arg("run")
+        .arg(&program)
+        .env_remove("NOVIS_NO_FILE_CACHE")
+        .output()
+        .expect("the `nvs` binary this test was built beside runs");
+    let stdout = String::from_utf8_lossy(&out.stdout).replace('\\', "/");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(out.status.success(), "`nvs run` succeeds: {stderr}");
+    assert!(
+        stdout.contains("compile-cache-default-folders/data/tmp/"),
+        "{stdout}"
+    );
+    assert!(
+        !artifacts(&data.join("cache")).is_empty(),
+        "no artifact is in the data folder's `cache`: {stderr}"
+    );
+}

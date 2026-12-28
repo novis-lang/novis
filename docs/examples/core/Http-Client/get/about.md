@@ -8,7 +8,8 @@ The URL is checked before anything is sent. Any public host is allowed, unless `
 `[capabilities.net]` in `nvs.toml` lists the allowed hosts. An address inside your own network
 throws a `RuntimeError`. Loopback (`127.0.0.1`) is allowed only from the command line and in
 development mode.
-`headers` sets the request headers, and a header with a line break throws a `RuntimeError`. Every
+`headers` sets the request headers, and a header with a line break throws a `RuntimeError`.
+`Host`, `Content-Length`, `Transfer-Encoding` and `Connection` throw too, because the client sets them. Every
 request has a time limit, `deadline`.
 
 **Good to know:** the examples run without a network, so every request in them throws an error before

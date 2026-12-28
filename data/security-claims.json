@@ -17248,7 +17248,11 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/jwt.rs",
       "path": "the algorithm comes from the key, and a signature is compared in constant time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/jwt.rs::verify_answers_every_claim_for_its_key_and_one_sentence_for_every_forgery",
+        "test:crates/nvs-stdlib/src/jwt.rs::verify_refuses_a_signed_token_before_its_start_or_with_a_header_it_does_not_read"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17619,7 +17623,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "io.temp_root",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/compile_cache.rs::a_temporary_directory_and_the_cache_are_in_the_data_folder_by_default"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17715,7 +17722,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "metrics.exporter",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/export.rs::nothing_is_exported_until_an_exporter_is_written"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17748,7 +17758,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "opcache.file_cache_dir",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-cli/tests/compile_cache.rs::a_temporary_directory_and_the_cache_are_in_the_data_folder_by_default"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17890,7 +17903,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "trace.exporter",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-config/src/export.rs::nothing_is_exported_until_an_exporter_is_written"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17905,7 +17921,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "table": "defaults",
       "path": "trace.response_header",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/serve.rs::a_door_written_answer_carries_a_traceresponse"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

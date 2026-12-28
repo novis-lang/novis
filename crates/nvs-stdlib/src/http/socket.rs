@@ -452,7 +452,7 @@ nvs_runtime::nvs_helper! {
         // A header the handshake would refuse is refused before anything
         // connects, and a test sees the same error.
         for (name, value) in super::headers_of(args, SOCKET_HEADERS, MEMBER)? {
-            transport::judged_field(&name, &value, MEMBER)?;
+            transport::program_field(&name, &value, MEMBER)?;
         }
 
         let (chosen, held) = if ctx.faked_http().is_armed() {

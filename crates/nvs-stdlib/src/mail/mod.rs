@@ -2186,7 +2186,7 @@ mod tests {
     }
 
     /// Frees every value of a test.
-    fn release(values: impl IntoIterator<Item = Value>) {
+    pub(super) fn release(values: impl IntoIterator<Item = Value>) {
         for value in values {
             #[expect(unsafe_code, reason = "each test owns every value it passes here")]
             // SAFETY: each value carries the one reference its test made or was given, and the

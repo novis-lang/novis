@@ -1,6 +1,30 @@
 {
   "entries": [
     {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",
+      "features": [
+        "Core\\Jwt::verify"
+      ],
+      "text": "`Core\\Jwt::verify` now checks the `nbf` claim, which is the time a token starts to be valid. A token whose start is more than 60 seconds in the future throws a `RuntimeError`. Before, it was accepted. A token whose header has `crit` throws too."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Http\\Client::get",
+        "Core\\Http\\Client::openSocket"
+      ],
+      "text": "`Core\\Http\\Client` now throws a `RuntimeError` for the headers `Host`, `Content-Length`, `Transfer-Encoding` and `Connection`. The client sets these itself. A second one could make a server read the end of the request in the wrong place. To connect to another host, use `connectTo`."
+    },
+    {
+      "kind": "changed",
+      "features": [
+        "Core\\Mail::send"
+      ],
+      "text": "`Core\\Mail::send` now throws an error for an attachment whose Content-ID has a control character. Only an attachment that was changed in a store can have one."
+    },
+    {
       "kind": "changed",
       "features": [
         "tools:cli/the-debug-viewer"

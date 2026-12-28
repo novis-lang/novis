@@ -518,6 +518,12 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the framing headers, the Content-ID, `nbf` and the last defaults.** These ran by name and are green: `a_programs_header_never_frames_the_request`,
+  `a_changed_content_id_adds_no_header`, `verify_refuses_a_signed_token_before_its_start_or_with_a_header_it_does_not_read`, `nothing_is_exported_until_an_exporter_is_written`
+  and `a_temporary_directory_and_the_cache_are_in_the_data_folder_by_default`. The first three were red on the old code.
+  - Not run: `a_door_written_answer_carries_a_traceresponse`, the conformance cases of `Core\Jwt` and `Core\Http\Client`, and the other tests of `http.rs` and `socket.rs`. A test or an
+    example that sends `Host` or `Connection` through the client would be red. A text search found none.
+  - The stamps of `docs/examples/core/Jwt/verify/about.md` and `docs/examples/core/Http-Client/get/about.md` were not renewed.
 - **From stage 8, the TLS names, the Windows names and the debug listener.** These ran and are green: all of `client_relax.rs`, `the_disk_answers_only_for_the_name_it_holds`,
   `a_project_file_on_disk_is_never_served_through_a_link` and `a_connection_answers_one_request`.
   - Not run since the debug listener closes each connection: the other tests of `debug_viewer.rs`, `debug_api.rs`, `debug_remote.rs`, `debug_service.rs` and `remote_debug_client.rs`, and
@@ -2557,19 +2563,15 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 18 `unexamined` rows of stage 8 and 25 of stage 9.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 12 `unexamined` rows of stage 8 and 25 of stage 9.
 
-- **Done:** the twelve `tls_verify` and `tls_verify_host` rows. Two new tests in `client_relax.rs` give each client block a certificate for another name. An `ftps`
-  block runs there too. All 14 tests of the file are green, and each block was safe already.
-- **Done:** the names of static files on Windows. The code was safe, and `mount.rs` had a test of a dot, a space and another case already. The table's test asks for project files
-  by such names now. Whether the volumes here give short names was not checked, so the three short names may name nothing.
-- **Done:** the debug listener. It answers one request per connection now. Its test was red on the old code. It is no confirmed hole, because no proxy that makes it one is known, so
-  its entry in `changes.json` has no vector.
-- **Done:** 31 rows of the table `defaults`. One reader named the tests, and the session read each asserting line. None of these older tests ran.
-- Judged as defaults and left: `regex.backtracking` is bounded by `limits.max_regex_steps`, the id that `trace.propagate` sends is random, and `log.client_ip` keeps an
-  audit trail. No code reads `http.errors.detail` outside `Core\Config`, by one reader's search.
-- One reader reported on `Core\Process`, the headers of HTTP, mail and the response, and the logs. The session read none of its anchors, and nobody doubted it.
-  Its suspects are the first items below. The reader of `Core\Jwt` and the other cryptography was stopped with no report.
+- **Done:** the framing headers of the HTTP client. A program names none of the nine headers that frame a request, and no name that is no token (`program_field`,
+  `transport.rs`). It is no confirmed hole, because `tainted` text does not compile there, so its entry in `changes.json` has no vector.
+- **Done:** the Content-ID of a mail attachment. A received one was safe already (`bare_id`), and only a changed store reached the header line. No vector.
+- **Done, a hole:** `Core\Jwt::verify` ignored `nbf`, and it accepted a header with `crit`. `verifyIssued` checked both. A text search found no other reader of such
+  claims. The entry has its vector.
+- **Done:** the last five rows of `defaults`, and the row of `jwt.rs`.
+- Judged: `redirect` keeps every scheme. Browsers run no `javascript:` from a `Location`, a native app's sign-in needs its own scheme, and `tainted` text does not compile there.
 
 What ran and what may be red is at the start of § *The record for the full gate* § *What may be red*.
 
@@ -2587,22 +2589,20 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 8, the headers and the last defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
 a CVSS 4.0 vector. Everything a reader reported here was read in the code and not run.
 
-**Take first:** the framing headers of the HTTP client.
+**Take first:** the rest of the cryptography, because its report is new.
 
-- [ ] **The HTTP client writes a program's framing headers.** Start at `crates/nvs-stdlib/src/http/transport.rs:2775`.
-  - `compose` writes its own `Host` and `Content-Length` and then each header of the program (`:2861`). It refuses `accept-encoding` alone (`:2807`). So
-    `Transfer-Encoding` may stand beside `Content-Length`, and a late reply on a pooled connection may reach another request.
-  - `judged_field` (`:2989`) lets a space into a name. A name that starts with a space continues the line before it.
-  - `set_header` of `response.rs` refuses the same names for a response, and `crates/nvs-ext/src/wasi/http.rs:72` drops them for an extension.
-- [ ] **The Content-ID of a mail attachment.** Start at `crates/nvs-stdlib/src/mail/compose.rs:680`. `part_of` (`mail/parts.rs:684`) checks the name and the type again after a
-  decode, and not the id, which goes into a header line. It needs an attachment that somebody changed in a store.
-- [ ] **Where a redirect may lead.** Start at `crates/nvs-stdlib/src/response.rs:1259`. `redirect` takes `javascript:` and an absolute URL, and `setHeader` takes `Location` with
-  `//host`. Tainted text does not compile there. Decide whether `redirect` refuses a scheme other than `http` and `https`.
-- [ ] **The last five rows of `defaults`.** Start at `crates/nvs-config/src/export.rs:95`.
-  - `metrics.exporter` and `trace.exporter`: no test. `of` of both types gives `None` for `Config::default()`, so one test in `mod tests` of that file is enough.
-  - `io.temp_root` and `opcache.file_cache_dir`: no test. Run `nvs --data <folder> run` with neither key written, as `run` of `crates/nvs-cli/tests/compile_cache.rs:43` does.
-    `Core\IO::createTemporaryDirectory()` must be under `tmp` of that folder, and an artifact under `cache`.
-  - `trace.response_header`: `a_door_written_answer_carries_a_traceresponse` (`crates/nvs-server/src/serve.rs`). Check first that `answered_with` writes no `[trace]`.
+- [ ] **The cryptography and the two cookies.** Start at `crates/nvs-stdlib/src/passkey.rs:839`. One reader read the eight files and `csrf` of `route.rs`. Nobody doubted it, and the
+  session read `jwt.rs` alone. Open each guard before its row.
+  - Correct by reading and with no test: the challenge's expiry after five minutes (`passkey.rs:839`), `crossOrigin: true` (`:909`), and that a draw with no seed comes from the
+    system's source (`random.rs:990`).
+  - Decide: PBES2 of `jwe.rs:172` encrypts with 100,000 rounds, and the reader remembers 600,000 as the advice of OWASP. Look it up. Also a signed cookie has no expiry
+    (`signed_cookie.rs:337`), and `key_ops` of a key set is ignored (`admitted_key`, `jwt.rs`).
+  - Judged as meant by the reader: a write that no route matched has the check of `Origin` alone, and a CSRF token may come in the query. Both have a test in `route.rs`.
+  - Guards it named. `passkey.rs`: `each_check_refuses_what_it_reads`, `each_sign_in_check_refuses_what_it_reads`, `a_wrong_signature_is_refused`,
+    `a_counter_that_does_not_increase_throws`, `the_members_sign_in_once_per_challenge`. `password.rs`: `the_parameters_are_at_owasps_floor`. `signed_cookie.rs`:
+    `a_cookie_opens_only_under_the_name_it_was_sealed_for`. `route.rs`: `with_a_key_a_write_carries_a_token_*`, `a_cross_origin_write_nothing_matched_is_refused`.
+    Cases: `jwe-a-token-opens-only-under-the-static-that-sealed-it`, `jwe-refuses-zip-crit-and-every-unknown-header-with-one-sentence`,
+    `signed-cookie-open-refuses-every-forgery-with-one-message`, `csrf-refuses-every-single-character-mutation-of-a-token-without-throwing`.
 - [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:1`.
   - Process: a NUL in an argument, in `workingDirectory` and in a variable, a relative entry of `PATH`, and an argument with quotes and backslashes that comes back whole on Windows.
     A child on Windows inherits each inheritable handle that `nvs` itself got (`crates/nvs-runtime/src/child_start.rs:178`), and the module says so.
@@ -2616,8 +2616,6 @@ a CVSS 4.0 vector. Everything a reader reported here was read in the code and no
     `an_address_is_refused_rather_than_repaired` (`mail/compose.rs`), `set_header_replaces_in_place_and_refuses_what_would_split_the_line` (`response.rs`),
     `a_shell_target_is_refused_however_its_name_is_spelled` (`capability.rs`), `run_starts_its_child_in_cwd_with_only_the_env_it_was_given` (`process.rs`) and the two cases
     `log-write-keeps-a-tainted-message-*`. Open each before its row.
-- [ ] **The cryptography and the two cookies.** Start at `crates/nvs-stdlib/src/jwt.rs:1`. No reader has reported on `jwt.rs`, `jwe.rs`, `passkey.rs`, `password.rs`, `signature.rs`,
-  `random.rs`, `signed_cookie.rs` and `csrf.rs` with `csrf` (`crates/nvs-server/src/route.rs:282`). Send one reader for them first, in the background.
 - [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
   `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
 - [ ] **What is left of TLS.** Start at `crates/nvs-db/src/pg.rs:1`. Read `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` there,

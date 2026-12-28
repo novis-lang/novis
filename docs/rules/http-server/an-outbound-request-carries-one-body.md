@@ -18,7 +18,15 @@ question about sinks a request body does not have; and it admits `secret`, as a 
 that exemption applied rather than handed to `Core\Json::encode`. `Core\Http\Part` is how a body is sent
 without being held: `Part::file` streams from disk under `fs.read` with `Content-Length` from the file's
 size. `Content-Length` is always written — every body's size is known before the first byte — so there is
-no chunked request body. The body is built once per call and resent unchanged on every attempt, and a
+no chunked request body.
+
+**A program names no header that frames the request**: `Host`, `Content-Length`, `Transfer-Encoding`,
+`Connection`, `Keep-Alive`, `Proxy-Connection`, `TE`, `Trailer` and `Upgrade` throw, for a request and for
+`openSocket`, and so does a name that is no RFC 9110 token. Two framings let an origin end the request
+elsewhere, and its late reply could then meet another request on the pooled connection. It costs a program
+its own `Host`, for which `connectTo` is the way, and its own `Connection: close`.
+
+The body is built once per call and resent unchanged on every attempt, and a
 file part is re-read per attempt: encoding once keeps a retry from paying for the encode again, and
 re-reading keeps a retry from holding the file.
 

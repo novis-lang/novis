@@ -337,7 +337,7 @@ mod tests {
 
     use nvs_diagnostics::code;
 
-    use super::{Block, Exporter, validate};
+    use super::{Block, Exporter, Metering, Tracing, validate};
     use crate::tree::{Config, Metrics, Setting, Trace};
 
     /// A tree whose `[metrics]` block writes `exporter`, and nothing else.
@@ -361,6 +361,25 @@ mod tests {
             }),
             ..Config::default()
         }
+    }
+
+    /// With nothing written, nothing is exported, and a block with other keys alone is no
+    /// exporter either.
+    #[test]
+    fn nothing_is_exported_until_an_exporter_is_written() {
+        let nothing = Config::default();
+        assert!(Metering::of(&nothing).is_none());
+        assert!(Tracing::of(&nothing).is_none());
+
+        let series = Config {
+            metrics: Some(Metrics {
+                max_series: Some(5),
+                ..Metrics::default()
+            }),
+            ..Config::default()
+        };
+        assert!(Metering::of(&series).is_none());
+        assert!(Tracing::of(&trace(None, Some(1.0))).is_none());
     }
 
     /// The two blocks' rosters, asserted as an asymmetry rather than as two lists: every protocol resolves as

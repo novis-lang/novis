@@ -2201,7 +2201,7 @@ fn asked(
     // Every field goes through the judgement an outbound header line already
     // passes, so one refused at a request is refused here in the same words.
     for (name, value) in &call.headers {
-        judged_field(name, value, call.member)?;
+        program_field(name, value, call.member)?;
         request.headers_mut().append(
             header_name(name, call.member)?,
             header_value(value, call.member)?,
@@ -2770,6 +2770,7 @@ fn reusable(head: &[u8], headers: &[(String, String)], frame: Frame) -> bool {
 /// That is header injection and it is refused for security: a value holding
 /// `\r\n` is a second request the caller did not write, and there is no
 /// escaping that makes one safe, only a rejection that makes it visible.
+/// The same for a header of the program that [`FRAMING`] lists.
 /// A `FATAL` for a head past the request's memory limit, asked for before the
 /// first byte is written: many headers may share one text.
 fn compose(call: &Call<'_>, hop: Hop<'_>, parts: &Parts) -> Result<String, Fault> {
@@ -2807,6 +2808,9 @@ fn compose(call: &Call<'_>, hop: Hop<'_>, parts: &Parts) -> Result<String, Fault
         .find(|(held, _)| held.eq_ignore_ascii_case("accept-encoding"))
     {
         return Err(own_offer(call.member, name));
+    }
+    for (name, value) in &call.headers {
+        program_field(name, value, call.member)?;
     }
     field(&mut out, "Accept-Encoding", OFFERED, call.member)?;
     // A hop a redirect turned into a `GET` is not the request the key names.
@@ -2983,16 +2987,54 @@ fn field(out: &mut String, name: &str, value: &str, member: &str) -> Result<(), 
     Ok(())
 }
 
-/// Refuses a header if either half could end its line early. [`field`] asks
-/// this before it writes a line, and the answer table in `super` asks it
-/// before it records a call, so a test sees the refusal production throws.
-pub(super) fn judged_field(name: &str, value: &str, member: &str) -> Result<(), Fault> {
+/// The headers that frame a request or describe its connection. This client
+/// writes the ones it needs, and a second one from the program lets an origin
+/// read the end of the request elsewhere than this client wrote it. The reply
+/// to what is left over could then meet another request on a pooled connection.
+/// `nvs_ext` drops the same names from an extension's request.
+const FRAMING: [&str; 9] = [
+    "Host",
+    "Content-Length",
+    "Transfer-Encoding",
+    "Connection",
+    "Keep-Alive",
+    "Proxy-Connection",
+    "TE",
+    "Trailer",
+    "Upgrade",
+];
+
+/// [`judged_field`] for a header the program wrote, which may name none of
+/// [`FRAMING`] either. The answer table in `super` asks this before it records
+/// a call, so a test sees the refusal production throws.
+pub(super) fn program_field(name: &str, value: &str, member: &str) -> Result<(), Fault> {
+    judged_field(name, value, member)?;
+    if FRAMING.iter().any(|own| own.eq_ignore_ascii_case(name)) {
+        return Err(Fault::thrown(format!(
+            "{member}: `{name}` is set by this client, and a program cannot set it. It says \
+             where the request goes, where it ends or how its connection is used."
+        )));
+    }
+    Ok(())
+}
+
+/// Refuses a header if either half could end its line early, or if its name is
+/// not an RFC 9110 token. A name with a space in front would continue the line
+/// before it. [`field`] asks this before it writes a line.
+fn judged_field(name: &str, value: &str, member: &str) -> Result<(), Fault> {
     let unsafe_byte = |text: &str| text.bytes().any(|byte| byte < 0x20 || byte == 0x7f);
     if name.is_empty() || unsafe_byte(name) || name.contains(':') || unsafe_byte(value) {
         return Err(Fault::thrown(format!(
             "{member}: `{name}` is not a header this request can carry — a name or value holding \
              a control byte would end the line early, which is a second request the caller did \
              not write",
+            name = nvs_runtime::quoted(name)
+        )));
+    }
+    if !crate::response::nameable(name) {
+        return Err(Fault::thrown(format!(
+            "{member}: `{name}` is not a header name. A name has only letters, digits and the \
+             marks !#$%&'*+-.^_`|~",
             name = nvs_runtime::quoted(name)
         )));
     }
@@ -5298,6 +5340,50 @@ pub(crate) mod tests {
             "the injected line never reached the origin: {:?}",
             behind.asked
         );
+    }
+
+    /// A program's header never frames the request. This client writes those
+    /// headers itself, and a second one lets an origin read the end of the
+    /// request elsewhere, so its late reply could meet another request on a
+    /// pooled connection. A name with a space in front continues the line
+    /// before it, so a name that is no token is refused too.
+    // covers: Core\Http\Client::post, Core\Http\Client::openSocket
+    #[test]
+    fn a_programs_header_never_frames_the_request() {
+        let nowhere = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 9);
+        let composed = |name: &str| {
+            let mut written = call(nowhere, "test");
+            written.headers = vec![(name.to_owned(), "chunked".to_owned())];
+            let parts = super::parts(&written.url, "test").expect("a URL this case wrote");
+            super::compose(&written, super::Hop::of(&written), &parts)
+        };
+        let opening = |name: &str| {
+            let mut written = call(nowhere, "test");
+            written.url = "ws://example.com/chat".to_owned();
+            written.headers = vec![(name.to_owned(), "chunked".to_owned())];
+            super::asked(&written, &[])
+        };
+        for name in [
+            "Host",
+            "content-length",
+            "Transfer-Encoding",
+            "CONNECTION",
+            "Keep-Alive",
+            "Proxy-Connection",
+            "TE",
+            "Trailer",
+            "Upgrade",
+            " X-Folded",
+            "Transfer-Encoding ",
+            "X Note",
+            "X-N\u{f6}te",
+        ] {
+            assert!(composed(name).is_err(), "a request took {name:?}");
+            assert!(opening(name).is_err(), "a handshake took {name:?}");
+        }
+        for name in ["X-Note", "Content-Type", "Expect", "x!#$%&'*+-.^_`|~9"] {
+            assert!(composed(name).is_ok(), "a request refused {name:?}");
+        }
     }
 
     /// Taking from the front of what a reader holds moves no octets, and an

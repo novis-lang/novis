@@ -667,8 +667,8 @@ const SIGN_OBJECT_DOC: MethodDoc = MethodDoc {
 
 /// `Core\Jwt::verify`'s reference card — `rule:core-api/reference-card`.
 const VERIFY_DOC: MethodDoc = MethodDoc {
-    short: "Checks that `$key` signed `$token` and that the token has not expired. Then it \
-            returns the token's claims. If a check fails, it throws an error. It never returns \
+    short: "Checks that `$key` signed `$token`, that the token has not expired and that its \
+            start time is not in the future. Then it returns the token's claims. If a check fails, it throws an error. It never returns \
             an empty value that a comparison could take for a valid token.",
     params: &[
         ParamDoc {
@@ -696,7 +696,8 @@ const VERIFY_DOC: MethodDoc = MethodDoc {
             error: "RuntimeError",
             desc: "The token was not signed with this key. The message is the same for every \
                    reason the signature check fails. It also throws when the token has expired, \
-                   has no `exp`, or has a claim that is not a string.",
+                   has no `exp`, or has a claim that is not a string. A token whose `nbf` is more \
+                   than 60 seconds in the future throws too.",
         },
     ],
 };
@@ -1751,7 +1752,9 @@ nvs_runtime::nvs_helper! {
         let header_json = URL_SAFE_NO_PAD.decode(header_b64).map_err(|_| refused())?;
         let header: serde_json::Value =
             serde_json::from_slice(&header_json).map_err(|_| refused())?;
-        if header.get("alg").and_then(serde_json::Value::as_str) != Some(ALG) {
+        if header.get("alg").and_then(serde_json::Value::as_str) != Some(ALG)
+            || REFUSED_HEADER.iter().any(|name| header.get(*name).is_some())
+        {
             return Err(refused());
         }
 
@@ -1798,6 +1801,20 @@ nvs_runtime::nvs_helper! {
                  one refusal with its own sentence: it is reached only after the signature has \
                  been checked, so nobody but the holder of a real token ever sees it."
             )));
+        }
+        // Another program's clock may be a little ahead, and many write `nbf` as the second of
+        // the signature, so the start has [`DEFAULT_LEEWAY`]. The end has none.
+        if let Some(nbf) = claims.get("nbf") {
+            let nbf = nbf.as_i64().ok_or_else(|| {
+                Fault::thrown(format!(
+                    "{NAME}::verify(): the token's `nbf` is not a whole number of seconds."
+                ))
+            })?;
+            if now < nbf.saturating_sub(DEFAULT_LEEWAY) {
+                return Err(Fault::thrown(format!(
+                    "{NAME}::verify(): the token is not valid before {nbf}, and it is now {now}."
+                )));
+            }
         }
 
         let mut out = NvsArray::new();
@@ -3802,6 +3819,62 @@ mod tests {
         );
         drop(pair);
         drop(agrees_only);
+    }
+
+    /// `verify` reads a token another program signed with the shared key. It is refused before its
+    /// `nbf`, with a minute for two clocks that differ. Its header may name neither another
+    /// algorithm nor a member that changes how the token is read, and it needs an `exp`.
+    // covers: Core\Jwt::verify
+    #[test]
+    fn verify_refuses_a_signed_token_before_its_start_or_with_a_header_it_does_not_read() {
+        const NOW: i64 = 1_700_000_000;
+        let key = [7_u8; 32];
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        ctx.set_fixed_clock(i128::from(NOW) * 1_000_000_000);
+        let mut accepted = |header: &str, claims: &str| {
+            let input = format!(
+                "{}.{}",
+                URL_SAFE_NO_PAD.encode(header),
+                URL_SAFE_NO_PAD.encode(claims)
+            );
+            let tag = crate::hash::hmac_sha256(&key, input.as_bytes());
+            let token = format!("{input}.{}", URL_SAFE_NO_PAD.encode(tag));
+            verified(&mut ctx, &token, &key, &[]).is_ok()
+        };
+        let plain = r#"{"alg":"HS256"}"#;
+        let claims = |more: &str| format!(r#"{{"sub":"ada","exp":{}{more}}}"#, NOW + 600);
+
+        assert!(accepted(plain, &claims("")));
+        assert!(accepted(plain, &claims(&format!(r#","nbf":{}"#, NOW + 60))));
+        assert!(accepted(
+            r#"{"alg":"HS256","kid":"a","typ":"JWT"}"#,
+            &claims("")
+        ));
+
+        for nbf in [
+            (NOW + 61).to_string(),
+            r#""soon""#.to_owned(),
+            "1.5".to_owned(),
+        ] {
+            assert!(
+                !accepted(plain, &claims(&format!(r#","nbf":{nbf}"#))),
+                "an `nbf` of {nbf} was accepted"
+            );
+        }
+        for header in [
+            r#"{"alg":"none"}"#,
+            r#"{"alg":"HS512"}"#,
+            r#"{"alg":"RS256"}"#,
+            r#"{"alg":"hs256"}"#,
+            r#"{"typ":"JWT"}"#,
+            r#"{"alg":"HS256","crit":["exp"]}"#,
+            r#"{"alg":"HS256","b64":false}"#,
+            r#"{"alg":"HS256","jku":"https://example.com/keys"}"#,
+        ] {
+            assert!(!accepted(header, &claims("")), "{header} was accepted");
+        }
+        assert!(!accepted(plain, r#"{"sub":"ada"}"#), "no `exp`");
+        assert!(!accepted(plain, r#"{"exp":"1800000000"}"#), "a text `exp`");
     }
 
     /// One call of `verify` as compiled code makes it, answering how many

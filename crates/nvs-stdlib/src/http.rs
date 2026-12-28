@@ -2375,7 +2375,9 @@ macro_rules! connection_params {
         desc: "Extra request headers, by name. A `secret` value is a value the program must \
                keep hidden, such as an API key. It is allowed here, because a credential must \
                reach the API it is for. A `tainted` value is not allowed. The runtime adds its \
-               own headers as well.",
+               own headers as well. It sets `Host`, `Content-Length`, `Transfer-Encoding`, \
+               `Connection` and `Accept-Encoding` itself, and a call that has one of them \
+               throws a `RuntimeError`.",
         shape: &[],
     },
     $($exchange,)*
@@ -4848,7 +4850,7 @@ pub(crate) fn push_send(
             .map(|(name, value)| (name.to_ascii_lowercase(), value))
             .collect();
         for (name, value) in &headers {
-            transport::judged_field(name, value, member)?;
+            transport::program_field(name, value, member)?;
         }
         ctx.faked_http_mut().record(nvs_runtime::HttpSent {
             verb: "POST".to_owned(),
@@ -5306,7 +5308,7 @@ fn faked(
     // it is recorded, so a test sees the same error and no record of a call
     // production never makes.
     for (name, value) in &headers {
-        transport::judged_field(name, value, named)?;
+        transport::program_field(name, value, named)?;
     }
     // The same framing a real call sends, collected instead of written: a case
     // asserting on a multipart body is asserting on what left the program, and

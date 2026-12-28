@@ -679,8 +679,9 @@ nvs_runtime::nvs_helper! {
 /// # Errors
 ///
 /// A [`Fault::fatal`] for a value that is not an attachment, which the option's type rules out,
-/// [`name_of`]'s and [`type_of`]'s refusals, and the memory limit's `FATAL`. One attachment may be
-/// in many entries of the list, so each copy asks for its own bytes.
+/// [`name_of`]'s and [`type_of`]'s refusals, one for a Content-ID with a control character, which
+/// would end its header line, and the memory limit's `FATAL`. One attachment may be in many
+/// entries of the list, so each copy asks for its own bytes.
 pub(super) fn part_of(value: Value, member: &str) -> Result<Part, Fault> {
     let object = crate::instance::receiver(value, &ATTACHMENT, "attachments")?;
     let name = crate::instance::slot(object, NAME_SLOT);
@@ -702,6 +703,12 @@ pub(super) fn part_of(value: Value, member: &str) -> Result<Part, Fault> {
     };
     let content_id = crate::instance::slot(object, CONTENT_ID_SLOT);
     let content_id = content_id.as_text();
+    if content_id.is_some_and(|id| id.chars().any(char::is_control)) {
+        return Err(Fault::thrown(format!(
+            "{member}: the Content-ID of an attachment contains a control character. Create the \
+             attachment again with `{ATTACHMENT_NAME}::inlineBytes`."
+        )));
+    }
     let size = [name.len(), media_type.len(), content_id.map_or(0, str::len)]
         .into_iter()
         .fold(data.len(), usize::saturating_add);
@@ -1319,6 +1326,23 @@ mod tests {
             "{refused:?}"
         );
         assert!(check_cids(&[], &parts[..1], "Core\\Mail::send").is_ok());
+    }
+
+    /// A Content-ID goes into a header line. An attachment that was stored as bytes and changed
+    /// there is refused when its Content-ID could end that line.
+    // covers: Core\Mail::send
+    #[test]
+    fn a_changed_content_id_adds_no_header() {
+        let read = |id: &str| {
+            let value = built("logo.png", "image/png", b"x", Some(id));
+            let part = part_of(value, "send");
+            super::super::tests::release([value]);
+            part
+        };
+        assert!(read("a@inline").is_ok());
+        for id in ["a@inline>\r\nBcc: b@example.com", "a\nb", "a\0b"] {
+            assert!(read(id).is_err(), "{id:?} was taken");
+        }
     }
 
     /// An ASCII file name is quoted, and one that is not ASCII is RFC 2231 encoded, so neither

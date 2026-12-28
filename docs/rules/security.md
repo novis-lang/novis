@@ -2921,7 +2921,8 @@ switch is unscoped: a `[db.pool]` table of bounds is refused at boot, because no
 A pooled `Ldap\Connection` is bound as its block's identity for its whole life, and `authenticate` binds on a connection of its own and closes it. No member rebinds a pooled connection, so no request can change whose rights the next request borrows.
 
 The pool follows [`security/db-pool-reset-is-a-boundary`](security.md#security-db-pool-reset-is-a-boundary): per core, keyed by every URL, the user,
-a digest of the password, the TLS mode and CA file, and the configuration generation. An LDAP session
+a digest of the password, the TLS mode and CA file, the configuration generation, and for a block
+without TLS the answers of [`security/ldap-cleartext-bind-is-granted-per-host`](security.md#security-ldap-cleartext-bind-is-granted-per-host). An LDAP session
 keeps no other state a program can set — a control lives for one operation — so the reset is the
 property that the last operation finished: a connection released with a search still paging, or an
 operation outstanding, is closed rather than returned.
@@ -2992,6 +2993,12 @@ spelling it has. Some controllers accept a cleartext bind and the operator decid
 is that the password and every answer cross the network readable and changeable. A controller that
 refuses one answers `strongerAuthRequired`, which is the kind `EncryptionRequired`. Nothing relaxes
 certificate checks beyond what `[capabilities.tls]` already allows per host.
+
+A reused connection needs the grant too. Two requests of one configuration can have different grants,
+because `grants:` narrows a spawned isolate and an `[[app]]` block has its own. So the pool's key of a
+block with `tls = "none"` has the grant's answer for each URL, and a request without the grant dials
+for itself and gets the error. It costs one question per URL per `connect` of such a block, and a pool
+per core for each different set of answers.
 
 **A simple bind is the only bind**, because every directory this client is for accepts one over TLS.
 A deployment whose directory accepts only Kerberos or NTLM cannot use `Core\Ldap`.
@@ -4294,6 +4301,11 @@ value that is not a key at all is a bug in the program, and the two are reported
 A JWT without an expiry, or past one, fails verification. There is no flag to disable the check and no
 way for a caller to set an unbounded lifetime: a caller wanting a non-expiring credential is not using
 JWT for what JWT is.
+
+**`Jwt::verify` reads a present `nbf` too.** Another program may have signed the token with the shared
+key. An `nbf` more than 60 seconds ahead is refused, and so is one that is not a whole number of
+seconds. A header member that `verifyIssued` refuses, such as `crit`, is refused here as well. It costs a
+program that wrote `nbf` as text through `Jwt::sign`, whose claims are text, its token.
 
 **This is JWT's rule, not the roster's.** Its reasoning is about what a JWT is for, and the signed
 cookie has carried no lifetime since it landed. Where a lifetime is genuinely a parameter — a detached

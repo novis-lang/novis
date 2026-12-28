@@ -4189,7 +4189,10 @@ ingests on without the viewer, because the server's records still need it. It is
 `rustls`, both already in the binary, so it adds no HTTP or TLS crate. `nvs debug` has no core, so each
 connection has a thread of its own whose reads and writes block, bounded in count, in read time and in
 write time, and `hyper` is driven by `nvs_host::block_on`. `half_close` keeps `hyper` from reading
-while it writes, so an event stream waits on the watermark alone. The page is one `<div id="app">`
+while it writes, so an event stream waits on the watermark alone. A connection answers one request
+and closes, so a proxy that reads the end of a request elsewhere than `hyper` cannot move an answer to
+another client. It costs a browser one connection per request, and off loopback a TLS handshake each.
+The page is one `<div id="app">`
 with `/viewer.css` and `/viewer.js`, served for every path outside `/api/`.
 `crates/nvs-cli/src/debug/listen.rs` is the listener.
 
