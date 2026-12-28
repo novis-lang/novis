@@ -2207,11 +2207,14 @@ Two older fixes, moved here from the handoff:
 
 Stages 1 to 6 are done, and stage 7 is open. No test is known to be red. No decision is open, and WSL works again.
 
-- **The last session fixed two holes.** Its two new unit tests were red first and are green, and clippy is green.
+- **The last session fixed one hole.** A `foreach` over a `Core\ObjectMap` or a `Core\ObjectSet` skipped revoked entries with no look at the deadline. Both cursors (`stepped` and `keyed_stepped`, `crates/nvs-stdlib/src/cursor.rs`) read it once per skipped entry now (1f208cbbee).
+  - Its new unit test was red at the plain cursor, where it stopped, so the keyed half was not seen red. It is green now, and clippy is green.
+  - Not run: the older tests of `cursor.rs`, `objmap.rs` and `objset.rs`. None is known to be red. `bun nv site --check changes` names no problem of the new entry.
+- **The session before it fixed two holes.** Its two new unit tests were red first and are green, and clippy is green.
   - `pop` and `peek` of `Core\Heap` removed every revoked entry at the root with no look at the deadline (`settle`, `crates/nvs-stdlib/src/heap.rs`). They read it once per entry now (33f4d3367b).
   - The queues of `Core\Script::onExit` and `Core\Task::runAfterResponse` doubled with no ask. They passed a limit of at most 16 MiB by 24 MB and 36 MB in the test. `push_asked` (`crates/nvs-runtime/src/budget.rs`) asks for the new block now, and the ledger of assertions uses it too (ebc1158e3c).
   - Not run: the older tests of `heap.rs`, `script.rs`, `task.rs`, `ctx/hooks.rs` and `deferred.rs`, and every test of the assertion ledger, whose push changed. `bun nv site --check changes` was not run for the two new entries. None is known to be red.
-- **No confirmed hole is open.**
+- **No confirmed hole is open.** One suspect was read and not run, `format` of `Core\BigInt`. It is the first item of `### Next`.
 - **The flood of WebSockets and event streams no longer ends a server in 512 MB.** It ran on Linux, also with deep calls, and again with the read buffer of 16 KiB (`READ_BUFFER`, `crates/nvs-server/src/socket.rs`).
 - **A text that an extension returns as UTF-16 is counted at its size on the host** (`has_wide_text`, `crates/nvs-ext/src/section.rs`).
 
@@ -2238,11 +2241,17 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [x] **A walk of a list per dropped entry.** Fixed for the drain, as `### State` says.
   - Read by the session and left so, with no second reader: the line of `crates/nvs-runtime/src/pool.rs` has one entry per request of the core that waits for a connection, and `withdraw` of `watchdog.rs` one per running request, which `max_in_flight` bounds. `leave` and the scan of a subscribe in `topic.rs` walk one topic's subscribers, as each publish does, and `max_open` bounds them.
   - One `Explore` searched for the cause in five crates, mostly by text. By its report, each other list is bounded by a setting, by the cores or by what one request started. The session read `late_init.rs` alone. It did not open `blocking.rs`, `group.rs` and `isolate.rs` of `nvs-host`, `mounts.rs` and `session.rs`, and it did not see its whole list of hits in `nvs-stdlib` and `nvs-cli`.
-- [ ] **The search for the causes of the last two fixes.** Start at `crates/nvs-stdlib/src/cursor.rs:204`.
-  - For the heap, a cleanup of many entries with no poll: the session searched by text for what tests a revoked value in `nvs-stdlib` and `nvs-runtime`. Outside `heap.rs` it named `cursor.rs`, `objmap.rs` and `objset.rs`. The two loops of `cursor.rs` that skip revoked entries (from `:204` and `:428`) were not read in full, and whether they poll was not checked.
-  - `revoke()` (`crates/nvs-runtime/src/revoke.rs:614`) calls `drop_entry` once per entry of the object and has no poll. That is constant work for a heap. It was not judged for a map or a set whose store is shared or whose chain is long.
+- [ ] **The text of a `Core\BigInt` is made before the memory limit is asked.** Start at `crates/nvs-stdlib/src/bigint.rs:2591`. Read, not run, and no code or test is written.
+  - `nvs_core_bigint_format` calls `to_str_radix` for a radix that is a power of two, and asks for the text's length after that. In radix 2 the text has 8 bytes per byte of the number. This path has no ask of the CPU time either, and its work is linear.
+  - A negative number costs more: `to_str_radix` of `num-bigint` 0.5.1 pushes the `-` onto a full `Vec`, so the block grows once more.
+  - `toString` and the other radixes ask after the text too (`:2556`, `Pieces::text` at `:1615`). By its doc, `Pieces::text` also has powers about twice as wide as the number, and a quotient and a remainder per level.
+  - The plan: a test beside `a_refused_conversion_of_a_wide_number_writes_no_digits` (`:2644`), with `most_past_the_limit`, a number of a few MB, radix 2 and both signs. Then ask for the digits before the text is made, write the digits of `magnitude()` alone, and join the sign with `NvsStr::from_pieces`, which asks itself. For the other radixes add the working memory to the ask.
+  - The same cause in the arithmetic: `built` (`:803`) copies the magnitude with `to_bytes_le` and asks after it, and the result of `plus`, `minus`, `negated`, `abs` and the products exists by then. Measure these with the same helper. `raisedTo` and `shiftedLeft` have `MAX_BITS`, 128 KiB.
+- [ ] **The search for the causes of the fixes of the heap and the queues.** Start at `crates/nvs-runtime/src/ctx/answers.rs:1`. Only the queues' part is left.
+  - The heap's part is done: the two loops of `cursor.rs` were the hole that `### State` names.
+  - `revoke()` (`crates/nvs-runtime/src/revoke.rs:614`) was left so. By reading, it does for each entry a constant multiple of the work that the link of that entry did, which the program paid for under its limits. A shared store is copied once per collection, and each copy asks. An array key is compared by its address, and its hash reads at most 65,536 entries. Nobody doubted it.
   - For the queues, a list with one more entry per call of a member: one `Explore` searched `nvs-stdlib` and `nvs-runtime`, and nobody doubted it. It named eight sites with no ask. By its report, a setting or the running tasks bound those of `topic.rs`, `cache.rs`, `channel.rs`, `late_init.rs`, `metrics.rs` and `session.rs`. The session opened none of these six.
-  - The lists of `ctx/answers.rs` have no bound and no ask. The session read them: they fill only after a test registered an answer. The caller of `Tier::put` (`cache.rs:1023`) was not found, so whether it asks is open.
+  - The lists of `ctx/answers.rs` have no bound and no ask. The session read them: they fill only after a test registered an answer. The memory tier of `cache.rs` is settled: `memory_put_at` counts its copies on the process and not on the request, on purpose, and `max_size` bounds them.
 - [x] **The search for a question asked twice, where a refusal changes the second answer.** No memory error was found.
   - The callers of `value_identical` in `arr.rs`, `object.rs:8572` and `identity_store.rs:236` are read by the session, and `time.rs` has none. A refusal there keeps one entry more or calls an observer, and the request is over by then. Nobody doubted it.
   - `remove_member` and `pop` are read by the session too, and the report below is right about them.
@@ -2258,7 +2267,7 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [ ] **What is left of the search for a walk whose own list grows with no ask.** Start at `crates/nvs-runtime/src/beneath.rs:891`.
   - Read by the session at each growth site, and nobody doubted it: `callable.rs` copies at most the declared parameters, and `record.rs` asks or is bounded by its node limit. The trace of `ctx/trace.rs` grows only where spans are recorded.
   - `temporary_dirs` (`ctx/held.rs:1127`) has no ask, and each entry costs a new folder on disk. It was left so.
-  - Not read: `beneath.rs`, `value.rs:878`, `ctx/inbound.rs`, `ctx/profile.rs` and `ctx/late_init.rs`, which were listed by text alone.
+  - Read by the last session at the growth sites, and nobody doubted it: both listings of `beneath.rs` ask per entry (`affords_entry`), the fields of `value.rs:878` are bounded by the class, `ctx/late_init.rs` by the running tasks, and `ctx/profile.rs` runs for a profile alone. In `ctx/inbound.rs`, the builder of a request (1732 to 2085) sizes its buffers first. Whether its callers ask was not checked.
   - Read by the last session, and nobody doubted it: `revoke.rs` asks. A text search for growth outside the tests of `serialize.rs`, `debug.rs`, `hash.rs`, `objmap.rs` and `objset.rs` named nothing that grows.
   - The tables of handles in `ctx/held.rs` (440 to 1000) add one entry per open with no ask, also for a closed one. By reading, the next poll bounds it, and a table may pass the limit for a moment by its new block. It was left so.
   - One `Explore` searched these by text alone before: `abi.rs`, `revoke.rs` and `ctx/` of `nvs-runtime`, and `serialize.rs`, `debug.rs`, `hash.rs`, `objmap.rs`, `objset.rs` and `test.rs` of `nvs-stdlib`. It did not open `beneath.rs`, and it read only parts of `string.rs`, `sequence.rs`, `value.rs`, `callable.rs`, `record.rs`, `json.rs` and `reflect.rs`.
@@ -2398,7 +2407,8 @@ Stage 7, the limits. A hole needs its search for the same cause, its test, its f
 - [ ] **What is left of the hash tables and vectors that never ask.** Start at `crates/nvs-stdlib/src/request.rs:2416`.
   - For the table of cookies: the second search for the cause, by one `Explore`, named no other table of a client's head outside `grouped_fields` and the line list of the head. Nobody doubted it, and it read the code by text search alone.
   - `grouped_fields` (`request.rs:2416`) is bounded by the size of the request's head, and `inherited` (`xml.rs:3202`) by the node it reads. Neither was run. A reader called `imap/directory.rs:309` and `zip/write.rs:404` safe.
-  - Not searched: `Vec::with_capacity` with no ask outside `arr.rs` and `random.rs`, and hash tables in the other crates.
+  - The last session printed most `with_capacity` and hash table sites of `nvs-stdlib` outside tests, with the lines around each. `bigint.rs` is the first item. The others that it judged ask first, or a class, a route or a setting bounds them. Nobody doubted it.
+  - Not judged there: the `values` of an `inList` (`bound_of`, `crates/nvs-stdlib/src/db/bind.rs:116`), 16 bytes per element. `afford_markers` runs before it (`:714`), and what it counts was not read. Also `url_allowed` of `markdown.rs`, and the sites of `encoding.rs`, `crypto.rs`, `signature.rs`, `jwt.rs`, `jwe.rs`, `cli.rs`, `queue.rs`, `mail/`, `imap/` and `file_transfer/`, which were listed by line alone. Hash tables in the other crates were not searched.
   - `make_unique` (`array.rs`) has no ask of its own. The second item of this list says which callers were read.
 - [ ] **What is left of the readers that never ask the memory limit.** Start at `crates/nvs-stdlib/src/test.rs:5740`. Test each red first, with `most_past_the_limit`. By reading, `NvsArray` asks at each growth, and a Rust `Vec` or `String` never does.
   - `byte_source.rs` is done. The copy of `prefix` for `bytes` has no ask, and its one caller passes a constant. `io.rs` is read to its end outside its tests, and what was found is above. `outlook.rs:431` asks for its size first.
