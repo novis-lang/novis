@@ -3,8 +3,15 @@
 
 /** Each tree whose files are scanned for markers, with the file ending scanned there. The example,
  * attack and bench trees are attributed by path, so a marker in one is never read. A package's
- * `#[Test]` methods are its tests, so `packages/` is scanned too. */
-export const MARKER_ROOTS: readonly [string, string][] = [["tests/conformance", ".nvst"], ["crates", ".rs"], ["packages", ".nvs"]];
+ * `#[Test]` methods are its tests, so `packages/` is scanned too. So are the Rust tests of the
+ * extensions and the TypeScript tests of the VS Code extension. */
+export const MARKER_ROOTS: readonly [string, string][] = [
+  ["tests/conformance", ".nvst"],
+  ["crates", ".rs"],
+  ["packages", ".nvs"],
+  ["extensions", ".rs"],
+  ["editors/vscode/test", ".ts"],
+];
 
 /** Each tree whose cases are scanned for calls. */
 export const CALL_ROOTS: readonly string[] = ["tests/conformance"];
@@ -17,9 +24,16 @@ const CALL_RE = /(?:Core\\)?([A-Za-z_][A-Za-z0-9_\\]*)::([a-zA-Z_][a-zA-Z0-9_]*)
 
 const names = (text: string) => text.split(",").map((p) => p.trim().replace(/^[`"']+|[`"']+$/g, "")).filter(Boolean);
 
+/** The line a test starts with, by file ending, with the test's name in its one group. */
+const TEST_RE: readonly [string, RegExp][] = [
+  [".rs", /\bfn\s+([a-zA-Z_][a-zA-Z0-9_]*)/],
+  [".nvs", /\bfunction\s+([a-zA-Z_][a-zA-Z0-9_]*)/],
+  [".ts", /\bit\("([^"]+)"/],
+];
+
 /** One `covers:` marker: the ids it names, the label its test is credited under, where the marker
- * starts in the text, and where the `fn` or `function` line under it starts, or -1 for a `.nvst` case
- * or a marker with none within reach. */
+ * starts in the text, and where the `fn`, `function` or `it(` line under it starts, or -1 for a
+ * `.nvst` case or a marker with none within reach. */
 export interface Marker {
   names: string[];
   label: string;
@@ -32,7 +46,7 @@ export interface Marker {
 export function markersAt(path: string, text: string): Marker[] {
   if (!text.includes("covers:")) return [];
   const out: Marker[] = [];
-  const fnRe = path.endsWith(".rs") ? /\bfn\s+([a-zA-Z_][a-zA-Z0-9_]*)/ : path.endsWith(".nvs") ? /\bfunction\s+([a-zA-Z_][a-zA-Z0-9_]*)/ : null;
+  const fnRe = TEST_RE.find(([ext]) => path.endsWith(ext))?.[1];
   for (const m of text.matchAll(COVERS_RE)) {
     let label = path;
     let fnAt = -1;

@@ -5,7 +5,7 @@ import { pathToFileURL } from "node:url";
 import { CACHE, ROOT } from "../lib/paths.ts";
 import { run } from "../lib/proc.ts";
 import { ENV, readLog } from "../lib/reads.ts";
-import { markerKeys, scannedFor } from "../proofs/markers.ts";
+import { markerKeys, markersAt, scannedFor } from "../proofs/markers.ts";
 import { anchorScan, type Entry, isAnchorFile, type Kind } from "../proofs/roster.ts";
 
 describe("the keys a proof scan reads a file by", () => {
@@ -14,6 +14,14 @@ describe("the keys a proof scan reads a file by", () => {
     expect(markerKeys("tests/conformance/core/a.nvst", text).sort()).toEqual(["calls:#static:Str::upper", "covers:#Core\\Str::length", "covers:#lang:x"]);
     expect(markerKeys("docs/examples/core/a.nvs", text)).toEqual([]);
     expect(scannedFor("crates/nvs-stdlib/src/a.rs")).toEqual({ markers: true, calls: false });
+  });
+
+  test("a TypeScript test of the editor extension is credited by its own name", () => {
+    const path = "editors/vscode/test/install/a.test.ts";
+    const text = '  // covers: tools:editor/the-vs-code-extension\n  it("skips a draft", async () => {\n    a();\n  });\n';
+    expect(scannedFor(path)).toEqual({ markers: true, calls: false });
+    expect(markersAt(path, text).map((m) => [m.names, m.label])).toEqual([[["tools:editor/the-vs-code-extension"], `${path}::skips a draft`]]);
+    expect(scannedFor("editors/vscode/src/a.ts").markers).toBe(false);
   });
 
   test("a stdlib file names the members its class declares, and its name consts sign it", () => {

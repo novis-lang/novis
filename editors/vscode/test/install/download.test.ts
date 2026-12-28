@@ -102,6 +102,7 @@ describe("a verified download", () => {
     assert.deepEqual(release.asked, [RELEASE_LIST]);
   });
 
+  // covers: tools:editor/the-vs-code-extension
   it("skips a draft and a prerelease, also when it is the newest", async () => {
     const list = JSON.stringify([
       { tag_name: "v0.4.12", draft: true, prerelease: false },

@@ -1153,6 +1153,23 @@ mod tests {
         );
     }
 
+    /// An array may contain one long text many times, so its rendering is many times as long as
+    /// the array. The rendering asks the memory limit as it grows.
+    // covers: Core\Debug::render
+    #[cfg_attr(miri, ignore = "renders megabytes 16 times")]
+    #[test]
+    fn a_rendered_array_stops_at_the_memory_limit() {
+        let text = OwnedValue::text(&"a".repeat(1 << 20));
+        let mut rows = nvs_runtime::NvsArray::new();
+        for _ in 0..40 {
+            rows.append(text.clone().into_raw());
+        }
+        let rows = OwnedValue::from(rows);
+        let past =
+            crate::tests::limit::most_past_the_limit(nvs_core_debug_render::HELPER, &[rows.get()]);
+        assert!(past < 1 << 20, "{past} bytes past the limit");
+    }
+
     /// A dump written into the response asks the memory limit for its markup and
     /// for the blocks kept until the request ends. So neither one large dump
     /// nor many small ones pass the limit.

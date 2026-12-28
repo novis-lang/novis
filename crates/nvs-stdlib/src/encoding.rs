@@ -1829,7 +1829,7 @@ mod tests {
     // covers: Core\Encoding::encodeText, Core\Encoding::decodeText, Core\Encoding::isValidText
     // covers: Core\Encoding::toBase64, Core\Encoding::fromBase64, Core\Encoding::toBase64Url
     // covers: Core\Encoding::fromBase64Url, Core\Encoding::toBase32, Core\Encoding::fromBase32
-    // covers: Core\Encoding::toHex, Core\Encoding::fromHex
+    // covers: Core\Encoding::toHex, Core\Encoding::fromHex, Core\IO::readText
     #[test]
     #[cfg_attr(miri, ignore = "it reads many megabytes")]
     fn every_encoding_stops_at_the_memory_limit() {

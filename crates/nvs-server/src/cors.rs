@@ -654,6 +654,7 @@ mod tests {
 
     /// `Core\Config::restore` can leave `credentials = true` beside `*` or `null`, which every other
     /// way into the settings refuses. The origin is still allowed, and never with credentials.
+    // covers: Core\Config::set
     #[test]
     fn a_wildcard_or_null_origin_is_never_allowed_credentials() {
         for origin in ["*", "null"] {

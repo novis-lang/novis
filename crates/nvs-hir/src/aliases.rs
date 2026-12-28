@@ -1265,6 +1265,7 @@ mod tests {
         diags.iter().filter(|d| d.code == code).count()
     }
 
+    // covers: lang:types/type-aliases
     #[cfg_attr(miri, ignore = "it builds types of 10,000 parts")]
     #[test]
     fn an_alias_that_doubles_per_line_is_refused_before_it_is_built() {

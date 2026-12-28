@@ -179,13 +179,13 @@ function walk(root: string, base: string, ext: string): string[] {
 }
 
 /** The text of the test under a marker: the whole file for a case, else from the marker's line to the
- * closing brace at the indent of its `fn` or `function` line, or to the end of the file. */
+ * closing brace at the indent of its `fn`, `function` or `it(` line, or to the end of the file. */
 function testText(text: string, at: number, fnAt: number): string {
   if (fnAt < 0) return text;
   const start = text.lastIndexOf("\n", at) + 1;
   const fnLine = text.slice(text.lastIndexOf("\n", fnAt) + 1);
   const indent = /^[ \t]*/.exec(fnLine)![0];
-  const close = new RegExp(`\\n${indent}\\}[ \\t]*(?:\\n|$)`, "g");
+  const close = new RegExp(`\\n${indent}\\}(?:\\);)?[ \\t]*(?:\\n|$)`, "g");
   close.lastIndex = fnAt;
   const m = close.exec(text);
   return m ? text.slice(start, m.index + m[0].trimEnd().length) : text.slice(start);

@@ -1015,7 +1015,8 @@ mod tests {
 
     /// A step of a plan may write the whole table, so many changed columns write it many times. Each
     /// step is asked of the memory limit before it is made, and reads the deadline.
-    // covers: Core\Db\Schema::planAgainst
+    // covers: Core\Db\Schema::planAgainst, Core\Db\Schema::applySafe
+    // covers: Core\Db\Schema::applyIncludingRisky
     #[test]
     #[cfg_attr(miri, ignore = "SQLite is a C library")]
     fn a_plan_of_many_steps_stops_at_the_limits() {

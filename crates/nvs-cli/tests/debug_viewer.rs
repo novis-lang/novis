@@ -353,6 +353,7 @@ fn every_view_path_is_the_page_with_the_rules_headers() {
 
 /// A connection answers one request and closes. So a request that a proxy in front did not see as one
 /// gets no answer, and no answer can reach the wrong client.
+// covers: tools:cli/the-debug-viewer
 #[test]
 fn a_connection_answers_one_request() {
     let service = Service::start("127.0.0.1:0");

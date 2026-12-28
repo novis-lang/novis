@@ -330,6 +330,7 @@ const WAITS: &str = "Core\\Time::sleep(600s);";
 /// `[limits] cpu_time` and `wall_time` stop a class hook and a fixture, which `nvs test` runs
 /// outside a test's own isolate. Each limit counts for that hook or fixture alone, so
 /// `#[AfterClass]` and the class after it run.
+// covers: tools:cli/nvs-test
 #[test]
 fn a_time_limit_stops_a_class_hook_and_a_fixture() {
     const HOOKS: &str = "<?nvs

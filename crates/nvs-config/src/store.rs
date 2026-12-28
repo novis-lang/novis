@@ -433,6 +433,7 @@ mod tests {
     ///
     /// The silent half has each way to name this machine. The look-alikes in the first half, such as
     /// `localhost.example.com`, are other machines.
+    // covers: directive:cache.shared
     #[test]
     fn a_remote_store_with_no_tls_or_no_password_is_a_boot_warning() {
         let origins = BTreeMap::new();

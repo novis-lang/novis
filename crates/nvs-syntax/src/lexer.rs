@@ -2819,6 +2819,7 @@ mod tests {
         );
     }
 
+    // covers: lang:types/values-written-in-the-code
     #[test]
     fn a_heredoc_label_after_a_hole_is_text() {
         for line in ["$name EOT; and more", "{$name}EOT", "$name\tEOT"] {

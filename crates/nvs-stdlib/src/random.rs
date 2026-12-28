@@ -2182,8 +2182,8 @@ mod tests {
 
     /// `shuffle` and `sample` ask the memory limit for the list of slots and for the table of
     /// drawn slots, which they keep beside their result.
-    // covers: Core\Random::shuffle
-    // covers: Core\Random::sample
+    // covers: Core\Random::shuffle, Core\Random\Seeded::shuffle
+    // covers: Core\Random::sample, Core\Random\Seeded::sample
     #[test]
     #[cfg_attr(miri, ignore = "draws from a list of 400,000 values 48 times")]
     fn a_draw_from_a_large_list_stops_at_the_memory_limit() {

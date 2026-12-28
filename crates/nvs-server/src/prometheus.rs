@@ -541,6 +541,7 @@ mod tests {
     /// One connection gets one scrape. The second of two pipelined requests has
     /// no answer, and the first answer says `Connection: close`. So a client
     /// cannot keep the loop for as long as it sends.
+    // covers: directive:metrics
     #[test]
     fn a_scrape_connection_answers_one_request_and_closes() {
         let mut listener =

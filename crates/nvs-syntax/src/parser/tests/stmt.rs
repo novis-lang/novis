@@ -698,6 +698,7 @@ fn a_plain_array_literal_statement_is_not_confused_with_destructuring() {
 /// The trial of `[...]` at statement start parses no expression. One that did
 /// parsed each body below twice as often as the body around it. The parse asks
 /// `keep_going` once per statement it reads.
+// covers: lang:expressions/arrays-in-expressions
 #[test]
 fn nested_array_statements_parse_each_body_once() {
     let mut value = "1".to_owned();

@@ -1813,6 +1813,7 @@ fn a_property_default_may_be_a_written_class_name() {
     }
 }
 
+// covers: lang:types/properties-and-constants
 #[test]
 fn an_inherited_constant_in_a_type_is_found_at_any_distance_and_once_per_class() {
     let with = |types: &str, last: &str, body: &str| {

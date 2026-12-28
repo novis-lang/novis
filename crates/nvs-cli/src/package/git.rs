@@ -1029,6 +1029,7 @@ pub(crate) mod tests {
 
     /// Two files, and two folders, whose names differ only in case are refused on every
     /// platform. A file system that ignores case would keep one of the two files.
+    // covers: tools:packages/nvs-pkg-fetch-and-nvs-pkg-vendor
     #[test]
     fn two_paths_that_differ_only_in_case_are_refused() {
         for (name, one, two) in [

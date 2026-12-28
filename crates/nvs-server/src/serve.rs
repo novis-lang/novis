@@ -16395,6 +16395,7 @@ pub(crate) mod tests {
     /// A connection its core has no stack for is closed with no response, and
     /// the accept loop goes on and warns about it. Two of them in one minute
     /// give one line, because the second one is only counted.
+    // covers: tools:server/nvs-serve
     #[cfg(debug_assertions)]
     #[test]
     fn a_connection_refused_for_its_stack_is_closed_and_warned_about() {

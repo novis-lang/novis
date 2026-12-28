@@ -132,6 +132,7 @@ fn a_limit_met_at_the_end_of_a_program_fails_the_run() {
 /// `rule:errors/escalation-ladder`: a program that a limit stopped escalates to the
 /// `[log] handler`, as an uncaught throw does. The handler reports it alone, so the run does
 /// not print the `FATAL` too. Where the handler fails, the run prints it.
+// covers: directive:log.handler
 #[test]
 fn a_log_handler_reports_a_program_that_a_limit_stopped() {
     let endless = "<?nvs\nint $turns = 0;\nwhile (true) {\n    $turns = $turns + 1;\n}\n";

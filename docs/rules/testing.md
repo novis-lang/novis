@@ -2213,9 +2213,10 @@ those texts stale, and an added, removed or changed feature owes an entry in
 `website/src/data/changes.json`.
 
 **A feature's tests** are the tests whose `covers:` marker names it, as `markersIn` finds them under
-`MARKER_ROOTS`. A `.nvst` case is its whole file. A Rust `#[test]` and a package's `#[Test]` method run
-from the marker's line to the closing brace at the indent of their `fn` or `function` line, so an edit
-to another test in the same file moves nothing. A case credited only because it calls
+`MARKER_ROOTS`. A `.nvst` case is its whole file. A Rust `#[test]`, a package's `#[Test]` method and an
+`it(...)` of the VS Code extension's tests run from the marker's line to the closing brace at the indent
+of their `fn`, `function` or `it(` line, so an edit to another test in the same file moves nothing. The
+Rust tests of `extensions/` count too. A case credited only because it calls
 `Class::member(` is not in the hash: it usually tests something else.
 
 **Four hashes**, each over what decides one verdict, all in `tools/nv/lib/texts.ts`:

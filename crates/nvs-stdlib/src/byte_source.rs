@@ -1167,6 +1167,7 @@ mod tests {
 
     /// A read to the end of a source stops at the next chunk once the
     /// deadline has passed.
+    // covers: Core\Storage::put
     #[test]
     fn a_forward_read_stops_at_an_expired_deadline() {
         let content = pattern(READ_CHUNK * 3, 251);

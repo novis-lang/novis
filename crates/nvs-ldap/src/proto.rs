@@ -1737,6 +1737,7 @@ mod tests {
 
     /// The list of names has one `String` per distinct attribute, which is many times the bytes of
     /// a short name in the filter.
+    // covers: Core\Ldap\Connection::searchChanges
     #[test]
     fn the_names_of_a_filter_stop_at_the_memory_limit() {
         const LIMIT: usize = 1 << 20;

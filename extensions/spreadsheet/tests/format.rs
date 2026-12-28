@@ -294,6 +294,7 @@ fn a_fraction_code_with_a_zero_denominator_renders_without_a_panic() {
 }
 
 /// Rust's formatter panics for a width past 65,535, and the code of a file may ask for more.
+// covers: Novis\Spreadsheet\Reader::rows
 #[test]
 fn an_elapsed_part_of_any_length_shows_at_most_255_digits() {
     let hours = |letters: usize| render(&format!("[{}]", "h".repeat(letters)), 1.5);
