@@ -260,6 +260,10 @@ finish. Code after `finish()` would then run in a `catch`, which its page rules 
 store is a container on a private network, and Novis cannot see whether a network is private. It costs such an operator a warning at each
 start. `rule:config/cache-shared-is-the-grant-over-the-configured-store` has the declined way.
 
+**The session cookie is `__Host-nvsid` over HTTPS and `nvsid` elsewhere.** The prefix on every request would end each session over plain HTTP, because
+the runtime hides such a name there. A tree with `secure = false` or another `path` keeps `nvsid`, and a written name is used as it is. It costs
+each HTTPS visitor one new session at the update. `rule:security/a-session-id-the-store-did-not-issue-is-rejected` has the declined ways.
+
 ## Stages
 
 ### 1. a register has each claim's paths, and a check reads it
@@ -514,6 +518,12 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the session cookie, the defaults and SSH.** These ran and are green: `a_session_planted_by_a_sibling_host_is_not_opened_over_https`,
+  `the_defaults_that_a_deployment_relies_on_are_the_safe_ones`, all of `crates/nvs-ssh/tests/ssh_transport.rs`, and the two cases
+  `csrf-token-over-https-rides-with-the-host-cookie` and `csrf-token-binds-to-the-session-the-response-sends`.
+  - Not run: the other tests of `session.rs`, `csrf.rs` and `route.rs`, the rest of the conformance cases, and the examples. A test that opens a session over
+    `https` and names `nvsid` would be red. A text search found none.
+  - The new door of `nvs serve` over real TLS or behind a trusted proxy has no test. The case above goes through the door of `nvs test`.
 - **From stage 8, FTPS and the start of TLS.** These ran by name and are green: `a_transfer_cut_without_close_notify_is_an_error`,
   `the_token_travels_over_the_hybrid_key_exchange_and_the_configured_version`, the four tests of the bytes sent with the agreement to start TLS, and the three `vsftpd` cases
   of `file_transfer_interop.rs` on Linux.
@@ -2539,12 +2549,12 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 71 `unexamined` rows of stage 8 and 25 of stage 9.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 62 `unexamined` rows of stage 8 and 25 of stage 9.
 
-- **Done:** FTPS. A download or a listing that ends without `close_notify` is an `IOError`. Its entry has a vector, and the test was red on the old code.
-  An upload needs no `close_notify` of the server. `vsftpd` over explicit and implicit FTPS works with it, run in WSL.
-- **Done:** `nvs debug list` uses `provider()`. It speaks TLS 1.3 alone to a service, and follows `[tls.client] min_version` for `[debug] url`.
-- **Done:** a test for the bytes that arrive with the agreement to STARTTLS, for SMTP, IMAP, FTP and LDAP. Each was safe already.
+- **Done:** the session cookie. Over HTTPS its default name is `__Host-nvsid`, and `cookie_in` (`crates/nvs-stdlib/src/session.rs`) chooses it. The test was red on the
+  old code, and the entry has a vector.
+- **Done:** six rows of the table `defaults` have a test of their literals.
+- **Done:** the row of SSH. A wrong signature and the full lists of algorithms have a test. Each was safe already.
 - One `Explore` searched for the FTPS cause. The session read `mail/oauth.rs` (it needs a length), `debug/remote.rs` (a length or chunks where the reply has them) and
   `debug/list.rs` (the reply must parse as JSON), and left them so. The other sites that it opened give an error, and nobody doubted that.
   It did not open `crates/nvs-stdlib/src/mail/smtp.rs:1078`, `crates/nvs-stdlib/src/net.rs:1682`, `crates/nvs-host/src/net.rs:2001`,
@@ -2566,25 +2576,19 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 8, the defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
 a CVSS 4.0 vector.
 
-**Take first:** what is left of TLS and SSH, because both readers have read it.
+**Take first:** the row of `crates/nvs-host/src/tls.rs`, because both readers have read it.
 
-- [ ] **The session cookie's name.** Start at `crates/nvs-config/src/defaults.rs:229`. A sibling subdomain can plant its own live session, because `nvsid` has no
-  `__Host-` prefix. The rule on session ids states that bound now. The recommendation is the default `__Host-nvsid`, because security comes first. Such a name
-  needs `Secure` and `Path=/`, so decide what a tree with `secure = false` or another `path` gets: `nvsid`, or an error at boot. About 25 files name `nvsid`.
-- [ ] **Names of static files on Windows.** Start at `crates/nvs-server/src/statics.rs:1`. No test asks for a file with a trailing dot or by its short name.
-- [ ] **TLS and SSH.** Start at `crates/nvs-ssh/src/transport.rs:596`. Both readers agree on each point. The points below were not run.
-  - A wrong signature of the exchange hash in SSH: safe (`crates/nvs-ssh/src/transport.rs:596`), with no test. `tests/ssh_transport.rs:195` forges another value.
+- [ ] **TLS.** Start at `crates/nvs-host/src/tls.rs:1348`. Both readers agree on each point. The points below were not run.
   - The pools of LDAP and mail are split by a fingerprint of the trust settings (`crates/nvs-host/src/tls.rs:1348`), with no test. The key of LDAP has no `ldap.cleartext`
     grant (`ldap/mod.rs:439`, `:549`). Whether grants can differ between two requests of one configuration was not checked.
-  - No test pins the full lists of SSH algorithms.
   - Guards by the second reader, for the rows: `min_version_1_3_refuses_an_origin_that_speaks_only_1_2`, `a_self_signed_certificate_is_refused_by_the_compiled_in_anchors` and
     `pin_policy_refuses_a_peer_whose_key_does_not_match` (`crates/nvs-host/src/tls.rs`), `a_certificate_for_another_name_lists_its_names`
-    (`crates/nvs-cli/tests/client_roots.rs`), `an_unpinned_host_key_is_refused_before_the_keys_are_derived` and
-    `under_strict_key_exchange_a_packet_before_kexinit_is_refused` (`crates/nvs-ssh/tests/ssh_transport.rs`),
-    `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` (`crates/nvs-db/src/pg.rs`),
+    (`crates/nvs-cli/tests/client_roots.rs`), `a_server_that_offers_no_tls_is_refused_rather_than_used_in_the_clear` (`crates/nvs-db/src/pg.rs`),
     `a_server_that_offers_no_tls_is_refused_before_anything_is_sent` (`mysql.rs`) and
     `a_server_that_would_leave_the_session_in_plaintext_is_refused` (`tds/prelogin.rs`). Open each before use.
-  - Not opened by it: `ssh_interop.rs`, the SFTP client, the TLS path of the HTTP client, and the certificate check of each database driver.
+  - Not opened by it: the TLS path of the HTTP client, and the certificate check of each database driver.
+- [ ] **Names of static files on Windows.** Start at `crates/nvs-server/src/statics.rs:1`. No test asks for a file with a trailing dot or by its short name.
+- [ ] **The rows of `csrf.rs` and `signed_cookie.rs`.** Start at `crates/nvs-server/src/route.rs:282`. Tests of both exist, and no session opened them for the rows.
 - [ ] **What the redirect fix left.** Start at `crates/nvs-stdlib/src/http.rs:2383`. The cards of `identity`, `tlsCa`, `tlsPin`, `tlsVerifyHost` and
   `tlsVerify` do not name a redirect yet. The entry in `changes.json` names `Client::get` alone, and each other verb takes the same options.
 - [ ] **The debug listener is a second `hyper` server with no scanner** (`crates/nvs-cli/src/debug/listen.rs:542`). Each request needs a token, so a
@@ -2592,10 +2596,11 @@ a CVSS 4.0 vector.
   the answers. Whether such a proxy exists is not known. Decide whether it takes the scanner of `heads.rs`.
 - [ ] **The rows of the table `defaults`.** Start at `crates/nvs-config/src/defaults.rs:534`. A reader named a guard for most rows. Open each
   test before you use it, because a guard's row must be red when the default changes.
-  - No test pins: `debug.listen`, `io.temp_root`, `log.format`, `opcache.file_cache_dir`, `session.long_lived`, `session.short_lived`,
-    `tls.client.min_version`, `tls.client.roots`, `trace.propagate`, `trace.sample`, both `tls_verify` keys of `file_transfer.<name>`, and
-    `tls_verify_host` of `cache.shared`, `db.<name>`, `imap.<name>` and `mail.<name>`. One test in `crates/nvs-config` that asserts the
-    literals of all of them may guard most rows. The `tls_verify` constants are not read outside `defaults.rs`, so those rows need a test of
+  - `the_defaults_that_a_deployment_relies_on_are_the_safe_ones` (`crates/nvs-config/tests/request.rs`) pins a literal per key. Add a key to it
+    only where the code reads the table or its constant.
+  - No test pins: `io.temp_root`, `opcache.file_cache_dir`, `tls.client.roots`, `trace.propagate`, both `tls_verify` keys of
+    `file_transfer.<name>`, and `tls_verify_host` of `cache.shared`, `db.<name>`, `imap.<name>` and `mail.<name>`. The constants
+    `TLS_VERIFY`, `TLS_VERIFY_HOST` and `TLS_CLIENT_ROOTS` are not read outside `defaults.rs`, so those rows need a test of
     the behaviour, as `a_verifying_client_refuses_a_self_signed_peer` (`crates/nvs-cli/tests/client_relax.rs`) is.
   - `crates/nvs-config/tests/request.rs` has `get_gives_the_built_in_default_where_nothing_is_written`, `errors_deprecated_defaults_to_ignore_in_every_mode`
     and `regex_backtracking_defaults_to_allow_in_every_mode`. `tests/snapshot.rs` beside it has the defaults of `opcache.settle` and `opcache.validate`.
@@ -2609,6 +2614,11 @@ a CVSS 4.0 vector.
   signatures, random values, `Core\Process`, and the headers of mail and HTTP.
 
 ### Backlog
+
+From the search for the session cookie's cause, by one `Explore` that nobody doubted:
+
+- The cookie `voter` of the demo `apps/poll/src/Voter.nvs:33` has a plain name, so a sibling host can give a browser its id. It counts one vote per browser,
+  and a visitor may delete it anyway, so it was left so. The debug viewer's cookies are safe. It did not open the website's cookbook.
 
 From the search for the FTPS cause, read by the session and not run:
 
