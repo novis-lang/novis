@@ -15582,6 +15582,15 @@
     {
       "claim": "Process-wide impact from one request",
       "at": "crates/nvs-stdlib/src/xml.rs",
+      "path": "the end of a written element and the error about an open one do not copy its name",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/xml.rs::the_end_of_a_long_element_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/xml.rs",
       "path": "the error of a tree that cannot be written as XML shows a part of the name",
       "state": "guarded",
       "guards": [

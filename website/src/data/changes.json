@@ -5,6 +5,16 @@
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
       "features": [
+        "Core\\Xml\\Writer::endElement",
+        "Core\\Xml\\Writer::endDocument"
+      ],
+      "text": "`Core\\Xml\\Writer` no longer makes a second copy of an element's name when the element ends. Before, a very long name could use more memory than the `memory` limit allows."
+    },
+    {
+      "kind": "fixed",
+      "security": true,
+      "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:N/UI:N/VC:N/VI:N/VA:L/SC:N/SI:N/SA:N",
+      "features": [
         "Core\\Markdown::toHtml"
       ],
       "text": "The `memory` limit now counts the copy of a web or email address that `Core\\Markdown` finds in plain text. Before, a very long address could use more memory than the limit allows."

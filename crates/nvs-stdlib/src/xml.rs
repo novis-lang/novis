@@ -4221,25 +4221,33 @@ impl Pen {
         Ok(())
     }
 
-    /// The name of the innermost of `open` elements.
+    /// Gives `read` the name of the innermost of `open` elements, and returns
+    /// what it returns.
+    ///
+    /// The name is lent and never copied, because a program may write one of
+    /// megabytes. `read` may call [`Self::emit`], which writes the document's
+    /// slot alone. It must not write the stack of names.
     ///
     /// # Errors
     ///
-    /// A `Fault::fatal` where the stack holds no name for an element the count
-    /// says is open, which only a bug in this module can produce.
-    fn innermost(&self, open: usize) -> Result<String, Fault> {
+    /// `read`'s, and a `Fault::fatal` where the stack holds no name for an
+    /// element the count says is open, which only a bug in this module can
+    /// produce.
+    fn with_innermost<T>(
+        &self,
+        open: usize,
+        read: impl FnOnce(&str) -> Result<T, Fault>,
+    ) -> Result<T, Fault> {
         let names = self.array(OPEN_NAMES_SLOT)?;
         let at = i64::try_from(open - 1).expect("`DEPTH_CEILING` is far under `i64::MAX`");
         let held = names.get_index(at);
-        held.as_ref()
-            .and_then(|name| name.as_text())
-            .map(str::to_owned)
-            .ok_or_else(|| {
-                Fault::fatal(format!(
-                    "{WRITER_NAME}::{} has an element open with no name on its stack",
-                    self.member
-                ))
-            })
+        let Some(name) = held.as_ref().and_then(|name| name.as_text()) else {
+            return Err(Fault::fatal(format!(
+                "{WRITER_NAME}::{} has an element open with no name on its stack",
+                self.member
+            )));
+        };
+        read(name)
     }
 }
 
@@ -4301,11 +4309,12 @@ fn end_document(receiver: Value) -> Result<Value, Fault> {
     pen.writing()?;
     let open = pen.count(OPEN_COUNT_SLOT)?;
     if open > 0 {
-        let name = pen.innermost(open)?;
-        return pen.refuse(&format!(
-            "`<{name}>` is still open, so the document is not complete",
-            name = nvs_runtime::quoted(&name)
-        ));
+        return pen.with_innermost(open, |name| {
+            pen.refuse(&format!(
+                "`<{name}>` is still open, so the document is not complete",
+                name = nvs_runtime::quoted(name)
+            ))
+        });
     }
     if !pen.flag(ROOT_SLOT)? {
         return pen.refuse("a document has a root element, and none was written");
@@ -4393,10 +4402,11 @@ fn end_element(receiver: Value) -> Result<Value, Fault> {
         pen.set_flag(TAG_SLOT, false);
     } else {
         pen.lead(open - 1)?;
-        let name = pen.innermost(open)?;
-        pen.emit("</")?;
-        pen.emit(&name)?;
-        pen.emit(">")?;
+        pen.with_innermost(open, |name| {
+            pen.emit("</")?;
+            pen.emit(name)?;
+            pen.emit(">")
+        })?;
     }
     pen.set_count(OPEN_COUNT_SLOT, open - 1);
     if pen.count(MIXED_SLOT)? > open - 1 {
@@ -5080,6 +5090,52 @@ mod tests {
         assert!(
             past.iter().all(|past| *past < 256 << 10),
             "bytes past the limit for a text, an attribute and `source`: {past:?}"
+        );
+    }
+
+    /// The end of an element writes the name that the writer already has, and an
+    /// error about an open element quotes a part of it. Neither copies it first.
+    // covers: Core\Xml\Writer::endElement, Core\Xml\Writer::endDocument
+    #[test]
+    #[cfg_attr(miri, ignore = "it writes megabytes many times")]
+    fn the_end_of_a_long_element_stops_at_the_memory_limit() {
+        // The outer name makes the document grow to twice its size. The inner one
+        // fits in that room, so a copy of it would be the largest moment.
+        let outer = OwnedValue::text(&"a".repeat(1_200 << 10));
+        let inner = OwnedValue::text(&"a".repeat(1_080 << 10));
+        let (text, indent) = (OwnedValue::text("b"), OwnedValue::text(""));
+        let past = [
+            super::nvs_core_xml_writer_end_element::HELPER,
+            super::nvs_core_xml_writer_end_document::HELPER,
+        ]
+        .map(|end| {
+            most_past_the_limit(|ctx| {
+                let Ok(writer) = call(super::nvs_core_xml_writer::HELPER, ctx, &[indent.get()])
+                else {
+                    return;
+                };
+                let mut run = |helper, args: &[Value]| {
+                    let _ = call(helper, ctx, args).map(dropped);
+                };
+                run(super::nvs_core_xml_writer_start_document::HELPER, &[writer]);
+                for name in [&outer, &inner] {
+                    run(
+                        super::nvs_core_xml_writer_start_element::HELPER,
+                        &[writer, name.get()],
+                    );
+                }
+                // The text closes the start tag, so the end writes the name again.
+                run(
+                    super::nvs_core_xml_writer_write_text::HELPER,
+                    &[writer, text.get()],
+                );
+                run(end, &[writer]);
+                dropped(writer);
+            })
+        });
+        assert!(
+            past.iter().all(|past| *past < 256 << 10),
+            "bytes past the limit for `endElement` and `endDocument`: {past:?}"
         );
     }
 
