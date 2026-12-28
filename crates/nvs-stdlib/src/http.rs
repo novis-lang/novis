@@ -3115,7 +3115,7 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
     let Some(asked) = args[slots.min_version()].as_text() else {
         return Ok(());
     };
-    let Some(rank) = tls_version_rank(asked) else {
+    let Some(version) = tls_version(asked) else {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
             format!(
@@ -3129,7 +3129,7 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
         .config()
         .and_then(|config| config.get("tls.client.min_version"));
     let floor = floor.as_deref().unwrap_or(DEFAULT_MIN_VERSION);
-    if rank < tls_version_rank(floor).unwrap_or(0) {
+    if Some(version) < tls_version(floor) {
         return Err(Fault::thrown_as(
             ThrownClass::Logic,
             format!(
@@ -3142,16 +3142,17 @@ fn judge_floor(ctx: &Ctx, args: &[Value], member: &str, slots: Relaxing) -> Resu
     Ok(())
 }
 
-/// Where a TLS version spelling sits against the others, or `None` for a text
-/// that is not one this client speaks.
+/// The TLS version a text names, `"1.2"` or `"1.3"`, or `None` for a text that
+/// is not one this client speaks.
 ///
-/// An order and not a parse: the only question either caller has is which of
-/// two floors is higher, and a number that is not a version keeps the answer
-/// from being read as one.
-fn tls_version_rank(version: &str) -> Option<u8> {
-    match version.trim() {
-        "1.2" => Some(2),
-        "1.3" => Some(3),
+/// Spaces and line breaks around the version are ignored, so what comes back is
+/// the bare version and never the text: [`nvs_host::tls`] compares it as it is,
+/// and a version it does not know would be the lower floor. The two texts order
+/// as the versions do, which is how [`judge_floor`] compares two floors.
+fn tls_version(written: &str) -> Option<&'static str> {
+    match written.trim() {
+        "1.2" => Some("1.2"),
+        "1.3" => Some("1.3"),
         _ => None,
     }
 }
@@ -3195,10 +3196,30 @@ pub(crate) fn trusted_policy(
         pins: pins_of(args, member, slots)?,
         any_name: args[slots.verify_host()].as_bool() == Some(false),
         insecure: args[slots.verify()].as_bool() == Some(false),
-        min_version: relaxing_text(args, slots.min_version(), TLS_MIN_VERSION_OPTION, member)?,
+        min_version: asked_version(args, slots, member)?,
         // A call has no block, so no operator bundle; `tlsCa` is its anchors.
         bundle: None,
     })
+}
+
+/// The version `tlsMinimumVersion` names, or `None` where the call left it out.
+///
+/// # Errors
+///
+/// A [`Fault::fatal`] for a slot that names no version. [`judge_floor`] refuses
+/// such a text first, and dropping it here would lower the floor.
+fn asked_version(args: &[Value], slots: Relaxing, member: &str) -> Result<Option<String>, Fault> {
+    let at = slots.min_version();
+    if matches!(args[at].tag(), Some(Tag::Null | Tag::Unset)) {
+        return Ok(None);
+    }
+    let version = args[at].as_text().and_then(tls_version).ok_or_else(|| {
+        Fault::fatal(format!(
+            "{member} expected a TLS version for `{TLS_MIN_VERSION_OPTION}`, got tag {}",
+            args[at].tag_byte()
+        ))
+    })?;
+    Ok(Some(version.to_owned()))
 }
 
 /// One text key of the relaxing group, or `None` where the call left it out.
@@ -8968,6 +8989,25 @@ mod tests {
         );
         drop(asked);
         drop(ancient);
+    }
+
+    /// Spaces around the version are ignored, so the policy has the bare version. The handshake
+    /// compares the text, and a `" 1.3 "` that it does not know would allow TLS 1.2.
+    #[test]
+    fn a_version_with_spaces_around_it_is_the_floor_of_the_handshake() {
+        for (written, floor) in [
+            ("1.3", "1.3"),
+            (" 1.3", "1.3"),
+            ("1.3\r\n", "1.3"),
+            (" 1.2 ", "1.2"),
+        ] {
+            let asked = OwnedValue::text(written);
+            let mut args = [Value::null(); REQUEST_ARITY];
+            args[REQUEST_BAG.relaxing.min_version()] = asked.get();
+            let policy = super::policy_of(&args, "test", super::REQUEST_BAG)
+                .expect("a version this client speaks");
+            assert_eq!(policy.min_version.as_deref(), Some(floor), "{written:?}");
+        }
     }
 
     /// What a deployment writes to let a call steer itself: the URL's host in

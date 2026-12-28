@@ -806,14 +806,10 @@ fn distinguished(text: &str, field: &str) -> Result<rcgen::DistinguishedName, St
 /// A client identity: the certificate chain a handshake presents when a server
 /// asks for one, and the private key that proves the leaf is this client's.
 ///
-/// **Built once and shared by every session that presents it.** It holds a
-/// whole [`ClientConfig`], because that is the value `rustls` takes and
-/// building one costs a key parse and a chain parse, *and* the chain and key it
-/// was built from, because a call that also relaxes trust needs the same
-/// certificates under a verifier this configuration does not have and a built
-/// one hands neither back ([`config_for`]). The anchor set inside it is
-/// [`root_store`]'s `Arc`, so an identity re-parses no certificate of the
-/// compiled-in set.
+/// **It has the certificates and no configuration.** What a session trusts and
+/// the lowest version it speaks are the operator's, and a reload may change both
+/// while an identity lives. So [`config_for`] builds a session's configuration
+/// at its handshake, over the anchors and the floor in force then.
 ///
 /// **The leaf is public and the key is not.** [`NvsIdentity::leaf`] answers the
 /// end-entity certificate's DER, which is what a caller names an identity by —
@@ -821,21 +817,17 @@ fn distinguished(text: &str, field: &str) -> Result<rcgen::DistinguishedName, St
 /// another's call, and the value that decides it is one the server was going to
 /// be sent anyway. Nothing here answers the key.
 ///
-/// What it spends, per `rule:programs/memory-priority`: one parsed chain, one
-/// parsed private key and one `ClientConfig` per identity, plus the DER the two
-/// were parsed from and an `Arc` onto the process's anchor set. Held as long as
-/// the identity is and released with it, which is O(identities in flight) and
-/// never O(requests served). The key bytes are a second copy of material the
-/// configuration already holds, in a process that has been handed the key on
-/// purpose; nothing here writes either copy anywhere.
+/// What it spends, per `rule:programs/memory-priority`: the DER of one chain and
+/// of one private key per identity. Held as long as the identity is and released
+/// with it, which is O(identities in flight) and never O(requests served). Each
+/// handshake parses the key and copies the chain once more. Nothing here writes
+/// the key anywhere.
 pub struct NvsIdentity {
-    /// The configuration every ordinary session under this identity handshakes
-    /// with.
-    config: Arc<ClientConfig>,
+    /// Whether a session built over this identity has a certificate to present.
+    presents: bool,
     /// The end-entity certificate, kept as the identity's public name.
     leaf: CertificateDer<'static>,
-    /// The chain [`NvsIdentity::config`] was built from, for the session a
-    /// relaxing call builds instead.
+    /// The chain a session presents.
     chain: Vec<CertificateDer<'static>>,
     /// The PKCS#8 key, for [`NvsIdentity::chain`]'s reason: `rustls` takes the
     /// two together.
@@ -895,7 +887,7 @@ impl NvsIdentity {
                 })
             })?;
         Ok(Self {
-            config: Arc::new(config),
+            presents: config.client_auth_cert_resolver.has_certs(),
             leaf,
             chain,
             pkcs8,
@@ -918,15 +910,14 @@ impl NvsIdentity {
     /// which is what "and never otherwise" is.
     #[must_use]
     pub fn presents(&self) -> bool {
-        self.config.client_auth_cert_resolver.has_certs()
+        self.presents
     }
 
     /// The key, in the form `rustls` takes when a second session is built over
     /// this identity.
     ///
-    /// A parse per relaxed call rather than a shared parsed key, because
-    /// `rustls` moves the key into the builder and the one it already moved is
-    /// inside a configuration with the wrong verifier.
+    /// A parse per handshake and no shared parsed key, because `rustls` moves the
+    /// key into the builder.
     fn key(&self) -> PrivateKeyDer<'static> {
         PrivateKeyDer::Pkcs8(PrivatePkcs8KeyDer::from(self.pkcs8.clone()))
     }
@@ -1145,6 +1136,19 @@ fn anchors() -> (Arc<ClientConfig>, &'static str) {
             floor_of(None),
         ),
     }
+}
+
+/// The lowest version a session under a policy that asks for `asked` may speak: the higher of
+/// `asked` and the operator's `[tls.client] min_version`.
+///
+/// Every session that is not the installed client's own reads its floor here, so no option of a
+/// call and no key of a block lowers what the operator wrote for every connection.
+fn floor_in_force(asked: Option<&str>) -> &'static str {
+    let configured = installed().as_ref().map_or(floor_of(None), |held| {
+        floor_of(held.client.min_version.as_deref())
+    });
+    // The texts order as the versions do.
+    configured.max(floor_of(asked))
 }
 
 /// The lowest version a configuration built with `min_version` offers, as [`floored`] reads it.
@@ -1719,7 +1723,11 @@ fn config_over(roots: impl Into<Arc<RootCertStore>>) -> ClientConfig {
 /// The configuration one call runs under: the process's own where the call
 /// named none of [`CallPolicy`]'s keys, its bundle's cached one where it named
 /// only a bundle, and a session built for this call where it named anything
-/// else.
+/// else or presents an identity.
+///
+/// **The operator's floor holds under each of them** ([`floor_in_force`]). A
+/// bundle's cached configuration speaks 1.2 too, so a host whose floor is 1.3
+/// builds a session per handshake over the bundle's parsed anchors.
 ///
 /// **Built per call and released with it, never cached per policy.** A pin or a
 /// PEM blob comes from the program rather than from the configuration, so a
@@ -1729,9 +1737,8 @@ fn config_over(roots: impl Into<Arc<RootCertStore>>) -> ClientConfig {
 /// that has already decided to do its own handshake, and [`anchors_from`]'s
 /// cache stays where the key is a configured constant.
 ///
-/// An `identity` is presented under either one, and under a default policy it
-/// is the identity's own configuration that comes back — the relaxing branch is
-/// the only one that pays for a session at all.
+/// An `identity` is presented under each policy, over the anchors that policy
+/// names. It costs one configuration per handshake.
 ///
 /// # Errors
 ///
@@ -1744,21 +1751,21 @@ fn config_for(
     policy: &CallPolicy,
     identity: Option<&NvsIdentity>,
 ) -> io::Result<(Arc<ClientConfig>, &'static str)> {
-    if policy.names_only_the_bundle() {
-        match (policy.bundle.as_deref(), identity) {
-            (None, None) => return Ok(anchors()),
-            (None, Some(held)) => return Ok((Arc::clone(&held.config), floor_of(None))),
-            (Some(path), None) => return Ok((anchors_from(path)?.config, floor_of(None))),
-            // A bundle and an identity together build their own session below.
-            (Some(_), Some(_)) => {}
+    let floor = floor_in_force(policy.min_version.as_deref());
+    if identity.is_none() && policy.names_only_the_bundle() {
+        match policy.bundle.as_deref() {
+            None => return Ok(anchors()),
+            Some(path) if floor == floor_of(None) => {
+                return Ok((anchors_from(path)?.config, floor));
+            }
+            Some(_) => {}
         }
     }
-    let min_version = policy.min_version.as_deref();
     let session = match relaxing(policy)? {
-        Some(verifier) => versioned(min_version)
+        Some(verifier) => versioned(Some(floor))
             .dangerous()
             .with_custom_certificate_verifier(diagnosis::diagnosing(verifier)),
-        None => floored(min_version, asked_anchors(policy)?),
+        None => floored(Some(floor), asked_anchors(policy)?),
     };
     let config = Arc::new(match identity {
         // The chain and the key were matched when the identity was read, so
@@ -1769,7 +1776,7 @@ fn config_for(
             .map_err(io::Error::other)?,
         None => session.with_client_cert_resolver(diagnosis::recording()),
     });
-    Ok((config, floor_of(min_version)))
+    Ok((config, floor))
 }
 
 /// The verifier `policy` asks for, and `None` where it asks for the shipped one
@@ -1786,12 +1793,18 @@ fn relaxing(policy: &CallPolicy) -> io::Result<Option<Arc<dyn ServerCertVerifier
         })));
     }
     if !policy.pins.is_empty() {
-        let pinned = policy
-            .pins
-            .iter()
-            .map(String::as_str)
-            .map(pinned_key)
-            .collect::<io::Result<Vec<_>>>()?;
+        // The list has 32 bytes per pin and is made once, at its full size.
+        let count = policy.pins.len();
+        if !nvs_runtime::budget::affords(count.saturating_mul(size_of::<[u8; 32]>())) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                "the request has no memory left to read the pins of the call",
+            ));
+        }
+        let mut pinned = Vec::with_capacity(count);
+        for pin in &policy.pins {
+            pinned.push(pinned_key(pin)?);
+        }
         return Ok(Some(Arc::new(PresentedKey {
             pinned: Some(pinned),
             provider: provider(),
@@ -2920,6 +2933,23 @@ mod tests {
         }
     }
 
+    /// The list of the decoded pins of a call asks the memory limit before it is made.
+    #[test]
+    fn the_decoded_pins_stop_at_the_memory_limit() {
+        let policy = CallPolicy {
+            pins: vec![format!("sha256//{}", STANDARD.encode([7; 32])); 1 << 16],
+            ..CallPolicy::default()
+        };
+        assert!(super::relaxing(&policy).is_ok(), "each pin is a valid one");
+
+        let limit = 1 << 20;
+        let mut ctx = nvs_runtime::Ctx::new(nvs_runtime::OutputSink::Sink);
+        ctx.set_memory_limit(limit);
+        assert!(super::relaxing(&policy).is_err(), "2 MiB do not fit");
+        let past = ctx.memory_peak().saturating_sub(limit);
+        assert!(past < 64 << 10, "bytes past the limit: {past}");
+    }
+
     /// `tlsVerifyHost: false` is `SSL_VERIFYHOST=0`: the name is skipped and
     /// the chain is not.
     ///
@@ -3014,9 +3044,8 @@ mod tests {
     /// between them, which is what mutual TLS against a private CA is: the call
     /// that decides whom to believe is the same call that proves who it is.
     ///
-    /// The second half is the fast path the first must not have cost: a call
-    /// that relaxes nothing still gets the identity's own configuration back,
-    /// built once when the identity was read.
+    /// A call that relaxes nothing presents the certificate too. Which anchors
+    /// and which floor it has is `tests/tls_floor.rs`'s case.
     #[test]
     fn an_identity_is_presented_under_a_relaxed_policy_as_well() {
         let issued = rcgen::generate_simple_self_signed(vec!["client.example".to_owned()])
@@ -3043,8 +3072,8 @@ mod tests {
         let (plain, _) = config_for(&CallPolicy::default(), Some(&identity))
             .expect("the identity's own session was refused");
         assert!(
-            Arc::ptr_eq(&plain, &identity.config),
-            "a call that relaxes nothing built a second session instead of reusing the identity's"
+            plain.client_auth_cert_resolver.has_certs(),
+            "a strict session dropped the certificate the call presents"
         );
     }
 

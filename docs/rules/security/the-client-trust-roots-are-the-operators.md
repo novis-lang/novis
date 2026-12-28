@@ -13,7 +13,9 @@ The block is every outbound client's, not HTTP's: `Core\Http\Client`, `Core\Mail
 `[mail.<name>]` block, `Core\Ldap::open` and each `[ldap.<name>]` block, `Core\Db::open` and each
 `[db.<name>]` block over PostgreSQL, MySQL, MariaDB and SQL Server, each `[imap.<name>]` block, and
 the shared cache over `rediss://`. Each of them reaches `NvsTls::over_policy`, which hands the
-handshake this one configuration. A user who looked for
+handshake this one configuration. A session with an option or a key of its own, or with a client
+identity, is built for that connection, and `config_for` gives it this floor too, and these `roots`
+where it names no CA. A user who looked for
 a program-wide CA setting under LDAP did not find it under an HTTP name, which is why the block is
 named for TLS.
 
@@ -44,7 +46,8 @@ own* call's verification only through `rule:security/tls-trust-is-relaxed-only-u
 never through any of these three keys.
 
 - **Memory:** per process, the `roots` files, parsed once beside or in place of the bundled set. A connection
-  naming any TLS relaxation builds its own client configuration and frees it with the connection, so
+  naming any TLS relaxation or a client identity builds its own client configuration and frees it with the
+  connection, and so does a block with a `tls_ca_file` where `min_version` is `"1.3"`, so
   that cost is O(in-flight). A hint costs one check of the error, on a handshake that already failed.
 
 **Declined:**

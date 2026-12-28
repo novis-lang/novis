@@ -13973,6 +13973,15 @@
     },
     {
       "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-host/src/tls.rs",
+      "path": "the list of the decoded key pins of a call asks the memory limit before it is made",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/src/tls.rs::the_decoded_pins_stop_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
       "at": "crates/nvs-ldap/src/conn.rs",
       "path": "the cookie and the attribute names that start an LDAP sync ask the memory limit before they are copied",
       "state": "guarded",
@@ -15141,6 +15150,15 @@
       "state": "guarded",
       "guards": [
         "test:crates/nvs-stdlib/src/http/transport.rs::a_long_reply_body_stops_at_the_memory_limit"
+      ]
+    },
+    {
+      "claim": "Process-wide impact from one request",
+      "at": "crates/nvs-stdlib/src/http/transport.rs",
+      "path": "the pool key of a call takes no memory that grows with the number of its key pins",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http/transport.rs::a_pool_key_of_many_pins_stops_at_the_memory_limit"
       ]
     },
     {
@@ -16969,6 +16987,15 @@
     {
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-host/src/tls.rs",
+      "path": "the operator's `[tls.client] min_version` and `roots` hold under every option of a call, every block and every client identity",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-host/tests/tls_floor.rs::the_operators_version_floor_and_roots_hold_under_every_policy"
+      ]
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-host/src/tls.rs",
       "path": "versions, names and every setting that relaxes a TLS check",
       "state": "unexamined"
     },
@@ -17013,6 +17040,15 @@
       "at": "crates/nvs-stdlib/src/csrf.rs",
       "path": "a request with an unsafe verb needs its token",
       "state": "unexamined"
+    },
+    {
+      "claim": "Unsafe protocol or platform defaults",
+      "at": "crates/nvs-stdlib/src/http.rs",
+      "path": "a `tlsMinimumVersion` with spaces around it is the floor of the handshake",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/http.rs::a_version_with_spaces_around_it_is_the_floor_of_the_handshake"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

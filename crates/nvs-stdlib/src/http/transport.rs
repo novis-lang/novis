@@ -2555,23 +2555,27 @@ fn reached_at(parts: &Parts, at: Option<SocketAddr>) -> String {
 /// A digest per variable-length field rather than the text itself, for the
 /// reason `super::fingerprint_of` gives about a leaf certificate: a key is
 /// compared on every draw and held for as long as the connection is, and a
-/// whole PEM bundle inside one buys nothing that 64 octets do not. Each pin is
-/// written under its own length so that no two lists flatten to one line —
-/// the pins are a program's text, and a separator it can also write would be a
-/// relaxation shared between two calls that asked for different ones.
+/// whole PEM bundle inside one buys nothing that 64 octets do not. Each pin goes
+/// into the digest after its own length, so no two lists give it the same
+/// octets — the pins are a program's text, and a separator it can also write
+/// would be a relaxation shared between two calls that asked for different
+/// ones. No text of all pins is built, so the key takes the same memory for any
+/// number of them.
 fn policy_key(policy: &CallPolicy) -> String {
+    use sha2::Digest as _;
+
     if policy == &CallPolicy::default() {
         return String::new();
     }
-    let pins: String = policy
-        .pins
-        .iter()
-        .map(|pin| format!("{}:{pin}", pin.len()))
-        .collect();
+    let mut pins = sha2::Sha256::new();
+    for pin in &policy.pins {
+        pins.update(pin.len().to_le_bytes());
+        pins.update(pin.as_bytes());
+    }
     format!(
         "{anchors}~{pins}~{any_name}{insecure}~{min_version}",
         anchors = super::fingerprint_of(policy.anchors.as_deref().unwrap_or_default().as_bytes()),
-        pins = super::fingerprint_of(pins.as_bytes()),
+        pins = data_encoding::HEXLOWER.encode(&pins.finalize()),
         any_name = u8::from(policy.any_name),
         insecure = u8::from(policy.insecure),
         min_version = policy.min_version.as_deref().unwrap_or_default()
@@ -7154,6 +7158,28 @@ pub(crate) mod tests {
             super::pool::take(&relaxed, Instant::now()).is_some(),
             "the relaxed connection was still in the store, so nothing strict drew it"
         );
+    }
+
+    /// The pool key of a call with many pins takes no memory that grows with them, and two lists
+    /// whose texts join to the same text have two keys.
+    #[test]
+    fn a_pool_key_of_many_pins_stops_at_the_memory_limit() {
+        let pinning = |pins: Vec<String>| CallPolicy {
+            pins,
+            ..CallPolicy::default()
+        };
+        let many = pinning(vec!["A".repeat(52); 1 << 16]);
+        let past = crate::tests::limit::most_past_the_limit_in(|_| drop(super::policy_key(&many)));
+        assert!(past < 64 << 10, "bytes past the limit: {past}");
+
+        let key = |pins: &[&str]| {
+            super::policy_key(&pinning(pins.iter().map(|&pin| pin.to_owned()).collect()))
+        };
+        assert_eq!(key(&["ab", "c"]), key(&["ab", "c"]));
+        assert_ne!(key(&["ab", "c"]), key(&["a", "bc"]));
+        assert_ne!(key(&["ab", "c"]), key(&["abc"]));
+        assert_ne!(key(&["ab", "c"]), key(&["c", "ab"]));
+        assert_ne!(key(&["a", ""]), key(&["a"]));
     }
 
     /// A call never draws a tunnel that another proxy credential opened: a
