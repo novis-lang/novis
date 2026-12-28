@@ -22,6 +22,11 @@ parsed.
 100,000 and above 2,000,000 and its salt below 16 octets, checked before the first HMAC. `p2c` is
 attacker-supplied, so without the ceiling one token buys unbounded CPU on the request path.
 
+**`encrypt` writes 600,000 iterations**, OWASP's number for PBKDF2 with HMAC-SHA256. Whoever has a
+token can guess its password offline, and the count is the cost of one guess, so security wins over the
+time of a call. It costs about 40 ms of one core per seal and per open, where the floor costs 7. The
+floor stays at 100,000, because another implementation may write fewer.
+
 **`encrypt` writes its header canonically** — members sorted, no whitespace, at every level — which is
 what lets it be held to the frozen vector set byte for byte rather than only round-tripped against
 itself.
@@ -37,6 +42,8 @@ attacker choosing the ring's length is the iteration ceiling defeated one layer 
   held between calls.
 
 **Declined:**
+- **An iteration count as a parameter of `Jwe\Key::password`.** The default is safe, and a program that
+  opens many tokens derives its key once with `Core\Crypto::deriveKey` and uses `Jwe\Key::shared`.
 - **One union parameter for the key** (`secret bytes|Crypto\PublicKey|secret string`). A union carries
   no classification for `tainted` arguments, so it would refuse every password, and it would leave the
   algorithm to whichever arm the argument matched (above).

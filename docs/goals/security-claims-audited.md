@@ -244,6 +244,10 @@ host. Declined: dropping the relaxation at the hop, because a private CA of two 
 with its own sandboxed frame the cookies of that frame's calls. Where `restore` leaves a refused pair, the response allows no credentials.
 `rule:http-server/a-wildcard-origin-with-credentials-is-refused` has the reason and the declined way.
 
+**`Core\Jwe` stretches a password with 600,000 rounds, and it still reads 100,000.** Whoever has a token guesses offline, and the count is the cost of one guess.
+OWASP names that number for PBKDF2 with HMAC-SHA256. It costs about 40 ms of one core per seal and per open. `rule:security/jwe-compact-subset` has the reason and the
+declined way.
+
 **Lanes.** Stage 1 comes first. Stages 2 to 9 share only the register, and run in order.
 
 **The split in stages 2 to 9.** Two `reader` subagents per part of the surface, as above, on their own model.
@@ -406,7 +410,7 @@ each HTTPS visitor one new session at the update. `rule:security/a-session-id-th
 - [x] A `[cache.shared]` store on another machine with no TLS or no password starts with no warning
   (`advise`, `crates/nvs-config/src/store.rs:192`). Its writer is trusted with every session and cache value, so decide
   whether the start warns or refuses.
-- [ ] `Core\Jwt`, passkeys, passwords, signatures and random values: the algorithm, the comparison's time and the
+- [x] `Core\Jwt`, passkeys, passwords, signatures and random values: the algorithm, the comparison's time and the
   source of randomness.
 - [ ] `Core\Process`: arguments on Windows, inherited handles and the environment.
 - [ ] Mail and HTTP headers, and log lines: no value adds a line or a header.
@@ -518,6 +522,13 @@ Stage 10 reads this. No session of stages 7 to 9 needs it. A session adds its ow
 
 ### What may be red
 
+- **From stage 8, the cryptography.** These ran by name on the debug build and are green: `a_password_token_is_written_at_owasps_count`,
+  `a_passkey_used_in_a_frame_of_another_site_is_refused`, `a_challenge_older_than_five_minutes_is_refused`, `a_draw_with_no_seed_repeats_in_no_other_context`,
+  `webcrypto_jwe_vectors_reencrypt_to_the_same_token_from_the_same_randomness_under_pbes2` and `password_builds_a_pbes2_key_from_any_text_and_only_that_text_opens_it`.
+  - Not run: the conformance cases and the attacks of `Core\Jwe` with a password, and the examples of `Core\Crypto::deriveKey`. One derivation takes about a second on the
+    debug build now, so a case with many of them may meet a time limit. None is known to be red.
+  - Not run: the older tests and cases that the seven new rows name. The session read them.
+  - The stamps of the pages of `Core\Jwe::encrypt`, `Core\Jwe\Key::password` and `Core\Crypto::deriveKey` were not renewed, and `core.json` was not rendered.
 - **From stage 8, the framing headers, the Content-ID, `nbf` and the last defaults.** These ran by name and are green: `a_programs_header_never_frames_the_request`,
   `a_changed_content_id_adds_no_header`, `verify_refuses_a_signed_token_before_its_start_or_with_a_header_it_does_not_read`, `nothing_is_exported_until_an_exporter_is_written`
   and `a_temporary_directory_and_the_cache_are_in_the_data_folder_by_default`. The first three were red on the old code.
@@ -2563,8 +2574,14 @@ From the session of the three copies of `nvs-stdlib`:
 
 ### State
 
-Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 12 `unexamined` rows of stage 8 and 25 of stage 9.
+Stages 1 to 7 are done, and stage 8 goes on. No decision is open. The register has 5 `unexamined` rows of stage 8 and 25 of stage 9. The five are `logfile.rs`,
+`http.rs`, `mail`, `process.rs` and `response.rs`.
 
+- **Done:** the cryptography. The rows of `csrf.rs`, `jwe.rs`, `passkey.rs`, `password.rs`, `random.rs`, `signature.rs` and `signed_cookie.rs` are `guarded`, and the
+  session read each guard or its case's head. `Core\Jwe::encrypt` stretches a password with 600,000 rounds and not 100,000. It is a stronger default and no
+  broken claim, so its entry has no vector. The passkey's `crossOrigin` and its five minutes have tests now.
+- Judged: `key_ops` in a key set stays ignored. The issuer writes that document, and no client can. A signed cookie seals no expiry, which `rule:security/protocol-roster`
+  declines already.
 - **Done:** the framing headers of the HTTP client. A program names none of the nine headers that frame a request, and no name that is no token (`program_field`,
   `transport.rs`). It is no confirmed hole, because `tainted` text does not compile there, so its entry in `changes.json` has no vector.
 - **Done:** the Content-ID of a mail attachment. A received one was safe already (`bare_id`), and only a changed store reached the header line. No vector.
@@ -2589,20 +2606,8 @@ What earlier sessions did and did not run is in § *The record for the full gate
 Stage 8, the headers and the last defaults. Use the split of the standing decisions. A hole needs its search for the same cause, its test, its fix, and an entry with
 a CVSS 4.0 vector. Everything a reader reported here was read in the code and not run.
 
-**Take first:** the rest of the cryptography, because its report is new.
+**Take first:** the five rows that are left, because they close the stage's items of processes, headers and log lines.
 
-- [ ] **The cryptography and the two cookies.** Start at `crates/nvs-stdlib/src/passkey.rs:839`. One reader read the eight files and `csrf` of `route.rs`. Nobody doubted it, and the
-  session read `jwt.rs` alone. Open each guard before its row.
-  - Correct by reading and with no test: the challenge's expiry after five minutes (`passkey.rs:839`), `crossOrigin: true` (`:909`), and that a draw with no seed comes from the
-    system's source (`random.rs:990`).
-  - Decide: PBES2 of `jwe.rs:172` encrypts with 100,000 rounds, and the reader remembers 600,000 as the advice of OWASP. Look it up. Also a signed cookie has no expiry
-    (`signed_cookie.rs:337`), and `key_ops` of a key set is ignored (`admitted_key`, `jwt.rs`).
-  - Judged as meant by the reader: a write that no route matched has the check of `Origin` alone, and a CSRF token may come in the query. Both have a test in `route.rs`.
-  - Guards it named. `passkey.rs`: `each_check_refuses_what_it_reads`, `each_sign_in_check_refuses_what_it_reads`, `a_wrong_signature_is_refused`,
-    `a_counter_that_does_not_increase_throws`, `the_members_sign_in_once_per_challenge`. `password.rs`: `the_parameters_are_at_owasps_floor`. `signed_cookie.rs`:
-    `a_cookie_opens_only_under_the_name_it_was_sealed_for`. `route.rs`: `with_a_key_a_write_carries_a_token_*`, `a_cross_origin_write_nothing_matched_is_refused`.
-    Cases: `jwe-a-token-opens-only-under-the-static-that-sealed-it`, `jwe-refuses-zip-crit-and-every-unknown-header-with-one-sentence`,
-    `signed-cookie-open-refuses-every-forgery-with-one-message`, `csrf-refuses-every-single-character-mutation-of-a-token-without-throwing`.
 - [ ] **The tests that the reader missed, for the rows of `process.rs`, `http.rs`, `mail`, `response.rs` and `logfile.rs`.** Start at `crates/nvs-stdlib/src/process.rs:1`.
   - Process: a NUL in an argument, in `workingDirectory` and in a variable, a relative entry of `PATH`, and an argument with quotes and backslashes that comes back whole on Windows.
     A child on Windows inherits each inheritable handle that `nvs` itself got (`crates/nvs-runtime/src/child_start.rs:178`), and the module says so.

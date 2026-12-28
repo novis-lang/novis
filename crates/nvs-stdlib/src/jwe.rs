@@ -161,15 +161,15 @@ const TAG_LEN: usize = 16;
 /// token, since the salt is in the header either way.
 const P2S_LEN: usize = crypto::MIN_SALT_LEN;
 
-/// The iteration count this class writes, which is the floor the member enforces
-/// (`rule:security/jwe-compact-subset`).
+/// The iteration count this class writes: OWASP's number for PBKDF2 with
+/// HMAC-SHA256 (`rule:security/jwe-compact-subset`).
 ///
-/// The count is in the header, so it is the *recipient's* CPU a higher one
-/// spends, and a token this class writes is one this class opens on the request
-/// path. The floor is the number the bound is defined at; a program needing
-/// more is one deriving its own key with `Core\Crypto::deriveKey` and sealing
-/// under `Jwe\Key::shared`.
-const P2C: u32 = crypto::MIN_ITERATIONS;
+/// Whoever has the token can guess the password offline, and this count is the
+/// whole cost of one guess. It is above the floor [`content_key`] reads down to,
+/// because another implementation may write fewer. It spends about 40 ms of one
+/// core per seal and per open. A program that opens many tokens derives its key
+/// once with `Core\Crypto::deriveKey` and seals under `Jwe\Key::shared`.
+const P2C: u32 = 600_000;
 
 /// `Core\Jwe\Key`'s element type, for the ring `decrypt` takes.
 const KEY_TY: CoreTy = CoreTy::Instance(KEY_NAME);
@@ -412,8 +412,9 @@ const KEY_PASSWORD_DOC: MethodDoc = MethodDoc {
                field. It is not hashed for storage. Use `Core\\Password` for that.",
         shape: &[],
     }],
-    ret: "A key that `encrypt` derives with the minimum iteration count. The count and the salt \
-          are written into the header, so the other side can derive the same key.",
+    ret: "A key for `encrypt` and `decrypt`. `encrypt` computes 600,000 rounds of PBKDF2, which \
+          takes about 40 milliseconds. The count and the salt are written into the header, so \
+          the other side can derive the same key.",
     errors: &[],
 };
 
@@ -743,7 +744,8 @@ fn direct() -> String {
 }
 
 /// `PBES2-HS256+A128KW`'s header and its encrypted key, over a salt and a
-/// content key the caller drew.
+/// content key the caller drew. `encrypt` passes [`P2C`] iterations, and the
+/// frozen vectors pass the count they were made with.
 ///
 /// # Errors
 ///
@@ -754,8 +756,9 @@ fn wrapped(
     password: &[u8],
     salt: &[u8; P2S_LEN],
     cek: &[u8; crypto::KEY_LEN],
+    iterations: u32,
 ) -> Result<(String, String), Fault> {
-    let kek = pbes2_key(ctx, "Core\\Jwe::encrypt()", password, salt, P2C)?;
+    let kek = pbes2_key(ctx, "Core\\Jwe::encrypt()", password, salt, iterations)?;
     // Unreachable from source: `wrap_key` refuses only a key-encryption key
     // that is neither 16 nor 32 octets, and `pbes2_key` answers exactly 16 of
     // them.
@@ -768,7 +771,7 @@ fn wrapped(
     })?;
     Ok((
         format!(
-            r#"{{"alg":"{PBES2}","enc":"{ENC}","p2c":{P2C},"p2s":"{}"}}"#,
+            r#"{{"alg":"{PBES2}","enc":"{ENC}","p2c":{iterations},"p2s":"{}"}}"#,
             URL_SAFE_NO_PAD.encode(salt)
         ),
         URL_SAFE_NO_PAD.encode(encrypted_key),
@@ -954,7 +957,7 @@ nvs_runtime::nvs_helper! {
                     rng.fill_bytes(&mut salt);
                     rng.fill_bytes(&mut cek);
                 });
-                let (protected, encrypted_key) = wrapped(ctx, material, &salt, &cek)?;
+                let (protected, encrypted_key) = wrapped(ctx, material, &salt, &cek, P2C)?;
                 (protected, encrypted_key, cek)
             }
             USE_RECIPIENT | USE_OWN => {
@@ -1340,8 +1343,15 @@ mod tests {
         password: &[u8],
         salt: &[u8; P2S_LEN],
         cek: &[u8; crypto::KEY_LEN],
+        iterations: u32,
     ) -> Result<(String, String), Fault> {
-        super::wrapped(&mut nvs_runtime::Ctx::buffered(), password, salt, cek)
+        super::wrapped(
+            &mut nvs_runtime::Ctx::buffered(),
+            password,
+            salt,
+            cek,
+            iterations,
+        )
     }
 
     /// A password token whose header names `p2c` iterations, with a salt and
@@ -1657,14 +1667,12 @@ mod tests {
     ///
     /// Three things are in that one string: PBKDF2 over RFC 7518 § 4.8.1.1's
     /// prefixed salt, AES Key Wrap under the derivation truncated to 128 bits,
-    /// and a header whose `p2c` is a number rather than text. The count is
-    /// asserted against [`P2C`] first, because this class writes the floor and
-    /// a vector taken at any other count would reproduce nothing here however
-    /// right the derivation was.
+    /// and a header whose `p2c` is a number rather than text. The count is the
+    /// vector's own.
     #[cfg_attr(
         miri,
-        ignore = "PBKDF2 at the iteration floor takes hours under Miri, and the token is \
-                  written at no other count"
+        ignore = "PBKDF2 at the iteration floor takes hours under Miri, and the vector is \
+                  frozen at that count"
     )]
     #[test]
     fn webcrypto_jwe_vectors_reencrypt_to_the_same_token_from_the_same_randomness_under_pbes2() {
@@ -1677,18 +1685,15 @@ mod tests {
         let iterations = vector
             .pointer("/randomness/p2c")
             .and_then(serde_json::Value::as_u64)
+            .and_then(|count| u32::try_from(count).ok())
             .expect("the set writes its iteration count as a number");
-        assert_eq!(
-            iterations,
-            u64::from(P2C),
-            "{name}, at the count this class writes"
-        );
 
         let cek = fixed(&webcrypto::octets(vector, "/randomness/cek"), "content key");
         let (protected, encrypted_key) = wrapped(
             webcrypto::text(vector, "/key/password").as_bytes(),
             &fixed(&webcrypto::octets(vector, "/randomness/p2s"), "PBES2 salt"),
             &cek,
+            iterations,
         )
         .expect("a derived key is one of the two widths the wrap takes");
         assert_eq!(protected, protected_of(token), "{name}, the header");
@@ -2137,6 +2142,28 @@ mod tests {
             );
         }
         drop(payload);
+    }
+
+    /// Whoever has a password token can guess the password offline. The count in
+    /// the header is the cost of one guess, and no round trip shows a low one.
+    #[cfg_attr(miri, ignore = "PBKDF2 at this count takes hours under Miri")]
+    #[test]
+    fn a_password_token_is_written_at_owasps_count() {
+        let mut ctx = nvs_runtime::Ctx::buffered();
+        let key = owned(
+            constructed(
+                &mut ctx,
+                nvs_core_jwe_key_password::HELPER,
+                Value::text("correct horse"),
+            )
+            .expect("every text is a password"),
+        );
+        let payload = OwnedValue::text("note");
+        let token = encrypted(&mut ctx, payload.get(), key.get());
+        let header: serde_json::Value =
+            serde_json::from_str(&protected_of(&token)).expect("the header is JSON");
+        let count = header["p2c"].as_u64().expect("the count is a number");
+        assert!(count >= 600_000, "{count} iterations");
     }
 
     /// A fresh `Core\Crypto\KeyPair` object of `kind`, and the PKCS#8 it holds.

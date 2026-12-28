@@ -948,9 +948,9 @@ const DERIVE_KEY_DOC: MethodDoc = MethodDoc {
         },
         ParamDoc {
             name: "iterations",
-            desc: "How many rounds to compute, from 100,000 to 2,000,000. It is required and has \
-                   no default. To derive the same key again later, you must use the same count \
-                   as before.",
+            desc: "How many rounds to compute, from 100,000 to 2,000,000. Use 600,000 or more for \
+                   a new key. It is required and has no default. To derive the same key again \
+                   later, you must use the same count as before.",
             shape: &[],
         },
     ],

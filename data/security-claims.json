@@ -17194,7 +17194,14 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/csrf.rs",
       "path": "a request with an unsafe verb needs its token",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-server/src/route.rs::with_a_key_a_write_carries_a_token_bound_to_its_session_or_is_refused",
+        "test:crates/nvs-server/src/route.rs::a_cross_origin_write_nothing_matched_is_refused",
+        "test:crates/nvs-server/src/route.rs::a_token_issued_for_no_session_is_refused_from_any_origin",
+        "test:crates/nvs-runtime/src/csrf.rs::a_token_is_bound_to_its_session_its_key_and_this_purpose",
+        "case:tests/conformance/core/csrf-refuses-every-single-character-mutation-of-a-token-without-throwing.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17241,8 +17248,14 @@
     {
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/jwe.rs",
-      "path": "the algorithm comes from the key, and a tag is compared in constant time",
-      "state": "unexamined"
+      "path": "the algorithm comes from the key, a tag is compared in constant time, and a password is stretched with a safe count",
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/jwe.rs::a_password_token_is_written_at_owasps_count",
+        "case:tests/conformance/core/jwe-a-token-opens-only-under-the-static-that-sealed-it.nvst",
+        "case:tests/conformance/core/jwe-refuses-zip-crit-and-every-unknown-header-with-one-sentence.nvst",
+        "case:tests/conformance/core/jwe-refuses-every-unopenable-token-with-one-sentence.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17282,13 +17295,28 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/passkey.rs",
       "path": "a passkey's origin, challenge, counter and signature are checked",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/passkey.rs::each_check_refuses_what_it_reads",
+        "test:crates/nvs-stdlib/src/passkey.rs::each_sign_in_check_refuses_what_it_reads",
+        "test:crates/nvs-stdlib/src/passkey.rs::a_wrong_signature_is_refused",
+        "test:crates/nvs-stdlib/src/passkey.rs::a_counter_that_does_not_increase_throws",
+        "test:crates/nvs-stdlib/src/passkey.rs::a_passkey_used_in_a_frame_of_another_site_is_refused",
+        "test:crates/nvs-stdlib/src/passkey.rs::a_challenge_older_than_five_minutes_is_refused",
+        "test:crates/nvs-stdlib/src/passkey.rs::the_members_register_once_per_challenge",
+        "test:crates/nvs-stdlib/src/passkey.rs::the_members_sign_in_once_per_challenge"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/password.rs",
       "path": "a password is hashed with a safe cost and compared in constant time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/password.rs::the_parameters_are_at_owasps_floor",
+        "test:crates/nvs-stdlib/src/password.rs::hash_draws_a_salt_per_call_and_each_answer_verifies",
+        "case:tests/conformance/core/password-verify-refuses-a-password-and-throws-for-a-stored-value.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17300,7 +17328,10 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/random.rs",
       "path": "a random value that must not be guessed is from the system's source",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/random.rs::a_draw_with_no_seed_repeats_in_no_other_context"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
@@ -17322,13 +17353,22 @@
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/signature.rs",
       "path": "a signature is compared in constant time",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signature.rs::every_other_way_of_not_being_authentic_raises_one_error_with_one_sentence",
+        "test:crates/nvs-stdlib/src/signature.rs::a_token_minted_at_one_door_does_not_open_at_another",
+        "case:tests/conformance/core/signature-verify-refuses-every-forgery-with-one-message.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",
       "at": "crates/nvs-stdlib/src/signed_cookie.rs",
       "path": "a cookie is parsed one way, and a changed one is refused",
-      "state": "unexamined"
+      "state": "guarded",
+      "guards": [
+        "test:crates/nvs-stdlib/src/signed_cookie.rs::a_cookie_opens_only_under_the_name_it_was_sealed_for",
+        "case:tests/conformance/core/signed-cookie-open-refuses-every-forgery-with-one-message.nvst"
+      ]
     },
     {
       "claim": "Unsafe protocol or platform defaults",

@@ -1,6 +1,14 @@
 {
   "entries": [
     {
+      "kind": "changed",
+      "features": [
+        "Core\\Jwe::encrypt",
+        "Core\\Jwe\\Key::password"
+      ],
+      "text": "`Core\\Jwe::encrypt` now computes 600,000 rounds of PBKDF2 for a key from `Core\\Jwe\\Key::password`. Before, it computed 100,000. A stolen token now needs six times as much work per guessed password. One call takes about 40 milliseconds. Tokens made before still open."
+    },
+    {
       "kind": "fixed",
       "security": true,
       "cvss": "CVSS:4.0/AV:N/AC:L/AT:P/PR:L/UI:N/VC:L/VI:L/VA:N/SC:N/SI:N/SA:N",

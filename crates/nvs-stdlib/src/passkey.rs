@@ -2058,6 +2058,70 @@ mod tests {
         assert!(refused.contains("webauthn.get"), "{refused}");
     }
 
+    /// Attack: another site shows the login page in a frame. The browser then writes
+    /// `crossOrigin: true` beside the right origin.
+    #[cfg_attr(
+        miri,
+        ignore = "`ring` runs C and assembly, which Miri cannot interpret"
+    )]
+    #[test]
+    fn a_passkey_used_in_a_frame_of_another_site_is_refused() {
+        let challenge = [9_u8; CHALLENGE_LEN];
+        let (key, signer) = authenticator(-8);
+        let stored = Registered {
+            id: vec![3; 20],
+            key: key.clone(),
+            algorithm: Algorithm::Ed25519,
+            sign_count: 0,
+        };
+        // The good response with the one field of its client data changed.
+        let framed = |sent: &str| {
+            let mut sent: serde_json::Value = serde_json::from_str(sent).expect("JSON");
+            let client = decoded(&sent["response"], "clientDataJSON").expect("base64url");
+            let mut client: serde_json::Value = serde_json::from_slice(&client).expect("JSON");
+            client["crossOrigin"] = serde_json::Value::Bool(true);
+            sent["response"]["clientDataJSON"] = URL_SAFE_NO_PAD.encode(client.to_string()).into();
+            sent.to_string()
+        };
+
+        let created = response(&challenge, &key, FLAGS, &[3; 20]);
+        registration(&created, &challenge, RP_ID, ORIGIN).expect("the page itself registers");
+        let refused = registration(&framed(&created), &challenge, RP_ID, ORIGIN)
+            .expect_err("a registration in a frame is refused");
+        assert!(refused.contains("a frame of another site"), "{refused}");
+
+        let signed = assertion(&challenge, &signer, 1, SIGNED, &[3; 20]);
+        sign_in(&signed, &challenge, &stored, RP_ID, ORIGIN).expect("the page itself signs in");
+        let refused = sign_in(&framed(&signed), &challenge, &stored, RP_ID, ORIGIN)
+            .expect_err("a sign-in in a frame is refused");
+        assert!(refused.contains("a frame of another site"), "{refused}");
+    }
+
+    /// A challenge is good for five minutes, and one that is too old is gone after the attempt.
+    #[test]
+    fn a_challenge_older_than_five_minutes_is_refused() {
+        const START: i64 = 1_800_000_000;
+        let at = |second: i64| i128::from(second) * 1_000_000_000;
+        let mut ctx = session_ctx();
+
+        ctx.set_fixed_clock(at(START));
+        let issued = issue_challenge(&mut ctx, "k", "test").expect("a started session saves it");
+        ctx.set_fixed_clock(at(START + 300));
+        let taken = take_challenge(&mut ctx, "k", "test").expect("five minutes is still in time");
+        assert_eq!(taken, issued);
+
+        ctx.set_fixed_clock(at(START));
+        issue_challenge(&mut ctx, "k", "test").expect("a started session saves it");
+        ctx.set_fixed_clock(at(START + 301));
+        for named in ["older than five minutes", "no challenge is waiting"] {
+            let refused = take_challenge(&mut ctx, "k", "test").expect_err("it is too late");
+            assert!(
+                format!("{refused:?}").contains(named),
+                "{named}: {refused:?}"
+            );
+        }
+    }
+
     #[test]
     fn a_third_algorithm_is_refused_at_registration() {
         let challenge = [9_u8; CHALLENGE_LEN];

@@ -1617,6 +1617,22 @@ mod tests {
         assert_ne!(first, second);
     }
 
+    /// Every key, nonce, challenge and session id is drawn through [`super::draw`]. A context
+    /// that no test seeded has no state to repeat, before a draw and after it.
+    #[test]
+    fn a_draw_with_no_seed_repeats_in_no_other_context() {
+        let drawn = || {
+            let mut ctx = Ctx::buffered();
+            assert_eq!(ctx.random_state(), None, "a new context has no seed");
+            let mut octets = [0_u8; 32];
+            super::draw(&mut ctx, |rng| rand::Rng::fill_bytes(rng, &mut octets));
+            assert_eq!(ctx.random_state(), None, "a draw arms no seed");
+            octets
+        };
+        let all: std::collections::HashSet<[u8; 32]> = (0..64).map(|_| drawn()).collect();
+        assert_eq!(all.len(), 64);
+    }
+
     #[test]
     fn a_zero_byte_token_throws() {
         let status = run(super::nvs_core_random_token::HELPER, &[Value::uint(0)])

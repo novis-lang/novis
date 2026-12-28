@@ -5,7 +5,7 @@
 
 secret string $passphrase = 'a long sentence only I know';
 bytes $salt = Core\Random::bytes(16);
-uint $rounds = 200000;
+uint $rounds = 600000;
 
 secret bytes $key = Core\Crypto::deriveKey($passphrase, $salt, $rounds);
 bytes $sealed = Core\Crypto::seal(
